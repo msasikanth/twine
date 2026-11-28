@@ -1114,7 +1114,6 @@ private fun ReaderActionsPanel(
 ) {
   val colorScheme = AppTheme.colorScheme
   val settledPostId = settledPost.id
-  val isPodcastAvailable = contentType is ReaderContentType.Podcast && contentType.isPlayerAvailable
 
   val initialActiveInfo = remember(playbackState) { playbackState.value.toActiveAudioSnapshot() }
   val activeAudio by
@@ -1176,27 +1175,26 @@ private fun ReaderActionsPanel(
             this.spotShadowColor = spotShadowColor
           }
           .pointerInput(Unit) {}
-          .pointerInput(panelContent, isPodcastAvailable, settledPostId, playingPostId) {
-            var dragTotal = 0f
-            val threshold = 24.dp.toPx()
-            detectVerticalDragGestures(
-              onDragStart = { dragTotal = 0f },
-              onDragEnd = {
-                when {
-                  dragTotal < -threshold && panelContent == ReaderPanelContent.Actions -> {
-                    when {
-                      isPodcastAvailable -> openPlayer(settledPostId)
-                      playingPostId != null -> openPlayer(playingPostId)
+          .then(
+            if (isPanelExpanded) {
+              Modifier.pointerInput(collapsePanel) {
+                var dragTotal = 0f
+                val threshold = 24.dp.toPx()
+                detectVerticalDragGestures(
+                  onDragStart = { dragTotal = 0f },
+                  onDragEnd = {
+                    if (dragTotal > threshold) {
+                      collapsePanel()
                     }
-                  }
-                  dragTotal > threshold && panelContent != ReaderPanelContent.Actions ->
-                    collapsePanel()
+                  },
+                ) { _, dragAmount ->
+                  dragTotal += dragAmount
                 }
-              },
-            ) { _, dragAmount ->
-              dragTotal += dragAmount
+              }
+            } else {
+              Modifier
             }
-          }
+          )
           .drawWithCache {
             val outline = ReaderActionsPanelShape.createOutline(size, layoutDirection, this)
             val borderStroke = Stroke(width = 1.dp.toPx())
