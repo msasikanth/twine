@@ -75,7 +75,6 @@ import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.model.State
 import dev.sasikanth.rss.reader.components.InverseButton
-import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.ToggleableButtonGroup
 import dev.sasikanth.rss.reader.components.ToggleableButtonItem
 import dev.sasikanth.rss.reader.components.image.FeedIcon
@@ -105,7 +104,6 @@ import twine.shared.generated.resources.openWebsite
 import twine.shared.generated.resources.readerChapterSponsor
 import twine.shared.generated.resources.readerChapters
 import twine.shared.generated.resources.readerShowNotes
-import twine.shared.generated.resources.readerSkipSponsorChapters
 
 private const val HERO_ARTWORK_KEY = "podcast-hero-artwork"
 private const val HERO_CONTROLS_KEY = "podcast-hero-controls"
@@ -124,7 +122,6 @@ internal fun PodcastReaderPage(
   contentType: ReaderContentType.Podcast,
   resolvedCoverArtUrl: String?,
   chapters: List<MediaChapter>,
-  skipSponsorChapters: Boolean,
   markdownContentState: State,
   contentParsingProgress: ReaderProcessingProgress,
   markdownComponents: MarkdownComponents,
@@ -139,7 +136,6 @@ internal fun PodcastReaderPage(
   onPlayClick: () -> Unit,
   onPlayAtClick: (Long) -> Unit,
   onChapterClick: (MediaChapter) -> Unit,
-  onToggleSkipSponsorChapters: (Boolean) -> Unit,
   onPauseClick: () -> Unit,
   onResumeClick: () -> Unit,
   onSeek: (Long) -> Unit,
@@ -321,8 +317,6 @@ internal fun PodcastReaderPage(
           activeChapterIndex = activeChapterIndex,
           timestampColumnWidth = timestampColumnWidth,
           isPlayerAvailable = contentType.isPlayerAvailable,
-          skipSponsorChapters = skipSponsorChapters,
-          onToggleSkipSponsorChapters = onToggleSkipSponsorChapters,
           onChapterClick = { chapter ->
             if (contentType.isPlayerAvailable) {
               onChapterClick(chapter)
@@ -429,8 +423,6 @@ internal fun PodcastReaderPage(
         activeChapterIndex = activeChapterIndex,
         timestampColumnWidth = timestampColumnWidth,
         isPlayerAvailable = contentType.isPlayerAvailable,
-        skipSponsorChapters = skipSponsorChapters,
-        onToggleSkipSponsorChapters = onToggleSkipSponsorChapters,
         onChapterClick = { chapter ->
           if (contentType.isPlayerAvailable) {
             onChapterClick(chapter)
@@ -685,8 +677,6 @@ private fun LazyListScope.podcastBodyItems(
   activeChapterIndex: Int,
   timestampColumnWidth: Dp,
   isPlayerAvailable: Boolean,
-  skipSponsorChapters: Boolean,
-  onToggleSkipSponsorChapters: (Boolean) -> Unit,
   onChapterClick: (MediaChapter) -> Unit,
   markdownContentState: State,
   contentParsingProgress: ReaderProcessingProgress,
@@ -727,34 +717,6 @@ private fun LazyListScope.podcastBodyItems(
 
   when (selectedTab) {
     PodcastContentTab.Chapters if chapters.isNotEmpty() -> {
-      if (chapters.any { it.isSponsor }) {
-        item(key = "podcast-skip-sponsors-toggle", contentType = "podcast-skip-sponsors-toggle") {
-          DisableSelection {
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .padding(horizontal = 24.dp)
-                  .padding(bottom = 12.dp)
-                  .clip(ChapterRowShape)
-                  .background(AppTheme.colorScheme.surfaceContainerLow)
-                  .clickable { onToggleSkipSponsorChapters(!skipSponsorChapters) }
-                  .padding(horizontal = 16.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-              Text(
-                modifier = Modifier.weight(1f),
-                text = stringResource(Res.string.readerSkipSponsorChapters),
-                style = MaterialTheme.typography.labelLarge,
-                color = AppTheme.colorScheme.onSurface,
-              )
-
-              Switch(checked = skipSponsorChapters, onCheckedChange = onToggleSkipSponsorChapters)
-            }
-          }
-        }
-      }
-
       itemsIndexed(
         items = chapters,
         key = { index, chapter -> "chapter:$index:${chapter.timestampMs}" },
