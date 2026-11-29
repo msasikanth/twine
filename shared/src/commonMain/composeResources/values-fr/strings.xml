@@ -229,8 +229,6 @@
   <string name="audioMarkAsReadThreshold75">75%</string>
   <string name="audioMarkAsReadThreshold90">90%</string>
   <string name="audioMarkAsReadThreshold100">100%</string>
-  <string name="settingsSkipSponsorChaptersTitle">Skip sponsor chapters</string>
-  <string name="settingsSkipSponsorChaptersSubtitle">Automatically skip podcast chapters marked as sponsors or ad breaks</string>
   <string name="noReaderContent">No content to display in the reader, please try fetching article or visiting the website.</string>
   <string name="pullToClose">Pull down to close</string>
   <string name="readerSettings">Reader screen settings</string>
@@ -438,7 +436,6 @@
   <string name="readerShowNotes">Show notes</string>
   <string name="readerChapters">Chapters</string>
   <string name="readerChapterSponsor">Sponsor</string>
-  <string name="readerSkipSponsorChapters">Skip sponsor chapters</string>
   <string name="readerExpandPlayer">Expand player</string>
   <string name="readerLoadEpisodePage">Load episode page</string>
   <string name="readerCollapseEpisodePage">Show feed notes</string>
