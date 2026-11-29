@@ -28,11 +28,9 @@ import dev.sasikanth.rss.reader.core.model.local.ReadabilityResult
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
-import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.PodcastChaptersCoordinator
 import dev.sasikanth.rss.reader.data.sync.PodcastCoverArtCoordinator
 import dev.sasikanth.rss.reader.media.AudioPlayer
-import dev.sasikanth.rss.reader.media.AudioSponsorSkipper
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.classifyReaderContent
 import dev.sasikanth.rss.reader.reader.extractTimestampChapters
@@ -76,8 +74,6 @@ class ReaderPageViewModel(
   private val readabilityRunner: ReadabilityRunner,
   private val podcastCoverArtCoordinator: PodcastCoverArtCoordinator,
   private val podcastChaptersCoordinator: PodcastChaptersCoordinator,
-  private val settingsRepository: SettingsRepository,
-  private val audioSponsorSkipper: AudioSponsorSkipper,
   val audioPlayer: AudioPlayer,
   @Assisted private val readerPost: ResolvedPost,
 ) : ViewModel() {
@@ -86,13 +82,6 @@ class ReaderPageViewModel(
 
   private val _resolvedCoverArtUrl = MutableStateFlow(readerPost.resolvePodcastHeroArtworkUrl())
   val resolvedCoverArtUrl: StateFlow<String?> = _resolvedCoverArtUrl
-
-  val skipSponsorChapters: StateFlow<Boolean> =
-    settingsRepository.skipSponsorChapters.stateIn(
-      viewModelScope,
-      SharingStarted.WhileSubscribed(5000),
-      false,
-    )
 
   private val _contentState = MutableStateFlow("")
   val contentState =
@@ -131,11 +120,6 @@ class ReaderPageViewModel(
         }
       }
       .distinctUntilChanged()
-      .onEach { resolvedChapters ->
-        if (contentType is ReaderContentType.Podcast) {
-          audioSponsorSkipper.registerChapters(readerPost.id, resolvedChapters)
-        }
-      }
       .flowOn(dispatchersProvider.default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -200,14 +184,7 @@ class ReaderPageViewModel(
     }
   }
 
-  fun toggleSkipSponsorChapters(value: Boolean) {
-    viewModelScope.launch { settingsRepository.toggleSkipSponsorChapters(value) }
-  }
-
   fun playChapter(chapter: MediaChapter) {
-    if (chapter.isSponsor) {
-      audioSponsorSkipper.allowSponsorChapter(readerPost.id, chapter.timestampMs)
-    }
     playAudioAt(chapter.timestampMs)
   }
 
