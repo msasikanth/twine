@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,7 +44,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,8 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +68,9 @@ import androidx.compose.ui.unit.sp
 import dev.sasikanth.rss.reader.billing.PackageType
 import dev.sasikanth.rss.reader.billing.TwinePackage
 import dev.sasikanth.rss.reader.components.CircularIconButton
+import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.shaders.HalftoneBackdrop
+import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.FormatLineSpacing
 import dev.sasikanth.rss.reader.resources.icons.LayoutSimple
@@ -75,7 +80,6 @@ import dev.sasikanth.rss.reader.resources.icons.Sync
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.utils.Constants
-import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonGoBack
@@ -118,226 +122,246 @@ fun PremiumPaywallScreen(
     }
 
   val uriHandler = LocalUriHandler.current
+  val colorScheme = AppTheme.colorScheme
 
-  Scaffold(
-    modifier = modifier.fillMaxSize(),
-    containerColor = AppTheme.colorScheme.surface,
-    topBar = {
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .background(AppTheme.colorScheme.surface)
-            .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        CircularIconButton(
-          modifier = Modifier.padding(start = 12.dp),
-          icon = TwineIcons.ArrowBack,
-          label = stringResource(Res.string.buttonGoBack),
-          onClick = goBack,
+  Box(modifier = modifier.fillMaxSize().background(colorScheme.surface)) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+      Box(modifier = Modifier.fillMaxWidth()) {
+        HalftoneBackdrop(
+          modifier = Modifier.matchParentSize(),
+          config = HalftoneConfig.PaywallHeader,
         )
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          TextButton(onClick = onRestore, enabled = !inProgress) {
-            Text(
-              text = stringResource(Res.string.premiumPaywallRestorePurchase),
-              style = MaterialTheme.typography.labelLarge,
-              color = AppTheme.colorScheme.primary,
-            )
-          }
-        }
-      }
-    },
-  ) { paddingValues ->
-    Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-      Column(
-        modifier =
-          Modifier.restrictContentWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 280.dp), // Space for tall bottom sticky section
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Spacer(Modifier.height(16.dp))
-
-        // Hero Icon
-        Box(
-          modifier =
-            Modifier.size(72.dp)
-              .background(AppTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = TwineIcons.StarShine,
-            contentDescription = null,
-            modifier = Modifier.size(40.dp),
-            tint = AppTheme.colorScheme.primary,
-          )
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Text(
-          text = stringResource(Res.string.premiumPaywallTitle),
-          style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-          color = AppTheme.colorScheme.onSurface,
-          textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-          text = stringResource(Res.string.premiumPaywallSubtitle),
-          style = MaterialTheme.typography.bodyLarge,
-          color = AppTheme.colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(40.dp))
-
-        // Features List
         Column(
-          verticalArrangement = Arrangement.spacedBy(24.dp),
-          modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-        ) {
-          FeatureItem(
-            icon = TwineIcons.FormatLineSpacing,
-            title = stringResource(Res.string.premiumPaywallFeature1Title),
-            description =
-              stringResource(Res.string.premiumPaywallFeature1Desc, Constants.MAX_FREE_FEEDS),
-          )
-          FeatureItem(
-            icon = TwineIcons.Sync,
-            title = stringResource(Res.string.premiumPaywallFeature2Title),
-            description = stringResource(Res.string.premiumPaywallFeature2Desc),
-          )
-          FeatureItem(
-            icon = TwineIcons.Palette,
-            title = stringResource(Res.string.premiumPaywallFeature3Title),
-            description = stringResource(Res.string.premiumPaywallFeature3Desc),
-          )
-          FeatureItem(
-            icon = TwineIcons.LayoutSimple,
-            title = stringResource(Res.string.premiumPaywallFeature4Title),
-            description = stringResource(Res.string.premiumPaywallFeature4Desc),
-          )
-        }
-
-        Spacer(Modifier.height(16.dp))
-      }
-
-      // Bottom Sticky Section
-      Column(
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Box(
           modifier =
             Modifier.fillMaxWidth()
-              .height(40.dp)
-              .background(
-                Brush.verticalGradient(
-                  colors = listOf(Color.Transparent, AppTheme.colorScheme.surface)
-                )
-              )
-        )
-
-        Column(
-          modifier =
-            Modifier.widthIn(max = Constants.MAX_CONTENT_WIDTH)
+              .wrapContentWidth(Alignment.CenterHorizontally)
+              .widthIn(max = Constants.MAX_CONTENT_WIDTH)
               .fillMaxWidth()
-              .background(AppTheme.colorScheme.surface)
-              .padding(horizontal = 24.dp)
-              .padding(bottom = 24.dp)
+              .statusBarsPadding()
+              .padding(top = 72.dp, bottom = 32.dp, start = 24.dp, end = 24.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          // Packages
-          if (packages.isEmpty()) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-              CircularProgressIndicator(color = AppTheme.colorScheme.primary)
-            }
-          } else {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-              packages.forEach { twinePackage ->
-                val isSelected = twinePackage.id == selectedPackageId
-                PackageCard(
-                  twinePackage = twinePackage,
-                  isSelected = isSelected,
-                  modifier = Modifier.weight(1f),
-                  onClick = { selectedPackageId = twinePackage.id },
-                )
-              }
-            }
-          }
+          val iconShape = RoundedCornerShape(22.dp)
+          val iconHighlight = colorScheme.primary.copy(alpha = 0.80f).compositeOver(Color.White)
+          val iconBrush =
+            Brush.linearGradient(
+              0f to iconHighlight,
+              1f to colorScheme.primary,
+              start = Offset.Zero,
+              end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+            )
 
-          Spacer(Modifier.height(24.dp))
-
-          Button(
-            onClick = { selectedPackageId?.let { onPurchase(it) } },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = AppTheme.colorScheme.primary,
-                contentColor = AppTheme.colorScheme.onPrimary,
-              ),
-            enabled = !inProgress && selectedPackageId != null,
+          Box(
+            modifier =
+              Modifier.size(72.dp)
+                .clip(iconShape)
+                .background(iconBrush, iconShape)
+                .border(1.dp, colorScheme.onPrimary.copy(alpha = 0.22f), iconShape),
+            contentAlignment = Alignment.Center,
           ) {
-            if (inProgress) {
-              CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                color = AppTheme.colorScheme.onPrimary,
-                strokeWidth = 2.dp,
-              )
-            } else {
-              Text(
-                text =
-                  if (hasPremium) stringResource(Res.string.premiumPaywallYouArePro)
-                  else stringResource(Res.string.premiumPaywallGetTwinePro),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-              )
-            }
+            Icon(
+              imageVector = TwineIcons.StarShine,
+              contentDescription = null,
+              modifier = Modifier.size(36.dp),
+              tint = colorScheme.onPrimary,
+            )
           }
 
-          Spacer(Modifier.height(8.dp))
+          Spacer(Modifier.height(20.dp))
 
           Text(
-            text = stringResource(Res.string.premiumPaywallCancelAnytime),
-            style = MaterialTheme.typography.bodySmall,
-            color = AppTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
+            text = stringResource(Res.string.premiumPaywallTitle),
+            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+            color = colorScheme.onSurface,
             textAlign = TextAlign.Center,
           )
 
           Spacer(Modifier.height(8.dp))
 
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            TextButton(
-              colors = ButtonDefaults.textButtonColors(contentColor = AppTheme.colorScheme.primary),
-              onClick = { uriHandler.openUri("https://www.sasikanth.dev/reader-privacy-policy/") },
-            ) {
-              Text(
-                stringResource(Res.string.premiumPaywallPrivacyPolicy),
-                style = MaterialTheme.typography.labelMedium,
+          Text(
+            text = stringResource(Res.string.premiumPaywallSubtitle),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+          )
+        }
+      }
+
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = Constants.MAX_CONTENT_WIDTH)
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(top = 8.dp, bottom = 280.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+      ) {
+        FeatureItem(
+          icon = TwineIcons.FormatLineSpacing,
+          title = stringResource(Res.string.premiumPaywallFeature1Title),
+          description =
+            stringResource(Res.string.premiumPaywallFeature1Desc, Constants.MAX_FREE_FEEDS),
+        )
+        FeatureItem(
+          icon = TwineIcons.Sync,
+          title = stringResource(Res.string.premiumPaywallFeature2Title),
+          description = stringResource(Res.string.premiumPaywallFeature2Desc),
+        )
+        FeatureItem(
+          icon = TwineIcons.Palette,
+          title = stringResource(Res.string.premiumPaywallFeature3Title),
+          description = stringResource(Res.string.premiumPaywallFeature3Desc),
+        )
+        FeatureItem(
+          icon = TwineIcons.LayoutSimple,
+          title = stringResource(Res.string.premiumPaywallFeature4Title),
+          description = stringResource(Res.string.premiumPaywallFeature4Desc),
+        )
+      }
+    }
+
+    Row(
+      modifier =
+        Modifier.align(Alignment.TopCenter)
+          .fillMaxWidth()
+          .background(
+            Brush.verticalGradient(
+              0f to colorScheme.surface.copy(alpha = 0.78f),
+              0.70f to colorScheme.surface.copy(alpha = 0.42f),
+              1f to Color.Transparent,
+            )
+          )
+          .statusBarsPadding()
+          .padding(horizontal = 8.dp, vertical = 8.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      CircularIconButton(
+        modifier = Modifier.padding(start = 12.dp),
+        icon = TwineIcons.ArrowBack,
+        label = stringResource(Res.string.buttonGoBack),
+        onClick = goBack,
+      )
+
+      TranslucentButton(
+        modifier = Modifier.padding(end = 12.dp),
+        text = stringResource(Res.string.premiumPaywallRestorePurchase),
+        enabled = !inProgress,
+        onClick = onRestore,
+      )
+    }
+
+    // Bottom Sticky Section
+    Column(
+      modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(40.dp)
+            .background(
+              Brush.verticalGradient(
+                colors = listOf(Color.Transparent, AppTheme.colorScheme.surface)
+              )
+            )
+      )
+
+      Column(
+        modifier =
+          Modifier.widthIn(max = Constants.MAX_CONTENT_WIDTH)
+            .fillMaxWidth()
+            .background(AppTheme.colorScheme.surface)
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 24.dp)
+      ) {
+        // Packages
+        if (packages.isEmpty()) {
+          Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = AppTheme.colorScheme.primary)
+          }
+        } else {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            packages.forEach { twinePackage ->
+              val isSelected = twinePackage.id == selectedPackageId
+              PackageCard(
+                twinePackage = twinePackage,
+                isSelected = isSelected,
+                modifier = Modifier.weight(1f),
+                onClick = { selectedPackageId = twinePackage.id },
               )
             }
-            TextButton(
-              colors = ButtonDefaults.textButtonColors(contentColor = AppTheme.colorScheme.primary),
-              onClick = {
-                uriHandler.openUri(
-                  "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
-                )
-              },
-            ) {
-              Text(
-                stringResource(Res.string.premiumPaywallTermsOfService),
-                style = MaterialTheme.typography.labelMedium,
+          }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Button(
+          onClick = { selectedPackageId?.let { onPurchase(it) } },
+          modifier = Modifier.fillMaxWidth().height(56.dp),
+          shape = RoundedCornerShape(16.dp),
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = AppTheme.colorScheme.primary,
+              contentColor = AppTheme.colorScheme.onPrimary,
+            ),
+          enabled = !inProgress && selectedPackageId != null,
+        ) {
+          if (inProgress) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(24.dp),
+              color = AppTheme.colorScheme.onPrimary,
+              strokeWidth = 2.dp,
+            )
+          } else {
+            Text(
+              text =
+                if (hasPremium) stringResource(Res.string.premiumPaywallYouArePro)
+                else stringResource(Res.string.premiumPaywallGetTwinePro),
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            )
+          }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+          text = stringResource(Res.string.premiumPaywallCancelAnytime),
+          style = MaterialTheme.typography.bodySmall,
+          color = AppTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.fillMaxWidth(),
+          textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+          TextButton(
+            colors = ButtonDefaults.textButtonColors(contentColor = AppTheme.colorScheme.primary),
+            onClick = { uriHandler.openUri("https://www.sasikanth.dev/reader-privacy-policy/") },
+          ) {
+            Text(
+              stringResource(Res.string.premiumPaywallPrivacyPolicy),
+              style = MaterialTheme.typography.labelMedium,
+            )
+          }
+          TextButton(
+            colors = ButtonDefaults.textButtonColors(contentColor = AppTheme.colorScheme.primary),
+            onClick = {
+              uriHandler.openUri(
+                "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
               )
-            }
+            },
+          ) {
+            Text(
+              stringResource(Res.string.premiumPaywallTermsOfService),
+              style = MaterialTheme.typography.labelMedium,
+            )
           }
         }
       }
@@ -456,16 +480,36 @@ private fun PackageCard(
   }
 }
 
-@Preview
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable
 private fun PremiumPaywallScreenPreview() {
-  AppTheme {
+  AppTheme(useDarkTheme = false) {
     PremiumPaywallScreen(
       packages =
         listOf(
-          TwinePackage("1", PackageType.MONTHLY, "$0.99", "1 Month"),
-          TwinePackage("2", PackageType.ANNUAL, "$9.99", "12 Months"),
-          TwinePackage("3", PackageType.LIFETIME, "$24.99", "Lifetime"),
+          TwinePackage("1", PackageType.MONTHLY, "$1.99", "1 Month"),
+          TwinePackage("2", PackageType.ANNUAL, "$14.99", "12 Months"),
+          TwinePackage("3", PackageType.LIFETIME, "$39.99", "Lifetime"),
+        ),
+      inProgress = false,
+      hasPremium = false,
+      onPurchase = {},
+      onRestore = {},
+      goBack = {},
+    )
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun PremiumPaywallScreenDarkPreview() {
+  AppTheme(useDarkTheme = true) {
+    PremiumPaywallScreen(
+      packages =
+        listOf(
+          TwinePackage("1", PackageType.MONTHLY, "$1.99", "1 Month"),
+          TwinePackage("2", PackageType.ANNUAL, "$14.99", "12 Months"),
+          TwinePackage("3", PackageType.LIFETIME, "$39.99", "Lifetime"),
         ),
       inProgress = false,
       hasPremium = false,
