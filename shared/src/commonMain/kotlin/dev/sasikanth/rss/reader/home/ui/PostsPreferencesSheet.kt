@@ -17,15 +17,29 @@
 
 package dev.sasikanth.rss.reader.home.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,18 +50,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import dev.sasikanth.rss.reader.components.AdaptiveSheet
-import dev.sasikanth.rss.reader.components.ToggleableButtonGroup
-import dev.sasikanth.rss.reader.components.ToggleableButtonItem
+import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
+import dev.sasikanth.rss.reader.resources.icons.All
 import dev.sasikanth.rss.reader.resources.icons.CalendarClock
-import dev.sasikanth.rss.reader.resources.icons.FilterList
-import dev.sasikanth.rss.reader.resources.icons.Sort
+import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.RadioUnselected
+import dev.sasikanth.rss.reader.resources.icons.Timer
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.filter
@@ -60,8 +81,11 @@ import twine.shared.generated.resources.postsSortLatest
 import twine.shared.generated.resources.postsSortOldest
 import twine.shared.generated.resources.postsToday
 import twine.shared.generated.resources.postsUnread
-import twine.shared.generated.resources.sort
 
+private val FilterTileShape = RoundedCornerShape(16.dp)
+private val PopoverShape = RoundedCornerShape(24.dp)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PostsPreferencesSheet(
   postsType: PostsType,
@@ -70,129 +94,297 @@ internal fun PostsPreferencesSheet(
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  AdaptiveSheet(
+  ModalSheet(
     modifier = modifier,
     onDismissRequest = onDismiss,
-    containerColor = AppTheme.colorScheme.surfaceContainerLowest,
+    containerColor = AppTheme.colorScheme.surfaceContainerLow,
     contentColor = AppTheme.colorScheme.onSurface,
   ) {
-    var selectedPostsType by remember(postsType) { mutableStateOf(postsType) }
-    var selectedSortBy by
-      remember(postsSortOrder) {
-        mutableStateOf(
-          when (postsSortOrder) {
-            PostsSortOrder.Latest,
-            PostsSortOrder.Oldest -> SortBy.Date
-            PostsSortOrder.AddedLatest,
-            PostsSortOrder.AddedOldest -> SortBy.Added
-          }
-        )
-      }
-    var selectedSortDirection by
-      remember(postsSortOrder) {
-        mutableStateOf(
-          when (postsSortOrder) {
-            PostsSortOrder.Latest,
-            PostsSortOrder.AddedLatest -> SortDirection.Newest
-            PostsSortOrder.Oldest,
-            PostsSortOrder.AddedOldest -> SortDirection.Oldest
-          }
-        )
-      }
-
     Column(
       modifier =
         Modifier.fillMaxWidth()
           .verticalScroll(rememberScrollState())
           .padding(horizontal = 24.dp)
-          .padding(bottom = 32.dp)
+          .padding(top = if (platform is Platform.Desktop) 0.dp else 8.dp, bottom = 32.dp)
           .navigationBarsPadding()
     ) {
-      SectionHeader(text = stringResource(Res.string.filter), icon = TwineIcons.FilterList)
-
-      ToggleableButtonGroup(
-        modifier = Modifier.fillMaxWidth(),
-        items =
-          listOf(
-            ToggleableButtonItem(
-              label = stringResource(Res.string.postsAll),
-              isSelected = selectedPostsType == PostsType.ALL,
-              identifier = PostsType.ALL,
-            ),
-            ToggleableButtonItem(
-              label = stringResource(Res.string.postsToday),
-              isSelected = selectedPostsType == PostsType.TODAY,
-              identifier = PostsType.TODAY,
-            ),
-            ToggleableButtonItem(
-              label = stringResource(Res.string.postsLast24Hours),
-              isSelected = selectedPostsType == PostsType.LAST_24_HOURS,
-              identifier = PostsType.LAST_24_HOURS,
-            ),
-            ToggleableButtonItem(
-              label = stringResource(Res.string.postsUnread),
-              isSelected = selectedPostsType == PostsType.UNREAD,
-              identifier = PostsType.UNREAD,
-            ),
-          ),
-        onItemSelected = {
-          selectedPostsType = it.identifier as PostsType
-          val postsSortOrder = getSortedPostsOrder(selectedSortBy, selectedSortDirection)
-
-          onApply(selectedPostsType, postsSortOrder)
-        },
-      )
-
-      SectionHeader(text = stringResource(Res.string.postsSortBy), icon = TwineIcons.CalendarClock)
-
-      ToggleableButtonGroup(
-        modifier = Modifier.fillMaxWidth(),
-        items =
-          listOf(
-            ToggleableButtonItem(
-              label = stringResource(Res.string.postsSortByPostDate),
-              isSelected = selectedSortBy == SortBy.Date,
-              identifier = SortBy.Date,
-            ),
-            ToggleableButtonItem(
-              label = stringResource(Res.string.postsSortByPostAdded),
-              isSelected = selectedSortBy == SortBy.Added,
-              identifier = SortBy.Added,
-            ),
-          ),
-        onItemSelected = {
-          selectedSortBy = it.identifier as SortBy
-          val postsSortOrder = getSortedPostsOrder(selectedSortBy, selectedSortDirection)
-
-          onApply(selectedPostsType, postsSortOrder)
-        },
-      )
-
-      SectionHeader(text = stringResource(Res.string.sort), icon = TwineIcons.Sort)
-
-      ToggleableButtonGroup(
-        modifier = Modifier.fillMaxWidth(),
-        items =
-          listOf(
-            ToggleableButtonItem(
-              label = stringResource(Res.string.postsSortLatest),
-              isSelected = selectedSortDirection == SortDirection.Newest,
-              identifier = SortDirection.Newest,
-            ),
-            ToggleableButtonItem(
-              label = stringResource(Res.string.postsSortOldest),
-              isSelected = selectedSortDirection == SortDirection.Oldest,
-              identifier = SortDirection.Oldest,
-            ),
-          ),
-        onItemSelected = {
-          selectedSortDirection = it.identifier as SortDirection
-          val postsSortOrder = getSortedPostsOrder(selectedSortBy, selectedSortDirection)
-
-          onApply(selectedPostsType, postsSortOrder)
-        },
+      PostsPreferencesContent(
+        postsType = postsType,
+        postsSortOrder = postsSortOrder,
+        onApply = onApply,
       )
     }
+  }
+}
+
+@Composable
+internal fun PostsPreferencesPopover(
+  expanded: Boolean,
+  postsType: PostsType,
+  postsSortOrder: PostsSortOrder,
+  onApply: (PostsType, PostsSortOrder) -> Unit,
+  onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  DropdownMenu(
+    expanded = expanded,
+    onDismissRequest = onDismiss,
+    modifier = modifier,
+    offset = DpOffset(x = 0.dp, y = 8.dp),
+    shape = PopoverShape,
+    containerColor = AppTheme.colorScheme.surfaceContainerLow,
+    border = BorderStroke(width = 1.dp, color = AppTheme.colorScheme.outlineVariant),
+  ) {
+    Column(modifier = Modifier.width(340.dp).padding(20.dp)) {
+      PostsPreferencesContent(
+        postsType = postsType,
+        postsSortOrder = postsSortOrder,
+        onApply = onApply,
+      )
+    }
+  }
+}
+
+@Composable
+private fun PostsPreferencesContent(
+  postsType: PostsType,
+  postsSortOrder: PostsSortOrder,
+  onApply: (PostsType, PostsSortOrder) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var selectedPostsType by remember(postsType) { mutableStateOf(postsType) }
+  var selectedSortBy by
+    remember(postsSortOrder) {
+      mutableStateOf(
+        when (postsSortOrder) {
+          PostsSortOrder.Latest,
+          PostsSortOrder.Oldest -> SortBy.Date
+          PostsSortOrder.AddedLatest,
+          PostsSortOrder.AddedOldest -> SortBy.Added
+        }
+      )
+    }
+  var selectedSortDirection by
+    remember(postsSortOrder) {
+      mutableStateOf(
+        when (postsSortOrder) {
+          PostsSortOrder.Latest,
+          PostsSortOrder.AddedLatest -> SortDirection.Newest
+          PostsSortOrder.Oldest,
+          PostsSortOrder.AddedOldest -> SortDirection.Oldest
+        }
+      )
+    }
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    Text(
+      text = stringResource(Res.string.filter),
+      style = MaterialTheme.typography.titleSmall,
+      color = AppTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Spacer(Modifier.height(12.dp))
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FilterOptionTile(
+          label = stringResource(Res.string.postsAll),
+          icon = TwineIcons.All,
+          isSelected = selectedPostsType == PostsType.ALL,
+          onClick = {
+            selectedPostsType = PostsType.ALL
+            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+          },
+          modifier = Modifier.weight(1f),
+        )
+        FilterOptionTile(
+          label = stringResource(Res.string.postsUnread),
+          icon = TwineIcons.RadioUnselected,
+          isSelected = selectedPostsType == PostsType.UNREAD,
+          onClick = {
+            selectedPostsType = PostsType.UNREAD
+            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+          },
+          modifier = Modifier.weight(1f),
+        )
+      }
+
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FilterOptionTile(
+          label = stringResource(Res.string.postsToday),
+          icon = TwineIcons.CalendarClock,
+          isSelected = selectedPostsType == PostsType.TODAY,
+          onClick = {
+            selectedPostsType = PostsType.TODAY
+            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+          },
+          modifier = Modifier.weight(1f),
+        )
+        FilterOptionTile(
+          label = stringResource(Res.string.postsLast24Hours),
+          icon = TwineIcons.Timer,
+          isSelected = selectedPostsType == PostsType.LAST_24_HOURS,
+          onClick = {
+            selectedPostsType = PostsType.LAST_24_HOURS
+            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+          },
+          modifier = Modifier.weight(1f),
+        )
+      }
+    }
+
+    HorizontalDivider(
+      modifier = Modifier.padding(vertical = 20.dp),
+      color = AppTheme.colorScheme.outlineVariant,
+    )
+
+    Text(
+      text = stringResource(Res.string.postsSortBy),
+      style = MaterialTheme.typography.titleSmall,
+      color = AppTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Spacer(Modifier.height(12.dp))
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SortOptionTile(
+          label = stringResource(Res.string.postsSortByPostDate),
+          isSelected = selectedSortBy == SortBy.Date,
+          onClick = {
+            selectedSortBy = SortBy.Date
+            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+          },
+          modifier = Modifier.weight(1f),
+        )
+        SortOptionTile(
+          label = stringResource(Res.string.postsSortByPostAdded),
+          isSelected = selectedSortBy == SortBy.Added,
+          onClick = {
+            selectedSortBy = SortBy.Added
+            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+          },
+          modifier = Modifier.weight(1f),
+        )
+      }
+
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SortOptionTile(
+          label = stringResource(Res.string.postsSortLatest),
+          isSelected = selectedSortDirection == SortDirection.Newest,
+          onClick = {
+            selectedSortDirection = SortDirection.Newest
+            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+          },
+          modifier = Modifier.weight(1f),
+        )
+        SortOptionTile(
+          label = stringResource(Res.string.postsSortOldest),
+          isSelected = selectedSortDirection == SortDirection.Oldest,
+          onClick = {
+            selectedSortDirection = SortDirection.Oldest
+            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+          },
+          modifier = Modifier.weight(1f),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun FilterOptionTile(
+  label: String,
+  icon: ImageVector,
+  isSelected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val translucentStyle = LocalTranslucentStyles.current
+  val backgroundColor by
+    animateColorAsState(
+      targetValue =
+        if (isSelected) colorScheme.inverseSurface else translucentStyle.default.background,
+      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+    )
+  val iconColor by
+    animateColorAsState(
+      targetValue = if (isSelected) colorScheme.inverseOnSurface else colorScheme.onSurfaceVariant,
+      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+    )
+  val textColor by
+    animateColorAsState(
+      targetValue = if (isSelected) colorScheme.inverseOnSurface else colorScheme.onSurface,
+      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+    )
+
+  Row(
+    modifier =
+      modifier
+        .requiredHeightIn(min = 52.dp)
+        .clip(FilterTileShape)
+        .drawBehind { drawRect(backgroundColor) }
+        .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = iconColor,
+      modifier = Modifier.requiredSize(18.dp),
+    )
+
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelLarge,
+      color = textColor,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+@Composable
+private fun SortOptionTile(
+  label: String,
+  isSelected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val translucentStyle = LocalTranslucentStyles.current
+  val backgroundColor by
+    animateColorAsState(
+      targetValue =
+        if (isSelected) colorScheme.inverseSurface else translucentStyle.default.background,
+      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+    )
+  val textColor by
+    animateColorAsState(
+      targetValue = if (isSelected) colorScheme.inverseOnSurface else colorScheme.onSurface,
+      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+    )
+
+  Box(
+    modifier =
+      modifier
+        .requiredHeightIn(min = 44.dp)
+        .clip(FilterTileShape)
+        .drawBehind { drawRect(backgroundColor) }
+        .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 10.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelLarge,
+      color = textColor,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
@@ -200,37 +392,14 @@ private fun getSortedPostsOrder(
   selectedSortBy: SortBy,
   selectedSortDirection: SortDirection,
 ): PostsSortOrder {
-  val postsSortOrder =
-    when (selectedSortBy) {
-      SortBy.Date ->
-        if (selectedSortDirection == SortDirection.Newest) PostsSortOrder.Latest
-        else PostsSortOrder.Oldest
+  return when (selectedSortBy) {
+    SortBy.Date ->
+      if (selectedSortDirection == SortDirection.Newest) PostsSortOrder.Latest
+      else PostsSortOrder.Oldest
 
-      SortBy.Added ->
-        if (selectedSortDirection == SortDirection.Newest) PostsSortOrder.AddedLatest
-        else PostsSortOrder.AddedOldest
-    }
-  return postsSortOrder
-}
-
-@Composable
-private fun SectionHeader(text: String, icon: ImageVector, modifier: Modifier = Modifier) {
-  Row(
-    modifier = modifier.padding(top = 24.dp, bottom = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = AppTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.requiredSize(16.dp),
-    )
-    Text(
-      text = text,
-      style = MaterialTheme.typography.labelLarge,
-      color = AppTheme.colorScheme.onSurfaceVariant,
-    )
+    SortBy.Added ->
+      if (selectedSortDirection == SortDirection.Newest) PostsSortOrder.AddedLatest
+      else PostsSortOrder.AddedOldest
   }
 }
 

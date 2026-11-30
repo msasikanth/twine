@@ -106,6 +106,7 @@ fun Button(
 fun TranslucentButton(
   text: String,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   leadingIcon: ImageVector? = null,
   trailingIcon: ImageVector? = null,
   onClick: () -> Unit,
@@ -119,7 +120,8 @@ fun TranslucentButton(
         .requiredHeightIn(min = 40.dp)
         .clip(CircleShape)
         .drawBehind { drawRect(translucentStyle.default.background) }
-        .clickable { onClick() },
+        .clickable(enabled = enabled) { onClick() }
+        .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
     contentAlignment = Alignment.Center,
   ) {
     val startPadding = if (leadingIcon == null) 20.dp else 16.dp

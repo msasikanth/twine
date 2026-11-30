@@ -325,6 +325,8 @@ private fun HomeContent(
     }
 
   val rootSizeClass = LocalRootWindowSizeClass.current
+  val isExpandedWidth =
+    rootSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
   val hasInlineNavigation =
     rootSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND)
   val isActiveSourceInPinnedSources =
@@ -460,7 +462,7 @@ private fun HomeContent(
     }
   }
 
-  if (state.showPostsSortFilter) {
+  if (state.showPostsSortFilter && !isExpandedWidth) {
     PostsPreferencesSheet(
       postsType = state.postsType,
       postsSortOrder = state.postsSortOrder,
@@ -531,6 +533,8 @@ private fun HomeContent(
           HomeTopAppBar(
             source = latestState.activeSource,
             postsType = latestState.postsType,
+            postsSortOrder = latestState.postsSortOrder,
+            showPostsSortFilter = latestState.showPostsSortFilter,
             listState = postsListState,
             hasUnreadPosts = latestState.hasUnreadPosts,
             confirmMarkAllAsRead = latestState.confirmMarkAllAsRead,
@@ -538,6 +542,10 @@ private fun HomeContent(
             onMenuClicked = onMenuClicked,
             onBackClicked = onHomeSelected,
             onShowPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(true)) },
+            onApplyPostsSortFilter = { postsType, postsSortOrder ->
+              dispatch(HomeEvent.OnPostsSortFilterApplied(postsType, postsSortOrder))
+            },
+            onDismissPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(show = false)) },
             onMarkPostsAsRead = { dispatch(HomeEvent.MarkPostsAsRead(it)) },
           )
         },

@@ -146,6 +146,7 @@ bugsnag {
 }
 
 dependencies {
+  debugImplementation(libs.compose.ui.tooling)
   debugImplementation(libs.leakcanary)
 
   implementation(project(":shared"))
