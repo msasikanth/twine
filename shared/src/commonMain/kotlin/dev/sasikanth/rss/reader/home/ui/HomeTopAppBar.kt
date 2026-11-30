@@ -28,6 +28,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,10 +56,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
@@ -67,6 +70,7 @@ import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -90,6 +94,8 @@ private const val APP_BAR_OPAQUE_THRESHOLD = 200f
 internal fun HomeTopAppBar(
   source: Source?,
   postsType: PostsType,
+  postsSortOrder: PostsSortOrder,
+  showPostsSortFilter: Boolean,
   listState: LazyListState,
   hasUnreadPosts: Boolean,
   confirmMarkAllAsRead: Boolean,
@@ -98,6 +104,8 @@ internal fun HomeTopAppBar(
   onMenuClicked: (() -> Unit)? = null,
   onBackClicked: () -> Unit = {},
   onShowPostsSortFilter: () -> Unit,
+  onApplyPostsSortFilter: (PostsType, PostsSortOrder) -> Unit,
+  onDismissPostsSortFilter: () -> Unit,
   onMarkPostsAsRead: (Source?) -> Unit,
 ) {
   val backgroundAlphaProvider =
@@ -173,37 +181,52 @@ internal fun HomeTopAppBar(
       }
     },
     actions = {
-      AnimatedContent(hasUnreadPosts, transitionSpec = { fadeIn().togetherWith(fadeOut()) }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Spacer(Modifier.width(12.dp))
+      val isExpandedWidth =
+        LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
+          WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
+        )
 
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(12.dp))
+
+        Box {
           PostTypePill(postsType = postsType, onClick = onShowPostsSortFilter)
 
-          AnimatedVisibility(
-            visible = it,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Spacer(Modifier.width(12.dp))
+          if (isExpandedWidth) {
+            PostsPreferencesPopover(
+              expanded = showPostsSortFilter,
+              postsType = postsType,
+              postsSortOrder = postsSortOrder,
+              onApply = onApplyPostsSortFilter,
+              onDismiss = onDismissPostsSortFilter,
+            )
+          }
+        }
 
-              CircularIconButton(
-                icon = TwineIcons.MarkAllAsRead,
-                label = stringResource(Res.string.markAllAsRead),
-                enabled = it,
-                backgroundColorProvider = { colorScheme.inverseSurface },
-                contentColorProvider = { colorScheme.inverseOnSurface },
-                borderColor = Color.Transparent,
-                onClick = {
-                  if (confirmMarkAllAsRead) {
-                    showConfirmDialog = true
-                  } else {
-                    hasUnreadPosts = false
-                    onMarkPostsAsRead(source)
-                  }
-                },
-              )
-            }
+        AnimatedVisibility(
+          visible = hasUnreadPosts,
+          enter = fadeIn() + scaleIn(),
+          exit = fadeOut() + scaleOut(),
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(12.dp))
+
+            CircularIconButton(
+              icon = TwineIcons.MarkAllAsRead,
+              label = stringResource(Res.string.markAllAsRead),
+              enabled = hasUnreadPosts,
+              backgroundColorProvider = { colorScheme.inverseSurface },
+              contentColorProvider = { colorScheme.inverseOnSurface },
+              borderColor = Color.Transparent,
+              onClick = {
+                if (confirmMarkAllAsRead) {
+                  showConfirmDialog = true
+                } else {
+                  hasUnreadPosts = false
+                  onMarkPostsAsRead(source)
+                }
+              },
+            )
           }
         }
       }
