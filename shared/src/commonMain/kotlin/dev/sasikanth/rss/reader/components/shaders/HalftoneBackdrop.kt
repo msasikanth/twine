@@ -68,8 +68,8 @@ internal const val HALFTONE_SHADER_SOURCE =
     float2 uv = fragCoord / res;
 
     float curveOffset =
-      uWaveAmp * sin(uv.x * 3.14159 - uTime * 0.5) +
-      (uWaveAmp * 0.5) * cos((uv.x * 1.4 - uv.y) * 4.2 + uTime * 0.35);
+      uWaveAmp * sin(uv.x * 3.14159 - uTime * 3.0) +
+      (uWaveAmp * 0.5) * cos((uv.x * 1.4 - uv.y) * 4.2 + uTime * 2.0);
     float sweep = uv.y * uSlopeY + (1.0 - uv.x) * uSlopeX + curveOffset;
     float tone = clamp(1.0 - smoothstep(uRampStart, uRampEnd, sweep), 0.0, 1.0);
     tone = pow(tone, 1.06) * uPeakTone;
@@ -218,7 +218,7 @@ internal fun HalftoneBackdrop(
         targetValue = (2.0 * PI).toFloat(),
         animationSpec =
           infiniteRepeatable(
-            animation = tween(durationMillis = 16_000, easing = LinearEasing),
+            animation = tween(durationMillis = 96_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
           ),
         label = "halftone_time",
