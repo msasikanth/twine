@@ -129,6 +129,7 @@ import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
+import dev.sasikanth.rss.reader.onboarding.OnboardingPlansViewModel
 import dev.sasikanth.rss.reader.onboarding.OnboardingViewModel
 import dev.sasikanth.rss.reader.opmlimport.OpmlImportViewModel
 import dev.sasikanth.rss.reader.placeholder.PlaceholderViewModel
@@ -212,6 +213,7 @@ fun App(
   appViewModel: () -> AppViewModel,
   placeholderViewModel: () -> PlaceholderViewModel,
   onboardingViewModel: () -> OnboardingViewModel,
+  onboardingPlansViewModel: () -> OnboardingPlansViewModel,
   homeViewModel: () -> HomeViewModel,
   feedsViewModel: () -> FeedsViewModel,
   readerViewModel: (SavedStateHandle) -> ReaderViewModel,
@@ -589,6 +591,12 @@ fun App(
             onboardingScreen(
               modifier = screenModifier,
               onboardingViewModel = onboardingViewModel,
+              navigator = navigator,
+            )
+
+            onboardingPlansScreen(
+              modifier = screenModifier,
+              onboardingPlansViewModel = onboardingPlansViewModel,
               navigator = navigator,
             )
 

@@ -25,4 +25,8 @@ sealed interface OpmlImportEvent {
   data object SelectionDismissed : OpmlImportEvent
 
   data object CancelClicked : OpmlImportEvent
+
+  data object UpgradeClicked : OpmlImportEvent
+
+  data object RefreshSubscription : OpmlImportEvent
 }

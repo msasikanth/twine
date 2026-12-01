@@ -30,9 +30,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.InverseButton
@@ -51,6 +57,8 @@ import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlResult
 import dev.sasikanth.rss.reader.feeds.ui.SelectedCheckIndicator
+import dev.sasikanth.rss.reader.resources.icons.StarShine
+import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -62,7 +70,9 @@ import twine.shared.generated.resources.settingsOpmlExporting
 import twine.shared.generated.resources.settingsOpmlImport
 import twine.shared.generated.resources.settingsOpmlImporting
 import twine.shared.generated.resources.settingsOpmlSelectionSubtitle
+import twine.shared.generated.resources.settingsOpmlSelectionSubtitleWithTotal
 import twine.shared.generated.resources.settingsOpmlSelectionTitle
+import twine.shared.generated.resources.settingsOpmlUnlockUnlimited
 
 @Composable
 internal fun OPMLSettingItem(
@@ -141,6 +151,7 @@ internal fun OpmlFeedSelectionSheet(
   selectionLimit: Int,
   onFeedsSelected: (List<OpmlFeed>) -> Unit,
   onDismiss: () -> Unit,
+  onUpgradeClick: (() -> Unit)? = null,
 ) {
   ModalSheet(
     onDismissRequest = onDismiss,
@@ -148,6 +159,7 @@ internal fun OpmlFeedSelectionSheet(
     contentColor = AppTheme.colorScheme.onSurface,
   ) {
     var selectedFeeds by remember { mutableStateOf(emptySet<OpmlFeed>()) }
+    val hasMoreThanLimit = feeds.size > selectionLimit
 
     Column(modifier = Modifier.fillMaxWidth()) {
       LazyColumn(
@@ -166,11 +178,54 @@ internal fun OpmlFeedSelectionSheet(
             Spacer(Modifier.height(4.dp))
 
             Text(
-              modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp),
-              text = stringResource(Res.string.settingsOpmlSelectionSubtitle, selectionLimit),
+              modifier =
+                Modifier.padding(horizontal = 24.dp)
+                  .padding(
+                    bottom = if (onUpgradeClick != null && hasMoreThanLimit) 8.dp else 16.dp
+                  ),
+              text =
+                if (hasMoreThanLimit) {
+                  stringResource(
+                    Res.string.settingsOpmlSelectionSubtitleWithTotal,
+                    selectionLimit,
+                    feeds.size,
+                  )
+                } else {
+                  stringResource(Res.string.settingsOpmlSelectionSubtitle, selectionLimit)
+                },
               style = MaterialTheme.typography.labelLarge,
               color = AppTheme.colorScheme.onSurfaceVariant,
             )
+
+            if (onUpgradeClick != null && hasMoreThanLimit) {
+              Row(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 12.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AppTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                    .clickable(onClick = onUpgradeClick)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(
+                  modifier = Modifier.size(16.dp),
+                  imageVector = TwineIcons.StarShine,
+                  contentDescription = null,
+                  tint = AppTheme.colorScheme.primary,
+                )
+
+                Spacer(Modifier.width(8.dp))
+
+                Text(
+                  text = stringResource(Res.string.settingsOpmlUnlockUnlimited),
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.SemiBold,
+                  color = AppTheme.colorScheme.primary,
+                )
+              }
+            }
 
             HorizontalDivider(color = AppTheme.colorScheme.outlineVariant)
           }

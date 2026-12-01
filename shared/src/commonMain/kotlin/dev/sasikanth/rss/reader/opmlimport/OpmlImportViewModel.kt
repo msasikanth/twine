@@ -61,6 +61,7 @@ class OpmlImportViewModel(
   val effects = _effects.asSharedFlow()
 
   private var isCancelled = false
+  private var pendingSources: List<OpmlSource>? = null
 
   init {
     opmlManager.result
@@ -77,8 +78,15 @@ class OpmlImportViewModel(
   fun dispatch(event: OpmlImportEvent) {
     when (event) {
       is OpmlImportEvent.FeedsSelected -> feedsSelected(event.feeds)
-      OpmlImportEvent.SelectionDismissed -> viewModelScope.launch { goBack() }
+      OpmlImportEvent.SelectionDismissed -> {
+        pendingSources = null
+        viewModelScope.launch { goBack() }
+      }
       OpmlImportEvent.CancelClicked -> cancelImport()
+      OpmlImportEvent.UpgradeClicked -> {
+        viewModelScope.launch { _effects.emit(OpmlImportEffect.OpenPaywall) }
+      }
+      OpmlImportEvent.RefreshSubscription -> refreshSubscription()
     }
   }
 
@@ -93,6 +101,7 @@ class OpmlImportViewModel(
       if (billingHandler.isSubscribed()) {
         startImport(sources)
       } else {
+        pendingSources = sources
         val feeds =
           sources.flatMap { source ->
             when (source) {
@@ -105,8 +114,22 @@ class OpmlImportViewModel(
     }
   }
 
+  private fun refreshSubscription() {
+    viewModelScope.launch {
+      val sources = pendingSources ?: return@launch
+      if (_state.value.feedsToSelect == null || _state.value.isImporting) return@launch
+
+      if (billingHandler.isSubscribed()) {
+        pendingSources = null
+        _state.update { it.copy(feedsToSelect = null) }
+        startImport(sources)
+      }
+    }
+  }
+
   private fun feedsSelected(feeds: List<OpmlFeed>) {
     viewModelScope.launch {
+      pendingSources = null
       _state.update { it.copy(feedsToSelect = null) }
 
       val feedsToImport = feeds.take(remainingFreeFeeds())

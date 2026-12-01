@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.reader.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDp
@@ -151,6 +152,7 @@ private val PillSlideSpringSpec =
     dampingRatio = Spring.DampingRatioLowBouncy,
     stiffness = Spring.StiffnessMediumLow,
   )
+private val PillContentCrossfadeSpec = tween<Float>(durationMillis = 220)
 
 @Immutable
 internal sealed interface ReaderPillMode {
@@ -168,13 +170,11 @@ internal sealed interface ReaderPillMode {
   data object Video : ReaderPillMode
 }
 
-private fun ReaderPillMode.pillModeKey(): Int =
-  when (this) {
-    is ReaderPillMode.Article -> 0
-    is ReaderPillMode.PodcastUtility,
-    is ReaderPillMode.PodcastMiniPlayer -> 1
-    ReaderPillMode.Video -> 2
-  }
+private enum class PillStartSlot {
+  OpenBrowser,
+  Share,
+  MiniPlayerArtwork,
+}
 
 @Composable
 internal fun ReaderActionPill(
@@ -207,139 +207,28 @@ internal fun ReaderActionPill(
       }
     }
 
-  AnimatedContent(
-    modifier = modifier,
-    targetState = mode,
-    contentKey = { it.pillModeKey() },
-    transitionSpec = {
-      fadeIn(tween(durationMillis = 180, delayMillis = 60)) togetherWith
-        fadeOut(tween(durationMillis = 80)) using
-        SizeTransform { _, _ -> PillModeSizeTransform }
-    },
-    contentAlignment = Alignment.Center,
-  ) { targetMode ->
-    when (targetMode) {
-      is ReaderPillMode.Article -> {
-        ArticleShortcutActionPill(
-          isFullArticleLoaded = targetMode.loadFullArticle,
-          toggleLabel = stringResource(Res.string.cdLoadFullArticle),
-          colorScheme = colorScheme,
-          openInBrowserClick = openInBrowserClick,
-          loadFullArticleClick = loadFullArticleClick,
-          openReaderViewSettings = openReaderViewSettings,
-        )
-      }
-      is ReaderPillMode.PodcastUtility,
-      is ReaderPillMode.PodcastMiniPlayer -> {
-        PodcastActionPill(
-          mode = targetMode,
-          colorScheme = colorScheme,
-          openInBrowserClick = openInBrowserClick,
-          loadFullArticleClick = loadFullArticleClick,
-          openReaderViewSettings = openReaderViewSettings,
-          onMiniPlayPauseClick = onMiniPlayPauseClick,
-          onExpandPlayerClick = onExpandPlayerClick,
-        )
-      }
-      ReaderPillMode.Video -> {
-        VideoActionPill(
-          colorScheme = colorScheme,
-          onShareClick = onShareClick,
-          watchVideoClick = watchVideoClick,
-          openReaderViewSettings = openReaderViewSettings,
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun ArticleShortcutActionPill(
-  isFullArticleLoaded: Boolean,
-  toggleLabel: String,
-  colorScheme: AppColorScheme,
-  openInBrowserClick: () -> Unit,
-  loadFullArticleClick: () -> Unit,
-  openReaderViewSettings: () -> Unit,
-) {
-  Row(
-    modifier = Modifier.wrapContentWidth().height(BottomBarHeight).padding(horizontal = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    val transition = updateTransition(isFullArticleLoaded)
-    val readerViewToggleWidthState =
-      transition.animateDp(transitionSpec = { ToggleSpringSpec }) { if (it) 88.dp else 72.dp }
-    val readerViewToggleVerticalPaddingState =
-      transition.animateDp(transitionSpec = { ToggleSpringSpec }) { if (it) 8.dp else 12.dp }
-    val toggleProgressState = transition.animateFloat { if (it) 1f else 0f }
-
-    PillIconButton(
-      label = stringResource(Res.string.openWebsite),
-      icon = TwineIcons.OpenBrowser,
-      onClick = openInBrowserClick,
-      contentColor = { colorScheme.onSurfaceVariant },
-    )
-
-    ReaderActionTooltip(label = toggleLabel) {
-      BottomBarToggleIconButton(
-        label = toggleLabel,
-        icon = TwineIcons.ArticleShortcut,
-        onClick = loadFullArticleClick,
-        verticalPadding = { readerViewToggleVerticalPaddingState.value },
-        backgroundColor = {
-          lerpColor(
-            colorScheme.surfaceContainerHighest,
-            colorScheme.primaryContainer,
-            toggleProgressState.value,
-          )
-        },
-        contentColor = {
-          lerpColor(
-            colorScheme.onSurface,
-            colorScheme.onPrimaryContainer,
-            toggleProgressState.value,
-          )
-        },
-        minWidth = { readerViewToggleWidthState.value },
-      )
-    }
-
-    PillIconButton(
-      label = stringResource(Res.string.readerSettings),
-      icon = TwineIcons.Settings,
-      onClick = openReaderViewSettings,
-      contentColor = { colorScheme.onSurfaceVariant },
-    )
-  }
-}
-
-@Composable
-private fun PodcastActionPill(
-  mode: ReaderPillMode,
-  colorScheme: AppColorScheme,
-  openInBrowserClick: () -> Unit,
-  loadFullArticleClick: () -> Unit,
-  openReaderViewSettings: () -> Unit,
-  onMiniPlayPauseClick: () -> Unit,
-  onExpandPlayerClick: () -> Unit,
-) {
   val isMiniPlayer = mode is ReaderPillMode.PodcastMiniPlayer
   var lastMiniPlayerMode by remember { mutableStateOf<ReaderPillMode.PodcastMiniPlayer?>(null) }
   if (mode is ReaderPillMode.PodcastMiniPlayer) {
     lastMiniPlayerMode = mode
   }
-  var lastShowFullArticle by remember { mutableStateOf(false) }
-  if (mode is ReaderPillMode.PodcastUtility) {
-    lastShowFullArticle = mode.showFullArticle
-  }
+
+  val startSlot =
+    when (mode) {
+      is ReaderPillMode.Article,
+      is ReaderPillMode.PodcastUtility -> PillStartSlot.OpenBrowser
+      ReaderPillMode.Video -> PillStartSlot.Share
+      is ReaderPillMode.PodcastMiniPlayer -> PillStartSlot.MiniPlayerArtwork
+    }
 
   val isToggleActive =
     when (mode) {
-      is ReaderPillMode.PodcastMiniPlayer -> mode.isPlaying
+      is ReaderPillMode.Article -> mode.loadFullArticle
       is ReaderPillMode.PodcastUtility -> mode.showFullArticle
-      else -> false
+      is ReaderPillMode.PodcastMiniPlayer -> mode.isPlaying
+      ReaderPillMode.Video -> true
     }
+
   val transition = updateTransition(isToggleActive)
   val toggleWidthState =
     transition.animateDp(transitionSpec = { ToggleSpringSpec }) { if (it) 88.dp else 72.dp }
@@ -354,82 +243,105 @@ private fun PodcastActionPill(
     )
   val endPadding by
     animateDpAsState(
-      targetValue = if (isMiniPlayer) toggleVerticalPaddingState.value else 12.dp,
+      targetValue = if (isMiniPlayer && isToggleActive) 8.dp else 12.dp,
       animationSpec = ToggleSpringSpec,
     )
 
   Row(
     modifier =
-      Modifier.wrapContentWidth()
+      modifier
+        .wrapContentWidth()
         .height(BottomBarHeight)
         .padding(start = startPadding, end = endPadding),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     AnimatedContent(
-      targetState = isMiniPlayer,
+      targetState = startSlot,
       transitionSpec = {
-        fadeIn(tween(durationMillis = 180, delayMillis = 60)) togetherWith
-          fadeOut(tween(durationMillis = 80)) using
-          SizeTransform { _, _ -> PillModeSizeTransform }
+        fadeIn(PillContentCrossfadeSpec) togetherWith
+          fadeOut(PillContentCrossfadeSpec) using
+          SizeTransform(clip = false) { _, _ -> PillModeSizeTransform }
       },
       contentAlignment = Alignment.Center,
-    ) { miniPlayer ->
-      if (miniPlayer) {
-        val miniMode = lastMiniPlayerMode
-        if (miniMode != null) {
-          val expandLabel = stringResource(Res.string.readerExpandPlayer)
-          ReaderActionTooltip(label = expandLabel) {
-            CircularProgressArtwork(
-              coverUrl = miniMode.coverUrl,
-              progress = miniMode.progress,
-              isBuffering = miniMode.isBuffering,
-              slotSize = MiniArtworkSlotSize,
-              artworkSize = MiniArtworkSize,
-              fallbackIconSize = 16.dp,
-              ringColor = colorScheme.primary,
-              trackColor = colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-              modifier =
-                Modifier.clip(CircleShape)
-                  .semantics {
-                    role = Role.Button
-                    contentDescription = expandLabel
-                  }
-                  .clickable(onClick = onExpandPlayerClick),
-            )
+    ) { targetStartSlot ->
+      when (targetStartSlot) {
+        PillStartSlot.OpenBrowser -> {
+          PillIconButton(
+            label = stringResource(Res.string.openWebsite),
+            icon = TwineIcons.OpenBrowser,
+            onClick = openInBrowserClick,
+            contentColor = { colorScheme.onSurfaceVariant },
+          )
+        }
+        PillStartSlot.Share -> {
+          PillIconButton(
+            label = stringResource(Res.string.share),
+            icon = TwineIcons.Share,
+            onClick = onShareClick,
+            contentColor = { colorScheme.onSurfaceVariant },
+          )
+        }
+        PillStartSlot.MiniPlayerArtwork -> {
+          val miniMode = lastMiniPlayerMode
+          if (miniMode != null) {
+            val expandLabel = stringResource(Res.string.readerExpandPlayer)
+            ReaderActionTooltip(label = expandLabel) {
+              CircularProgressArtwork(
+                coverUrl = miniMode.coverUrl,
+                progress = miniMode.progress,
+                isBuffering = miniMode.isBuffering,
+                slotSize = MiniArtworkSlotSize,
+                artworkSize = MiniArtworkSize,
+                fallbackIconSize = 16.dp,
+                ringColor = colorScheme.primary,
+                trackColor = colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+                modifier =
+                  Modifier.clip(CircleShape)
+                    .semantics {
+                      role = Role.Button
+                      contentDescription = expandLabel
+                    }
+                    .clickable(onClick = onExpandPlayerClick),
+              )
+            }
           }
         }
-      } else {
-        PillIconButton(
-          label = stringResource(Res.string.openWebsite),
-          icon = TwineIcons.OpenBrowser,
-          onClick = openInBrowserClick,
-          contentColor = { colorScheme.onSurfaceVariant },
-        )
       }
     }
 
     Spacer(Modifier.width(8.dp))
 
     val centerLabel =
-      if (isMiniPlayer) {
-        stringResource(if (mode.isPlaying) Res.string.pause else Res.string.play)
-      } else {
-        stringResource(
-          if (lastShowFullArticle) {
-            Res.string.readerCollapseEpisodePage
-          } else {
-            Res.string.readerLoadEpisodePage
-          }
-        )
+      when (mode) {
+        is ReaderPillMode.Article -> stringResource(Res.string.cdLoadFullArticle)
+        is ReaderPillMode.PodcastUtility ->
+          stringResource(
+            if (mode.showFullArticle) {
+              Res.string.readerCollapseEpisodePage
+            } else {
+              Res.string.readerLoadEpisodePage
+            }
+          )
+        is ReaderPillMode.PodcastMiniPlayer ->
+          stringResource(if (mode.isPlaying) Res.string.pause else Res.string.play)
+        ReaderPillMode.Video -> stringResource(Res.string.cdWatchVideo)
       }
     val centerIcon =
-      if (isMiniPlayer) {
-        if (mode.isPlaying) TwineIcons.Pause else TwineIcons.Play
-      } else {
-        TwineIcons.ArticleShortcut
+      when (mode) {
+        is ReaderPillMode.Article,
+        is ReaderPillMode.PodcastUtility -> TwineIcons.ArticleShortcut
+        is ReaderPillMode.PodcastMiniPlayer ->
+          if (mode.isPlaying) TwineIcons.Pause else TwineIcons.Play
+        ReaderPillMode.Video -> TwineIcons.Play
       }
-    val centerOnClick = if (isMiniPlayer) onMiniPlayPauseClick else loadFullArticleClick
-    val showProgress = isMiniPlayer && mode.isBuffering
+    val centerOnClick =
+      when (mode) {
+        is ReaderPillMode.Article,
+        is ReaderPillMode.PodcastUtility -> loadFullArticleClick
+        is ReaderPillMode.PodcastMiniPlayer -> onMiniPlayPauseClick
+        ReaderPillMode.Video -> watchVideoClick
+      }
+    val showProgress = mode is ReaderPillMode.PodcastMiniPlayer && mode.isBuffering
 
     ReaderActionTooltip(label = centerLabel) {
       BottomBarToggleIconButton(
@@ -459,11 +371,11 @@ private fun PodcastActionPill(
     AnimatedVisibility(
       visible = !isMiniPlayer,
       enter =
-        fadeIn(tween(durationMillis = 180, delayMillis = 60)) +
+        fadeIn(PillContentCrossfadeSpec) +
           slideInHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
           expandHorizontally(animationSpec = PillModeSizeTransform, expandFrom = Alignment.Start),
       exit =
-        fadeOut(tween(durationMillis = 100)) +
+        fadeOut(tween(durationMillis = 120)) +
           slideOutHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
           shrinkHorizontally(animationSpec = PillModeSizeTransform, shrinkTowards = Alignment.Start),
     ) {
@@ -477,47 +389,6 @@ private fun PodcastActionPill(
         )
       }
     }
-  }
-}
-
-@Composable
-private fun VideoActionPill(
-  colorScheme: AppColorScheme,
-  onShareClick: () -> Unit,
-  watchVideoClick: () -> Unit,
-  openReaderViewSettings: () -> Unit,
-) {
-  Row(
-    modifier = Modifier.wrapContentWidth().height(BottomBarHeight).padding(horizontal = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    PillIconButton(
-      label = stringResource(Res.string.share),
-      icon = TwineIcons.Share,
-      onClick = onShareClick,
-      contentColor = { colorScheme.onSurfaceVariant },
-    )
-
-    val watchTooltipLabel = stringResource(Res.string.cdWatchVideo)
-    ReaderActionTooltip(label = watchTooltipLabel) {
-      BottomBarToggleIconButton(
-        label = watchTooltipLabel,
-        icon = TwineIcons.Play,
-        onClick = watchVideoClick,
-        verticalPadding = { 8.dp },
-        backgroundColor = { colorScheme.primaryContainer },
-        contentColor = { colorScheme.onPrimaryContainer },
-        minWidth = { 88.dp },
-      )
-    }
-
-    PillIconButton(
-      label = stringResource(Res.string.readerSettings),
-      icon = TwineIcons.Settings,
-      onClick = openReaderViewSettings,
-      contentColor = { colorScheme.onSurfaceVariant },
-    )
   }
 }
 
@@ -840,7 +711,6 @@ private fun BottomBarToggleIconButton(
   modifier: Modifier = Modifier,
   showProgress: Boolean = false,
 ) {
-  val painter = rememberVectorPainter(icon)
   Box(
     modifier =
       modifier
@@ -873,15 +743,21 @@ private fun BottomBarToggleIconButton(
         .clickable { onClick() },
     contentAlignment = Alignment.Center,
   ) {
-    if (showProgress) {
-      ToggleProgressIndicator(color = contentColor)
-    } else {
-      Spacer(
-        modifier =
-          Modifier.requiredSize(20.dp).drawBehind {
-            with(painter) { draw(size = size, colorFilter = ColorFilter.tint(contentColor())) }
-          }
-      )
+    Crossfade(
+      targetState = if (showProgress) null else icon,
+      animationSpec = PillContentCrossfadeSpec,
+    ) { targetIcon ->
+      if (targetIcon == null) {
+        ToggleProgressIndicator(color = contentColor)
+      } else {
+        val painter = rememberVectorPainter(targetIcon)
+        Spacer(
+          modifier =
+            Modifier.requiredSize(20.dp).drawBehind {
+              with(painter) { draw(size = size, colorFilter = ColorFilter.tint(contentColor())) }
+            }
+        )
+      }
     }
   }
 }

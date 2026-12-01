@@ -28,9 +28,12 @@ import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import dev.sasikanth.rss.reader.utils.Constants
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -53,6 +56,9 @@ class DiscoveryViewModel(
 
   private val _state = MutableStateFlow(DiscoveryState.DEFAULT)
   val state: StateFlow<DiscoveryState> = _state.asStateFlow()
+
+  private val _effects = MutableSharedFlow<DiscoveryEffect>()
+  val effects = _effects.asSharedFlow()
 
   private var hasAddedFeeds = false
 
@@ -87,6 +93,14 @@ class DiscoveryViewModel(
       DiscoveryEvent.HideFeedInfo -> {
         _state.update { it.copy(selectedFeed = null) }
       }
+      DiscoveryEvent.RefreshSubscription -> refreshSubscription()
+    }
+  }
+
+  private fun refreshSubscription() {
+    viewModelScope.launch {
+      val isSubscribed = billingHandler.isSubscribed()
+      _state.update { it.copy(isSubscribed = isSubscribed) }
     }
   }
 
@@ -100,6 +114,13 @@ class DiscoveryViewModel(
 
   private fun addFeed(feed: DiscoveryFeed) {
     viewModelScope.launch(dispatchersProvider.io) {
+      if (
+        !_state.value.isSubscribed && _state.value.addedFeedLinks.size >= Constants.MAX_FREE_FEEDS
+      ) {
+        _effects.emit(DiscoveryEffect.OpenPaywall)
+        return@launch
+      }
+
       val link = feed.link
       _state.update { it.copy(inProgressFeedLinks = it.inProgressFeedLinks + link) }
       try {
