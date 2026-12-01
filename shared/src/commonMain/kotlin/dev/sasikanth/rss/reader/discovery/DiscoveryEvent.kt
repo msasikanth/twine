@@ -26,13 +26,26 @@ sealed interface DiscoveryEvent {
 
   data object Refresh : DiscoveryEvent
 
+  data class CategorySelected(val category: String?) : DiscoveryEvent
+
   data class SearchQueryChanged(val query: TextFieldValue) : DiscoveryEvent
 
   data class AddFeedClicked(val feed: DiscoveryFeed) : DiscoveryEvent
 
-  data class ShowFeedInfo(val feed: DiscoveryFeed) : DiscoveryEvent
+  data class RemoveFeedClicked(val feed: DiscoveryFeed, val requireConfirmation: Boolean) :
+    DiscoveryEvent
 
-  data object HideFeedInfo : DiscoveryEvent
+  data object ConfirmRemoveFeed : DiscoveryEvent
+
+  data object DismissRemoveFeedDialog : DiscoveryEvent
+
+  data class ShowFeedPreview(val feed: DiscoveryFeed, val category: String?) : DiscoveryEvent
+
+  data object RetryFeedPreview : DiscoveryEvent
+
+  data object HideFeedPreview : DiscoveryEvent
+
+  data class LookupCustomFeed(val query: String) : DiscoveryEvent
 
   data object RefreshSubscription : DiscoveryEvent
 }
