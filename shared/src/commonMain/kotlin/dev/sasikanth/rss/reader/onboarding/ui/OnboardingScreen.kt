@@ -31,8 +31,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -66,6 +67,7 @@ import dev.sasikanth.rss.reader.onboarding.OnboardingViewModel
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -114,15 +116,50 @@ private fun OnboardingContent(onEvent: (OnboardingEvent) -> Unit, modifier: Modi
   Box(modifier = modifier.fillMaxSize()) {
     HalftoneBackdrop(modifier = Modifier.fillMaxSize(), config = HalftoneConfig.Onboarding)
 
-    Scaffold(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) { paddingValues
-      ->
+    Scaffold(
+      modifier = Modifier.fillMaxSize(),
+      containerColor = Color.Transparent,
+      bottomBar = {
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .wrapContentWidth(Alignment.CenterHorizontally)
+              .widthIn(max = Constants.MAX_CONTENT_WIDTH)
+              .fillMaxWidth()
+              .navigationBarsPadding()
+              .padding(
+                start = 28.dp,
+                end = 28.dp,
+                bottom = if (platform !is Platform.Apple) 16.dp else 0.dp,
+              )
+        ) {
+          Button(
+            onClick = { onEvent(OnboardingEvent.GetStartedClicked) },
+            modifier =
+              Modifier.fillMaxWidth().height(56.dp).graphicsLayer {
+                val p = entranceProgress.value
+                alpha = p
+                translationY = (1f - p) * slideOffsetPx * 1.4f
+              },
+            shape = MaterialTheme.shapes.extraLarge,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = colorScheme.primary,
+                contentColor = colorScheme.onPrimary,
+              ),
+          ) {
+            Text(
+              text = stringResource(Res.string.onboardingGetStarted).uppercase(),
+              style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.8.sp),
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
+        }
+      },
+    ) { paddingValues ->
       Column(
         modifier =
-          Modifier.restrictContentWidth()
-            .padding(paddingValues)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 28.dp)
+          Modifier.restrictContentWidth().padding(paddingValues).padding(horizontal = 28.dp)
       ) {
         Spacer(Modifier.weight(1f))
 
@@ -220,34 +257,6 @@ private fun OnboardingContent(onEvent: (OnboardingEvent) -> Unit, modifier: Modi
         )
 
         Spacer(Modifier.height(40.dp))
-
-        Button(
-          onClick = { onEvent(OnboardingEvent.GetStartedClicked) },
-          modifier =
-            Modifier.fillMaxWidth().height(56.dp).graphicsLayer {
-              val p = entranceProgress.value
-              alpha = p
-              translationY = (1f - p) * slideOffsetPx * 1.4f
-            },
-          shape = MaterialTheme.shapes.extraLarge,
-          colors =
-            ButtonDefaults.buttonColors(
-              containerColor = colorScheme.primary,
-              contentColor = colorScheme.onPrimary,
-            ),
-        ) {
-          Text(
-            text = stringResource(Res.string.onboardingGetStarted).uppercase(),
-            style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.8.sp),
-            fontWeight = FontWeight.SemiBold,
-          )
-        }
-
-        if (platform !is Platform.Apple) {
-          Spacer(Modifier.height(24.dp))
-        } else {
-          Spacer(Modifier.height(12.dp))
-        }
       }
     }
   }
