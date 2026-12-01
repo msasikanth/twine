@@ -98,6 +98,8 @@
   <string name="settingsOpmlCancel">Cancel</string>
   <string name="settingsOpmlSelectionTitle">Select feeds</string>
   <string name="settingsOpmlSelectionSubtitle">You can select up to %1$d feeds under the free plan.</string>
+  <string name="settingsOpmlSelectionSubtitleWithTotal">Free includes up to %1$d feeds. Select up to %1$d below, or upgrade to import all %2$d feeds.</string>
+  <string name="settingsOpmlUnlockUnlimited">Unlock unlimited feeds with Twine Pro</string>
   <string name="settingsFreeFeedLimitReached">You have reached the maximum number of free feeds.</string>
   <string name="settingsUpgradeToPremium">Go Premium</string>
   <string name="settingsPostsDeletionPeriodTitle">Delete posts older than</string>
@@ -461,11 +463,11 @@
   <string name="premiumPaywallTitle">Unlock Twine Pro</string>
   <string name="premiumPaywallSubtitle">Get access to all premium features and support the development of Twine.</string>
   <string name="premiumPaywallFeature1Title">Unlimited feeds</string>
-  <string name="premiumPaywallFeature1Desc">Add more than %1$d feeds, and enable OPML importing.</string>
+  <string name="premiumPaywallFeature1Desc">Add more than %1$d feeds and import entire OPML files without limits.</string>
   <string name="premiumPaywallFeature2Title">Cloud sync</string>
   <string name="premiumPaywallFeature2Desc">Unlock Miniflux, FreshRSS and other cloud integrations.</string>
-  <string name="premiumPaywallFeature3Title">Themes</string>
-  <string name="premiumPaywallFeature3Desc">Keep Twine dynamic or stick to your favorite color palette.</string>
+  <string name="premiumPaywallFeature3Title">Themes &amp; customization</string>
+  <string name="premiumPaywallFeature3Desc">Unlock all color palettes, custom reader fonts, and app icons.</string>
   <string name="premiumPaywallFeature4Title">Widgets</string>
   <string name="premiumPaywallFeature4Desc">Get access to powerful home screen widgets.</string>
   <string name="premiumPaywallPrivacyPolicy">Privacy policy</string>

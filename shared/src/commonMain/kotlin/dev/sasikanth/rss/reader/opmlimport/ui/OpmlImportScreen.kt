@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -57,15 +59,21 @@ internal fun OpmlImportScreen(
   viewModel: OpmlImportViewModel,
   goBack: () -> Unit,
   onImportComplete: () -> Unit,
+  openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    viewModel.dispatch(OpmlImportEvent.RefreshSubscription)
+  }
 
   LaunchedEffect(Unit) {
     viewModel.effects.collect { effect ->
       when (effect) {
         OpmlImportEffect.GoBack -> goBack()
         OpmlImportEffect.ImportComplete -> onImportComplete()
+        OpmlImportEffect.OpenPaywall -> openPaywall()
       }
     }
   }
@@ -102,6 +110,7 @@ internal fun OpmlImportScreen(
         selectionLimit = state.selectionLimit,
         onFeedsSelected = { viewModel.dispatch(OpmlImportEvent.FeedsSelected(it)) },
         onDismiss = { viewModel.dispatch(OpmlImportEvent.SelectionDismissed) },
+        onUpgradeClick = { viewModel.dispatch(OpmlImportEvent.UpgradeClicked) },
       )
     }
 

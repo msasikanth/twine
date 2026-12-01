@@ -659,6 +659,7 @@ fun EntryProviderScope<NavKey>.opmlImportScreen(
       viewModel = viewModel,
       goBack = { navigator.goBack() },
       onImportComplete = { navigator.navigateToMain() },
+      openPaywall = { navigator.navigate(Screen.Paywall) },
     )
   }
 }

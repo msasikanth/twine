@@ -207,6 +207,7 @@ private fun SettingsServicesContent(
           selectionLimit = state.opmlFeedSelectionLimit,
           onFeedsSelected = { dispatch(SettingsEvent.OnOpmlFeedsSelected(it)) },
           onDismiss = { dispatch(SettingsEvent.ClearOpmlFeedsToSelect) },
+          onUpgradeClick = openPaywall,
         )
       }
 
