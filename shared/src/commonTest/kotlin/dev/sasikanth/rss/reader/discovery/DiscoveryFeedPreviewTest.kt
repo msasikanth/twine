@@ -22,6 +22,8 @@ import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.core.model.DiscoveryGroup
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
+import dev.sasikanth.rss.reader.discovery.ui.DiscoveryFeedActionState
+import dev.sasikanth.rss.reader.discovery.ui.resolveDiscoveryFeedActionState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -30,6 +32,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -231,5 +234,92 @@ class DiscoveryFeedPreviewTest {
     val plainQueryWithMatch = state.copy(searchQuery = TextFieldValue("Verge"))
     assertFalse(plainQueryWithMatch.filteredGroups.isEmpty())
     assertFalse(plainQueryWithMatch.canShowCustomLookupCard)
+  }
+
+  @Test
+  fun discoveryStateTracksRecentlyAddedFeedsAndActionStates() {
+    val vergeFeed =
+      DiscoveryFeed(
+        name = "The Verge",
+        link = "https://www.theverge.com/rss/index.xml/",
+        description = "Technology news and reviews",
+        homepageLink = "https://www.theverge.com",
+        icon = "",
+        useFeedIcon = false,
+      )
+    val aliasedFeed =
+      DiscoveryFeed(
+        name = "Indie Dev",
+        link = "http://old.indiedev.example/feed",
+        description = "Kotlin and Compose notes",
+        homepageLink = "https://indiedev.example",
+        icon = "",
+        useFeedIcon = false,
+      )
+
+    val state =
+      DiscoveryState.DEFAULT.copy(
+        recentlyAddedFeedLinks = persistentSetOf("https://indiedev.example/feed.xml"),
+        resolvedLinkAliases =
+          persistentMapOf("http://old.indiedev.example/feed" to "https://indiedev.example/feed.xml"),
+      )
+
+    assertFalse(state.isFeedRecentlyAdded(vergeFeed))
+    assertTrue(state.isFeedRecentlyAdded(aliasedFeed))
+
+    assertEquals(
+      DiscoveryFeedActionState.Add,
+      resolveDiscoveryFeedActionState(
+        isAdded = false,
+        isRecentlyAdded = false,
+        isLoading = false,
+        allowRemoveState = true,
+      ),
+    )
+    assertEquals(
+      DiscoveryFeedActionState.Loading,
+      resolveDiscoveryFeedActionState(
+        isAdded = false,
+        isRecentlyAdded = false,
+        isLoading = true,
+        allowRemoveState = true,
+      ),
+    )
+    assertEquals(
+      DiscoveryFeedActionState.Added,
+      resolveDiscoveryFeedActionState(
+        isAdded = true,
+        isRecentlyAdded = true,
+        isLoading = true,
+        allowRemoveState = true,
+      ),
+    )
+    assertEquals(
+      DiscoveryFeedActionState.Added,
+      resolveDiscoveryFeedActionState(
+        isAdded = true,
+        isRecentlyAdded = true,
+        isLoading = false,
+        allowRemoveState = true,
+      ),
+    )
+    assertEquals(
+      DiscoveryFeedActionState.Remove,
+      resolveDiscoveryFeedActionState(
+        isAdded = true,
+        isRecentlyAdded = false,
+        isLoading = false,
+        allowRemoveState = true,
+      ),
+    )
+    assertEquals(
+      DiscoveryFeedActionState.Added,
+      resolveDiscoveryFeedActionState(
+        isAdded = true,
+        isRecentlyAdded = false,
+        isLoading = false,
+        allowRemoveState = false,
+      ),
+    )
   }
 }
