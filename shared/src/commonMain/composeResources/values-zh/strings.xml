@@ -378,6 +378,26 @@
   <string name="discoveryAddFeed">添加</string>
   <string name="discoveryAdded">已添加</string>
   <string name="discoveryRefresh">刷新</string>
+  <string name="discoveryOnboardingTitle">Pick your feeds</string>
+  <string name="discoveryOnboardingHintCompact">Pick at least 3 feeds to start reading</string>
+  <string name="discoveryOnboardingHintWithLimitCompact">Pick at least 3 feeds to start · %1$d / %2$d free</string>
+  <string name="discoveryImportOpmlShort">Import OPML</string>
+  <string name="discoverySearchHintWithUrl">Search feeds or websites</string>
+  <string name="discoveryAllCategories">All</string>
+  <string name="discoverySearchAllCategories">Search all categories</string>
+  <string name="discoveryNoResults">No matching feeds found</string>
+  <string name="discoveryLookupTitle">Look up "%1$s"</string>
+  <string name="discoveryLookupSubtitle">Preview recent posts and add from this website or feed URL</string>
+  <string name="discoveryRecentPosts">Recent posts</string>
+  <string name="discoveryNoRecentPosts">No recent posts available in this feed</string>
+  <string name="discoveryPreviewError">Couldn't load recent posts</string>
+  <string name="discoveryPreviewRetry">Retry</string>
+  <string name="discoveryPreviewAudio">Audio</string>
+  <string name="discoveryUpdatedAt">Updated %1$s</string>
+  <string name="discoveryCadenceOccasional">Occasional</string>
+  <string name="discoveryCopied">Copied</string>
+  <string name="discoveryAddFeedFull">Add feed</string>
+  <string name="discoveryFeedError">Couldn't add %1$s: %2$s</string>
   <string name="accountSelectionTitle">选择你的账户</string>
   <string name="accountSelectionSubtitle">选择你想用于存储订阅源和收藏的位置。</string>
   <string name="accountSelectionLocal">本地</string>
@@ -418,6 +438,21 @@
   </plurals>
   <plurals name="blockedWordsCount">
     <item quantity="other">已屏蔽 %1$d 个关键词</item>
+  </plurals>
+  <plurals name="discoveryOnboardingSelectMore">
+    <item quantity="other">Select %1$d more feeds</item>
+  </plurals>
+  <plurals name="discoveryOnboardingContinue">
+    <item quantity="other">Continue · %1$d feeds</item>
+  </plurals>
+  <plurals name="discoveryCadenceDaily">
+    <item quantity="other">~%1$d posts/day</item>
+  </plurals>
+  <plurals name="discoveryCadenceWeekly">
+    <item quantity="other">~%1$d posts/week</item>
+  </plurals>
+  <plurals name="discoveryCadenceMonthly">
+    <item quantity="other">~%1$d posts/month</item>
   </plurals>
   <string name="premiumPaywallTitle">Unlock Twine Pro</string>
   <string name="premiumPaywallSubtitle">Get access to all premium features and support the development of Twine.</string>
