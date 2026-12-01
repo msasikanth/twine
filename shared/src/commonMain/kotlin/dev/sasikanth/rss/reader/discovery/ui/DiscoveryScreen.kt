@@ -49,6 +49,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.IconButton
@@ -75,6 +78,7 @@ import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.TextField
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
+import dev.sasikanth.rss.reader.discovery.DiscoveryEffect
 import dev.sasikanth.rss.reader.discovery.DiscoveryEvent
 import dev.sasikanth.rss.reader.discovery.DiscoveryState
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
@@ -93,11 +97,14 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonChange
 import twine.shared.generated.resources.discoveryAddFeed
 import twine.shared.generated.resources.discoveryAdded
+import twine.shared.generated.resources.discoveryFreeLimitReached
 import twine.shared.generated.resources.discoveryImportOpml
 import twine.shared.generated.resources.discoveryOnboardingHint
+import twine.shared.generated.resources.discoveryOnboardingHintWithLimit
 import twine.shared.generated.resources.discoveryRefresh
 import twine.shared.generated.resources.discoverySearchHint
 import twine.shared.generated.resources.discoveryTitle
+import twine.shared.generated.resources.discoveryUnlockUnlimited
 
 @Composable
 fun DiscoveryScreen(
@@ -106,9 +113,22 @@ fun DiscoveryScreen(
   showDoneButton: Boolean = false,
   onDone: () -> Unit = goBack,
   onImportOpml: () -> Unit = {},
+  openPaywall: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.state.collectAsState()
+
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    viewModel.dispatch(DiscoveryEvent.RefreshSubscription)
+  }
+
+  LaunchedEffect(Unit) {
+    viewModel.effects.collect { effect ->
+      when (effect) {
+        DiscoveryEffect.OpenPaywall -> openPaywall()
+      }
+    }
+  }
 
   DiscoveryContent(
     state = state,
@@ -117,6 +137,7 @@ fun DiscoveryScreen(
     showDoneButton = showDoneButton,
     onDone = onDone,
     onImportOpml = onImportOpml,
+    openPaywall = openPaywall,
     modifier = modifier,
   )
 }
@@ -130,6 +151,7 @@ private fun DiscoveryContent(
   showDoneButton: Boolean,
   onDone: () -> Unit,
   onImportOpml: () -> Unit,
+  openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val focusRequester = remember { FocusRequester() }
@@ -202,12 +224,53 @@ private fun DiscoveryContent(
                   .padding(horizontal = 24.dp, vertical = 12.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-              Text(
-                text = stringResource(Res.string.discoveryOnboardingHint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = AppTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-              )
+              val isFreeLimitReached =
+                !state.isSubscribed && state.addedFeedLinks.size >= Constants.MAX_FREE_FEEDS
+
+              if (state.isSubscribed) {
+                Text(
+                  text = stringResource(Res.string.discoveryOnboardingHint),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = AppTheme.colorScheme.onSurfaceVariant,
+                  textAlign = TextAlign.Center,
+                )
+              } else if (isFreeLimitReached) {
+                Text(
+                  text =
+                    stringResource(
+                      Res.string.discoveryFreeLimitReached,
+                      state.addedFeedLinks.size,
+                      Constants.MAX_FREE_FEEDS,
+                    ),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = AppTheme.colorScheme.onSurfaceVariant,
+                  textAlign = TextAlign.Center,
+                )
+
+                TextButton(
+                  onClick = openPaywall,
+                  modifier = Modifier.heightIn(min = 36.dp),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                  Text(
+                    text = stringResource(Res.string.discoveryUnlockUnlimited),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AppTheme.colorScheme.primary,
+                  )
+                }
+              } else {
+                Text(
+                  text =
+                    stringResource(
+                      Res.string.discoveryOnboardingHintWithLimit,
+                      state.addedFeedLinks.size,
+                      Constants.MAX_FREE_FEEDS,
+                    ),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = AppTheme.colorScheme.onSurfaceVariant,
+                  textAlign = TextAlign.Center,
+                )
+              }
 
               TextButton(
                 onClick = onImportOpml,
@@ -543,6 +606,7 @@ private fun DiscoveryPreview() {
       showDoneButton = false,
       onDone = {},
       onImportOpml = {},
+      openPaywall = {},
     )
   }
 }

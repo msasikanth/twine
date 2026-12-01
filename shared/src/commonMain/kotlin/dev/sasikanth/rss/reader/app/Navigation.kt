@@ -359,6 +359,7 @@ fun EntryProviderScope<NavKey>.mainScreen(
           DiscoveryScreen(
             viewModel = viewModel,
             showDoneButton = false,
+            openPaywall = { navigator.navigate(Screen.Paywall) },
             goBack = goBack,
             modifier = screenModifier,
           )
@@ -638,6 +639,7 @@ fun EntryProviderScope<NavKey>.discoveryScreen(
         }
       },
       onImportOpml = { navigator.navigate(Screen.OpmlImport) },
+      openPaywall = { navigator.navigate(Screen.Paywall) },
       goBack = { navigator.goBack() },
       modifier = screenModifier,
     )

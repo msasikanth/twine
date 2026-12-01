@@ -33,4 +33,6 @@ sealed interface DiscoveryEvent {
   data class ShowFeedInfo(val feed: DiscoveryFeed) : DiscoveryEvent
 
   data object HideFeedInfo : DiscoveryEvent
+
+  data object RefreshSubscription : DiscoveryEvent
 }
