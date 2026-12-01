@@ -49,4 +49,33 @@ class StringExtTest {
     val result = input.removeLineBreaks()
     assertEquals("Hello World From Kotlin", result)
   }
+
+  @Test
+  fun truncateForDisplay_withinOrEqualToLimit_returnsOriginalString() {
+    val short = "Hello World"
+    assertEquals(short, short.truncateForDisplay(maxLength = 20))
+
+    val exact = "12345"
+    assertEquals(exact, exact.truncateForDisplay(maxLength = 5))
+  }
+
+  @Test
+  fun truncateForDisplay_exceedingLimit_truncatesTrimsAndAppendsEllipsis() {
+    val input = "Hello   world from Twine"
+    assertEquals("Hello\u2026", input.truncateForDisplay(maxLength = 8))
+  }
+
+  @Test
+  fun truncateForDisplay_atSurrogateBoundary_doesNotSplitSurrogatePair() {
+    val input = "abc\uD83D\uDE80xyz"
+    val result = input.truncateForDisplay(maxLength = 4)
+    assertEquals("abc\u2026", result)
+  }
+
+  @Test
+  fun truncateForDisplay_withNonPositiveLimitOrWhitespaceOnly_returnsEmpty() {
+    assertEquals("", "Hello".truncateForDisplay(maxLength = 0))
+    assertEquals("", "Hello".truncateForDisplay(maxLength = -5))
+    assertEquals("", "          ".truncateForDisplay(maxLength = 5))
+  }
 }

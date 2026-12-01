@@ -83,6 +83,7 @@ import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.onDesktopContextMenu
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.math.roundToInt
 
 private val PostListExpandedPadding = PaddingValues(horizontal = 64.dp)
@@ -206,6 +207,10 @@ internal fun PostListItem(
   var showDropdown by remember(item.id) { mutableStateOf(false) }
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
   val showImage = !(item.imageUrl.isNullOrBlank())
+  val displayTitle =
+    remember(item.title, item.description) {
+      item.title.ifBlank { item.description }.truncateForDisplay()
+    }
   val highlightAlpha =
     rememberLazyAnimatedFloat(key = item.id, targetValue = if (highlighted) 1f else 0f)
   val colorScheme = AppTheme.colorScheme
@@ -281,7 +286,7 @@ internal fun PostListItem(
               Modifier
             }
           )
-          .semantics { contentDescription = item.title.ifBlank { item.description } }
+          .semantics { contentDescription = displayTitle }
           .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
       Row(modifier = Modifier.padding(top = 8.dp)) {
@@ -289,19 +294,21 @@ internal fun PostListItem(
           Text(
             modifier = Modifier.padding(end = if (showImage) 16.dp else 0.dp),
             style = MaterialTheme.typography.titleMedium,
-            text = item.title.ifBlank { item.description },
+            text = displayTitle,
             color = { colorScheme.onSurface },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
           )
 
-          if (item.description.isNotBlank()) {
+          val displayDescription =
+            remember(item.description) { item.description.truncateForDisplay() }
+          if (displayDescription.isNotBlank()) {
             Spacer(Modifier.requiredHeight(4.dp))
 
             Text(
               modifier = Modifier.padding(end = if (showImage) 16.dp else 0.dp),
               style = MaterialTheme.typography.bodyMedium,
-              text = item.description,
+              text = displayDescription,
               color = { colorScheme.onSurfaceVariant },
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
@@ -383,6 +390,10 @@ internal fun SimplePostListItem(
   var showDropdown by remember(item.id) { mutableStateOf(false) }
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
   val showImage = !(item.imageUrl.isNullOrBlank())
+  val displayTitle =
+    remember(item.title, item.description) {
+      item.title.ifBlank { item.description }.truncateForDisplay()
+    }
   val highlightAlpha =
     rememberLazyAnimatedFloat(key = item.id, targetValue = if (highlighted) 1f else 0f)
   val colorScheme = AppTheme.colorScheme
@@ -458,7 +469,7 @@ internal fun SimplePostListItem(
               Modifier
             }
           )
-          .semantics { contentDescription = item.title.ifBlank { item.description } }
+          .semantics { contentDescription = displayTitle }
           .padding(horizontal = 24.dp, vertical = 4.dp)
     ) {
       Row(modifier = Modifier.padding(top = 8.dp)) {
@@ -466,7 +477,7 @@ internal fun SimplePostListItem(
           Text(
             modifier = Modifier.padding(end = if (showImage) 16.dp else 0.dp),
             style = MaterialTheme.typography.titleMedium,
-            text = item.title.ifBlank { item.description },
+            text = displayTitle,
             color = { colorScheme.onSurface },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -662,8 +673,12 @@ internal fun CompactPostListItem(
 
       Spacer(Modifier.requiredWidth(16.dp))
 
+      val displayTitle =
+        remember(item.title, item.description) {
+          item.title.ifBlank { item.description }.truncateForDisplay()
+        }
       Text(
-        text = item.title.ifBlank { item.description },
+        text = displayTitle,
         style = MaterialTheme.typography.titleMedium,
         color = { colorScheme.onSurface },
         maxLines = 2,

@@ -141,7 +141,6 @@
   <string name="markAllAsReadDialogDesc">Are you sure you want to mark all articles as read?</string>
   <string name="openWebsite">Open Website</string>
   <string name="noNewPosts">No new content</string>
-  <string name="noNewPostsSubtitle">Check back later or pull down to check for new content now</string>
   <string name="postsAll">All</string>
   <string name="postsUnread">Unread</string>
   <string name="postsToday">Today</string>
@@ -406,6 +405,26 @@
   <string name="discoveryAddFeed">Add</string>
   <string name="discoveryAdded">Added</string>
   <string name="discoveryRefresh">Refresh</string>
+  <string name="discoveryOnboardingTitle">Pick your feeds</string>
+  <string name="discoveryOnboardingHintCompact">Pick at least 3 feeds to start reading</string>
+  <string name="discoveryOnboardingHintWithLimitCompact">Pick at least 3 feeds to start · %1$d / %2$d free</string>
+  <string name="discoveryImportOpmlShort">Import OPML</string>
+  <string name="discoverySearchHintWithUrl">Search feeds or websites</string>
+  <string name="discoveryAllCategories">All</string>
+  <string name="discoverySearchAllCategories">Search all categories</string>
+  <string name="discoveryNoResults">No matching feeds found</string>
+  <string name="discoveryLookupTitle">Look up "%1$s"</string>
+  <string name="discoveryLookupSubtitle">Preview recent posts and add from this website or feed URL</string>
+  <string name="discoveryRecentPosts">Recent posts</string>
+  <string name="discoveryNoRecentPosts">No recent posts available in this feed</string>
+  <string name="discoveryPreviewError">Couldn't load recent posts</string>
+  <string name="discoveryPreviewRetry">Retry</string>
+  <string name="discoveryPreviewAudio">Audio</string>
+  <string name="discoveryUpdatedAt">Updated %1$s</string>
+  <string name="discoveryCadenceOccasional">Occasional</string>
+  <string name="discoveryCopied">Copied</string>
+  <string name="discoveryAddFeedFull">Add feed</string>
+  <string name="discoveryFeedError">Couldn't add %1$s: %2$s</string>
 
   <string name="accountSelectionTitle">Choose your account</string>
   <string name="accountSelectionSubtitle">Select where you want to store your feeds and bookmarks.</string>
@@ -458,6 +477,31 @@
   <plurals name="blockedWordsCount">
     <item quantity="one">%1$d word blocked</item>
     <item quantity="other">%1$d words blocked</item>
+  </plurals>
+
+  <plurals name="discoveryOnboardingSelectMore">
+    <item quantity="one">Select %1$d more feed</item>
+    <item quantity="other">Select %1$d more feeds</item>
+  </plurals>
+
+  <plurals name="discoveryOnboardingContinue">
+    <item quantity="one">Continue · %1$d feed</item>
+    <item quantity="other">Continue · %1$d feeds</item>
+  </plurals>
+
+  <plurals name="discoveryCadenceDaily">
+    <item quantity="one">~%1$d post/day</item>
+    <item quantity="other">~%1$d posts/day</item>
+  </plurals>
+
+  <plurals name="discoveryCadenceWeekly">
+    <item quantity="one">~%1$d post/week</item>
+    <item quantity="other">~%1$d posts/week</item>
+  </plurals>
+
+  <plurals name="discoveryCadenceMonthly">
+    <item quantity="one">~%1$d post/month</item>
+    <item quantity="other">~%1$d posts/month</item>
   </plurals>
 
   <string name="premiumPaywallTitle">Unlock Twine Pro</string>

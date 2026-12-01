@@ -120,7 +120,6 @@
   <string name="markAllAsReadDialogDesc">Are you sure you want to mark all articles as read?</string>
   <string name="openWebsite">Открыть веб-сайт</string>
   <string name="noNewPosts">Свежих новостей нет</string>
-  <string name="noNewPostsSubtitle">Зайдите позже или потяните вниз, чтобы проверить наличие свежих новостей</string>
   <string name="postsAll">Все статьи</string>
   <string name="postsUnread">Непрочитанные</string>
   <string name="postsToday">За сегодня</string>

@@ -145,7 +145,6 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.noFeeds
 import twine.shared.generated.resources.noNewPosts
-import twine.shared.generated.resources.noNewPostsSubtitle
 import twine.shared.generated.resources.swipeLeftGetStarted
 import twine.shared.generated.resources.swipeRightGetStarted
 
@@ -1031,15 +1030,6 @@ private fun NoNewPosts() {
       text = stringResource(Res.string.noNewPosts),
       style = MaterialTheme.typography.headlineMedium,
       color = AppTheme.colorScheme.onSurface,
-      textAlign = TextAlign.Center,
-    )
-
-    Spacer(Modifier.requiredHeight(8.dp))
-
-    Text(
-      text = stringResource(Res.string.noNewPostsSubtitle),
-      style = MaterialTheme.typography.labelLarge,
-      color = AppTheme.colorScheme.onSurfaceVariant,
       textAlign = TextAlign.Center,
     )
   }

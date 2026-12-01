@@ -108,6 +108,11 @@ import org.intellij.markdown.ast.getTextInNode
 internal val LocalMarkdownAnnotatorSettings = compositionLocalOf<AnnotatorSettings?> { null }
 internal val LocalMarkdownTextColorProducer = compositionLocalOf<ColorProducer?> { null }
 
+internal const val MAX_CODE_CHUNK_LINES = 25
+internal const val MAX_CODE_CHUNK_CHARS = 1_500
+internal const val MAX_CODE_LINE_LENGTH = 500
+internal const val MAX_TEXT_SEGMENT_LENGTH = 2_500
+
 private data class HighlightedCodeCacheKey(
   val code: String,
   val language: String?,
@@ -477,6 +482,36 @@ private fun SafeMarkdownTextSegment(
       null
     }
 
+  if (
+    extendedSpans == null &&
+      onTextLayout == null &&
+      inlineContent.isEmpty() &&
+      segment.length > MAX_TEXT_SEGMENT_LENGTH
+  ) {
+    val chunks = remember(segment) { chunkMarkdownAnnotatedString(segment) }
+    if (chunks.size > 1) {
+      Column(modifier = modifier) {
+        chunks.forEach { chunk ->
+          val chunkHasLinks =
+            remember(chunk) { chunk.getLinkAnnotations(0, chunk.length).isNotEmpty() }
+          val chunkModifier =
+            if (chunkHasLinks) {
+              Modifier.semantics(mergeDescendants = true) {}
+            } else {
+              Modifier
+            }
+          BasicText(
+            text = chunk,
+            modifier = animations.animateTextSize(chunkModifier),
+            style = style,
+            color = colorProducer,
+          )
+        }
+      }
+      return
+    }
+  }
+
   BasicText(
     text = extended,
     modifier = animations.animateTextSize(finalModifier),
@@ -574,6 +609,7 @@ private fun SafeMarkdownHighlightedCode(
       produced
     }
 
+  val codeChunks = remember(codeHighlights) { chunkCodeAnnotatedString(codeHighlights) }
   val codeShape =
     remember(codeBackgroundCornerSize) { RoundedCornerShape(codeBackgroundCornerSize) }
   MarkdownCodeBackground(
@@ -584,13 +620,172 @@ private fun SafeMarkdownHighlightedCode(
     language = language,
     code = code,
   ) {
-    BasicText(
-      text = codeHighlights,
-      style = style,
-      color = colorProducer,
-      modifier = Modifier.horizontalScroll(rememberScrollState()).padding(codeBlockPadding),
-    )
+    if (codeChunks.size == 1) {
+      BasicText(
+        text = codeChunks[0],
+        style = style,
+        color = colorProducer,
+        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(codeBlockPadding),
+      )
+    } else {
+      Column(
+        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(codeBlockPadding)
+      ) {
+        codeChunks.forEach { chunk ->
+          BasicText(text = chunk, style = style, color = colorProducer)
+        }
+      }
+    }
   }
+}
+
+internal fun chunkCodeAnnotatedString(
+  annotated: AnnotatedString,
+  maxLinesPerChunk: Int = MAX_CODE_CHUNK_LINES,
+  maxCharsPerChunk: Int = MAX_CODE_CHUNK_CHARS,
+  maxLineLength: Int = MAX_CODE_LINE_LENGTH,
+): List<AnnotatedString> {
+  if (annotated.isEmpty()) return listOf(annotated)
+
+  val text = annotated.text
+  val chunks = mutableListOf<AnnotatedString>()
+  var lineStart = 0
+  var chunkStart = 0
+  var chunkLineCount = 0
+
+  while (lineStart < text.length) {
+    val nextNewline = text.indexOf('\n', startIndex = lineStart)
+    val lineEnd = if (nextNewline == -1) text.length else nextNewline
+    val lineLength = lineEnd - lineStart
+
+    if (
+      chunkLineCount > 0 &&
+        (chunkLineCount >= maxLinesPerChunk || lineEnd - chunkStart > maxCharsPerChunk)
+    ) {
+      chunks += annotated.subSequence(chunkStart, lineStart - 1)
+      chunkStart = lineStart
+      chunkLineCount = 0
+    }
+
+    if (lineLength > maxLineLength) {
+      if (chunkLineCount > 0) {
+        chunks += annotated.subSequence(chunkStart, lineStart - 1)
+        chunkLineCount = 0
+      }
+
+      var sliceStart = lineStart
+      while (sliceStart < lineEnd) {
+        var sliceEnd = minOf(sliceStart + maxLineLength, lineEnd)
+        if (sliceEnd < lineEnd && text[sliceEnd - 1].isHighSurrogate()) {
+          sliceEnd--
+        }
+        if (sliceEnd <= sliceStart) {
+          sliceEnd = minOf(sliceStart + 1, lineEnd)
+        }
+        chunks += annotated.subSequence(sliceStart, sliceEnd)
+        sliceStart = sliceEnd
+      }
+
+      chunkStart = if (nextNewline == -1) text.length else nextNewline + 1
+    } else {
+      chunkLineCount++
+    }
+
+    lineStart = if (nextNewline == -1) text.length else nextNewline + 1
+  }
+
+  if (chunkLineCount > 0) {
+    if (chunks.isEmpty() && chunkStart == 0) {
+      return listOf(annotated)
+    }
+    chunks += annotated.subSequence(chunkStart, text.length)
+  }
+
+  return chunks.ifEmpty { listOf(annotated) }
+}
+
+internal fun chunkMarkdownAnnotatedString(
+  annotated: AnnotatedString,
+  maxCharsPerChunk: Int = MAX_TEXT_SEGMENT_LENGTH,
+): List<AnnotatedString> {
+  if (annotated.length <= maxCharsPerChunk) return listOf(annotated)
+
+  val text = annotated.text
+  val linkRanges = annotated.getLinkAnnotations(0, annotated.length)
+  val chunks = mutableListOf<AnnotatedString>()
+  var start = 0
+
+  while (start < text.length) {
+    if (text.length - start <= maxCharsPerChunk) {
+      chunks += annotated.subSequence(start, text.length)
+      break
+    }
+
+    val minSplit = start + maxCharsPerChunk / 2
+    val maxSplit = start + maxCharsPerChunk
+    var split = -1
+
+    for (idx in maxSplit - 1 downTo minSplit) {
+      if (text[idx] == '\n') {
+        split = idx
+        break
+      }
+    }
+
+    if (split == -1) {
+      for (idx in maxSplit - 1 downTo minSplit) {
+        val ch = text[idx]
+        if (ch.isWhitespace() && idx > start) {
+          val prev = text[idx - 1]
+          if (prev == '.' || prev == '!' || prev == '?') {
+            split = idx
+            break
+          }
+        }
+      }
+    }
+
+    if (split == -1) {
+      for (idx in maxSplit - 1 downTo minSplit) {
+        if (text[idx].isWhitespace()) {
+          split = idx
+          break
+        }
+      }
+    }
+
+    if (split == -1) {
+      split = maxSplit
+      if (split > start && text[split - 1].isHighSurrogate()) {
+        split--
+      }
+    }
+
+    val crossingLink = linkRanges.firstOrNull { it.start < split && split < it.end }
+    if (crossingLink != null) {
+      split = if (crossingLink.start > start) crossingLink.start else crossingLink.end
+    }
+
+    if (split <= start) {
+      split = minOf(start + maxCharsPerChunk, text.length)
+      if (split - 1 > start && text[split - 1].isHighSurrogate()) {
+        split--
+      }
+    }
+
+    val isSeparatorWhitespace =
+      split < text.length &&
+        text[split].isWhitespace() &&
+        linkRanges.none { it.start <= split && split < it.end }
+
+    if (split > start) {
+      chunks += annotated.subSequence(start, split)
+    }
+
+    start = if (isSeparatorWhitespace) split + 1 else split
+  }
+
+  return chunks.ifEmpty { listOf(annotated) }
 }
 
 private fun buildHighlightedAnnotatedString(

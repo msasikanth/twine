@@ -120,7 +120,6 @@
   <string name="markAllAsReadDialogDesc">Are you sure you want to mark all articles as read?</string>
   <string name="openWebsite">Siteye git</string>
   <string name="noNewPosts">Buralar şimdilik sessiz</string>
-  <string name="noNewPostsSubtitle">Daha sonra tekrar uğra veya yenilemek için ekranı aşağı kaydır.</string>
   <string name="postsAll">Tümü</string>
   <string name="postsUnread">Okunmayanlar</string>
   <string name="postsToday">Bugün</string>

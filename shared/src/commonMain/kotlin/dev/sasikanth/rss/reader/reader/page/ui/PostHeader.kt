@@ -53,6 +53,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.utils.ParallaxAlignment
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
 
 @Composable
 internal fun PostHeader(
@@ -128,20 +129,25 @@ internal fun PostHeader(
         Modifier.padding(top = 12.dp)
       }
 
+    val displayTitle =
+      remember(title, description) { title.ifBlank { description }.truncateForDisplay() }
+    val displayExcerpt = remember(excerpt) { excerpt.truncateForDisplay() }
+
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
       BasicText(
         modifier = headlineModifier,
-        text = title.ifBlank { description },
+        text = displayTitle,
         style = headlineStyle,
         color = secondaryColorProducer,
+        maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
       )
 
-      if (excerpt.isNotBlank()) {
+      if (displayExcerpt.isNotBlank()) {
         Spacer(Modifier.requiredHeight(8.dp))
 
         BasicText(
-          text = excerpt,
+          text = displayExcerpt,
           style = MaterialTheme.typography.bodyMedium,
           color = secondaryColorProducer,
           maxLines = 3,

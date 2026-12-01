@@ -85,6 +85,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdWatchVideo
@@ -235,10 +236,15 @@ internal fun VideoReaderPage(
           }
         }
 
+        val displayTitle =
+          remember(readerPost.title, readerPost.description) {
+            readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
+          }
         Text(
-          text = readerPost.title.ifBlank { readerPost.description },
+          text = displayTitle,
           style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
           color = colorScheme.onSurface,
+          maxLines = if (readerPost.title.isBlank()) 4 else Int.MAX_VALUE,
           overflow = TextOverflow.Ellipsis,
         )
       }

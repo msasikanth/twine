@@ -21,46 +21,102 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.core.model.DiscoveryGroup
+import dev.sasikanth.rss.reader.utils.Constants
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
 
 private const val MIN_ONBOARDING_FEEDS = 3
 
 @Immutable
 data class DiscoveryState(
   val groups: ImmutableList<DiscoveryGroup>,
+  val selectedCategory: String?,
   val searchQuery: TextFieldValue,
   val isLoading: Boolean,
-  val addedFeedLinks: Set<String>,
-  val inProgressFeedLinks: Set<String>,
+  val isRefreshing: Boolean,
+  val addedFeedIdByLink: ImmutableMap<String, String>,
+  val resolvedLinkAliases: ImmutableMap<String, String>,
+  val addedFeedCount: Int,
+  val inProgressFeedLinks: ImmutableSet<String>,
+  val recentlyAddedFeedLinks: ImmutableSet<String>,
   val selectedFeed: DiscoveryFeed?,
+  val selectedFeedCategory: String?,
+  val previewState: DiscoveryFeedPreviewState?,
+  val feedPendingRemoval: DiscoveryFeed?,
   val isSubscribed: Boolean,
+  val isLookingUpCustomFeed: Boolean,
 ) {
   companion object {
     val DEFAULT =
       DiscoveryState(
         groups = persistentListOf(),
+        selectedCategory = null,
         searchQuery = TextFieldValue(),
         isLoading = false,
-        addedFeedLinks = emptySet(),
-        inProgressFeedLinks = emptySet(),
+        isRefreshing = false,
+        addedFeedIdByLink = persistentMapOf(),
+        resolvedLinkAliases = persistentMapOf(),
+        addedFeedCount = 0,
+        inProgressFeedLinks = persistentSetOf(),
+        recentlyAddedFeedLinks = persistentSetOf(),
         selectedFeed = null,
+        selectedFeedCategory = null,
+        previewState = null,
+        feedPendingRemoval = null,
         isSubscribed = false,
+        isLookingUpCustomFeed = false,
       )
   }
 
   val canFinishOnboarding: Boolean
-    get() = addedFeedLinks.size >= MIN_ONBOARDING_FEEDS
+    get() = addedFeedCount >= MIN_ONBOARDING_FEEDS
+
+  val remainingOnboardingFeeds: Int
+    get() = (MIN_ONBOARDING_FEEDS - addedFeedCount).coerceAtLeast(0)
+
+  val isFreeLimitReached: Boolean
+    get() = !isSubscribed && addedFeedCount >= Constants.MAX_FREE_FEEDS
+
+  val categories: List<String>
+    get() = groups.map { it.name }
+
+  fun addedFeedIdFor(link: String): String? {
+    val normalized = normalizeFeedLink(link)
+    return addedFeedIdByLink[normalized]
+      ?: resolvedLinkAliases[normalized]?.let { addedFeedIdByLink[it] }
+  }
+
+  fun isFeedAdded(feed: DiscoveryFeed): Boolean = addedFeedIdFor(feed.link) != null
+
+  fun isFeedInProgress(feed: DiscoveryFeed): Boolean =
+    inProgressFeedLinks.contains(normalizeFeedLink(feed.link))
+
+  fun isFeedRecentlyAdded(feed: DiscoveryFeed): Boolean {
+    val normalized = normalizeFeedLink(feed.link)
+    return recentlyAddedFeedLinks.contains(normalized) ||
+      resolvedLinkAliases[normalized]?.let { recentlyAddedFeedLinks.contains(it) } == true
+  }
+
+  fun addedCountForGroup(group: DiscoveryGroup): Int = group.feeds.count { isFeedAdded(it) }
 
   val filteredGroups: List<DiscoveryGroup>
     get() {
-      if (searchQuery.text.isBlank()) return groups
+      val scopedGroups =
+        if (selectedCategory == null) groups else groups.filter { it.name == selectedCategory }
+      val query = searchQuery.text.trim()
+      if (query.isBlank()) return scopedGroups
 
-      return groups.mapNotNull { group ->
+      return scopedGroups.mapNotNull { group ->
         val filteredFeeds =
           group.feeds.filter { feed ->
-            feed.name.contains(searchQuery.text, ignoreCase = true) ||
-              feed.description.contains(searchQuery.text, ignoreCase = true)
+            feed.name.contains(query, ignoreCase = true) ||
+              feed.description.contains(query, ignoreCase = true) ||
+              feed.homepageLink.contains(query, ignoreCase = true) ||
+              group.name.contains(query, ignoreCase = true)
           }
         if (filteredFeeds.isNotEmpty()) {
           group.copy(feeds = filteredFeeds)
@@ -68,5 +124,12 @@ data class DiscoveryState(
           null
         }
       }
+    }
+
+  val canShowCustomLookupCard: Boolean
+    get() {
+      val query = searchQuery.text.trim()
+      return query.isNotBlank() &&
+        (filteredGroups.isEmpty() || looksLikeDirectFeedLookupQuery(query))
     }
 }

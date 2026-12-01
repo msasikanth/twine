@@ -17,6 +17,10 @@
 
 package dev.sasikanth.rss.reader.discovery
 
+import dev.sasikanth.rss.reader.addfeed.AddFeedErrorType
+
 sealed interface DiscoveryEffect {
   data object OpenPaywall : DiscoveryEffect
+
+  data class ShowError(val feedName: String, val errorType: AddFeedErrorType) : DiscoveryEffect
 }

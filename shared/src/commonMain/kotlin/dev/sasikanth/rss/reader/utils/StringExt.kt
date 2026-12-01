@@ -30,3 +30,17 @@ private val lineBreakRegex = Regex("[\\r\\n]+")
 fun String.removeLineBreaks(): String {
   return this.replace(lineBreakRegex, " ")
 }
+
+internal const val DEFAULT_DISPLAY_TEXT_MAX_LENGTH = 500
+
+fun String.truncateForDisplay(maxLength: Int = DEFAULT_DISPLAY_TEXT_MAX_LENGTH): String {
+  if (maxLength <= 0) return ""
+  if (length <= maxLength) return this
+
+  var endIndex = maxLength
+  if (this[endIndex - 1].isHighSurrogate()) {
+    endIndex--
+  }
+  val truncated = substring(0, endIndex).trimEnd()
+  return if (truncated.isEmpty()) "" else "$truncated\u2026"
+}

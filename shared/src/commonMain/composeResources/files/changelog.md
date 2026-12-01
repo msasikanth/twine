@@ -8,7 +8,9 @@
 ## Changes
 
 - **Ambient Reader Backdrop**: Articles with header images, podcasts, and videos now have a soft blurred background that smoothly crossfades between posts and fades out as you scroll.
-- **Smoother Transitions**: Images smoothly expand and collapse when opening the image viewer, and back gestures on Android now have smoother animations across screens.
+- **Smoother Transitions**: Images smoothly expand and collapse when opening the image viewer, the reader bottom bar smoothly crossfades when switching between articles, podcasts, and videos, and back gestures on Android now have smoother animations across screens.
+- **Refreshed Post Filters & Sorting**: Redesigned the post filter and sort options for clearer selection, with a popover anchored to the top bar on tablets and desktop.
+- **Updated Onboarding & Twine Pro Screens**: Refreshed onboarding, the Twine Pro screen, and the settings banner with an animated halftone backdrop, along with clearer Free vs. Pro comparisons across setup, Discover, and OPML import.
 - **Better Podcast Support**: Improved podcast cover art, plus podcast episode playback for Miniflux and FreshRSS feeds.
 - **Cleaner Home Screen**: The pinned sources bar at the bottom of the home screen is now hidden when nothing is pinned.
 - **Background Playback Progress**: Your listening position is now saved reliably in the background, even after you leave the episode screen.
