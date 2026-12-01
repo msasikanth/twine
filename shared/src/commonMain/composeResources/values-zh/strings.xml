@@ -120,7 +120,6 @@
   <string name="markAllAsReadDialogDesc">Are you sure you want to mark all articles as read?</string>
   <string name="openWebsite">打开网站</string>
   <string name="noNewPosts">没有新内容</string>
-  <string name="noNewPostsSubtitle">请稍候再试或下拉立即检查新内容</string>
   <string name="postsAll">所有文章</string>
   <string name="postsUnread">未读</string>
   <string name="postsToday">今天</string>
