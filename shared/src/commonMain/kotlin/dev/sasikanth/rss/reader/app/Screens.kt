@@ -28,6 +28,8 @@ sealed interface Screen : NavKey {
 
   @Serializable data object Onboarding : Screen
 
+  @Serializable data object OnboardingPlans : Screen
+
   @Serializable
   data class Main(val triggerSync: Boolean = false, val startTab: String? = null) : Screen {
     companion object {

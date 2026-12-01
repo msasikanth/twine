@@ -86,7 +86,9 @@ import dev.sasikanth.rss.reader.main.ui.MainScreen
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
 import dev.sasikanth.rss.reader.miniflux.ui.MINIFLUX_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.miniflux.ui.MinifluxLoginScreen
+import dev.sasikanth.rss.reader.onboarding.OnboardingPlansViewModel
 import dev.sasikanth.rss.reader.onboarding.OnboardingViewModel
+import dev.sasikanth.rss.reader.onboarding.ui.OnboardingPlansScreen
 import dev.sasikanth.rss.reader.onboarding.ui.OnboardingScreen
 import dev.sasikanth.rss.reader.opmlimport.OpmlImportViewModel
 import dev.sasikanth.rss.reader.opmlimport.ui.OpmlImportScreen
@@ -153,7 +155,29 @@ fun EntryProviderScope<NavKey>.onboardingScreen(
     OnboardingScreen(
       modifier = modifier,
       viewModel = viewModel,
+      onNavigateToPlans = { navigator.navigate(Screen.OnboardingPlans) },
       onNavigateToAccountSelection = { navigator.navigate(Screen.AccountSelection) },
+    )
+  }
+}
+
+fun EntryProviderScope<NavKey>.onboardingPlansScreen(
+  onboardingPlansViewModel: () -> OnboardingPlansViewModel,
+  navigator: AppNavigator,
+  modifier: Modifier = Modifier,
+) {
+  entry<Screen.OnboardingPlans> {
+    val viewModel = viewModel { onboardingPlansViewModel() }
+    OnboardingPlansScreen(
+      modifier = modifier,
+      viewModel = viewModel,
+      onContinueFree = { navigator.navigate(Screen.AccountSelection) },
+      onExplorePro = { navigator.navigate(Screen.Paywall) },
+      onSubscribedContinue = {
+        navigator.goBack()
+        navigator.navigate(Screen.AccountSelection)
+      },
+      goBack = { navigator.goBack() },
     )
   }
 }

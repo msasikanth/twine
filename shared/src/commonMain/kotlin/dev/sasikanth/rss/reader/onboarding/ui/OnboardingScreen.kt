@@ -81,12 +81,14 @@ import twine.shared.generated.resources.onboardingSubtitle2
 @Composable
 internal fun OnboardingScreen(
   viewModel: OnboardingViewModel,
+  onNavigateToPlans: () -> Unit,
   onNavigateToAccountSelection: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   LaunchedEffect(Unit) {
     viewModel.effects.collect { effect ->
       when (effect) {
+        OnboardingEffect.NavigateToPlans -> onNavigateToPlans()
         OnboardingEffect.NavigateToAccountSelection -> onNavigateToAccountSelection()
       }
     }
