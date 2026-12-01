@@ -136,7 +136,6 @@
   <string name="markAllAsReadDialogDesc">Tüm yazıları okundu olarak işaretlemek istediğinizden emin misiniz?</string>
   <string name="openWebsite">Siteye Git</string>
   <string name="noNewPosts">Yeni içerik yok</string>
-  <string name="noNewPostsSubtitle">Daha sonra tekrar göz atabilir veya yenilemek için ekranı aşağı çekebilirsiniz</string>
   <string name="postsAll">Tümü</string>
   <string name="postsUnread">Okunmamış</string>
   <string name="postsToday">Bugün</string>
@@ -427,11 +426,11 @@
   <string name="premiumPaywallTitle">Twine Pro'ya Geçin</string>
   <string name="premiumPaywallSubtitle">Tüm ayrıcalıklı özelliklerin kilidini açın ve Twine'ın geleceğini destekleyin.</string>
   <string name="premiumPaywallFeature1Title">Sınırsız akış</string>
-  <string name="premiumPaywallFeature1Desc">Add more than %1$d feeds and import entire OPML files without limits.</string>
+  <string name="premiumPaywallFeature1Desc">Add more than 30 feeds, and enable OPML importing.</string>
   <string name="premiumPaywallFeature2Title">Bulut eşzamanlama</string>
   <string name="premiumPaywallFeature2Desc">Miniflux, FreshRSS ve diğer bulut entegrasyonlarını kullanın.</string>
-  <string name="premiumPaywallFeature3Title">Themes &amp; customization</string>
-  <string name="premiumPaywallFeature3Desc">Unlock all color palettes, custom reader fonts, and app icons.</string>
+  <string name="premiumPaywallFeature3Title">Themes</string>
+  <string name="premiumPaywallFeature3Desc">Keep Twine dynamic or stick to your favorite color palette.</string>
   <string name="premiumPaywallFeature4Title">Araç takımları</string>
   <string name="premiumPaywallFeature4Desc">İçeriklerinizi ana ekranınıza taşıyan widget'lara erişin.</string>
   <string name="premiumPaywallPrivacyPolicy">Gizlilik Politikası</string>
