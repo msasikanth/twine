@@ -19,18 +19,14 @@ package dev.sasikanth.rss.reader.discovery.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,16 +39,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -78,7 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.size.Size
 import dev.sasikanth.rss.reader.addfeed.AddFeedErrorType
-import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.components.image.FeedIcon
@@ -108,8 +99,6 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
-import twine.shared.generated.resources.discoveryAddFeedFull
-import twine.shared.generated.resources.discoveryAdded
 import twine.shared.generated.resources.discoveryCadenceDaily
 import twine.shared.generated.resources.discoveryCadenceMonthly
 import twine.shared.generated.resources.discoveryCadenceOccasional
@@ -144,7 +133,9 @@ internal fun DiscoveryFeedPreviewSheet(
   category: String?,
   previewState: DiscoveryFeedPreviewState,
   isAdded: Boolean,
+  isRecentlyAdded: Boolean,
   isLoading: Boolean,
+  allowRemoveState: Boolean,
   onAddFeed: () -> Unit,
   onRemoveFeed: () -> Unit,
   onRetryPreview: () -> Unit,
@@ -162,7 +153,9 @@ internal fun DiscoveryFeedPreviewSheet(
       category = category,
       previewState = previewState,
       isAdded = isAdded,
+      isRecentlyAdded = isRecentlyAdded,
       isLoading = isLoading,
+      allowRemoveState = allowRemoveState,
       onAddFeed = onAddFeed,
       onRemoveFeed = onRemoveFeed,
       onRetryPreview = onRetryPreview,
@@ -176,7 +169,9 @@ internal fun DiscoveryFeedPreviewSheetBody(
   category: String?,
   previewState: DiscoveryFeedPreviewState,
   isAdded: Boolean,
+  isRecentlyAdded: Boolean,
   isLoading: Boolean,
+  allowRemoveState: Boolean,
   onAddFeed: () -> Unit,
   onRemoveFeed: () -> Unit,
   onRetryPreview: () -> Unit,
@@ -395,12 +390,15 @@ internal fun DiscoveryFeedPreviewSheetBody(
 
     HorizontalDivider(color = colorScheme.outlineVariant)
 
-    PreviewSheetFooterButton(
+    DiscoveryFeedActionButton(
       isAdded = isAdded,
+      isRecentlyAdded = isRecentlyAdded,
       isLoading = isLoading,
-      onAddFeed = onAddFeed,
-      onRemoveFeed = onRemoveFeed,
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+      allowRemoveState = allowRemoveState,
+      size = DiscoveryFeedActionSize.Large,
+      onAdd = onAddFeed,
+      onRemove = onRemoveFeed,
+      modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
     )
   }
 }
@@ -661,104 +659,6 @@ private fun PreviewErrorCard(
       )
     }
   }
-}
-
-@Composable
-private fun PreviewSheetFooterButton(
-  isAdded: Boolean,
-  isLoading: Boolean,
-  onAddFeed: () -> Unit,
-  onRemoveFeed: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
-  val containerColor by
-    animateColorAsState(
-      targetValue = if (isAdded) colorScheme.surfaceContainerHigh else colorScheme.primary,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
-      label = "PreviewFooterContainer",
-    )
-  val contentColor by
-    animateColorAsState(
-      targetValue = if (isAdded) colorScheme.onSurface else colorScheme.onPrimary,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
-      label = "PreviewFooterContent",
-    )
-
-  Button(
-    modifier =
-      modifier
-        .requiredHeight(52.dp)
-        .then(
-          if (isAdded) {
-            Modifier.border(BorderStroke(1.dp, colorScheme.outlineVariant), CircleShape)
-          } else {
-            Modifier
-          }
-        ),
-    onClick = { if (isAdded) onRemoveFeed() else onAddFeed() },
-    enabled = !isLoading,
-    shape = CircleShape,
-    colors =
-      ButtonDefaults.buttonColors(
-        containerColor = containerColor,
-        contentColor = contentColor,
-        disabledContainerColor = containerColor,
-        disabledContentColor = contentColor,
-      ),
-  ) {
-    AnimatedContent(
-      targetState =
-        when {
-          isLoading -> PreviewActionVisualState.Loading
-          isAdded -> PreviewActionVisualState.Added
-          else -> PreviewActionVisualState.Idle
-        },
-      transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
-      label = "PreviewFooterCta",
-    ) { visualState ->
-      when (visualState) {
-        PreviewActionVisualState.Loading -> {
-          CircularProgressIndicator(
-            modifier = Modifier.requiredSize(20.dp),
-            color = contentColor,
-            strokeWidth = 2.dp,
-          )
-        }
-        PreviewActionVisualState.Added -> {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Icon(
-              imageVector = TwineIcons.Check,
-              contentDescription = null,
-              modifier = Modifier.requiredSize(18.dp),
-              tint = colorScheme.primary,
-            )
-            Text(
-              text = stringResource(Res.string.discoveryAdded),
-              style = MaterialTheme.typography.titleMedium,
-              color = contentColor,
-            )
-          }
-        }
-        PreviewActionVisualState.Idle -> {
-          Text(
-            text = stringResource(Res.string.discoveryAddFeedFull),
-            style = MaterialTheme.typography.titleMedium,
-            color = contentColor,
-          )
-        }
-      }
-    }
-  }
-}
-
-private enum class PreviewActionVisualState {
-  Idle,
-  Loading,
-  Added,
 }
 
 @Composable

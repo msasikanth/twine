@@ -85,9 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -116,10 +114,8 @@ import dev.sasikanth.rss.reader.discovery.DiscoveryFeedPreviewState
 import dev.sasikanth.rss.reader.discovery.DiscoveryPreviewPost
 import dev.sasikanth.rss.reader.discovery.DiscoveryState
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
-import dev.sasikanth.rss.reader.resources.icons.Add
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.ArrowUp
-import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.RSS
@@ -143,8 +139,6 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonGoBack
-import twine.shared.generated.resources.discoveryAddFeed
-import twine.shared.generated.resources.discoveryAdded
 import twine.shared.generated.resources.discoveryAllCategories
 import twine.shared.generated.resources.discoveryFeedError
 import twine.shared.generated.resources.discoveryFreeLimitReached
@@ -323,7 +317,9 @@ private fun DiscoveryContent(
                   DiscoveryFeedItem(
                     feed = feed,
                     isAdded = state.isFeedAdded(feed),
+                    isRecentlyAdded = state.isFeedRecentlyAdded(feed),
                     isLoading = state.isFeedInProgress(feed),
+                    allowRemoveState = !showDoneButton,
                     onAddFeed = { dispatch(DiscoveryEvent.AddFeedClicked(feed)) },
                     onRemoveFeed = {
                       dispatch(
@@ -400,7 +396,9 @@ private fun DiscoveryContent(
       category = state.selectedFeedCategory,
       previewState = previewState,
       isAdded = state.isFeedAdded(selectedFeed),
+      isRecentlyAdded = state.isFeedRecentlyAdded(selectedFeed),
       isLoading = state.isFeedInProgress(selectedFeed),
+      allowRemoveState = !showDoneButton,
       onAddFeed = { dispatch(DiscoveryEvent.AddFeedClicked(selectedFeed)) },
       onRemoveFeed = {
         dispatch(
@@ -799,14 +797,15 @@ private fun DiscoveryCategorySubHeader(
 private fun DiscoveryFeedItem(
   feed: DiscoveryFeed,
   isAdded: Boolean,
+  isRecentlyAdded: Boolean,
   isLoading: Boolean,
+  allowRemoveState: Boolean,
   onAddFeed: () -> Unit,
   onRemoveFeed: () -> Unit,
   onFeedClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val haptic = LocalHapticFeedback.current
 
   Row(
     modifier =
@@ -849,126 +848,16 @@ private fun DiscoveryFeedItem(
       }
     }
 
-    DiscoveryAddButton(
+    DiscoveryFeedActionButton(
       isAdded = isAdded,
+      isRecentlyAdded = isRecentlyAdded,
       isLoading = isLoading,
-      onClick = {
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        if (isAdded) {
-          onRemoveFeed()
-        } else {
-          onAddFeed()
-        }
-      },
+      allowRemoveState = allowRemoveState,
+      size = DiscoveryFeedActionSize.Compact,
+      onAdd = onAddFeed,
+      onRemove = onRemoveFeed,
     )
   }
-}
-
-@Composable
-private fun DiscoveryAddButton(
-  isAdded: Boolean,
-  isLoading: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
-  val containerColor by
-    animateColorAsState(
-      targetValue = if (isAdded) colorScheme.surfaceContainerHigh else colorScheme.primary,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
-      label = "DiscoveryAddButtonContainer",
-    )
-  val contentColor by
-    animateColorAsState(
-      targetValue = if (isAdded) colorScheme.onSurfaceVariant else colorScheme.onPrimary,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
-      label = "DiscoveryAddButtonContent",
-    )
-
-  Box(
-    modifier =
-      modifier
-        .requiredHeight(36.dp)
-        .clip(CircleShape)
-        .background(containerColor, CircleShape)
-        .then(
-          if (isAdded) {
-            Modifier.border(1.dp, colorScheme.outlineVariant, CircleShape)
-          } else {
-            Modifier
-          }
-        )
-        .clickable(enabled = !isLoading, onClick = onClick)
-        .padding(horizontal = 14.dp),
-    contentAlignment = Alignment.Center,
-  ) {
-    AnimatedContent(
-      targetState =
-        when {
-          isLoading -> FeedAddButtonVisualState.Loading
-          isAdded -> FeedAddButtonVisualState.Added
-          else -> FeedAddButtonVisualState.Idle
-        },
-      transitionSpec = {
-        (fadeIn(tween(160)) + scaleIn(initialScale = 0.92f)) togetherWith
-          (fadeOut(tween(120)) + scaleOut(targetScale = 0.92f))
-      },
-      label = "DiscoveryAddButtonState",
-    ) { visualState ->
-      when (visualState) {
-        FeedAddButtonVisualState.Loading -> {
-          CircularProgressIndicator(
-            modifier = Modifier.requiredSize(16.dp),
-            color = contentColor,
-            strokeWidth = 2.dp,
-          )
-        }
-        FeedAddButtonVisualState.Added -> {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            Icon(
-              imageVector = TwineIcons.Check,
-              contentDescription = null,
-              modifier = Modifier.requiredSize(15.dp),
-              tint = colorScheme.primary,
-            )
-            Text(
-              text = stringResource(Res.string.discoveryAdded),
-              style = MaterialTheme.typography.labelMedium,
-              color = contentColor,
-            )
-          }
-        }
-        FeedAddButtonVisualState.Idle -> {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            Icon(
-              imageVector = TwineIcons.Add,
-              contentDescription = null,
-              modifier = Modifier.requiredSize(15.dp),
-              tint = contentColor,
-            )
-            Text(
-              text = stringResource(Res.string.discoveryAddFeed),
-              style = MaterialTheme.typography.labelMedium,
-              fontWeight = FontWeight.SemiBold,
-              color = contentColor,
-            )
-          }
-        }
-      }
-    }
-  }
-}
-
-private enum class FeedAddButtonVisualState {
-  Idle,
-  Loading,
-  Added,
 }
 
 @Composable
@@ -1380,7 +1269,9 @@ private fun DiscoveryFeedPreviewSheetPreview() {
             category = "Technology",
             previewState = previewLoadedFeedState(),
             isAdded = false,
+            isRecentlyAdded = false,
             isLoading = false,
+            allowRemoveState = true,
             onAddFeed = {},
             onRemoveFeed = {},
             onRetryPreview = {},
