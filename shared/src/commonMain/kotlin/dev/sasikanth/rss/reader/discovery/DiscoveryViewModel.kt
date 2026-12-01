@@ -38,6 +38,7 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +54,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.tatarka.inject.annotations.Inject
+
+private const val RECENTLY_ADDED_DURATION_MS = 2_000L
 
 @Stable
 @Inject
@@ -77,6 +80,7 @@ class DiscoveryViewModel(
   private val previewCacheMutex = Mutex()
   private var previewFetchJob: Job? = null
   private var customLookupJob: Job? = null
+  private val recentlyAddedJobs = mutableMapOf<String, Job>()
   private var hasMutatedFeeds = false
 
   init {
@@ -342,6 +346,9 @@ class DiscoveryViewModel(
         )
       }
 
+      var markedRecentlyAdded = false
+      var resolvedKeyForCleanup = ""
+
       try {
         val cached = previewCacheMutex.withLock { previewCache.get(normalizedKey) }
         val feedPayload =
@@ -365,9 +372,14 @@ class DiscoveryViewModel(
           }
 
         recordLinkAliasIfRedirected(normalizedKey, feedPayload.link)
+        val resolvedKey = normalizeFeedLink(feedPayload.link)
+        resolvedKeyForCleanup = resolvedKey
 
         val showWebsiteFavIcon = settingsRepository.showFeedFavIcon.first() && !feed.useFeedIcon
         val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
+
+        markFeedRecentlyAddedPending(normalizedKey, resolvedKey)
+        markedRecentlyAdded = true
 
         withContext(dispatchersProvider.io) {
           rssRepository.upsertFeedWithPosts(
@@ -378,9 +390,16 @@ class DiscoveryViewModel(
           )
         }
         hasMutatedFeeds = true
+        scheduleClearRecentlyAdded(normalizedKey, resolvedKey)
       } catch (e: CancellationException) {
+        if (markedRecentlyAdded) {
+          clearFeedRecentlyAdded(normalizedKey, resolvedKeyForCleanup)
+        }
         throw e
       } catch (e: Exception) {
+        if (markedRecentlyAdded) {
+          clearFeedRecentlyAdded(normalizedKey, resolvedKeyForCleanup)
+        }
         _effects.emit(
           DiscoveryEffect.ShowError(feedName = feed.name, errorType = mapThrowableToAddFeedError(e))
         )
@@ -411,11 +430,13 @@ class DiscoveryViewModel(
     }
 
     val normalizedKey = normalizeFeedLink(feed.link)
+    val resolvedAlias = currentState.resolvedLinkAliases[normalizedKey]
+    clearFeedRecentlyAdded(normalizedKey, resolvedAlias.orEmpty())
     viewModelScope.launch {
-      _state.update {
-        it.copy(
+      _state.update { current ->
+        current.copy(
           feedPendingRemoval = null,
-          inProgressFeedLinks = it.inProgressFeedLinks.toPersistentSet().adding(normalizedKey),
+          inProgressFeedLinks = current.inProgressFeedLinks.toPersistentSet().adding(normalizedKey),
         )
       }
 
@@ -438,6 +459,48 @@ class DiscoveryViewModel(
           )
         }
       }
+    }
+  }
+
+  private fun markFeedRecentlyAddedPending(vararg keys: String) {
+    val validKeys = keys.filter { it.isNotBlank() }.distinct()
+    if (validKeys.isEmpty()) return
+
+    validKeys.forEach { key -> recentlyAddedJobs.remove(key)?.cancel() }
+    _state.update { current ->
+      var nextSet = current.recentlyAddedFeedLinks.toPersistentSet()
+      validKeys.forEach { key -> nextSet = nextSet.adding(key) }
+      current.copy(recentlyAddedFeedLinks = nextSet)
+    }
+  }
+
+  private fun scheduleClearRecentlyAdded(vararg keys: String) {
+    val validKeys = keys.filter { it.isNotBlank() }.distinct()
+    validKeys.forEach { key ->
+      recentlyAddedJobs.remove(key)?.cancel()
+      recentlyAddedJobs[key] =
+        viewModelScope.launch {
+          delay(RECENTLY_ADDED_DURATION_MS)
+          recentlyAddedJobs.remove(key)
+          _state.update { current ->
+            current.copy(
+              recentlyAddedFeedLinks =
+                current.recentlyAddedFeedLinks.toPersistentSet().removing(key)
+            )
+          }
+        }
+    }
+  }
+
+  private fun clearFeedRecentlyAdded(vararg keys: String) {
+    val validKeys = keys.filter { it.isNotBlank() }.distinct()
+    if (validKeys.isEmpty()) return
+
+    validKeys.forEach { key -> recentlyAddedJobs.remove(key)?.cancel() }
+    _state.update { current ->
+      var nextSet = current.recentlyAddedFeedLinks.toPersistentSet()
+      validKeys.forEach { key -> nextSet = nextSet.removing(key) }
+      current.copy(recentlyAddedFeedLinks = nextSet)
     }
   }
 

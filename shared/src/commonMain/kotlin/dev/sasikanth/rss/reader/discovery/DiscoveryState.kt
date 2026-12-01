@@ -42,6 +42,7 @@ data class DiscoveryState(
   val resolvedLinkAliases: ImmutableMap<String, String>,
   val addedFeedCount: Int,
   val inProgressFeedLinks: ImmutableSet<String>,
+  val recentlyAddedFeedLinks: ImmutableSet<String>,
   val selectedFeed: DiscoveryFeed?,
   val selectedFeedCategory: String?,
   val previewState: DiscoveryFeedPreviewState?,
@@ -61,6 +62,7 @@ data class DiscoveryState(
         resolvedLinkAliases = persistentMapOf(),
         addedFeedCount = 0,
         inProgressFeedLinks = persistentSetOf(),
+        recentlyAddedFeedLinks = persistentSetOf(),
         selectedFeed = null,
         selectedFeedCategory = null,
         previewState = null,
@@ -92,6 +94,12 @@ data class DiscoveryState(
 
   fun isFeedInProgress(feed: DiscoveryFeed): Boolean =
     inProgressFeedLinks.contains(normalizeFeedLink(feed.link))
+
+  fun isFeedRecentlyAdded(feed: DiscoveryFeed): Boolean {
+    val normalized = normalizeFeedLink(feed.link)
+    return recentlyAddedFeedLinks.contains(normalized) ||
+      resolvedLinkAliases[normalized]?.let { recentlyAddedFeedLinks.contains(it) } == true
+  }
 
   fun addedCountForGroup(group: DiscoveryGroup): Int = group.feeds.count { isFeedAdded(it) }
 
