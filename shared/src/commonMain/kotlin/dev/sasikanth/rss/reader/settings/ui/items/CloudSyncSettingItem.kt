@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.InverseButton
+import dev.sasikanth.rss.reader.components.ProBadge
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
@@ -57,7 +58,6 @@ import dev.sasikanth.rss.reader.resources.icons.Dropbox
 import dev.sasikanth.rss.reader.resources.icons.Freshrss
 import dev.sasikanth.rss.reader.resources.icons.GoogleDrive
 import dev.sasikanth.rss.reader.resources.icons.Miniflux
-import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.Sync
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.settings.SettingsState
@@ -150,12 +150,7 @@ internal fun CloudSyncSettingItem(
             if (provider.isPremium && !isSubscribed) {
               Spacer(Modifier.width(8.dp))
 
-              Icon(
-                modifier = Modifier.size(16.dp),
-                imageVector = TwineIcons.StarShine,
-                contentDescription = null,
-                tint = AppTheme.colorScheme.primary,
-              )
+              ProBadge()
             }
           }
 

@@ -334,6 +334,7 @@
   <string name="onboardingGetStarted">Get started</string>
   <string name="onboardingSubtitle">Build your feed</string>
   <string name="onboardingSubtitle2">No algorithm. No ads.\nJust the content you love.</string>
+  <string name="proBadgeLabel">Pro</string>
   <string name="discoveryImportOpml">Or import an OPML file</string>
   <string name="opmlImportTitle">Import feeds</string>
   <string name="opmlImportProgress">Importing feeds.. %1$d%</string>
@@ -383,6 +384,10 @@
   <string name="accountSelectionSubtitle">Select where you want to store your feeds and bookmarks.</string>
   <string name="accountSelectionLocal">Local</string>
   <string name="accountSelectionLocalAccount">On Device</string>
+  <string name="accountSelectionLocalFreeSubtitle">Free · Up to %1$d feeds</string>
+  <string name="accountSelectionDropboxFreeSubtitle">Free · Sync up to %1$d feeds</string>
+  <string name="accountSelectionProFooterTitle">Need unlimited feeds, cloud sync, or widgets?</string>
+  <string name="accountSelectionProFooterAction">Explore Twine Pro</string>
   <string name="accountSelectionCloudSync">Cloud Sync</string>
   <string name="accountSelectionLocalDesc">Everything stays on this device. No account needed.</string>
   <string name="accountSelectionCloudSyncDesc">Sign in to keep your feeds and bookmarks in sync across devices.</string>
