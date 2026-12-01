@@ -133,6 +133,7 @@ import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.time.Clock
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
@@ -836,9 +837,10 @@ private fun DiscoveryFeedItem(
         overflow = TextOverflow.Ellipsis,
       )
 
-      if (feed.description.isNotBlank()) {
+      val displayDescription = remember(feed.description) { feed.description.truncateForDisplay() }
+      if (displayDescription.isNotBlank()) {
         Text(
-          text = feed.description,
+          text = displayDescription,
           style = MaterialTheme.typography.bodyMedium,
           color = colorScheme.onSurfaceVariant,
           maxLines = 2,

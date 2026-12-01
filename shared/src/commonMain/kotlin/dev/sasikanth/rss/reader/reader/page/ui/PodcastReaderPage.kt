@@ -95,6 +95,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -496,11 +497,16 @@ private fun PodcastHeroIdentity(
 
   Spacer(Modifier.requiredHeight(20.dp))
 
+  val displayTitle =
+    remember(readerPost.title, readerPost.description) {
+      readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
+    }
   Text(
-    text = readerPost.title.ifBlank { readerPost.description },
+    text = displayTitle,
     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
     color = colorScheme.onSurface,
     textAlign = TextAlign.Center,
+    maxLines = if (readerPost.title.isBlank()) 4 else Int.MAX_VALUE,
     overflow = TextOverflow.Ellipsis,
   )
 

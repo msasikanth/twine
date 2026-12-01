@@ -52,6 +52,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.math.roundToInt
 
 private val FeaturedItemExpandedPadding = PaddingValues(horizontal = 64.dp)
@@ -126,6 +127,11 @@ internal fun FeaturedPostItem(
     Spacer(Modifier.height(16.dp))
 
     val isDarkTheme = AppTheme.isDark
+    val displayTitle =
+      remember(item.title, item.description) {
+        item.title.ifBlank { item.description }.truncateForDisplay()
+      }
+    val displayDescription = remember(item.description) { item.description.truncateForDisplay() }
     Text(
       modifier =
         Modifier.graphicsLayer {
@@ -136,7 +142,7 @@ internal fun FeaturedPostItem(
               BlendMode.Multiply
             }
         },
-      text = item.title.ifBlank { item.description },
+      text = displayTitle,
       style = titleTextStyle,
       color = { colorScheme.onSurfaceVariant },
       maxLines = titleMaxLines,
@@ -155,7 +161,7 @@ internal fun FeaturedPostItem(
     Spacer(Modifier.height(8.dp))
 
     Text(
-      text = item.description,
+      text = displayDescription,
       style = MaterialTheme.typography.bodyMedium,
       color = { colorScheme.outline },
       minLines = 3,

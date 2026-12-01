@@ -99,6 +99,7 @@ import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.toClipEntry
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
@@ -197,7 +198,12 @@ internal fun DiscoveryFeedPreviewSheetBody(
   val loaded = previewState as? DiscoveryFeedPreviewState.Loaded
   val displayIcon = loaded?.resolvedIcon ?: feed.icon
   val displayHomepage = loaded?.resolvedHomepageLink ?: feed.homepageLink
-  val displayDescription = feed.description.ifBlank { loaded?.resolvedDescription.orEmpty() }
+  val displayDescription =
+    remember(feed.description, loaded?.resolvedDescription) {
+      feed.description
+        .ifBlank { loaded?.resolvedDescription.orEmpty() }
+        .truncateForDisplay(maxLength = 1_000)
+    }
   val host = remember(displayHomepage, feed.link) { displayHost(displayHomepage, feed.link) }
 
   Column(modifier = modifier.fillMaxWidth()) {
@@ -463,8 +469,10 @@ private fun PreviewPostRow(
 ) {
   val colorScheme = AppTheme.colorScheme
   val blockImages = LocalBlockImage.current
-  val displayTitle = post.title.ifBlank { post.description }
-  val showDescription = post.description.isNotBlank() && post.description != displayTitle
+  val rawDisplayTitle = post.title.ifBlank { post.description }
+  val showDescription = post.description.isNotBlank() && post.description != rawDisplayTitle
+  val displayTitle = remember(rawDisplayTitle) { rawDisplayTitle.truncateForDisplay() }
+  val displayDescription = remember(post.description) { post.description.truncateForDisplay() }
 
   Row(
     modifier =
@@ -488,9 +496,9 @@ private fun PreviewPostRow(
         )
       }
 
-      if (showDescription) {
+      if (showDescription && displayDescription.isNotBlank()) {
         Text(
-          text = post.description,
+          text = displayDescription,
           style = MaterialTheme.typography.bodySmall,
           color = colorScheme.onSurfaceVariant,
           maxLines = 2,
