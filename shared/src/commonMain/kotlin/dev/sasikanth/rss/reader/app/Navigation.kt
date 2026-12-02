@@ -31,6 +31,7 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -101,6 +102,8 @@ import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.ui.ImageViewerScreen
 import dev.sasikanth.rss.reader.reader.ui.ReaderScreen
+import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.search.SearchViewModel
 import dev.sasikanth.rss.reader.search.ui.SearchScreen
 import dev.sasikanth.rss.reader.settings.SettingsEvent
@@ -113,6 +116,11 @@ import dev.sasikanth.rss.reader.settings.ui.SettingsScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsServicesScreen
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
+import dev.sasikanth.rss.reader.ui.LocalPostSharedAnimatedVisibilityScope
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
+import dev.sasikanth.rss.reader.ui.PostSharedTransitionState
+import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import kotlin.time.Duration.Companion.milliseconds
@@ -221,6 +229,7 @@ fun EntryProviderScope<NavKey>.mainScreen(
   screenModifier: Modifier,
   isSideNavigationExpanded: MutableState<Boolean>,
   listPaneSizeClass: State<WindowSizeClass>,
+  postSharedTransitionsEnabled: State<Boolean>,
 ) {
   entry<Screen.Main>(
     metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { ReaderPanePlaceholder() })
@@ -228,6 +237,15 @@ fun EntryProviderScope<NavKey>.mainScreen(
     val triggerSync = mainRoute.triggerSync
     val startTab = mainRoute.startTab
     val feedsViewModel = viewModel { feedsViewModel() }
+    val postSharedScope =
+      if (postSharedTransitionsEnabled.value) LocalNavAnimatedContentScopeOrNull.current else null
+    val postSharedTransitionState = LocalPostSharedTransitionState.current
+    if (postSharedTransitionState != null) {
+      DisposableEffect(postSharedTransitionState) {
+        postSharedTransitionState.isMainComposed = true
+        onDispose { postSharedTransitionState.isMainComposed = false }
+      }
+    }
 
     val isMainActive = true
 
@@ -239,7 +257,10 @@ fun EntryProviderScope<NavKey>.mainScreen(
       toggleLightNavBar(!useDarkTheme)
     }
 
-    CompositionLocalProvider(LocalWindowSizeClass provides listPaneSizeClass.value) {
+    CompositionLocalProvider(
+      LocalWindowSizeClass provides listPaneSizeClass.value,
+      LocalPostSharedAnimatedVisibilityScope provides postSharedScope,
+    ) {
       MainScreen(
         feedsViewModel = feedsViewModel,
         startTab = startTab,
@@ -539,7 +560,7 @@ fun EntryProviderScope<NavKey>.bazQuxLoginScreen(
 }
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
-fun EntryProviderScope<NavKey>.readerScreen(
+internal fun EntryProviderScope<NavKey>.readerScreen(
   readerViewModel: (SavedStateHandle) -> ReaderViewModel,
   readerPageViewModel: (ResolvedPost) -> ReaderPageViewModel,
   navigator: AppNavigator,
@@ -548,18 +569,49 @@ fun EntryProviderScope<NavKey>.readerScreen(
   modifier: Modifier = Modifier,
   isReaderPaneExpanded: MutableState<Boolean>,
   readerPaneSizeClass: State<WindowSizeClass>,
+  postSharedTransitionsEnabled: State<Boolean>,
+  postSharedTransitionState: PostSharedTransitionState,
+  readerInitialAppearance: State<ReaderInitialAppearance>,
 ) {
-  entry<Screen.Reader>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
+  val readerMetadata =
+    if (platform == Platform.Android) {
+      ListDetailSceneStrategy.detailPane() +
+        metadata {
+          put(NavDisplay.TransitionKey) {
+            fadeIn(animationSpec = tween(durationMillis = 220)) togetherWith
+              ExitTransition.KeepUntilTransitionsFinished
+          }
+          put(NavDisplay.PopTransitionKey) {
+            EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 240))
+          }
+          put(NavDisplay.PredictivePopTransitionKey) {
+            EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 240))
+          }
+        }
+    } else {
+      ListDetailSceneStrategy.detailPane()
+    }
+
+  entry<Screen.Reader>(metadata = readerMetadata) { route ->
     val viewModel = viewModel {
       readerViewModel(SavedStateHandle(mapOf("readerScreenArgs" to route.readerScreenArgs)))
     }
+    val postSharedScope =
+      if (postSharedTransitionsEnabled.value) LocalNavAnimatedContentScopeOrNull.current else null
+    val initialPost =
+      remember(route.readerScreenArgs.postId) {
+        postSharedTransitionState.initialPostFor(route.readerScreenArgs.postId)
+      }
 
     val isSplitCapableWindow =
       LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
         WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
       )
 
-    CompositionLocalProvider(LocalWindowSizeClass provides readerPaneSizeClass.value) {
+    CompositionLocalProvider(
+      LocalWindowSizeClass provides readerPaneSizeClass.value,
+      LocalPostSharedAnimatedVisibilityScope provides postSharedScope,
+    ) {
       ReaderScreen(
         viewModel = viewModel,
         pageViewModelFactory = { post -> viewModel(key = post.id) { readerPageViewModel(post) } },
@@ -587,6 +639,8 @@ fun EntryProviderScope<NavKey>.readerScreen(
           } else {
             null
           },
+        initialPost = initialPost,
+        initialAppearance = readerInitialAppearance.value,
       )
     }
   }

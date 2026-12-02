@@ -28,6 +28,7 @@ import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.DebugSettingsRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
+import dev.sasikanth.rss.reader.data.repository.ReaderFont
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
@@ -103,7 +104,13 @@ class AppViewModel(
           ::AppAppearanceSettings,
         ),
         combine(settingsRepository.showReaderView, settingsRepository.blockImages, ::Pair),
-      ) { appearanceSettings, (showReaderView, blockImages) ->
+        combine(
+          settingsRepository.readerFontStyle,
+          settingsRepository.readerFontScaleFactor,
+          settingsRepository.readerLineHeightScaleFactor,
+          ::ReaderAppearanceSettings,
+        ),
+      ) { appearanceSettings, (showReaderView, blockImages), readerAppearance ->
         _state.update {
           it.copy(
             appThemeMode = appearanceSettings.appThemeMode,
@@ -112,6 +119,9 @@ class AppViewModel(
             showFeedFavIcon = appearanceSettings.showFeedFavIcon,
             showReaderView = showReaderView,
             blockImages = blockImages,
+            readerFont = readerAppearance.readerFont,
+            readerFontScaleFactor = readerAppearance.fontScaleFactor,
+            readerLineHeightScaleFactor = readerAppearance.lineHeightScaleFactor,
           )
         }
       }
@@ -292,4 +302,10 @@ private data class AppAppearanceSettings(
   val useAmoled: Boolean,
   val themeVariant: ThemeVariant,
   val showFeedFavIcon: Boolean,
+)
+
+private data class ReaderAppearanceSettings(
+  val readerFont: ReaderFont,
+  val fontScaleFactor: Float,
+  val lineHeightScaleFactor: Float,
 )

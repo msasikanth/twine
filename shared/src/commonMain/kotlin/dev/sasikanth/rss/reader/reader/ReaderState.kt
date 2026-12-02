@@ -39,6 +39,7 @@ data class ReaderState(
   val openPaywall: Boolean,
   val isSubscribed: Boolean,
   val fromScreen: FromScreen,
+  val hasLoadedAppearanceSettings: Boolean = false,
 ) {
 
   val isPanelExpanded: Boolean

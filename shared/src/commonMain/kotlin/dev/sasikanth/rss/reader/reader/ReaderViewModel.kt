@@ -374,6 +374,7 @@ class ReaderViewModel(
               selectedThemeVariant = result.themeVariant,
               readerFontScaleFactor = result.fontScaleFactor,
               readerLineHeightScaleFactor = result.lineHeightScaleFactor,
+              hasLoadedAppearanceSettings = true,
             )
           }
         }
