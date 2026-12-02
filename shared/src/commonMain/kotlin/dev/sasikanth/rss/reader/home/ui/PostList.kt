@@ -52,6 +52,7 @@ import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import kotlinx.collections.immutable.ImmutableList
@@ -240,6 +241,7 @@ internal fun PostsList(
             blockImages = blockImages,
             applyHorizontalSystemBarInsets = false,
             actionLabels = actionLabels,
+            sharedElementScope = PostSharedElementScope.Home,
           )
         }
         HomeViewMode.Simple -> {
@@ -259,6 +261,7 @@ internal fun PostsList(
             blockImages = blockImages,
             applyHorizontalSystemBarInsets = false,
             actionLabels = actionLabels,
+            sharedElementScope = PostSharedElementScope.Home,
           )
         }
         HomeViewMode.Compact -> {
@@ -275,6 +278,7 @@ internal fun PostsList(
             reduceReadItemAlpha = true,
             contentPadding = compactItemPadding,
             actionLabels = actionLabels,
+            sharedElementScope = PostSharedElementScope.Home,
           )
         }
       }

@@ -21,6 +21,7 @@ package dev.sasikanth.rss.reader.home.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -49,7 +50,14 @@ import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
+import dev.sasikanth.rss.reader.ui.rememberPostItemSharedContainerTransition
+import dev.sasikanth.rss.reader.ui.rememberPostSharedActionBarModifier
+import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
+import dev.sasikanth.rss.reader.ui.rememberPostSharedTitleModifier
 import dev.sasikanth.rss.reader.utils.Constants
+import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
@@ -57,6 +65,7 @@ import kotlin.math.roundToInt
 
 private val FeaturedItemExpandedPadding = PaddingValues(horizontal = 64.dp)
 private val FeaturedItemCompactPadding = PaddingValues(0.dp)
+private val FeaturedItemCornerRadius = 28.dp
 
 private val featuredItemPadding: PaddingValues
   @Composable
@@ -90,7 +99,8 @@ internal fun FeaturedPostItem(
   onSourceClick: () -> Unit,
   updateReadStatus: (updatedReadStatus: Boolean) -> Unit,
   modifier: Modifier = Modifier,
-  featuredImage: @Composable () -> Unit,
+  sharedElementScope: PostSharedElementScope? = null,
+  featuredImage: @Composable (suppressInnerClip: Boolean) -> Unit,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
   val targetAlpha = if (readStatus) Constants.ITEM_READ_ALPHA else Constants.ITEM_UNREAD_ALPHA
@@ -105,6 +115,14 @@ internal fun FeaturedPostItem(
   }
   var showDropdown by remember { mutableStateOf(false) }
   val colorScheme = AppTheme.colorScheme
+  val containerTransition =
+    rememberPostItemSharedContainerTransition(
+      scope = sharedElementScope,
+      postId = item.id,
+      ownCornerRadius = FeaturedItemCornerRadius,
+      backdropColor = { colorScheme.backdrop },
+      drawOpaqueBackdrop = false,
+    )
 
   Column(
     modifier =
@@ -112,6 +130,7 @@ internal fun FeaturedPostItem(
         .padding(featuredItemPadding)
         .clip(MaterialTheme.shapes.extraLarge)
         .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
+        .then(containerTransition.modifier)
         .graphicsLayer {
           compositingStrategy = CompositingStrategy.ModulateAlpha
           this.alpha = alphaAnimatable.value * contentAlphaProvider.invoke()
@@ -121,8 +140,38 @@ internal fun FeaturedPostItem(
     val titleTextStyle = MaterialTheme.typography.headlineMedium
     val titleMaxLines = 3
     val titleFiller = remember(item.link) { TitleFiller() }
+    val overlayAlphaProvider: () -> Float = {
+      alphaAnimatable.value * contentAlphaProvider.invoke()
+    }
+    val titleSharedModifier =
+      rememberPostSharedTitleModifier(
+        scope = sharedElementScope,
+        postId = item.id,
+        overlayAlphaProvider = overlayAlphaProvider,
+      )
+    val actionBarSharedModifier =
+      rememberPostSharedActionBarModifier(
+        scope = sharedElementScope,
+        postId = item.id,
+        overlayAlphaProvider = overlayAlphaProvider,
+      )
 
-    featuredImage()
+    if (!item.imageUrl.isNullOrBlank() && !LocalBlockImage.current) {
+      val imageTransition =
+        rememberPostSharedImageTransition(
+          scope = sharedElementScope,
+          postId = item.id,
+          ownCornerRadius = 28.dp,
+          peerCornerRadius = item.readerHeroCornerRadius(),
+          registerAsSource = true,
+          overlayAlphaProvider = overlayAlphaProvider,
+        )
+      Box(modifier = imageTransition.modifier) {
+        featuredImage(imageTransition.isOverlayTransitionActive)
+      }
+    } else {
+      featuredImage(false)
+    }
 
     Spacer(Modifier.height(16.dp))
 
@@ -134,7 +183,7 @@ internal fun FeaturedPostItem(
     val displayDescription = remember(item.description) { item.description.truncateForDisplay() }
     Text(
       modifier =
-        Modifier.graphicsLayer {
+        Modifier.then(titleSharedModifier).graphicsLayer {
           blendMode =
             if (isDarkTheme) {
               BlendMode.Screen
@@ -161,6 +210,7 @@ internal fun FeaturedPostItem(
     Spacer(Modifier.height(8.dp))
 
     Text(
+      modifier = containerTransition.nonSharedContentModifier,
       text = displayDescription,
       style = MaterialTheme.typography.bodyMedium,
       color = { colorScheme.outline },
@@ -181,6 +231,7 @@ internal fun FeaturedPostItem(
 
     val relativeTimestamp = item.date.formatRelativeTime()
     PostActionBar(
+      modifier = actionBarSharedModifier,
       feedName = item.feedName,
       feedIcon = item.feedIcon,
       feedHomepageLink = item.feedHomepageLink,

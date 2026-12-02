@@ -49,6 +49,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Dimension
 import coil3.size.Size as CoilSize
+import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
 import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
@@ -78,6 +79,7 @@ fun FeaturedImage(
   unlockAspectRatio: Boolean = false,
   isActiveAndSettled: () -> Boolean = { true },
   sharedElementKey: String? = null,
+  suppressInnerClip: Boolean = false,
 ) {
   val sizeClass = LocalWindowSizeClass.current
   val imageMaxHeight =
@@ -128,10 +130,27 @@ fun FeaturedImage(
         !activeAndSettled
       }
 
+    val memoryCacheKey =
+      remember(url, unlockAspectRatio) { featuredImageMemoryCacheKey(url, unlockAspectRatio) }
+    val fallbackPlaceholderKey =
+      remember(context, url, memoryCacheKey) {
+        resolveCachedImageMemoryKey(
+          context = context,
+          candidateKeys = listOf(memoryCacheKey, postListImageMemoryCacheKey(url), url),
+        )
+      }
+
     val model =
-      remember(context, url, imageSize, unlockAspectRatio, shouldDisableAnimation) {
-        val memoryCacheKey = featuredImageMemoryCacheKey(url, unlockAspectRatio)
-        val placeholderKey = lastLoadedCacheKey.key
+      remember(
+        context,
+        url,
+        imageSize,
+        unlockAspectRatio,
+        shouldDisableAnimation,
+        memoryCacheKey,
+        fallbackPlaceholderKey,
+      ) {
+        val placeholderKey = lastLoadedCacheKey.key ?: fallbackPlaceholderKey
         ImageRequest.Builder(context)
           .data(url)
           .size(imageSize)
@@ -205,7 +224,7 @@ fun FeaturedImage(
       modifier =
         Modifier.then(adaptiveSizeModifier)
           .then(sharedElementModifier)
-          .clip(clipShape)
+          .then(if (suppressInnerClip) Modifier else Modifier.clip(clipShape))
           .drawBehind { drawRect(colorScheme.settledOnSurface.copy(alpha = 0.16f)) }
           .then(modifier),
       contentDescription = null,

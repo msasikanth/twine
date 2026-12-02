@@ -155,16 +155,22 @@ import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
 import dev.sasikanth.rss.reader.ui.LocalIsDarkTheme
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
+import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.LoraFontFamily
 import dev.sasikanth.rss.reader.ui.MerriWeatherFontFamily
 import dev.sasikanth.rss.reader.ui.OutfitFontFamily
+import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.ui.RobotoSerifFontFamily
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.TranslucentStyles
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
+import dev.sasikanth.rss.reader.ui.rememberReaderBottomBarOverlayModifier
+import dev.sasikanth.rss.reader.ui.rememberReaderSharedContainerTransition
+import dev.sasikanth.rss.reader.ui.rememberReaderTopBarOverlayModifier
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
+import dev.sasikanth.rss.reader.ui.toSharedElementScope
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.CollectItemTransition
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
@@ -216,6 +222,8 @@ internal fun ReaderScreen(
   showCloseNavIcon: Boolean = false,
   isReaderPaneExpanded: Boolean = false,
   toggleReaderPaneExpanded: (() -> Unit)? = null,
+  initialPost: ResolvedPost? = null,
+  initialAppearance: ReaderInitialAppearance? = null,
 ) {
   val coroutineScope = rememberCoroutineScope()
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -245,17 +253,21 @@ internal fun ReaderScreen(
       }
     }
   }
-  val pagerState = rememberPagerState(initialPage = state.activePostIndex) { posts.itemCount }
-  val exitScreen by viewModel.exitScreen.collectAsStateWithLifecycle(false)
-
-  // If the pager lays out before paging delivers its first item count, the initial
-  // page gets clamped to 0 and the requested index is lost. Restore it exactly once,
-  // as soon as the count is available, unless the user has already started swiping.
   val initialPostIndex = remember { state.activePostIndex }
   val initialPostId = remember { state.activePostId }
   var initialPageRestored by rememberSaveable { mutableStateOf(false) }
   var initialTargetPage by rememberSaveable { mutableStateOf<Int?>(null) }
+  val targetInitialPage = initialTargetPage ?: initialPostIndex
+  val effectivePageCount =
+    resolveEffectiveReaderPageCount(
+      pagedItemCount = posts.itemCount,
+      initialPostIndex = initialPostIndex,
+      hasInitialPost = initialPost != null,
+    )
+  val pagerState = rememberPagerState(initialPage = state.activePostIndex) { effectivePageCount }
+  val exitScreen by viewModel.exitScreen.collectAsStateWithLifecycle(false)
   val navTransition = LocalNavAnimatedContentScopeOrNull.current?.transition
+  val sharedTransitionScope = LocalSharedTransitionScope.current
   var hasInitialTransitionSettled by remember { mutableStateOf(false) }
   var anchoredPostId by rememberSaveable {
     mutableStateOf(initialPostId.takeIf { it.isNotBlank() })
@@ -281,27 +293,35 @@ internal fun ReaderScreen(
     }
   }
 
-  LaunchedEffect(navTransition, showCloseNavIcon, pagerState) {
+  LaunchedEffect(navTransition, sharedTransitionScope, showCloseNavIcon, pagerState) {
     if (!hasInitialTransitionSettled) {
       if (showCloseNavIcon) {
         withTimeoutOrNull(300.milliseconds) {
           snapshotFlow { pagerState.isScrollInProgress }.first { it }
         }
       } else if (navTransition != null && navTransition.isTransitioning) {
-        snapshotFlow { !navTransition.isTransitioning || pagerState.isScrollInProgress }
+        snapshotFlow {
+            (!navTransition.isTransitioning && sharedTransitionScope?.isTransitionActive != true) ||
+              pagerState.isScrollInProgress
+          }
           .first { it }
       } else {
         withTimeoutOrNull(300.milliseconds) {
           snapshotFlow {
               (navTransition != null && navTransition.isTransitioning) ||
+                sharedTransitionScope?.isTransitionActive == true ||
                 pagerState.isScrollInProgress
             }
             .first { it }
         }
         if (
-          navTransition != null && navTransition.isTransitioning && !pagerState.isScrollInProgress
+          (navTransition?.isTransitioning == true ||
+            sharedTransitionScope?.isTransitionActive == true) && !pagerState.isScrollInProgress
         ) {
-          snapshotFlow { !navTransition.isTransitioning || pagerState.isScrollInProgress }
+          snapshotFlow {
+              (navTransition?.isTransitioning != true &&
+                sharedTransitionScope?.isTransitionActive != true) || pagerState.isScrollInProgress
+            }
             .first { it }
         }
       }
@@ -376,13 +396,45 @@ internal fun ReaderScreen(
     }
   }
 
+  val effectiveThemeVariant =
+    if (state.hasLoadedAppearanceSettings || initialAppearance == null) {
+      state.selectedThemeVariant
+    } else {
+      initialAppearance.themeVariant
+    }
+  val effectiveReaderFont =
+    if (state.hasLoadedAppearanceSettings || initialAppearance == null) {
+      state.selectedReaderFont
+    } else {
+      initialAppearance.readerFont
+    }
+  val effectiveFontScaleFactor =
+    if (state.hasLoadedAppearanceSettings || initialAppearance == null) {
+      state.readerFontScaleFactor
+    } else {
+      initialAppearance.fontScaleFactor
+    }
+  val effectiveLineHeightScaleFactor =
+    if (state.hasLoadedAppearanceSettings || initialAppearance == null) {
+      state.readerLineHeightScaleFactor
+    } else {
+      initialAppearance.lineHeightScaleFactor
+    }
+
   // In a split layout the list pane keeps the app theme, so article-based dynamic colors
   // in the reader pane would clash with it.
-  val isDynamicColorEnabled =
-    state.selectedThemeVariant == ThemeVariant.Dynamic && !showCloseNavIcon
+  val isDynamicColorEnabled = effectiveThemeVariant == ThemeVariant.Dynamic && !showCloseNavIcon
   val isSettledPostLoaded by
-    remember(pagerState, posts) {
-      derivedStateOf { runCatching { posts.peek(pagerState.settledPage) }.getOrNull() != null }
+    remember(pagerState, posts, initialPost, targetInitialPage) {
+      derivedStateOf {
+        resolveReaderPagePost(
+          page = pagerState.settledPage,
+          pagedItemCount = posts.itemCount,
+          getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+          initialPost = initialPost,
+          targetInitialPage = targetInitialPage,
+        ) != null
+      }
     }
 
   LaunchedEffect(isDynamicColorEnabled, shouldBlockImage, articleDynamicColorState) {
@@ -429,16 +481,22 @@ internal fun ReaderScreen(
   }
 
   pagerState.CollectItemTransition(
-    posts.itemCount,
+    effectivePageCount,
     isSettledPostLoaded,
     isDynamicColorEnabled,
     shouldBlockImage,
     articleDynamicColorState,
     itemProvider = { index ->
-      if (shouldBlockImage || index !in 0 until posts.itemCount) {
+      if (shouldBlockImage || index !in 0 until effectivePageCount) {
         null
       } else {
-        runCatching { posts.peek(index) }.getOrNull()
+        resolveReaderPagePost(
+          page = index,
+          pagedItemCount = posts.itemCount,
+          getPagedPost = { itemIndex -> runCatching { posts.peek(itemIndex) }.getOrNull() },
+          initialPost = initialPost,
+          targetInitialPage = targetInitialPage,
+        )
       }
     },
   ) { fromItem, toItem, offset ->
@@ -490,8 +548,8 @@ internal fun ReaderScreen(
 
   val isParentThemeDark = AppTheme.isDark
   val isDarkTheme =
-    remember(state.selectedThemeVariant, isParentThemeDark) {
-      state.selectedThemeVariant.isDark(isParentThemeDark)
+    remember(effectiveThemeVariant, isParentThemeDark) {
+      effectiveThemeVariant.isDark(isParentThemeDark)
     }
 
   SideEffect(isDarkTheme) {
@@ -501,7 +559,7 @@ internal fun ReaderScreen(
 
   val snackbarHostState = remember { SnackbarHostState() }
   val fontFamily =
-    when (state.selectedReaderFont) {
+    when (effectiveReaderFont) {
       ReaderFont.ComicNeue -> ComicNeueFontFamily
       ReaderFont.GoogleSans -> GoogleSansFontFamily
       ReaderFont.Golos -> GolosFontFamily
@@ -511,11 +569,11 @@ internal fun ReaderScreen(
       ReaderFont.Outfit -> OutfitFontFamily
     }
   val typography =
-    remember(fontFamily, state.readerFontScaleFactor, state.readerLineHeightScaleFactor) {
+    remember(fontFamily, effectiveFontScaleFactor, effectiveLineHeightScaleFactor) {
       typography(
         fontFamily = fontFamily,
-        fontScalingFactor = state.readerFontScaleFactor,
-        lineHeightScalingFactor = state.readerLineHeightScaleFactor,
+        fontScalingFactor = effectiveFontScaleFactor,
+        lineHeightScalingFactor = effectiveLineHeightScaleFactor,
       )
     }
 
@@ -526,26 +584,26 @@ internal fun ReaderScreen(
   ) {
     val sourceColorScheme = AppTheme.colorScheme
     val systemDynamicColors =
-      if (state.selectedThemeVariant == ThemeVariant.SystemDynamic) {
+      if (effectiveThemeVariant == ThemeVariant.SystemDynamic) {
         systemDynamicColorScheme(isDarkTheme)
       } else {
         null
       }
     val overriddenColorScheme =
-      remember(state.selectedThemeVariant, isDarkTheme, sourceColorScheme, systemDynamicColors) {
-        systemDynamicColors ?: state.selectedThemeVariant.getOverriddenColorScheme(isDarkTheme)
+      remember(effectiveThemeVariant, isDarkTheme, sourceColorScheme, systemDynamicColors) {
+        systemDynamicColors ?: effectiveThemeVariant.getOverriddenColorScheme(isDarkTheme)
       }
 
     val darkAppColorScheme = appDynamicColorState.darkAppColorScheme
     val systemDynamicDarkColors =
-      if (state.selectedThemeVariant == ThemeVariant.SystemDynamic) {
+      if (effectiveThemeVariant == ThemeVariant.SystemDynamic) {
         systemDynamicColorScheme(true)
       } else {
         null
       }
     val overriddenDarkColorScheme =
-      remember(state.selectedThemeVariant, darkAppColorScheme, systemDynamicDarkColors) {
-        systemDynamicDarkColors ?: state.selectedThemeVariant.getOverriddenColorScheme(true)
+      remember(effectiveThemeVariant, darkAppColorScheme, systemDynamicDarkColors) {
+        systemDynamicDarkColors ?: effectiveThemeVariant.getOverriddenColorScheme(true)
       }
 
     AppTheme(
@@ -554,8 +612,14 @@ internal fun ReaderScreen(
       overriddenColorScheme = overriddenColorScheme,
     ) {
       val settledPost =
-        if (posts.itemCount > 0 && pagerState.settledPage in 0 until posts.itemCount) {
-          runCatching { posts.peek(pagerState.settledPage) }.getOrNull()
+        if (effectivePageCount > 0 && pagerState.settledPage in 0 until effectivePageCount) {
+          resolveReaderPagePost(
+            page = pagerState.settledPage,
+            pagedItemCount = posts.itemCount,
+            getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+            initialPost = initialPost,
+            targetInitialPage = targetInitialPage,
+          )
         } else {
           null
         }
@@ -661,10 +725,40 @@ internal fun ReaderScreen(
       }
 
       val colorScheme = AppTheme.colorScheme
+      val readerSharedScope = state.fromScreen.toSharedElementScope()
+      val activeReaderPost =
+        if (effectivePageCount > 0 && pagerState.currentPage in 0 until effectivePageCount) {
+          resolveReaderPagePost(
+            page = pagerState.currentPage,
+            pagedItemCount = posts.itemCount,
+            getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+            initialPost = initialPost,
+            targetInitialPage = targetInitialPage,
+          )
+        } else {
+          initialPost
+        }
+      val containerPostId = activeReaderPost?.id ?: initialPostId
+      val containerTransition =
+        rememberReaderSharedContainerTransition(
+          scope = readerSharedScope,
+          postId = containerPostId,
+          backdropColor = { colorScheme.backdrop },
+        )
+      val transitionScrimColor =
+        if (isDarkTheme) Color.Black.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.14f)
+      val isReaderSharedChromeEnabled = readerSharedScope != null
+
       Scaffold(
-        modifier = modifier.fillMaxSize().drawBehind { drawRect(colorScheme.backdrop) },
+        modifier =
+          modifier.fillMaxSize().drawBehind {
+            if (containerTransition.isOverlayTransitionActive) {
+              drawRect(transitionScrimColor)
+            }
+          },
         topBar = {
           CenterAlignedTopAppBar(
+            modifier = rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled),
             expandedHeight = 72.dp,
             colors =
               TopAppBarDefaults.topAppBarColors(
@@ -682,7 +776,9 @@ internal fun ReaderScreen(
                 onClick = onBack,
               )
             },
-            title = { ReaderTopBarTitle(pagerState = pagerState) },
+            title = {
+              ReaderTopBarTitle(pagerState = pagerState, totalPageCount = posts.itemCount)
+            },
             actions = {
               if (toggleReaderPaneExpanded != null) {
                 CircularIconButton(
@@ -813,112 +909,129 @@ internal fun ReaderScreen(
               )
             }
 
-          if (posts.itemCount > 0) {
-            val backdropHeight =
-              topInset +
-                if (
-                  sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-                ) {
-                  360.dp
-                } else {
-                  320.dp
-                }
-
-            ReaderAmbientBackdrop(
-              posts = posts,
-              pagerState = pagerState,
-              isDarkTheme = isDarkTheme,
-              enrichedPodcastArtworkUrls = enrichedPodcastArtworkUrls,
-              scrollVisibilityProviders = pageBackdropVisibilityProviders,
-              modifier = Modifier.fillMaxWidth().height(backdropHeight).align(Alignment.TopCenter),
-            )
-
-            HorizontalPager(
-              modifier =
-                Modifier.widthIn(max = readerContentMaxWidth)
-                  .fillMaxSize()
-                  .align(Alignment.Center)
-                  .iosBottomSafeAreaPadding(),
-              state = pagerState,
-              overscrollEffect = null,
-              beyondViewportPageCount = if (hasInitialTransitionSettled) 1 else 0,
-              contentPadding = pagerContentPadding,
-              key = {
-                runCatching {
-                    val post = posts.peek(it)
-                    post?.let { post.id + post.sourceId }
-                  }
-                  .getOrNull() ?: it
-              },
-            ) { page ->
-              val readerPost = posts[page]
-
-              if (readerPost != null) {
-                val pageViewModel = pageViewModelFactory.invoke(readerPost)
-                val showFullArticle by pageViewModel.showFullArticle.collectAsStateWithLifecycle()
-
-                DisposableEffect(readerPost.id) {
-                  onDispose {
-                    podcastHeroVisibility.remove(readerPost.id)
-                    pageBackdropVisibilityProviders.remove(readerPost.id)
-                    enrichedPodcastArtworkUrls.remove(readerPost.id)
-                  }
-                }
-
-                ReaderPage(
-                  modifier = Modifier.fillMaxSize(),
-                  contentPaddingValues = readerContentPadding,
-                  pageViewModel = pageViewModel,
-                  readerPost = readerPost,
-                  showFullArticle = showFullArticle,
-                  page = page,
-                  pagerState = pagerState,
-                  markdownComponents = markdownComponents,
-                  playbackStateFlow = viewModel.playbackState,
-                  isDarkTheme = isDarkTheme,
-                  themeVariant = state.selectedThemeVariant,
-                  fromScreen = state.fromScreen,
-                  onBookmarkClick = {
-                    viewModel.dispatch(
-                      ReaderEvent.TogglePostBookmark(
-                        postId = readerPost.id,
-                        currentBookmarkStatus = readerPost.bookmarked,
-                      )
+          Box(modifier = Modifier.fillMaxSize().then(containerTransition.modifier)) {
+            if (effectivePageCount > 0) {
+              val backdropHeight =
+                topInset +
+                  if (
+                    sizeClass.isWidthAtLeastBreakpoint(
+                      WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
                     )
-                  },
-                  onMarkAsUnread = {
-                    viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = readerPost.id))
-                  },
-                  onImageClick = onImageClick,
-                  onWatchVideo = { url -> coroutineScope.launch { linkHandler.openLink(url) } },
-                  onOpenWebsite = {
-                    coroutineScope.launch { linkHandler.openLink(readerPost.link) }
-                  },
-                  onPauseAudio = viewModel::pauseAudio,
-                  onResumeAudio = viewModel::resumeAudio,
-                  onSeekAudio = viewModel::seekAudio,
-                  onSeekForward = viewModel::seekForward,
-                  onSeekBackward = viewModel::seekBackward,
-                  onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
-                  onSleepTimerOptionSelected = viewModel::setSleepTimer,
-                  onHeroVisibilityChanged = { visible ->
-                    podcastHeroVisibility[readerPost.id] = visible
-                  },
-                  onBackdropVisibilityProviderChanged = { provider ->
-                    if (provider != null) {
-                      pageBackdropVisibilityProviders[readerPost.id] = provider
-                    } else {
+                  ) {
+                    360.dp
+                  } else {
+                    320.dp
+                  }
+
+              ReaderAmbientBackdrop(
+                posts = posts,
+                pagerState = pagerState,
+                isDarkTheme = isDarkTheme,
+                enrichedPodcastArtworkUrls = enrichedPodcastArtworkUrls,
+                scrollVisibilityProviders = pageBackdropVisibilityProviders,
+                modifier =
+                  Modifier.fillMaxWidth().height(backdropHeight).align(Alignment.TopCenter),
+                initialPost = initialPost,
+                initialPostPage = targetInitialPage,
+              )
+
+              HorizontalPager(
+                modifier =
+                  Modifier.widthIn(max = readerContentMaxWidth)
+                    .fillMaxSize()
+                    .align(Alignment.Center)
+                    .iosBottomSafeAreaPadding(),
+                state = pagerState,
+                overscrollEffect = null,
+                beyondViewportPageCount = if (hasInitialTransitionSettled) 1 else 0,
+                contentPadding = pagerContentPadding,
+                key = { page ->
+                  resolveReaderPagePost(
+                      page = page,
+                      pagedItemCount = posts.itemCount,
+                      getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+                      initialPost = initialPost,
+                      targetInitialPage = targetInitialPage,
+                    )
+                    ?.let { it.id + it.sourceId } ?: page
+                },
+              ) { page ->
+                val readerPost =
+                  if (page in 0 until posts.itemCount) {
+                    posts[page] ?: initialPost?.takeIf { page == targetInitialPage }
+                  } else {
+                    initialPost?.takeIf { page == targetInitialPage }
+                  }
+
+                if (readerPost != null) {
+                  val pageViewModel = pageViewModelFactory.invoke(readerPost)
+                  val showFullArticle by pageViewModel.showFullArticle.collectAsStateWithLifecycle()
+
+                  DisposableEffect(readerPost.id) {
+                    onDispose {
+                      podcastHeroVisibility.remove(readerPost.id)
                       pageBackdropVisibilityProviders.remove(readerPost.id)
-                    }
-                  },
-                  onResolvedCoverArtUrlChanged = { url ->
-                    if (!url.isNullOrBlank()) {
-                      enrichedPodcastArtworkUrls[readerPost.id] = url
-                    } else {
                       enrichedPodcastArtworkUrls.remove(readerPost.id)
                     }
-                  },
-                )
+                  }
+
+                  ReaderPage(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPaddingValues = readerContentPadding,
+                    pageViewModel = pageViewModel,
+                    readerPost = readerPost,
+                    showFullArticle = showFullArticle,
+                    page = page,
+                    pagerState = pagerState,
+                    markdownComponents = markdownComponents,
+                    playbackStateFlow = viewModel.playbackState,
+                    isDarkTheme = isDarkTheme,
+                    themeVariant = effectiveThemeVariant,
+                    fromScreen = state.fromScreen,
+                    sharedElementScope =
+                      if (page == pagerState.currentPage) readerSharedScope else null,
+                    onBookmarkClick = {
+                      viewModel.dispatch(
+                        ReaderEvent.TogglePostBookmark(
+                          postId = readerPost.id,
+                          currentBookmarkStatus = readerPost.bookmarked,
+                        )
+                      )
+                    },
+                    onMarkAsUnread = {
+                      viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = readerPost.id))
+                    },
+                    onImageClick = onImageClick,
+                    onWatchVideo = { url -> coroutineScope.launch { linkHandler.openLink(url) } },
+                    onOpenWebsite = {
+                      coroutineScope.launch { linkHandler.openLink(readerPost.link) }
+                    },
+                    onPauseAudio = viewModel::pauseAudio,
+                    onResumeAudio = viewModel::resumeAudio,
+                    onSeekAudio = viewModel::seekAudio,
+                    onSeekForward = viewModel::seekForward,
+                    onSeekBackward = viewModel::seekBackward,
+                    onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
+                    onSleepTimerOptionSelected = viewModel::setSleepTimer,
+                    onHeroVisibilityChanged = { visible ->
+                      podcastHeroVisibility[readerPost.id] = visible
+                    },
+                    onBackdropVisibilityProviderChanged = { provider ->
+                      if (provider != null) {
+                        pageBackdropVisibilityProviders[readerPost.id] = provider
+                      } else {
+                        pageBackdropVisibilityProviders.remove(readerPost.id)
+                      }
+                    },
+                    onResolvedCoverArtUrlChanged = { url ->
+                      if (!url.isNullOrBlank()) {
+                        enrichedPodcastArtworkUrls[readerPost.id] = url
+                      } else {
+                        enrichedPodcastArtworkUrls.remove(readerPost.id)
+                      }
+                    },
+                  )
+                }
               }
             }
           }
@@ -936,7 +1049,11 @@ internal fun ReaderScreen(
 
           if (settledPost != null && settledPageViewModel != null) {
             ReaderSettledActionsPanel(
-              modifier = Modifier.align(Alignment.BottomCenter),
+              modifier =
+                Modifier.align(Alignment.BottomCenter)
+                  .then(
+                    rememberReaderBottomBarOverlayModifier(enabled = isReaderSharedChromeEnabled)
+                  ),
               settledPost = settledPost,
               settledPageViewModel = settledPageViewModel,
               viewModel = viewModel,
@@ -944,10 +1061,10 @@ internal fun ReaderScreen(
               isParentThemeDark = isParentThemeDark,
               isDarkTheme = isDarkTheme,
               panelContent = state.panelContent,
-              selectedFont = state.selectedReaderFont,
-              selectedThemeVariant = state.selectedThemeVariant,
-              fontScaleFactor = state.readerFontScaleFactor,
-              fontLineHeightFactor = state.readerLineHeightScaleFactor,
+              selectedFont = effectiveReaderFont,
+              selectedThemeVariant = effectiveThemeVariant,
+              fontScaleFactor = effectiveFontScaleFactor,
+              fontLineHeightFactor = effectiveLineHeightScaleFactor,
               isSubscribed = state.isSubscribed,
               overriddenDarkColorScheme = overriddenDarkColorScheme,
             )
@@ -959,11 +1076,11 @@ internal fun ReaderScreen(
 }
 
 @Composable
-private fun ReaderTopBarTitle(pagerState: PagerState) {
-  if (pagerState.pageCount <= 1) return
+private fun ReaderTopBarTitle(pagerState: PagerState, totalPageCount: Int) {
+  if (totalPageCount <= 1) return
 
   val pageIndicatorState =
-    remember(pagerState) {
+    remember(pagerState, totalPageCount) {
       object : PageIndicatorState {
         override val pageOffset: Float
           get() = pagerState.currentPageOffsetFraction
@@ -972,7 +1089,7 @@ private fun ReaderTopBarTitle(pagerState: PagerState) {
           get() = pagerState.currentPage
 
         override val pageCount: Int
-          get() = pagerState.pageCount
+          get() = totalPageCount
       }
     }
   val colorScheme = AppTheme.colorScheme
@@ -982,17 +1099,24 @@ private fun ReaderTopBarTitle(pagerState: PagerState) {
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    ReaderPageCountLabel(pagerState = pagerState, colorProducer = textColorProducer)
+    ReaderPageCountLabel(
+      pagerState = pagerState,
+      totalPageCount = totalPageCount,
+      colorProducer = textColorProducer,
+    )
 
     HorizontalPageIndicators(pageIndicatorState = pageIndicatorState)
   }
 }
 
 @Composable
-private fun ReaderPageCountLabel(pagerState: PagerState, colorProducer: ColorProducer) {
+private fun ReaderPageCountLabel(
+  pagerState: PagerState,
+  totalPageCount: Int,
+  colorProducer: ColorProducer,
+) {
   BasicText(
-    text =
-      stringResource(Res.string.readerPageCount, pagerState.currentPage + 1, pagerState.pageCount),
+    text = stringResource(Res.string.readerPageCount, pagerState.currentPage + 1, totalPageCount),
     style = MaterialTheme.typography.labelSmall,
     color = colorProducer,
   )
@@ -1536,6 +1660,28 @@ private fun ReaderPanelPlayer(
 
 private val Transition<*>.isTransitioning: Boolean
   get() = isRunning || currentState != targetState
+
+internal fun resolveEffectiveReaderPageCount(
+  pagedItemCount: Int,
+  initialPostIndex: Int,
+  hasInitialPost: Boolean,
+): Int =
+  when {
+    pagedItemCount > 0 -> pagedItemCount
+    hasInitialPost -> initialPostIndex.coerceAtLeast(0) + 1
+    else -> 0
+  }
+
+internal fun resolveReaderPagePost(
+  page: Int,
+  pagedItemCount: Int,
+  getPagedPost: (Int) -> ResolvedPost?,
+  initialPost: ResolvedPost?,
+  targetInitialPage: Int,
+): ResolvedPost? {
+  val paged = if (page in 0 until pagedItemCount) getPagedPost(page) else null
+  return paged ?: initialPost?.takeIf { page == targetInitialPage }
+}
 
 internal fun resolveInitialReaderPage(
   initialPostIndex: Int,

@@ -225,8 +225,16 @@ internal fun ReaderAmbientBackdrop(
   enrichedPodcastArtworkUrls: Map<String, String>,
   scrollVisibilityProviders: Map<String, () -> Float>,
   modifier: Modifier = Modifier,
+  initialPost: ResolvedPost? = null,
+  initialPostPage: Int = 0,
 ) {
-  val itemCount = posts.itemCount
+  val pagedItemCount = posts.itemCount
+  val itemCount =
+    resolveEffectiveReaderPageCount(
+      pagedItemCount = pagedItemCount,
+      initialPostIndex = initialPostPage,
+      hasInitialPost = initialPost != null,
+    )
   if (itemCount <= 0) return
 
   val shouldBlockImage = LocalBlockImage.current
@@ -245,7 +253,14 @@ internal fun ReaderAmbientBackdrop(
 
   val pageEntries = buildList {
     for (page in backgroundPageRange) {
-      val post = runCatching { posts.peek(page) }.getOrNull() ?: continue
+      val post =
+        resolveReaderPagePost(
+          page = page,
+          pagedItemCount = pagedItemCount,
+          getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+          initialPost = initialPost,
+          targetInitialPage = initialPostPage,
+        ) ?: continue
       val enrichedUrl = enrichedPodcastArtworkUrls[post.id]
       val spec =
         post.resolveReaderAmbientBackdropSpec(

@@ -50,6 +50,11 @@ import dev.sasikanth.rss.reader.home.ui.featuredImageMemoryCacheKey
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.rememberPostSharedActionBarModifier
+import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
+import dev.sasikanth.rss.reader.ui.rememberPostSharedTitleModifier
 import dev.sasikanth.rss.reader.utils.ParallaxAlignment
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
@@ -61,7 +66,6 @@ internal fun PostHeader(
   showFullArticle: Boolean,
   page: Int,
   pagerState: PagerState,
-  excerpt: String,
   darkTheme: Boolean,
   themeVariant: ThemeVariant,
   fromScreen: ReaderScreenArgs.FromScreen,
@@ -70,6 +74,7 @@ internal fun PostHeader(
   onMarkAsUnread: () -> Unit,
   onImageClick: (ImageClickEvent) -> Unit,
   modifier: Modifier = Modifier,
+  sharedElementScope: PostSharedElementScope? = null,
 ) {
   Column(modifier = Modifier.fillMaxWidth().then(modifier)) {
     val title = readerPost.title
@@ -82,25 +87,39 @@ internal fun PostHeader(
       val memoryCacheKey = featuredImageMemoryCacheKey(postImage, unlockAspectRatio)
       val sourceCornerRadiusDp = if (unlockAspectRatio) 8f else 28f
       val sourceAspectRatio = if (unlockAspectRatio) 0f else 16f / 9f
+      val ownCornerRadius = if (unlockAspectRatio) 8.dp else 28.dp
+      val peerCornerRadius =
+        LocalPostSharedTransitionState.current?.sourceImageCornerRadiusFor(readerPost.id) ?: 16.dp
+      val imageTransition =
+        rememberPostSharedImageTransition(
+          scope = sharedElementScope,
+          postId = readerPost.id,
+          ownCornerRadius = ownCornerRadius,
+          peerCornerRadius = peerCornerRadius,
+        )
 
       Box(
         modifier =
-          Modifier.padding(horizontal = 16.dp).align(Alignment.CenterHorizontally).clickable {
-            onImageClick(
-              ImageClickEvent(
-                imageUrl = postImage,
-                sharedElementKey = sharedElementKey,
-                memoryCacheKey = memoryCacheKey,
-                sourceCornerRadiusDp = sourceCornerRadiusDp,
-                sourceAspectRatio = sourceAspectRatio,
+          Modifier.padding(horizontal = 16.dp)
+            .align(Alignment.CenterHorizontally)
+            .then(imageTransition.modifier)
+            .clickable {
+              onImageClick(
+                ImageClickEvent(
+                  imageUrl = postImage,
+                  sharedElementKey = sharedElementKey,
+                  memoryCacheKey = memoryCacheKey,
+                  sourceCornerRadiusDp = sourceCornerRadiusDp,
+                  sourceAspectRatio = sourceAspectRatio,
+                )
               )
-            )
-          }
+            }
       ) {
         FeaturedImage(
           imageUrl = postImage,
           unlockAspectRatio = unlockAspectRatio,
           sharedElementKey = sharedElementKey,
+          suppressInnerClip = imageTransition.isOverlayTransitionActive,
           alignment =
             remember(page, pagerState) {
               ParallaxAlignment(
@@ -119,19 +138,26 @@ internal fun PostHeader(
     val headlineMedium = MaterialTheme.typography.headlineMedium
     val headlineStyle =
       remember(headlineMedium) { headlineMedium.copy(fontWeight = FontWeight.Bold) }
+    val titleSharedModifier =
+      rememberPostSharedTitleModifier(scope = sharedElementScope, postId = readerPost.id)
+    val actionBarSharedModifier =
+      rememberPostSharedActionBarModifier(
+        scope = sharedElementScope,
+        postId = readerPost.id,
+        fadeWhenUnmatched = true,
+      )
     val headlineModifier =
       if (themeVariant == ThemeVariant.Dynamic) {
         val isDark = themeVariant.isDark(darkTheme)
-        Modifier.padding(top = 12.dp).graphicsLayer {
+        Modifier.padding(top = 12.dp).then(titleSharedModifier).graphicsLayer {
           blendMode = if (isDark) BlendMode.Screen else BlendMode.Multiply
         }
       } else {
-        Modifier.padding(top = 12.dp)
+        Modifier.padding(top = 12.dp).then(titleSharedModifier)
       }
 
     val displayTitle =
       remember(title, description) { title.ifBlank { description }.truncateForDisplay() }
-    val displayExcerpt = remember(excerpt) { excerpt.truncateForDisplay() }
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
       BasicText(
@@ -142,18 +168,6 @@ internal fun PostHeader(
         maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
       )
-
-      if (displayExcerpt.isNotBlank()) {
-        Spacer(Modifier.requiredHeight(8.dp))
-
-        BasicText(
-          text = displayExcerpt,
-          style = MaterialTheme.typography.bodyMedium,
-          color = secondaryColorProducer,
-          maxLines = 3,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
 
       Spacer(Modifier.requiredHeight(12.dp))
 
@@ -167,6 +181,7 @@ internal fun PostHeader(
         var showDropdown by remember { mutableStateOf(false) }
 
         PostActionBar(
+          modifier = actionBarSharedModifier,
           feedName = readerPost.feedName,
           feedIcon = readerPost.feedIcon,
           feedHomepageLink = readerPost.feedHomepageLink,

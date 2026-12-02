@@ -97,6 +97,7 @@ import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.LocalOnImageClick
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import kotlin.time.Instant
@@ -210,11 +211,11 @@ internal fun ReaderPage(
   onHeroVisibilityChanged: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
   contentPaddingValues: PaddingValues = PaddingValues(),
+  sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
   onResolvedCoverArtUrlChanged: (String?) -> Unit = {},
 ) {
   val markdownContentState by pageViewModel.contentState.collectAsStateWithLifecycle()
-  val excerptState by pageViewModel.excerptState.collectAsStateWithLifecycle()
   val contentParsingProgress by pageViewModel.parsingProgress.collectAsStateWithLifecycle()
   val resolvedCoverArtUrl by pageViewModel.resolvedCoverArtUrl.collectAsStateWithLifecycle()
   val chapters by pageViewModel.chapters.collectAsStateWithLifecycle()
@@ -258,7 +259,6 @@ internal fun ReaderPage(
             showFullArticle = showFullArticle,
             page = page,
             pagerState = pagerState,
-            excerpt = excerptState,
             markdownContentState = markdownContentState,
             contentParsingProgress = contentParsingProgress,
             markdownComponents = markdownComponents,
@@ -272,6 +272,7 @@ internal fun ReaderPage(
             onOpenWebsite = onOpenWebsite,
             onImageClick = onImageClick,
             onContentWidthChanged = updateContentWidth,
+            sharedElementScope = sharedElementScope,
             onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
           )
         }
@@ -306,6 +307,7 @@ internal fun ReaderPage(
             onOpenWebsite = onOpenWebsite,
             onHeroVisibilityChanged = onHeroVisibilityChanged,
             onContentWidthChanged = updateContentWidth,
+            sharedElementScope = sharedElementScope,
             onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
           )
         }
@@ -324,6 +326,7 @@ internal fun ReaderPage(
             onCommentsClick = onCommentsClick,
             onMarkAsUnread = onMarkAsUnread,
             onContentWidthChanged = updateContentWidth,
+            sharedElementScope = sharedElementScope,
             onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
           )
         }
@@ -499,6 +502,7 @@ internal fun LazyListScope.readerMarkdownItems(
   markdownContentState: State.Success,
   markdownComponents: MarkdownComponents,
   horizontalPadding: Dp = 24.dp,
+  itemModifier: Modifier = Modifier,
 ) {
   items(
     items = markdownContentState.node.children,
@@ -508,7 +512,7 @@ internal fun LazyListScope.readerMarkdownItems(
     CompositionLocalProvider(
       LocalImageSharedElementScopeKey provides "$postId:${node.markdownNodeKey()}"
     ) {
-      Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+      Box(modifier = Modifier.padding(horizontal = horizontalPadding).then(itemModifier)) {
         MarkdownElement(
           node = node,
           components = markdownComponents,
@@ -578,7 +582,6 @@ private fun ReaderPagePreview() {
         showFullArticle = false,
         page = 0,
         pagerState = rememberPagerState { 1 },
-        excerpt = "",
         markdownContentState = State.Loading(),
         contentParsingProgress = ReaderProcessingProgress.Idle,
         markdownComponents = components,

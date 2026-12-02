@@ -123,6 +123,7 @@ import dev.sasikanth.rss.reader.search.SearchEvent
 import dev.sasikanth.rss.reader.search.SearchState
 import dev.sasikanth.rss.reader.search.SearchViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
@@ -288,6 +289,7 @@ private fun SearchContent(
                 reduceReadItemAlpha = true,
                 postMetadataConfig = SearchPostMetadataConfig,
                 blockImages = blockImages,
+                sharedElementScope = PostSharedElementScope.Search,
               )
 
               if (index != itemCount - 1) {

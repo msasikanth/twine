@@ -151,8 +151,11 @@ import dev.sasikanth.rss.reader.share.ShareHandler
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
+import dev.sasikanth.rss.reader.ui.PostSharedTransitionState
+import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.ui.SeedColorExtractor
 import dev.sasikanth.rss.reader.ui.darkAppColorScheme
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
@@ -177,6 +180,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -307,6 +311,19 @@ fun App(
 
     val backStack = rememberNavBackStack(config, Screen.Placeholder)
     val navigator = remember { AppNavigator(backStack) }
+    val isTopScreenMainOrReaderState =
+      remember(backStack) {
+        derivedStateOf {
+          val top = backStack.lastOrNull()
+          top is Screen.Main || top is Screen.Reader
+        }
+      }
+    val postSharedTransitionState =
+      remember(isTopScreenMainOrReaderState) {
+        PostSharedTransitionState(
+          isTopScreenMainOrReaderProvider = { isTopScreenMainOrReaderState.value }
+        )
+      }
 
     // Read as MutableState inside entry content; NavDisplay caches entry composables, so
     // plain value captures go stale until the back stack changes.
@@ -319,11 +336,23 @@ fun App(
       )
     }
 
+    val currentShowReaderView = rememberUpdatedState(appState.showReaderView)
     val openPost: (Int, ResolvedPost, FromScreen) -> Unit =
-      remember(navigator, linkHandler, appViewModel, coroutineScope) {
+      remember(
+        navigator,
+        linkHandler,
+        appViewModel,
+        coroutineScope,
+        postSharedTransitionState,
+        currentShowReaderView,
+      ) {
         { index, post, fromScreen ->
+          val showReader = currentShowReaderView.value
+          if (showReader) {
+            postSharedTransitionState.onPostSelected(post)
+          }
           navigator.navigateToReaderOrOpenLink(
-            showReader = appState.showReaderView,
+            showReader = showReader,
             index = index,
             post = post,
             fromScreen = fromScreen,
@@ -565,6 +594,18 @@ fun App(
           }
         }
       val openChangelog = remember(appViewModel) { { appViewModel.openChangelog() } }
+      val postSharedTransitionsEnabled =
+        platform == Platform.Android && !isTwoPane && !shouldHandleSinglePaneLayout
+      val postSharedTransitionsEnabledState = rememberUpdatedState(postSharedTransitionsEnabled)
+      val readerInitialAppearanceState =
+        rememberUpdatedState(
+          ReaderInitialAppearance(
+            themeVariant = appState.themeVariant,
+            readerFont = appState.readerFont,
+            fontScaleFactor = appState.readerFontScaleFactor,
+            lineHeightScaleFactor = appState.readerLineHeightScaleFactor,
+          )
+        )
 
       val entryProvider =
         remember(
@@ -580,6 +621,9 @@ fun App(
           isReaderPaneExpanded,
           listPaneSizeClassState,
           readerPaneSizeClassState,
+          postSharedTransitionsEnabledState,
+          postSharedTransitionState,
+          readerInitialAppearanceState,
         ) {
           entryProvider {
             placeholderScreen(
@@ -622,6 +666,7 @@ fun App(
               screenModifier = screenModifier,
               isSideNavigationExpanded = isSideNavigationExpanded,
               listPaneSizeClass = listPaneSizeClassState,
+              postSharedTransitionsEnabled = postSharedTransitionsEnabledState,
             )
 
             freshRssLoginScreen(
@@ -651,6 +696,9 @@ fun App(
               modifier = screenModifier,
               isReaderPaneExpanded = isReaderPaneExpanded,
               readerPaneSizeClass = readerPaneSizeClassState,
+              postSharedTransitionsEnabled = postSharedTransitionsEnabledState,
+              postSharedTransitionState = postSharedTransitionState,
+              readerInitialAppearance = readerInitialAppearanceState,
             )
 
             addFeedScreen(addFeedViewModel = addFeedViewModel, navigator = navigator)
@@ -864,7 +912,16 @@ fun App(
         }
 
       SharedTransitionLayout {
-        CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+        LaunchedEffect(this) {
+          snapshotFlow { backStack.none { it is Screen.Reader } && !isTransitionActive }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { postSharedTransitionState.clearInitialPost() }
+        }
+        CompositionLocalProvider(
+          LocalSharedTransitionScope provides this,
+          LocalPostSharedTransitionState provides postSharedTransitionState,
+        ) {
           Box(modifier = Modifier.fillMaxSize()) {
             NavDisplay(
               modifier =

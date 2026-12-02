@@ -86,12 +86,19 @@ import dev.sasikanth.rss.reader.media.SleepTimerOption
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
+import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.rememberPostSharedActionBarModifier
+import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
+import dev.sasikanth.rss.reader.ui.rememberPostSharedTitleModifier
+import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
@@ -148,6 +155,7 @@ internal fun PodcastReaderPage(
   onHeroVisibilityChanged: (Boolean) -> Unit,
   onContentWidthChanged: (Dp) -> Unit,
   modifier: Modifier = Modifier,
+  sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
 ) {
   val sizeClass = LocalWindowSizeClass.current
@@ -231,6 +239,9 @@ internal fun PodcastReaderPage(
       0.dp
     }
 
+  val bodyTransitionModifier =
+    rememberReaderBodyTransitionModifier(enabled = sharedElementScope != null)
+
   if (isWideLayout) {
     LaunchedEffect(readerPost.id) { onHeroVisibilityChanged(true) }
 
@@ -270,6 +281,7 @@ internal fun PodcastReaderPage(
             episodeDurationMs = episodeDurationMs,
             artworkSize = 240.dp,
             fromScreen = fromScreen,
+            sharedElementScope = sharedElementScope,
             onBookmarkClick = onBookmarkClick,
             onCommentsClick = onCommentsClick,
             onMarkAsUnread = onMarkAsUnread,
@@ -279,6 +291,7 @@ internal fun PodcastReaderPage(
           Spacer(Modifier.requiredHeight(16.dp))
 
           PodcastPlayerControlsBlock(
+            modifier = bodyTransitionModifier,
             readerPost = readerPost,
             isPlayerAvailable = contentType.isPlayerAvailable,
             audioPlayerInstallationHint = audioPlayerInstallationHint,
@@ -326,6 +339,7 @@ internal fun PodcastReaderPage(
           markdownContentState = markdownContentState,
           contentParsingProgress = contentParsingProgress,
           markdownComponents = markdownComponents,
+          itemModifier = bodyTransitionModifier,
         )
       }
     }
@@ -388,6 +402,7 @@ internal fun PodcastReaderPage(
             episodeDurationMs = episodeDurationMs,
             artworkSize = 224.dp,
             fromScreen = fromScreen,
+            sharedElementScope = sharedElementScope,
             onBookmarkClick = onBookmarkClick,
             onCommentsClick = onCommentsClick,
             onMarkAsUnread = onMarkAsUnread,
@@ -398,7 +413,10 @@ internal fun PodcastReaderPage(
 
       item(key = HERO_CONTROLS_KEY, contentType = HERO_CONTROLS_KEY) {
         PodcastPlayerControlsBlock(
-          modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
+          modifier =
+            Modifier.padding(horizontal = 24.dp)
+              .padding(bottom = 24.dp)
+              .then(bodyTransitionModifier),
           readerPost = readerPost,
           isPlayerAvailable = contentType.isPlayerAvailable,
           audioPlayerInstallationHint = audioPlayerInstallationHint,
@@ -432,6 +450,7 @@ internal fun PodcastReaderPage(
         markdownContentState = markdownContentState,
         contentParsingProgress = contentParsingProgress,
         markdownComponents = markdownComponents,
+        itemModifier = bodyTransitionModifier,
       )
     }
   }
@@ -476,23 +495,43 @@ private fun PodcastHeroIdentity(
   episodeDurationMs: Long,
   artworkSize: Dp,
   fromScreen: ReaderScreenArgs.FromScreen,
+  sharedElementScope: PostSharedElementScope?,
   onBookmarkClick: () -> Unit,
   onCommentsClick: () -> Unit,
   onMarkAsUnread: () -> Unit,
   onImageClick: (ImageClickEvent) -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val peerCornerRadius =
+    LocalPostSharedTransitionState.current?.sourceImageCornerRadiusFor(readerPost.id) ?: 16.dp
+  val imageTransition =
+    rememberPostSharedImageTransition(
+      scope = sharedElementScope,
+      postId = readerPost.id,
+      ownCornerRadius = 24.dp,
+      peerCornerRadius = peerCornerRadius,
+    )
+  val titleSharedModifier =
+    rememberPostSharedTitleModifier(
+      scope = sharedElementScope,
+      postId = readerPost.id,
+      alignment = Alignment.TopCenter,
+    )
 
   DisableSelection {
-    PodcastArtworkHero(
-      postId = readerPost.id,
-      artworkUrl = resolvedCoverArtUrl,
-      feedIcon = readerPost.feedIcon,
-      feedHomepageLink = readerPost.feedHomepageLink,
-      showFeedFavIcon = readerPost.showFeedFavIcon,
-      size = artworkSize,
-      onImageClick = onImageClick,
-    )
+    Box(modifier = imageTransition.modifier) {
+      PodcastArtworkHero(
+        postId = readerPost.id,
+        artworkUrl = resolvedCoverArtUrl,
+        feedIcon = readerPost.feedIcon,
+        feedHomepageLink = readerPost.feedHomepageLink,
+        showFeedFavIcon = readerPost.showFeedFavIcon,
+        size = artworkSize,
+        fallbackPlaceholderUrl = readerPost.resolvePostListImageUrl(),
+        suppressInnerClip = imageTransition.isOverlayTransitionActive,
+        onImageClick = onImageClick,
+      )
+    }
   }
 
   Spacer(Modifier.requiredHeight(20.dp))
@@ -502,6 +541,7 @@ private fun PodcastHeroIdentity(
       readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
     }
   Text(
+    modifier = titleSharedModifier,
     text = displayTitle,
     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
     color = colorScheme.onSurface,
@@ -514,8 +554,17 @@ private fun PodcastHeroIdentity(
 
   DisableSelection {
     var showDropdown by remember { mutableStateOf(false) }
+    val actionBarSharedModifier =
+      rememberPostSharedActionBarModifier(
+        scope = sharedElementScope,
+        postId = readerPost.id,
+        fadeWhenUnmatched = true,
+      )
 
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      modifier = Modifier.fillMaxWidth().then(actionBarSharedModifier),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
       Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         FeedIcon(
           icon = readerPost.feedIcon,
@@ -687,6 +736,7 @@ private fun LazyListScope.podcastBodyItems(
   markdownContentState: State,
   contentParsingProgress: ReaderProcessingProgress,
   markdownComponents: MarkdownComponents,
+  itemModifier: Modifier = Modifier,
 ) {
   if (chapters.isNotEmpty()) {
     item(key = "podcast-content-tabs", contentType = "podcast-content-tabs") {
@@ -710,7 +760,11 @@ private fun LazyListScope.podcastBodyItems(
           }
 
         ToggleableButtonGroup(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(horizontal = 24.dp)
+              .padding(bottom = 16.dp)
+              .then(itemModifier),
           items = items,
           onItemSelected = { item ->
             val target = item.identifier as? PodcastContentTab ?: return@ToggleableButtonGroup
@@ -735,7 +789,7 @@ private fun LazyListScope.podcastBodyItems(
             enabled = isPlayerAvailable,
             timestampColumnWidth = timestampColumnWidth,
             onClick = { onChapterClick(chapter) },
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp).then(itemModifier),
           )
         }
       }
@@ -743,7 +797,7 @@ private fun LazyListScope.podcastBodyItems(
     else -> {
       if (contentParsingProgress == ReaderProcessingProgress.Loading) {
         item(key = "progress-indicator", contentType = "progress-indicator") {
-          ReaderProgressIndicator()
+          ReaderProgressIndicator(modifier = itemModifier)
         }
       }
 
@@ -752,6 +806,7 @@ private fun LazyListScope.podcastBodyItems(
           postId = readerPost.id,
           markdownContentState = markdownContentState,
           markdownComponents = markdownComponents,
+          itemModifier = itemModifier,
         )
       }
     }

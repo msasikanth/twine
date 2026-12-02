@@ -23,13 +23,7 @@ import io.ktor.http.set
 
 object UrlUtils {
 
-  private val unconstrainedImagePrefixes =
-    listOf(
-      "https://imgs.xkcd.com/comics/",
-      "https://preview.redd.it/",
-      "https://i.redd.it/",
-      "https://external-preview.redd.it/",
-    )
+  private val unconstrainedImagePrefixes = listOf("https://imgs.xkcd.com/comics/")
 
   private val youtubeRegex =
     Regex(
@@ -142,7 +136,6 @@ object UrlUtils {
   private val feedProvidedIconRegexes =
     listOf(
       Regex("^https?://(?:www\\.)?youtube\\.com/feeds/videos\\.xml\\?", RegexOption.IGNORE_CASE),
-      Regex("^https?://(?:[\\w\\-]+\\.)*reddit\\.com/.+/\\.rss$", RegexOption.IGNORE_CASE),
       Regex("^https?://[^/]+/@[A-Za-z0-9_.\\-]+\\.rss$", RegexOption.IGNORE_CASE),
     )
 

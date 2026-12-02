@@ -61,6 +61,7 @@ import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.BookmarkStacks
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import kotlinx.coroutines.launch
@@ -152,6 +153,7 @@ private fun BookmarksContent(
                   },
                   postMetadataConfig = BookmarksPostMetadataConfig,
                   blockImages = blockImages,
+                  sharedElementScope = PostSharedElementScope.Bookmarks,
                 )
                 if (index != itemCount - 1) {
                   HorizontalDivider(

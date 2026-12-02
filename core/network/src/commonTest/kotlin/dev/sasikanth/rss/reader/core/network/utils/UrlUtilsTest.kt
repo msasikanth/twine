@@ -28,15 +28,11 @@ class UrlUtilsTest {
   @Test
   fun isUnconstrainedMedia_shouldReturnTrueForSupportedPrefixes() {
     assertTrue(UrlUtils.isUnconstrainedMedia("https://imgs.xkcd.com/comics/some_comic.png"))
-    assertTrue(UrlUtils.isUnconstrainedMedia("https://preview.redd.it/some_image.jpg"))
-    assertTrue(UrlUtils.isUnconstrainedMedia("https://i.redd.it/some_image.png"))
-    assertTrue(UrlUtils.isUnconstrainedMedia("https://external-preview.redd.it/some_image.jpg"))
   }
 
   @Test
   fun isUnconstrainedMedia_shouldReturnFalseForUnsupportedPrefixes() {
     assertFalse(UrlUtils.isUnconstrainedMedia("https://example.com/image.png"))
-    assertFalse(UrlUtils.isUnconstrainedMedia("https://www.reddit.com/r/pics/"))
   }
 
   @Test
@@ -111,8 +107,6 @@ class UrlUtilsTest {
         "https://www.youtube.com/feeds/videos.xml?playlist_id=UULFBJycsmduvYEL83R_U4JriQ"
       )
     )
-    assertTrue(UrlUtils.prefersFeedProvidedIcon("https://www.reddit.com/r/formula1/.rss"))
-    assertTrue(UrlUtils.prefersFeedProvidedIcon("https://www.reddit.com/user/spez/.rss"))
     assertTrue(UrlUtils.prefersFeedProvidedIcon("https://mastodon.social/@Gargron.rss"))
     assertTrue(UrlUtils.prefersFeedProvidedIcon("https://hachyderm.io/@some_user.rss"))
   }
@@ -121,7 +115,6 @@ class UrlUtilsTest {
   fun prefersFeedProvidedIcon_shouldReturnFalseForOrdinaryFeeds() {
     assertFalse(UrlUtils.prefersFeedProvidedIcon("https://sasikanth.dev/rss.xml"))
     assertFalse(UrlUtils.prefersFeedProvidedIcon("https://www.youtube.com/@mkbhd"))
-    assertFalse(UrlUtils.prefersFeedProvidedIcon("https://www.reddit.com/r/formula1/"))
     assertFalse(UrlUtils.prefersFeedProvidedIcon("https://example.com/feed/@notahandle/posts.xml"))
     assertFalse(UrlUtils.prefersFeedProvidedIcon(""))
   }

@@ -145,7 +145,8 @@ internal fun rememberAndroidPredictiveBackDecorator(
 ): NavEntryDecorator<NavKey> {
   return remember(backStack, gestureState) {
     NavEntryDecorator { entry ->
-      if (entry.contentKey.toString().startsWith("ImageViewer(")) {
+      val contentKey = entry.contentKey.toString()
+      if (contentKey.startsWith("ImageViewer(") || contentKey.startsWith("Reader(")) {
         entry.Content()
         return@NavEntryDecorator
       }

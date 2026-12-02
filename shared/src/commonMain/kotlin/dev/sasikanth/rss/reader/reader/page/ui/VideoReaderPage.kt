@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,15 +64,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.compose.LocalPlatformContext
 import com.mikepenz.markdown.compose.MarkdownElement
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.model.State
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.image.AsyncImage
-import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
-import dev.sasikanth.rss.reader.home.ui.PostActions
+import dev.sasikanth.rss.reader.home.ui.PostActionBar
+import dev.sasikanth.rss.reader.home.ui.postListImageMemoryCacheKey
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
@@ -83,6 +84,13 @@ import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.rememberPostSharedActionBarModifier
+import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
+import dev.sasikanth.rss.reader.ui.rememberPostSharedTitleModifier
+import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
+import dev.sasikanth.rss.reader.ui.rememberReaderHeroChromeTransitionModifier
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
@@ -117,6 +125,7 @@ internal fun VideoReaderPage(
   onMarkAsUnread: () -> Unit,
   onContentWidthChanged: (Dp) -> Unit,
   modifier: Modifier = Modifier,
+  sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
 ) {
   val listState = rememberLazyListState()
@@ -149,6 +158,10 @@ internal fun VideoReaderPage(
 
   val colorScheme = AppTheme.colorScheme
   var isDescriptionExpanded by rememberSaveable(readerPost.id) { mutableStateOf(false) }
+  val bodyTransitionModifier =
+    rememberReaderBodyTransitionModifier(enabled = sharedElementScope != null)
+  val heroOverlayChromeModifier =
+    rememberReaderHeroChromeTransitionModifier(enabled = sharedElementScope != null)
 
   LazyColumn(
     modifier =
@@ -165,6 +178,15 @@ internal fun VideoReaderPage(
     contentPadding = lazyColumnContentPadding,
   ) {
     item(key = "video-hero", contentType = "video-hero") {
+      val peerCornerRadius =
+        LocalPostSharedTransitionState.current?.sourceImageCornerRadiusFor(readerPost.id) ?: 16.dp
+      val imageTransition =
+        rememberPostSharedImageTransition(
+          scope = sharedElementScope,
+          postId = readerPost.id,
+          ownCornerRadius = 20.dp,
+          peerCornerRadius = peerCornerRadius,
+        )
       Column(modifier = Modifier.fillMaxWidth().padding(top = topPadding + 8.dp, bottom = 16.dp)) {
         DisableSelection {
           Box(
@@ -175,6 +197,10 @@ internal fun VideoReaderPage(
               thumbnailUrl = thumbnailUrl,
               providerLabel = contentType.providerLabel,
               onClick = { onWatchVideo(contentType.videoUrl) },
+              sharedModifier = imageTransition.modifier,
+              overlayChromeModifier = heroOverlayChromeModifier,
+              suppressInnerClip = imageTransition.isOverlayTransitionActive,
+              fallbackPlaceholderUrl = readerPost.imageUrl,
             )
           }
         }
@@ -186,73 +212,61 @@ internal fun VideoReaderPage(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        DisableSelection {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            FeedIcon(
-              icon = readerPost.feedIcon,
-              homepageLink = readerPost.feedHomepageLink,
-              showFeedFavIcon = readerPost.showFeedFavIcon,
-              contentDescription = null,
-              modifier = Modifier.size(36.dp),
-            )
-
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = readerPost.feedName,
-                style = MaterialTheme.typography.titleSmall,
-                color = colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-
-              Text(
-                text = readerPost.date.formatRelativeTime(),
-                style = MaterialTheme.typography.labelMedium,
-                color = colorScheme.outline,
-                maxLines = 1,
-              )
-            }
-
-            var showDropdown by remember { mutableStateOf(false) }
-
-            PostActions(
-              postLink = readerPost.link,
-              postBookmarked = readerPost.bookmarked,
-              postRead = readerPost.read,
-              config = ReaderPostMetadataConfig,
-              commentsLink = readerPost.commentsLink,
-              showDropdown = showDropdown,
-              alwaysShowMarkAsUnread = true,
-              hideMarkAsOptions = fromScreen == ReaderScreenArgs.FromScreen.Bookmarks,
-              onDropdownChange = { showDropdown = it },
-              onBookmarkClick = onBookmarkClick,
-              onCommentsClick = onCommentsClick,
-              togglePostReadClick = onMarkAsUnread,
-            )
-          }
-        }
-
         val displayTitle =
           remember(readerPost.title, readerPost.description) {
             readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
           }
+        val titleSharedModifier =
+          rememberPostSharedTitleModifier(scope = sharedElementScope, postId = readerPost.id)
+        val actionBarSharedModifier =
+          rememberPostSharedActionBarModifier(
+            scope = sharedElementScope,
+            postId = readerPost.id,
+            fadeWhenUnmatched = true,
+          )
         Text(
+          modifier = titleSharedModifier,
           text = displayTitle,
           style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
           color = colorScheme.onSurface,
           maxLines = if (readerPost.title.isBlank()) 4 else Int.MAX_VALUE,
           overflow = TextOverflow.Ellipsis,
         )
+
+        DisableSelection {
+          var showDropdown by remember { mutableStateOf(false) }
+
+          PostActionBar(
+            modifier = actionBarSharedModifier,
+            feedName = readerPost.feedName,
+            feedIcon = readerPost.feedIcon,
+            feedHomepageLink = readerPost.feedHomepageLink,
+            showFeedFavIcon = readerPost.showFeedFavIcon,
+            postRead = readerPost.read,
+            postRelativeTimestamp = readerPost.date.formatRelativeTime(),
+            postLink = readerPost.link,
+            postBookmarked = readerPost.bookmarked,
+            commentsLink = readerPost.commentsLink,
+            postReadingTimeEstimate = 0,
+            onBookmarkClick = onBookmarkClick,
+            onCommentsClick = onCommentsClick,
+            onTogglePostReadClick = onMarkAsUnread,
+            showDropdown = showDropdown,
+            alwaysShowMarkAsUnread = true,
+            hideMarkAsOptions = fromScreen == ReaderScreenArgs.FromScreen.Bookmarks,
+            config = ReaderPostMetadataConfig,
+            onDropdownChange = { showDropdown = it },
+            onSourceClick = {},
+          )
+        }
       }
     }
 
     if (contentParsingProgress == ReaderProcessingProgress.Loading) {
       item(key = "progress-indicator", contentType = "progress-indicator") {
-        ReaderProgressIndicator(modifier = Modifier.padding(top = 16.dp))
+        ReaderProgressIndicator(
+          modifier = Modifier.padding(top = 16.dp).then(bodyTransitionModifier)
+        )
       }
     }
 
@@ -265,7 +279,7 @@ internal fun VideoReaderPage(
           markdownComponents = markdownComponents,
           isExpanded = isDescriptionExpanded,
           onToggleExpanded = { isDescriptionExpanded = !isDescriptionExpanded },
-          modifier = Modifier.padding(horizontal = 16.dp),
+          modifier = Modifier.padding(horizontal = 16.dp).then(bodyTransitionModifier),
         )
       }
     }
@@ -278,9 +292,26 @@ private fun VideoHeroSurface(
   providerLabel: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  sharedModifier: Modifier = Modifier,
+  overlayChromeModifier: Modifier = Modifier,
+  suppressInnerClip: Boolean = false,
+  fallbackPlaceholderUrl: String? = null,
 ) {
   val watchLabel = stringResource(Res.string.cdWatchVideo)
   val shouldBlockImage = LocalBlockImage.current
+  val context = LocalPlatformContext.current
+  val placeholderMemoryCacheKey =
+    remember(context, thumbnailUrl, fallbackPlaceholderUrl) {
+      resolveCachedImageMemoryKey(
+        context = context,
+        candidateKeys =
+          listOfNotNull(
+            thumbnailUrl,
+            fallbackPlaceholderUrl?.let(::postListImageMemoryCacheKey),
+            fallbackPlaceholderUrl,
+          ),
+      )
+    }
 
   Box(
     modifier =
@@ -288,7 +319,8 @@ private fun VideoHeroSurface(
         .widthIn(max = 840.dp)
         .fillMaxWidth()
         .aspectRatio(16f / 9f)
-        .clip(VideoHeroShape)
+        .then(sharedModifier)
+        .then(if (suppressInnerClip) Modifier else Modifier.clip(VideoHeroShape))
         .background(Color.Black)
         .semantics { role = Role.Button }
         .clickable(onClickLabel = watchLabel, onClick = onClick)
@@ -298,15 +330,17 @@ private fun VideoHeroSurface(
         url = thumbnailUrl,
         contentDescription = null,
         contentScale = ContentScale.Crop,
+        placeholderMemoryCacheKey = placeholderMemoryCacheKey,
         modifier = Modifier.fillMaxSize(),
       )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(VideoHeroScrim))
+    Box(modifier = Modifier.fillMaxSize().then(overlayChromeModifier).background(VideoHeroScrim))
 
     Box(
       modifier =
         Modifier.align(Alignment.Center)
+          .then(overlayChromeModifier)
           .size(64.dp)
           .clip(CircleShape)
           .background(VideoPlayButtonBackground)
@@ -325,6 +359,7 @@ private fun VideoHeroSurface(
       modifier =
         Modifier.align(Alignment.BottomEnd)
           .padding(12.dp)
+          .then(overlayChromeModifier)
           .clip(CircleShape)
           .background(VideoProviderBadgeBackground)
           .padding(horizontal = 10.dp, vertical = 4.dp),
