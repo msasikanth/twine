@@ -98,8 +98,8 @@ class DiscoveryFeedPreviewTest {
       normalizeLookupInput("https://www.theverge.com/rss/index.xml"),
     )
 
-    assertTrue(looksLikeDirectFeedLookupQuery("reddit.com/r/android"))
-    assertEquals("https://reddit.com/r/android", normalizeLookupInput("reddit.com/r/android"))
+    assertTrue(looksLikeDirectFeedLookupQuery("example.com/blog/feed"))
+    assertEquals("https://example.com/blog/feed", normalizeLookupInput("example.com/blog/feed"))
 
     assertTrue(looksLikeDirectFeedLookupQuery("@user@mastodon.social"))
     assertEquals("@user@mastodon.social", normalizeLookupInput("@user@mastodon.social"))
