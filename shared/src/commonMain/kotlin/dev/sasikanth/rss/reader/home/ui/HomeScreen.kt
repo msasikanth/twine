@@ -576,7 +576,9 @@ private fun HomeContent(
             val targetIsFeatured =
               activePostIndex < numberOfFeaturedPosts && numberOfFeaturedPosts > 0
 
-            snapshotFlow { targetIsFeatured || (latestPosts?.itemCount ?: 0) > 0 }.first { it }
+            val waitForPosts =
+              shouldWaitForPostsBeforeRestoreScroll(targetIsFeatured, savedScrollOffset)
+            snapshotFlow { !waitForPosts || (latestPosts?.itemCount ?: 0) > 0 }.first { it }
 
             snapshotFlow { postsListState.isScrollInProgress }.first { !it }
 
@@ -604,14 +606,36 @@ private fun HomeContent(
 
             when {
               featuredIndexById >= 0 -> {
-                postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
-                featuredPostsPagerState.scrollToPage(featuredIndexById)
+                if (
+                  !shouldSkipFeaturedPostRestoreScroll(
+                    savedScrollOffset = savedScrollOffset,
+                    firstVisibleItemIndex = postsListState.firstVisibleItemIndex,
+                    currentFeaturedPage = featuredPostsPagerState.currentPage,
+                    targetFeaturedIndex = featuredIndexById,
+                  )
+                ) {
+                  postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
+                  featuredPostsPagerState.scrollToPage(featuredIndexById)
+                }
               }
               listIndexById != null -> {
-                postsListState.scrollToItem(
-                  listIndexById,
-                  scrollOffset = -(savedScrollOffset ?: topOffset),
-                )
+                val layoutInfo = postsListState.layoutInfo
+                val visibleItems =
+                  layoutInfo.visibleItemsInfo.map { it.index to (it.offset..(it.offset + it.size)) }
+                if (
+                  !shouldSkipListPostRestoreScroll(
+                    savedScrollOffset = savedScrollOffset,
+                    targetIndex = listIndexById,
+                    visibleItems = visibleItems,
+                    viewportTop = maxOf(layoutInfo.viewportStartOffset, topOffset),
+                    viewportBottom = layoutInfo.viewportEndOffset,
+                  )
+                ) {
+                  postsListState.scrollToItem(
+                    listIndexById,
+                    scrollOffset = -(savedScrollOffset ?: topOffset),
+                  )
+                }
               }
               targetIsFeatured -> {
                 postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
@@ -760,7 +784,7 @@ private fun HomeContent(
                   updateReadStatus = { postId, updatedReadStatus ->
                     dispatch(HomeEvent.UpdatePostReadStatus(postId, updatedReadStatus))
                   },
-                  activeReaderPostId = activeReaderPostId,
+                  activeReaderPostId = if (isExpandedWidth) activeReaderPostId else null,
                   selectedPostIndex = selectedPostIndex,
                   onScrollStateChanged = onScrollStateChanged,
                   modifier = listScrimModifier,
@@ -1034,6 +1058,34 @@ private fun NoNewPosts() {
     )
   }
 }
+
+internal fun shouldSkipListPostRestoreScroll(
+  savedScrollOffset: Int?,
+  targetIndex: Int,
+  visibleItems: List<Pair<Int, IntRange>>,
+  viewportTop: Int,
+  viewportBottom: Int,
+): Boolean {
+  if (savedScrollOffset != null) return false
+  val targetBounds = visibleItems.firstOrNull { it.first == targetIndex }?.second ?: return false
+  return targetBounds.first >= viewportTop && targetBounds.last <= viewportBottom
+}
+
+internal fun shouldSkipFeaturedPostRestoreScroll(
+  savedScrollOffset: Int?,
+  firstVisibleItemIndex: Int,
+  currentFeaturedPage: Int,
+  targetFeaturedIndex: Int,
+): Boolean {
+  return savedScrollOffset == null &&
+    firstVisibleItemIndex == 0 &&
+    currentFeaturedPage == targetFeaturedIndex
+}
+
+internal fun shouldWaitForPostsBeforeRestoreScroll(
+  targetIsFeatured: Boolean,
+  savedScrollOffset: Int?,
+): Boolean = !targetIsFeatured || (savedScrollOffset != null && savedScrollOffset < 0)
 
 @Preview(locale = "en")
 @Composable

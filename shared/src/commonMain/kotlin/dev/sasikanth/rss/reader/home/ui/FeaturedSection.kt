@@ -65,6 +65,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.util.canBlurImage
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
@@ -274,14 +275,16 @@ internal fun FeaturedSection(
             modifier =
               Modifier.padding(top = paddingValues.calculateTopPadding())
                 .padding(horizontal = 6.dp),
-            {
-              FeaturedImage(
-                imageUrl = postWithMetadata.imageUrl,
-                alignment = imageAlignment,
-                isActiveAndSettled = isActiveAndSettled,
-              )
-            },
-          )
+            sharedElementScope =
+              if (page == pagerState.currentPage) PostSharedElementScope.Home else null,
+          ) { suppressInnerClip ->
+            FeaturedImage(
+              imageUrl = postWithMetadata.imageUrl,
+              alignment = imageAlignment,
+              isActiveAndSettled = isActiveAndSettled,
+              suppressInnerClip = suppressInnerClip,
+            )
+          }
         }
       }
     }

@@ -74,10 +74,18 @@ import androidx.window.core.layout.WindowSizeClass
 import coil3.size.Size
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.image.asyncImageMemoryCacheKey
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
+import dev.sasikanth.rss.reader.ui.rememberPostItemSharedContainerTransition
+import dev.sasikanth.rss.reader.ui.rememberPostSharedActionBarModifier
+import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
+import dev.sasikanth.rss.reader.ui.rememberPostSharedTitleModifier
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
@@ -94,6 +102,9 @@ private val PostItemCornerRadius = 24.dp
 private val PostItemShape = RoundedCornerShape(PostItemCornerRadius)
 private val FeedIconShape = RoundedCornerShape(25)
 private val PostListImageSize = Size(256, 256)
+
+internal fun postListImageMemoryCacheKey(url: String): String =
+  asyncImageMemoryCacheKey(url, PostListImageSize)
 
 internal val postListPadding: PaddingValues
   @Composable
@@ -195,6 +206,7 @@ internal fun PostListItem(
   blockImages: Boolean = LocalBlockImage.current,
   applyHorizontalSystemBarInsets: Boolean = true,
   actionLabels: PostActionLabels? = null,
+  sharedElementScope: PostSharedElementScope? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
   val readAlpha =
@@ -206,7 +218,9 @@ internal fun PostListItem(
     )
   var showDropdown by remember(item.id) { mutableStateOf(false) }
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
-  val showImage = !(item.imageUrl.isNullOrBlank())
+  val thumbnailUrl =
+    remember(item.imageUrl, item.audioUrl, item.feedCoverArtUrl) { item.resolvePostListImageUrl() }
+  val showImage = thumbnailUrl != null && !blockImages
   val displayTitle =
     remember(item.title, item.description) {
       item.title.ifBlank { item.description }.truncateForDisplay()
@@ -253,6 +267,15 @@ internal fun PostListItem(
       updatePostReadStatus(readStatus)
     },
   ) { itemModifier ->
+    val containerTransition =
+      rememberPostItemSharedContainerTransition(
+        scope = sharedElementScope,
+        postId = item.id,
+        ownCornerRadius = PostItemCornerRadius,
+        backdropColor = { colorScheme.backdrop },
+        drawOpaqueBackdrop = true,
+      )
+
     Column(
       modifier =
         itemModifier
@@ -264,6 +287,7 @@ internal fun PostListItem(
             contextMenuOffset = offset
             showDropdown = true
           }
+          .then(containerTransition.modifier)
           .drawWithCache {
             val cornerRadius = CornerRadius(PostItemCornerRadius.toPx())
             onDrawBehind {
@@ -289,10 +313,26 @@ internal fun PostListItem(
           .semantics { contentDescription = displayTitle }
           .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
+      val overlayAlphaProvider: (() -> Float)? =
+        if (reduceReadItemAlpha) ({ readAlpha.value }) else null
+      val titleSharedModifier =
+        rememberPostSharedTitleModifier(
+          scope = sharedElementScope,
+          postId = item.id,
+          overlayAlphaProvider = overlayAlphaProvider,
+        )
+      val actionBarSharedModifier =
+        rememberPostSharedActionBarModifier(
+          scope = sharedElementScope,
+          postId = item.id,
+          overlayAlphaProvider = overlayAlphaProvider,
+        )
+
       Row(modifier = Modifier.padding(top = 8.dp)) {
         Column(modifier = Modifier.weight(1f)) {
           Text(
-            modifier = Modifier.padding(end = if (showImage) 16.dp else 0.dp),
+            modifier =
+              Modifier.padding(end = if (showImage) 16.dp else 0.dp).then(titleSharedModifier),
             style = MaterialTheme.typography.titleMedium,
             text = displayTitle,
             color = { colorScheme.onSurface },
@@ -306,7 +346,9 @@ internal fun PostListItem(
             Spacer(Modifier.requiredHeight(4.dp))
 
             Text(
-              modifier = Modifier.padding(end = if (showImage) 16.dp else 0.dp),
+              modifier =
+                Modifier.padding(end = if (showImage) 16.dp else 0.dp)
+                  .then(containerTransition.nonSharedContentModifier),
               style = MaterialTheme.typography.bodyMedium,
               text = displayDescription,
               color = { colorScheme.onSurfaceVariant },
@@ -317,11 +359,31 @@ internal fun PostListItem(
         }
 
         if (!blockImages) {
-          item.imageUrl?.let { url ->
-            Box(modifier = Modifier.requiredSize(64.dp), contentAlignment = Alignment.Center) {
+          thumbnailUrl?.let { url ->
+            val imageTransition =
+              rememberPostSharedImageTransition(
+                scope = sharedElementScope,
+                postId = item.id,
+                ownCornerRadius = 16.dp,
+                peerCornerRadius = item.readerHeroCornerRadius(),
+                registerAsSource = true,
+                overlayAlphaProvider = overlayAlphaProvider,
+              )
+            Box(
+              modifier = Modifier.requiredSize(64.dp).then(imageTransition.modifier),
+              contentAlignment = Alignment.Center,
+            ) {
               AsyncImage(
                 url = url,
-                modifier = Modifier.aspectRatio(1f).clip(FeedIconShape),
+                modifier =
+                  Modifier.aspectRatio(1f)
+                    .then(
+                      if (imageTransition.isOverlayTransitionActive) {
+                        Modifier
+                      } else {
+                        Modifier.clip(FeedIconShape)
+                      }
+                    ),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 size = PostListImageSize,
@@ -335,6 +397,7 @@ internal fun PostListItem(
 
       val relativeTimestamp = item.date.formatRelativeTime()
       PostActionBar(
+        modifier = actionBarSharedModifier,
         feedName = item.feedName,
         feedIcon = item.feedIcon,
         feedHomepageLink = item.feedHomepageLink,
@@ -378,6 +441,7 @@ internal fun SimplePostListItem(
   blockImages: Boolean = LocalBlockImage.current,
   applyHorizontalSystemBarInsets: Boolean = true,
   actionLabels: PostActionLabels? = null,
+  sharedElementScope: PostSharedElementScope? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
   val readAlpha =
@@ -389,7 +453,9 @@ internal fun SimplePostListItem(
     )
   var showDropdown by remember(item.id) { mutableStateOf(false) }
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
-  val showImage = !(item.imageUrl.isNullOrBlank())
+  val thumbnailUrl =
+    remember(item.imageUrl, item.audioUrl, item.feedCoverArtUrl) { item.resolvePostListImageUrl() }
+  val showImage = thumbnailUrl != null && !blockImages
   val displayTitle =
     remember(item.title, item.description) {
       item.title.ifBlank { item.description }.truncateForDisplay()
@@ -436,6 +502,15 @@ internal fun SimplePostListItem(
       updatePostReadStatus(readStatus)
     },
   ) { itemModifier ->
+    val containerTransition =
+      rememberPostItemSharedContainerTransition(
+        scope = sharedElementScope,
+        postId = item.id,
+        ownCornerRadius = PostItemCornerRadius,
+        backdropColor = { colorScheme.backdrop },
+        drawOpaqueBackdrop = true,
+      )
+
     Column(
       modifier =
         itemModifier
@@ -447,6 +522,7 @@ internal fun SimplePostListItem(
             contextMenuOffset = offset
             showDropdown = true
           }
+          .then(containerTransition.modifier)
           .drawWithCache {
             val cornerRadius = CornerRadius(PostItemCornerRadius.toPx())
             onDrawBehind {
@@ -472,10 +548,26 @@ internal fun SimplePostListItem(
           .semantics { contentDescription = displayTitle }
           .padding(horizontal = 24.dp, vertical = 4.dp)
     ) {
+      val overlayAlphaProvider: (() -> Float)? =
+        if (reduceReadItemAlpha) ({ readAlpha.value }) else null
+      val titleSharedModifier =
+        rememberPostSharedTitleModifier(
+          scope = sharedElementScope,
+          postId = item.id,
+          overlayAlphaProvider = overlayAlphaProvider,
+        )
+      val actionBarSharedModifier =
+        rememberPostSharedActionBarModifier(
+          scope = sharedElementScope,
+          postId = item.id,
+          overlayAlphaProvider = overlayAlphaProvider,
+        )
+
       Row(modifier = Modifier.padding(top = 8.dp)) {
         Column(modifier = Modifier.padding(vertical = 4.dp).weight(1f)) {
           Text(
-            modifier = Modifier.padding(end = if (showImage) 16.dp else 0.dp),
+            modifier =
+              Modifier.padding(end = if (showImage) 16.dp else 0.dp).then(titleSharedModifier),
             style = MaterialTheme.typography.titleMedium,
             text = displayTitle,
             color = { colorScheme.onSurface },
@@ -485,11 +577,31 @@ internal fun SimplePostListItem(
         }
 
         if (!blockImages) {
-          item.imageUrl?.let { url ->
-            Box(modifier = Modifier.requiredSize(48.dp), contentAlignment = Alignment.Center) {
+          thumbnailUrl?.let { url ->
+            val imageTransition =
+              rememberPostSharedImageTransition(
+                scope = sharedElementScope,
+                postId = item.id,
+                ownCornerRadius = 12.dp,
+                peerCornerRadius = item.readerHeroCornerRadius(),
+                registerAsSource = true,
+                overlayAlphaProvider = overlayAlphaProvider,
+              )
+            Box(
+              modifier = Modifier.requiredSize(48.dp).then(imageTransition.modifier),
+              contentAlignment = Alignment.Center,
+            ) {
               AsyncImage(
                 url = url,
-                modifier = Modifier.aspectRatio(1f).clip(FeedIconShape),
+                modifier =
+                  Modifier.aspectRatio(1f)
+                    .then(
+                      if (imageTransition.isOverlayTransitionActive) {
+                        Modifier
+                      } else {
+                        Modifier.clip(FeedIconShape)
+                      }
+                    ),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 size = PostListImageSize,
@@ -503,6 +615,7 @@ internal fun SimplePostListItem(
 
       val relativeTimestamp = item.date.formatRelativeTime()
       PostActionBar(
+        modifier = actionBarSharedModifier,
         feedName = item.feedName,
         feedIcon = item.feedIcon,
         feedHomepageLink = item.feedHomepageLink,
@@ -543,6 +656,7 @@ internal fun CompactPostListItem(
   postMetadataConfig: PostMetadataConfig = PostMetadataConfig.DEFAULT,
   contentPadding: PaddingValues = compactPostListPadding,
   actionLabels: PostActionLabels? = null,
+  sharedElementScope: PostSharedElementScope? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
   val readAlpha =
@@ -589,6 +703,15 @@ internal fun CompactPostListItem(
       updatePostReadStatus(readStatus)
     },
   ) { itemModifier ->
+    val containerTransition =
+      rememberPostItemSharedContainerTransition(
+        scope = sharedElementScope,
+        postId = item.id,
+        ownCornerRadius = PostItemCornerRadius,
+        backdropColor = { colorScheme.backdrop },
+        drawOpaqueBackdrop = true,
+      )
+
     Row(
       verticalAlignment = Alignment.CenterVertically,
       modifier =
@@ -599,6 +722,7 @@ internal fun CompactPostListItem(
             contextMenuOffset = offset
             showDropdown = true
           }
+          .then(containerTransition.modifier)
           .drawWithCache {
             val cornerRadius = CornerRadius(PostItemCornerRadius.toPx())
             onDrawBehind {
@@ -626,20 +750,22 @@ internal fun CompactPostListItem(
       val showUnreadIndicator = postMetadataConfig.showUnreadIndicator && !readStatus
       Box(
         modifier =
-          Modifier.requiredSize(24.dp).drawWithCache {
-            val dotRadius = 4.dp.toPx()
-            val haloRadius = 5.dp.toPx()
-            val dotCenterX =
-              if (layoutDirection == LayoutDirection.Ltr) size.width - dotRadius else dotRadius
-            val dotCenter = Offset(dotCenterX, dotRadius)
-            onDrawWithContent {
-              drawContent()
-              if (showUnreadIndicator) {
-                drawCircle(color = unreadCutoutColor(), radius = haloRadius, center = dotCenter)
-                drawCircle(color = errorColor, radius = dotRadius, center = dotCenter)
+          Modifier.requiredSize(24.dp)
+            .then(containerTransition.nonSharedContentModifier)
+            .drawWithCache {
+              val dotRadius = 4.dp.toPx()
+              val haloRadius = 5.dp.toPx()
+              val dotCenterX =
+                if (layoutDirection == LayoutDirection.Ltr) size.width - dotRadius else dotRadius
+              val dotCenter = Offset(dotCenterX, dotRadius)
+              onDrawWithContent {
+                drawContent()
+                if (showUnreadIndicator) {
+                  drawCircle(color = unreadCutoutColor(), radius = haloRadius, center = dotCenter)
+                  drawCircle(color = errorColor, radius = dotRadius, center = dotCenter)
+                }
               }
             }
-          }
       ) {
         FeedIcon(
           icon = item.feedIcon,
@@ -673,6 +799,15 @@ internal fun CompactPostListItem(
 
       Spacer(Modifier.requiredWidth(16.dp))
 
+      val overlayAlphaProvider: (() -> Float)? =
+        if (reduceReadItemAlpha) ({ readAlpha.value }) else null
+      val titleSharedModifier =
+        rememberPostSharedTitleModifier(
+          scope = sharedElementScope,
+          postId = item.id,
+          overlayAlphaProvider = overlayAlphaProvider,
+        )
+
       val displayTitle =
         remember(item.title, item.description) {
           item.title.ifBlank { item.description }.truncateForDisplay()
@@ -683,12 +818,13 @@ internal fun CompactPostListItem(
         color = { colorScheme.onSurface },
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(1f).then(titleSharedModifier),
       )
 
       Spacer(Modifier.requiredWidth(16.dp))
 
       PostActions(
+        modifier = containerTransition.nonSharedContentModifier,
         postLink = item.link,
         postBookmarked = item.bookmarked,
         postRead = readStatus,
