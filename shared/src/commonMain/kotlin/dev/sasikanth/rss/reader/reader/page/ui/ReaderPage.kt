@@ -214,7 +214,6 @@ internal fun ReaderPage(
   onResolvedCoverArtUrlChanged: (String?) -> Unit = {},
 ) {
   val markdownContentState by pageViewModel.contentState.collectAsStateWithLifecycle()
-  val excerptState by pageViewModel.excerptState.collectAsStateWithLifecycle()
   val contentParsingProgress by pageViewModel.parsingProgress.collectAsStateWithLifecycle()
   val resolvedCoverArtUrl by pageViewModel.resolvedCoverArtUrl.collectAsStateWithLifecycle()
   val chapters by pageViewModel.chapters.collectAsStateWithLifecycle()
@@ -258,7 +257,6 @@ internal fun ReaderPage(
             showFullArticle = showFullArticle,
             page = page,
             pagerState = pagerState,
-            excerpt = excerptState,
             markdownContentState = markdownContentState,
             contentParsingProgress = contentParsingProgress,
             markdownComponents = markdownComponents,
@@ -578,7 +576,6 @@ private fun ReaderPagePreview() {
         showFullArticle = false,
         page = 0,
         pagerState = rememberPagerState { 1 },
-        excerpt = "",
         markdownContentState = State.Loading(),
         contentParsingProgress = ReaderProcessingProgress.Idle,
         markdownComponents = components,

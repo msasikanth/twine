@@ -123,9 +123,6 @@ class ReaderPageViewModel(
       .flowOn(dispatchersProvider.default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-  private val _excerptState = MutableStateFlow("")
-  val excerptState: StateFlow<String> = _excerptState
-
   private val isParsingContent = MutableStateFlow(true)
   private val isFetchingFullArticle = MutableStateFlow(false)
   val parsingProgress: StateFlow<ReaderProcessingProgress> =
@@ -318,7 +315,6 @@ class ReaderPageViewModel(
 
   private fun onParsingComplete(result: ReadabilityResult) {
     _contentState.update { result.content ?: it }
-    _excerptState.update { result.excerpt ?: it }
     isParsingContent.value = false
   }
 }

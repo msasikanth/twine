@@ -61,7 +61,6 @@ internal fun PostHeader(
   showFullArticle: Boolean,
   page: Int,
   pagerState: PagerState,
-  excerpt: String,
   darkTheme: Boolean,
   themeVariant: ThemeVariant,
   fromScreen: ReaderScreenArgs.FromScreen,
@@ -131,7 +130,6 @@ internal fun PostHeader(
 
     val displayTitle =
       remember(title, description) { title.ifBlank { description }.truncateForDisplay() }
-    val displayExcerpt = remember(excerpt) { excerpt.truncateForDisplay() }
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
       BasicText(
@@ -142,18 +140,6 @@ internal fun PostHeader(
         maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
       )
-
-      if (displayExcerpt.isNotBlank()) {
-        Spacer(Modifier.requiredHeight(8.dp))
-
-        BasicText(
-          text = displayExcerpt,
-          style = MaterialTheme.typography.bodyMedium,
-          color = secondaryColorProducer,
-          maxLines = 3,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
 
       Spacer(Modifier.requiredHeight(12.dp))
 
