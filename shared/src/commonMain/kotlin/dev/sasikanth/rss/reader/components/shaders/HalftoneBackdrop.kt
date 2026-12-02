@@ -24,12 +24,26 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -37,6 +51,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -375,4 +392,93 @@ private fun DrawScope.drawHalftoneFallback(
 private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
   val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
   return t * t * (3f - 2f * t)
+}
+
+@Composable
+private fun HalftoneFallbackCard(
+  label: String,
+  config: HalftoneConfig,
+  surfaceColor: Color,
+  height: Dp,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val isDark = AppTheme.isDark
+  val density = LocalDensity.current.density
+  val primaryColor = colorScheme.primary
+  val primaryContainerColor = colorScheme.primaryContainer
+  val secondaryColor = colorScheme.secondary
+  val shape = RoundedCornerShape(20.dp)
+
+  Box(
+    modifier =
+      Modifier.fillMaxWidth()
+        .height(height)
+        .clip(shape)
+        .border(1.dp, colorScheme.outlineVariant, shape)
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      drawHalftoneFallback(
+        density = density,
+        isDark = isDark,
+        config = config,
+        surfaceColor = surfaceColor,
+        primaryColor = primaryColor,
+        primaryContainerColor = primaryContainerColor,
+        secondaryColor = secondaryColor,
+      )
+    }
+
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelLarge,
+      color = colorScheme.onSurface,
+      modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+    )
+  }
+}
+
+@Composable
+private fun HalftoneFallbackShowcase() {
+  val colorScheme = AppTheme.colorScheme
+  Column(
+    modifier = Modifier.fillMaxSize().background(colorScheme.backdrop).padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    HalftoneFallbackCard(
+      label = "Onboarding",
+      config = HalftoneConfig.Onboarding,
+      surfaceColor = colorScheme.surface,
+      height = 340.dp,
+    )
+    HalftoneFallbackCard(
+      label = "PaywallHeader",
+      config = HalftoneConfig.PaywallHeader,
+      surfaceColor = colorScheme.surface,
+      height = 200.dp,
+    )
+    HalftoneFallbackCard(
+      label = "SubscribedCard",
+      config = HalftoneConfig.SubscribedCard,
+      surfaceColor = colorScheme.surfaceContainerLow,
+      height = 140.dp,
+    )
+    HalftoneFallbackCard(
+      label = "UpgradeCard",
+      config = HalftoneConfig.UpgradeCard,
+      surfaceColor = colorScheme.surfaceContainerLow,
+      height = 140.dp,
+    )
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=960dp,dpi=420")
+@Composable
+private fun HalftoneFallbackLightPreview() {
+  AppTheme(useDarkTheme = false) { HalftoneFallbackShowcase() }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=960dp,dpi=420")
+@Composable
+private fun HalftoneFallbackDarkPreview() {
+  AppTheme(useDarkTheme = true) { HalftoneFallbackShowcase() }
 }
