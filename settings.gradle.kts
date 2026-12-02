@@ -22,8 +22,7 @@ pluginManagement {
   repositories {
     google()
     gradlePluginPortal()
-    maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
-    maven("https://oss.sonatype.org/content/repositories/snapshots")
+    mavenCentral()
   }
 }
 
@@ -34,8 +33,6 @@ dependencyResolutionManagement {
     mavenCentral()
     maven("https://jitpack.io")
     maven("https://www.jetbrains.com/intellij-repository/releases")
-    maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
-    maven("https://oss.sonatype.org/content/repositories/snapshots")
     maven("https://packages.jetbrains.team/maven/p/ij/intellij-dependencies")
   }
 }
