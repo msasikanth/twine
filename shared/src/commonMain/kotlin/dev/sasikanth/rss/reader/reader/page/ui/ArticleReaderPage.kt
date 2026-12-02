@@ -51,6 +51,8 @@ import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.noReaderContent
@@ -76,6 +78,7 @@ internal fun ArticleReaderPage(
   onImageClick: (ImageClickEvent) -> Unit,
   onContentWidthChanged: (Dp) -> Unit,
   modifier: Modifier = Modifier,
+  sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
 ) {
   val listState = rememberLazyListState()
@@ -101,6 +104,8 @@ internal fun ArticleReaderPage(
     remember(topPadding, bottomPadding) {
       PaddingValues(top = topPadding, bottom = bottomPadding + 24.dp)
     }
+  val bodyTransitionModifier =
+    rememberReaderBodyTransitionModifier(enabled = sharedElementScope != null)
 
   LazyColumn(
     modifier =
@@ -129,12 +134,13 @@ internal fun ArticleReaderPage(
         onCommentsClick = onCommentsClick,
         onMarkAsUnread = onMarkAsUnread,
         onImageClick = onImageClick,
+        sharedElementScope = sharedElementScope,
       )
     }
 
     if (contentParsingProgress == ReaderProcessingProgress.Loading) {
       item(key = "progress-indicator", contentType = "progress-indicator") {
-        ReaderProgressIndicator()
+        ReaderProgressIndicator(modifier = bodyTransitionModifier)
       }
     }
 
@@ -144,6 +150,7 @@ internal fun ArticleReaderPage(
           postId = readerPost.id,
           markdownContentState = markdownContentState,
           markdownComponents = markdownComponents,
+          itemModifier = bodyTransitionModifier,
         )
       }
       else -> {
@@ -151,7 +158,10 @@ internal fun ArticleReaderPage(
           item(key = "no-reader-content", contentType = "no-reader-content") {
             DisableSelection {
               Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 24.dp)
+                    .then(bodyTransitionModifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
               ) {

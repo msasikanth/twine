@@ -54,6 +54,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size as CoilSize
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
+import dev.sasikanth.rss.reader.home.ui.postListImageMemoryCacheKey
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
@@ -77,24 +79,43 @@ internal fun PodcastArtworkHero(
   showFeedFavIcon: Boolean,
   modifier: Modifier = Modifier,
   size: Dp = 224.dp,
+  fallbackPlaceholderUrl: String? = null,
+  suppressInnerClip: Boolean = false,
   onImageClick: ((ImageClickEvent) -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   val shouldBlockImage = LocalBlockImage.current
+  val context = LocalPlatformContext.current
   var isHighResLoaded by remember(artworkUrl) { mutableStateOf(false) }
+  var hasLoadFailedOrLowRes by remember(artworkUrl) { mutableStateOf(false) }
 
   val canDisplayArtwork = !artworkUrl.isNullOrBlank() && !shouldBlockImage
-  val artworkAlpha by
-    animateFloatAsState(
-      targetValue = if (canDisplayArtwork && isHighResLoaded) 1f else 0f,
-      animationSpec = tween(durationMillis = 220),
-      label = "podcastHeroArtworkAlpha",
-    )
-
   val memoryCacheKey =
     remember(artworkUrl) {
       artworkUrl?.let { "$it#${HeroRequestSize.width}x${HeroRequestSize.height}" }
     }
+  val warmPlaceholderKey =
+    remember(context, artworkUrl, memoryCacheKey, fallbackPlaceholderUrl) {
+      resolveCachedImageMemoryKey(
+        context = context,
+        candidateKeys =
+          listOfNotNull(
+            memoryCacheKey,
+            artworkUrl?.let(::postListImageMemoryCacheKey),
+            fallbackPlaceholderUrl?.let(::postListImageMemoryCacheKey),
+            artworkUrl,
+            fallbackPlaceholderUrl,
+          ),
+      )
+    }
+  val showArtwork =
+    canDisplayArtwork && (isHighResLoaded || (warmPlaceholderKey != null && !hasLoadFailedOrLowRes))
+  val artworkAlpha by
+    animateFloatAsState(
+      targetValue = if (showArtwork) 1f else 0f,
+      animationSpec = tween(durationMillis = 220),
+      label = "podcastHeroArtworkAlpha",
+    )
   val sharedElementKey =
     remember(postId, artworkUrl) { artworkUrl?.let { "podcast-hero:$postId:$it" } }
 
@@ -166,13 +187,25 @@ internal fun PodcastArtworkHero(
     modifier =
       modifier
         .size(size)
-        .shadow(elevation = 12.dp, shape = clipShape, clip = false)
+        .then(
+          if (suppressInnerClip) {
+            Modifier
+          } else {
+            Modifier.shadow(elevation = 12.dp, shape = clipShape, clip = false)
+          }
+        )
         .then(sharedElementModifier)
-        .clip(clipShape)
-        .border(
-          width = 1.dp,
-          color = colorScheme.outlineVariant.copy(alpha = 0.4f),
-          shape = clipShape,
+        .then(if (suppressInnerClip) Modifier else Modifier.clip(clipShape))
+        .then(
+          if (suppressInnerClip) {
+            Modifier
+          } else {
+            Modifier.border(
+              width = 1.dp,
+              color = colorScheme.outlineVariant.copy(alpha = 0.4f),
+              shape = clipShape,
+            )
+          }
         )
         .then(clickModifier),
     contentAlignment = Alignment.Center,
@@ -185,14 +218,16 @@ internal fun PodcastArtworkHero(
     )
 
     if (canDisplayArtwork) {
-      val context = LocalPlatformContext.current
       val model =
-        remember(context, artworkUrl, memoryCacheKey) {
+        remember(context, artworkUrl, memoryCacheKey, warmPlaceholderKey) {
           ImageRequest.Builder(context)
             .data(artworkUrl)
             .size(HeroRequestSize)
             .diskCacheKey(artworkUrl)
-            .apply { memoryCacheKey?.let { memoryCacheKey(it) } }
+            .apply {
+              memoryCacheKey?.let { memoryCacheKey(it) }
+              warmPlaceholderKey?.let { placeholderMemoryCacheKey(it) }
+            }
             .crossfade(false)
             .build()
         }
@@ -206,10 +241,13 @@ internal fun PodcastArtworkHero(
           when (state) {
             is AsyncImagePainter.State.Success -> {
               val image = state.result.image
-              isHighResLoaded = maxOf(image.width, image.height) >= MIN_HIGH_RES_ARTWORK_PX
+              val highRes = maxOf(image.width, image.height) >= MIN_HIGH_RES_ARTWORK_PX
+              isHighResLoaded = highRes
+              hasLoadFailedOrLowRes = !highRes
             }
             is AsyncImagePainter.State.Error -> {
               isHighResLoaded = false
+              hasLoadFailedOrLowRes = true
             }
             else -> Unit
           }
