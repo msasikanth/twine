@@ -108,6 +108,41 @@ class PodcastArtworkResolverTest {
     assertNull(articleWithoutImage.resolveDynamicThemeSeedUrl())
   }
 
+  @Test
+  fun postListImageUrlFallsBackToFeedCoverArtOnlyForPodcasts() {
+    val podcastWithoutEpisodeImage =
+      podcastPost(imageUrl = null, feedCoverArtUrl = "https://cdn.example.com/show-cover.jpg")
+    assertEquals(
+      "https://cdn.example.com/show-cover.jpg",
+      podcastWithoutEpisodeImage.resolvePostListImageUrl(),
+    )
+
+    val podcastWithLowResFavicon =
+      podcastPost(
+        imageUrl = "https://icon.horse/icon/example.com",
+        feedCoverArtUrl = "https://cdn.example.com/show-cover.jpg",
+      )
+    assertEquals(
+      "https://cdn.example.com/show-cover.jpg",
+      podcastWithLowResFavicon.resolvePostListImageUrl(),
+    )
+
+    val podcastWithEpisodeImage =
+      podcastPost(
+        imageUrl = "https://cdn.example.com/episode-art.jpg",
+        feedCoverArtUrl = "https://cdn.example.com/show-cover.jpg",
+      )
+    assertEquals(
+      "https://cdn.example.com/episode-art.jpg",
+      podcastWithEpisodeImage.resolvePostListImageUrl(),
+    )
+
+    val articleWithoutImage =
+      podcastPost(imageUrl = null, feedCoverArtUrl = "https://cdn.example.com/show-cover.jpg")
+        .copy(audioUrl = null)
+    assertNull(articleWithoutImage.resolvePostListImageUrl())
+  }
+
   private fun podcastPost(
     imageUrl: String?,
     feedCoverArtUrl: String? = null,

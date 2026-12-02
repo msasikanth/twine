@@ -33,3 +33,11 @@ fun ResolvedPost.resolveDynamicThemeSeedUrl(enrichedCoverArtUrl: String? = null)
     imageUrl?.trim()?.takeIf { it.isNotEmpty() }
   }
 }
+
+fun ResolvedPost.resolvePostListImageUrl(): String? {
+  return if (!audioUrl.isNullOrBlank()) {
+    resolvePodcastHeroArtworkUrl()
+  } else {
+    imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+  }
+}
