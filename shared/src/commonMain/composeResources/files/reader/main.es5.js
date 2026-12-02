@@ -113,36 +113,6 @@ function removeReadMoreLinks(doc) {
 }
 
 /**
- * Converts custom Reddit "Shreddit" elements (e.g., <shreddit-gallery>) into standard
- * <div> elements. This ensures that Readability and Turndown can correctly process
- * the content, as they often ignore or mishandle custom web components.
- */
-function transformShredditElements(doc) {
-  var elements = Array.prototype.slice.call(doc.querySelectorAll("*"));
-  for (var i = 0; i < elements.length; i++) {
-    var el = elements[i];
-    if (!el.parentNode) continue;
-
-    var tagName = el.tagName.toLowerCase();
-    if (tagName.startsWith("shreddit-")) {
-      var div = doc.createElement("div");
-      for (var j = 0; j < el.attributes.length; j++) {
-        var attr = el.attributes[j];
-        try {
-          div.setAttribute(attr.name, attr.value);
-        } catch (e) {
-          // Ignore
-        }
-      }
-      while (el.firstChild) {
-        div.appendChild(el.firstChild);
-      }
-      el.replaceWith(div);
-    }
-  }
-}
-
-/**
  * Vox Media's Duet scorecard (the review box on The Verge and its sister
  * sites) is a CSS grid of bare divs: the score sits in an element of its own,
  * apart from the "Verge Score" label that explains it; the price is emitted
@@ -254,87 +224,6 @@ function unwrapScorecardWrappers(card) {
     }
     wrapper.remove();
   }
-}
-
-/**
- * Specifically targets Reddit pages (both modern Shreddit and legacy UI) to extract
- * the main post content, effectively isolating it from sidebars, comments, and
- * other "noise" that might confuse Readability.
- */
-function processRedditPost(doc) {
-  var post = doc.querySelector("shreddit-post");
-  if (post) {
-    var contentContainer = doc.createElement("div");
-
-    var mediaContainer = post.querySelector('[slot="post-media-container"]');
-    var textBody = post.querySelector('[slot="text-body"]');
-    var gallery = post.querySelector("shreddit-gallery");
-
-    if (mediaContainer) contentContainer.appendChild(mediaContainer);
-    if (textBody) contentContainer.appendChild(textBody);
-    if (!mediaContainer && !textBody && gallery) contentContainer.appendChild(gallery);
-
-    var postType = post.getAttribute("post-type");
-    var contentHref = post.getAttribute("content-href");
-    if ((postType === "link" || contentContainer.childNodes.length === 0) && contentHref) {
-      var p = doc.createElement("p");
-      var a = doc.createElement("a");
-      a.href = contentHref;
-      a.textContent = contentHref;
-      p.appendChild(a);
-      contentContainer.appendChild(p);
-    }
-
-    var author = post.getAttribute("author");
-    if (author) {
-      var p2 = doc.createElement("p");
-      p2.innerHTML = "submitted by <a href=\"https://www.reddit.com/user/" + author + "\">/u/" + author + "</a>";
-      contentContainer.appendChild(p2);
-    }
-
-    if (contentContainer.childNodes.length > 0) {
-      doc.body.innerHTML = "";
-      doc.body.appendChild(contentContainer);
-    }
-    return;
-  }
-
-  // Legacy Reddit support (e.g. from RSS snippets)
-  var textBodyLegacy = doc.querySelector("div.md");
-  if (textBodyLegacy) {
-    var contentContainerLegacy = doc.createElement("div");
-    contentContainerLegacy.appendChild(textBodyLegacy.cloneNode(true));
-
-    var links = Array.prototype.slice.call(doc.querySelectorAll("a"));
-    var authorLink = null;
-    for (var i = 0; i < links.length; i++) {
-        var a = links[i];
-        if (a.href.includes("/user/") || a.textContent.includes("/u/")) {
-            authorLink = a;
-            break;
-        }
-    }
-
-    if (authorLink) {
-      var authorMatch = authorLink.href.match(/\/user\/([^/]+)/);
-      var authorName = authorMatch
-        ? authorMatch[1]
-        : authorLink.textContent.replace("/u/", "").trim();
-      var p3 = doc.createElement("p");
-      p3.innerHTML = "submitted by <a href=\"https://www.reddit.com/user/" + authorName + "\">/u/" + authorName + "</a>";
-      contentContainerLegacy.appendChild(p3);
-    }
-
-    if (contentContainerLegacy.childNodes.length > 0) {
-      doc.body.innerHTML = "";
-      doc.body.appendChild(contentContainerLegacy);
-    }
-  }
-}
-
-function isRedditUrl(url) {
-  var redditDomainPattern = /^https?:\/\/(?:www\.|old\.|new\.|i\.)?reddit\.com|redd\.it/i;
-  return redditDomainPattern.test(url);
 }
 
 function isXkcdUrl(url) {
@@ -875,16 +764,11 @@ function parseReaderContent(link, bannerImage, html) {
           return;
         }
 
-        if (isRedditUrl(link)) {
-          processRedditPost(doc);
-        }
-
         removeFirstH1(doc);
         stripAriaHidden(doc);
         replaceIframesWithLinks(doc);
         processNoScriptImages(doc);
         preserveTableAlignment(doc);
-        transformShredditElements(doc);
         transformScorecards(doc);
         removeFirstImageTagByUrl(doc, bannerImage);
 
