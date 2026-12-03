@@ -269,7 +269,7 @@ internal fun PodcastReaderPage(
               .verticalScroll(heroScrollState)
               .padding(
                 top = topPadding + 16.dp,
-                bottom = bottomPadding + 24.dp,
+                bottom = bottomPadding + 48.dp,
                 start = 24.dp,
                 end = 24.dp,
               ),

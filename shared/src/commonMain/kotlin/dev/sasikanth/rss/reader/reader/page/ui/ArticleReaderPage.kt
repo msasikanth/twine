@@ -102,7 +102,7 @@ internal fun ArticleReaderPage(
   val bottomPadding = contentPaddingValues.calculateBottomPadding()
   val lazyColumnContentPadding =
     remember(topPadding, bottomPadding) {
-      PaddingValues(top = topPadding, bottom = bottomPadding + 24.dp)
+      PaddingValues(top = topPadding, bottom = bottomPadding + 48.dp)
     }
   val bodyTransitionModifier =
     rememberReaderBodyTransitionModifier(enabled = sharedElementScope != null)
