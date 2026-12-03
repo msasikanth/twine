@@ -148,7 +148,7 @@ internal fun VideoReaderPage(
   val topPadding = contentPaddingValues.calculateTopPadding()
   val bottomPadding = contentPaddingValues.calculateBottomPadding()
   val lazyColumnContentPadding =
-    remember(bottomPadding) { PaddingValues(bottom = bottomPadding + 24.dp) }
+    remember(bottomPadding) { PaddingValues(bottom = bottomPadding + 48.dp) }
 
   val thumbnailUrl =
     remember(readerPost.imageUrl, contentType.videoUrl) {

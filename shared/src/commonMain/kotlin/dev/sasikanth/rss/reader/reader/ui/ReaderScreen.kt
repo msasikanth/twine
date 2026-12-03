@@ -650,7 +650,16 @@ internal fun ReaderScreen(
             true
           }
           Key.U if settledPost != null -> {
-            viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = settledPost.id))
+            if (settledPageViewModel?.contentType is ReaderContentType.Podcast) {
+              viewModel.dispatch(
+                ReaderEvent.TogglePostReadStatus(
+                  postId = settledPost.id,
+                  currentReadStatus = settledPost.read,
+                )
+              )
+            } else {
+              viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = settledPost.id))
+            }
 
             true
           }
@@ -1000,6 +1009,14 @@ internal fun ReaderScreen(
                     },
                     onMarkAsUnread = {
                       viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = readerPost.id))
+                    },
+                    onTogglePostRead = {
+                      viewModel.dispatch(
+                        ReaderEvent.TogglePostReadStatus(
+                          postId = readerPost.id,
+                          currentReadStatus = readerPost.read,
+                        )
+                      )
                     },
                     onImageClick = onImageClick,
                     onWatchVideo = { url -> coroutineScope.launch { linkHandler.openLink(url) } },

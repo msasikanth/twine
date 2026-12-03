@@ -139,7 +139,7 @@ internal fun PodcastReaderPage(
   contentPaddingValues: PaddingValues,
   onBookmarkClick: () -> Unit,
   onCommentsClick: () -> Unit,
-  onMarkAsUnread: () -> Unit,
+  onTogglePostRead: () -> Unit,
   onImageClick: (ImageClickEvent) -> Unit,
   onPlayClick: () -> Unit,
   onPlayAtClick: (Long) -> Unit,
@@ -269,7 +269,7 @@ internal fun PodcastReaderPage(
               .verticalScroll(heroScrollState)
               .padding(
                 top = topPadding + 16.dp,
-                bottom = bottomPadding + 24.dp,
+                bottom = bottomPadding + 48.dp,
                 start = 24.dp,
                 end = 24.dp,
               ),
@@ -284,7 +284,7 @@ internal fun PodcastReaderPage(
             sharedElementScope = sharedElementScope,
             onBookmarkClick = onBookmarkClick,
             onCommentsClick = onCommentsClick,
-            onMarkAsUnread = onMarkAsUnread,
+            onTogglePostRead = onTogglePostRead,
             onImageClick = onImageClick,
           )
 
@@ -405,7 +405,7 @@ internal fun PodcastReaderPage(
             sharedElementScope = sharedElementScope,
             onBookmarkClick = onBookmarkClick,
             onCommentsClick = onCommentsClick,
-            onMarkAsUnread = onMarkAsUnread,
+            onTogglePostRead = onTogglePostRead,
             onImageClick = onImageClick,
           )
         }
@@ -498,7 +498,7 @@ private fun PodcastHeroIdentity(
   sharedElementScope: PostSharedElementScope?,
   onBookmarkClick: () -> Unit,
   onCommentsClick: () -> Unit,
-  onMarkAsUnread: () -> Unit,
+  onTogglePostRead: () -> Unit,
   onImageClick: (ImageClickEvent) -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -627,12 +627,12 @@ private fun PodcastHeroIdentity(
         config = ReaderPostMetadataConfig,
         commentsLink = readerPost.commentsLink,
         showDropdown = showDropdown,
-        alwaysShowMarkAsUnread = true,
+        alwaysShowMarkAsUnread = false,
         hideMarkAsOptions = fromScreen == ReaderScreenArgs.FromScreen.Bookmarks,
         onDropdownChange = { showDropdown = it },
         onBookmarkClick = onBookmarkClick,
         onCommentsClick = onCommentsClick,
-        togglePostReadClick = onMarkAsUnread,
+        togglePostReadClick = onTogglePostRead,
       )
     }
   }

@@ -18,7 +18,10 @@
 package dev.sasikanth.rss.reader.media
 
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.PostRepository
+import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.coroutines.cancellation.CancellationException
@@ -27,6 +30,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import me.tatarka.inject.annotations.Inject
 
@@ -36,12 +43,17 @@ internal constructor(
   private val audioPlayer: AudioPlayer,
   private val saveAudioProgress: suspend (postId: String, progress: Long, duration: Long) -> Unit,
   private val scope: CoroutineScope,
+  private val audioMarkAsReadThreshold: Flow<AudioMarkAsReadThreshold> =
+    flowOf(AudioMarkAsReadThreshold.Fifty),
+  private val markPostAsRead: suspend (postId: String) -> Unit = {},
 ) {
 
   @Inject
   constructor(
     audioPlayer: AudioPlayer,
     postRepository: PostRepository,
+    rssRepository: RssRepository,
+    settingsRepository: SettingsRepository,
     dispatchersProvider: DispatchersProvider,
   ) : this(
     audioPlayer = audioPlayer,
@@ -53,6 +65,13 @@ internal constructor(
       )
     },
     scope = CoroutineScope(SupervisorJob() + dispatchersProvider.io),
+    audioMarkAsReadThreshold = settingsRepository.audioMarkAsReadThreshold,
+    markPostAsRead = { postId ->
+      val post = postRepository.postOrNull(postId)
+      if (post != null && !post.read) {
+        rssRepository.updatePostReadStatus(read = true, id = postId)
+      }
+    },
   )
 
   private var observeJob: Job? = null
@@ -66,85 +85,121 @@ internal constructor(
         var lastActive: ActiveTrack? = null
         var wasPlaying = false
         var hasPlayedCurrentTrack = false
+        var hasAutoMarkedCurrentTrack = false
 
-        audioPlayer.playbackState.collect { state ->
-          val previous = lastActive
-          val currentPostId = state.playingPostId
-          val switchedPost = previous != null && previous.postId != currentPostId
-
-          val trackToSaveBeforeSwitch =
-            if (switchedPost && (previous.duration > 0L || hasPlayedCurrentTrack)) {
-              previous
-            } else {
-              null
-            }
-
-          if (switchedPost) {
-            hasPlayedCurrentTrack = false
+        combine(audioPlayer.playbackState, audioMarkAsReadThreshold.distinctUntilChanged()) {
+            state,
+            threshold ->
+            state to threshold
           }
-          if (state.isPlaying && currentPostId != null) {
-            hasPlayedCurrentTrack = true
-          }
+          .collect { (state, threshold) ->
+            val previous = lastActive
+            val currentPostId = state.playingPostId
+            val switchedPost = previous != null && previous.postId != currentPostId
 
-          val currentTrack =
-            if (currentPostId != null) {
-              val samePost = previous?.postId == currentPostId
-              val resolvedDuration =
-                when {
-                  state.duration > 0L -> state.duration
-                  samePost -> previous.duration
-                  else -> 0L
-                }
-              val resolvedPosition =
-                when {
-                  state.currentPosition > 0L || state.duration > 0L -> state.currentPosition
-                  samePost -> previous.position
-                  else -> 0L
-                }
-              ActiveTrack(
-                postId = currentPostId,
-                position = resolvedPosition,
-                duration = resolvedDuration,
-              )
-            } else {
-              null
-            }
-
-          val isPlayingNow = state.isPlaying && currentPostId != null
-          if (!isPlayingNow || switchedPost) {
-            periodicSaveJob?.cancel()
-            periodicSaveJob = null
-          }
-
-          if (trackToSaveBeforeSwitch != null) {
-            saveTrackProgressAsync(trackToSaveBeforeSwitch)
-          } else if (wasPlaying && !state.isPlaying && currentTrack != null) {
-            saveTrackProgressAsync(currentTrack)
-          }
-
-          lastActive = currentTrack
-
-          if (isPlayingNow && (periodicSaveJob == null || !wasPlaying || switchedPost)) {
-            periodicSaveJob =
-              scope.launch {
-                while (true) {
-                  delay(PROGRESS_SAVE_INTERVAL)
-                  val latestState = audioPlayer.playbackState.value
-                  val latestPostId = latestState.playingPostId ?: continue
-                  saveTrackProgress(
-                    ActiveTrack(
-                      postId = latestPostId,
-                      position = latestState.currentPosition,
-                      duration = latestState.duration,
-                    )
-                  )
-                }
+            val trackToSaveBeforeSwitch =
+              if (switchedPost && (previous.duration > 0L || hasPlayedCurrentTrack)) {
+                previous
+              } else {
+                null
               }
-          }
 
-          wasPlaying = isPlayingNow
-        }
+            if (
+              trackToSaveBeforeSwitch != null &&
+                !hasAutoMarkedCurrentTrack &&
+                trackToSaveBeforeSwitch.hasReachedThreshold(threshold)
+            ) {
+              markPostAsReadAsync(trackToSaveBeforeSwitch.postId)
+            }
+
+            if (switchedPost) {
+              hasPlayedCurrentTrack = false
+              hasAutoMarkedCurrentTrack = false
+            }
+            if (state.isPlaying && currentPostId != null) {
+              hasPlayedCurrentTrack = true
+            }
+
+            val currentTrack =
+              if (currentPostId != null) {
+                val samePost = previous?.postId == currentPostId
+                val resolvedDuration =
+                  when {
+                    state.duration > 0L -> state.duration
+                    samePost -> previous.duration
+                    else -> 0L
+                  }
+                val resolvedPosition =
+                  when {
+                    state.currentPosition > 0L || state.duration > 0L -> state.currentPosition
+                    samePost -> previous.position
+                    else -> 0L
+                  }
+                ActiveTrack(
+                  postId = currentPostId,
+                  position = resolvedPosition,
+                  duration = resolvedDuration,
+                )
+              } else {
+                null
+              }
+
+            val isPlayingNow = state.isPlaying && currentPostId != null
+            if (!isPlayingNow || switchedPost) {
+              periodicSaveJob?.cancel()
+              periodicSaveJob = null
+            }
+
+            if (trackToSaveBeforeSwitch != null) {
+              saveTrackProgressAsync(trackToSaveBeforeSwitch)
+            } else if (wasPlaying && !state.isPlaying && currentTrack != null) {
+              saveTrackProgressAsync(currentTrack)
+            }
+
+            if (
+              currentTrack != null &&
+                !hasAutoMarkedCurrentTrack &&
+                currentTrack.hasReachedThreshold(threshold)
+            ) {
+              hasAutoMarkedCurrentTrack = true
+              markPostAsReadAsync(currentTrack.postId)
+            }
+
+            lastActive = currentTrack
+
+            if (isPlayingNow && (periodicSaveJob == null || !wasPlaying || switchedPost)) {
+              periodicSaveJob =
+                scope.launch {
+                  while (true) {
+                    delay(PROGRESS_SAVE_INTERVAL)
+                    val latestState = audioPlayer.playbackState.value
+                    val latestPostId = latestState.playingPostId ?: continue
+                    saveTrackProgress(
+                      ActiveTrack(
+                        postId = latestPostId,
+                        position = latestState.currentPosition,
+                        duration = latestState.duration,
+                      )
+                    )
+                  }
+                }
+            }
+
+            wasPlaying = isPlayingNow
+          }
       }
+  }
+
+  private fun markPostAsReadAsync(postId: String) {
+    scope.launch {
+      try {
+        markPostAsRead(postId)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Failed to mark post as read for post=$postId" }
+      }
+    }
   }
 
   private fun saveTrackProgressAsync(track: ActiveTrack) {
@@ -162,6 +217,9 @@ internal constructor(
       Logger.e(e) { "Failed to save audio progress for post=${track.postId}" }
     }
   }
+
+  private fun ActiveTrack.hasReachedThreshold(threshold: AudioMarkAsReadThreshold): Boolean =
+    duration > 0L && position > 0L && (position.toFloat() / duration.toFloat()) >= threshold.value
 
   private data class ActiveTrack(val postId: String, val position: Long, val duration: Long)
 

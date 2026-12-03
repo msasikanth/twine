@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.media
 
+import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -280,6 +281,238 @@ class AudioProgressObserverTest {
     )
     runCurrent()
     assertEquals(listOf(SavedProgress("post-1", 14_000L, 60_000L)), saved)
+
+    scope.cancel()
+  }
+
+  @Test
+  fun marksPostAsReadOnceWhenPlaybackReachesThreshold() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    val fakePlayer = FakeAudioPlayer()
+    val markedRead = mutableListOf<String>()
+    val observer =
+      AudioProgressObserver(
+        audioPlayer = fakePlayer,
+        saveAudioProgress = { _, _, _ -> },
+        scope = scope,
+        audioMarkAsReadThreshold = MutableStateFlow(AudioMarkAsReadThreshold.Fifty),
+        markPostAsRead = { postId -> markedRead += postId },
+      )
+
+    observer.observe()
+    runCurrent()
+
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 20_000L,
+        duration = 100_000L,
+        playingPostId = "post-1",
+      )
+    )
+    runCurrent()
+    assertTrue(markedRead.isEmpty())
+
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 50_000L,
+        duration = 100_000L,
+        playingPostId = "post-1",
+      )
+    )
+    runCurrent()
+    assertEquals(listOf("post-1"), markedRead)
+
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 75_000L,
+        duration = 100_000L,
+        playingPostId = "post-1",
+      )
+    )
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = false,
+        currentPosition = 76_000L,
+        duration = 100_000L,
+        playingPostId = "post-1",
+      )
+    )
+    runCurrent()
+    assertEquals(listOf("post-1"), markedRead)
+
+    scope.cancel()
+  }
+
+  @Test
+  fun doesNotMarkZeroDurationBufferingStubAndResetsTrackingOnPostSwitch() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    val fakePlayer = FakeAudioPlayer()
+    val markedRead = mutableListOf<String>()
+    val observer =
+      AudioProgressObserver(
+        audioPlayer = fakePlayer,
+        saveAudioProgress = { _, _, _ -> },
+        scope = scope,
+        audioMarkAsReadThreshold = MutableStateFlow(AudioMarkAsReadThreshold.Fifty),
+        markPostAsRead = { postId -> markedRead += postId },
+      )
+
+    observer.observe()
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = false,
+        currentPosition = 20_000L,
+        duration = 0L,
+        playingPostId = "post-stub",
+        buffering = true,
+      )
+    )
+    runCurrent()
+    assertTrue(markedRead.isEmpty())
+
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 60_000L,
+        duration = 100_000L,
+        playingPostId = "post-1",
+      )
+    )
+    runCurrent()
+    assertEquals(listOf("post-1"), markedRead)
+
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 10_000L,
+        duration = 100_000L,
+        playingPostId = "post-2",
+      )
+    )
+    runCurrent()
+    assertEquals(listOf("post-1"), markedRead)
+
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 55_000L,
+        duration = 100_000L,
+        playingPostId = "post-2",
+      )
+    )
+    runCurrent()
+    assertEquals(listOf("post-1", "post-2"), markedRead)
+
+    scope.cancel()
+  }
+
+  @Test
+  fun loweringThresholdMarksActivePostReadWithoutSpuriousSaveOrTimerReset() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    val fakePlayer = FakeAudioPlayer()
+    val thresholdFlow = MutableStateFlow(AudioMarkAsReadThreshold.SeventyFive)
+    val saved = mutableListOf<SavedProgress>()
+    val markedRead = mutableListOf<String>()
+    val observer =
+      AudioProgressObserver(
+        audioPlayer = fakePlayer,
+        saveAudioProgress = { postId, progress, duration ->
+          saved += SavedProgress(postId, progress, duration)
+        },
+        scope = scope,
+        audioMarkAsReadThreshold = thresholdFlow,
+        markPostAsRead = { postId -> markedRead += postId },
+      )
+
+    observer.observe()
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 60_000L,
+        duration = 100_000L,
+        playingPostId = "post-1",
+      )
+    )
+    runCurrent()
+    assertTrue(markedRead.isEmpty())
+
+    advanceTimeBy(5_000L)
+    runCurrent()
+    thresholdFlow.value = AudioMarkAsReadThreshold.Fifty
+    runCurrent()
+    assertEquals(listOf("post-1"), markedRead)
+    assertTrue(saved.isEmpty())
+
+    advanceTimeBy(5_000L)
+    runCurrent()
+    assertEquals(listOf(SavedProgress("post-1", 60_000L, 100_000L)), saved)
+
+    scope.cancel()
+  }
+
+  @Test
+  fun continuesObservingAndSavingAfterMarkPostAsReadError() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    val fakePlayer = FakeAudioPlayer()
+    var shouldThrow = true
+    val saved = mutableListOf<SavedProgress>()
+    val markedRead = mutableListOf<String>()
+    val observer =
+      AudioProgressObserver(
+        audioPlayer = fakePlayer,
+        saveAudioProgress = { postId, progress, duration ->
+          saved += SavedProgress(postId, progress, duration)
+        },
+        scope = scope,
+        audioMarkAsReadThreshold = MutableStateFlow(AudioMarkAsReadThreshold.Fifty),
+        markPostAsRead = { postId ->
+          if (shouldThrow) {
+            throw IllegalStateException("db busy")
+          }
+          markedRead += postId
+        },
+      )
+
+    observer.observe()
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 60_000L,
+        duration = 100_000L,
+        playingPostId = "post-1",
+      )
+    )
+    runCurrent()
+
+    shouldThrow = false
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = false,
+        currentPosition = 65_000L,
+        duration = 100_000L,
+        playingPostId = "post-1",
+      )
+    )
+    runCurrent()
+    assertEquals(listOf(SavedProgress("post-1", 65_000L, 100_000L)), saved)
+
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 60_000L,
+        duration = 100_000L,
+        playingPostId = "post-2",
+      )
+    )
+    runCurrent()
+    assertEquals(listOf("post-2"), markedRead)
 
     scope.cancel()
   }
