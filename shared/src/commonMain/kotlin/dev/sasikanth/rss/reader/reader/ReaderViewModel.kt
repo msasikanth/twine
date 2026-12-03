@@ -58,7 +58,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -202,6 +201,14 @@ class ReaderViewModel(
       }
       ReaderEvent.OnInitialTransitionSettled -> sessionCoordinator.onInitialTransitionSettled()
       is ReaderEvent.OnMarkAsUnread -> onMarkAsUnreadAndExit(postId = event.postId)
+      is ReaderEvent.TogglePostReadStatus ->
+        togglePostReadStatus(postId = event.postId, currentReadStatus = event.currentReadStatus)
+    }
+  }
+
+  private fun togglePostReadStatus(postId: String, currentReadStatus: Boolean) {
+    coroutineScope.launch {
+      rssRepository.updatePostReadStatus(read = !currentReadStatus, id = postId)
     }
   }
 
@@ -270,7 +277,7 @@ class ReaderViewModel(
     sessionCoordinator.onPostPageChanged(
       postId = post.id,
       postIndex = postIndex,
-      shouldMarkReadImmediately = !post.read && post.audioUrl == null,
+      shouldMarkReadImmediately = !post.read && post.audioUrl.isNullOrBlank(),
       markPostRead = { rssRepository.updatePostReadStatus(read = true, id = post.id) },
     )
   }
@@ -278,27 +285,9 @@ class ReaderViewModel(
   private suspend fun markPostsAsRead(openedPostItems: Set<String>) {
     if (openedPostItems.isEmpty()) return
 
-    val audioMarkAsReadThreshold = settingsRepository.audioMarkAsReadThreshold.first()
     val posts = postRepository.postsByIds(openedPostItems)
-    val playbackState = audioPlayer.playbackState.value
-    val thresholdValue = audioMarkAsReadThreshold.value
-
-    val postsToMarkAsRead = buildSet {
-      for (post in posts) {
-        val postId = post.id
-        if (post.audioUrl != null) {
-          val isPlaying = playbackState.playingPostId == postId
-          val progress = if (isPlaying) playbackState.currentPosition else post.audioProgress
-          val duration = if (isPlaying) playbackState.duration else post.audioDuration
-
-          if (duration > 0 && (progress.toFloat() / duration.toFloat()) >= thresholdValue) {
-            add(postId)
-          }
-        } else {
-          add(postId)
-        }
-      }
-    }
+    val postsToMarkAsRead =
+      posts.asSequence().filter { it.audioUrl.isNullOrBlank() }.map { it.id }.toSet()
 
     if (postsToMarkAsRead.isNotEmpty()) {
       rssRepository.updatePostReadStatus(postIds = postsToMarkAsRead, read = true)
