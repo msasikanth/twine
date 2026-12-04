@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -64,6 +66,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +102,7 @@ private val PostListCompactPadding = PaddingValues(0.dp)
 private val CompactPostListExpandedPadding = PaddingValues(horizontal = 128.dp, vertical = 12.dp)
 private val CompactPostListDefaultPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
 private val PostItemCornerRadius = 24.dp
+private val PostItemHighlightHorizontalPadding = 8.dp
 private val PostItemShape = RoundedCornerShape(PostItemCornerRadius)
 private val FeedIconShape = RoundedCornerShape(25)
 private val PostListImageSize = Size(256, 256)
@@ -281,6 +285,7 @@ internal fun PostListItem(
         itemModifier
           .then(horizontalInsetsModifier)
           .padding(contentPadding)
+          .padding(horizontal = PostItemHighlightHorizontalPadding)
           .clip(PostItemShape)
           .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
           .onDesktopContextMenu { offset ->
@@ -311,7 +316,7 @@ internal fun PostListItem(
             }
           )
           .semantics { contentDescription = displayTitle }
-          .padding(horizontal = 24.dp, vertical = 8.dp)
+          .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
       val overlayAlphaProvider: (() -> Float)? =
         if (reduceReadItemAlpha) ({ readAlpha.value }) else null
@@ -516,6 +521,7 @@ internal fun SimplePostListItem(
         itemModifier
           .then(horizontalInsetsModifier)
           .padding(contentPadding)
+          .padding(horizontal = PostItemHighlightHorizontalPadding)
           .clip(PostItemShape)
           .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
           .onDesktopContextMenu { offset ->
@@ -546,7 +552,7 @@ internal fun SimplePostListItem(
             }
           )
           .semantics { contentDescription = displayTitle }
-          .padding(horizontal = 24.dp, vertical = 4.dp)
+          .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
       val overlayAlphaProvider: (() -> Float)? =
         if (reduceReadItemAlpha) ({ readAlpha.value }) else null
@@ -672,6 +678,21 @@ internal fun CompactPostListItem(
     rememberLazyAnimatedFloat(key = item.id, targetValue = if (highlighted) 1f else 0f)
   val colorScheme = AppTheme.colorScheme
   val errorColor = MaterialTheme.colorScheme.error
+  val layoutDirection = LocalLayoutDirection.current
+  val innerContentPadding =
+    remember(contentPadding, layoutDirection) {
+      PaddingValues(
+        start =
+          (contentPadding.calculateStartPadding(layoutDirection) -
+              PostItemHighlightHorizontalPadding)
+            .coerceAtLeast(0.dp),
+        top = contentPadding.calculateTopPadding(),
+        end =
+          (contentPadding.calculateEndPadding(layoutDirection) - PostItemHighlightHorizontalPadding)
+            .coerceAtLeast(0.dp),
+        bottom = contentPadding.calculateBottomPadding(),
+      )
+    }
   val unreadCutoutColor =
     remember(colorScheme, highlightAlpha) {
       {
@@ -716,6 +737,7 @@ internal fun CompactPostListItem(
       verticalAlignment = Alignment.CenterVertically,
       modifier =
         itemModifier
+          .padding(horizontal = PostItemHighlightHorizontalPadding)
           .clip(PostItemShape)
           .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
           .onDesktopContextMenu { offset ->
@@ -735,7 +757,7 @@ internal fun CompactPostListItem(
               }
             }
           }
-          .padding(contentPadding)
+          .padding(innerContentPadding)
           .then(
             if (reduceReadItemAlpha) {
               Modifier.graphicsLayer {
