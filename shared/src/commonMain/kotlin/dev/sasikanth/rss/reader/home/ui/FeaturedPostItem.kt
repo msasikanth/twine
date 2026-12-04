@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,7 +66,9 @@ import kotlin.math.roundToInt
 
 private val FeaturedItemExpandedPadding = PaddingValues(horizontal = 64.dp)
 private val FeaturedItemCompactPadding = PaddingValues(0.dp)
-private val FeaturedItemCornerRadius = 28.dp
+internal val FeaturedItemHighlightPadding = 14.dp
+private val FeaturedItemCornerRadius = 36.dp
+private val FeaturedItemShape = RoundedCornerShape(FeaturedItemCornerRadius)
 
 private val featuredItemPadding: PaddingValues
   @Composable
@@ -128,13 +131,19 @@ internal fun FeaturedPostItem(
     modifier =
       Modifier.then(modifier)
         .padding(featuredItemPadding)
-        .clip(MaterialTheme.shapes.extraLarge)
+        .clip(FeaturedItemShape)
         .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
         .then(containerTransition.modifier)
         .graphicsLayer {
           compositingStrategy = CompositingStrategy.ModulateAlpha
           this.alpha = alphaAnimatable.value * contentAlphaProvider.invoke()
         }
+        .padding(
+          start = FeaturedItemHighlightPadding,
+          top = FeaturedItemHighlightPadding,
+          end = FeaturedItemHighlightPadding,
+          bottom = 16.dp,
+        )
   ) {
     val density = LocalDensity.current
     val titleTextStyle = MaterialTheme.typography.headlineMedium
@@ -252,7 +261,5 @@ internal fun FeaturedPostItem(
       onDropdownChange = { showDropdown = it },
       onSourceClick = onSourceClick,
     )
-
-    Spacer(Modifier.requiredHeight(16.dp))
   }
 }

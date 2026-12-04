@@ -201,8 +201,8 @@ internal fun FeaturedSection(
     val contentPadding =
       remember(systemBarsHorizontalPadding, featuredPosts.isNotEmpty()) {
         PaddingValues(
-          start = systemBarsHorizontalPadding + 16.dp,
-          end = systemBarsHorizontalPadding + 16.dp,
+          start = systemBarsHorizontalPadding + 8.dp,
+          end = systemBarsHorizontalPadding + 8.dp,
           bottom = if (featuredPosts.isNotEmpty()) 24.dp else 0.dp,
         )
       }
@@ -218,6 +218,7 @@ internal fun FeaturedSection(
       state = pagerState,
       verticalAlignment = Alignment.Top,
       contentPadding = contentPadding,
+      pageSpacing = 8.dp,
       beyondViewportPageCount = 1,
       key = featuredPostKey,
     ) { page ->
@@ -273,8 +274,11 @@ internal fun FeaturedSection(
               updateReadStatus(postWithMetadata.id, updatedReadStatus)
             },
             modifier =
-              Modifier.padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = 6.dp),
+              Modifier.padding(
+                top =
+                  (paddingValues.calculateTopPadding() - FeaturedItemHighlightPadding)
+                    .coerceAtLeast(0.dp)
+              ),
             sharedElementScope =
               if (page == pagerState.currentPage) PostSharedElementScope.Home else null,
           ) { suppressInnerClip ->
