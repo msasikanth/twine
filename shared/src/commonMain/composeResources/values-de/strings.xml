@@ -145,6 +145,9 @@
   <string name="postsLast24Hours">24h</string>
   <string name="markAsRead">Als gelesen markieren</string>
   <string name="markAsUnRead">Als ungelesen markieren</string>
+  <string name="markAboveAsRead">Mark above as read</string>
+  <string name="markBelowAsRead">Mark below as read</string>
+  <string name="undo">Undo</string>
   <string name="removeFeed">Feed entfernen</string>
   <string name="delete">Löschen</string>
   <string name="removeFeedDesc">Möchten Sie <b>"%1$s"</b> entfernen?</string>
@@ -238,6 +241,7 @@
   <string name="readerSettings">Einstellungen für den Reader</string>
   <string name="comingSoon">Kommt bald</string>
   <string name="homeViewMode">Layout</string>
+  <string name="homeViewModeExpanded">Expanded</string>
   <string name="homeViewModeDefault">Detailliert</string>
   <string name="homeViewModeSimple">Einfach</string>
   <string name="homeViewModeCompact">Kompakt</string>
@@ -465,6 +469,10 @@
   <plurals name="discoveryCadenceMonthly">
     <item quantity="one">~%1$d post/month</item>
     <item quantity="other">~%1$d posts/month</item>
+  </plurals>
+  <plurals name="postsMarkedAsRead">
+    <item quantity="one">%1$d article marked as read</item>
+    <item quantity="other">%1$d articles marked as read</item>
   </plurals>
   <string name="premiumPaywallTitle">Unlock Twine Pro</string>
   <string name="premiumPaywallSubtitle">Get access to all premium features and support the development of Twine.</string>
