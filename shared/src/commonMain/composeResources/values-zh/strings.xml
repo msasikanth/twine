@@ -145,6 +145,9 @@
   <string name="postsLast24Hours">过去 24 小时</string>
   <string name="markAsRead">标记为已读</string>
   <string name="markAsUnRead">标记为未读</string>
+  <string name="markAboveAsRead">Mark above as read</string>
+  <string name="markBelowAsRead">Mark below as read</string>
+  <string name="undo">Undo</string>
   <string name="removeFeed">移除来源</string>
   <string name="delete">删除</string>
   <string name="removeFeedDesc">你想移除 <b>%1$s</b> 吗？</string>
@@ -238,6 +241,7 @@
   <string name="readerSettings">阅读器屏幕设置</string>
   <string name="comingSoon">即将到来</string>
   <string name="homeViewMode">布局</string>
+  <string name="homeViewModeExpanded">Expanded</string>
   <string name="homeViewModeDefault">详细</string>
   <string name="homeViewModeSimple">简化</string>
   <string name="homeViewModeCompact">紧凑</string>
@@ -456,6 +460,9 @@
   </plurals>
   <plurals name="discoveryCadenceMonthly">
     <item quantity="other">~%1$d posts/month</item>
+  </plurals>
+  <plurals name="postsMarkedAsRead">
+    <item quantity="other">%1$d articles marked as read</item>
   </plurals>
   <string name="premiumPaywallTitle">Unlock Twine Pro</string>
   <string name="premiumPaywallSubtitle">Get access to all premium features and support the development of Twine.</string>
