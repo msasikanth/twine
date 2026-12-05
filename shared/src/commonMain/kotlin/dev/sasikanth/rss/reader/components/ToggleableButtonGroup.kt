@@ -55,7 +55,6 @@ fun ToggleableButtonGroup(
   modifier: Modifier = Modifier,
 ) {
   val containerHeight = 48.dp
-  val indicatorHeight = 40.dp
   val horizontalPadding = 4.dp
   val itemSpacing = 1.dp
 
@@ -78,8 +77,9 @@ fun ToggleableButtonGroup(
           val itemCount = items.size
           val itemWidth = (size.width - (itemSpacingPx * (itemCount - 1))) / itemCount
 
-          val indicatorHeightPx = indicatorHeight.toPx()
-          val yOffset = (size.height - indicatorHeightPx) / 2
+          val indicatorInsetPx = 4.dp.toPx()
+          val indicatorHeightPx = (size.height - indicatorInsetPx * 2).coerceAtLeast(0f)
+          val yOffset = indicatorInsetPx
 
           drawRoundRect(
             color = backgroundColor,
@@ -140,7 +140,10 @@ private fun ToggleableButton(
       color = Color.Transparent,
       onClick = onClick,
     ) {
-      Box(contentAlignment = Alignment.Center) {
+      Box(
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+      ) {
         Text(
           item.label,
           style = MaterialTheme.typography.labelLarge,

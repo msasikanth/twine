@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -440,7 +441,7 @@ private fun ExpandedDrawerContent(
 
           NavigationDrawerItem(
             modifier =
-              Modifier.requiredHeight(44.dp).padding(end = 16.dp).drawWithCache {
+              Modifier.requiredHeightIn(min = 44.dp).padding(end = 16.dp).drawWithCache {
                 val outline = NavigationItemShape.createOutline(size, layoutDirection, this)
                 onDrawBehind {
                   val alpha = selectionAlpha.value

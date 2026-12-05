@@ -46,7 +46,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -306,8 +306,8 @@ internal fun DiscoveryFeedActionButton(
   val sizeModifier =
     when (size) {
       DiscoveryFeedActionSize.Compact ->
-        Modifier.defaultMinSize(minWidth = 104.dp).requiredHeight(36.dp)
-      DiscoveryFeedActionSize.Large -> Modifier.fillMaxWidth().requiredHeight(52.dp)
+        Modifier.defaultMinSize(minWidth = 104.dp).requiredHeightIn(min = 36.dp)
+      DiscoveryFeedActionSize.Large -> Modifier.fillMaxWidth().requiredHeightIn(min = 52.dp)
     }
   val contentPadding =
     when (size) {
