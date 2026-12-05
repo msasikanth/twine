@@ -41,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -102,8 +101,6 @@ import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.ui.ImageViewerScreen
 import dev.sasikanth.rss.reader.reader.ui.ReaderScreen
-import dev.sasikanth.rss.reader.resources.icons.Platform
-import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.search.SearchViewModel
 import dev.sasikanth.rss.reader.search.ui.SearchScreen
 import dev.sasikanth.rss.reader.settings.SettingsEvent
@@ -571,26 +568,16 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
   readerPaneSizeClass: State<WindowSizeClass>,
   postSharedTransitionsEnabled: State<Boolean>,
   postSharedTransitionState: PostSharedTransitionState,
+  isTwoPane: State<Boolean>,
   readerInitialAppearance: State<ReaderInitialAppearance>,
 ) {
   val readerMetadata =
-    if (platform == Platform.Android) {
-      ListDetailSceneStrategy.detailPane() +
-        metadata {
-          put(NavDisplay.TransitionKey) {
-            fadeIn(animationSpec = tween(durationMillis = 220)) togetherWith
-              ExitTransition.KeepUntilTransitionsFinished
-          }
-          put(NavDisplay.PopTransitionKey) {
-            EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 240))
-          }
-          put(NavDisplay.PredictivePopTransitionKey) {
-            EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 240))
-          }
-        }
-    } else {
-      ListDetailSceneStrategy.detailPane()
-    }
+    ListDetailSceneStrategy.detailPane() +
+      metadata {
+        put(NavDisplay.TransitionKey) { twineWashTransitionSpec() }
+        put(NavDisplay.PopTransitionKey) { twineWashPopTransitionSpec() }
+        put(NavDisplay.PredictivePopTransitionKey) { twineWashPredictivePopTransitionSpec() }
+      }
 
   entry<Screen.Reader>(metadata = readerMetadata) { route ->
     val viewModel = viewModel {
@@ -641,6 +628,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
           },
         initialPost = initialPost,
         initialAppearance = readerInitialAppearance.value,
+        isTwoPane = isTwoPane.value,
       )
     }
   }
@@ -804,14 +792,14 @@ fun EntryProviderScope<NavKey>.imageViewerScreen(
     metadata =
       metadata {
         put(NavDisplay.TransitionKey) {
-          fadeIn(animationSpec = tween(durationMillis = 300)) togetherWith
+          fadeIn(animationSpec = tween(durationMillis = 260)) togetherWith
             ExitTransition.KeepUntilTransitionsFinished
         }
         put(NavDisplay.PopTransitionKey) {
-          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 250))
+          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 200))
         }
         put(NavDisplay.PredictivePopTransitionKey) {
-          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 250))
+          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 200))
         }
       }
   ) { imageViewerRoute ->
@@ -844,10 +832,7 @@ fun EntryProviderScope<NavKey>.feedInfoDialog(
 @Composable
 private fun ReaderPanePlaceholder(modifier: Modifier = Modifier) {
   val colorScheme = AppTheme.colorScheme
-  Box(
-    modifier = modifier.fillMaxSize().drawBehind { drawRect(colorScheme.backdrop) },
-    contentAlignment = Alignment.Center,
-  ) {
+  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Text(
       text = stringResource(Res.string.readerPanePlaceholder),
       style = MaterialTheme.typography.labelLarge,

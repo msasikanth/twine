@@ -17,10 +17,8 @@
 
 package dev.sasikanth.rss.reader.main.ui
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -52,6 +50,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -59,26 +58,22 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import androidx.navigation3.ui.defaultPopTransitionSpec
-import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
-import androidx.navigation3.ui.defaultTransitionSpec
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationEventHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.window.core.layout.WindowSizeClass
-import dev.sasikanth.rss.reader.app.AndroidNavEnterTransition
-import dev.sasikanth.rss.reader.app.AndroidNavPopExitTransition
 import dev.sasikanth.rss.reader.app.AppNavigator
 import dev.sasikanth.rss.reader.app.Screen
-import dev.sasikanth.rss.reader.app.androidPredictivePopTransitionSpec
-import dev.sasikanth.rss.reader.app.rememberAndroidPredictiveBackDecorator
-import dev.sasikanth.rss.reader.app.rememberPredictiveBackGestureState
+import dev.sasikanth.rss.reader.app.rememberContentWashNavDecorator
+import dev.sasikanth.rss.reader.app.twineWashPopTransitionSpec
+import dev.sasikanth.rss.reader.app.twineWashPredictivePopTransitionSpec
+import dev.sasikanth.rss.reader.app.twineWashTransitionSpec
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
-import dev.sasikanth.rss.reader.resources.icons.Platform
-import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -336,7 +331,10 @@ internal fun MainScreen(
     hasInlineNavigation -> {
       Row(modifier = modifier.fillMaxSize()) {
         val sideNavigationWidthState =
-          animateDpAsState(if (isSideNavigationExpanded) 360.dp else 80.dp)
+          animateDpAsState(
+            targetValue = if (isSideNavigationExpanded) 360.dp else 80.dp,
+            animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
+          )
 
         Box(
           modifier =
@@ -429,47 +427,25 @@ private fun MainScreenContent(
       }
     }
 
+  val ambientBackdropController = LocalAppAmbientBackdropController.current
   val saveableStateHolderDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
-  val predictiveBackGestureState = rememberPredictiveBackGestureState()
-  val androidPredictiveBackDecorator =
-    rememberAndroidPredictiveBackDecorator(
-      backStack = navigator.backStack,
-      gestureState = predictiveBackGestureState,
-    )
+  val contentWashDecorator = rememberContentWashNavDecorator { contentKey, weight ->
+    if (contentKey == Screen.MainHome.toString()) {
+      ambientBackdropController?.updateMainHomeWeight(weight)
+    }
+  }
   val entryDecorators =
-    remember(saveableStateHolderDecorator, androidPredictiveBackDecorator) {
-      if (platform == Platform.Android) {
-        listOf(saveableStateHolderDecorator, androidPredictiveBackDecorator)
-      } else {
-        listOf(saveableStateHolderDecorator)
-      }
+    remember(saveableStateHolderDecorator, contentWashDecorator) {
+      listOf(saveableStateHolderDecorator, contentWashDecorator)
     }
 
   NavDisplay(
     backStack = navigator.backStack,
     entryProvider = entryProvider,
     entryDecorators = entryDecorators,
-    transitionSpec = {
-      if (platform == Platform.Android) {
-        AndroidNavEnterTransition togetherWith ExitTransition.KeepUntilTransitionsFinished
-      } else {
-        defaultTransitionSpec<NavKey>().invoke(this)
-      }
-    },
-    popTransitionSpec = {
-      if (platform == Platform.Android) {
-        EnterTransition.None togetherWith AndroidNavPopExitTransition
-      } else {
-        defaultPopTransitionSpec<NavKey>().invoke(this)
-      }
-    },
-    predictivePopTransitionSpec = { swipeEdge ->
-      if (platform == Platform.Android) {
-        androidPredictivePopTransitionSpec(swipeEdge)
-      } else {
-        defaultPredictivePopTransitionSpec<NavKey>().invoke(this, swipeEdge)
-      }
-    },
+    transitionSpec = { twineWashTransitionSpec() },
+    popTransitionSpec = { twineWashPopTransitionSpec() },
+    predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec() },
     onBack = { navigator.goBack() },
   )
 }

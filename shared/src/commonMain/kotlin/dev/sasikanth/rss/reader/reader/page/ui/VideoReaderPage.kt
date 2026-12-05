@@ -86,9 +86,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
-import dev.sasikanth.rss.reader.ui.rememberPostSharedActionBarModifier
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
-import dev.sasikanth.rss.reader.ui.rememberPostSharedTitleModifier
 import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.ui.rememberReaderHeroChromeTransitionModifier
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
@@ -209,23 +207,14 @@ internal fun VideoReaderPage(
 
     item(key = "video-metadata", contentType = "video-metadata") {
       Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).then(bodyTransitionModifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         val displayTitle =
           remember(readerPost.title, readerPost.description) {
             readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
           }
-        val titleSharedModifier =
-          rememberPostSharedTitleModifier(scope = sharedElementScope, postId = readerPost.id)
-        val actionBarSharedModifier =
-          rememberPostSharedActionBarModifier(
-            scope = sharedElementScope,
-            postId = readerPost.id,
-            fadeWhenUnmatched = true,
-          )
         Text(
-          modifier = titleSharedModifier,
           text = displayTitle,
           style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
           color = colorScheme.onSurface,
@@ -237,7 +226,6 @@ internal fun VideoReaderPage(
           var showDropdown by remember { mutableStateOf(false) }
 
           PostActionBar(
-            modifier = actionBarSharedModifier,
             feedName = readerPost.feedName,
             feedIcon = readerPost.feedIcon,
             feedHomepageLink = readerPost.feedHomepageLink,

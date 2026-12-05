@@ -16,14 +16,8 @@
  */
 package dev.sasikanth.rss.reader.app
 
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.Transition
-import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -31,8 +25,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.DragHandleColors
@@ -51,7 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -65,45 +60,23 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
-import androidx.compose.ui.node.DrawModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.currentValueOf
-import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
-import androidx.navigation3.ui.defaultPopTransitionSpec
-import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
-import androidx.navigation3.ui.defaultTransitionSpec
-import androidx.navigationevent.NavigationEventTransitionState
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
@@ -142,6 +115,7 @@ import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
+import dev.sasikanth.rss.reader.reader.resolveDynamicThemeSeedUrl
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.search.SearchViewModel
@@ -149,7 +123,9 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareHandler
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
+import dev.sasikanth.rss.reader.ui.AppAmbientBackdropLayer
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
@@ -162,6 +138,7 @@ import dev.sasikanth.rss.reader.ui.SeedColorExtractor
 import dev.sasikanth.rss.reader.ui.darkAppColorScheme
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.lightAppColorScheme
+import dev.sasikanth.rss.reader.ui.rememberAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.utils.ExternalUriHandler
@@ -181,7 +158,6 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -340,6 +316,7 @@ fun App(
       )
     }
 
+    val ambientBackdropController = rememberAppAmbientBackdropController()
     val currentShowReaderView = rememberUpdatedState(appState.showReaderView)
     val openPost: (Int, ResolvedPost, FromScreen) -> Unit =
       remember(
@@ -348,12 +325,30 @@ fun App(
         appViewModel,
         coroutineScope,
         postSharedTransitionState,
+        ambientBackdropController,
+        seedColorExtractor,
         currentShowReaderView,
       ) {
         { index, post, fromScreen ->
           val showReader = currentShowReaderView.value
           if (showReader) {
             postSharedTransitionState.onPostSelected(post)
+            val seedUrl = post.resolveDynamicThemeSeedUrl()
+            val cachedSeed = seedColorExtractor.cachedSeedColor(url = seedUrl)
+            ambientBackdropController.prepareReaderTransition(
+              post = post,
+              cachedSeedColor = cachedSeed,
+            )
+            if (post.seedColor == null && cachedSeed == null && !seedUrl.isNullOrBlank()) {
+              coroutineScope.launch {
+                val calculated = seedColorExtractor.calculateSeedColor(url = seedUrl)
+                if (
+                  calculated != null && ambientBackdropController.pendingReaderPost?.id == post.id
+                ) {
+                  ambientBackdropController.pendingReaderSeedColor = calculated
+                }
+              }
+            }
           }
           navigator.navigateToReaderOrOpenLink(
             showReader = showReader,
@@ -369,41 +364,7 @@ fun App(
           )
         }
       }
-    val navigationEventDispatcherOwner = LocalNavigationEventDispatcherOwner.current
-    val screenCornerRadius = remember { Animatable(0.dp, Dp.VectorConverter) }
-    if (platform == Platform.Apple) {
-      LaunchedEffect(navigationEventDispatcherOwner) {
-        val transitionFlow =
-          navigationEventDispatcherOwner?.navigationEventDispatcher?.transitionState ?: emptyFlow()
-        transitionFlow.collectLatest { state ->
-          when (state) {
-            is NavigationEventTransitionState.InProgress -> {
-              val targetRadius = 38.dp * LinearOutSlowInEasing.transform(state.latestEvent.progress)
-              screenCornerRadius.snapTo(targetRadius)
-            }
-            is NavigationEventTransitionState.Idle -> {
-              if (screenCornerRadius.value > 0.dp) {
-                screenCornerRadius.animateTo(0.dp)
-              }
-            }
-          }
-        }
-      }
-    }
-    val screenModifier =
-      remember(screenCornerRadius) {
-        if (platform == Platform.Apple) {
-          Modifier.fillMaxSize()
-            .then(
-              ScreenTransitionModifierElement(
-                screenCornerRadius = { screenCornerRadius.value },
-                drawEdgeShadow = true,
-              )
-            )
-        } else {
-          Modifier.fillMaxSize()
-        }
-      }
+    val screenModifier = remember { Modifier.fillMaxSize() }
 
     SideEffect(useDarkTheme, onThemeChange) { onThemeChange(useDarkTheme) }
 
@@ -598,9 +559,9 @@ fun App(
           }
         }
       val openChangelog = remember(appViewModel) { { appViewModel.openChangelog() } }
-      val postSharedTransitionsEnabled =
-        platform == Platform.Android && !isTwoPane && !shouldHandleSinglePaneLayout
+      val postSharedTransitionsEnabled = !isTwoPane && !shouldHandleSinglePaneLayout
       val postSharedTransitionsEnabledState = rememberUpdatedState(postSharedTransitionsEnabled)
+      val isTwoPaneState = rememberUpdatedState(isTwoPane)
       val readerInitialAppearanceState =
         rememberUpdatedState(
           ReaderInitialAppearance(
@@ -628,6 +589,7 @@ fun App(
           readerPaneSizeClassState,
           postSharedTransitionsEnabledState,
           postSharedTransitionState,
+          isTwoPaneState,
           readerInitialAppearanceState,
         ) {
           entryProvider {
@@ -703,6 +665,7 @@ fun App(
               readerPaneSizeClass = readerPaneSizeClassState,
               postSharedTransitionsEnabled = postSharedTransitionsEnabledState,
               postSharedTransitionState = postSharedTransitionState,
+              isTwoPane = isTwoPaneState,
               readerInitialAppearance = readerInitialAppearanceState,
             )
 
@@ -874,92 +837,81 @@ fun App(
 
       val saveableStateHolderDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
       val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
-      val predictiveBackGestureState = rememberPredictiveBackGestureState()
-      val androidPredictiveBackDecorator =
-        rememberAndroidPredictiveBackDecorator(
-          backStack = backStack,
-          gestureState = predictiveBackGestureState,
+      val contentWashDecorator = rememberContentWashNavDecorator { contentKey, weight ->
+        ambientBackdropController.updateRootEntryWeight(
+          isMain = contentKey.startsWith("Main("),
+          isReader = contentKey.startsWith("Reader("),
+          weight = weight,
         )
-      val rootNavTransitionDecorator = remember {
-        NavEntryDecorator<NavKey> { entry ->
-          val rootTransition = LocalNavAnimatedContentScope.current.transition
-          CompositionLocalProvider(LocalRootNavTransition provides rootTransition) {
-            entry.Content()
-          }
-        }
       }
       val entryDecorators =
-        remember(
-          saveableStateHolderDecorator,
-          viewModelStoreDecorator,
-          androidPredictiveBackDecorator,
-          rootNavTransitionDecorator,
-        ) {
-          when (platform) {
-            Platform.Apple ->
-              listOf(
-                saveableStateHolderDecorator,
-                viewModelStoreDecorator,
-                rootNavTransitionDecorator,
-              )
-            Platform.Android ->
-              listOf(
-                saveableStateHolderDecorator,
-                viewModelStoreDecorator,
-                androidPredictiveBackDecorator,
-              )
-            else -> listOf(saveableStateHolderDecorator, viewModelStoreDecorator)
-          }
+        remember(saveableStateHolderDecorator, viewModelStoreDecorator, contentWashDecorator) {
+          listOf(saveableStateHolderDecorator, viewModelStoreDecorator, contentWashDecorator)
         }
       val sceneStrategies =
         remember(bottomSheetSceneStrategy, listDetailSceneStrategy) {
           listOf(bottomSheetSceneStrategy, listDetailSceneStrategy)
         }
 
+      val isDynamicColorSyncEnabled =
+        appState.themeVariant == ThemeVariant.Dynamic && !appState.blockImages && !isTwoPane
+      LaunchedEffect(isDynamicColorSyncEnabled, dynamicColorState, ambientBackdropController) {
+        if (!isDynamicColorSyncEnabled) {
+          dynamicColorState.reset()
+          return@LaunchedEffect
+        }
+        snapshotFlow { ambientBackdropController.resolveDynamicColorParameters() }
+          .collectLatest { (fromSeed, toSeed, progress) ->
+            dynamicColorState.animate(
+              fromSeedColor = fromSeed,
+              toSeedColor = toSeed,
+              progress = progress,
+            )
+          }
+      }
+
       SharedTransitionLayout {
-        LaunchedEffect(this) {
+        LaunchedEffect(this, ambientBackdropController) {
           snapshotFlow { backStack.none { it is Screen.Reader } && !isTransitionActive }
             .distinctUntilChanged()
             .filter { it }
-            .collect { postSharedTransitionState.clearInitialPost() }
+            .collect {
+              postSharedTransitionState.clearInitialPost()
+              ambientBackdropController.clearPendingReader()
+            }
         }
         CompositionLocalProvider(
           LocalSharedTransitionScope provides this,
           LocalPostSharedTransitionState provides postSharedTransitionState,
+          LocalAppAmbientBackdropController provides ambientBackdropController,
         ) {
           Box(modifier = Modifier.fillMaxSize()) {
+            Spacer(
+              modifier = Modifier.fillMaxSize().drawBehind { drawRect(appColorScheme.backdrop) }
+            )
+
+            AppAmbientBackdropLayer(
+              controller = ambientBackdropController,
+              isDarkTheme = useDarkTheme,
+              modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+            )
+
             NavDisplay(
-              modifier =
-                Modifier.fillMaxSize()
-                  .drawBehind { drawRect(appColorScheme.backdrop) }
-                  .then(rootShortcutModifier),
+              modifier = Modifier.fillMaxSize().then(rootShortcutModifier),
               backStack = backStack,
               entryProvider = entryProvider,
               entryDecorators = entryDecorators,
               sceneStrategies = sceneStrategies,
               transitionSpec = {
                 if (initialState.entries.any { it.contentKey == Screen.Placeholder.toString() }) {
-                  fadeIn() togetherWith fadeOut()
-                } else if (platform == Platform.Android) {
-                  AndroidNavEnterTransition togetherWith ExitTransition.KeepUntilTransitionsFinished
+                  fadeIn(tween(durationMillis = 240)) togetherWith
+                    fadeOut(tween(durationMillis = 180))
                 } else {
-                  defaultTransitionSpec<NavKey>().invoke(this)
+                  twineWashTransitionSpec()
                 }
               },
-              popTransitionSpec = {
-                if (platform == Platform.Android) {
-                  EnterTransition.None togetherWith AndroidNavPopExitTransition
-                } else {
-                  defaultPopTransitionSpec<NavKey>().invoke(this)
-                }
-              },
-              predictivePopTransitionSpec = { swipeEdge ->
-                if (platform == Platform.Android) {
-                  androidPredictivePopTransitionSpec(swipeEdge)
-                } else {
-                  defaultPredictivePopTransitionSpec<NavKey>().invoke(this, swipeEdge)
-                }
-              },
+              popTransitionSpec = { twineWashPopTransitionSpec() },
+              predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec() },
               onBack = { navigator.goBack() },
             )
 
@@ -990,153 +942,7 @@ fun App(
   }
 }
 
-private val LocalRootNavTransition = compositionLocalOf<Transition<EnterExitState>?> { null }
-
-private val APPLE_TRANSITION_SHADOW_WIDTH = 32.dp
-private val AppleTransitionShadowColor = Color.Black.copy(alpha = 0.1f)
-
 private class FloatRef(var value: Float)
-
-private data class ScreenTransitionModifierElement(
-  val screenCornerRadius: () -> Dp,
-  val drawEdgeShadow: Boolean,
-) : ModifierNodeElement<ScreenTransitionModifierNode>() {
-
-  override fun create(): ScreenTransitionModifierNode {
-    return ScreenTransitionModifierNode(
-      screenCornerRadius = screenCornerRadius,
-      drawEdgeShadow = drawEdgeShadow,
-    )
-  }
-
-  override fun update(node: ScreenTransitionModifierNode) {
-    node.screenCornerRadius = screenCornerRadius
-    node.drawEdgeShadow = drawEdgeShadow
-  }
-
-  override fun InspectorInfo.inspectableProperties() {
-    name = "screenTransition"
-    properties["drawEdgeShadow"] = drawEdgeShadow
-  }
-}
-
-private class ScreenTransitionModifierNode(
-  var screenCornerRadius: () -> Dp,
-  var drawEdgeShadow: Boolean,
-) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
-
-  private val clipPath = Path()
-  private var cachedClipSize = Size.Unspecified
-  private var cachedClipRadiusPx = Float.NaN
-
-  private var cachedShadowBrush: Brush? = null
-  private var cachedShadowWidthPx = Float.NaN
-  private var cachedShadowLayoutDirection: LayoutDirection? = null
-  private var cachedShadowCanvasWidth = Float.NaN
-
-  override fun ContentDrawScope.draw() {
-    val cornerRadiusPx = screenCornerRadius().toPx()
-    if (!drawEdgeShadow && cornerRadiusPx <= 0f) {
-      drawContent()
-      return
-    }
-
-    if (drawEdgeShadow) {
-      val rootTransition = currentValueOf(LocalRootNavTransition)
-      val localTransition =
-        if (rootTransition != null) {
-          currentValueOf(LocalNavAnimatedContentScope).transition
-        } else {
-          null
-        }
-      val isTransitionActive =
-        cornerRadiusPx > 0f ||
-          rootTransition.isTransitionActive() ||
-          localTransition.isTransitionActive()
-
-      if (!isTransitionActive) {
-        drawContent()
-        return
-      }
-
-      val shadowWidthPx = APPLE_TRANSITION_SHADOW_WIDTH.toPx()
-      if (shadowWidthPx > 0f && size.width > 0f && size.height > 0f) {
-        val brush = getOrCreateShadowBrush(shadowWidthPx, layoutDirection, size.width)
-        val shadowTop = cornerRadiusPx.coerceAtMost(size.height / 2f)
-        val shadowHeight = (size.height - shadowTop * 2f).coerceAtLeast(0f)
-        val shadowLeft = if (layoutDirection == LayoutDirection.Ltr) -shadowWidthPx else size.width
-        drawRect(
-          brush = brush,
-          topLeft = Offset(shadowLeft, shadowTop),
-          size = Size(shadowWidthPx, shadowHeight),
-        )
-      }
-    }
-
-    if (cornerRadiusPx > 0f) {
-      updateClipPathIfNeeded(size, cornerRadiusPx)
-      clipPath(clipPath) { this@draw.drawContent() }
-    } else {
-      drawContent()
-    }
-  }
-
-  private fun getOrCreateShadowBrush(
-    shadowWidthPx: Float,
-    layoutDirection: LayoutDirection,
-    canvasWidth: Float,
-  ): Brush {
-    val existing = cachedShadowBrush
-    if (
-      existing != null &&
-        cachedShadowWidthPx == shadowWidthPx &&
-        cachedShadowLayoutDirection == layoutDirection &&
-        cachedShadowCanvasWidth == canvasWidth
-    ) {
-      return existing
-    }
-
-    val brush =
-      if (layoutDirection == LayoutDirection.Ltr) {
-        Brush.horizontalGradient(
-          colors = listOf(Color.Transparent, AppleTransitionShadowColor),
-          startX = -shadowWidthPx,
-          endX = 0f,
-        )
-      } else {
-        Brush.horizontalGradient(
-          colors = listOf(AppleTransitionShadowColor, Color.Transparent),
-          startX = canvasWidth,
-          endX = canvasWidth + shadowWidthPx,
-        )
-      }
-    cachedShadowBrush = brush
-    cachedShadowWidthPx = shadowWidthPx
-    cachedShadowLayoutDirection = layoutDirection
-    cachedShadowCanvasWidth = canvasWidth
-    return brush
-  }
-
-  private fun updateClipPathIfNeeded(size: Size, cornerRadiusPx: Float) {
-    if (cachedClipSize == size && cachedClipRadiusPx == cornerRadiusPx) return
-    clipPath.rewind()
-    clipPath.addRoundRect(
-      RoundRect(
-        left = 0f,
-        top = 0f,
-        right = size.width,
-        bottom = size.height,
-        cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
-      )
-    )
-    cachedClipSize = size
-    cachedClipRadiusPx = cornerRadiusPx
-  }
-}
-
-private fun Transition<EnterExitState>?.isTransitionActive(): Boolean {
-  return this != null && (isRunning || currentState != targetState)
-}
 
 private fun AppNavigator.navigateToReaderOrOpenLink(
   showReader: Boolean,

@@ -42,11 +42,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -87,7 +82,6 @@ import dev.sasikanth.rss.reader.markdown.LocalMarkdownTextColorProducer
 import dev.sasikanth.rss.reader.markdown.LocalReaderContentWidth
 import dev.sasikanth.rss.reader.markdown.rememberAnnotatorSettings
 import dev.sasikanth.rss.reader.media.PlaybackState
-import dev.sasikanth.rss.reader.media.SleepTimerOption
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
@@ -98,8 +92,8 @@ import dev.sasikanth.rss.reader.reader.ui.LocalOnImageClick
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
-import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -116,73 +110,6 @@ internal val ReaderPostMetadataConfig =
   )
 private val NoOpAnimateTextSize: Modifier.() -> Modifier = { this }
 private val ReaderMarkdownAnimations = DefaultMarkdownAnimation(NoOpAnimateTextSize)
-
-internal class ReaderFadeScrimCache {
-  private var backdrop: Color = Color.Unspecified
-  private var size: Size = Size.Unspecified
-  private var topScrimSolidPx: Float = Float.NaN
-  private var topScrimFadePx: Float = Float.NaN
-  private var bottomScrimHeightPx: Float = Float.NaN
-
-  var topBrush: Brush? = null
-    private set
-
-  var topScrimSize: Size = Size.Zero
-    private set
-
-  var bottomBrush: Brush? = null
-    private set
-
-  var bottomScrimOffset: Offset = Offset.Zero
-    private set
-
-  var bottomScrimSize: Size = Size.Zero
-    private set
-
-  fun updateIfNeeded(
-    backdrop: Color,
-    size: Size,
-    topScrimSolidPx: Float,
-    topScrimFadePx: Float,
-    bottomScrimHeightPx: Float,
-  ) {
-    if (
-      this.backdrop == backdrop &&
-        this.size == size &&
-        this.topScrimSolidPx == topScrimSolidPx &&
-        this.topScrimFadePx == topScrimFadePx &&
-        this.bottomScrimHeightPx == bottomScrimHeightPx
-    ) {
-      return
-    }
-
-    this.backdrop = backdrop
-    this.size = size
-    this.topScrimSolidPx = topScrimSolidPx
-    this.topScrimFadePx = topScrimFadePx
-    this.bottomScrimHeightPx = bottomScrimHeightPx
-
-    val topScrimHeight = topScrimSolidPx + topScrimFadePx
-    topBrush =
-      smoothVerticalFade(
-        color = backdrop,
-        endY = topScrimHeight,
-        solidFraction = if (topScrimHeight > 0f) topScrimSolidPx / topScrimHeight else 0f,
-      )
-    topScrimSize = size.copy(height = topScrimHeight)
-
-    val bottomScrimTop = size.height - bottomScrimHeightPx
-    bottomBrush =
-      smoothVerticalFade(
-        color = backdrop,
-        startY = bottomScrimTop,
-        endY = size.height,
-        reversed = true,
-      )
-    bottomScrimOffset = Offset(0f, bottomScrimTop)
-    bottomScrimSize = size.copy(height = bottomScrimHeightPx)
-  }
-}
 
 @Composable
 internal fun ReaderPage(
@@ -208,7 +135,7 @@ internal fun ReaderPage(
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
-  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
+  onOpenSleepTimer: () -> Unit,
   onHeroVisibilityChanged: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
   contentPaddingValues: PaddingValues = PaddingValues(),
@@ -304,7 +231,7 @@ internal fun ReaderPage(
             onSeekForward = onSeekForward,
             onSeekBackward = onSeekBackward,
             onPlaybackSpeedChange = onPlaybackSpeedChange,
-            onSleepTimerOptionSelected = onSleepTimerOptionSelected,
+            onOpenSleepTimer = onOpenSleepTimer,
             onOpenWebsite = onOpenWebsite,
             onHeroVisibilityChanged = onHeroVisibilityChanged,
             onContentWidthChanged = updateContentWidth,
@@ -452,12 +379,10 @@ internal fun Modifier.readerContentWidthAndScrims(
   onContentWidthChanged: (Dp) -> Unit,
   horizontalPadding: Dp = ReaderHorizontalPadding,
 ): Modifier {
-  val colorScheme = AppTheme.colorScheme
   val density = LocalDensity.current
   val topScrimSolidPx = with(density) { topPadding.toPx() }
   val topScrimFadePx = with(density) { 72.dp.toPx() }
   val bottomScrimHeightPx = with(density) { 96.dp.toPx() }
-  val scrimCache = remember { ReaderFadeScrimCache() }
   val topScrimAlphaProvider =
     remember(listState) {
       {
@@ -473,29 +398,13 @@ internal fun Modifier.readerContentWidthAndScrims(
       val widthDp = with(density) { (intSize.width.toDp() - horizontalPadding).coerceAtLeast(0.dp) }
       onContentWidthChanged(widthDp)
     }
-    .drawWithContent {
-      drawContent()
-      scrimCache.updateIfNeeded(
-        backdrop = colorScheme.backdrop,
-        size = size,
-        topScrimSolidPx = topScrimSolidPx,
-        topScrimFadePx = topScrimFadePx,
-        bottomScrimHeightPx = bottomScrimHeightPx,
-      )
-      scrimCache.topBrush?.let { brush ->
-        val alpha = topScrimAlphaProvider()
-        if (alpha > 0f) {
-          drawRect(brush = brush, size = scrimCache.topScrimSize, alpha = alpha)
-        }
-      }
-      scrimCache.bottomBrush?.let { brush ->
-        drawRect(
-          brush = brush,
-          topLeft = scrimCache.bottomScrimOffset,
-          size = scrimCache.bottomScrimSize,
-        )
-      }
-    }
+    .verticalAlphaEdgeFade(
+      topFadeSolidPx = topScrimSolidPx,
+      topFadeDistancePx = topScrimFadePx,
+      topAlphaProvider = topScrimAlphaProvider,
+      bottomFadeHeightPx = bottomScrimHeightPx,
+      bottomAlphaProvider = { 1f },
+    )
 }
 
 internal fun LazyListScope.readerMarkdownItems(

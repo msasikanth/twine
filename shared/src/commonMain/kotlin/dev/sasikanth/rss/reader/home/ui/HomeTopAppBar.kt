@@ -20,8 +20,6 @@ package dev.sasikanth.rss.reader.home.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -51,10 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.components.CircularIconButton
@@ -70,9 +65,11 @@ import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
-import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.appBarAllFeeds
@@ -88,8 +85,6 @@ import twine.shared.generated.resources.postsLast24Hours
 import twine.shared.generated.resources.postsToday
 import twine.shared.generated.resources.postsUnread
 import twine.shared.generated.resources.screenHome
-
-private const val APP_BAR_OPAQUE_THRESHOLD = 200f
 
 @Composable
 internal fun HomeTopAppBar(
@@ -109,54 +104,14 @@ internal fun HomeTopAppBar(
   onDismissPostsSortFilter: () -> Unit,
   onMarkPostsAsRead: (Source?) -> Unit,
 ) {
-  val backgroundAlphaProvider =
-    remember(listState) {
-      {
-        if (listState.firstVisibleItemIndex == 0) {
-          (listState.firstVisibleItemScrollOffset / APP_BAR_OPAQUE_THRESHOLD).coerceIn(0f, 1f)
-        } else {
-          1f
-        }
-      }
-    }
   var hasUnreadPosts by remember(hasUnreadPosts) { mutableStateOf(hasUnreadPosts) }
   var showConfirmDialog by remember { mutableStateOf(false) }
 
   val colorScheme = AppTheme.colorScheme
-  val gradientFadeHeight = with(LocalDensity.current) { 72.dp.toPx() }
   TopAppBar(
     expandedHeight =
       TopAppBarDefaults.TopAppBarExpandedHeight * LocalAppFontScale.current.coerceAtLeast(1f),
-    modifier =
-      modifier.drawWithCache {
-        val gradientHeight = size.height + gradientFadeHeight
-        val solidFraction = if (gradientHeight > 0f) size.height / gradientHeight else 0f
-        val gradientSize = size.copy(height = gradientHeight)
-        var lastBackdrop = Color.Unspecified
-        var cachedBrush: Brush? = null
-        onDrawBehind {
-          val alpha = backgroundAlphaProvider()
-          if (alpha > 0f) {
-            val backdrop = colorScheme.backdrop
-            val existingBrush = cachedBrush
-            val brush =
-              if (backdrop == lastBackdrop && existingBrush != null) {
-                existingBrush
-              } else {
-                smoothVerticalFade(
-                    color = backdrop,
-                    endY = gradientHeight,
-                    solidFraction = solidFraction,
-                  )
-                  .also {
-                    lastBackdrop = backdrop
-                    cachedBrush = it
-                  }
-              }
-            drawRect(brush = brush, size = gradientSize, alpha = alpha)
-          }
-        }
-      },
+    modifier = modifier,
     contentPadding = PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
     title = { SourceInfo(source = source) },
     navigationIcon = {
@@ -208,8 +163,12 @@ internal fun HomeTopAppBar(
 
         AnimatedVisibility(
           visible = hasUnreadPosts,
-          enter = fadeIn() + scaleIn(),
-          exit = fadeOut() + scaleOut(),
+          enter =
+            fadeIn(FloatingEnterEffectSpec) +
+              scaleIn(animationSpec = floatingQuickSpring(), initialScale = 0.88f),
+          exit =
+            fadeOut(FloatingExitEffectSpec) +
+              scaleOut(animationSpec = floatingQuickSpring(), targetScale = 0.88f),
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(12.dp))
@@ -288,8 +247,8 @@ private fun SourceInfo(source: Source?, modifier: Modifier = Modifier) {
     contentKey = { it?.id },
     contentAlignment = Alignment.CenterStart,
     transitionSpec = {
-      fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium))
-        .togetherWith(fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)))
+      fadeIn(animationSpec = FloatingEnterEffectSpec)
+        .togetherWith(fadeOut(animationSpec = FloatingExitEffectSpec))
         .using(SizeTransform(clip = false))
     },
     label = "SourceInfo",

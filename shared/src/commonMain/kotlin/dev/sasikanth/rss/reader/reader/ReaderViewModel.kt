@@ -261,6 +261,8 @@ class ReaderViewModel(
         when (val panel = currentState.panelContent) {
           is ReaderPanelContent.Player if panel.targetPostId != post.id ->
             ReaderPanelContent.Actions
+          is ReaderPanelContent.SleepTimer if panel.targetPostId != post.id ->
+            ReaderPanelContent.Actions
           else -> panel
         }
       currentState.copy(

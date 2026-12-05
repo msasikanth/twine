@@ -52,18 +52,12 @@ class PostSharedTransitionTest {
     val postId = "post-42"
     val imageUrl = "https://example.com/hero.jpg"
     val keys =
-      PostSharedElementScope.entries.flatMap { scope ->
-        listOf(
-          postContainerSharedElementKey(scope, postId),
-          postTitleSharedElementKey(scope, postId),
-          postImageSharedElementKey(scope, postId),
-          postActionBarSharedElementKey(scope, postId),
-        )
-      }
+      PostSharedElementScope.entries.map { scope -> postImageSharedElementKey(scope, postId) }
 
-    assertEquals(PostSharedElementScope.entries.size * 4, keys.toSet().size)
+    assertEquals(PostSharedElementScope.entries.size, keys.toSet().size)
     assertFalse(keys.contains("header:$postId:$imageUrl"))
     assertFalse(keys.contains("podcast-hero:$postId:$imageUrl"))
+    assertFalse(keys.contains(FLOATING_BOTTOM_BAR_SHARED_KEY))
   }
 
   @Test
@@ -89,17 +83,6 @@ class PostSharedTransitionTest {
 
     state.unregisterSourceImageCornerRadius("post-1", 28.dp)
     assertEquals(16.dp, state.sourceImageCornerRadiusFor("post-1"))
-
-    assertEquals(24.dp, state.sourceContainerCornerRadiusFor("post-1"))
-    state.registerSourceContainerCornerRadius("post-1", 28.dp)
-    assertEquals(28.dp, state.sourceContainerCornerRadiusFor("post-1"))
-
-    state.registerSourceContainerCornerRadius("post-1", 16.dp)
-    state.unregisterSourceContainerCornerRadius("post-1", 28.dp)
-    assertEquals(16.dp, state.sourceContainerCornerRadiusFor("post-1"))
-
-    state.unregisterSourceContainerCornerRadius("post-1", 16.dp)
-    assertEquals(24.dp, state.sourceContainerCornerRadiusFor("post-1"))
 
     assertFalse(state.isMainReaderTransition)
     state.isMainComposed = true

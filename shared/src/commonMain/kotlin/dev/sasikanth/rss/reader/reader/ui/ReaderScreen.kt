@@ -20,11 +20,8 @@ package dev.sasikanth.rss.reader.reader.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
@@ -81,7 +78,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
@@ -93,12 +89,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -135,7 +131,7 @@ import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderPage
-import dev.sasikanth.rss.reader.reader.page.ui.SleepTimerBottomSheet
+import dev.sasikanth.rss.reader.reader.page.ui.ReaderSleepTimerContent
 import dev.sasikanth.rss.reader.reader.page.ui.nextPlaybackSpeed
 import dev.sasikanth.rss.reader.reader.resolveDynamicThemeSeedUrl
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
@@ -143,9 +139,12 @@ import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.CollapseContent
 import dev.sasikanth.rss.reader.resources.icons.ExpandContent
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.ui.AmbientSourceEntry
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.DefaultRippleAlpha
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppColorScheme
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
@@ -157,10 +156,11 @@ import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.TranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
+import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
-import dev.sasikanth.rss.reader.ui.rememberReaderBottomBarOverlayModifier
-import dev.sasikanth.rss.reader.ui.rememberReaderSharedContainerTransition
+import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedModifier
 import dev.sasikanth.rss.reader.ui.rememberReaderTopBarOverlayModifier
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.ui.toFontFamily
@@ -170,6 +170,7 @@ import dev.sasikanth.rss.reader.utils.CollectItemTransition
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
+import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import kotlin.math.roundToInt
@@ -193,14 +194,7 @@ import twine.shared.generated.resources.readerPageCount
 
 private val ReaderActionsPanelShape = RoundedCornerShape(36.dp)
 private val PanelDarkMaterialColorScheme = darkColorScheme()
-private val RecoilSpringSpec =
-  spring<Float>(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow)
-private val PanelSizeTransformSpec =
-  spring<IntSize>(
-    dampingRatio = Spring.DampingRatioLowBouncy,
-    stiffness = Spring.StiffnessMediumLow,
-    visibilityThreshold = IntSize.VisibilityThreshold,
-  )
+private val PanelSizeTransformSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 @Composable
@@ -218,6 +212,7 @@ internal fun ReaderScreen(
   toggleReaderPaneExpanded: (() -> Unit)? = null,
   initialPost: ResolvedPost? = null,
   initialAppearance: ReaderInitialAppearance? = null,
+  isTwoPane: Boolean = false,
 ) {
   val coroutineScope = rememberCoroutineScope()
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -225,6 +220,8 @@ internal fun ReaderScreen(
   val linkHandler = LocalLinkHandler.current
   val seedColorExtractor = LocalSeedColorExtractor.current
   val appDynamicColorState = LocalDynamicColorState.current
+  val ambientBackdropController = LocalAppAmbientBackdropController.current
+  val useRootAmbientLayer = !isTwoPane && ambientBackdropController != null
   val shouldBlockImage = LocalBlockImage.current
   val podcastHeroVisibility = remember { mutableStateMapOf<String, Boolean>() }
   val pageBackdropVisibilityProviders = remember { mutableStateMapOf<String, () -> Float>() }
@@ -234,11 +231,13 @@ internal fun ReaderScreen(
     remember(appDynamicColorState) { appDynamicColorState.lightAppColorScheme.peekValues() }
   val defaultDarkValues =
     remember(appDynamicColorState) { appDynamicColorState.darkAppColorScheme.peekValues() }
-  val articleDynamicColorState =
+  val localArticleDynamicColorState =
     rememberDynamicColorState(
       defaultLightAppColorScheme = defaultLightValues,
       defaultDarkAppColorScheme = defaultDarkValues,
     )
+  val activeDynamicColorState =
+    if (useRootAmbientLayer) appDynamicColorState else localArticleDynamicColorState
 
   val readerLinkHandler = remember {
     object : UriHandler {
@@ -437,9 +436,23 @@ internal fun ReaderScreen(
       }
     }
 
-  LaunchedEffect(isDynamicColorEnabled, shouldBlockImage, articleDynamicColorState) {
+  LaunchedEffect(
+    isDynamicColorEnabled,
+    shouldBlockImage,
+    useRootAmbientLayer,
+    activeDynamicColorState,
+    ambientBackdropController,
+  ) {
     if (!isDynamicColorEnabled || shouldBlockImage) {
-      articleDynamicColorState.reset()
+      if (useRootAmbientLayer) {
+        ambientBackdropController.updateReaderSeedTransition(
+          fromSeedColor = null,
+          toSeedColor = null,
+          progress = 0f,
+        )
+      } else {
+        activeDynamicColorState.reset()
+      }
     }
   }
 
@@ -485,7 +498,9 @@ internal fun ReaderScreen(
     isSettledPostLoaded,
     isDynamicColorEnabled,
     shouldBlockImage,
-    articleDynamicColorState,
+    useRootAmbientLayer,
+    activeDynamicColorState,
+    ambientBackdropController,
     itemProvider = { index ->
       if (shouldBlockImage || index !in 0 until effectivePageCount) {
         null
@@ -512,11 +527,19 @@ internal fun ReaderScreen(
           ?: seedColorExtractor.cachedSeedColor(url = toUrl)
           ?: seedColorExtractor.calculateSeedColor(url = toUrl)
 
-      articleDynamicColorState.animate(
-        fromSeedColor = fromSeedColor,
-        toSeedColor = toSeedColor,
-        progress = offset,
-      )
+      if (useRootAmbientLayer) {
+        ambientBackdropController.updateReaderSeedTransition(
+          fromSeedColor = fromSeedColor,
+          toSeedColor = toSeedColor,
+          progress = offset,
+        )
+      } else {
+        activeDynamicColorState.animate(
+          fromSeedColor = fromSeedColor,
+          toSeedColor = toSeedColor,
+          progress = offset,
+        )
+      }
     }
   }
 
@@ -543,7 +566,14 @@ internal fun ReaderScreen(
     state = rememberNavigationEventState(NavigationEventInfo.None),
     isBackEnabled = state.isPanelExpanded,
   ) {
-    viewModel.dispatch(ReaderEvent.CollapsePanel)
+    when (val panel = state.panelContent) {
+      is ReaderPanelContent.SleepTimer if panel.openedFromPlayer -> {
+        viewModel.dispatch(
+          ReaderEvent.ShowPanelContent(ReaderPanelContent.Player(panel.targetPostId))
+        )
+      }
+      else -> viewModel.dispatch(ReaderEvent.CollapsePanel)
+    }
   }
 
   val isParentThemeDark = AppTheme.isDark
@@ -570,7 +600,7 @@ internal fun ReaderScreen(
     }
 
   CompositionLocalProvider(
-    LocalDynamicColorState provides articleDynamicColorState,
+    LocalDynamicColorState provides activeDynamicColorState,
     LocalUriHandler provides readerLinkHandler,
     LocalSnackbarHostState provides snackbarHostState,
   ) {
@@ -727,36 +757,59 @@ internal fun ReaderScreen(
 
       val colorScheme = AppTheme.colorScheme
       val readerSharedScope = state.fromScreen.toSharedElementScope()
-      val activeReaderPost =
-        if (effectivePageCount > 0 && pagerState.currentPage in 0 until effectivePageCount) {
-          resolveReaderPagePost(
-            page = pagerState.currentPage,
-            pagedItemCount = posts.itemCount,
-            getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
-            initialPost = initialPost,
-            targetInitialPage = targetInitialPage,
-          )
-        } else {
-          initialPost
-        }
-      val containerPostId = activeReaderPost?.id ?: initialPostId
-      val containerTransition =
-        rememberReaderSharedContainerTransition(
-          scope = readerSharedScope,
-          postId = containerPostId,
-          backdropColor = { colorScheme.backdrop },
-        )
-      val transitionScrimColor =
-        if (isDarkTheme) Color.Black.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.14f)
       val isReaderSharedChromeEnabled = readerSharedScope != null
 
-      Scaffold(
-        modifier =
-          modifier.fillMaxSize().drawBehind {
-            if (containerTransition.isOverlayTransitionActive) {
-              drawRect(transitionScrimColor)
+      if (useRootAmbientLayer) {
+        val pagedItemCount = posts.itemCount
+        val currentPage = pagerState.currentPage
+        val rootEntries =
+          if (effectivePageCount <= 0) {
+            emptyList()
+          } else {
+            val clampedPage = currentPage.coerceIn(0, effectivePageCount - 1)
+            val firstPage = (clampedPage - 1).coerceAtLeast(0)
+            val lastPage = (clampedPage + 1).coerceAtMost(effectivePageCount - 1)
+            buildList {
+              for (page in firstPage..lastPage) {
+                val post =
+                  resolveReaderPagePost(
+                    page = page,
+                    pagedItemCount = pagedItemCount,
+                    getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+                    initialPost = initialPost,
+                    targetInitialPage = targetInitialPage,
+                  ) ?: continue
+                val enrichedUrl = enrichedPodcastArtworkUrls[post.id]
+                add(
+                  AmbientSourceEntry(
+                    page = page,
+                    postId = post.id,
+                    spec =
+                      post.resolveReaderAmbientBackdropSpec(
+                        isDarkTheme = isDarkTheme,
+                        enrichedCoverArtUrl = enrichedUrl,
+                      ),
+                  )
+                )
+              }
             }
-          },
+          }
+        val readerExactPageProvider =
+          remember(pagerState) { { pagerState.currentPage + pagerState.currentPageOffsetFraction } }
+        SideEffect {
+          ambientBackdropController.updateReaderSource(
+            entries = rootEntries,
+            exactPageProvider = readerExactPageProvider,
+            scrollVisibilityProviders = pageBackdropVisibilityProviders,
+          )
+        }
+        DisposableEffect(ambientBackdropController) {
+          onDispose { ambientBackdropController.clearReaderSource() }
+        }
+      }
+
+      Scaffold(
+        modifier = modifier.fillMaxSize(),
         topBar = {
           CenterAlignedTopAppBar(
             modifier = rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled),
@@ -910,31 +963,33 @@ internal fun ReaderScreen(
               )
             }
 
-          Box(modifier = Modifier.fillMaxSize().then(containerTransition.modifier)) {
+          Box(modifier = Modifier.fillMaxSize()) {
             if (effectivePageCount > 0) {
-              val backdropHeight =
-                topInset +
-                  if (
-                    sizeClass.isWidthAtLeastBreakpoint(
-                      WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
-                    )
-                  ) {
-                    360.dp
-                  } else {
-                    320.dp
-                  }
+              if (!useRootAmbientLayer) {
+                val backdropHeight =
+                  topInset +
+                    if (
+                      sizeClass.isWidthAtLeastBreakpoint(
+                        WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
+                      )
+                    ) {
+                      360.dp
+                    } else {
+                      320.dp
+                    }
 
-              ReaderAmbientBackdrop(
-                posts = posts,
-                pagerState = pagerState,
-                isDarkTheme = isDarkTheme,
-                enrichedPodcastArtworkUrls = enrichedPodcastArtworkUrls,
-                scrollVisibilityProviders = pageBackdropVisibilityProviders,
-                modifier =
-                  Modifier.fillMaxWidth().height(backdropHeight).align(Alignment.TopCenter),
-                initialPost = initialPost,
-                initialPostPage = targetInitialPage,
-              )
+                ReaderAmbientBackdrop(
+                  posts = posts,
+                  pagerState = pagerState,
+                  isDarkTheme = isDarkTheme,
+                  enrichedPodcastArtworkUrls = enrichedPodcastArtworkUrls,
+                  scrollVisibilityProviders = pageBackdropVisibilityProviders,
+                  modifier =
+                    Modifier.fillMaxWidth().height(backdropHeight).align(Alignment.TopCenter),
+                  initialPost = initialPost,
+                  initialPostPage = targetInitialPage,
+                )
+              }
 
               HorizontalPager(
                 modifier =
@@ -1021,7 +1076,16 @@ internal fun ReaderScreen(
                     onSeekForward = viewModel::seekForward,
                     onSeekBackward = viewModel::seekBackward,
                     onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
-                    onSleepTimerOptionSelected = viewModel::setSleepTimer,
+                    onOpenSleepTimer = {
+                      viewModel.dispatch(
+                        ReaderEvent.ShowPanelContent(
+                          ReaderPanelContent.SleepTimer(
+                            targetPostId = readerPost.id,
+                            openedFromPlayer = false,
+                          )
+                        )
+                      )
+                    },
                     onHeroVisibilityChanged = { visible ->
                       podcastHeroVisibility[readerPost.id] = visible
                     },
@@ -1058,11 +1122,13 @@ internal fun ReaderScreen(
 
           if (settledPost != null && settledPageViewModel != null) {
             ReaderSettledActionsPanel(
-              modifier =
-                Modifier.align(Alignment.BottomCenter)
-                  .then(
-                    rememberReaderBottomBarOverlayModifier(enabled = isReaderSharedChromeEnabled)
-                  ),
+              modifier = Modifier.align(Alignment.BottomCenter),
+              sharedPillModifier =
+                rememberFloatingBottomBarSharedModifier(
+                  enabled = isReaderSharedChromeEnabled,
+                  ownCornerRadius = 36.dp,
+                  peerCornerRadius = PINNED_SOURCES_BOTTOM_BAR_HEIGHT / 2,
+                ),
               settledPost = settledPost,
               settledPageViewModel = settledPageViewModel,
               viewModel = viewModel,
@@ -1149,6 +1215,7 @@ private fun ReaderSettledActionsPanel(
   isSubscribed: Boolean,
   overriddenDarkColorScheme: AppColorScheme?,
   modifier: Modifier = Modifier,
+  sharedPillModifier: Modifier = Modifier,
 ) {
   val showFullArticle by settledPageViewModel.showFullArticle.collectAsStateWithLifecycle()
   val resolvedCoverArtUrl by settledPageViewModel.resolvedCoverArtUrl.collectAsStateWithLifecycle()
@@ -1157,6 +1224,7 @@ private fun ReaderSettledActionsPanel(
 
   ReaderActionsPanel(
     modifier = modifier,
+    sharedPillModifier = sharedPillModifier,
     settledPost = settledPost,
     contentType = settledPageViewModel.contentType,
     resolvedCoverArtUrl = resolvedCoverArtUrl,
@@ -1186,6 +1254,16 @@ private fun ReaderSettledActionsPanel(
     },
     openPlayer = { targetPostId ->
       viewModel.dispatch(ReaderEvent.ShowPanelContent(ReaderPanelContent.Player(targetPostId)))
+    },
+    openSleepTimer = { targetPostId, openedFromPlayer ->
+      viewModel.dispatch(
+        ReaderEvent.ShowPanelContent(
+          ReaderPanelContent.SleepTimer(
+            targetPostId = targetPostId,
+            openedFromPlayer = openedFromPlayer,
+          )
+        )
+      )
     },
     collapsePanel = { viewModel.dispatch(ReaderEvent.CollapsePanel) },
     onPlayClick = { settledPageViewModel.playAudio() },
@@ -1232,6 +1310,7 @@ private fun ReaderActionsPanel(
   watchVideoClick: () -> Unit,
   openReaderViewSettings: () -> Unit,
   openPlayer: (targetPostId: String) -> Unit,
+  openSleepTimer: (targetPostId: String, openedFromPlayer: Boolean) -> Unit,
   collapsePanel: () -> Unit,
   onPlayClick: () -> Unit,
   onPauseClick: () -> Unit,
@@ -1247,6 +1326,7 @@ private fun ReaderActionsPanel(
   onFontScaleFactorChange: (Float) -> Unit,
   onFontLineHeightFactorChange: (Float) -> Unit,
   modifier: Modifier = Modifier,
+  sharedPillModifier: Modifier = Modifier,
   overriddenColorScheme: AppColorScheme? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -1277,21 +1357,7 @@ private fun ReaderActionsPanel(
         }
       }
 
-    val density = LocalDensity.current
-    val recoil = remember { Animatable(0f) }
-    var hasSettledOnce by remember { mutableStateOf(false) }
     val isPanelExpanded = panelContent != ReaderPanelContent.Actions
-    LaunchedEffect(isPanelExpanded) {
-      if (!hasSettledOnce) {
-        hasSettledOnce = true
-        return@LaunchedEffect
-      }
-
-      val impulse = with(density) { READER_ACTIONS_PANEL_RECOIL.toPx() }
-      recoil.snapTo(if (isPanelExpanded) impulse else -impulse)
-      recoil.animateTo(targetValue = 0f, animationSpec = RecoilSpringSpec)
-    }
-
     val playingPostId = activeAudio.playingPostId
     val showDockedStrip =
       playingPostId != null &&
@@ -1303,8 +1369,8 @@ private fun ReaderActionsPanel(
         Modifier.padding(bottom = readerActionsPanelBottomInset())
           .padding(horizontal = 16.dp)
           .widthIn(max = 640.dp)
+          .then(sharedPillModifier)
           .graphicsLayer {
-            translationY = recoil.value
             shadowElevation = 16.dp.toPx()
             shape = ReaderActionsPanelShape
             clip = true
@@ -1384,14 +1450,27 @@ private fun ReaderActionsPanel(
             )
           }
 
+          val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
           AnimatedContent(
             modifier = Modifier.requiredHeightIn(min = READER_ACTIONS_PANEL_COLLAPSED_HEIGHT),
             contentAlignment = Alignment.BottomCenter,
             targetState = panelContent,
             transitionSpec = {
-              fadeIn(tween(durationMillis = 220, delayMillis = 90)) togetherWith
-                fadeOut(tween(durationMillis = 90)) using
-                SizeTransform { _, _ -> PanelSizeTransformSpec }
+              val isPlayerToSleepTimer =
+                (initialState is ReaderPanelContent.Player &&
+                  targetState is ReaderPanelContent.SleepTimer) ||
+                  (initialState is ReaderPanelContent.SleepTimer &&
+                    targetState is ReaderPanelContent.Player)
+              if (isPlayerToSleepTimer) {
+                horizontalStepTransform(
+                  forward = targetState is ReaderPanelContent.SleepTimer,
+                  isRtl = isRtl,
+                )
+              } else {
+                fadeIn(tween(durationMillis = 200, delayMillis = 50)) togetherWith
+                  fadeOut(FloatingExitEffectSpec) using
+                  SizeTransform(clip = true) { _, _ -> PanelSizeTransformSpec }
+              }
             },
           ) { targetState ->
             when (targetState) {
@@ -1422,7 +1501,29 @@ private fun ReaderActionsPanel(
                   onSeekForward = onSeekForward,
                   onSeekBackward = onSeekBackward,
                   onPlaybackSpeedChange = onPlaybackSpeedChange,
-                  onSleepTimerOptionSelected = onSleepTimerOptionSelected,
+                  onOpenSleepTimer = { openSleepTimer(targetState.targetPostId, true) },
+                  onCollapsePanel = collapsePanel,
+                )
+              }
+              is ReaderPanelContent.SleepTimer -> {
+                ReaderPanelSleepTimer(
+                  playbackState = playbackState,
+                  targetPostId = targetState.targetPostId,
+                  onSleepTimerOptionSelected = { option ->
+                    onSleepTimerOptionSelected(option)
+                    if (targetState.openedFromPlayer) {
+                      openPlayer(targetState.targetPostId)
+                    } else {
+                      collapsePanel()
+                    }
+                  },
+                  onBack = {
+                    if (targetState.openedFromPlayer) {
+                      openPlayer(targetState.targetPostId)
+                    } else {
+                      collapsePanel()
+                    }
+                  },
                   onCollapsePanel = collapsePanel,
                 )
               }
@@ -1613,11 +1714,9 @@ private fun ReaderPanelPlayer(
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
-  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
+  onOpenSleepTimer: () -> Unit,
   onCollapsePanel: () -> Unit,
 ) {
-  var showSleepTimerSheet by remember { mutableStateOf(false) }
-
   LaunchedEffect(playbackState, targetPostId, settledPostId) {
     if (targetPostId != settledPostId) {
       playbackState
@@ -1648,31 +1747,48 @@ private fun ReaderPanelPlayer(
     onPlaybackSpeedChange = { currentSpeed ->
       onPlaybackSpeedChange(nextPlaybackSpeed(currentSpeed))
     },
-    onSleepTimerClick = { showSleepTimerSheet = true },
+    onSleepTimerClick = onOpenSleepTimer,
   )
+}
 
-  if (showSleepTimerSheet) {
-    val initialSelectedOption =
-      remember(playbackState, targetPostId) {
-        playbackState.value.toSelectedSleepTimerOption(targetPostId)
-      }
-    val selectedOption by
-      remember(playbackState, targetPostId) {
-          playbackState
-            .map { state -> state.toSelectedSleepTimerOption(targetPostId) }
-            .distinctUntilChanged()
+@Composable
+private fun ReaderPanelSleepTimer(
+  playbackState: StateFlow<PlaybackState>,
+  targetPostId: String,
+  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
+  onBack: () -> Unit,
+  onCollapsePanel: () -> Unit,
+) {
+  LaunchedEffect(playbackState, targetPostId) {
+    if (playbackState.value.playingPostId != null) {
+      playbackState
+        .map { it.playingPostId }
+        .distinctUntilChanged()
+        .collect { playingId ->
+          if (playingId == null) {
+            onCollapsePanel()
+          }
         }
-        .collectAsStateWithLifecycle(initialSelectedOption)
-
-    SleepTimerBottomSheet(
-      selectedOption = selectedOption,
-      onOptionSelected = {
-        onSleepTimerOptionSelected(it)
-        showSleepTimerSheet = false
-      },
-      onDismiss = { showSleepTimerSheet = false },
-    )
+    }
   }
+
+  val initialSelectedOption =
+    remember(playbackState, targetPostId) {
+      playbackState.value.toSelectedSleepTimerOption(targetPostId)
+    }
+  val selectedOption by
+    remember(playbackState, targetPostId) {
+        playbackState
+          .map { state -> state.toSelectedSleepTimerOption(targetPostId) }
+          .distinctUntilChanged()
+      }
+      .collectAsStateWithLifecycle(initialSelectedOption)
+
+  ReaderSleepTimerContent(
+    selectedOption = selectedOption,
+    onOptionSelected = onSleepTimerOptionSelected,
+    onBack = onBack,
+  )
 }
 
 private val Transition<*>.isTransitioning: Boolean
@@ -1747,7 +1863,6 @@ private fun LazyPagingItems<ResolvedPost>.indexOfPost(postId: String, itemCount:
 }
 
 private val READER_ACTIONS_PANEL_COLLAPSED_HEIGHT = 64.dp
-private val READER_ACTIONS_PANEL_RECOIL = 12.dp
 
 @Composable
 private fun readerActionsPanelBottomInset(): Dp =

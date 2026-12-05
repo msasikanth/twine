@@ -82,7 +82,6 @@ import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.home.ui.PostActions
 import dev.sasikanth.rss.reader.media.PlaybackState
-import dev.sasikanth.rss.reader.media.SleepTimerOption
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
@@ -93,11 +92,11 @@ import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
-import dev.sasikanth.rss.reader.ui.rememberPostSharedActionBarModifier
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
-import dev.sasikanth.rss.reader.ui.rememberPostSharedTitleModifier
 import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
@@ -150,7 +149,7 @@ internal fun PodcastReaderPage(
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
-  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
+  onOpenSleepTimer: () -> Unit,
   onOpenWebsite: () -> Unit,
   onHeroVisibilityChanged: (Boolean) -> Unit,
   onContentWidthChanged: (Dp) -> Unit,
@@ -165,8 +164,6 @@ internal fun PodcastReaderPage(
 
   var selectedTab by rememberSaveable(readerPost.id) { mutableStateOf(PodcastContentTab.ShowNotes) }
   val effectiveTab = if (chapters.isEmpty()) PodcastContentTab.ShowNotes else selectedTab
-
-  var showSleepTimerSheet by remember { mutableStateOf(false) }
 
   val initialActiveDuration =
     remember(playbackStateFlow, readerPost.id, readerPost.audioDuration) {
@@ -304,7 +301,7 @@ internal fun PodcastReaderPage(
             onSeekForward = onSeekForward,
             onSeekBackward = onSeekBackward,
             onPlaybackSpeedChange = handleSpeedChange,
-            onSleepTimerClick = { showSleepTimerSheet = true },
+            onSleepTimerClick = onOpenSleepTimer,
             onOpenWebsite = onOpenWebsite,
           )
         }
@@ -429,7 +426,7 @@ internal fun PodcastReaderPage(
           onSeekForward = onSeekForward,
           onSeekBackward = onSeekBackward,
           onPlaybackSpeedChange = handleSpeedChange,
-          onSleepTimerClick = { showSleepTimerSheet = true },
+          onSleepTimerClick = onOpenSleepTimer,
           onOpenWebsite = onOpenWebsite,
         )
       }
@@ -453,38 +450,6 @@ internal fun PodcastReaderPage(
         itemModifier = bodyTransitionModifier,
       )
     }
-  }
-
-  if (showSleepTimerSheet) {
-    val initialSelectedOption =
-      remember(playbackStateFlow, readerPost.id) {
-        playbackStateFlow.value.let {
-          if (it.playingPostId == readerPost.id) it.selectedSleepTimerOption
-          else SleepTimerOption.None
-        }
-      }
-    val selectedOption by
-      remember(playbackStateFlow, readerPost.id) {
-          playbackStateFlow
-            .map { state ->
-              if (state.playingPostId == readerPost.id) {
-                state.selectedSleepTimerOption
-              } else {
-                SleepTimerOption.None
-              }
-            }
-            .distinctUntilChanged()
-        }
-        .collectAsStateWithLifecycle(initialSelectedOption)
-
-    SleepTimerBottomSheet(
-      selectedOption = selectedOption,
-      onOptionSelected = {
-        onSleepTimerOptionSelected(it)
-        showSleepTimerSheet = false
-      },
-      onDismiss = { showSleepTimerSheet = false },
-    )
   }
 }
 
@@ -511,12 +476,8 @@ private fun PodcastHeroIdentity(
       ownCornerRadius = 24.dp,
       peerCornerRadius = peerCornerRadius,
     )
-  val titleSharedModifier =
-    rememberPostSharedTitleModifier(
-      scope = sharedElementScope,
-      postId = readerPost.id,
-      alignment = Alignment.TopCenter,
-    )
+  val bodyTransitionModifier =
+    rememberReaderBodyTransitionModifier(enabled = sharedElementScope != null)
 
   DisableSelection {
     Box(modifier = imageTransition.modifier) {
@@ -541,7 +502,7 @@ private fun PodcastHeroIdentity(
       readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
     }
   Text(
-    modifier = titleSharedModifier,
+    modifier = bodyTransitionModifier,
     text = displayTitle,
     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
     color = colorScheme.onSurface,
@@ -554,15 +515,9 @@ private fun PodcastHeroIdentity(
 
   DisableSelection {
     var showDropdown by remember { mutableStateOf(false) }
-    val actionBarSharedModifier =
-      rememberPostSharedActionBarModifier(
-        scope = sharedElementScope,
-        postId = readerPost.id,
-        fadeWhenUnmatched = true,
-      )
 
     Row(
-      modifier = Modifier.fillMaxWidth().then(actionBarSharedModifier),
+      modifier = Modifier.fillMaxWidth().then(bodyTransitionModifier),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -677,8 +632,12 @@ private fun PodcastPlayerControlsBlock(
       Column(modifier = modifier.fillMaxWidth()) {
         AnimatedVisibility(
           visible = showScrubber,
-          enter = fadeIn() + expandVertically(animationSpec = ExtendedControlsAnimationSpec),
-          exit = fadeOut() + shrinkVertically(animationSpec = ExtendedControlsAnimationSpec),
+          enter =
+            fadeIn(FloatingEnterEffectSpec) +
+              expandVertically(animationSpec = ExtendedControlsAnimationSpec),
+          exit =
+            fadeOut(FloatingExitEffectSpec) +
+              shrinkVertically(animationSpec = ExtendedControlsAnimationSpec),
         ) {
           MediaPlaybackScrubber(
             modifier = Modifier.padding(bottom = 16.dp),

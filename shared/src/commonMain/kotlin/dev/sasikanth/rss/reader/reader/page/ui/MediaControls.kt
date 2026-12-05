@@ -20,13 +20,12 @@ package dev.sasikanth.rss.reader.reader.page.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.expandVertically
@@ -50,7 +49,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -98,11 +96,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.sasikanth.rss.reader.components.AdaptiveSheet
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
+import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Forward30
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
@@ -110,6 +108,10 @@ import dev.sasikanth.rss.reader.resources.icons.Replay30
 import dev.sasikanth.rss.reader.resources.icons.Timer
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.toClipEntry
 import dev.sasikanth.rss.reader.utils.toComposePath
 import kotlinx.coroutines.delay
@@ -119,6 +121,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.media_player_unavailable_copied
 import twine.shared.generated.resources.media_player_unavailable_message
 import twine.shared.generated.resources.media_player_unavailable_title
@@ -132,12 +135,9 @@ import twine.shared.generated.resources.sleep_timer_end_of_track
 import twine.shared.generated.resources.sleep_timer_minutes
 import twine.shared.generated.resources.sleep_timer_off
 
-internal val ExtendedControlsAnimationSpec =
-  spring<IntSize>(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioMediumBouncy)
-private val PlayButtonScaleAnimationSpec =
-  spring<Float>(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioMediumBouncy)
-private val ScrubberThumbAnimationSpec =
-  spring<Dp>(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioMediumBouncy)
+internal val ExtendedControlsAnimationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+private val PlayButtonScaleAnimationSpec = floatingQuickSpring<Float>()
+private val ScrubberThumbAnimationSpec = floatingQuickSpring(Dp.VisibilityThreshold)
 private val SleepTimerMinutes = listOf(15, 30, 45, 60)
 private val SleepTimerItemShape = RoundedCornerShape(12.dp)
 private val MediaBannerShape = RoundedCornerShape(16.dp)
@@ -218,8 +218,12 @@ internal fun MediaControls(
   ) {
     AnimatedVisibility(
       visible = showExtendedControls,
-      enter = fadeIn() + expandVertically(animationSpec = ExtendedControlsAnimationSpec),
-      exit = fadeOut() + shrinkVertically(animationSpec = ExtendedControlsAnimationSpec),
+      enter =
+        fadeIn(FloatingEnterEffectSpec) +
+          expandVertically(animationSpec = ExtendedControlsAnimationSpec),
+      exit =
+        fadeOut(FloatingExitEffectSpec) +
+          shrinkVertically(animationSpec = ExtendedControlsAnimationSpec),
     ) {
       MediaPlaybackScrubber(
         playbackStateFlow = playbackStateFlow,
@@ -284,14 +288,14 @@ internal fun MediaTransportControls(
       AnimatedVisibility(
         visible = showExtendedControls,
         enter =
-          fadeIn() +
+          fadeIn(FloatingEnterEffectSpec) +
             expandIn(
               animationSpec = ExtendedControlsAnimationSpec,
               expandFrom = Alignment.Center,
               clip = false,
             ),
         exit =
-          fadeOut() +
+          fadeOut(FloatingExitEffectSpec) +
             shrinkOut(
               animationSpec = ExtendedControlsAnimationSpec,
               shrinkTowards = Alignment.Center,
@@ -324,14 +328,14 @@ internal fun MediaTransportControls(
       AnimatedVisibility(
         visible = showExtendedControls,
         enter =
-          fadeIn() +
+          fadeIn(FloatingEnterEffectSpec) +
             expandIn(
               animationSpec = ExtendedControlsAnimationSpec,
               expandFrom = Alignment.Center,
               clip = false,
             ),
         exit =
-          fadeOut() +
+          fadeOut(FloatingExitEffectSpec) +
             shrinkOut(
               animationSpec = ExtendedControlsAnimationSpec,
               shrinkTowards = Alignment.Center,
@@ -440,14 +444,14 @@ internal fun MediaTransportControls(
       AnimatedVisibility(
         visible = showExtendedControls,
         enter =
-          fadeIn() +
+          fadeIn(FloatingEnterEffectSpec) +
             expandIn(
               animationSpec = ExtendedControlsAnimationSpec,
               expandFrom = Alignment.Center,
               clip = false,
             ),
         exit =
-          fadeOut() +
+          fadeOut(FloatingExitEffectSpec) +
             shrinkOut(
               animationSpec = ExtendedControlsAnimationSpec,
               shrinkTowards = Alignment.Center,
@@ -467,14 +471,14 @@ internal fun MediaTransportControls(
       AnimatedVisibility(
         visible = showExtendedControls,
         enter =
-          fadeIn() +
+          fadeIn(FloatingEnterEffectSpec) +
             expandIn(
               animationSpec = ExtendedControlsAnimationSpec,
               expandFrom = Alignment.Center,
               clip = false,
             ),
         exit =
-          fadeOut() +
+          fadeOut(FloatingExitEffectSpec) +
             shrinkOut(
               animationSpec = ExtendedControlsAnimationSpec,
               shrinkTowards = Alignment.Center,
@@ -785,50 +789,54 @@ internal fun formatDuration(duration: Long): String {
 }
 
 @Composable
-internal fun SleepTimerBottomSheet(
+internal fun ReaderSleepTimerContent(
   selectedOption: SleepTimerOption,
   onOptionSelected: (SleepTimerOption) -> Unit,
-  onDismiss: () -> Unit,
+  onBack: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
-  AdaptiveSheet(
-    onDismissRequest = onDismiss,
-    containerColor = AppTheme.colorScheme.surfaceContainerLowest,
-    contentColor = AppTheme.colorScheme.onSurface,
+  Column(
+    modifier =
+      modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Column(
-      modifier =
-        Modifier.fillMaxWidth()
-          .padding(horizontal = 24.dp)
-          .padding(top = 16.dp, bottom = 24.dp)
-          .navigationBarsPadding(),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+      IconButton(
+        icon = TwineIcons.ArrowBack,
+        contentDescription = stringResource(Res.string.buttonGoBack),
+        onClick = onBack,
+      )
+
       Text(
         text = stringResource(Res.string.sleep_timer),
         style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.padding(bottom = 16.dp),
+        color = AppTheme.colorScheme.onSurface,
       )
+    }
 
+    SleepTimerOptionItem(
+      label = stringResource(Res.string.sleep_timer_off),
+      isSelected = selectedOption is SleepTimerOption.None,
+      onClick = { onOptionSelected(SleepTimerOption.None) },
+    )
+
+    SleepTimerOptionItem(
+      label = stringResource(Res.string.sleep_timer_end_of_track),
+      isSelected = selectedOption is SleepTimerOption.EndOfTrack,
+      onClick = { onOptionSelected(SleepTimerOption.EndOfTrack) },
+    )
+
+    SleepTimerMinutes.forEach { minutes ->
+      val option = SleepTimerOption.Minutes(minutes)
       SleepTimerOptionItem(
-        label = stringResource(Res.string.sleep_timer_off),
-        isSelected = selectedOption is SleepTimerOption.None,
-        onClick = { onOptionSelected(SleepTimerOption.None) },
+        label = stringResource(Res.string.sleep_timer_minutes, minutes),
+        isSelected = selectedOption == option,
+        onClick = { onOptionSelected(option) },
       )
-
-      SleepTimerOptionItem(
-        label = stringResource(Res.string.sleep_timer_end_of_track),
-        isSelected = selectedOption is SleepTimerOption.EndOfTrack,
-        onClick = { onOptionSelected(SleepTimerOption.EndOfTrack) },
-      )
-
-      SleepTimerMinutes.forEach { minutes ->
-        val option = SleepTimerOption.Minutes(minutes)
-        SleepTimerOptionItem(
-          label = stringResource(Res.string.sleep_timer_minutes, minutes),
-          isSelected = selectedOption == option,
-          onClick = { onOptionSelected(option) },
-        )
-      }
     }
   }
 }

@@ -52,9 +52,8 @@ import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
-import dev.sasikanth.rss.reader.ui.rememberPostSharedActionBarModifier
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
-import dev.sasikanth.rss.reader.ui.rememberPostSharedTitleModifier
+import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.utils.ParallaxAlignment
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
@@ -138,28 +137,22 @@ internal fun PostHeader(
     val headlineMedium = MaterialTheme.typography.headlineMedium
     val headlineStyle =
       remember(headlineMedium) { headlineMedium.copy(fontWeight = FontWeight.Bold) }
-    val titleSharedModifier =
-      rememberPostSharedTitleModifier(scope = sharedElementScope, postId = readerPost.id)
-    val actionBarSharedModifier =
-      rememberPostSharedActionBarModifier(
-        scope = sharedElementScope,
-        postId = readerPost.id,
-        fadeWhenUnmatched = true,
-      )
+    val bodyTransitionModifier =
+      rememberReaderBodyTransitionModifier(enabled = sharedElementScope != null)
     val headlineModifier =
       if (themeVariant == ThemeVariant.Dynamic) {
         val isDark = themeVariant.isDark(darkTheme)
-        Modifier.padding(top = 12.dp).then(titleSharedModifier).graphicsLayer {
+        Modifier.padding(top = 12.dp).graphicsLayer {
           blendMode = if (isDark) BlendMode.Screen else BlendMode.Multiply
         }
       } else {
-        Modifier.padding(top = 12.dp).then(titleSharedModifier)
+        Modifier.padding(top = 12.dp)
       }
 
     val displayTitle =
       remember(title, description) { title.ifBlank { description }.truncateForDisplay() }
 
-    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 24.dp).then(bodyTransitionModifier)) {
       BasicText(
         modifier = headlineModifier,
         text = displayTitle,
@@ -181,7 +174,6 @@ internal fun PostHeader(
         var showDropdown by remember { mutableStateOf(false) }
 
         PostActionBar(
-          modifier = actionBarSharedModifier,
           feedName = readerPost.feedName,
           feedIcon = readerPost.feedIcon,
           feedHomepageLink = readerPost.feedHomepageLink,
