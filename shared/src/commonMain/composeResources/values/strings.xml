@@ -262,6 +262,7 @@
   <string name="themeVariantAmber" translatable="false">Amber</string>
   <string name="themeVariantCoral" translatable="false">Coral</string>
   <string name="themeVariantRaspberry" translatable="false">Raspberry</string>
+  <string name="themeVariantAqua" translatable="false">Aqua</string>
   <string name="themeVariantSkyline" translatable="false">Skyline</string>
   <string name="themeVariantLavender" translatable="false">Lavender</string>
   <string name="postsFilter">Posts filter</string>

@@ -56,6 +56,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
 import dev.sasikanth.rss.reader.ui.amberColorScheme
+import dev.sasikanth.rss.reader.ui.aquaColorScheme
 import dev.sasikanth.rss.reader.ui.coralColorScheme
 import dev.sasikanth.rss.reader.ui.forestColorScheme
 import dev.sasikanth.rss.reader.ui.lavenderColorScheme
@@ -70,6 +71,7 @@ import dev.sasikanth.rss.reader.util.canBlurImage
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.themeVariantAmber
+import twine.shared.generated.resources.themeVariantAqua
 import twine.shared.generated.resources.themeVariantCoral
 import twine.shared.generated.resources.themeVariantDynamic
 import twine.shared.generated.resources.themeVariantForest
@@ -107,6 +109,7 @@ fun ThemeVariantIconButton(
       ThemeVariant.Amber -> amberColorScheme(isDark)
       ThemeVariant.Coral -> coralColorScheme(isDark)
       ThemeVariant.Raspberry -> raspberryColorScheme(isDark)
+      ThemeVariant.Aqua -> aquaColorScheme(isDark)
       ThemeVariant.Skyline -> skylineColorScheme(isDark)
       ThemeVariant.Parchment -> parchmentColorScheme(isDark)
       ThemeVariant.Sepia -> sepiaColorScheme(isDark)
@@ -133,6 +136,7 @@ fun ThemeVariantIconButton(
       ThemeVariant.Amber,
       ThemeVariant.Coral,
       ThemeVariant.Raspberry,
+      ThemeVariant.Aqua,
       ThemeVariant.Skyline,
       ThemeVariant.Lavender -> {
         Pair(colorScheme.primary, colorScheme.onPrimary)
@@ -261,6 +265,7 @@ fun ThemeVariantIconButton(
           ThemeVariant.Amber -> stringResource(Res.string.themeVariantAmber)
           ThemeVariant.Coral -> stringResource(Res.string.themeVariantCoral)
           ThemeVariant.Raspberry -> stringResource(Res.string.themeVariantRaspberry)
+          ThemeVariant.Aqua -> stringResource(Res.string.themeVariantAqua)
           ThemeVariant.Skyline -> stringResource(Res.string.themeVariantSkyline)
           ThemeVariant.Parchment -> stringResource(Res.string.themeVariantParchment)
           ThemeVariant.Sepia -> stringResource(Res.string.themeVariantSepia)

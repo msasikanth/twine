@@ -22,10 +22,12 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.RoundedPolygon
@@ -61,6 +64,7 @@ import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.aquaColorScheme
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -68,6 +72,7 @@ import twine.shared.generated.resources.ic_launcher_foreground
 import twine.shared.generated.resources.settingsAppIconClassic
 import twine.shared.generated.resources.settingsAppIconDefault
 import twine.shared.generated.resources.themeVariantAmber
+import twine.shared.generated.resources.themeVariantAqua
 import twine.shared.generated.resources.themeVariantCoral
 import twine.shared.generated.resources.themeVariantLavender
 import twine.shared.generated.resources.themeVariantParchment
@@ -171,6 +176,7 @@ internal fun AppIconPreview(
       AppIcon.Coral -> Color(0xFFF8875C)
       AppIcon.Classic -> Color(0xFFEE802F)
       AppIcon.Raspberry -> Color(0xFFC55FA8)
+      AppIcon.Aqua -> Color(0xFF269EA3)
       AppIcon.Skyline -> Color(0xFF048BD0)
       AppIcon.Lavender -> Color(0xFF8976D3)
       AppIcon.Parchment -> Color(0xFF212121)
@@ -206,6 +212,7 @@ private fun AppIcon.displayName(): String =
     AppIcon.Coral -> stringResource(Res.string.themeVariantCoral)
     AppIcon.Classic -> stringResource(Res.string.settingsAppIconClassic)
     AppIcon.Raspberry -> stringResource(Res.string.themeVariantRaspberry)
+    AppIcon.Aqua -> stringResource(Res.string.themeVariantAqua)
     AppIcon.Skyline -> stringResource(Res.string.themeVariantSkyline)
     AppIcon.Lavender -> stringResource(Res.string.themeVariantLavender)
     AppIcon.Parchment -> stringResource(Res.string.themeVariantParchment)
@@ -232,3 +239,39 @@ private fun squircleShape(cornerFraction: Float): Shape {
 private const val SquircleSmoothing = 0.6f
 private const val IconCornerFraction = 0.25f
 private const val RingCornerFraction = 0.28f
+
+@Preview(locale = "en", device = "spec:width=412dp,height=440dp,dpi=420")
+@Composable
+internal fun AquaAppIconPreview() {
+  AppTheme(useDarkTheme = false, overriddenColorScheme = aquaColorScheme(isDark = false)) {
+    Column(
+      modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop).padding(24.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
+    ) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        AppIconPreview(appIcon = AppIcon.Aqua, modifier = Modifier.requiredSize(136.dp))
+        AppIconPreview(
+          appIcon = AppIcon.Aqua,
+          shape = CircleShape,
+          modifier = Modifier.requiredSize(108.dp),
+        )
+      }
+
+      Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+        listOf(AppIcon.Default, AppIcon.Aqua, AppIcon.Skyline, AppIcon.Lavender).forEach { icon ->
+          AppIconButton(
+            appIcon = icon,
+            selected = icon == AppIcon.Aqua,
+            isSubscribed = true,
+            showLabel = true,
+            onClick = {},
+          )
+        }
+      }
+    }
+  }
+}

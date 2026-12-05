@@ -24,6 +24,7 @@ enum class AppIcon(val isPremium: Boolean = true) {
   Amber,
   Coral,
   Raspberry,
+  Aqua,
   Skyline,
   Lavender,
   Parchment,
