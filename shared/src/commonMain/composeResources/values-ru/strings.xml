@@ -145,6 +145,9 @@
   <string name="postsLast24Hours">За последние 24 часа</string>
   <string name="markAsRead">Отметить как прочитанное</string>
   <string name="markAsUnRead">Отметить как непрочитанное</string>
+  <string name="markAboveAsRead">Mark above as read</string>
+  <string name="markBelowAsRead">Mark below as read</string>
+  <string name="undo">Undo</string>
   <string name="removeFeed">Удалить новостную ленту</string>
   <string name="delete">Удалить</string>
   <string name="removeFeedDesc">Вы хотите удалить <b>"%1$s"</b>?</string>
@@ -238,6 +241,7 @@
   <string name="readerSettings">Настройки экрана программы чтения</string>
   <string name="comingSoon">Скоро будет добавлено</string>
   <string name="homeViewMode">Расположение</string>
+  <string name="homeViewModeExpanded">Expanded</string>
   <string name="homeViewModeDefault">По умолчанию</string>
   <string name="homeViewModeSimple">Простой</string>
   <string name="homeViewModeCompact">Компактный</string>
@@ -483,6 +487,12 @@
     <item quantity="few">~%1$d posts/month</item>
     <item quantity="many">~%1$d posts/month</item>
     <item quantity="other">~%1$d posts/month</item>
+  </plurals>
+  <plurals name="postsMarkedAsRead">
+    <item quantity="one">%1$d article marked as read</item>
+    <item quantity="few">%1$d articles marked as read</item>
+    <item quantity="many">%1$d articles marked as read</item>
+    <item quantity="other">%1$d articles marked as read</item>
   </plurals>
   <string name="premiumPaywallTitle">Разблокировать Twine Pro</string>
   <string name="premiumPaywallSubtitle">Получите доступ ко всем премиум функциям и поддержите разработку Twine.</string>
