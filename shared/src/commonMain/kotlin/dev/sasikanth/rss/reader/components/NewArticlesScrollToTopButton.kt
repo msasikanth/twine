@@ -18,18 +18,13 @@ package dev.sasikanth.rss.reader.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -62,12 +57,20 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.resources.icons.ArrowUp
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.lightEnterVertical
+import dev.sasikanth.rss.reader.ui.lightExitVertical
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -93,13 +96,19 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
       val colorScheme = AppTheme.colorScheme
       AnimatedVisibility(
         visible = isVisible,
-        enter = slideInVertically { it } + scaleIn(),
-        exit = slideOutVertically { it } + scaleOut(),
+        enter = lightEnterVertical(),
+        exit = lightExitVertical(),
         modifier = modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
       ) {
         val alphaState =
           transition.animateFloat(
-            transitionSpec = { spring(stiffness = Spring.StiffnessMediumLow) },
+            transitionSpec = {
+              if (targetState == EnterExitState.Visible) {
+                FloatingEnterEffectSpec
+              } else {
+                FloatingExitEffectSpec
+              }
+            },
             label = "NewArticlesScrollToTopAlpha",
           ) { state ->
             when (state) {
@@ -158,10 +167,25 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
               .height(IntrinsicSize.Min),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          AnimatedVisibility(visible = showNewArticles) {
+          AnimatedVisibility(
+            visible = showNewArticles,
+            enter =
+              fadeIn(FloatingEnterEffectSpec) +
+                expandHorizontally(
+                  animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                ),
+            exit =
+              fadeOut(FloatingExitEffectSpec) +
+                shrinkHorizontally(
+                  animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                ),
+          ) {
             Row {
               val endPadding by
-                animateDpAsState(targetValue = if (showScrollToTop) 12.dp else 16.dp)
+                animateDpAsState(
+                  targetValue = if (showScrollToTop) 12.dp else 16.dp,
+                  animationSpec = floatingQuickSpring(Dp.VisibilityThreshold),
+                )
 
               TextButton(
                 modifier = Modifier.fillMaxHeight(),
@@ -191,7 +215,11 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
             }
           }
 
-          AnimatedVisibility(visible = showNewArticles && showScrollToTop) {
+          AnimatedVisibility(
+            visible = showNewArticles && showScrollToTop,
+            enter = fadeIn(FloatingEnterEffectSpec),
+            exit = fadeOut(FloatingExitEffectSpec),
+          ) {
             VerticalDivider(modifier = Modifier.fillMaxHeight().padding(vertical = 16.dp))
           }
 
@@ -199,15 +227,21 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
             visible = showScrollToTop,
             enter =
               if (showNewArticles) {
-                fadeIn() + expandHorizontally()
+                fadeIn(FloatingEnterEffectSpec) +
+                  expandHorizontally(
+                    animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                  )
               } else {
-                fadeIn()
+                fadeIn(FloatingEnterEffectSpec)
               },
             exit =
               if (showNewArticles) {
-                fadeOut() + shrinkHorizontally()
+                fadeOut(FloatingExitEffectSpec) +
+                  shrinkHorizontally(
+                    animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                  )
               } else {
-                fadeOut()
+                fadeOut(FloatingExitEffectSpec)
               },
           ) {
             IconButton(

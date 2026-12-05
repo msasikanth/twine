@@ -17,7 +17,7 @@
 
 package dev.sasikanth.rss.reader.components
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -65,10 +65,9 @@ internal fun DropdownMenu(
     onDismissRequest = onDismissRequest,
     offset = offset,
     shape = MaterialTheme.shapes.largeIncreased,
-    modifier =
-      modifier
-        .sizeIn(minWidth = 216.dp)
-        .background(color = AppTheme.colorScheme.surface, shape = MaterialTheme.shapes.large),
+    containerColor = AppTheme.colorScheme.surfaceContainerLow,
+    border = BorderStroke(1.dp, AppTheme.colorScheme.outlineVariant),
+    modifier = modifier.sizeIn(minWidth = 216.dp),
     content = content,
   )
 }
