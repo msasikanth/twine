@@ -27,11 +27,11 @@ import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.ObservableSelectedPost
 import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.ReaderFont
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
@@ -229,9 +229,9 @@ class ReaderViewModel(
     viewModelScope.launch { settingsRepository.updateReaderFontScaleFactor(fontScaleFactor) }
   }
 
-  private fun updateReaderFont(font: ReaderFont) {
+  private fun updateReaderFont(font: AppFont?) {
     viewModelScope.launch {
-      if (font.isPremium && !billingHandler.isSubscribed()) {
+      if (font != null && font.isPremium && !billingHandler.isSubscribed()) {
         _state.update { it.copy(openPaywall = true) }
       } else {
         settingsRepository.updateReaderFont(font)
@@ -342,24 +342,24 @@ class ReaderViewModel(
 
       combine(
           settingsRepository.readerFontStyle,
+          settingsRepository.appFontStyle,
           settingsRepository.themeVariant,
           settingsRepository.readerFontScaleFactor,
           settingsRepository.readerLineHeightScaleFactor,
-          { fontStyle, themeVariant, fontScaleFactor, lineHeightScaleFactor ->
-            val result =
-              object {
-                val fontStyle = fontStyle
-                val themeVariant = themeVariant
-                val fontScaleFactor = fontScaleFactor
-                val lineHeightScaleFactor = lineHeightScaleFactor
-              }
-            result
-          },
-        )
+        ) { fontStyle, appFont, themeVariant, fontScaleFactor, lineHeightScaleFactor ->
+          ReaderAppearanceSettings(
+            fontStyle = fontStyle,
+            appFont = appFont,
+            themeVariant = themeVariant,
+            fontScaleFactor = fontScaleFactor,
+            lineHeightScaleFactor = lineHeightScaleFactor,
+          )
+        }
         .onEach { result ->
           _state.update {
             it.copy(
               selectedReaderFont = result.fontStyle,
+              appFont = result.appFont,
               selectedThemeVariant = result.themeVariant,
               readerFontScaleFactor = result.fontScaleFactor,
               readerLineHeightScaleFactor = result.lineHeightScaleFactor,
@@ -496,3 +496,11 @@ internal class ReaderPostSessionCoordinator(
     observableActiveReaderPost.updateActivePost(postId)
   }
 }
+
+private data class ReaderAppearanceSettings(
+  val fontStyle: AppFont?,
+  val appFont: AppFont,
+  val themeVariant: ThemeVariant,
+  val fontScaleFactor: Float,
+  val lineHeightScaleFactor: Float,
+)

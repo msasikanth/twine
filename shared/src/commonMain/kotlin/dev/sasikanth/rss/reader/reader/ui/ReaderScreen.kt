@@ -116,7 +116,7 @@ import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.PageIndicatorState
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
-import dev.sasikanth.rss.reader.data.repository.ReaderFont
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.markdown.ReaderMarkdownTable
 import dev.sasikanth.rss.reader.markdown.SafeMarkdownCheckBox
 import dev.sasikanth.rss.reader.markdown.SafeMarkdownHeader
@@ -145,23 +145,16 @@ import dev.sasikanth.rss.reader.resources.icons.ExpandContent
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.ComicNeueFontFamily
 import dev.sasikanth.rss.reader.ui.DefaultRippleAlpha
-import dev.sasikanth.rss.reader.ui.DefaultTypography
-import dev.sasikanth.rss.reader.ui.GolosFontFamily
-import dev.sasikanth.rss.reader.ui.GoogleSansFontFamily
 import dev.sasikanth.rss.reader.ui.LocalAppColorScheme
+import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
 import dev.sasikanth.rss.reader.ui.LocalIsDarkTheme
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
-import dev.sasikanth.rss.reader.ui.LoraFontFamily
-import dev.sasikanth.rss.reader.ui.MerriWeatherFontFamily
-import dev.sasikanth.rss.reader.ui.OutfitFontFamily
 import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
-import dev.sasikanth.rss.reader.ui.RobotoSerifFontFamily
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.TranslucentStyles
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
@@ -170,6 +163,7 @@ import dev.sasikanth.rss.reader.ui.rememberReaderBottomBarOverlayModifier
 import dev.sasikanth.rss.reader.ui.rememberReaderSharedContainerTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderTopBarOverlayModifier
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
+import dev.sasikanth.rss.reader.ui.toFontFamily
 import dev.sasikanth.rss.reader.ui.toSharedElementScope
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.CollectItemTransition
@@ -402,7 +396,13 @@ internal fun ReaderScreen(
     } else {
       initialAppearance.themeVariant
     }
-  val effectiveReaderFont =
+  val effectiveAppFont =
+    if (state.hasLoadedAppearanceSettings || initialAppearance == null) {
+      state.appFont
+    } else {
+      initialAppearance.appFont
+    }
+  val effectiveReaderFont: AppFont? =
     if (state.hasLoadedAppearanceSettings || initialAppearance == null) {
       state.selectedReaderFont
     } else {
@@ -558,16 +558,8 @@ internal fun ReaderScreen(
   }
 
   val snackbarHostState = remember { SnackbarHostState() }
-  val fontFamily =
-    when (effectiveReaderFont) {
-      ReaderFont.ComicNeue -> ComicNeueFontFamily
-      ReaderFont.GoogleSans -> GoogleSansFontFamily
-      ReaderFont.Golos -> GolosFontFamily
-      ReaderFont.Lora -> LoraFontFamily
-      ReaderFont.Merriweather -> MerriWeatherFontFamily
-      ReaderFont.RobotoSerif -> RobotoSerifFontFamily
-      ReaderFont.Outfit -> OutfitFontFamily
-    }
+  val resolvedReaderFont = effectiveReaderFont ?: effectiveAppFont
+  val fontFamily = resolvedReaderFont.toFontFamily()
   val typography =
     remember(fontFamily, effectiveFontScaleFactor, effectiveLineHeightScaleFactor) {
       typography(
@@ -1079,6 +1071,7 @@ internal fun ReaderScreen(
               isDarkTheme = isDarkTheme,
               panelContent = state.panelContent,
               selectedFont = effectiveReaderFont,
+              appFont = effectiveAppFont,
               selectedThemeVariant = effectiveThemeVariant,
               fontScaleFactor = effectiveFontScaleFactor,
               fontLineHeightFactor = effectiveLineHeightScaleFactor,
@@ -1148,7 +1141,8 @@ private fun ReaderSettledActionsPanel(
   isParentThemeDark: Boolean,
   isDarkTheme: Boolean,
   panelContent: ReaderPanelContent,
-  selectedFont: ReaderFont,
+  selectedFont: AppFont?,
+  appFont: AppFont,
   selectedThemeVariant: ThemeVariant,
   fontScaleFactor: Float,
   fontLineHeightFactor: Float,
@@ -1173,6 +1167,7 @@ private fun ReaderSettledActionsPanel(
     panelContent = panelContent,
     playbackState = viewModel.playbackState,
     selectedFont = selectedFont,
+    appFont = appFont,
     selectedThemeVariant = selectedThemeVariant,
     fontScaleFactor = fontScaleFactor,
     fontLineHeightFactor = fontLineHeightFactor,
@@ -1226,7 +1221,8 @@ private fun ReaderActionsPanel(
   showFullArticle: Boolean,
   panelContent: ReaderPanelContent,
   playbackState: StateFlow<PlaybackState>,
-  selectedFont: ReaderFont,
+  selectedFont: AppFont?,
+  appFont: AppFont,
   selectedThemeVariant: ThemeVariant,
   fontScaleFactor: Float,
   fontLineHeightFactor: Float,
@@ -1246,7 +1242,7 @@ private fun ReaderActionsPanel(
   onSeekBackward: () -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
-  onFontChange: (ReaderFont) -> Unit,
+  onFontChange: (AppFont?) -> Unit,
   onThemeVariantChange: (ThemeVariant) -> Unit,
   onFontScaleFactorChange: (Float) -> Unit,
   onFontLineHeightFactorChange: (Float) -> Unit,
@@ -1402,6 +1398,7 @@ private fun ReaderActionsPanel(
               ReaderPanelContent.Customizations -> {
                 ReaderCustomizationsContent(
                   selectedFont = selectedFont,
+                  appFont = appFont,
                   selectedThemeVariant = selectedThemeVariant,
                   fontScaleFactor = fontScaleFactor,
                   fontLineHeightFactor = fontLineHeightFactor,
@@ -1585,8 +1582,11 @@ private fun ReaderActionsPanelTheme(
       RippleConfiguration(color = colorScheme.settledSecondary, rippleAlpha = DefaultRippleAlpha)
     }
 
+  val panelFontFamily = LocalAppFont.current.toFontFamily()
+  val panelTypography = remember(panelFontFamily) { typography(panelFontFamily) }
+
   CompositionLocalProvider(LocalIsDarkTheme provides true) {
-    MaterialTheme(colorScheme = PanelDarkMaterialColorScheme, typography = DefaultTypography) {
+    MaterialTheme(colorScheme = PanelDarkMaterialColorScheme, typography = panelTypography) {
       CompositionLocalProvider(
         LocalAppColorScheme provides colorScheme,
         LocalRippleConfiguration provides rippleConfiguration,

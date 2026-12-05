@@ -20,16 +20,20 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.sp
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import org.jetbrains.compose.resources.Font
+import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.comic_neue_bold
 import twine.shared.generated.resources.comic_neue_regular
+import twine.shared.generated.resources.fontSystem
 import twine.shared.generated.resources.golos_bold
 import twine.shared.generated.resources.golos_medium
 import twine.shared.generated.resources.golos_regular
@@ -205,11 +209,41 @@ internal fun typography(
   )
 }
 
+internal val LocalAppFont = staticCompositionLocalOf { AppFont.Outfit }
+internal val LocalAppFontScale = staticCompositionLocalOf { 1f }
+
+@Composable
+internal fun AppFont.toFontFamily(): FontFamily =
+  when (this) {
+    AppFont.System -> FontFamily.Default
+    AppFont.Outfit -> OutfitFontFamily
+    AppFont.Golos -> GolosFontFamily
+    AppFont.ComicNeue -> ComicNeueFontFamily
+    AppFont.RobotoSerif -> RobotoSerifFontFamily
+    AppFont.GoogleSans -> GoogleSansFontFamily
+    AppFont.Lora -> LoraFontFamily
+    AppFont.Merriweather -> MerriWeatherFontFamily
+  }
+
+@Composable
+internal fun AppFont.displayName(): String =
+  when (this) {
+    AppFont.System -> stringResource(Res.string.fontSystem)
+    else -> value
+  }
+
 internal val DefaultTypography: Typography
   @Composable
   get() {
-    val fontFamily = OutfitFontFamily
-    return remember(fontFamily) { typography(fontFamily) }
+    val fontFamily = LocalAppFont.current.toFontFamily()
+    val fontScale = LocalAppFontScale.current
+    return remember(fontFamily, fontScale) {
+      typography(
+        fontFamily = fontFamily,
+        fontScalingFactor = fontScale,
+        lineHeightScalingFactor = fontScale,
+      )
+    }
   }
 
 internal val ComicNeueFontFamily: FontFamily
@@ -224,8 +258,11 @@ internal val ComicNeueFontFamily: FontFamily
 internal val GoogleSansFontFamily: FontFamily
   @Composable
   get() {
-    val regular = Font(Res.font.google_sans)
-    return remember(regular) { FontFamily(regular) }
+    val regular = Font(Res.font.google_sans, weight = FontWeight.Normal)
+    val medium = Font(Res.font.google_sans, weight = FontWeight.Medium)
+    val semiBold = Font(Res.font.google_sans, weight = FontWeight.SemiBold)
+    val bold = Font(Res.font.google_sans, weight = FontWeight.Bold)
+    return remember(regular, medium, semiBold, bold) { FontFamily(regular, medium, semiBold, bold) }
   }
 
 internal val OutfitFontFamily: FontFamily

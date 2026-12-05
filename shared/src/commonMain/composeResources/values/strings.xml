@@ -79,6 +79,9 @@
   <string name="settingsHeaderOpml" translatable="false">OPML</string>
   <string name="settingsHeaderFeedback">Feedback &amp; bug reports</string>
   <string name="settingsHeaderTheme">Theme</string>
+  <string name="settingsHeaderTypography">Typography</string>
+  <string name="fontSystem">System</string>
+  <string name="readerFontMatchApp">Match app</string>
   <string name="settingsBrowserTypeTitle">Use in-app browser</string>
   <string name="settingsBrowserTypeSubtitle">Links will open inside of Twine instead of your device’s default browser.</string>
   <string name="settingsEnableBlurTitle">Enable blur in homepage</string>
@@ -351,7 +354,7 @@
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">All services</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Customization</string>
-  <string name="onboardingPlansFeatureCustomizationDesc">Themes, reader fonts &amp; app icons</string>
+  <string name="onboardingPlansFeatureCustomizationDesc">Themes, custom fonts &amp; app icons</string>
   <string name="onboardingPlansFeatureCustomizationFree">Core</string>
   <string name="onboardingPlansFeatureCustomizationPro">All</string>
   <string name="onboardingPlansFeatureWidgetsTitle">Home screen widgets</string>
@@ -511,7 +514,7 @@
   <string name="premiumPaywallFeature2Title">Cloud sync</string>
   <string name="premiumPaywallFeature2Desc">Unlock Miniflux, FreshRSS and other cloud integrations.</string>
   <string name="premiumPaywallFeature3Title">Themes &amp; customization</string>
-  <string name="premiumPaywallFeature3Desc">Unlock all color palettes, custom reader fonts, and app icons.</string>
+  <string name="premiumPaywallFeature3Desc">Unlock all color palettes, custom fonts, and app icons.</string>
   <string name="premiumPaywallFeature4Title">Widgets</string>
   <string name="premiumPaywallFeature4Desc">Get access to powerful home screen widgets.</string>
   <string name="premiumPaywallPrivacyPolicy">Privacy policy</string>

@@ -70,6 +70,7 @@ import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalAppFontScale
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import org.jetbrains.compose.resources.stringResource
@@ -124,6 +125,8 @@ internal fun HomeTopAppBar(
   val colorScheme = AppTheme.colorScheme
   val gradientFadeHeight = with(LocalDensity.current) { 72.dp.toPx() }
   TopAppBar(
+    expandedHeight =
+      TopAppBarDefaults.TopAppBarExpandedHeight * LocalAppFontScale.current.coerceAtLeast(1f),
     modifier =
       modifier.drawWithCache {
         val gradientHeight = size.height + gradientFadeHeight

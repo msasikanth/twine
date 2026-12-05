@@ -150,6 +150,8 @@ import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareHandler
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalAppFont
+import dev.sasikanth.rss.reader.ui.LocalAppFontScale
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
@@ -275,6 +277,8 @@ fun App(
     LocalSeedColorExtractor provides seedColorExtractor,
     LocalBlockImage provides appState.blockImages,
     LocalAmoledSetting provides appState.useAmoled,
+    LocalAppFont provides appState.appFont,
+    LocalAppFontScale provides appState.appFontScaleFactor,
   ) {
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val useDarkTheme =
@@ -601,6 +605,7 @@ fun App(
         rememberUpdatedState(
           ReaderInitialAppearance(
             themeVariant = appState.themeVariant,
+            appFont = appState.appFont,
             readerFont = appState.readerFont,
             fontScaleFactor = appState.readerFontScaleFactor,
             lineHeightScaleFactor = appState.readerLineHeightScaleFactor,
