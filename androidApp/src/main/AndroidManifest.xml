@@ -328,6 +328,19 @@
     </activity-alias>
 
     <activity-alias
+        android:name=".MainActivityAqua"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_aqua"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
         android:name=".MainActivitySkyline"
         android:enabled="false"
         android:exported="true"

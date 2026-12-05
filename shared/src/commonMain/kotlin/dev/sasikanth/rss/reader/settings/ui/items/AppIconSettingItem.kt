@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.settings.ui.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -37,8 +38,9 @@ internal fun AppIconSettingItem(
   isSubscribed: Boolean,
   onAppIconChanged: (AppIcon) -> Unit,
   modifier: Modifier = Modifier,
+  appIconListState: LazyListState =
+    rememberSelectionListState(AppIcon.entries.indexOf(selectedAppIcon)),
 ) {
-  val appIconListState = rememberSelectionListState(AppIcon.entries.indexOf(selectedAppIcon))
 
   LazyRow(
     state = appIconListState,

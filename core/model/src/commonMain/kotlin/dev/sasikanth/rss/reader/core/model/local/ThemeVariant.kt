@@ -30,6 +30,7 @@ enum class ThemeVariant(
   Amber(isPremium = true),
   Coral(isPremium = true),
   Raspberry(isPremium = true),
+  Aqua(isPremium = true),
   Skyline(isPremium = true),
   Lavender(isPremium = true),
   Parchment(isPremium = true),

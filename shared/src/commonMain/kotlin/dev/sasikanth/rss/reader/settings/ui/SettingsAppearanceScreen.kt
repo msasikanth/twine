@@ -22,6 +22,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,12 +35,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -64,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
+import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.DropdownMenu
@@ -96,6 +100,7 @@ import dev.sasikanth.rss.reader.settings.ui.items.AppIconSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.ThemeVariantSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalAppFont
+import dev.sasikanth.rss.reader.ui.aquaColorScheme
 import dev.sasikanth.rss.reader.ui.toFontFamily
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
@@ -131,6 +136,7 @@ import twine.shared.generated.resources.settingsThemeLight
 import twine.shared.generated.resources.showFeedFavIconDesc
 import twine.shared.generated.resources.showFeedFavIconTitle
 import twine.shared.generated.resources.themeVariantAmber
+import twine.shared.generated.resources.themeVariantAqua
 import twine.shared.generated.resources.themeVariantCoral
 import twine.shared.generated.resources.themeVariantDynamic
 import twine.shared.generated.resources.themeVariantForest
@@ -564,6 +570,7 @@ private fun ThemeVariant.displayName(): String {
     ThemeVariant.Amber -> stringResource(Res.string.themeVariantAmber)
     ThemeVariant.Coral -> stringResource(Res.string.themeVariantCoral)
     ThemeVariant.Raspberry -> stringResource(Res.string.themeVariantRaspberry)
+    ThemeVariant.Aqua -> stringResource(Res.string.themeVariantAqua)
     ThemeVariant.Skyline -> stringResource(Res.string.themeVariantSkyline)
     ThemeVariant.Parchment -> stringResource(Res.string.themeVariantParchment)
     ThemeVariant.Sepia -> stringResource(Res.string.themeVariantSepia)
@@ -603,5 +610,149 @@ private fun SettingsAppearancePreview() {
       goBack = {},
       openPaywall = {},
     )
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+internal fun AquaThemeLightPreview() {
+  AquaThemePreviewContent(useDarkTheme = false)
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+internal fun AquaThemeDarkPreview() {
+  AquaThemePreviewContent(useDarkTheme = true)
+}
+
+@Composable
+private fun AquaThemePreviewContent(useDarkTheme: Boolean) {
+  AppTheme(
+    useDarkTheme = useDarkTheme,
+    overriddenColorScheme = aquaColorScheme(isDark = useDarkTheme),
+  ) {
+    val timeZone = TimeZone.currentSystemDefault()
+    val samplePost =
+      ResolvedPost(
+        id = "1",
+        sourceId = "1",
+        title = "Designing fluid interfaces with Aqua",
+        description =
+          "Exploring blue-green tones that balance clarity, contrast, and calm across light and dark reading surfaces.",
+        link = "https://example.com/aqua-interfaces",
+        imageUrl = null,
+        audioUrl = null,
+        date = LocalDate(2026, 12, 4).atStartOfDayIn(timeZone),
+        createdAt = LocalDate(2026, 12, 4).atStartOfDayIn(timeZone),
+        commentsLink = null,
+        flags = emptySet(),
+        feedName = "Design Weekly",
+        feedIcon = "",
+        feedHomepageLink = "",
+        alwaysFetchFullArticle = false,
+        showFeedFavIcon = false,
+        feedContentReadingTime = 3,
+      )
+    val appIconListState =
+      rememberLazyListState(
+        initialFirstVisibleItemIndex = (AppIcon.entries.indexOf(AppIcon.Aqua) - 1).coerceAtLeast(0)
+      )
+
+    Scaffold(
+      topBar = {
+        SimpleTopAppBar(
+          title = stringResource(Res.string.settingsAppearanceAndLayout),
+          onBackClick = {},
+        )
+      },
+      containerColor = AppTheme.colorScheme.backdrop,
+      contentColor = Color.Unspecified,
+    ) { padding ->
+      Column(
+        modifier =
+          Modifier.fillMaxSize()
+            .background(AppTheme.colorScheme.backdrop)
+            .padding(top = padding.calculateTopPadding())
+      ) {
+        SubHeader(text = stringResource(Res.string.settingsHeaderTheme))
+
+        ThemeModeSelection(
+          selectedThemeVariant = ThemeVariant.Aqua,
+          appThemeMode = if (useDarkTheme) AppThemeMode.Dark else AppThemeMode.Light,
+          onAppThemeModeChanged = {},
+        )
+
+        ThemeVariantSettingItem(
+          selectedThemeVariant = ThemeVariant.Aqua,
+          isSubscribed = true,
+          useDarkTheme = useDarkTheme,
+          onThemeVariantChanged = {},
+        )
+
+        SubHeader(text = stringResource(Res.string.settingsAppIconTitle))
+
+        AppIconSettingItem(
+          selectedAppIcon = AppIcon.Aqua,
+          isSubscribed = true,
+          onAppIconChanged = {},
+          appIconListState = appIconListState,
+        )
+
+        SubHeader(text = stringResource(Res.string.homeViewMode))
+
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
+          ToggleableButtonGroup(
+            items =
+              listOf(
+                ToggleableButtonItem(
+                  label = stringResource(Res.string.homeViewModeDefault),
+                  isSelected = true,
+                  identifier = HomeViewMode.Default,
+                ),
+                ToggleableButtonItem(
+                  label = stringResource(Res.string.homeViewModeSimple),
+                  isSelected = false,
+                  identifier = HomeViewMode.Simple,
+                ),
+                ToggleableButtonItem(
+                  label = stringResource(Res.string.homeViewModeCompact),
+                  isSelected = false,
+                  identifier = HomeViewMode.Compact,
+                ),
+              ),
+            onItemSelected = {},
+          )
+
+          Spacer(Modifier.requiredHeight(8.dp))
+
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .border(
+                  width = 1.dp,
+                  color = AppTheme.colorScheme.outlineVariant,
+                  shape = MaterialTheme.shapes.largeIncreased,
+                )
+                .padding(vertical = 2.dp)
+          ) {
+            PostListItem(
+              item = samplePost,
+              onClick = {},
+              onPostBookmarkClick = {},
+              onPostCommentsClick = {},
+              onPostSourceClick = {},
+              updatePostReadStatus = {},
+            )
+          }
+        }
+
+        SettingsSwitchItem(
+          title = stringResource(Res.string.settingsShowFeaturedSectionTitle),
+          subtitle = stringResource(Res.string.settingsShowFeaturedSectionSubtitle),
+          checked = true,
+          onValueChanged = {},
+        )
+      }
+    }
   }
 }
