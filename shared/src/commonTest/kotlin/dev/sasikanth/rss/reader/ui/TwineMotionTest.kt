@@ -18,6 +18,8 @@
 package dev.sasikanth.rss.reader.ui
 
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -26,56 +28,119 @@ import kotlin.test.assertTrue
 class TwineMotionTest {
 
   @Test
-  fun computeWashMaskAlphasRespectsBoundaries() {
-    for (direction in WashDirection.entries) {
-      val atStart = computeWashMaskAlphas(progress = 0f, direction = direction, sampleCount = 7)
-      assertTrue(atStart.all { it == 1f }, "Expected all 1f at progress=0f for $direction")
+  fun radialWashRespectsBoundariesAcrossViewport() {
+    val size = Size(1080f, 2400f)
+    val start = Offset(0.8f, 0.7f)
+    val end = Offset(0.5f, 0.24f)
+    val slideMargin = size.height * WASH_EXIT_SLIDE_FRACTION
+    val samplePoints =
+      listOf(
+        Offset(0f, 0f),
+        Offset(size.width, 0f),
+        Offset(0f, size.height),
+        Offset(size.width, size.height),
+        Offset(size.width * 0.5f, size.height * 0.5f),
+        Offset(size.width * start.x, size.height * start.y),
+        Offset(size.width * end.x, size.height * end.y),
+      )
 
-      val belowZero =
-        computeWashMaskAlphas(progress = -0.25f, direction = direction, sampleCount = 7)
-      assertTrue(belowZero.all { it == 1f }, "Expected clamped all 1f at progress<0 for $direction")
+    for (u in listOf(-0.2f, 0f)) {
+      val params = computeRadialWashMaskParams(u, start, end, size, slideMarginPx = slideMargin)
+      for (pt in samplePoints) {
+        assertEquals(1f, sampleRadialWashAlpha(pt, params, WashDirection.Dissolve), 1e-4f)
+        assertEquals(0f, sampleRadialWashAlpha(pt, params, WashDirection.Reveal), 1e-4f)
+      }
+    }
 
-      val atEnd = computeWashMaskAlphas(progress = 1f, direction = direction, sampleCount = 7)
-      assertTrue(atEnd.all { it == 0f }, "Expected all 0f at progress=1f for $direction")
-
-      val aboveOne = computeWashMaskAlphas(progress = 1.5f, direction = direction, sampleCount = 7)
-      assertTrue(aboveOne.all { it == 0f }, "Expected clamped all 0f at progress>1 for $direction")
+    for (u in listOf(1f, 1.4f)) {
+      val params = computeRadialWashMaskParams(u, start, end, size, slideMarginPx = slideMargin)
+      for (pt in samplePoints) {
+        assertEquals(0f, sampleRadialWashAlpha(pt, params, WashDirection.Dissolve), 1e-4f)
+        assertEquals(1f, sampleRadialWashAlpha(pt, params, WashDirection.Reveal), 1e-4f)
+      }
     }
   }
 
   @Test
-  fun computeWashMaskAlphasAreMonotonicAcrossGradientBand() {
-    val dissolve =
-      computeWashMaskAlphas(
-        progress = 0.5f,
-        direction = WashDirection.DissolveTopToBottom,
-        sampleCount = 13,
+  fun radialWashMovesWithFocalImageAndNeverUnwashes() {
+    val size = Size(1080f, 2400f)
+    val scenarios =
+      listOf(
+        Triple(Offset(0.85f, 0.85f), Offset(0.50f, 0.20f), WASH_EXIT_SLIDE_FRACTION),
+        Triple(Offset(0.50f, 0.20f), Offset(0.85f, 0.85f), WASH_POP_EXIT_SLIDE_FRACTION),
       )
-    assertEquals(13, dissolve.size)
-    assertTrue(dissolve.all { it in 0f..1f })
-    for (i in 1 until dissolve.size) {
-      assertTrue(
-        dissolve[i] >= dissolve[i - 1],
-        "Expected dissolve alphas to be non-decreasing from top to bottom",
-      )
-    }
-    assertTrue(dissolve.first() < dissolve.last())
 
-    val reveal =
-      computeWashMaskAlphas(
-        progress = 0.5f,
-        direction = WashDirection.RevealTopToBottom,
-        sampleCount = 13,
-      )
-    assertEquals(13, reveal.size)
-    assertTrue(reveal.all { it in 0f..1f })
-    for (i in 1 until reveal.size) {
+    for ((start, end, slideFraction) in scenarios) {
+      val slideMargin = size.height * slideFraction
+      val midParams =
+        computeRadialWashMaskParams(0.5f, start, end, size, slideMarginPx = slideMargin)
+      assertEquals(size.width * (start.x + end.x) * 0.5f, midParams.center.x, 1e-2f)
+      assertEquals(size.height * (start.y + end.y) * 0.5f, midParams.center.y, 1e-2f)
+
+      val earlyParams =
+        computeRadialWashMaskParams(0.25f, start, end, size, slideMarginPx = slideMargin)
+      val farCorner =
+        if (earlyParams.center.y > size.height * 0.5f) {
+          Offset(0f, 0f)
+        } else {
+          Offset(0f, size.height)
+        }
       assertTrue(
-        reveal[i] <= reveal[i - 1],
-        "Expected reveal alphas to be non-increasing from top to bottom",
+        sampleRadialWashAlpha(earlyParams.center, earlyParams, WashDirection.Dissolve) <
+          sampleRadialWashAlpha(farCorner, earlyParams, WashDirection.Dissolve)
       )
+      assertTrue(
+        sampleRadialWashAlpha(earlyParams.center, earlyParams, WashDirection.Reveal) >
+          sampleRadialWashAlpha(farCorner, earlyParams, WashDirection.Reveal)
+      )
+
+      val steps = 50
+      val gridCount = 8
+      for (gx in 0..gridCount) {
+        for (gy in 0..gridCount) {
+          val baseX = (gx / gridCount.toFloat()) * size.width
+          val baseY = (gy / gridCount.toFloat()) * size.height
+          var prevDissolve = 1f
+          var prevReveal = 0f
+          var prevDissolveShifted = 1f
+          var prevRevealShifted = 0f
+
+          for (s in 0..steps) {
+            val u = s / steps.toFloat()
+            val params =
+              computeRadialWashMaskParams(u, start, end, size, slideMarginPx = slideMargin)
+            val staticPt = Offset(baseX, baseY)
+            val shiftedPt = Offset(baseX, (baseY - u * slideMargin).coerceIn(0f, size.height))
+
+            val dissolve = sampleRadialWashAlpha(staticPt, params, WashDirection.Dissolve)
+            val reveal = sampleRadialWashAlpha(staticPt, params, WashDirection.Reveal)
+            assertTrue(
+              dissolve <= prevDissolve + 1e-5f,
+              "Dissolve un-washed static point $staticPt at u=$u: $dissolve > $prevDissolve",
+            )
+            assertTrue(
+              reveal >= prevReveal - 1e-5f,
+              "Reveal un-washed static point $staticPt at u=$u: $reveal < $prevReveal",
+            )
+            prevDissolve = dissolve
+            prevReveal = reveal
+
+            val dissolveShifted = sampleRadialWashAlpha(shiftedPt, params, WashDirection.Dissolve)
+            val revealShifted = sampleRadialWashAlpha(shiftedPt, params, WashDirection.Reveal)
+            assertTrue(
+              dissolveShifted <= prevDissolveShifted + 1e-5f,
+              "Dissolve un-washed shifted point at u=$u: $dissolveShifted > $prevDissolveShifted",
+            )
+            assertTrue(
+              revealShifted >= prevRevealShifted - 1e-5f,
+              "Reveal un-washed shifted point at u=$u: $revealShifted < $prevRevealShifted",
+            )
+            prevDissolveShifted = dissolveShifted
+            prevRevealShifted = revealShifted
+          }
+        }
+      }
     }
-    assertTrue(reveal.first() > reveal.last())
   }
 
   @Test
@@ -115,5 +180,108 @@ class TwineMotionTest {
     assertEquals(1f, fastEffects.dampingRatio)
     assertTrue(slowEffects.stiffness < defaultEffects.stiffness)
     assertTrue(defaultEffects.stiffness < fastEffects.stiffness)
+  }
+
+  @Test
+  fun washTransitionUsesCriticallyDampedSpringsAndUpwardMotion() {
+    assertTrue(WASH_ENTER_DURATION_MS >= WASH_EXIT_DURATION_MS)
+    assertTrue(WASH_ENTER_DURATION_MS >= 350)
+    assertEquals(1f, WashEnterProgressSpring.dampingRatio)
+    assertEquals(1f, WashExitProgressSpring.dampingRatio)
+    assertEquals(WASH_ENTER_PROGRESS_STIFFNESS, WashEnterProgressSpring.stiffness)
+    assertTrue(WashEnterProgressSpring.stiffness <= SCREEN_TRANSITION_STIFFNESS)
+    assertTrue(WashExitProgressSpring.stiffness > WashEnterProgressSpring.stiffness)
+
+    val fractions =
+      listOf(
+        WASH_ENTER_SLIDE_FRACTION,
+        WASH_EXIT_SLIDE_FRACTION,
+        WASH_POP_ENTER_SLIDE_FRACTION,
+        WASH_POP_EXIT_SLIDE_FRACTION,
+      )
+    assertTrue(fractions.all { it in 0.06f..0.18f })
+    assertTrue(WASH_FEATHER_FRACTION in 0.20f..0.35f)
+    assertTrue(WASH_DIM_ALPHA_LIGHT > 0f)
+    assertTrue(WASH_DIM_ALPHA_DARK > WASH_DIM_ALPHA_LIGHT)
+  }
+
+  @Test
+  fun radialWashDimRemovesDimInsideRippleAndNeverRedims() {
+    val size = Size(1080f, 2400f)
+    val start = Offset(0.8f, 0.7f)
+    val end = Offset(0.5f, 0.24f)
+    val slideMargin = size.height * WASH_EXIT_SLIDE_FRACTION
+    val samplePoints =
+      listOf(
+        Offset(0f, 0f),
+        Offset(size.width, 0f),
+        Offset(0f, size.height),
+        Offset(size.width, size.height),
+        Offset(size.width * 0.5f, size.height * 0.5f),
+        Offset(size.width * start.x, size.height * start.y),
+        Offset(size.width * end.x, size.height * end.y),
+      )
+
+    for (u in listOf(0f, 1f)) {
+      val params = computeRadialWashMaskParams(u, start, end, size, slideMarginPx = slideMargin)
+      for (pt in samplePoints) {
+        assertEquals(0f, sampleRadialWashDimAlpha(pt, params, u, WASH_DIM_ALPHA_LIGHT), 1e-4f)
+      }
+    }
+
+    val midParams =
+      computeRadialWashMaskParams(0.35f, start, end, size, slideMarginPx = slideMargin)
+    val farCorner =
+      if (midParams.center.y > size.height * 0.5f) {
+        Offset(0f, 0f)
+      } else {
+        Offset(0f, size.height)
+      }
+    assertEquals(
+      0f,
+      sampleRadialWashDimAlpha(midParams.center, midParams, 0.35f, WASH_DIM_ALPHA_LIGHT),
+      1e-4f,
+    )
+    assertEquals(
+      WASH_DIM_ALPHA_LIGHT,
+      sampleRadialWashDimAlpha(farCorner, midParams, 0.35f, WASH_DIM_ALPHA_LIGHT),
+      1e-4f,
+    )
+
+    val scenarios =
+      listOf(
+        Triple(Offset(0.85f, 0.85f), Offset(0.50f, 0.20f), WASH_EXIT_SLIDE_FRACTION),
+        Triple(Offset(0.50f, 0.20f), Offset(0.85f, 0.85f), WASH_POP_EXIT_SLIDE_FRACTION),
+      )
+    val steps = 50
+    val gridCount = 8
+    for ((scenarioStart, scenarioEnd, slideFraction) in scenarios) {
+      val scenarioSlideMargin = size.height * slideFraction
+      for (gx in 0..gridCount) {
+        for (gy in 0..gridCount) {
+          val pt =
+            Offset(
+              (gx / gridCount.toFloat()) * size.width,
+              (gy / gridCount.toFloat()) * size.height,
+            )
+          var prevDim = Float.POSITIVE_INFINITY
+          for (s in 0..steps) {
+            val u =
+              WASH_DIM_RAMP_IN_PROGRESS + (1f - WASH_DIM_RAMP_IN_PROGRESS) * (s / steps.toFloat())
+            val params =
+              computeRadialWashMaskParams(
+                u,
+                scenarioStart,
+                scenarioEnd,
+                size,
+                slideMarginPx = scenarioSlideMargin,
+              )
+            val dim = sampleRadialWashDimAlpha(pt, params, u, WASH_DIM_ALPHA_DARK)
+            assertTrue(dim <= prevDim + 1e-5f, "Dim increased for $pt at u=$u: $dim > $prevDim")
+            prevDim = dim
+          }
+        }
+      }
+    }
   }
 }

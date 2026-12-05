@@ -72,7 +72,9 @@ import dev.sasikanth.rss.reader.app.twineWashTransitionSpec
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
+import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
@@ -428,24 +430,33 @@ private fun MainScreenContent(
     }
 
   val ambientBackdropController = LocalAppAmbientBackdropController.current
+  val washDimState = rememberContentWashDimState()
   val saveableStateHolderDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
-  val contentWashDecorator = rememberContentWashNavDecorator { contentKey, weight ->
-    if (contentKey == Screen.MainHome.toString()) {
-      ambientBackdropController?.updateMainHomeWeight(weight)
+  val contentWashDecorator =
+    rememberContentWashNavDecorator(
+      backStackSize = navigator.backStack.size,
+      washDimState = washDimState,
+    ) { contentKey, weight ->
+      if (contentKey == Screen.MainHome.toString()) {
+        ambientBackdropController?.updateMainHomeWeight(weight)
+      }
     }
-  }
   val entryDecorators =
     remember(saveableStateHolderDecorator, contentWashDecorator) {
       listOf(saveableStateHolderDecorator, contentWashDecorator)
     }
 
-  NavDisplay(
-    backStack = navigator.backStack,
-    entryProvider = entryProvider,
-    entryDecorators = entryDecorators,
-    transitionSpec = { twineWashTransitionSpec() },
-    popTransitionSpec = { twineWashPopTransitionSpec() },
-    predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec() },
-    onBack = { navigator.goBack() },
-  )
+  Box(modifier = Modifier.fillMaxSize()) {
+    NavDisplay(
+      backStack = navigator.backStack,
+      entryProvider = entryProvider,
+      entryDecorators = entryDecorators,
+      transitionSpec = { twineWashTransitionSpec() },
+      popTransitionSpec = { twineWashPopTransitionSpec() },
+      predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec() },
+      onBack = { navigator.goBack() },
+    )
+
+    ContentWashDimOverlay(state = washDimState, isDarkTheme = AppTheme.isDark)
+  }
 }

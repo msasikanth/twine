@@ -36,12 +36,19 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
@@ -52,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -66,11 +74,24 @@ internal const val FLOATING_SPATIAL_STIFFNESS = 420f
 internal const val SCREEN_TRANSITION_DAMPING = 0.94f
 internal const val SCREEN_TRANSITION_STIFFNESS = 220f
 
-internal const val WASH_ENTER_DURATION_MS = 260
-internal const val WASH_EXIT_DURATION_MS = 220
-internal const val WASH_FEATHER_FRACTION = 0.55f
+internal const val WASH_ENTER_DURATION_MS = 520
+internal const val WASH_EXIT_DURATION_MS = 440
+internal const val WASH_FEATHER_FRACTION = 0.30f
+internal const val WASH_DIM_ALPHA_LIGHT = 0.32f
+internal const val WASH_DIM_ALPHA_DARK = 0.48f
+internal const val WASH_DIM_RAMP_IN_PROGRESS = 0.05f
+internal const val WASH_ENTER_PROGRESS_STIFFNESS = 150f
+internal const val WASH_EXIT_PROGRESS_STIFFNESS = 185f
+internal const val WASH_ENTER_SLIDE_FRACTION = 0.11f
+internal const val WASH_EXIT_SLIDE_FRACTION = 0.08f
+internal const val WASH_POP_ENTER_SLIDE_FRACTION = 0.08f
+internal const val WASH_POP_EXIT_SLIDE_FRACTION = 0.11f
+
+internal val DefaultWashPushStartAnchor = Offset(0.5f, 0.72f)
+internal val DefaultWashPushEndAnchor = Offset(0.5f, 0.24f)
 
 private const val WASH_QUANTIZATION_STEPS = 120
+private const val WASH_BAND_STOPS = 12
 private const val EDGE_FADE_STOPS = 12
 
 internal val LightEntranceOffset = 12.dp
@@ -101,6 +122,12 @@ internal fun <T> screenTransitionSpring(visibilityThreshold: T? = null): SpringS
     stiffness = SCREEN_TRANSITION_STIFFNESS,
     visibilityThreshold = visibilityThreshold,
   )
+
+internal val WashEnterProgressSpring: SpringSpec<Float> =
+  spring(dampingRatio = 1f, stiffness = WASH_ENTER_PROGRESS_STIFFNESS, visibilityThreshold = 0.002f)
+
+internal val WashExitProgressSpring: SpringSpec<Float> =
+  spring(dampingRatio = 1f, stiffness = WASH_EXIT_PROGRESS_STIFFNESS, visibilityThreshold = 0.002f)
 
 internal val SharedElementCrossfadeEnterSpec: FiniteAnimationSpec<Float> =
   tween(durationMillis = 260, easing = FastOutSlowInEasing)
@@ -213,55 +240,177 @@ internal fun <S> AnimatedContentTransitionScope<S>.horizontalStepTransform(
 }
 
 internal enum class WashDirection {
-  DissolveTopToBottom,
-  RevealTopToBottom,
+  Dissolve,
+  Reveal,
 }
 
-internal fun computeWashMaskAlphas(
-  progress: Float,
+@Immutable
+internal data class RadialWashMaskParams(
+  val center: Offset,
+  val leadRadius: Float,
+  val coreRadius: Float,
+  val feather: Float,
+)
+
+internal fun computeRadialWashMaskParams(
+  transitionProgress: Float,
+  startAnchor: Offset,
+  endAnchor: Offset,
+  size: Size,
+  slideMarginPx: Float = 0f,
+  featherFraction: Float = WASH_FEATHER_FRACTION,
+): RadialWashMaskParams {
+  val u = transitionProgress.coerceIn(0f, 1f)
+  val c0 =
+    Offset(
+      x = startAnchor.x.coerceIn(0f, 1f) * size.width,
+      y = startAnchor.y.coerceIn(0f, 1f) * size.height,
+    )
+  val c1 =
+    Offset(
+      x = endAnchor.x.coerceIn(0f, 1f) * size.width,
+      y = endAnchor.y.coerceIn(0f, 1f) * size.height,
+    )
+  val center = Offset(x = c0.x + (c1.x - c0.x) * u, y = c0.y + (c1.y - c0.y) * u)
+  val travelDistance = (c1 - c0).getDistance()
+  val maxCornerDistance =
+    maxOf(
+      (c1 - Offset(0f, 0f)).getDistance(),
+      (c1 - Offset(size.width, 0f)).getDistance(),
+      (c1 - Offset(0f, size.height)).getDistance(),
+      (c1 - Offset(size.width, size.height)).getDistance(),
+    )
+  val feather =
+    (maxOf(size.width, size.height) * featherFraction.coerceAtLeast(0.01f)).coerceAtLeast(1f)
+  val maxLeadRadius =
+    maxOf(maxCornerDistance, travelDistance + slideMarginPx.coerceAtLeast(0f)) + feather
+  val leadRadius = u * maxLeadRadius
+  val coreRadius = leadRadius - feather
+  return RadialWashMaskParams(
+    center = center,
+    leadRadius = leadRadius,
+    coreRadius = coreRadius,
+    feather = feather,
+  )
+}
+
+internal fun sampleRadialWashAlpha(
+  point: Offset,
+  params: RadialWashMaskParams,
   direction: WashDirection,
-  sampleCount: Int = 13,
-  feather: Float = WASH_FEATHER_FRACTION,
-): FloatArray {
-  val count = sampleCount.coerceAtLeast(2)
-  val clampedProgress = progress.coerceIn(0f, 1f)
-  val safeFeather = feather.coerceAtLeast(0.01f)
-  val alphas = FloatArray(count)
-
-  if (clampedProgress <= 0f) {
-    alphas.fill(1f)
-    return alphas
+): Float {
+  if (params.leadRadius <= 0.001f) {
+    return when (direction) {
+      WashDirection.Dissolve -> 1f
+      WashDirection.Reveal -> 0f
+    }
   }
-  if (clampedProgress >= 1f) {
-    alphas.fill(0f)
-    return alphas
+  val distance = (point - params.center).getDistance()
+  val normalized = ((params.leadRadius - distance) / params.feather).coerceIn(0f, 1f)
+  val eased = quinticSmootherStep(normalized)
+  return when (direction) {
+    WashDirection.Dissolve -> 1f - eased
+    WashDirection.Reveal -> eased
+  }
+}
+
+internal fun sampleRadialWashDimAlpha(
+  point: Offset,
+  params: RadialWashMaskParams,
+  transitionProgress: Float,
+  peakDimAlpha: Float,
+): Float {
+  val u = transitionProgress.coerceIn(0f, 1f)
+  if (u <= 0.001f || u >= 0.999f || peakDimAlpha <= 0f) return 0f
+  val rampIn = quinticSmootherStep((u / WASH_DIM_RAMP_IN_PROGRESS).coerceIn(0f, 1f))
+  return peakDimAlpha * rampIn * sampleRadialWashAlpha(point, params, WashDirection.Dissolve)
+}
+
+@Stable
+internal class ContentWashDimState {
+  private var activeKey: String? = null
+
+  var progressProvider by mutableStateOf<(() -> Float)?>(null)
+    private set
+
+  var startAnchorProvider by mutableStateOf<() -> Offset>({ DefaultWashPushStartAnchor })
+    private set
+
+  var endAnchorProvider by mutableStateOf<() -> Offset>({ DefaultWashPushEndAnchor })
+    private set
+
+  var slideFractionProvider by mutableStateOf<() -> Float>({ WASH_ENTER_SLIDE_FRACTION })
+    private set
+
+  var isEnabled by mutableStateOf(true)
+
+  fun bind(
+    contentKey: String,
+    progressProvider: () -> Float,
+    startAnchorProvider: () -> Offset,
+    endAnchorProvider: () -> Offset,
+    slideFractionProvider: () -> Float,
+  ) {
+    activeKey = contentKey
+    this.progressProvider = progressProvider
+    this.startAnchorProvider = startAnchorProvider
+    this.endAnchorProvider = endAnchorProvider
+    this.slideFractionProvider = slideFractionProvider
   }
 
-  for (i in 0 until count) {
-    val y = i / (count - 1).toFloat()
-    val t =
-      when (direction) {
-        WashDirection.DissolveTopToBottom -> {
-          val bandEnd = clampedProgress * (1f + safeFeather)
-          val bandStart = bandEnd - safeFeather
-          ((y - bandStart) / safeFeather).coerceIn(0f, 1f)
+  fun unbind(contentKey: String) {
+    if (activeKey == contentKey) {
+      activeKey = null
+      progressProvider = null
+    }
+  }
+}
+
+@Composable
+internal fun rememberContentWashDimState(): ContentWashDimState {
+  return remember { ContentWashDimState() }
+}
+
+@Composable
+internal fun ContentWashDimOverlay(
+  state: ContentWashDimState,
+  isDarkTheme: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  val cache = remember { WashDimBrushCache() }
+  val peakDimAlpha = if (isDarkTheme) WASH_DIM_ALPHA_DARK else WASH_DIM_ALPHA_LIGHT
+  Spacer(
+    modifier =
+      modifier.fillMaxSize().drawBehind {
+        if (!state.isEnabled) return@drawBehind
+        val provider = state.progressProvider ?: return@drawBehind
+        val u = provider().coerceIn(0f, 1f)
+        if (u <= 0.001f || u >= 0.999f || size.width <= 0f || size.height <= 0f) {
+          return@drawBehind
         }
-        WashDirection.RevealTopToBottom -> {
-          val reveal = 1f - clampedProgress
-          val bandEnd = reveal * (1f + safeFeather)
-          ((bandEnd - y) / safeFeather).coerceIn(0f, 1f)
-        }
+        val slideMarginPx = size.height * state.slideFractionProvider().coerceAtLeast(0f)
+        val brush =
+          cache.getOrCreate(
+            transitionProgress = u,
+            peakDimAlpha = peakDimAlpha,
+            startAnchor = state.startAnchorProvider(),
+            endAnchor = state.endAnchorProvider(),
+            size = size,
+            slideMarginPx = slideMarginPx,
+          ) ?: return@drawBehind
+        drawRect(brush = brush)
       }
-    alphas[i] = quinticSmootherStep(t)
-  }
-
-  return alphas
+  )
 }
 
 @Composable
 internal fun Modifier.contentWashMask(
   progressProvider: () -> Float,
   directionProvider: () -> WashDirection,
+  startAnchorProvider: () -> Offset = { DefaultWashPushStartAnchor },
+  endAnchorProvider: () -> Offset = { DefaultWashPushEndAnchor },
+  slideFractionProvider: () -> Float = { WASH_ENTER_SLIDE_FRACTION },
+  slideSignProvider: () -> Float = { 1f },
 ): Modifier {
   val cache = remember { WashBrushCache() }
   return this.graphicsLayer {
@@ -278,11 +427,36 @@ internal fun Modifier.contentWashMask(
       if (p >= 0.999f) {
         return@drawWithContent
       }
-      drawContent()
-      if (p > 0.001f && size.height > 0f) {
-        val brush = cache.getOrCreate(p, directionProvider(), size.height)
-        drawRect(brush = brush, blendMode = BlendMode.DstIn)
+      if (p <= 0.001f || size.width <= 0f || size.height <= 0f) {
+        drawContent()
+        return@drawWithContent
       }
+      val direction = directionProvider()
+      val transitionProgress =
+        when (direction) {
+          WashDirection.Dissolve -> p
+          WashDirection.Reveal -> 1f - p
+        }
+      val slideMarginPx = size.height * slideFractionProvider().coerceAtLeast(0f)
+      val centerOffsetY = -slideSignProvider() * p * slideMarginPx
+      val brush =
+        cache.getOrCreate(
+          transitionProgress = transitionProgress,
+          direction = direction,
+          startAnchor = startAnchorProvider(),
+          endAnchor = endAnchorProvider(),
+          size = size,
+          slideMarginPx = slideMarginPx,
+          centerOffsetY = centerOffsetY,
+        )
+      if (brush == null) {
+        if (direction == WashDirection.Dissolve) {
+          drawContent()
+        }
+        return@drawWithContent
+      }
+      drawContent()
+      drawRect(brush = brush, blendMode = BlendMode.DstIn)
     }
 }
 
@@ -349,31 +523,190 @@ internal fun Modifier.verticalAlphaEdgeFade(
 private class WashBrushCache {
   private var lastStep = -1
   private var lastDirection: WashDirection? = null
+  private var lastStartX = Float.NaN
+  private var lastStartY = Float.NaN
+  private var lastEndX = Float.NaN
+  private var lastEndY = Float.NaN
+  private var lastWidth = Float.NaN
   private var lastHeight = Float.NaN
+  private var lastSlideMargin = Float.NaN
+  private var lastCenterOffsetYPx = Int.MIN_VALUE
   private var cachedBrush: Brush? = null
 
-  fun getOrCreate(progress: Float, direction: WashDirection, height: Float): Brush {
-    val step = (progress.coerceIn(0f, 1f) * WASH_QUANTIZATION_STEPS).roundToInt()
-    val existing = cachedBrush
+  fun getOrCreate(
+    transitionProgress: Float,
+    direction: WashDirection,
+    startAnchor: Offset,
+    endAnchor: Offset,
+    size: Size,
+    slideMarginPx: Float,
+    centerOffsetY: Float,
+  ): Brush? {
+    val clampedProgress = transitionProgress.coerceIn(0f, 1f)
+    val step = (clampedProgress * WASH_QUANTIZATION_STEPS).roundToInt()
+    val centerOffsetYPx = centerOffsetY.roundToInt()
     if (
-      existing != null && lastStep == step && lastDirection == direction && lastHeight == height
+      lastStep == step &&
+        lastDirection == direction &&
+        lastStartX == startAnchor.x &&
+        lastStartY == startAnchor.y &&
+        lastEndX == endAnchor.x &&
+        lastEndY == endAnchor.y &&
+        lastWidth == size.width &&
+        lastHeight == size.height &&
+        lastSlideMargin == slideMarginPx &&
+        lastCenterOffsetYPx == centerOffsetYPx
     ) {
-      return existing
+      return cachedBrush
     }
 
     val quantizedProgress = step / WASH_QUANTIZATION_STEPS.toFloat()
-    val alphas = computeWashMaskAlphas(progress = quantizedProgress, direction = direction)
-    val stops =
-      Array(alphas.size) { index ->
-        val position = index / (alphas.size - 1).toFloat()
-        position to Color.Black.copy(alpha = alphas[index])
+    val params =
+      computeRadialWashMaskParams(
+        transitionProgress = quantizedProgress,
+        startAnchor = startAnchor,
+        endAnchor = endAnchor,
+        size = size,
+        slideMarginPx = slideMarginPx,
+      )
+    val brush =
+      if (params.leadRadius <= 0.5f) {
+        null
+      } else {
+        val coreStop = (params.coreRadius / params.leadRadius).coerceIn(0f, 1f)
+        val bandSpan = (1f - coreStop).coerceAtLeast(0f)
+        val coreAlpha =
+          when (direction) {
+            WashDirection.Dissolve -> 0f
+            WashDirection.Reveal -> 1f
+          }
+        val stops = ArrayList<Pair<Float, Color>>(WASH_BAND_STOPS + 2)
+        if (coreStop > 0.001f) {
+          stops.add(0f to Color.Black.copy(alpha = coreAlpha))
+        }
+        for (i in 0..WASH_BAND_STOPS) {
+          val t = i / WASH_BAND_STOPS.toFloat()
+          val pos = coreStop + t * bandSpan
+          val r = pos * params.leadRadius
+          val normalized = ((params.leadRadius - r) / params.feather).coerceIn(0f, 1f)
+          val eased = quinticSmootherStep(normalized)
+          val alpha =
+            when (direction) {
+              WashDirection.Dissolve -> 1f - eased
+              WashDirection.Reveal -> eased
+            }
+          stops.add(pos to Color.Black.copy(alpha = alpha))
+        }
+        Brush.radialGradient(
+          colorStops = stops.toTypedArray(),
+          center = Offset(params.center.x, params.center.y + centerOffsetY),
+          radius = params.leadRadius,
+        )
       }
-    return Brush.verticalGradient(colorStops = stops, startY = 0f, endY = height).also {
-      lastStep = step
-      lastDirection = direction
-      lastHeight = height
-      cachedBrush = it
+
+    lastStep = step
+    lastDirection = direction
+    lastStartX = startAnchor.x
+    lastStartY = startAnchor.y
+    lastEndX = endAnchor.x
+    lastEndY = endAnchor.y
+    lastWidth = size.width
+    lastHeight = size.height
+    lastSlideMargin = slideMarginPx
+    lastCenterOffsetYPx = centerOffsetYPx
+    cachedBrush = brush
+    return brush
+  }
+}
+
+private class WashDimBrushCache {
+  private var lastStep = -1
+  private var lastPeakDimAlpha = Float.NaN
+  private var lastStartX = Float.NaN
+  private var lastStartY = Float.NaN
+  private var lastEndX = Float.NaN
+  private var lastEndY = Float.NaN
+  private var lastWidth = Float.NaN
+  private var lastHeight = Float.NaN
+  private var lastSlideMargin = Float.NaN
+  private var cachedBrush: Brush? = null
+
+  fun getOrCreate(
+    transitionProgress: Float,
+    peakDimAlpha: Float,
+    startAnchor: Offset,
+    endAnchor: Offset,
+    size: Size,
+    slideMarginPx: Float,
+  ): Brush? {
+    val clampedProgress = transitionProgress.coerceIn(0f, 1f)
+    val step = (clampedProgress * WASH_QUANTIZATION_STEPS).roundToInt()
+    if (
+      lastStep == step &&
+        lastPeakDimAlpha == peakDimAlpha &&
+        lastStartX == startAnchor.x &&
+        lastStartY == startAnchor.y &&
+        lastEndX == endAnchor.x &&
+        lastEndY == endAnchor.y &&
+        lastWidth == size.width &&
+        lastHeight == size.height &&
+        lastSlideMargin == slideMarginPx
+    ) {
+      return cachedBrush
     }
+
+    val quantizedProgress = step / WASH_QUANTIZATION_STEPS.toFloat()
+    val rampIn =
+      quinticSmootherStep((quantizedProgress / WASH_DIM_RAMP_IN_PROGRESS).coerceIn(0f, 1f))
+    val effectiveDim = peakDimAlpha * rampIn
+    val brush =
+      if (effectiveDim <= 0.001f) {
+        null
+      } else {
+        val params =
+          computeRadialWashMaskParams(
+            transitionProgress = quantizedProgress,
+            startAnchor = startAnchor,
+            endAnchor = endAnchor,
+            size = size,
+            slideMarginPx = slideMarginPx,
+          )
+        if (params.leadRadius <= 0.5f) {
+          SolidColor(Color.Black.copy(alpha = effectiveDim))
+        } else {
+          val coreStop = (params.coreRadius / params.leadRadius).coerceIn(0f, 1f)
+          val bandSpan = (1f - coreStop).coerceAtLeast(0f)
+          val stops = ArrayList<Pair<Float, Color>>(WASH_BAND_STOPS + 2)
+          if (coreStop > 0.001f) {
+            stops.add(0f to Color.Black.copy(alpha = 0f))
+          }
+          for (i in 0..WASH_BAND_STOPS) {
+            val t = i / WASH_BAND_STOPS.toFloat()
+            val pos = coreStop + t * bandSpan
+            val r = pos * params.leadRadius
+            val normalized = ((params.leadRadius - r) / params.feather).coerceIn(0f, 1f)
+            val alpha = effectiveDim * (1f - quinticSmootherStep(normalized))
+            stops.add(pos to Color.Black.copy(alpha = alpha))
+          }
+          Brush.radialGradient(
+            colorStops = stops.toTypedArray(),
+            center = params.center,
+            radius = params.leadRadius,
+          )
+        }
+      }
+
+    lastStep = step
+    lastPeakDimAlpha = peakDimAlpha
+    lastStartX = startAnchor.x
+    lastStartY = startAnchor.y
+    lastEndX = endAnchor.x
+    lastEndY = endAnchor.y
+    lastWidth = size.width
+    lastHeight = size.height
+    lastSlideMargin = slideMarginPx
+    cachedBrush = brush
+    return brush
   }
 }
 

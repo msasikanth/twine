@@ -125,6 +125,7 @@ import dev.sasikanth.rss.reader.share.ShareHandler
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
 import dev.sasikanth.rss.reader.ui.AppAmbientBackdropLayer
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
@@ -139,6 +140,7 @@ import dev.sasikanth.rss.reader.ui.darkAppColorScheme
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.lightAppColorScheme
 import dev.sasikanth.rss.reader.ui.rememberAppAmbientBackdropController
+import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
 import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.utils.ExternalUriHandler
@@ -837,13 +839,34 @@ fun App(
 
       val saveableStateHolderDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
       val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
-      val contentWashDecorator = rememberContentWashNavDecorator { contentKey, weight ->
-        ambientBackdropController.updateRootEntryWeight(
-          isMain = contentKey.startsWith("Main("),
-          isReader = contentKey.startsWith("Reader("),
-          weight = weight,
-        )
+      val nonOverlayBackStackSize =
+        backStack.count { it !is Modals && it !is Screen.AddFeed && it !is Screen.ImageViewer }
+      val rootWashDimState = rememberContentWashDimState()
+      val topNonOverlayScreen =
+        backStack.lastOrNull { it !is Modals && it !is Screen.AddFeed && it !is Screen.ImageViewer }
+      val lastTopNonOverlayScreen = remember { mutableStateOf(topNonOverlayScreen) }
+      val isBootFromPlaceholder = remember {
+        mutableStateOf(topNonOverlayScreen is Screen.Placeholder)
       }
+      if (topNonOverlayScreen != lastTopNonOverlayScreen.value) {
+        isBootFromPlaceholder.value = lastTopNonOverlayScreen.value is Screen.Placeholder
+        lastTopNonOverlayScreen.value = topNonOverlayScreen
+      }
+      rootWashDimState.isEnabled = !isTwoPane && !isBootFromPlaceholder.value
+
+      val contentWashDecorator =
+        rememberContentWashNavDecorator(
+          backStackSize = nonOverlayBackStackSize,
+          washStartAnchorProvider = { postSharedTransitionState.washStartAnchor },
+          washEndAnchorProvider = { postSharedTransitionState.washEndAnchor },
+          washDimState = rootWashDimState,
+        ) { contentKey, weight ->
+          ambientBackdropController.updateRootEntryWeight(
+            isMain = contentKey.startsWith("Main("),
+            isReader = contentKey.startsWith("Reader("),
+            weight = weight,
+          )
+        }
       val entryDecorators =
         remember(saveableStateHolderDecorator, viewModelStoreDecorator, contentWashDecorator) {
           listOf(saveableStateHolderDecorator, viewModelStoreDecorator, contentWashDecorator)
@@ -914,6 +937,8 @@ fun App(
               predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec() },
               onBack = { navigator.goBack() },
             )
+
+            ContentWashDimOverlay(state = rootWashDimState, isDarkTheme = useDarkTheme)
 
             SnackbarHost(
               hostState = snackbarHostState,

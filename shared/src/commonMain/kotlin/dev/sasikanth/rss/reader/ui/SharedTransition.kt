@@ -55,6 +55,9 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -113,6 +116,12 @@ internal fun ResolvedPost.readerHeroCornerRadius(): Dp =
     else -> 28.dp
   }
 
+internal fun ResolvedPost.predictedReaderHeroAnchor(): Offset =
+  when {
+    !audioUrl.isNullOrBlank() -> Offset(0.5f, 0.27f)
+    else -> Offset(0.5f, 0.24f)
+  }
+
 @Stable
 internal class PostSharedTransitionState(
   private val isTopScreenMainOrReaderProvider: (() -> Boolean)? = null
@@ -132,15 +141,26 @@ internal class PostSharedTransitionState(
 
   private var initialPost: ResolvedPost? = null
   private val sourceImageCornerRadii = mutableMapOf<String, Dp>()
+  private val sourceImageAnchors = mutableMapOf<String, Offset>()
+
+  var washStartAnchor by mutableStateOf(DefaultWashPushStartAnchor)
+    internal set
+
+  var washEndAnchor by mutableStateOf(DefaultWashPushEndAnchor)
+    internal set
 
   fun onPostSelected(post: ResolvedPost) {
     initialPost = post
+    washStartAnchor = sourceImageAnchors[post.id] ?: DefaultWashPushStartAnchor
+    washEndAnchor = post.predictedReaderHeroAnchor()
   }
 
   fun initialPostFor(postId: String): ResolvedPost? = initialPost?.takeIf { it.id == postId }
 
   fun clearInitialPost() {
     initialPost = null
+    washStartAnchor = DefaultWashPushStartAnchor
+    washEndAnchor = DefaultWashPushEndAnchor
   }
 
   fun registerSourceImageCornerRadius(postId: String, cornerRadius: Dp) {
@@ -155,6 +175,21 @@ internal class PostSharedTransitionState(
 
   fun sourceImageCornerRadiusFor(postId: String, fallback: Dp = 16.dp): Dp =
     sourceImageCornerRadii[postId] ?: fallback
+
+  fun registerSourceImageAnchor(postId: String, normalizedCenter: Offset) {
+    sourceImageAnchors[postId] = normalizedCenter
+  }
+
+  fun unregisterSourceImageAnchor(postId: String, normalizedCenter: Offset? = null) {
+    if (normalizedCenter == null || sourceImageAnchors[postId] == normalizedCenter) {
+      sourceImageAnchors.remove(postId)
+    }
+  }
+
+  fun updateActiveTargetImageAnchor(postId: String, normalizedCenter: Offset) {
+    washEndAnchor = normalizedCenter
+    washStartAnchor = sourceImageAnchors[postId] ?: DefaultWashPushStartAnchor
+  }
 }
 
 @Immutable
@@ -213,10 +248,14 @@ internal fun rememberPostSharedImageTransition(
   fadeWhenUnmatched: Boolean = !registerAsSource,
 ): PostSharedImageTransition {
   val transitionState = LocalPostSharedTransitionState.current
+  val lastRegisteredAnchor = remember(postId) { mutableStateOf<Offset?>(null) }
   if (registerAsSource && scope != null && transitionState != null) {
     DisposableEffect(transitionState, postId, ownCornerRadius) {
       transitionState.registerSourceImageCornerRadius(postId, ownCornerRadius)
-      onDispose { transitionState.unregisterSourceImageCornerRadius(postId, ownCornerRadius) }
+      onDispose {
+        transitionState.unregisterSourceImageCornerRadius(postId, ownCornerRadius)
+        transitionState.unregisterSourceImageAnchor(postId, lastRegisteredAnchor.value)
+      }
     }
   }
 
@@ -259,8 +298,36 @@ internal fun rememberPostSharedImageTransition(
         null
       }
 
+    val anchorModifier =
+      if (transitionState != null) {
+        Modifier.onGloballyPositioned { coordinates ->
+          if (!coordinates.isAttached) return@onGloballyPositioned
+          val rootSize = coordinates.findRootCoordinates().size
+          if (rootSize.width <= 0 || rootSize.height <= 0) return@onGloballyPositioned
+          val bounds = coordinates.boundsInRoot()
+          val center = bounds.center
+          val normalized =
+            Offset(
+              x = (center.x / rootSize.width.toFloat()).coerceIn(0f, 1f),
+              y = (center.y / rootSize.height.toFloat()).coerceIn(0f, 1f),
+            )
+          if (registerAsSource) {
+            lastRegisteredAnchor.value = normalized
+            transitionState.registerSourceImageAnchor(postId, normalized)
+          } else if (
+            animatedVisibilityScope.transition.currentState == EnterExitState.Visible &&
+              !sharedTransitionScope.isTransitionActive
+          ) {
+            transitionState.updateActiveTargetImageAnchor(postId, normalized)
+          }
+        }
+      } else {
+        Modifier
+      }
+
     val modifier =
-      Modifier.sharedBounds(
+      Modifier.then(anchorModifier)
+        .sharedBounds(
           sharedContentState = sharedContentState,
           animatedVisibilityScope = animatedVisibilityScope,
           enter = PostSharedContentEnter,
@@ -519,9 +586,9 @@ private fun rememberReaderContentRevealStates(
     animatedVisibilityScope.transition.animateFloat(
       transitionSpec = {
         if (targetState == EnterExitState.Visible) {
-          tween(durationMillis = 200, delayMillis = 50)
+          tween(durationMillis = 300, delayMillis = 60, easing = FastOutSlowInEasing)
         } else {
-          tween(durationMillis = 110)
+          tween(durationMillis = 200, easing = FastOutSlowInEasing)
         }
       },
       label = "${labelPrefix}Alpha",
@@ -530,19 +597,13 @@ private fun rememberReaderContentRevealStates(
     }
   val offsetState =
     animatedVisibilityScope.transition.animateDp(
-      transitionSpec = {
-        if (targetState == EnterExitState.Visible) {
-          SharedImageCornerRadiusSpec
-        } else {
-          tween(durationMillis = 120)
-        }
-      },
+      transitionSpec = { screenTransitionSpring(Dp.VisibilityThreshold) },
       label = "${labelPrefix}Offset",
     ) { state ->
       when (state) {
         EnterExitState.PreEnter -> LightEntranceOffset
         EnterExitState.Visible -> 0.dp
-        EnterExitState.PostExit -> 8.dp
+        EnterExitState.PostExit -> 0.dp
       }
     }
   return alphaState to offsetState
@@ -557,15 +618,20 @@ internal fun rememberReaderBodyTransitionModifier(enabled: Boolean = true): Modi
     return Modifier
   }
 
-  val (alphaState, offsetState) =
-    rememberReaderContentRevealStates(
-      animatedVisibilityScope = animatedVisibilityScope,
-      labelPrefix = "readerBody",
-    )
+  val offsetState =
+    animatedVisibilityScope.transition.animateDp(
+      transitionSpec = { screenTransitionSpring(Dp.VisibilityThreshold) },
+      label = "readerBodyOffset",
+    ) { state ->
+      when (state) {
+        EnterExitState.PreEnter -> LightEntranceOffset
+        EnterExitState.Visible -> 0.dp
+        EnterExitState.PostExit -> 0.dp
+      }
+    }
 
   return Modifier.graphicsLayer {
     if (transitionState?.isMainReaderTransition == true) {
-      alpha = alphaState.value
       translationY = offsetState.value.toPx()
     }
   }
@@ -584,9 +650,9 @@ internal fun rememberReaderHeroChromeTransitionModifier(enabled: Boolean = true)
     animatedVisibilityScope.transition.animateFloat(
       transitionSpec = {
         if (targetState == EnterExitState.Visible) {
-          tween(durationMillis = 280, delayMillis = 70, easing = FastOutSlowInEasing)
+          tween(durationMillis = 260, delayMillis = 120, easing = FastOutSlowInEasing)
         } else {
-          tween(durationMillis = 180, easing = FastOutSlowInEasing)
+          tween(durationMillis = 160, easing = FastOutSlowInEasing)
         }
       },
       label = "readerHeroChromeAlpha",

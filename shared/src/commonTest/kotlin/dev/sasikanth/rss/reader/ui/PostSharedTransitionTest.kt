@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
@@ -83,6 +84,22 @@ class PostSharedTransitionTest {
 
     state.unregisterSourceImageCornerRadius("post-1", 28.dp)
     assertEquals(16.dp, state.sourceImageCornerRadiusFor("post-1"))
+
+    val thumbnailAnchor = Offset(0.84f, 0.71f)
+    val podcastPost = samplePost(id = "podcast-1", audioUrl = "https://example.com/ep.mp3")
+    state.registerSourceImageAnchor(podcastPost.id, thumbnailAnchor)
+    state.onPostSelected(podcastPost)
+    assertEquals(thumbnailAnchor, state.washStartAnchor)
+    assertEquals(podcastPost.predictedReaderHeroAnchor(), state.washEndAnchor)
+
+    val measuredHeroAnchor = Offset(0.50f, 0.29f)
+    state.updateActiveTargetImageAnchor(podcastPost.id, measuredHeroAnchor)
+    assertEquals(measuredHeroAnchor, state.washEndAnchor)
+    assertEquals(thumbnailAnchor, state.washStartAnchor)
+
+    state.clearInitialPost()
+    assertEquals(DefaultWashPushStartAnchor, state.washStartAnchor)
+    assertEquals(DefaultWashPushEndAnchor, state.washEndAnchor)
 
     assertFalse(state.isMainReaderTransition)
     state.isMainComposed = true
