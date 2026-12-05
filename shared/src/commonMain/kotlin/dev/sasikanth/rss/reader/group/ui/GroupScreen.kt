@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.group.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,7 +63,6 @@ import dev.sasikanth.rss.reader.components.ContextActionsBottomBar
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.core.model.local.Feed
-import dev.sasikanth.rss.reader.feeds.ui.DeleteConfirmationDialog
 import dev.sasikanth.rss.reader.feeds.ui.FeedListItem
 import dev.sasikanth.rss.reader.group.GroupEvent
 import dev.sasikanth.rss.reader.group.GroupState
@@ -74,6 +74,8 @@ import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.UnGroup
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.lightEnterVertical
+import dev.sasikanth.rss.reader.ui.lightExitVertical
 import dev.sasikanth.rss.reader.utils.removeLineBreaks
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import kotlin.time.Duration.Companion.milliseconds
@@ -120,13 +122,6 @@ private fun GroupContent(
 ) {
   val layoutDirection = LocalLayoutDirection.current
 
-  if (state.showDeleteConfirmation) {
-    DeleteConfirmationDialog(
-      onDelete = { dispatch(GroupEvent.DeleteSelectedSources) },
-      dismiss = { dispatch(GroupEvent.DismissDeleteConfirmation) },
-    )
-  }
-
   Scaffold(
     modifier = modifier,
     topBar = {
@@ -152,7 +147,8 @@ private fun GroupContent(
             actions = { Spacer(Modifier.requiredSize(48.dp)) },
             colors =
               TopAppBarDefaults.topAppBarColors(
-                containerColor = AppTheme.colorScheme.backdrop,
+                containerColor = Color.Transparent,
+                scrolledContainerColor = Color.Transparent,
                 navigationIconContentColor = AppTheme.colorScheme.onSurface,
                 titleContentColor = AppTheme.colorScheme.onSurface,
                 actionIconContentColor = AppTheme.colorScheme.onSurface,
@@ -167,10 +163,17 @@ private fun GroupContent(
       }
     },
     bottomBar = {
-      if (state.isInMultiSelectMode) {
+      AnimatedVisibility(
+        visible = state.isInMultiSelectMode,
+        enter = lightEnterVertical(),
+        exit = lightExitVertical(),
+      ) {
         ContextActionsBottomBar(
           tooltip = null,
           onCancel = { dispatch(GroupEvent.OnCancelSelectionClicked) },
+          showDeleteConfirmation = state.showDeleteConfirmation,
+          onConfirmDelete = { dispatch(GroupEvent.DeleteSelectedSources) },
+          onDismissDeleteConfirmation = { dispatch(GroupEvent.DismissDeleteConfirmation) },
         ) {
           ContextActionItem(
             modifier = Modifier.weight(1f),
@@ -195,17 +198,17 @@ private fun GroupContent(
         }
       }
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
   ) { innerPadding ->
     val selectedSourceIds =
       remember(state.selectedSources) { state.selectedSources.mapTo(mutableSetOf()) { it.id } }
 
     LazyColumn(
-      modifier = Modifier.restrictContentWidth(),
+      modifier = Modifier.restrictContentWidth().padding(top = innerPadding.calculateTopPadding()),
       contentPadding =
         PaddingValues(
           start = innerPadding.calculateStartPadding(layoutDirection),
-          top = innerPadding.calculateTopPadding() + 24.dp,
+          top = 24.dp,
           end = innerPadding.calculateEndPadding(layoutDirection),
           bottom = innerPadding.calculateBottomPadding() + 200.dp,
         ),

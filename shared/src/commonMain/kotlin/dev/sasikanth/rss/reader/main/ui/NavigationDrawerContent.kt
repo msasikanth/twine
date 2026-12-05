@@ -21,8 +21,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -100,8 +98,6 @@ import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsState
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.feeds.SourceListItem
-import dev.sasikanth.rss.reader.feeds.ui.CreateGroupDialog
-import dev.sasikanth.rss.reader.feeds.ui.DeleteConfirmationDialog
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.feeds.ui.common.AllFeedsHeader
 import dev.sasikanth.rss.reader.feeds.ui.common.allSources
@@ -116,6 +112,8 @@ import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.lightEnterVertical
+import dev.sasikanth.rss.reader.ui.lightExitVertical
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
@@ -265,30 +263,10 @@ private fun ExpandedDrawerContent(
   scrollOffset: Int,
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit,
 ) {
-  var showNewGroupDialog by remember { mutableStateOf(false) }
-
-  if (state.showDeleteConfirmation) {
-    DeleteConfirmationDialog(
-      onDelete = { dispatch(FeedsEvent.DeleteSelectedSources) },
-      dismiss = { dispatch(FeedsEvent.DismissDeleteConfirmation) },
-    )
-  }
-
-  if (showNewGroupDialog) {
-    CreateGroupDialog(
-      onCreateGroup = { dispatch(FeedsEvent.OnCreateGroup(it)) },
-      onDismiss = { showNewGroupDialog = false },
-    )
-  }
-
   val colorScheme = AppTheme.colorScheme
 
   Column(
-    modifier =
-      Modifier.fillMaxWidth()
-        .fillMaxHeight()
-        .drawBehind { drawRect(colorScheme.backdrop) }
-        .windowInsetsPadding(WindowInsets.systemBars)
+    modifier = Modifier.fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars)
   ) {
     Box(modifier = Modifier.fillMaxSize()) {
       val allSources = state.sources.collectAsLazyPagingItems()
@@ -623,8 +601,8 @@ private fun ExpandedDrawerContent(
       Box(modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
         androidx.compose.animation.AnimatedVisibility(
           visible = state.isInMultiSelectMode,
-          enter = slideInVertically { it },
-          exit = slideOutVertically { it },
+          enter = lightEnterVertical(),
+          exit = lightExitVertical(),
         ) {
           val areGroupsSelected = state.selectedSources.any { it is FeedGroup }
           val tooltip: @Composable (() -> Unit)? =
@@ -637,6 +615,9 @@ private fun ExpandedDrawerContent(
           ContextActionsBottomBar(
             tooltip = tooltip,
             onCancel = { dispatch(FeedsEvent.CancelSourcesSelection) },
+            showDeleteConfirmation = state.showDeleteConfirmation,
+            onConfirmDelete = { dispatch(FeedsEvent.DeleteSelectedSources) },
+            onDismissDeleteConfirmation = { dispatch(FeedsEvent.DismissDeleteConfirmation) },
           ) {
             val areSelectedFeedsPinned = state.selectedSources.all { it.pinnedAt != null }
 
@@ -730,7 +711,6 @@ private fun CollapsedDrawerContent(
     modifier =
       Modifier.fillMaxHeight()
         .fillMaxWidth()
-        .drawBehind { drawRect(colorScheme.backdrop) }
         .windowInsetsPadding(WindowInsets.systemBars)
         .padding(vertical = 16.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
