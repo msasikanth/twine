@@ -145,6 +145,9 @@
   <string name="postsLast24Hours">Son 24 saat</string>
   <string name="markAsRead">Okundu işaretle</string>
   <string name="markAsUnRead">Okunmadı işaretle</string>
+  <string name="markAboveAsRead">Mark above as read</string>
+  <string name="markBelowAsRead">Mark below as read</string>
+  <string name="undo">Undo</string>
   <string name="removeFeed">Akışı kaldır</string>
   <string name="delete">Sil</string>
   <string name="removeFeedDesc"><b>"%1$s"</b> akışını silmek istediğinizden emin misiniz?</string>
@@ -238,6 +241,7 @@
   <string name="readerSettings">Okuyucu ayarları</string>
   <string name="comingSoon">Çok yakında</string>
   <string name="homeViewMode">Düzen</string>
+  <string name="homeViewModeExpanded">Expanded</string>
   <string name="homeViewModeDefault">Ayrıntılı</string>
   <string name="homeViewModeSimple">Sade</string>
   <string name="homeViewModeCompact">Sıkışık</string>
@@ -465,6 +469,10 @@
   <plurals name="discoveryCadenceMonthly">
     <item quantity="one">~%1$d post/month</item>
     <item quantity="other">~%1$d posts/month</item>
+  </plurals>
+  <plurals name="postsMarkedAsRead">
+    <item quantity="one">%1$d article marked as read</item>
+    <item quantity="other">%1$d articles marked as read</item>
   </plurals>
   <string name="premiumPaywallTitle">Twine Pro'ya Geçin</string>
   <string name="premiumPaywallSubtitle">Tüm ayrıcalıklı özelliklerin kilidini açın ve Twine'ın geleceğini destekleyin.</string>
