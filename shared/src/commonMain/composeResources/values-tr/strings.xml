@@ -77,6 +77,9 @@
   <string name="settingsHeaderReadingAndBrowsing">Okuma ve Gezinme</string>
   <string name="settingsHeaderFeedback">Geri Bildirim ve Hata Bildirimi</string>
   <string name="settingsHeaderTheme">Tema</string>
+  <string name="settingsHeaderTypography">Typography</string>
+  <string name="fontSystem">System</string>
+  <string name="readerFontMatchApp">Match app</string>
   <string name="settingsBrowserTypeTitle">Uygulama içi tarayıcı</string>
   <string name="settingsBrowserTypeSubtitle">Bağlantılar harici tarayıcınız yerine doğrudan Twine içinde açılır.</string>
   <string name="settingsEnableBlurTitle">Ana sayfada bulanıklık efekti</string>
@@ -326,7 +329,7 @@
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">All services</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Customization</string>
-  <string name="onboardingPlansFeatureCustomizationDesc">Themes, reader fonts &amp; app icons</string>
+  <string name="onboardingPlansFeatureCustomizationDesc">Themes, custom fonts &amp; app icons</string>
   <string name="onboardingPlansFeatureCustomizationFree">Core</string>
   <string name="onboardingPlansFeatureCustomizationPro">All</string>
   <string name="onboardingPlansFeatureWidgetsTitle">Home screen widgets</string>
@@ -470,7 +473,7 @@
   <string name="premiumPaywallFeature2Title">Bulut eşzamanlama</string>
   <string name="premiumPaywallFeature2Desc">Miniflux, FreshRSS ve diğer bulut entegrasyonlarını kullanın.</string>
   <string name="premiumPaywallFeature3Title">Themes</string>
-  <string name="premiumPaywallFeature3Desc">Keep Twine dynamic or stick to your favorite color palette.</string>
+  <string name="premiumPaywallFeature3Desc">Unlock all color palettes, custom fonts, and app icons.</string>
   <string name="premiumPaywallFeature4Title">Araç takımları</string>
   <string name="premiumPaywallFeature4Desc">İçeriklerinizi ana ekranınıza taşıyan widget'lara erişin.</string>
   <string name="premiumPaywallPrivacyPolicy">Gizlilik Politikası</string>
