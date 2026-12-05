@@ -77,7 +77,6 @@ import dev.sasikanth.rss.reader.group.GroupEvent
 import dev.sasikanth.rss.reader.group.GroupViewModel
 import dev.sasikanth.rss.reader.group.ui.GroupScreen
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
-import dev.sasikanth.rss.reader.groupselection.ui.ADD_FEED_GROUPS_KEY
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionSheet
 import dev.sasikanth.rss.reader.groupselection.ui.SELECTED_GROUPS_KEY
 import dev.sasikanth.rss.reader.home.HomeViewModel
@@ -641,22 +640,7 @@ fun EntryProviderScope<NavKey>.addFeedScreen(
   entry<Screen.AddFeed>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
     val viewModel = viewModel { addFeedViewModel() }
 
-    AddFeedScreen(
-      viewModel = viewModel,
-      dismiss = { navigator.goBack() },
-      // Collected by the sheet itself: the entry sits under the group selection sheet while it
-      // is open, and the result has to be picked up by whatever is still composed.
-      groupSelectionResults = navigator.result(ADD_FEED_GROUPS_KEY),
-      onGroupSelectionConsumed = { navigator.consumeResult(ADD_FEED_GROUPS_KEY) },
-      openGroupSelection = { selectedGroupIds ->
-        navigator.navigate(
-          Modals.GroupSelection(
-            selectedGroupIds = selectedGroupIds.toList(),
-            resultKey = ADD_FEED_GROUPS_KEY.name,
-          )
-        )
-      },
-    )
+    AddFeedScreen(viewModel = viewModel, dismiss = { navigator.goBack() })
   }
 }
 
