@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -129,9 +131,6 @@ internal val SharedFloatingSurfaceBoundsTransform = BoundsTransform { _, _ ->
   screenTransitionSpring(Rect.VisibilityThreshold)
 }
 
-internal val SharedFloatingSurfaceCornerRadiusSpec: FiniteAnimationSpec<Dp> =
-  screenTransitionSpring(Dp.VisibilityThreshold)
-
 internal val TwineImageViewerBoundsTransform = BoundsTransform { _, _ ->
   screenTransitionSpring(Rect.VisibilityThreshold)
 }
@@ -168,6 +167,26 @@ internal object TwineMotionScheme : MotionScheme {
   @Suppress("UNCHECKED_CAST")
   override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = slowEffects as FiniteAnimationSpec<T>
 }
+
+internal fun Modifier.floatingSurfaceDropShadow(
+  shape: Shape,
+  isDarkTheme: Boolean,
+  alphaProvider: () -> Float = { 1f },
+): Modifier =
+  this.dropShadow(shape = shape) {
+      val a = alphaProvider().coerceIn(0f, 1f)
+      color = Color.Black.copy(alpha = (if (isDarkTheme) 0.50f else 0.24f) * a)
+      offset = Offset(0f, 10.dp.toPx())
+      radius = 22.dp.toPx()
+      spread = 0f
+    }
+    .dropShadow(shape = shape) {
+      val a = alphaProvider().coerceIn(0f, 1f)
+      color = Color.Black.copy(alpha = (if (isDarkTheme) 0.28f else 0.10f) * a)
+      offset = Offset(0f, 3.dp.toPx())
+      radius = 6.dp.toPx()
+      spread = 0f
+    }
 
 internal fun <S> AnimatedContentTransitionScope<S>.horizontalStepTransform(
   forward: Boolean,

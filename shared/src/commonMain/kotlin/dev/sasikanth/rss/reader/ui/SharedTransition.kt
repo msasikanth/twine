@@ -296,34 +296,51 @@ internal fun rememberPostSharedImageTransition(
   }
 }
 
+@Immutable
+internal data class FloatingBottomBarSharedTransition(
+  val modifier: Modifier,
+  val shadowAlphaProvider: () -> Float,
+  val surfaceAlphaProvider: () -> Float,
+  val contentAlphaProvider: () -> Float,
+) {
+  companion object {
+    val None =
+      FloatingBottomBarSharedTransition(
+        modifier = Modifier,
+        shadowAlphaProvider = { 1f },
+        surfaceAlphaProvider = { 1f },
+        contentAlphaProvider = { 1f },
+      )
+  }
+}
+
 @Composable
-internal fun rememberFloatingBottomBarSharedModifier(
+internal fun rememberFloatingBottomBarSharedTransition(
   enabled: Boolean = true,
-  ownCornerRadius: Dp = 36.dp,
-  peerCornerRadius: Dp = 36.dp,
   fallbackVerticalOffset: Dp = LightEntranceOffset,
-): Modifier {
+): FloatingBottomBarSharedTransition {
   val sharedTransitionScope = LocalSharedTransitionScope.current
   val animatedVisibilityScope = LocalPostSharedAnimatedVisibilityScope.current
   val transitionState = LocalPostSharedTransitionState.current
   if (!enabled || sharedTransitionScope == null || animatedVisibilityScope == null) {
-    return Modifier
+    return FloatingBottomBarSharedTransition.None
   }
 
   return with(sharedTransitionScope) {
     val sharedContentState = rememberSharedContentState(key = FLOATING_BOTTOM_BAR_SHARED_KEY)
-    val cornerRadiusState =
-      animatedVisibilityScope.transition.animateDp(
-        transitionSpec = { SharedFloatingSurfaceCornerRadiusSpec },
-        label = "floatingBottomBarCornerRadius",
+    val crossfadeAlphaState =
+      animatedVisibilityScope.transition.animateFloat(
+        transitionSpec = {
+          if (targetState == EnterExitState.Visible) {
+            SharedElementCrossfadeEnterSpec
+          } else {
+            SharedElementCrossfadeExitSpec
+          }
+        },
+        label = "floatingBottomBarCrossfadeAlpha",
       ) { state ->
-        if (state == EnterExitState.Visible) ownCornerRadius else peerCornerRadius
+        if (state == EnterExitState.Visible) 1f else 0f
       }
-    val clipShape =
-      remember(cornerRadiusState) { AnimatedRoundedRectShape { cornerRadiusState.value } }
-    val overlayClip =
-      remember(sharedTransitionScope, clipShape) { sharedTransitionScope.OverlayClip(clipShape) }
-
     val unmatchedAlphaState =
       animatedVisibilityScope.transition.animateFloat(
         transitionSpec = {
@@ -345,30 +362,107 @@ internal fun rememberFloatingBottomBarSharedModifier(
         if (state == EnterExitState.Visible) 0.dp else fallbackVerticalOffset
       }
 
-    Modifier.sharedBounds(
-        sharedContentState = sharedContentState,
-        animatedVisibilityScope = animatedVisibilityScope,
-        enter = PostSharedContentEnter,
-        exit = PostSharedContentExit,
-        boundsTransform = SharedFloatingSurfaceBoundsTransform,
-        resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-        zIndexInOverlay = FLOATING_SURFACE_OVERLAY_Z_INDEX,
-        clipInOverlayDuringTransition = overlayClip,
-      )
-      .renderInSharedTransitionScopeOverlay(
-        zIndexInOverlay = FLOATING_SURFACE_OVERLAY_Z_INDEX,
-        renderInOverlay = {
-          !sharedContentState.isMatchFound &&
-            isTransitionActive &&
-            transitionState?.isMainReaderTransition == true
-        },
-      )
-      .graphicsLayer {
-        if (!sharedContentState.isMatchFound && transitionState?.isMainReaderTransition == true) {
-          alpha = unmatchedAlphaState.value
-          translationY = unmatchedOffsetState.value.toPx()
+    val isEnteringTarget = animatedVisibilityScope.transition.targetState == EnterExitState.Visible
+    val overlayZIndex =
+      if (isEnteringTarget) {
+        FLOATING_SURFACE_OVERLAY_Z_INDEX + 0.01f
+      } else {
+        FLOATING_SURFACE_OVERLAY_Z_INDEX
+      }
+
+    val modifier =
+      Modifier.sharedBounds(
+          sharedContentState = sharedContentState,
+          animatedVisibilityScope = animatedVisibilityScope,
+          enter = EnterTransition.None,
+          exit = ExitTransition.None,
+          boundsTransform = SharedFloatingSurfaceBoundsTransform,
+          resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+          zIndexInOverlay = overlayZIndex,
+        )
+        .renderInSharedTransitionScopeOverlay(
+          zIndexInOverlay = overlayZIndex,
+          renderInOverlay = {
+            !sharedContentState.isMatchFound &&
+              isTransitionActive &&
+              transitionState?.isMainReaderTransition == true
+          },
+        )
+        .graphicsLayer {
+          if (!sharedContentState.isMatchFound && transitionState?.isMainReaderTransition == true) {
+            translationY = unmatchedOffsetState.value.toPx()
+          }
+        }
+
+    val shadowAlphaProvider =
+      remember(
+        sharedContentState,
+        sharedTransitionScope,
+        animatedVisibilityScope,
+        transitionState,
+        unmatchedAlphaState,
+      ) {
+        {
+          when {
+            sharedContentState.isMatchFound && sharedTransitionScope.isTransitionActive ->
+              if (animatedVisibilityScope.transition.targetState == EnterExitState.Visible) 0f
+              else 1f
+            !sharedContentState.isMatchFound && transitionState?.isMainReaderTransition == true ->
+              unmatchedAlphaState.value
+            else -> 1f
+          }
         }
       }
+
+    val surfaceAlphaProvider =
+      remember(
+        sharedContentState,
+        sharedTransitionScope,
+        animatedVisibilityScope,
+        transitionState,
+        crossfadeAlphaState,
+        unmatchedAlphaState,
+      ) {
+        {
+          when {
+            sharedContentState.isMatchFound && sharedTransitionScope.isTransitionActive ->
+              if (animatedVisibilityScope.transition.targetState == EnterExitState.Visible) {
+                crossfadeAlphaState.value
+              } else {
+                1f
+              }
+            !sharedContentState.isMatchFound && transitionState?.isMainReaderTransition == true ->
+              unmatchedAlphaState.value
+            else -> 1f
+          }
+        }
+      }
+
+    val contentAlphaProvider =
+      remember(
+        sharedContentState,
+        sharedTransitionScope,
+        transitionState,
+        crossfadeAlphaState,
+        unmatchedAlphaState,
+      ) {
+        {
+          when {
+            sharedContentState.isMatchFound && sharedTransitionScope.isTransitionActive ->
+              crossfadeAlphaState.value
+            !sharedContentState.isMatchFound && transitionState?.isMainReaderTransition == true ->
+              unmatchedAlphaState.value
+            else -> 1f
+          }
+        }
+      }
+
+    FloatingBottomBarSharedTransition(
+      modifier = modifier,
+      shadowAlphaProvider = shadowAlphaProvider,
+      surfaceAlphaProvider = surfaceAlphaProvider,
+      contentAlphaProvider = contentAlphaProvider,
+    )
   }
 }
 

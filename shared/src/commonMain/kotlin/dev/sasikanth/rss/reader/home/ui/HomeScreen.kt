@@ -133,7 +133,7 @@ import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
-import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedModifier
+import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedTransition
 import dev.sasikanth.rss.reader.ui.resolveHomeAmbientBackdropSpec
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
@@ -1128,6 +1128,8 @@ private fun HomeBottomBar(
   val isVisible = canShowBottomBar || hasActiveTrack
   val canSharePill = isVisible && bottomBarScrollState.state.collapsedFraction < 0.05f
 
+  val isAppDarkTheme = AppTheme.isDark
+
   Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
     AppTheme(useDarkTheme = true, overriddenColorScheme = overriddenDarkColorScheme) {
       AnimatedVisibility(
@@ -1135,16 +1137,12 @@ private fun HomeBottomBar(
         enter = lightEnterVertical(),
         exit = lightExitVertical(),
       ) {
-        val sharedPillModifier =
-          rememberFloatingBottomBarSharedModifier(
-            enabled = canSharePill,
-            ownCornerRadius = PINNED_SOURCES_BOTTOM_BAR_HEIGHT / 2,
-            peerCornerRadius = 36.dp,
-          )
+        val sharedPillTransition = rememberFloatingBottomBarSharedTransition(enabled = canSharePill)
 
         FloatingBottomBarPill(
           modifier = bottomBarModifier,
-          pillModifier = sharedPillModifier,
+          sharedTransition = sharedPillTransition,
+          isDarkTheme = isAppDarkTheme,
           scrollBehavior = if (canShowBottomBar) bottomBarScrollState else null,
         ) {
           AnimatedContent(

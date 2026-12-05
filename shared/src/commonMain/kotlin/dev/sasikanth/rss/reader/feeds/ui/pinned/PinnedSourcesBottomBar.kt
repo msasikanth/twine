@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -38,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,6 +54,8 @@ import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingBottomBarSharedTransition
+import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.utils.BOTTOM_BAR_MAX_WIDTH
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import kotlinx.collections.immutable.ImmutableList
@@ -63,7 +65,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Composable
 internal fun FloatingBottomBarPill(
   modifier: Modifier = Modifier,
-  pillModifier: Modifier = Modifier,
+  sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
+  isDarkTheme: Boolean = false,
   scrollBehavior: PinnedSourcesBottomBarScrollBehavior? = null,
   content: @Composable RowScope.() -> Unit,
 ) {
@@ -84,39 +87,59 @@ internal fun FloatingBottomBarPill(
         .widthIn(max = BOTTOM_BAR_MAX_WIDTH)
         .padding(horizontal = 32.dp)
   ) {
-    Row(
+    Box(
       modifier =
-        pillModifier
-          .shadow(elevation = 4.dp, shape = shape)
+        sharedTransition.modifier
+          .floatingSurfaceDropShadow(
+            shape = shape,
+            isDarkTheme = isDarkTheme,
+            alphaProvider = sharedTransition.shadowAlphaProvider,
+          )
           .clip(shape)
           .drawWithCache {
             val outline = shape.createOutline(size, layoutDirection, this)
             val borderStroke = Stroke(width = 1.dp.toPx())
             onDrawWithContent {
-              drawRect(colorScheme.bottomSheet)
+              val surfaceAlpha = sharedTransition.surfaceAlphaProvider()
+              if (surfaceAlpha > 0.001f) {
+                drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
+              }
               drawContent()
-              drawOutline(
-                outline = outline,
-                color = colorScheme.bottomSheetBorder,
-                style = borderStroke,
-              )
+              if (surfaceAlpha > 0.001f) {
+                drawOutline(
+                  outline = outline,
+                  color = colorScheme.bottomSheetBorder.copy(alpha = surfaceAlpha),
+                  style = borderStroke,
+                )
+              }
             }
           }
           .fillMaxWidth()
-          .height(PINNED_SOURCES_BOTTOM_BAR_HEIGHT),
-      verticalAlignment = Alignment.CenterVertically,
-      content = content,
-    )
+          .height(PINNED_SOURCES_BOTTOM_BAR_HEIGHT)
+    ) {
+      Row(
+        modifier =
+          Modifier.fillMaxSize().graphicsLayer { alpha = sharedTransition.contentAlphaProvider() },
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+      )
+    }
   }
 }
 
 @Composable
 internal fun NowPlayingBottomBar(
   modifier: Modifier = Modifier,
-  pillModifier: Modifier = Modifier,
+  sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
+  isDarkTheme: Boolean = false,
   content: @Composable RowScope.() -> Unit,
 ) {
-  FloatingBottomBarPill(modifier = modifier, pillModifier = pillModifier, content = content)
+  FloatingBottomBarPill(
+    modifier = modifier,
+    sharedTransition = sharedTransition,
+    isDarkTheme = isDarkTheme,
+    content = content,
+  )
 }
 
 @Composable
@@ -128,13 +151,15 @@ internal fun PinnedSourcesBottomBar(
   onHomeSelected: () -> Unit,
   onPinnedSourceOrderChanged: (List<Source>) -> Unit,
   modifier: Modifier = Modifier,
-  pillModifier: Modifier = Modifier,
+  sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
+  isDarkTheme: Boolean = false,
   scrollBehavior: PinnedSourcesBottomBarScrollBehavior? = null,
   nowPlayingChip: (@Composable RowScope.() -> Unit)? = null,
 ) {
   FloatingBottomBarPill(
     modifier = modifier,
-    pillModifier = pillModifier,
+    sharedTransition = sharedTransition,
+    isDarkTheme = isDarkTheme,
     scrollBehavior = scrollBehavior,
   ) {
     PinnedSourcesBottomBarContent(

@@ -78,6 +78,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
@@ -143,6 +144,7 @@ import dev.sasikanth.rss.reader.ui.AmbientSourceEntry
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.DefaultRippleAlpha
+import dev.sasikanth.rss.reader.ui.FloatingBottomBarSharedTransition
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppColorScheme
@@ -157,10 +159,11 @@ import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.TranslucentStyles
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
-import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedModifier
+import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderTopBarOverlayModifier
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.ui.toFontFamily
@@ -170,7 +173,6 @@ import dev.sasikanth.rss.reader.utils.CollectItemTransition
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
-import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import kotlin.math.roundToInt
@@ -1123,12 +1125,8 @@ internal fun ReaderScreen(
           if (settledPost != null && settledPageViewModel != null) {
             ReaderSettledActionsPanel(
               modifier = Modifier.align(Alignment.BottomCenter),
-              sharedPillModifier =
-                rememberFloatingBottomBarSharedModifier(
-                  enabled = isReaderSharedChromeEnabled,
-                  ownCornerRadius = 36.dp,
-                  peerCornerRadius = PINNED_SOURCES_BOTTOM_BAR_HEIGHT / 2,
-                ),
+              sharedPillTransition =
+                rememberFloatingBottomBarSharedTransition(enabled = isReaderSharedChromeEnabled),
               settledPost = settledPost,
               settledPageViewModel = settledPageViewModel,
               viewModel = viewModel,
@@ -1215,7 +1213,7 @@ private fun ReaderSettledActionsPanel(
   isSubscribed: Boolean,
   overriddenDarkColorScheme: AppColorScheme?,
   modifier: Modifier = Modifier,
-  sharedPillModifier: Modifier = Modifier,
+  sharedPillTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
 ) {
   val showFullArticle by settledPageViewModel.showFullArticle.collectAsStateWithLifecycle()
   val resolvedCoverArtUrl by settledPageViewModel.resolvedCoverArtUrl.collectAsStateWithLifecycle()
@@ -1224,7 +1222,7 @@ private fun ReaderSettledActionsPanel(
 
   ReaderActionsPanel(
     modifier = modifier,
-    sharedPillModifier = sharedPillModifier,
+    sharedPillTransition = sharedPillTransition,
     settledPost = settledPost,
     contentType = settledPageViewModel.contentType,
     resolvedCoverArtUrl = resolvedCoverArtUrl,
@@ -1326,7 +1324,7 @@ private fun ReaderActionsPanel(
   onFontScaleFactorChange: (Float) -> Unit,
   onFontLineHeightFactorChange: (Float) -> Unit,
   modifier: Modifier = Modifier,
-  sharedPillModifier: Modifier = Modifier,
+  sharedPillTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
   overriddenColorScheme: AppColorScheme? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -1348,15 +1346,6 @@ private fun ReaderActionsPanel(
     modifier = Modifier.fillMaxWidth().wrapContentHeight().then(modifier),
     contentAlignment = Alignment.BottomCenter,
   ) {
-    val (spotShadowColor, ambientShadowColor) =
-      remember(isDarkTheme) {
-        if (isDarkTheme) {
-          Pair(Color.Black.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.4f))
-        } else {
-          Pair(Color.Black.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.28f))
-        }
-      }
-
     val isPanelExpanded = panelContent != ReaderPanelContent.Actions
     val playingPostId = activeAudio.playingPostId
     val showDockedStrip =
@@ -1369,14 +1358,13 @@ private fun ReaderActionsPanel(
         Modifier.padding(bottom = readerActionsPanelBottomInset())
           .padding(horizontal = 16.dp)
           .widthIn(max = 640.dp)
-          .then(sharedPillModifier)
-          .graphicsLayer {
-            shadowElevation = 16.dp.toPx()
-            shape = ReaderActionsPanelShape
-            clip = true
-            this.ambientShadowColor = ambientShadowColor
-            this.spotShadowColor = spotShadowColor
-          }
+          .then(sharedPillTransition.modifier)
+          .floatingSurfaceDropShadow(
+            shape = ReaderActionsPanelShape,
+            isDarkTheme = isDarkTheme,
+            alphaProvider = sharedPillTransition.shadowAlphaProvider,
+          )
+          .clip(ReaderActionsPanelShape)
           .pointerInput(Unit) {}
           .then(
             if (isPanelExpanded) {
@@ -1402,18 +1390,26 @@ private fun ReaderActionsPanel(
             val outline = ReaderActionsPanelShape.createOutline(size, layoutDirection, this)
             val borderStroke = Stroke(width = 1.dp.toPx())
             onDrawWithContent {
-              drawRect(colorScheme.bottomSheet)
+              val surfaceAlpha = sharedPillTransition.surfaceAlphaProvider()
+              if (surfaceAlpha > 0.001f) {
+                drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
+              }
               drawContent()
-              drawOutline(
-                outline = outline,
-                color = colorScheme.bottomSheetBorder,
-                style = borderStroke,
-              )
+              if (surfaceAlpha > 0.001f) {
+                drawOutline(
+                  outline = outline,
+                  color = colorScheme.bottomSheetBorder.copy(alpha = surfaceAlpha),
+                  style = borderStroke,
+                )
+              }
             }
           }
     ) {
       ReaderActionsPanelTheme(overriddenColorScheme = overriddenColorScheme) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+          modifier = Modifier.graphicsLayer { alpha = sharedPillTransition.contentAlphaProvider() },
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
           AnimatedVisibility(
             visible = showDockedStrip,
             enter =
