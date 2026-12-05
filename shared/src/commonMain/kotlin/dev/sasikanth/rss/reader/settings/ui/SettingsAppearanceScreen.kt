@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -66,15 +68,20 @@ import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
+import dev.sasikanth.rss.reader.components.FontScaleSlider
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.ToggleableButtonGroup
 import dev.sasikanth.rss.reader.components.ToggleableButtonItem
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.TypefacePickerRow
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.repository.APP_FONT_SCALE_MAX
+import dev.sasikanth.rss.reader.data.repository.APP_FONT_SCALE_MIN
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
+import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.home.ui.CompactPostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.SimplePostListItem
@@ -88,10 +95,14 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.items.AppIconSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.ThemeVariantSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalAppFont
+import dev.sasikanth.rss.reader.ui.toFontFamily
+import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
+import kotlin.math.roundToInt
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -107,6 +118,7 @@ import twine.shared.generated.resources.settingsAmoledTitle
 import twine.shared.generated.resources.settingsAppIconTitle
 import twine.shared.generated.resources.settingsAppearanceAndLayout
 import twine.shared.generated.resources.settingsHeaderTheme
+import twine.shared.generated.resources.settingsHeaderTypography
 import twine.shared.generated.resources.settingsShowFeaturedSectionSubtitle
 import twine.shared.generated.resources.settingsShowFeaturedSectionTitle
 import twine.shared.generated.resources.settingsShowPinnedSourcesSubtitle
@@ -169,6 +181,8 @@ private fun SettingsAppearanceContent(
   modifier: Modifier = Modifier,
 ) {
   val layoutDirection = LocalLayoutDirection.current
+  var previewAppFontScale by
+    remember(state.appFontScaleFactor) { mutableFloatStateOf(state.appFontScaleFactor) }
 
   Scaffold(
     modifier = modifier,
@@ -252,11 +266,44 @@ private fun SettingsAppearanceContent(
           }
         }
 
+        item { SubHeader(text = stringResource(Res.string.settingsHeaderTypography)) }
+
+        item {
+          TypefacePickerRow(
+            selectedFont = state.appFont,
+            isSubscribed = state.isSubscribed,
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+            onFontSelected = { font ->
+              if (font != null) {
+                if (font.isPremium && !state.isSubscribed) {
+                  openPaywall()
+                } else {
+                  dispatch(SettingsEvent.OnAppFontChanged(font))
+                }
+              }
+            },
+          )
+        }
+
+        item {
+          FontScaleSlider(
+            value = previewAppFontScale,
+            valueRange = APP_FONT_SCALE_MIN..APP_FONT_SCALE_MAX,
+            steps = 4,
+            horizontalPadding = 24.dp,
+            onValueChange = { previewAppFontScale = (it * 10f).roundToInt() / 10f },
+            onValueChangeFinished = {
+              dispatch(SettingsEvent.OnAppFontScaleChanged(previewAppFontScale))
+            },
+          )
+        }
+
         item { SubHeader(text = stringResource(Res.string.homeViewMode)) }
 
         item {
           LayoutSelection(
             homeViewMode = state.homeViewMode,
+            previewFontScale = previewAppFontScale,
             onLayoutChanged = { dispatch(SettingsEvent.ChangeHomeViewMode(it)) },
           )
         }
@@ -318,10 +365,13 @@ private fun ThemeModeSelection(
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Text(
+      modifier = Modifier.weight(1f).padding(end = 12.dp),
       text = selectedThemeVariant.displayName(),
       style = MaterialTheme.typography.headlineMedium,
       color = AppTheme.colorScheme.onSurface,
       fontWeight = FontWeight.SemiBold,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
     )
 
     ThemeModeSelector(appThemeMode = appThemeMode, onAppThemeModeChanged = onAppThemeModeChanged)
@@ -362,7 +412,11 @@ private fun ThemeModeSelector(
 }
 
 @Composable
-private fun LayoutSelection(homeViewMode: HomeViewMode, onLayoutChanged: (HomeViewMode) -> Unit) {
+private fun LayoutSelection(
+  homeViewMode: HomeViewMode,
+  previewFontScale: Float,
+  onLayoutChanged: (HomeViewMode) -> Unit,
+) {
   Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
     ToggleableButtonGroup(
       items =
@@ -388,13 +442,13 @@ private fun LayoutSelection(homeViewMode: HomeViewMode, onLayoutChanged: (HomeVi
 
     Spacer(Modifier.requiredHeight(16.dp))
 
-    LayoutPreview(homeViewMode = homeViewMode)
+    LayoutPreview(homeViewMode = homeViewMode, previewFontScale = previewFontScale)
   }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LayoutPreview(homeViewMode: HomeViewMode) {
+private fun LayoutPreview(homeViewMode: HomeViewMode, previewFontScale: Float) {
   val timeZone = TimeZone.currentSystemDefault()
   val mockPost =
     ResolvedPost(
@@ -429,42 +483,57 @@ private fun LayoutPreview(homeViewMode: HomeViewMode) {
         )
         .padding(vertical = 8.dp)
   ) {
-    BoxWithConstraints {
-      val previewSizeClass =
-        remember(maxWidth, maxHeight) {
-          WindowSizeClass(widthDp = maxWidth.value, heightDp = maxHeight.value)
-        }
-      CompositionLocalProvider(LocalWindowSizeClass provides previewSizeClass) {
-        AnimatedContent(homeViewMode) {
-          when (it) {
-            HomeViewMode.Default -> {
-              PostListItem(
-                item = mockPost,
-                onClick = {},
-                onPostBookmarkClick = {},
-                onPostCommentsClick = {},
-                onPostSourceClick = {},
-                updatePostReadStatus = {},
-              )
-            }
-            HomeViewMode.Simple -> {
-              SimplePostListItem(
-                item = mockPost,
-                onClick = {},
-                onPostBookmarkClick = {},
-                onPostCommentsClick = {},
-                onPostSourceClick = {},
-                updatePostReadStatus = {},
-              )
-            }
-            HomeViewMode.Compact -> {
-              CompactPostListItem(
-                item = mockPost,
-                onClick = {},
-                onPostBookmarkClick = {},
-                onPostCommentsClick = {},
-                updatePostReadStatus = {},
-              )
+    val previewFontFamily = LocalAppFont.current.toFontFamily()
+    val previewTypography =
+      remember(previewFontFamily, previewFontScale) {
+        typography(
+          fontFamily = previewFontFamily,
+          fontScalingFactor = previewFontScale,
+          lineHeightScalingFactor = previewFontScale,
+        )
+      }
+    MaterialTheme(
+      colorScheme = MaterialTheme.colorScheme,
+      shapes = MaterialTheme.shapes,
+      typography = previewTypography,
+    ) {
+      BoxWithConstraints {
+        val previewSizeClass =
+          remember(maxWidth, maxHeight) {
+            WindowSizeClass(widthDp = maxWidth.value, heightDp = maxHeight.value)
+          }
+        CompositionLocalProvider(LocalWindowSizeClass provides previewSizeClass) {
+          AnimatedContent(homeViewMode) {
+            when (it) {
+              HomeViewMode.Default -> {
+                PostListItem(
+                  item = mockPost,
+                  onClick = {},
+                  onPostBookmarkClick = {},
+                  onPostCommentsClick = {},
+                  onPostSourceClick = {},
+                  updatePostReadStatus = {},
+                )
+              }
+              HomeViewMode.Simple -> {
+                SimplePostListItem(
+                  item = mockPost,
+                  onClick = {},
+                  onPostBookmarkClick = {},
+                  onPostCommentsClick = {},
+                  onPostSourceClick = {},
+                  updatePostReadStatus = {},
+                )
+              }
+              HomeViewMode.Compact -> {
+                CompactPostListItem(
+                  item = mockPost,
+                  onClick = {},
+                  onPostBookmarkClick = {},
+                  onPostCommentsClick = {},
+                  updatePostReadStatus = {},
+                )
+              }
             }
           }
         }
