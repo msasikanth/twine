@@ -1012,6 +1012,95 @@ SET flags = flags | 2, updatedAt = :updatedAt
 WHERE postDate > :after
   AND (flags & 2) == 0;
 
+unreadPostRowIdByIdAndSource:
+SELECT post.rowid AS rowId
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE post.id = :id
+  AND post.sourceId = :sourceId
+  AND ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR feed.id IN :sourceIds)
+  AND feed.isDeleted = 0
+  AND (post.flags & 4) = 0
+  AND (post.flags & 2) = 0;
+
+unreadPostRowsInWindow:
+SELECT post.rowid AS rowId, post.id, post.sourceId
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE
+  ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR feed.id IN :sourceIds) AND
+  feed.isDeleted = 0 AND
+  (post.flags & 4) = 0 AND
+  (post.flags & 2) = 0 AND
+  post.postDate > :postsAfter AND
+  post.createdAt < :postsUpperBound AND
+  (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds);
+
+unreadPostRowsAfterDateOrder:
+SELECT post.rowid AS rowId, post.id, post.sourceId
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE
+  ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR feed.id IN :sourceIds) AND
+  feed.isDeleted = 0 AND
+  (post.flags & 4) = 0 AND
+  (post.flags & 2) = 0 AND
+  post.createdAt < :postsUpperBound AND
+  (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
+  (post.postDate, post.createdAt, post.id) > (:postDate, :postCreatedAt, :postId);
+
+unreadPostRowsBeforeDateOrder:
+SELECT post.rowid AS rowId, post.id, post.sourceId
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE
+  ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR feed.id IN :sourceIds) AND
+  feed.isDeleted = 0 AND
+  (post.flags & 4) = 0 AND
+  (post.flags & 2) = 0 AND
+  post.postDate > :postsAfter AND
+  post.createdAt < :postsUpperBound AND
+  (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
+  (post.postDate, post.createdAt, post.id) < (:postDate, :postCreatedAt, :postId);
+
+unreadPostRowsAfterAddedOrder:
+SELECT post.rowid AS rowId, post.id, post.sourceId
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE
+  ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR feed.id IN :sourceIds) AND
+  feed.isDeleted = 0 AND
+  (post.flags & 4) = 0 AND
+  (post.flags & 2) = 0 AND
+  post.postDate > :postsAfter AND
+  post.createdAt < :postsUpperBound AND
+  (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
+  (post.createdAt, post.postDate, post.id) > (:postCreatedAt, :postDate, :postId);
+
+unreadPostRowsBeforeAddedOrder:
+SELECT post.rowid AS rowId, post.id, post.sourceId
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE
+  ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR feed.id IN :sourceIds) AND
+  feed.isDeleted = 0 AND
+  (post.flags & 4) = 0 AND
+  (post.flags & 2) = 0 AND
+  post.postDate > :postsAfter AND
+  post.createdAt < :postsUpperBound AND
+  (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
+  (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
+
+markPostsAsReadByRowIds:
+UPDATE post
+SET flags = flags | 2, updatedAt = :updatedAt
+WHERE rowid IN :rowIds;
+
+updateReadStatusForPost:
+UPDATE post
+SET flags = CASE WHEN :read = 1 THEN flags | 2 ELSE flags & ~2 END, updatedAt = :updatedAt
+WHERE id = :id AND sourceId = :sourceId;
+
 postsByIds:
 SELECT * FROM post
 WHERE id IN :ids;

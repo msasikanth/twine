@@ -810,6 +810,248 @@ class RssRepository(
     widgetUpdater.updateUnreadWidget()
   }
 
+  suspend fun updatePostReadStatusByKeys(posts: Set<PostKey>, read: Boolean) {
+    if (posts.isEmpty()) return
+
+    val postsSnapshot = posts.toList()
+    val now = Clock.System.now()
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        postsSnapshot.forEach { post ->
+          postQueries.updateReadStatusForPost(
+            read = if (read) 1L else 0L,
+            updatedAt = now,
+            id = post.id,
+            sourceId = post.sourceId,
+          )
+        }
+      }
+    }
+    widgetUpdater.updateUnreadWidget()
+  }
+
+  suspend fun markPostsAboveAsRead(
+    postId: String,
+    postSourceId: String,
+    postDate: Instant,
+    postCreatedAt: Instant,
+    activeSourceIds: List<String>,
+    postsSortOrder: PostsSortOrder,
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    featuredPosts: List<PostKey> = emptyList(),
+  ): Set<PostKey> {
+    return markRelativePostsAsRead(
+      postId = postId,
+      postSourceId = postSourceId,
+      postDate = postDate,
+      postCreatedAt = postCreatedAt,
+      activeSourceIds = activeSourceIds,
+      postsSortOrder = postsSortOrder,
+      postsAfter = postsAfter,
+      postsUpperBound = postsUpperBound,
+      featuredPosts = featuredPosts,
+      markAbove = true,
+    )
+  }
+
+  suspend fun markPostsBelowAsRead(
+    postId: String,
+    postSourceId: String,
+    postDate: Instant,
+    postCreatedAt: Instant,
+    activeSourceIds: List<String>,
+    postsSortOrder: PostsSortOrder,
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    featuredPosts: List<PostKey> = emptyList(),
+  ): Set<PostKey> {
+    return markRelativePostsAsRead(
+      postId = postId,
+      postSourceId = postSourceId,
+      postDate = postDate,
+      postCreatedAt = postCreatedAt,
+      activeSourceIds = activeSourceIds,
+      postsSortOrder = postsSortOrder,
+      postsAfter = postsAfter,
+      postsUpperBound = postsUpperBound,
+      featuredPosts = featuredPosts,
+      markAbove = false,
+    )
+  }
+
+  private suspend fun markRelativePostsAsRead(
+    postId: String,
+    postSourceId: String,
+    postDate: Instant,
+    postCreatedAt: Instant,
+    activeSourceIds: List<String>,
+    postsSortOrder: PostsSortOrder,
+    postsAfter: Instant,
+    postsUpperBound: Instant,
+    featuredPosts: List<PostKey>,
+    markAbove: Boolean,
+  ): Set<PostKey> {
+    val activeSourceIdsSnapshot = activeSourceIds.toList()
+    val featuredPostsSnapshot = featuredPosts.toList()
+    val markedPosts = LinkedHashSet<PostKey>()
+
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        val now = Clock.System.now()
+        val isSourceIdsEmpty = activeSourceIdsSnapshot.isEmpty()
+        val anchorKey = PostKey(id = postId, sourceId = postSourceId)
+        val featuredIndex = featuredPostsSnapshot.indexOf(anchorKey)
+        val explicitPostsToMark =
+          when {
+            featuredIndex != -1 && markAbove -> featuredPostsSnapshot.subList(0, featuredIndex)
+            featuredIndex != -1 ->
+              featuredPostsSnapshot.subList(featuredIndex + 1, featuredPostsSnapshot.size)
+            markAbove -> featuredPostsSnapshot
+            else -> emptyList()
+          }
+
+        val rowIdsToMark = ArrayList<Long>()
+        explicitPostsToMark.forEach { featuredKey ->
+          val rowId =
+            postQueries
+              .unreadPostRowIdByIdAndSource(
+                id = featuredKey.id,
+                sourceId = featuredKey.sourceId,
+                isSourceIdsEmpty = isSourceIdsEmpty,
+                sourceIds = activeSourceIdsSnapshot,
+              )
+              .executeAsOneOrNull()
+          if (rowId != null && markedPosts.add(featuredKey)) {
+            rowIdsToMark.add(rowId)
+          }
+        }
+
+        if (featuredIndex == -1 || !markAbove) {
+          val excludedPostIds = featuredPostsSnapshot.map { it.id }.distinct()
+          val isExcludedPostIdsEmpty = excludedPostIds.isEmpty()
+          val mapper = { rowId: Long, id: String, sourceId: String ->
+            rowId to PostKey(id = id, sourceId = sourceId)
+          }
+
+          val nonFeaturedRows =
+            if (featuredIndex != -1) {
+              postQueries
+                .unreadPostRowsInWindow(
+                  isSourceIdsEmpty = isSourceIdsEmpty,
+                  sourceIds = activeSourceIdsSnapshot,
+                  postsAfter = postsAfter,
+                  postsUpperBound = postsUpperBound,
+                  isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                  excludedPostIds = excludedPostIds,
+                  mapper = mapper,
+                )
+                .executeAsList()
+            } else {
+              val isDescending =
+                postsSortOrder == PostsSortOrder.Latest ||
+                  postsSortOrder == PostsSortOrder.AddedLatest
+              val isGreaterThanAnchor = isDescending == markAbove
+              val isAddedOrder =
+                postsSortOrder == PostsSortOrder.AddedLatest ||
+                  postsSortOrder == PostsSortOrder.AddedOldest
+
+              val query =
+                when {
+                  !isAddedOrder && isGreaterThanAnchor && postDate <= postsAfter ->
+                    postQueries.unreadPostRowsInWindow(
+                      isSourceIdsEmpty = isSourceIdsEmpty,
+                      sourceIds = activeSourceIdsSnapshot,
+                      postsAfter = postsAfter,
+                      postsUpperBound = postsUpperBound,
+                      isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                      excludedPostIds = excludedPostIds,
+                      mapper = mapper,
+                    )
+                  !isAddedOrder && isGreaterThanAnchor ->
+                    postQueries.unreadPostRowsAfterDateOrder(
+                      isSourceIdsEmpty = isSourceIdsEmpty,
+                      sourceIds = activeSourceIdsSnapshot,
+                      postsUpperBound = postsUpperBound,
+                      isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                      excludedPostIds = excludedPostIds,
+                      postDate = postDate,
+                      postCreatedAt = postCreatedAt,
+                      postId = postId,
+                      mapper = mapper,
+                    )
+                  !isAddedOrder ->
+                    if (postDate <= postsAfter) {
+                      null
+                    } else {
+                      postQueries.unreadPostRowsBeforeDateOrder(
+                        isSourceIdsEmpty = isSourceIdsEmpty,
+                        sourceIds = activeSourceIdsSnapshot,
+                        postsAfter = postsAfter,
+                        postsUpperBound = postsUpperBound,
+                        isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                        excludedPostIds = excludedPostIds,
+                        postDate = postDate,
+                        postCreatedAt = postCreatedAt,
+                        postId = postId,
+                        mapper = mapper,
+                      )
+                    }
+                  isGreaterThanAnchor ->
+                    if (postCreatedAt >= postsUpperBound) {
+                      null
+                    } else {
+                      postQueries.unreadPostRowsAfterAddedOrder(
+                        isSourceIdsEmpty = isSourceIdsEmpty,
+                        sourceIds = activeSourceIdsSnapshot,
+                        postsAfter = postsAfter,
+                        postsUpperBound = postsUpperBound,
+                        isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                        excludedPostIds = excludedPostIds,
+                        postCreatedAt = postCreatedAt,
+                        postDate = postDate,
+                        postId = postId,
+                        mapper = mapper,
+                      )
+                    }
+                  else ->
+                    postQueries.unreadPostRowsBeforeAddedOrder(
+                      isSourceIdsEmpty = isSourceIdsEmpty,
+                      sourceIds = activeSourceIdsSnapshot,
+                      postsAfter = postsAfter,
+                      postsUpperBound = postsUpperBound,
+                      isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                      excludedPostIds = excludedPostIds,
+                      postCreatedAt = postCreatedAt,
+                      postDate = postDate,
+                      postId = postId,
+                      mapper = mapper,
+                    )
+                }
+
+              query?.executeAsList().orEmpty()
+            }
+
+          nonFeaturedRows.forEach { (rowId, key) ->
+            if (markedPosts.add(key)) {
+              rowIdsToMark.add(rowId)
+            }
+          }
+        }
+
+        rowIdsToMark.chunked(SQLITE_BATCH_SIZE).forEach { chunk ->
+          postQueries.markPostsAsReadByRowIds(updatedAt = now, rowIds = chunk)
+        }
+      }
+    }
+
+    if (markedPosts.isNotEmpty()) {
+      widgetUpdater.updateUnreadWidget()
+    }
+
+    return markedPosts
+  }
+
   suspend fun postOrNull(postId: String): Post? {
     return postRepository.postOrNull(postId)
   }
@@ -1256,6 +1498,8 @@ class RssRepository(
     return searchQuery.replace("\"", "\"\"").run { "\"$this\"" }
   }
 }
+
+data class PostKey(val id: String, val sourceId: String)
 
 data class DatabaseStats(
   val feedsCount: Long,
