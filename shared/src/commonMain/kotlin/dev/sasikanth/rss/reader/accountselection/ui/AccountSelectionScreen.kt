@@ -161,7 +161,7 @@ private fun AccountSelectionContent(
 ) {
   Scaffold(
     modifier = modifier,
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     topBar = {
       Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 16.dp)) {

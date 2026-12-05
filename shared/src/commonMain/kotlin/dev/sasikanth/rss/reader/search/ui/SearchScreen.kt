@@ -22,6 +22,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +72,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -123,7 +123,10 @@ import dev.sasikanth.rss.reader.search.SearchEvent
 import dev.sasikanth.rss.reader.search.SearchState
 import dev.sasikanth.rss.reader.search.SearchViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
@@ -205,13 +208,12 @@ private fun SearchContent(
   val blockImages = LocalBlockImage.current
 
   Scaffold(
-    modifier = modifier.drawBehind { drawRect(colorScheme.backdrop) },
+    modifier = modifier,
     topBar = {
       Column(
-        Modifier.drawBehind { drawRect(colorScheme.surface) }
-          .windowInsetsPadding(
-            WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-          )
+        Modifier.windowInsetsPadding(
+          WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        )
       ) {
         Spacer(Modifier.requiredHeight(12.dp))
 
@@ -226,8 +228,12 @@ private fun SearchContent(
 
         AnimatedVisibility(
           visible = searchQuery.text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS,
-          enter = fadeIn() + expandVertically(),
-          exit = shrinkVertically() + fadeOut(),
+          enter =
+            fadeIn(animationSpec = FloatingEnterEffectSpec) +
+              expandVertically(animationSpec = floatingSpatialSpring()),
+          exit =
+            shrinkVertically(animationSpec = floatingSpatialSpring()) +
+              fadeOut(animationSpec = FloatingExitEffectSpec),
         ) {
           SourceFilterChips(
             selectedSource = state.selectedSource,
@@ -250,11 +256,8 @@ private fun SearchContent(
         LaunchedEffect(searchSortOrder, state.selectedSource) { listState.animateScrollToItem(0) }
 
         LazyColumn(
-          contentPadding =
-            PaddingValues(
-              bottom = padding.calculateBottomPadding() + 80.dp,
-              top = padding.calculateTopPadding(),
-            ),
+          modifier = Modifier.padding(top = padding.calculateTopPadding()),
+          contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 80.dp),
           state = listState,
         ) {
           val itemCount = searchResults.itemCount
@@ -350,7 +353,6 @@ private fun SourceFilterChips(
     modifier =
       modifier
         .fillMaxWidth()
-        .drawBehind { drawRect(colorScheme.surface) }
         .horizontalScroll(rememberScrollState())
         .padding(horizontal = 16.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -613,7 +615,14 @@ private fun SearchBar(
         },
         trailingIcon = {
           if (query.text.isNotBlank()) {
-            AnimatedContent(isSearchBarFocused) {
+            AnimatedContent(
+              targetState = isSearchBarFocused,
+              transitionSpec = {
+                fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
+                  fadeOut(animationSpec = FloatingExitEffectSpec)
+              },
+              label = "SearchBarTrailingAction",
+            ) {
               if (it) {
                 ClearSearchQueryButton {
                   focusRequester.requestFocus()

@@ -146,13 +146,13 @@ private fun AboutContent(persons: List<Person>, goBack: () -> Unit, modifier: Mo
     modifier = modifier,
     topBar = { SimpleTopAppBar(title = stringResource(Res.string.about), onBackClick = goBack) },
     content = { padding ->
-      Box(modifier = Modifier.fillMaxSize()) {
+      Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         LazyColumn(
           modifier = Modifier.restrictContentWidth(),
           contentPadding =
             PaddingValues(
               start = padding.calculateStartPadding(layoutDirection),
-              top = padding.calculateTopPadding() + 8.dp,
+              top = 8.dp,
               end = padding.calculateEndPadding(layoutDirection),
               bottom = padding.calculateBottomPadding() + 80.dp,
             ),
@@ -161,7 +161,7 @@ private fun AboutContent(persons: List<Person>, goBack: () -> Unit, modifier: Mo
         }
       }
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
   )
 }

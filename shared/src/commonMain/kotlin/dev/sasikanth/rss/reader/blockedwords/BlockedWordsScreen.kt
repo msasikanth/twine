@@ -26,6 +26,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,7 +72,10 @@ import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.DeleteOutline
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
@@ -101,7 +105,7 @@ fun BlockedWordsScreen(
     topBar = {
       SimpleTopAppBar(title = stringResource(Res.string.blockedWords), onBackClick = goBack)
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
   ) { innerPadding ->
     val newBlockedWord = rememberTextFieldState()
@@ -114,7 +118,10 @@ fun BlockedWordsScreen(
       }
     }
 
-    LazyColumn(modifier = Modifier.restrictContentWidth(), contentPadding = innerPadding) {
+    LazyColumn(
+      modifier = Modifier.restrictContentWidth().padding(top = innerPadding.calculateTopPadding()),
+      contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
+    ) {
       item { Spacer(Modifier.requiredHeight(16.dp)) }
 
       item {
@@ -163,8 +170,18 @@ fun BlockedWordsScreen(
             val hasContent = newBlockedWord.text.isNotBlank()
             AnimatedVisibility(
               visible = hasContent,
-              enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
-              exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
+              enter =
+                fadeIn(FloatingEnterEffectSpec) +
+                  expandHorizontally(
+                    animationSpec = floatingSpatialSpring(),
+                    expandFrom = Alignment.Start,
+                  ),
+              exit =
+                fadeOut(FloatingExitEffectSpec) +
+                  shrinkHorizontally(
+                    animationSpec = floatingSpatialSpring(),
+                    shrinkTowards = Alignment.Start,
+                  ),
             ) {
               IconButton(
                 icon = TwineIcons.Check,

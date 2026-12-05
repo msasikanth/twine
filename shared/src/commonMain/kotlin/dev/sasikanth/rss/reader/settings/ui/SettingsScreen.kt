@@ -55,6 +55,9 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.items.SettingsNavigationItem
 import dev.sasikanth.rss.reader.settings.ui.items.TwinePremiumBanner
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -128,11 +131,14 @@ private fun SettingsContent(
     topBar = { SimpleTopAppBar(title = stringResource(Res.string.settings), onBackClick = goBack) },
     content = { padding ->
       LazyColumn(
-        modifier = Modifier.fillMaxSize().iosBottomSafeAreaPadding(),
+        modifier =
+          Modifier.fillMaxSize()
+            .padding(top = padding.calculateTopPadding())
+            .iosBottomSafeAreaPadding(),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection) + settingsItemHorizontalPadding,
-            top = padding.calculateTopPadding() + 8.dp,
+            top = 8.dp,
             end = padding.calculateEndPadding(layoutDirection) + settingsItemHorizontalPadding,
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),
@@ -202,8 +208,12 @@ private fun SettingsContent(
         item {
           AnimatedVisibility(
             visible = !state.appInfo.isFoss && state.subscriptionResult != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter =
+              fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                expandVertically(animationSpec = floatingSpatialSpring()),
+            exit =
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                shrinkVertically(animationSpec = floatingSpatialSpring()),
           ) {
             TwinePremiumBanner(
               modifier = Modifier.animateItem(),
@@ -214,7 +224,7 @@ private fun SettingsContent(
         }
       }
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
   )
 }

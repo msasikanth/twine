@@ -20,14 +20,9 @@ package dev.sasikanth.rss.reader.discovery.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -124,7 +119,13 @@ import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.lightEnterVertical
+import dev.sasikanth.rss.reader.ui.lightExitVertical
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
@@ -229,7 +230,7 @@ private fun DiscoveryContent(
 
   Scaffold(
     modifier = modifier,
-    containerColor = colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     topBar = {
@@ -265,7 +266,10 @@ private fun DiscoveryContent(
       Box(
         modifier =
           Modifier.fillMaxSize()
-            .padding(top = paddingValues.calculateTopPadding())
+            .padding(
+              top = paddingValues.calculateTopPadding(),
+              bottom = paddingValues.calculateBottomPadding(),
+            )
             .iosBottomSafeAreaPadding()
       ) {
         PullToRefreshBox(
@@ -369,11 +373,9 @@ private fun DiscoveryContent(
 
         AnimatedVisibility(
           visible = showScrollToTop,
-          enter = fadeIn() + scaleIn(),
-          exit = fadeOut() + scaleOut(),
-          modifier =
-            Modifier.align(Alignment.BottomEnd)
-              .padding(end = 20.dp, bottom = paddingValues.calculateBottomPadding() + 20.dp),
+          enter = lightEnterVertical(),
+          exit = lightExitVertical(),
+          modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
         ) {
           CircularIconButton(
             icon = TwineIcons.ArrowUp,
@@ -401,12 +403,7 @@ private fun DiscoveryContent(
       allowRemoveState = !showDoneButton,
       onAddFeed = { dispatch(DiscoveryEvent.AddFeedClicked(selectedFeed)) },
       onRemoveFeed = {
-        dispatch(
-          DiscoveryEvent.RemoveFeedClicked(
-            feed = selectedFeed,
-            requireConfirmation = !showDoneButton,
-          )
-        )
+        dispatch(DiscoveryEvent.RemoveFeedClicked(feed = selectedFeed, requireConfirmation = false))
       },
       onRetryPreview = { dispatch(DiscoveryEvent.RetryFeedPreview) },
       dismiss = { dispatch(DiscoveryEvent.HideFeedPreview) },
@@ -436,7 +433,7 @@ private fun DiscoveryTopBar(
   val colorScheme = AppTheme.colorScheme
   val focusManager = LocalFocusManager.current
 
-  Column(modifier = Modifier.fillMaxWidth().background(colorScheme.backdrop)) {
+  Column(modifier = Modifier.fillMaxWidth()) {
     if (showOnboardingChrome) {
       Row(
         modifier =
@@ -510,8 +507,12 @@ private fun DiscoveryTopBar(
     ) {
       AnimatedVisibility(
         visible = state.isFreeLimitReached,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
+        enter =
+          fadeIn(animationSpec = FloatingEnterEffectSpec) +
+            expandVertically(animationSpec = floatingSpatialSpring()),
+        exit =
+          fadeOut(animationSpec = FloatingExitEffectSpec) +
+            shrinkVertically(animationSpec = floatingSpatialSpring()),
       ) {
         FreeLimitBanner(
           addedCount = state.addedFeedCount,
@@ -533,7 +534,15 @@ private fun DiscoveryTopBar(
         modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp),
       )
 
-      AnimatedVisibility(visible = state.categories.isNotEmpty()) {
+      AnimatedVisibility(
+        visible = state.categories.isNotEmpty(),
+        enter =
+          fadeIn(animationSpec = FloatingEnterEffectSpec) +
+            expandVertically(animationSpec = floatingSpatialSpring()),
+        exit =
+          fadeOut(animationSpec = FloatingExitEffectSpec) +
+            shrinkVertically(animationSpec = floatingSpatialSpring()),
+      ) {
         DiscoveryCategoryChipRail(
           state = state,
           chipListState = chipListState,
@@ -723,13 +732,13 @@ private fun CategoryChip(
     animateColorAsState(
       targetValue =
         if (selected) colorScheme.inverseSurface else translucentStyle.default.background,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      animationSpec = floatingQuickSpring(),
       label = "CategoryChipContainer",
     )
   val contentColor by
     animateColorAsState(
       targetValue = if (selected) colorScheme.inverseOnSurface else colorScheme.onSurface,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      animationSpec = floatingQuickSpring(),
       label = "CategoryChipContent",
     )
 
@@ -959,10 +968,7 @@ private fun DiscoveryOnboardingBottomBar(
 ) {
   val colorScheme = AppTheme.colorScheme
 
-  Column(
-    modifier = Modifier.fillMaxWidth().background(colorScheme.backdrop),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
+  Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     HorizontalDivider(color = colorScheme.outlineVariant)
 
     Box(
@@ -995,7 +1001,10 @@ private fun DiscoveryOnboardingBottomBar(
 
         AnimatedContent(
           targetState = label,
-          transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+          transitionSpec = {
+            fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
+              fadeOut(animationSpec = FloatingExitEffectSpec)
+          },
           label = "OnboardingContinueLabel",
         ) { targetLabel ->
           Text(

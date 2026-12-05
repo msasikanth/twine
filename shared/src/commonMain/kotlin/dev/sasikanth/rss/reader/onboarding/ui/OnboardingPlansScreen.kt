@@ -45,11 +45,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -67,6 +68,7 @@ import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import org.jetbrains.compose.resources.stringResource
@@ -133,7 +135,7 @@ private fun OnboardingPlansContent(
 
   Scaffold(
     modifier = modifier,
-    containerColor = colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     topBar = {
       Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 16.dp)) {
@@ -162,221 +164,223 @@ private fun OnboardingPlansContent(
       }
     },
   ) { paddingValues ->
-    Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-      Column(
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+    val bottomFadePx = remember(density) { with(density) { 32.dp.toPx() } }
+
+    Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+      Box(
         modifier =
-          Modifier.restrictContentWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
-            .padding(top = 8.dp, bottom = 180.dp)
+          Modifier.weight(1f)
+            .fillMaxWidth()
+            .verticalAlphaEdgeFade(
+              bottomFadeHeightPx = bottomFadePx,
+              bottomAlphaProvider = { if (scrollState.canScrollForward) 1f else 0f },
+            )
       ) {
-        val cardShape = RoundedCornerShape(20.dp)
         Column(
           modifier =
-            Modifier.fillMaxWidth()
-              .clip(cardShape)
-              .background(colorScheme.surfaceContainerLow, cardShape)
-              .border(1.dp, colorScheme.outlineVariant, cardShape)
+            Modifier.restrictContentWidth()
+              .verticalScroll(scrollState)
+              .padding(horizontal = 24.dp)
+              .padding(top = 8.dp, bottom = 24.dp)
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+          val cardShape = RoundedCornerShape(20.dp)
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(cardShape)
+                .background(colorScheme.surfaceContainerLow, cardShape)
+                .border(1.dp, colorScheme.outlineVariant, cardShape)
           ) {
-            Text(
-              modifier = Modifier.weight(1f),
-              text = stringResource(Res.string.onboardingPlansColumnFeature),
-              style = MaterialTheme.typography.labelMedium,
-              fontWeight = FontWeight.SemiBold,
-              color = colorScheme.onSurfaceVariant,
-            )
-
-            Box(modifier = Modifier.width(columnWidth), contentAlignment = Alignment.Center) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
               Text(
-                text = stringResource(Res.string.onboardingPlansColumnFree),
+                modifier = Modifier.weight(1f),
+                text = stringResource(Res.string.onboardingPlansColumnFeature),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
               )
+
+              Box(modifier = Modifier.width(columnWidth), contentAlignment = Alignment.Center) {
+                Text(
+                  text = stringResource(Res.string.onboardingPlansColumnFree),
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.SemiBold,
+                  color = colorScheme.onSurfaceVariant,
+                  textAlign = TextAlign.Center,
+                )
+              }
+
+              Box(modifier = Modifier.width(columnWidth), contentAlignment = Alignment.Center) {
+                ProBadge()
+              }
             }
 
-            Box(modifier = Modifier.width(columnWidth), contentAlignment = Alignment.Center) {
-              ProBadge()
-            }
+            HorizontalDivider(color = colorScheme.outlineVariant)
+
+            PlanFeatureRow(
+              title = stringResource(Res.string.onboardingPlansFeatureReadingTitle),
+              description = stringResource(Res.string.onboardingPlansFeatureReadingDesc),
+              freeSlot = { PlanIncludedCheck(tint = colorScheme.onSurface) },
+              proSlot = { PlanIncludedCheck(tint = colorScheme.primary) },
+              columnWidth = columnWidth,
+            )
+
+            HorizontalDivider(color = colorScheme.outlineVariant)
+
+            PlanFeatureRow(
+              title = stringResource(Res.string.onboardingPlansFeatureFeedsTitle),
+              description = null,
+              freeSlot = {
+                Text(
+                  text =
+                    stringResource(
+                      Res.string.onboardingPlansFeatureFeedsFree,
+                      Constants.MAX_FREE_FEEDS,
+                    ),
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colorScheme.onSurface,
+                  textAlign = TextAlign.Center,
+                )
+              },
+              proSlot = {
+                Text(
+                  text = stringResource(Res.string.onboardingPlansFeatureFeedsPro),
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.Bold,
+                  color = colorScheme.primary,
+                  textAlign = TextAlign.Center,
+                )
+              },
+              columnWidth = columnWidth,
+            )
+
+            HorizontalDivider(color = colorScheme.outlineVariant)
+
+            PlanFeatureRow(
+              title = stringResource(Res.string.onboardingPlansFeatureSyncTitle),
+              description = stringResource(Res.string.onboardingPlansFeatureSyncDesc),
+              freeSlot = {
+                Text(
+                  text = stringResource(Res.string.onboardingPlansFeatureSyncFree),
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colorScheme.onSurface,
+                  textAlign = TextAlign.Center,
+                )
+              },
+              proSlot = {
+                Text(
+                  text = stringResource(Res.string.onboardingPlansFeatureSyncPro),
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.Bold,
+                  color = colorScheme.primary,
+                  textAlign = TextAlign.Center,
+                )
+              },
+              columnWidth = columnWidth,
+            )
+
+            HorizontalDivider(color = colorScheme.outlineVariant)
+
+            PlanFeatureRow(
+              title = stringResource(Res.string.onboardingPlansFeatureCustomizationTitle),
+              description = stringResource(Res.string.onboardingPlansFeatureCustomizationDesc),
+              freeSlot = {
+                Text(
+                  text = stringResource(Res.string.onboardingPlansFeatureCustomizationFree),
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colorScheme.onSurface,
+                  textAlign = TextAlign.Center,
+                )
+              },
+              proSlot = {
+                Text(
+                  text = stringResource(Res.string.onboardingPlansFeatureCustomizationPro),
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.Bold,
+                  color = colorScheme.primary,
+                  textAlign = TextAlign.Center,
+                )
+              },
+              columnWidth = columnWidth,
+            )
+
+            HorizontalDivider(color = colorScheme.outlineVariant)
+
+            PlanFeatureRow(
+              title = stringResource(Res.string.onboardingPlansFeatureWidgetsTitle),
+              description = stringResource(Res.string.onboardingPlansFeatureWidgetsDesc),
+              freeSlot = {
+                Text(
+                  text = "—",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colorScheme.onSurfaceVariant,
+                  textAlign = TextAlign.Center,
+                )
+              },
+              proSlot = { PlanIncludedCheck(tint = colorScheme.primary) },
+              columnWidth = columnWidth,
+            )
           }
-
-          HorizontalDivider(color = colorScheme.outlineVariant)
-
-          PlanFeatureRow(
-            title = stringResource(Res.string.onboardingPlansFeatureReadingTitle),
-            description = stringResource(Res.string.onboardingPlansFeatureReadingDesc),
-            freeSlot = { PlanIncludedCheck(tint = colorScheme.onSurface) },
-            proSlot = { PlanIncludedCheck(tint = colorScheme.primary) },
-            columnWidth = columnWidth,
-          )
-
-          HorizontalDivider(color = colorScheme.outlineVariant)
-
-          PlanFeatureRow(
-            title = stringResource(Res.string.onboardingPlansFeatureFeedsTitle),
-            description = null,
-            freeSlot = {
-              Text(
-                text =
-                  stringResource(
-                    Res.string.onboardingPlansFeatureFeedsFree,
-                    Constants.MAX_FREE_FEEDS,
-                  ),
-                style = MaterialTheme.typography.labelMedium,
-                color = colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-              )
-            },
-            proSlot = {
-              Text(
-                text = stringResource(Res.string.onboardingPlansFeatureFeedsPro),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.primary,
-                textAlign = TextAlign.Center,
-              )
-            },
-            columnWidth = columnWidth,
-          )
-
-          HorizontalDivider(color = colorScheme.outlineVariant)
-
-          PlanFeatureRow(
-            title = stringResource(Res.string.onboardingPlansFeatureSyncTitle),
-            description = stringResource(Res.string.onboardingPlansFeatureSyncDesc),
-            freeSlot = {
-              Text(
-                text = stringResource(Res.string.onboardingPlansFeatureSyncFree),
-                style = MaterialTheme.typography.labelMedium,
-                color = colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-              )
-            },
-            proSlot = {
-              Text(
-                text = stringResource(Res.string.onboardingPlansFeatureSyncPro),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.primary,
-                textAlign = TextAlign.Center,
-              )
-            },
-            columnWidth = columnWidth,
-          )
-
-          HorizontalDivider(color = colorScheme.outlineVariant)
-
-          PlanFeatureRow(
-            title = stringResource(Res.string.onboardingPlansFeatureCustomizationTitle),
-            description = stringResource(Res.string.onboardingPlansFeatureCustomizationDesc),
-            freeSlot = {
-              Text(
-                text = stringResource(Res.string.onboardingPlansFeatureCustomizationFree),
-                style = MaterialTheme.typography.labelMedium,
-                color = colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-              )
-            },
-            proSlot = {
-              Text(
-                text = stringResource(Res.string.onboardingPlansFeatureCustomizationPro),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.primary,
-                textAlign = TextAlign.Center,
-              )
-            },
-            columnWidth = columnWidth,
-          )
-
-          HorizontalDivider(color = colorScheme.outlineVariant)
-
-          PlanFeatureRow(
-            title = stringResource(Res.string.onboardingPlansFeatureWidgetsTitle),
-            description = stringResource(Res.string.onboardingPlansFeatureWidgetsDesc),
-            freeSlot = {
-              Text(
-                text = "—",
-                style = MaterialTheme.typography.labelMedium,
-                color = colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-              )
-            },
-            proSlot = { PlanIncludedCheck(tint = colorScheme.primary) },
-            columnWidth = columnWidth,
-          )
         }
       }
 
       Column(
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+          Modifier.widthIn(max = Constants.MAX_CONTENT_WIDTH)
+            .align(Alignment.CenterHorizontally)
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
       ) {
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .height(24.dp)
-              .background(Brush.verticalGradient(listOf(Color.Transparent, colorScheme.backdrop)))
-        )
-
-        Column(
-          modifier =
-            Modifier.widthIn(max = Constants.MAX_CONTENT_WIDTH)
-              .fillMaxWidth()
-              .background(colorScheme.backdrop)
-              .navigationBarsPadding()
-              .padding(horizontal = 24.dp, vertical = 16.dp)
+        Button(
+          onClick = onContinueFree,
+          modifier = Modifier.fillMaxWidth().height(56.dp),
+          shape = MaterialTheme.shapes.extraLarge,
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = colorScheme.primary,
+              contentColor = colorScheme.onPrimary,
+            ),
         ) {
-          Button(
-            onClick = onContinueFree,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = colorScheme.primary,
-                contentColor = colorScheme.onPrimary,
-              ),
-          ) {
-            Text(
-              text = stringResource(Res.string.onboardingPlansContinueFree),
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
+          Text(
+            text = stringResource(Res.string.onboardingPlansContinueFree),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
 
-          Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(12.dp))
 
-          OutlinedButton(
-            onClick = onExplorePro,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            colors =
-              ButtonDefaults.outlinedButtonColors(
-                containerColor = Color.Transparent,
-                contentColor = colorScheme.onSurface,
-              ),
-          ) {
-            Icon(
-              modifier = Modifier.size(18.dp),
-              imageVector = TwineIcons.StarShine,
-              contentDescription = null,
-              tint = colorScheme.primary,
-            )
+        OutlinedButton(
+          onClick = onExplorePro,
+          modifier = Modifier.fillMaxWidth().height(52.dp),
+          shape = MaterialTheme.shapes.extraLarge,
+          border = BorderStroke(1.dp, colorScheme.outlineVariant),
+          colors =
+            ButtonDefaults.outlinedButtonColors(
+              containerColor = Color.Transparent,
+              contentColor = colorScheme.onSurface,
+            ),
+        ) {
+          Icon(
+            modifier = Modifier.size(18.dp),
+            imageVector = TwineIcons.StarShine,
+            contentDescription = null,
+            tint = colorScheme.primary,
+          )
 
-            Spacer(Modifier.width(8.dp))
+          Spacer(Modifier.width(8.dp))
 
-            Text(
-              text = stringResource(Res.string.onboardingPlansExplorePro),
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
+          Text(
+            text = stringResource(Res.string.onboardingPlansExplorePro),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+          )
         }
       }
     }
