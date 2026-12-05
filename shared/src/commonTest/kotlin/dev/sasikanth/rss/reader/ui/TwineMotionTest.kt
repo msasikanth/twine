@@ -17,8 +17,10 @@
 
 package dev.sasikanth.rss.reader.ui
 
+import androidx.compose.animation.core.SpringSpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class TwineMotionTest {
@@ -77,13 +79,41 @@ class TwineMotionTest {
   }
 
   @Test
-  fun floatingSpringsHaveSubtleNonBouncyDamping() {
+  fun springsScaleByContextAndSettleWithoutBounce() {
+    val screen = screenTransitionSpring<Float>()
     val spatial = floatingSpatialSpring<Float>()
-    assertTrue(spatial.dampingRatio > 0.8f && spatial.dampingRatio < 1f)
-    assertTrue(spatial.stiffness > 400f)
-
     val quick = floatingQuickSpring<Float>()
+
+    assertTrue(screen.dampingRatio in 0.9f..1f)
+    assertTrue(spatial.dampingRatio in 0.85f..1f)
     assertTrue(quick.dampingRatio > 0.8f && quick.dampingRatio < 1f)
-    assertTrue(quick.stiffness > spatial.stiffness)
+    assertTrue(screen.dampingRatio >= spatial.dampingRatio)
+    assertTrue(spatial.dampingRatio >= quick.dampingRatio)
+
+    assertTrue(screen.stiffness < spatial.stiffness)
+    assertTrue(spatial.stiffness < quick.stiffness)
+  }
+
+  @Test
+  fun twineMotionSchemeMatchesSpringTiersAndCriticalEffects() {
+    val slowSpatial = assertIs<SpringSpec<Float>>(TwineMotionScheme.slowSpatialSpec<Float>())
+    val defaultSpatial = assertIs<SpringSpec<Float>>(TwineMotionScheme.defaultSpatialSpec<Float>())
+    val fastSpatial = assertIs<SpringSpec<Float>>(TwineMotionScheme.fastSpatialSpec<Float>())
+
+    assertEquals(screenTransitionSpring<Float>().stiffness, slowSpatial.stiffness)
+    assertEquals(floatingSpatialSpring<Float>().stiffness, defaultSpatial.stiffness)
+    assertEquals(floatingQuickSpring<Float>().stiffness, fastSpatial.stiffness)
+    assertTrue(slowSpatial.stiffness < defaultSpatial.stiffness)
+    assertTrue(defaultSpatial.stiffness < fastSpatial.stiffness)
+
+    val slowEffects = assertIs<SpringSpec<Float>>(TwineMotionScheme.slowEffectsSpec<Float>())
+    val defaultEffects = assertIs<SpringSpec<Float>>(TwineMotionScheme.defaultEffectsSpec<Float>())
+    val fastEffects = assertIs<SpringSpec<Float>>(TwineMotionScheme.fastEffectsSpec<Float>())
+
+    assertEquals(1f, slowEffects.dampingRatio)
+    assertEquals(1f, defaultEffects.dampingRatio)
+    assertEquals(1f, fastEffects.dampingRatio)
+    assertTrue(slowEffects.stiffness < defaultEffects.stiffness)
+    assertTrue(defaultEffects.stiffness < fastEffects.stiffness)
   }
 }

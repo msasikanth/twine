@@ -24,6 +24,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDp
@@ -176,8 +177,9 @@ private const val FLOATING_SURFACE_OVERLAY_Z_INDEX = 1f
 private const val READER_CHROME_OVERLAY_Z_INDEX = 1f
 
 private val PostSharedContentEnter: EnterTransition =
-  fadeIn(animationSpec = FloatingEnterEffectSpec)
-private val PostSharedContentExit: ExitTransition = fadeOut(animationSpec = FloatingExitEffectSpec)
+  fadeIn(animationSpec = SharedElementCrossfadeEnterSpec)
+private val PostSharedContentExit: ExitTransition =
+  fadeOut(animationSpec = SharedElementCrossfadeExitSpec)
 
 private class AnimatedRoundedRectShape(private val cornerRadius: () -> Dp) : Shape {
   override fun createOutline(
@@ -326,9 +328,9 @@ internal fun rememberFloatingBottomBarSharedModifier(
       animatedVisibilityScope.transition.animateFloat(
         transitionSpec = {
           if (targetState == EnterExitState.Visible) {
-            FloatingEnterEffectSpec
+            tween(durationMillis = 280, easing = FastOutSlowInEasing)
           } else {
-            FloatingExitEffectSpec
+            tween(durationMillis = 200, easing = FastOutSlowInEasing)
           }
         },
         label = "floatingBottomBarUnmatchedAlpha",
@@ -337,7 +339,7 @@ internal fun rememberFloatingBottomBarSharedModifier(
       }
     val unmatchedOffsetState =
       animatedVisibilityScope.transition.animateDp(
-        transitionSpec = { floatingSpatialSpring(Dp.VisibilityThreshold) },
+        transitionSpec = { screenTransitionSpring(Dp.VisibilityThreshold) },
         label = "floatingBottomBarUnmatchedOffset",
       ) { state ->
         if (state == EnterExitState.Visible) 0.dp else fallbackVerticalOffset
@@ -383,9 +385,9 @@ internal fun rememberReaderTopBarOverlayModifier(enabled: Boolean = true): Modif
     animatedVisibilityScope.transition.animateFloat(
       transitionSpec = {
         if (targetState == EnterExitState.Visible) {
-          tween(durationMillis = 180, delayMillis = 40)
+          tween(durationMillis = 280, delayMillis = 60, easing = FastOutSlowInEasing)
         } else {
-          tween(durationMillis = 110)
+          tween(durationMillis = 180, easing = FastOutSlowInEasing)
         }
       },
       label = "readerTopBarAlpha",
@@ -394,7 +396,7 @@ internal fun rememberReaderTopBarOverlayModifier(enabled: Boolean = true): Modif
     }
   val offsetState =
     animatedVisibilityScope.transition.animateDp(
-      transitionSpec = { floatingSpatialSpring(Dp.VisibilityThreshold) },
+      transitionSpec = { screenTransitionSpring(Dp.VisibilityThreshold) },
       label = "readerTopBarOffset",
     ) { state ->
       if (state == EnterExitState.Visible) 0.dp else -LightEntranceOffset
@@ -488,9 +490,9 @@ internal fun rememberReaderHeroChromeTransitionModifier(enabled: Boolean = true)
     animatedVisibilityScope.transition.animateFloat(
       transitionSpec = {
         if (targetState == EnterExitState.Visible) {
-          tween(durationMillis = 180, delayMillis = 70)
+          tween(durationMillis = 280, delayMillis = 70, easing = FastOutSlowInEasing)
         } else {
-          tween(durationMillis = 100)
+          tween(durationMillis = 180, easing = FastOutSlowInEasing)
         }
       },
       label = "readerHeroChromeAlpha",

@@ -73,7 +73,7 @@ import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
-import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -333,7 +333,7 @@ internal fun MainScreen(
         val sideNavigationWidthState =
           animateDpAsState(
             targetValue = if (isSideNavigationExpanded) 360.dp else 80.dp,
-            animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
+            animationSpec = screenTransitionSpring(Dp.VisibilityThreshold),
           )
 
         Box(

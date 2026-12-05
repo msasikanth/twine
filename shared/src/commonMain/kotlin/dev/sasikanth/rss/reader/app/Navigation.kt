@@ -776,14 +776,14 @@ fun EntryProviderScope<NavKey>.imageViewerScreen(
     metadata =
       metadata {
         put(NavDisplay.TransitionKey) {
-          fadeIn(animationSpec = tween(durationMillis = 260)) togetherWith
+          fadeIn(animationSpec = tween(durationMillis = 360)) togetherWith
             ExitTransition.KeepUntilTransitionsFinished
         }
         put(NavDisplay.PopTransitionKey) {
-          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 200))
+          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 280))
         }
         put(NavDisplay.PredictivePopTransitionKey) {
-          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 200))
+          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 280))
         }
       }
   ) { imageViewerRoute ->

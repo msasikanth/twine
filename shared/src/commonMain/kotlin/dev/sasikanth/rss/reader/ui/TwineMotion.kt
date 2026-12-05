@@ -36,7 +36,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -55,10 +57,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-internal const val FLOATING_SPATIAL_DAMPING = 0.88f
-internal const val FLOATING_SPATIAL_STIFFNESS = 550f
-internal const val FLOATING_QUICK_DAMPING = 0.86f
-internal const val FLOATING_QUICK_STIFFNESS = 680f
+internal const val FLOATING_QUICK_DAMPING = 0.85f
+internal const val FLOATING_QUICK_STIFFNESS = 800f
+internal const val FLOATING_SPATIAL_DAMPING = 0.90f
+internal const val FLOATING_SPATIAL_STIFFNESS = 420f
+internal const val SCREEN_TRANSITION_DAMPING = 0.94f
+internal const val SCREEN_TRANSITION_STIFFNESS = 220f
 
 internal const val WASH_ENTER_DURATION_MS = 260
 internal const val WASH_EXIT_DURATION_MS = 220
@@ -89,6 +93,19 @@ internal fun <T> floatingQuickSpring(visibilityThreshold: T? = null): SpringSpec
     visibilityThreshold = visibilityThreshold,
   )
 
+internal fun <T> screenTransitionSpring(visibilityThreshold: T? = null): SpringSpec<T> =
+  spring(
+    dampingRatio = SCREEN_TRANSITION_DAMPING,
+    stiffness = SCREEN_TRANSITION_STIFFNESS,
+    visibilityThreshold = visibilityThreshold,
+  )
+
+internal val SharedElementCrossfadeEnterSpec: FiniteAnimationSpec<Float> =
+  tween(durationMillis = 260, easing = FastOutSlowInEasing)
+
+internal val SharedElementCrossfadeExitSpec: FiniteAnimationSpec<Float> =
+  tween(durationMillis = 200, easing = FastOutSlowInEasing)
+
 internal fun lightEnterVertical(offsetFraction: Float = 0.25f): EnterTransition =
   slideInVertically(
     animationSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold),
@@ -102,25 +119,55 @@ internal fun lightExitVertical(offsetFraction: Float = 0.25f): ExitTransition =
   ) + fadeOut(animationSpec = FloatingExitEffectSpec)
 
 internal val SharedImageBoundsTransform = BoundsTransform { _, _ ->
-  spring(dampingRatio = 0.92f, stiffness = 460f, visibilityThreshold = Rect.VisibilityThreshold)
+  screenTransitionSpring(Rect.VisibilityThreshold)
 }
 
 internal val SharedImageCornerRadiusSpec: FiniteAnimationSpec<Dp> =
-  spring(dampingRatio = 0.92f, stiffness = 460f, visibilityThreshold = Dp.VisibilityThreshold)
+  screenTransitionSpring(Dp.VisibilityThreshold)
 
 internal val SharedFloatingSurfaceBoundsTransform = BoundsTransform { _, _ ->
-  spring(dampingRatio = 0.88f, stiffness = 540f, visibilityThreshold = Rect.VisibilityThreshold)
+  screenTransitionSpring(Rect.VisibilityThreshold)
 }
 
 internal val SharedFloatingSurfaceCornerRadiusSpec: FiniteAnimationSpec<Dp> =
-  spring(dampingRatio = 0.88f, stiffness = 540f, visibilityThreshold = Dp.VisibilityThreshold)
+  screenTransitionSpring(Dp.VisibilityThreshold)
 
 internal val TwineImageViewerBoundsTransform = BoundsTransform { _, _ ->
-  spring(dampingRatio = 0.94f, stiffness = 420f, visibilityThreshold = Rect.VisibilityThreshold)
+  screenTransitionSpring(Rect.VisibilityThreshold)
 }
 
 internal val TwineImageViewerCornerRadiusSpec: FiniteAnimationSpec<Dp> =
-  spring(dampingRatio = 0.94f, stiffness = 420f, visibilityThreshold = Dp.VisibilityThreshold)
+  screenTransitionSpring(Dp.VisibilityThreshold)
+
+@Immutable
+internal object TwineMotionScheme : MotionScheme {
+  private val fastSpatial = floatingQuickSpring<Any>()
+  private val defaultSpatial = floatingSpatialSpring<Any>()
+  private val slowSpatial = screenTransitionSpring<Any>()
+  private val fastEffects = spring<Any>(dampingRatio = 1f, stiffness = 3200f)
+  private val defaultEffects = spring<Any>(dampingRatio = 1f, stiffness = 1400f)
+  private val slowEffects = spring<Any>(dampingRatio = 1f, stiffness = 600f)
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
+    defaultSpatial as FiniteAnimationSpec<T>
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = fastSpatial as FiniteAnimationSpec<T>
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = slowSpatial as FiniteAnimationSpec<T>
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
+    defaultEffects as FiniteAnimationSpec<T>
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = fastEffects as FiniteAnimationSpec<T>
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = slowEffects as FiniteAnimationSpec<T>
+}
 
 internal fun <S> AnimatedContentTransitionScope<S>.horizontalStepTransform(
   forward: Boolean,
