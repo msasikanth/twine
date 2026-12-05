@@ -79,6 +79,7 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
   unreadSinceLastSync: UnreadSinceLastSync?,
   canShowScrollToTop: Boolean,
   modifier: Modifier = Modifier,
+  suppress: () -> Boolean = { false },
   onLoadNewArticlesClick: () -> Unit,
   onScrollToTopClick: suspend () -> Unit,
 ) {
@@ -86,7 +87,7 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
     val coroutineScope = rememberCoroutineScope()
     val shape = CircleShape
     val hasNewArticles = unreadSinceLastSync.hasNewArticles
-    val isVisible = hasNewArticles || canShowScrollToTop
+    val isVisible = (hasNewArticles || canShowScrollToTop) && !suppress()
 
     AppTheme(useDarkTheme = true) {
       val colorScheme = AppTheme.colorScheme

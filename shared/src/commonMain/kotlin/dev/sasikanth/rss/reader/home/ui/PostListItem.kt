@@ -168,6 +168,8 @@ private inline fun DesktopContextMenuHost(
   showDropdown: Boolean,
   noinline onDismissRequest: () -> Unit,
   noinline onTogglePostRead: () -> Unit,
+  noinline onMarkAboveAsRead: (() -> Unit)? = null,
+  noinline onMarkBelowAsRead: (() -> Unit)? = null,
   content: @Composable (Modifier) -> Unit,
 ) {
   if (isDesktop) {
@@ -185,6 +187,8 @@ private inline fun DesktopContextMenuHost(
             expanded = showDropdown,
             onDismissRequest = onDismissRequest,
             togglePostReadClick = onTogglePostRead,
+            onMarkAboveAsRead = onMarkAboveAsRead,
+            onMarkBelowAsRead = onMarkBelowAsRead,
           )
         }
       }
@@ -211,6 +215,8 @@ internal fun PostListItem(
   applyHorizontalSystemBarInsets: Boolean = true,
   actionLabels: PostActionLabels? = null,
   sharedElementScope: PostSharedElementScope? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
   val readAlpha =
@@ -270,6 +276,8 @@ internal fun PostListItem(
       readStatus = !readStatus
       updatePostReadStatus(readStatus)
     },
+    onMarkAboveAsRead = onMarkAboveAsRead,
+    onMarkBelowAsRead = onMarkBelowAsRead,
   ) { itemModifier ->
     val containerTransition =
       rememberPostItemSharedContainerTransition(
@@ -425,6 +433,8 @@ internal fun PostListItem(
         onSourceClick = onPostSourceClick,
         actionLabels = actionLabels,
         unreadIndicatorCutoutColor = unreadCutoutColor,
+        onMarkAboveAsRead = onMarkAboveAsRead,
+        onMarkBelowAsRead = onMarkBelowAsRead,
       )
     }
   }
@@ -447,6 +457,8 @@ internal fun SimplePostListItem(
   applyHorizontalSystemBarInsets: Boolean = true,
   actionLabels: PostActionLabels? = null,
   sharedElementScope: PostSharedElementScope? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
   val readAlpha =
@@ -506,6 +518,8 @@ internal fun SimplePostListItem(
       readStatus = !readStatus
       updatePostReadStatus(readStatus)
     },
+    onMarkAboveAsRead = onMarkAboveAsRead,
+    onMarkBelowAsRead = onMarkBelowAsRead,
   ) { itemModifier ->
     val containerTransition =
       rememberPostItemSharedContainerTransition(
@@ -644,6 +658,8 @@ internal fun SimplePostListItem(
         onSourceClick = onPostSourceClick,
         actionLabels = actionLabels,
         unreadIndicatorCutoutColor = unreadCutoutColor,
+        onMarkAboveAsRead = onMarkAboveAsRead,
+        onMarkBelowAsRead = onMarkBelowAsRead,
       )
     }
   }
@@ -663,6 +679,8 @@ internal fun CompactPostListItem(
   contentPadding: PaddingValues = compactPostListPadding,
   actionLabels: PostActionLabels? = null,
   sharedElementScope: PostSharedElementScope? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
   val readAlpha =
@@ -723,6 +741,8 @@ internal fun CompactPostListItem(
       readStatus = !readStatus
       updatePostReadStatus(readStatus)
     },
+    onMarkAboveAsRead = onMarkAboveAsRead,
+    onMarkBelowAsRead = onMarkBelowAsRead,
   ) { itemModifier ->
     val containerTransition =
       rememberPostItemSharedContainerTransition(
@@ -857,6 +877,8 @@ internal fun CompactPostListItem(
         onBookmarkClick = onPostBookmarkClick,
         onCommentsClick = onPostCommentsClick,
         actionLabels = actionLabels,
+        onMarkAboveAsRead = onMarkAboveAsRead,
+        onMarkBelowAsRead = onMarkBelowAsRead,
       ) {
         readStatus = !readStatus
         updatePostReadStatus(readStatus)

@@ -150,6 +150,9 @@
   <string name="postsLast24Hours">24H</string>
   <string name="markAsRead">Mark as read</string>
   <string name="markAsUnRead">Mark as unread</string>
+  <string name="markAboveAsRead">Mark above as read</string>
+  <string name="markBelowAsRead">Mark below as read</string>
+  <string name="undo">Undo</string>
   <string name="removeFeed">Remove feed</string>
   <string name="delete">Delete</string>
   <string name="removeFeedDesc">Do you want to remove <b>"%1$s"</b>?</string>
@@ -506,6 +509,11 @@
   <plurals name="discoveryCadenceMonthly">
     <item quantity="one">~%1$d post/month</item>
     <item quantity="other">~%1$d posts/month</item>
+  </plurals>
+
+  <plurals name="postsMarkedAsRead">
+    <item quantity="one">%1$d article marked as read</item>
+    <item quantity="other">%1$d articles marked as read</item>
   </plurals>
 
   <string name="premiumPaywallTitle">Unlock Twine Pro</string>

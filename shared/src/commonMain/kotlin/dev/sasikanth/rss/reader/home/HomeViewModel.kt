@@ -36,6 +36,7 @@ import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.ObservableSelectedPost
+import dev.sasikanth.rss.reader.data.repository.PostKey
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
@@ -53,13 +54,14 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -68,6 +70,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -123,8 +126,10 @@ class HomeViewModel(
   val state: StateFlow<HomeState>
     field = MutableStateFlow(defaultState)
 
-  private val _effects = MutableSharedFlow<HomeEffect>()
-  val effects: SharedFlow<HomeEffect> = _effects.asSharedFlow()
+  private val _effects = Channel<HomeEffect>(Channel.BUFFERED)
+  val effects: Flow<HomeEffect> = _effects.receiveAsFlow()
+
+  private val markRelativeMutex = Mutex()
 
   val openPost: SharedFlow<Pair<Int, ResolvedPost>>
     field = MutableSharedFlow<Pair<Int, ResolvedPost>>()
@@ -158,6 +163,9 @@ class HomeViewModel(
         updatePostReadStatus(event.postId, event.updatedReadStatus)
       is HomeEvent.MarkPostsAsRead -> markPostsAsRead(event.source)
       is HomeEvent.MarkPostsAsReadByIds -> markPostsAsReadByIds(event.postIds)
+      is HomeEvent.MarkPostsAboveAsRead -> markRelativePostsAsRead(event.post, markAbove = true)
+      is HomeEvent.MarkPostsBelowAsRead -> markRelativePostsAsRead(event.post, markAbove = false)
+      is HomeEvent.UndoMarkPostsAsRead -> undoMarkPostsAsRead(event.posts)
       is HomeEvent.MarkFeaturedPostsAsRead -> markFeaturedPostAsRead(event.postId)
       is HomeEvent.OnVisiblePostsChanged ->
         onVisiblePostsChanged(event.visiblePosts, event.firstVisibleItemIndex)
@@ -484,7 +492,7 @@ class HomeViewModel(
       scrollReadPostsBuffer.flush()
       state.update { it.copy(unreadSinceLastSync = null) }
       refreshPolicy.updateLastRefreshedAt()
-      _effects.emit(HomeEffect.RequestInAppRating)
+      _effects.send(HomeEffect.RequestInAppRating)
     }
   }
 
@@ -518,6 +526,83 @@ class HomeViewModel(
     }
   }
 
+  private fun markRelativePostsAsRead(post: ResolvedPost, markAbove: Boolean) {
+    viewModelScope.launch {
+      if (!markRelativeMutex.tryLock()) return@launch
+      try {
+        scrollReadPostsBuffer.flush()
+
+        val currentState = state.value
+        val activeSource = currentState.activeSource
+        if (activeSource is FeedGroup && activeSource.feedIds.isEmpty()) return@launch
+
+        val activeSourceIds = activeSourceIds(activeSource)
+        val postsAfter = postsThresholdTime(currentState.postsType, currentState.lastRefreshedAt)
+        val postsUpperBound =
+          currentState.lastRefreshedAt?.toInstant(TimeZone.currentSystemDefault())
+            ?: Clock.System.now()
+        val featuredPosts =
+          effectiveFeaturedPosts().map {
+            PostKey(id = it.resolvedPost.id, sourceId = it.resolvedPost.sourceId)
+          }
+
+        val markedPosts =
+          if (markAbove) {
+            rssRepository.markPostsAboveAsRead(
+              postId = post.id,
+              postSourceId = post.sourceId,
+              postDate = post.date,
+              postCreatedAt = post.createdAt,
+              activeSourceIds = activeSourceIds,
+              postsSortOrder = currentState.postsSortOrder,
+              postsAfter = postsAfter,
+              postsUpperBound = postsUpperBound,
+              featuredPosts = featuredPosts,
+            )
+          } else {
+            rssRepository.markPostsBelowAsRead(
+              postId = post.id,
+              postSourceId = post.sourceId,
+              postDate = post.date,
+              postCreatedAt = post.createdAt,
+              activeSourceIds = activeSourceIds,
+              postsSortOrder = currentState.postsSortOrder,
+              postsAfter = postsAfter,
+              postsUpperBound = postsUpperBound,
+              featuredPosts = featuredPosts,
+            )
+          }
+
+        if (markedPosts.isNotEmpty()) {
+          val scrollToAnchor =
+            if (markAbove && currentState.postsType == PostsType.UNREAD) {
+              PostKey(id = post.id, sourceId = post.sourceId)
+            } else {
+              null
+            }
+          _effects.send(
+            HomeEffect.ShowMarkAsReadUndoSnackbar(
+              markedPosts = markedPosts,
+              scrollToAnchor = scrollToAnchor,
+            )
+          )
+        }
+      } finally {
+        markRelativeMutex.unlock()
+      }
+    }
+  }
+
+  private fun undoMarkPostsAsRead(posts: Set<PostKey>) {
+    if (posts.isEmpty()) return
+
+    viewModelScope.launch {
+      markRelativeMutex.withLock {
+        rssRepository.updatePostReadStatusByKeys(posts = posts, read = false)
+      }
+    }
+  }
+
   private fun updatePostReadStatus(postId: String, updatedReadStatus: Boolean) {
     viewModelScope.launch {
       rssRepository.updatePostReadStatus(read = updatedReadStatus, id = postId)
@@ -541,8 +626,10 @@ class HomeViewModel(
     }
   }
 
-  private fun postsThresholdTime(postsType: PostsType): Instant {
-    val lastRefreshedAt = state.value.lastRefreshedAt
+  private fun postsThresholdTime(
+    postsType: PostsType,
+    lastRefreshedAt: LocalDateTime? = state.value.lastRefreshedAt,
+  ): Instant {
     return if (lastRefreshedAt != null) {
       PostsFilterUtils.postsThresholdTime(postsType, lastRefreshedAt)
     } else {
@@ -571,7 +658,7 @@ class HomeViewModel(
       if (state.value.unreadSinceLastSync?.hasNewArticles == true) {
         state.update { it.copy(unreadSinceLastSync = null) }
         refreshPolicy.updateLastRefreshedAt()
-        _effects.emit(HomeEffect.RequestInAppRating)
+        _effects.send(HomeEffect.RequestInAppRating)
       }
       when (val selectedSource = state.value.activeSource) {
         is FeedGroup -> syncCoordinator.triggerPull(selectedSource.feedIds)

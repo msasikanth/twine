@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +97,8 @@ internal fun PostsList(
   onPostCommentsClick: (String) -> Unit,
   onPostSourceClick: (String) -> Unit,
   updateReadStatus: (String, Boolean) -> Unit,
+  onMarkAboveAsRead: (ResolvedPost) -> Unit,
+  onMarkBelowAsRead: (ResolvedPost) -> Unit,
   modifier: Modifier = Modifier,
   activeReaderPostId: String? = null,
   selectedPostIndex: Int = -1,
@@ -136,6 +139,8 @@ internal fun PostsList(
     } else {
       0.dp
     }
+
+  val hasNonFeaturedPosts by remember(posts) { computedStateOf { posts().itemCount > 0 } }
 
   LaunchedEffect(listState, featuredPosts, featuredPostsPagerState, markAsReadOn) {
     if (markAsReadOn != MarkAsReadOn.Scroll) {
@@ -210,18 +215,34 @@ internal fun PostsList(
         onPostCommentsClick = onPostCommentsClick,
         onPostSourceClick = onPostSourceClick,
         updateReadStatus = updateReadStatus,
+        hasNonFeaturedPosts = hasNonFeaturedPosts,
+        onMarkAboveAsRead = onMarkAboveAsRead,
+        onMarkBelowAsRead = onMarkBelowAsRead,
       )
     }
 
     val posts = posts.invoke()
+    val itemCount = posts.itemCount
     items(
-      count = posts.itemCount,
+      count = itemCount,
       key = { index -> posts.peek(index)?.let(PostListKey::encode) ?: index },
       contentType = { postItemContentType(homeViewMode) },
     ) { index ->
       val post = posts[index] ?: return@items
       val highlighted = post.id == activeReaderPostId || index == selectedPostIndex
       val itemModifier = if (itemAnimationsEnabled) animatePostItem() else Modifier
+      val markAboveCallback =
+        if (index > 0 || featuredPosts.isNotEmpty()) {
+          { onMarkAboveAsRead(post) }
+        } else {
+          null
+        }
+      val markBelowCallback =
+        if (index < itemCount - 1) {
+          { onMarkBelowAsRead(post) }
+        } else {
+          null
+        }
 
       when (homeViewMode) {
         HomeViewMode.Default -> {
@@ -242,6 +263,8 @@ internal fun PostsList(
             applyHorizontalSystemBarInsets = false,
             actionLabels = actionLabels,
             sharedElementScope = PostSharedElementScope.Home,
+            onMarkAboveAsRead = markAboveCallback,
+            onMarkBelowAsRead = markBelowCallback,
           )
         }
         HomeViewMode.Simple -> {
@@ -262,6 +285,8 @@ internal fun PostsList(
             applyHorizontalSystemBarInsets = false,
             actionLabels = actionLabels,
             sharedElementScope = PostSharedElementScope.Home,
+            onMarkAboveAsRead = markAboveCallback,
+            onMarkBelowAsRead = markBelowCallback,
           )
         }
         HomeViewMode.Compact -> {
@@ -279,6 +304,8 @@ internal fun PostsList(
             contentPadding = compactItemPadding,
             actionLabels = actionLabels,
             sharedElementScope = PostSharedElementScope.Home,
+            onMarkAboveAsRead = markAboveCallback,
+            onMarkBelowAsRead = markBelowCallback,
           )
         }
       }

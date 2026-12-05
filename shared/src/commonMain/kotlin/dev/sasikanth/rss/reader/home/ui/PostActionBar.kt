@@ -63,11 +63,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.DropdownMenu
+import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.resources.icons.ArrowDown
+import dev.sasikanth.rss.reader.resources.icons.ArrowUp
 import dev.sasikanth.rss.reader.resources.icons.Bookmark
 import dev.sasikanth.rss.reader.resources.icons.Bookmarked
 import dev.sasikanth.rss.reader.resources.icons.Comments
@@ -91,8 +94,10 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.bookmark
 import twine.shared.generated.resources.comments
+import twine.shared.generated.resources.markAboveAsRead
 import twine.shared.generated.resources.markAsRead
 import twine.shared.generated.resources.markAsUnRead
+import twine.shared.generated.resources.markBelowAsRead
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.openWebsite
 import twine.shared.generated.resources.readingTimeEstimate
@@ -150,6 +155,8 @@ internal fun PostActionBar(
   onSourceClick: () -> Unit,
   actionLabels: PostActionLabels? = null,
   unreadIndicatorCutoutColor: (() -> Color)? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -223,6 +230,8 @@ internal fun PostActionBar(
       onCommentsClick = onCommentsClick,
       togglePostReadClick = onTogglePostReadClick,
       actionLabels = actionLabels,
+      onMarkAboveAsRead = onMarkAboveAsRead,
+      onMarkBelowAsRead = onMarkBelowAsRead,
     )
   }
 }
@@ -404,6 +413,8 @@ internal fun PostActions(
   onBookmarkClick: () -> Unit,
   onCommentsClick: () -> Unit,
   actionLabels: PostActionLabels? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
   togglePostReadClick: () -> Unit,
 ) {
   Row(
@@ -472,6 +483,8 @@ internal fun PostActions(
           coroutineScope = coroutineScope,
           onDropdownChange = onDropdownChange,
           togglePostReadClick = togglePostReadClick,
+          onMarkAboveAsRead = onMarkAboveAsRead,
+          onMarkBelowAsRead = onMarkBelowAsRead,
         )
       }
     }
@@ -494,6 +507,8 @@ internal fun PostActionsContextMenu(
   modifier: Modifier = Modifier,
   alwaysShowMarkAsUnread: Boolean = false,
   hideMarkAsOptions: Boolean = false,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   val coroutineScope = rememberCoroutineScope()
 
@@ -511,6 +526,8 @@ internal fun PostActionsContextMenu(
       coroutineScope = coroutineScope,
       onDropdownChange = { if (!it) onDismissRequest() },
       togglePostReadClick = togglePostReadClick,
+      onMarkAboveAsRead = onMarkAboveAsRead,
+      onMarkBelowAsRead = onMarkBelowAsRead,
     )
   }
 }
@@ -525,8 +542,14 @@ private fun PostActionsMenuItems(
   coroutineScope: CoroutineScope,
   onDropdownChange: (Boolean) -> Unit,
   togglePostReadClick: () -> Unit,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
-  if (config.showToggleReadUnreadOption && !hideMarkAsOptions) {
+  val showToggleReadUnread = config.showToggleReadUnreadOption && !hideMarkAsOptions
+  val showMarkAbove = !hideMarkAsOptions && onMarkAboveAsRead != null
+  val showMarkBelow = !hideMarkAsOptions && onMarkBelowAsRead != null
+
+  if (showToggleReadUnread) {
     val markAsReadLabel =
       if (alwaysShowMarkAsUnread || postRead) {
         stringResource(Res.string.markAsUnRead)
@@ -551,6 +574,38 @@ private fun PostActionsMenuItems(
         }
       },
     )
+  }
+
+  if (showMarkAbove) {
+    val markAboveLabel = stringResource(Res.string.markAboveAsRead)
+    DropdownMenuItem(
+      modifier = Modifier.fillMaxWidth(),
+      leadingIcon = TwineIcons.ArrowUp,
+      text = markAboveLabel,
+      contentDescription = markAboveLabel,
+      onClick = {
+        onDropdownChange(false)
+        onMarkAboveAsRead()
+      },
+    )
+  }
+
+  if (showMarkBelow) {
+    val markBelowLabel = stringResource(Res.string.markBelowAsRead)
+    DropdownMenuItem(
+      modifier = Modifier.fillMaxWidth(),
+      leadingIcon = TwineIcons.ArrowDown,
+      text = markBelowLabel,
+      contentDescription = markBelowLabel,
+      onClick = {
+        onDropdownChange(false)
+        onMarkBelowAsRead()
+      },
+    )
+  }
+
+  if (showToggleReadUnread || showMarkAbove || showMarkBelow) {
+    DropdownMenuDivider()
   }
 
   val linkHandler = LocalLinkHandler.current
