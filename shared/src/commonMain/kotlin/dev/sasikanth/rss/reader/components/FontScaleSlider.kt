@@ -17,27 +17,17 @@
 
 package dev.sasikanth.rss.reader.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,8 +35,6 @@ import dev.sasikanth.rss.reader.resources.icons.FormatSize
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import kotlin.math.roundToInt
-
-private val FontScaleThumbShape = RoundedCornerShape(50)
 
 @Composable
 internal fun FontScaleSlider(
@@ -58,8 +46,6 @@ internal fun FontScaleSlider(
   onValueChangeFinished: (() -> Unit)? = null,
   horizontalPadding: Dp = 24.dp,
 ) {
-  val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
-
   Row(
     modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPadding),
     verticalAlignment = Alignment.CenterVertically,
@@ -71,32 +57,13 @@ internal fun FontScaleSlider(
       tint = AppTheme.colorScheme.onSurface,
     )
 
-    val sliderColors =
-      SliderDefaults.colors(
-        activeTrackColor = AppTheme.colorScheme.primary,
-        inactiveTickColor = AppTheme.colorScheme.inverseSurface,
-        inactiveTrackColor = AppTheme.colorScheme.surfaceContainerHigh,
-      )
-    val sliderState = rememberSliderState(value = value, steps = steps, trackRange = valueRange)
-    sliderState.value = value
-
     Slider(
       modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
-      state = sliderState,
+      value = value,
+      valueRange = valueRange,
+      steps = steps,
       onValueChange = onValueChange,
-      onValueChangeFinished = { currentOnValueChangeFinished?.invoke() },
-      thumb = {
-        Box(
-          modifier =
-            Modifier.requiredSize(24.dp)
-              .shadow(elevation = 2.dp, shape = FontScaleThumbShape)
-              .background(AppTheme.colorScheme.inverseSurface, FontScaleThumbShape)
-              .border(1.dp, AppTheme.colorScheme.secondary, FontScaleThumbShape)
-        )
-      },
-      track = {
-        SliderDefaults.Track(sliderState = it, thumbTrackGapSize = 0.dp, colors = sliderColors)
-      },
+      onValueChangeFinished = onValueChangeFinished,
     )
 
     Text(

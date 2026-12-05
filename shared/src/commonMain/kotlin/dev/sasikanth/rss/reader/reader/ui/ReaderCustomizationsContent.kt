@@ -17,10 +17,7 @@
 
 package dev.sasikanth.rss.reader.reader.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,22 +30,18 @@ import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.FontScaleSlider
+import dev.sasikanth.rss.reader.components.Slider
 import dev.sasikanth.rss.reader.components.ThemeVariantIconButton
 import dev.sasikanth.rss.reader.components.TypefacePickerRow
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
@@ -65,7 +58,6 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.readerCustomisationsTypeface
 import twine.shared.generated.resources.themeVariantColorScheme
 
-private val CustomizationsPillShape = RoundedCornerShape(50)
 private val ThemeVariantRowPadding = PaddingValues(horizontal = 28.dp, vertical = 8.dp)
 private val TypefaceRowPadding =
   PaddingValues(start = 28.dp, top = 8.dp, end = 28.dp, bottom = 16.dp)
@@ -166,31 +158,12 @@ private fun FontLineHeightStepper(
       tint = AppTheme.colorScheme.onSurface,
     )
 
-    val sliderColors =
-      SliderDefaults.colors(
-        activeTrackColor = AppTheme.colorScheme.primary,
-        inactiveTickColor = AppTheme.colorScheme.inverseSurface,
-        inactiveTrackColor = AppTheme.colorScheme.surfaceContainerHigh,
-      )
-    val sliderState = rememberSliderState(value = defaultValue, steps = 9, trackRange = 1f..2f)
-    sliderState.value = defaultValue
-
     Slider(
       modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
-      state = sliderState,
+      value = defaultValue,
+      valueRange = 1f..2f,
+      steps = 9,
       onValueChange = onValueChange,
-      thumb = {
-        Box(
-          modifier =
-            Modifier.requiredSize(24.dp)
-              .shadow(elevation = 2.dp, shape = CustomizationsPillShape)
-              .background(AppTheme.colorScheme.inverseSurface, CustomizationsPillShape)
-              .border(1.dp, AppTheme.colorScheme.secondary, CustomizationsPillShape)
-        )
-      },
-      track = {
-        SliderDefaults.Track(sliderState = it, thumbTrackGapSize = 0.dp, colors = sliderColors)
-      },
     )
 
     Text(
