@@ -1,0 +1,395 @@
+/*
+ * Copyright 2026 Sasikanth Miriyampalli
+ *
+ * Licensed under the GPL, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.gnu.org/licenses/gpl-3.0.en.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package dev.sasikanth.rss.reader.ui
+
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+
+internal const val FLOATING_SPATIAL_DAMPING = 0.88f
+internal const val FLOATING_SPATIAL_STIFFNESS = 550f
+internal const val FLOATING_QUICK_DAMPING = 0.86f
+internal const val FLOATING_QUICK_STIFFNESS = 680f
+
+internal const val WASH_ENTER_DURATION_MS = 260
+internal const val WASH_EXIT_DURATION_MS = 220
+internal const val WASH_FEATHER_FRACTION = 0.55f
+
+private const val WASH_QUANTIZATION_STEPS = 120
+private const val EDGE_FADE_STOPS = 12
+
+internal val LightEntranceOffset = 12.dp
+
+internal val FloatingEnterEffectSpec: FiniteAnimationSpec<Float> =
+  tween(durationMillis = 180, easing = FastOutSlowInEasing)
+
+internal val FloatingExitEffectSpec: FiniteAnimationSpec<Float> =
+  tween(durationMillis = 120, easing = FastOutSlowInEasing)
+
+internal fun <T> floatingSpatialSpring(visibilityThreshold: T? = null): SpringSpec<T> =
+  spring(
+    dampingRatio = FLOATING_SPATIAL_DAMPING,
+    stiffness = FLOATING_SPATIAL_STIFFNESS,
+    visibilityThreshold = visibilityThreshold,
+  )
+
+internal fun <T> floatingQuickSpring(visibilityThreshold: T? = null): SpringSpec<T> =
+  spring(
+    dampingRatio = FLOATING_QUICK_DAMPING,
+    stiffness = FLOATING_QUICK_STIFFNESS,
+    visibilityThreshold = visibilityThreshold,
+  )
+
+internal fun lightEnterVertical(offsetFraction: Float = 0.25f): EnterTransition =
+  slideInVertically(
+    animationSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold),
+    initialOffsetY = { (it * offsetFraction).roundToInt() },
+  ) + fadeIn(animationSpec = FloatingEnterEffectSpec)
+
+internal fun lightExitVertical(offsetFraction: Float = 0.25f): ExitTransition =
+  slideOutVertically(
+    animationSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold),
+    targetOffsetY = { (it * offsetFraction).roundToInt() },
+  ) + fadeOut(animationSpec = FloatingExitEffectSpec)
+
+internal val SharedImageBoundsTransform = BoundsTransform { _, _ ->
+  spring(dampingRatio = 0.92f, stiffness = 460f, visibilityThreshold = Rect.VisibilityThreshold)
+}
+
+internal val SharedImageCornerRadiusSpec: FiniteAnimationSpec<Dp> =
+  spring(dampingRatio = 0.92f, stiffness = 460f, visibilityThreshold = Dp.VisibilityThreshold)
+
+internal val SharedFloatingSurfaceBoundsTransform = BoundsTransform { _, _ ->
+  spring(dampingRatio = 0.88f, stiffness = 540f, visibilityThreshold = Rect.VisibilityThreshold)
+}
+
+internal val SharedFloatingSurfaceCornerRadiusSpec: FiniteAnimationSpec<Dp> =
+  spring(dampingRatio = 0.88f, stiffness = 540f, visibilityThreshold = Dp.VisibilityThreshold)
+
+internal val TwineImageViewerBoundsTransform = BoundsTransform { _, _ ->
+  spring(dampingRatio = 0.94f, stiffness = 420f, visibilityThreshold = Rect.VisibilityThreshold)
+}
+
+internal val TwineImageViewerCornerRadiusSpec: FiniteAnimationSpec<Dp> =
+  spring(dampingRatio = 0.94f, stiffness = 420f, visibilityThreshold = Dp.VisibilityThreshold)
+
+internal fun <S> AnimatedContentTransitionScope<S>.horizontalStepTransform(
+  forward: Boolean,
+  isRtl: Boolean = false,
+): ContentTransform {
+  val dir = (if (forward) 1 else -1) * (if (isRtl) -1 else 1)
+  val enter =
+    slideInHorizontally(
+      animationSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold),
+      initialOffsetX = { (it * 0.28f * dir).roundToInt() },
+    ) +
+      fadeIn(
+        animationSpec = tween(durationMillis = 200, delayMillis = 40, easing = FastOutSlowInEasing)
+      )
+  val exit =
+    slideOutHorizontally(
+      animationSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold),
+      targetOffsetX = { (-it * 0.22f * dir).roundToInt() },
+    ) + fadeOut(animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing))
+
+  return enter togetherWith
+    exit using
+    SizeTransform(clip = true) { _, _ -> floatingSpatialSpring(IntSize.VisibilityThreshold) }
+}
+
+internal enum class WashDirection {
+  DissolveTopToBottom,
+  RevealTopToBottom,
+}
+
+internal fun computeWashMaskAlphas(
+  progress: Float,
+  direction: WashDirection,
+  sampleCount: Int = 13,
+  feather: Float = WASH_FEATHER_FRACTION,
+): FloatArray {
+  val count = sampleCount.coerceAtLeast(2)
+  val clampedProgress = progress.coerceIn(0f, 1f)
+  val safeFeather = feather.coerceAtLeast(0.01f)
+  val alphas = FloatArray(count)
+
+  if (clampedProgress <= 0f) {
+    alphas.fill(1f)
+    return alphas
+  }
+  if (clampedProgress >= 1f) {
+    alphas.fill(0f)
+    return alphas
+  }
+
+  for (i in 0 until count) {
+    val y = i / (count - 1).toFloat()
+    val t =
+      when (direction) {
+        WashDirection.DissolveTopToBottom -> {
+          val bandEnd = clampedProgress * (1f + safeFeather)
+          val bandStart = bandEnd - safeFeather
+          ((y - bandStart) / safeFeather).coerceIn(0f, 1f)
+        }
+        WashDirection.RevealTopToBottom -> {
+          val reveal = 1f - clampedProgress
+          val bandEnd = reveal * (1f + safeFeather)
+          ((bandEnd - y) / safeFeather).coerceIn(0f, 1f)
+        }
+      }
+    alphas[i] = quinticSmootherStep(t)
+  }
+
+  return alphas
+}
+
+@Composable
+internal fun Modifier.contentWashMask(
+  progressProvider: () -> Float,
+  directionProvider: () -> WashDirection,
+): Modifier {
+  val cache = remember { WashBrushCache() }
+  return this.graphicsLayer {
+      val p = progressProvider().coerceIn(0f, 1f)
+      compositingStrategy =
+        if (p > 0.001f && p < 0.999f) {
+          CompositingStrategy.Offscreen
+        } else {
+          CompositingStrategy.Auto
+        }
+    }
+    .drawWithContent {
+      val p = progressProvider().coerceIn(0f, 1f)
+      if (p >= 0.999f) {
+        return@drawWithContent
+      }
+      drawContent()
+      if (p > 0.001f && size.height > 0f) {
+        val brush = cache.getOrCreate(p, directionProvider(), size.height)
+        drawRect(brush = brush, blendMode = BlendMode.DstIn)
+      }
+    }
+}
+
+internal fun Modifier.verticalAlphaEdgeFade(
+  topFadeSolidPx: Float = 0f,
+  topFadeDistancePx: Float = 0f,
+  topAlphaProvider: () -> Float = { 0f },
+  bottomFadeHeightPx: Float = 0f,
+  bottomAlphaProvider: () -> Float = { 0f },
+): Modifier = composed {
+  val cache = remember { EdgeFadeBrushCache() }
+  this.graphicsLayer {
+      val topAlpha = topAlphaProvider().coerceIn(0f, 1f)
+      val bottomAlpha = bottomAlphaProvider().coerceIn(0f, 1f)
+      compositingStrategy =
+        if (topAlpha > 0.001f || bottomAlpha > 0.001f) {
+          CompositingStrategy.Offscreen
+        } else {
+          CompositingStrategy.Auto
+        }
+    }
+    .drawWithContent {
+      drawContent()
+      if (size.width <= 0f || size.height <= 0f) return@drawWithContent
+
+      val topAlpha = topAlphaProvider().coerceIn(0f, 1f)
+      val bottomAlpha = bottomAlphaProvider().coerceIn(0f, 1f)
+
+      val topTotal = (topFadeSolidPx + topFadeDistancePx).coerceAtLeast(0f)
+      if (topAlpha > 0.001f && topTotal > 0f) {
+        val topBrush =
+          cache.getOrCreateTop(
+            solidPx = topFadeSolidPx,
+            fadePx = topFadeDistancePx,
+            fadeAlpha = topAlpha,
+          )
+        drawRect(
+          brush = topBrush,
+          topLeft = Offset.Zero,
+          size = Size(size.width, topTotal.coerceAtMost(size.height)),
+          blendMode = BlendMode.DstIn,
+        )
+      }
+
+      if (bottomAlpha > 0.001f && bottomFadeHeightPx > 0f) {
+        val clampedBottomHeight = bottomFadeHeightPx.coerceAtMost(size.height)
+        val bottomStartY = size.height - clampedBottomHeight
+        val bottomBrush =
+          cache.getOrCreateBottom(
+            startY = bottomStartY,
+            endY = size.height,
+            fadeAlpha = bottomAlpha,
+          )
+        drawRect(
+          brush = bottomBrush,
+          topLeft = Offset(0f, bottomStartY),
+          size = Size(size.width, clampedBottomHeight),
+          blendMode = BlendMode.DstIn,
+        )
+      }
+    }
+}
+
+private class WashBrushCache {
+  private var lastStep = -1
+  private var lastDirection: WashDirection? = null
+  private var lastHeight = Float.NaN
+  private var cachedBrush: Brush? = null
+
+  fun getOrCreate(progress: Float, direction: WashDirection, height: Float): Brush {
+    val step = (progress.coerceIn(0f, 1f) * WASH_QUANTIZATION_STEPS).roundToInt()
+    val existing = cachedBrush
+    if (
+      existing != null && lastStep == step && lastDirection == direction && lastHeight == height
+    ) {
+      return existing
+    }
+
+    val quantizedProgress = step / WASH_QUANTIZATION_STEPS.toFloat()
+    val alphas = computeWashMaskAlphas(progress = quantizedProgress, direction = direction)
+    val stops =
+      Array(alphas.size) { index ->
+        val position = index / (alphas.size - 1).toFloat()
+        position to Color.Black.copy(alpha = alphas[index])
+      }
+    return Brush.verticalGradient(colorStops = stops, startY = 0f, endY = height).also {
+      lastStep = step
+      lastDirection = direction
+      lastHeight = height
+      cachedBrush = it
+    }
+  }
+}
+
+private class EdgeFadeBrushCache {
+  private var lastTopSolidPx = Float.NaN
+  private var lastTopFadePx = Float.NaN
+  private var lastTopStep = -1
+  private var cachedTopBrush: Brush? = null
+
+  private var lastBottomStartY = Float.NaN
+  private var lastBottomEndY = Float.NaN
+  private var lastBottomStep = -1
+  private var cachedBottomBrush: Brush? = null
+
+  fun getOrCreateTop(solidPx: Float, fadePx: Float, fadeAlpha: Float): Brush {
+    val step = (fadeAlpha.coerceIn(0f, 1f) * WASH_QUANTIZATION_STEPS).roundToInt()
+    val existing = cachedTopBrush
+    if (
+      existing != null &&
+        lastTopSolidPx == solidPx &&
+        lastTopFadePx == fadePx &&
+        lastTopStep == step
+    ) {
+      return existing
+    }
+
+    val quantizedFade = step / WASH_QUANTIZATION_STEPS.toFloat()
+    val totalHeight = (solidPx + fadePx).coerceAtLeast(1f)
+    val solidFraction = (solidPx / totalHeight).coerceIn(0f, 1f)
+    val fadeSpan = 1f - solidFraction
+    val minMaskAlpha = 1f - quantizedFade
+    val stops = ArrayList<Pair<Float, Color>>(EDGE_FADE_STOPS + 2)
+    if (solidFraction > 0f) {
+      stops.add(0f to Color.Black.copy(alpha = minMaskAlpha))
+    }
+    for (i in 0..EDGE_FADE_STOPS) {
+      val t = i / EDGE_FADE_STOPS.toFloat()
+      val maskAlpha = minMaskAlpha + (1f - minMaskAlpha) * quinticSmootherStep(t)
+      stops.add((solidFraction + t * fadeSpan) to Color.Black.copy(alpha = maskAlpha))
+    }
+
+    return Brush.verticalGradient(
+        colorStops = stops.toTypedArray(),
+        startY = 0f,
+        endY = totalHeight,
+      )
+      .also {
+        lastTopSolidPx = solidPx
+        lastTopFadePx = fadePx
+        lastTopStep = step
+        cachedTopBrush = it
+      }
+  }
+
+  fun getOrCreateBottom(startY: Float, endY: Float, fadeAlpha: Float): Brush {
+    val step = (fadeAlpha.coerceIn(0f, 1f) * WASH_QUANTIZATION_STEPS).roundToInt()
+    val existing = cachedBottomBrush
+    if (
+      existing != null &&
+        lastBottomStartY == startY &&
+        lastBottomEndY == endY &&
+        lastBottomStep == step
+    ) {
+      return existing
+    }
+
+    val quantizedFade = step / WASH_QUANTIZATION_STEPS.toFloat()
+    val minMaskAlpha = 1f - quantizedFade
+    val stops =
+      Array(EDGE_FADE_STOPS + 1) { i ->
+        val t = i / EDGE_FADE_STOPS.toFloat()
+        val maskAlpha = 1f - (1f - minMaskAlpha) * quinticSmootherStep(t)
+        t to Color.Black.copy(alpha = maskAlpha)
+      }
+
+    return Brush.verticalGradient(colorStops = stops, startY = startY, endY = endY).also {
+      lastBottomStartY = startY
+      lastBottomEndY = endY
+      lastBottomStep = step
+      cachedBottomBrush = it
+    }
+  }
+}
+
+private fun quinticSmootherStep(t: Float): Float = t * t * t * (t * (t * 6f - 15f) + 10f)
