@@ -104,6 +104,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.PostKey
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsState
@@ -275,6 +276,7 @@ internal fun HomeScreen(
   val rootSizeClass = LocalRootWindowSizeClass.current
   val forceShowAllPosts =
     shouldBlockImage ||
+      state.homeViewMode == HomeViewMode.Expanded ||
       rootSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 
   val posts =

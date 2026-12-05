@@ -22,7 +22,9 @@ package dev.sasikanth.rss.reader.home.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,7 +35,10 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -57,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -70,14 +76,22 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
+import coil3.compose.AsyncImage as CoilAsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.size.Size
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.components.image.asyncImageMemoryCacheKey
+import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
+import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.resources.icons.Platform
@@ -92,10 +106,14 @@ import dev.sasikanth.rss.reader.ui.rememberPostSharedTitleModifier
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
+import dev.sasikanth.rss.reader.utils.disableAnimation
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.onDesktopContextMenu
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.math.roundToInt
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 
 private val PostListExpandedPadding = PaddingValues(horizontal = 64.dp)
 private val PostListCompactPadding = PaddingValues(0.dp)
@@ -104,6 +122,10 @@ private val CompactPostListDefaultPadding = PaddingValues(horizontal = 24.dp, ve
 private val PostItemCornerRadius = 24.dp
 private val PostItemHighlightHorizontalPadding = 8.dp
 private val PostItemShape = RoundedCornerShape(PostItemCornerRadius)
+private val ExpandedPostItemCornerRadius = 32.dp
+private val ExpandedPostItemShape = RoundedCornerShape(ExpandedPostItemCornerRadius)
+private val ExpandedPostImageCornerRadius = 20.dp
+private val ExpandedPostImageShape = RoundedCornerShape(ExpandedPostImageCornerRadius)
 private val FeedIconShape = RoundedCornerShape(25)
 private val PostListImageSize = Size(256, 256)
 
@@ -195,6 +217,275 @@ private inline fun DesktopContextMenuHost(
     }
   } else {
     content(modifier)
+  }
+}
+
+@Composable
+internal fun ExpandedPostListItem(
+  item: ResolvedPost,
+  onClick: () -> Unit,
+  onPostBookmarkClick: () -> Unit,
+  onPostCommentsClick: () -> Unit,
+  onPostSourceClick: () -> Unit,
+  updatePostReadStatus: (updatedReadStatus: Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+  reduceReadItemAlpha: Boolean = false,
+  highlighted: Boolean = false,
+  postMetadataConfig: PostMetadataConfig = PostMetadataConfig.DEFAULT,
+  contentPadding: PaddingValues = postListPadding,
+  blockImages: Boolean = LocalBlockImage.current,
+  applyHorizontalSystemBarInsets: Boolean = true,
+  actionLabels: PostActionLabels? = null,
+  sharedElementScope: PostSharedElementScope? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
+) {
+  var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val readAlpha =
+    rememberLazyAnimatedFloat(
+      key = item.id,
+      targetValue =
+        if (readStatus && reduceReadItemAlpha) Constants.ITEM_READ_ALPHA
+        else Constants.ITEM_UNREAD_ALPHA,
+    )
+  var showDropdown by remember(item.id) { mutableStateOf(false) }
+  var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
+  val thumbnailUrl =
+    remember(item.imageUrl, item.audioUrl, item.feedCoverArtUrl) { item.resolvePostListImageUrl() }
+  val displayTitle =
+    remember(item.title, item.description) {
+      item.title.ifBlank { item.description }.truncateForDisplay()
+    }
+  val displayDescription = remember(item.description) { item.description.truncateForDisplay() }
+  val highlightAlpha =
+    rememberLazyAnimatedFloat(key = item.id, targetValue = if (highlighted) 1f else 0f)
+  val colorScheme = AppTheme.colorScheme
+  val unreadCutoutColor =
+    remember(colorScheme, highlightAlpha) {
+      {
+        val currentHighlightAlpha = highlightAlpha.value
+        if (currentHighlightAlpha > 0f) {
+          colorScheme.surfaceContainerHighest
+            .copy(alpha = currentHighlightAlpha)
+            .compositeOver(colorScheme.backdrop)
+        } else {
+          colorScheme.backdrop
+        }
+      }
+    }
+  val horizontalInsetsModifier =
+    if (applyHorizontalSystemBarInsets) {
+      val systemBars = WindowInsets.systemBars
+      val horizontalInsets = remember(systemBars) { systemBars.only(WindowInsetsSides.Horizontal) }
+      Modifier.windowInsetsPadding(horizontalInsets)
+    } else {
+      Modifier
+    }
+
+  DesktopContextMenuHost(
+    isDesktop = platform is Platform.Desktop,
+    modifier = modifier,
+    contextMenuOffset = contextMenuOffset,
+    postLink = item.link,
+    postRead = readStatus,
+    config = postMetadataConfig,
+    showDropdown = showDropdown,
+    onDismissRequest = {
+      showDropdown = false
+      contextMenuOffset = null
+    },
+    onTogglePostRead = {
+      readStatus = !readStatus
+      updatePostReadStatus(readStatus)
+    },
+    onMarkAboveAsRead = onMarkAboveAsRead,
+    onMarkBelowAsRead = onMarkBelowAsRead,
+  ) { itemModifier ->
+    val containerTransition =
+      rememberPostItemSharedContainerTransition(
+        scope = sharedElementScope,
+        postId = item.id,
+        ownCornerRadius = ExpandedPostItemCornerRadius,
+        backdropColor = { colorScheme.backdrop },
+        drawOpaqueBackdrop = true,
+      )
+
+    Column(
+      modifier =
+        itemModifier
+          .then(horizontalInsetsModifier)
+          .padding(contentPadding)
+          .padding(horizontal = PostItemHighlightHorizontalPadding)
+          .clip(ExpandedPostItemShape)
+          .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
+          .onDesktopContextMenu { offset ->
+            contextMenuOffset = offset
+            showDropdown = true
+          }
+          .then(containerTransition.modifier)
+          .drawWithCache {
+            val cornerRadius = CornerRadius(ExpandedPostItemCornerRadius.toPx())
+            onDrawBehind {
+              val currentHighlightAlpha = highlightAlpha.value
+              if (currentHighlightAlpha > 0f) {
+                drawRoundRect(
+                  color = colorScheme.surfaceContainerHighest.copy(alpha = currentHighlightAlpha),
+                  cornerRadius = cornerRadius,
+                )
+              }
+            }
+          }
+          .then(
+            if (reduceReadItemAlpha) {
+              Modifier.graphicsLayer {
+                this.alpha = readAlpha.value
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+              }
+            } else {
+              Modifier
+            }
+          )
+          .semantics { contentDescription = displayTitle }
+          .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
+    ) {
+      val overlayAlphaProvider: (() -> Float)? =
+        if (reduceReadItemAlpha) ({ readAlpha.value }) else null
+      val titleSharedModifier =
+        rememberPostSharedTitleModifier(
+          scope = sharedElementScope,
+          postId = item.id,
+          overlayAlphaProvider = overlayAlphaProvider,
+        )
+      val actionBarSharedModifier =
+        rememberPostSharedActionBarModifier(
+          scope = sharedElementScope,
+          postId = item.id,
+          overlayAlphaProvider = overlayAlphaProvider,
+        )
+
+      if (!blockImages && thumbnailUrl != null) {
+        val url = thumbnailUrl
+        val sizeClass = LocalWindowSizeClass.current
+        val imageMaxHeight =
+          when {
+            sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) ->
+              360.dp
+            sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) ->
+              250.dp
+            else -> Dp.Unspecified
+          }
+        val imageTransition =
+          rememberPostSharedImageTransition(
+            scope = sharedElementScope,
+            postId = item.id,
+            ownCornerRadius = ExpandedPostImageCornerRadius,
+            peerCornerRadius = item.readerHeroCornerRadius(),
+            registerAsSource = true,
+            overlayAlphaProvider = overlayAlphaProvider,
+          )
+        val context = LocalPlatformContext.current
+        val memoryCacheKey =
+          remember(url) { featuredImageMemoryCacheKey(url, unlockAspectRatio = false) }
+        val fallbackPlaceholderKey =
+          remember(context, url, memoryCacheKey) {
+            resolveCachedImageMemoryKey(
+              context = context,
+              candidateKeys = listOf(memoryCacheKey, postListImageMemoryCacheKey(url), url),
+            )
+          }
+        val model =
+          remember(context, url, memoryCacheKey, fallbackPlaceholderKey) {
+            ImageRequest.Builder(context)
+              .data(url)
+              .size(FeaturedCardImageSize)
+              .diskCacheKey(url)
+              .memoryCacheKey(memoryCacheKey)
+              .disableAnimation()
+              .apply { fallbackPlaceholderKey?.let { placeholderMemoryCacheKey(it) } }
+              .crossfade(fallbackPlaceholderKey == null)
+              .build()
+          }
+
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .heightIn(max = imageMaxHeight)
+              .aspectRatio(16f / 9f)
+              .then(imageTransition.modifier)
+        ) {
+          CoilAsyncImage(
+            model = model,
+            modifier =
+              Modifier.fillMaxSize()
+                .then(
+                  if (imageTransition.isOverlayTransitionActive) {
+                    Modifier
+                  } else {
+                    Modifier.clip(ExpandedPostImageShape)
+                  }
+                )
+                .drawBehind { drawRect(colorScheme.settledOnSurface.copy(alpha = 0.16f)) },
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+          )
+        }
+
+        Spacer(Modifier.requiredHeight(14.dp))
+      }
+
+      Text(
+        modifier = titleSharedModifier,
+        style = MaterialTheme.typography.headlineSmall,
+        text = displayTitle,
+        color = { colorScheme.onSurface },
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      if (displayDescription.isNotBlank()) {
+        Spacer(Modifier.requiredHeight(6.dp))
+
+        Text(
+          modifier = containerTransition.nonSharedContentModifier,
+          style = MaterialTheme.typography.bodyMedium,
+          text = displayDescription,
+          color = { colorScheme.onSurfaceVariant },
+          maxLines = 3,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      Spacer(Modifier.requiredHeight(8.dp))
+
+      val relativeTimestamp = item.date.formatRelativeTime()
+      PostActionBar(
+        modifier = actionBarSharedModifier,
+        feedName = item.feedName,
+        feedIcon = item.feedIcon,
+        feedHomepageLink = item.feedHomepageLink,
+        showFeedFavIcon = item.showFeedFavIcon,
+        postRead = readStatus,
+        postRelativeTimestamp = relativeTimestamp,
+        postLink = item.link,
+        postBookmarked = item.bookmarked,
+        commentsLink = item.commentsLink,
+        postReadingTimeEstimate = item.feedContentReadingTime ?: 0,
+        onBookmarkClick = onPostBookmarkClick,
+        onCommentsClick = onPostCommentsClick,
+        onTogglePostReadClick = {
+          readStatus = !readStatus
+          updatePostReadStatus(readStatus)
+        },
+        showDropdown = contextMenuOffset == null && showDropdown,
+        onDropdownChange = { showDropdown = it },
+        config = postMetadataConfig,
+        onSourceClick = onPostSourceClick,
+        actionLabels = actionLabels,
+        unreadIndicatorCutoutColor = unreadCutoutColor,
+        onMarkAboveAsRead = onMarkAboveAsRead,
+        onMarkBelowAsRead = onMarkBelowAsRead,
+      )
+    }
   }
 }
 
@@ -882,6 +1173,107 @@ internal fun CompactPostListItem(
       ) {
         readStatus = !readStatus
         updatePostReadStatus(readStatus)
+      }
+    }
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun ExpandedPostListLightPreview() {
+  ExpandedPostListPreviewContent(useDarkTheme = false)
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun ExpandedPostListDarkPreview() {
+  ExpandedPostListPreviewContent(useDarkTheme = true)
+}
+
+@Composable
+private fun ExpandedPostListPreviewContent(useDarkTheme: Boolean) {
+  AppTheme(useDarkTheme = useDarkTheme) {
+    val timeZone = TimeZone.currentSystemDefault()
+    val publishedAt = LocalDate(2026, 12, 4).atStartOfDayIn(timeZone)
+    val samplePosts =
+      listOf(
+        ResolvedPost(
+          id = "1",
+          sourceId = "1",
+          title = "Phones are going to get weird next week at MWC",
+          description =
+            "Expect rotating camera rings, robot arms, and magnetic modules as manufacturers experiment with new hardware.",
+          link = "https://example.com/weird-phones",
+          imageUrl = "https://example.com/cover-1.jpg",
+          audioUrl = null,
+          date = publishedAt,
+          createdAt = publishedAt,
+          commentsLink = "https://example.com/comments/1",
+          flags = emptySet(),
+          feedName = "The Verge",
+          feedIcon = "",
+          feedHomepageLink = "",
+          alwaysFetchFullArticle = false,
+          showFeedFavIcon = false,
+          feedContentReadingTime = 4,
+        ),
+        ResolvedPost(
+          id = "2",
+          sourceId = "2",
+          title = "Why local-first RSS sync keeps getting simpler",
+          description =
+            "A look at lightweight delta updates and SQLite indexing for fast cross-device reading.",
+          link = "https://example.com/local-first-rss",
+          imageUrl = null,
+          audioUrl = null,
+          date = publishedAt,
+          createdAt = publishedAt,
+          commentsLink = null,
+          flags = emptySet(),
+          feedName = "Engineering Notes",
+          feedIcon = "",
+          feedHomepageLink = "",
+          alwaysFetchFullArticle = false,
+          showFeedFavIcon = false,
+          feedContentReadingTime = 6,
+        ),
+        ResolvedPost(
+          id = "3",
+          sourceId = "3",
+          title = "Designing fluid interfaces with dynamic color",
+          description =
+            "Balancing contrast and calm across light and dark reading surfaces without heavy card borders.",
+          link = "https://example.com/dynamic-color",
+          imageUrl = "https://example.com/cover-3.jpg",
+          audioUrl = null,
+          date = publishedAt,
+          createdAt = publishedAt,
+          commentsLink = null,
+          flags = setOf(PostFlag.Read, PostFlag.Bookmarked),
+          feedName = "Design Weekly",
+          feedIcon = "",
+          feedHomepageLink = "",
+          alwaysFetchFullArticle = false,
+          showFeedFavIcon = false,
+          feedContentReadingTime = 3,
+        ),
+      )
+
+    Box(modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop)) {
+      Box(modifier = Modifier.requiredSize(1.dp).focusable())
+      Column(modifier = Modifier.fillMaxSize()) {
+        samplePosts.forEach { post ->
+          ExpandedPostListItem(
+            item = post,
+            onClick = {},
+            onPostBookmarkClick = {},
+            onPostCommentsClick = {},
+            onPostSourceClick = {},
+            updatePostReadStatus = {},
+            reduceReadItemAlpha = true,
+            applyHorizontalSystemBarInsets = false,
+          )
+        }
       }
     }
   }

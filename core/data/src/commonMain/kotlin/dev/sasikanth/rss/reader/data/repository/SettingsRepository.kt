@@ -559,7 +559,7 @@ class SettingsRepository(
 
   private fun mapToHomeViewMode(pref: String?): HomeViewMode {
     if (pref.isNullOrBlank()) return HomeViewMode.Default
-    return HomeViewMode.valueOf(pref)
+    return runCatching { HomeViewMode.valueOf(pref) }.getOrDefault(HomeViewMode.Default)
   }
 
   private fun mapToAppFont(pref: String?): AppFont {
@@ -656,6 +656,7 @@ enum class AudioMarkAsReadThreshold(val value: Float) {
 }
 
 enum class HomeViewMode {
+  Expanded,
   Default,
   Simple,
   Compact,

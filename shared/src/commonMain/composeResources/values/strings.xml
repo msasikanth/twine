@@ -246,6 +246,7 @@
   <string name="readerSettings">Reader screen settings</string>
   <string name="comingSoon">Coming soon</string>
   <string name="homeViewMode">Layout</string>
+  <string name="homeViewModeExpanded">Expanded</string>
   <string name="homeViewModeDefault">Detailed</string>
   <string name="homeViewModeSimple">Simple</string>
   <string name="homeViewModeCompact">Compact</string>

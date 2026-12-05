@@ -214,6 +214,30 @@ class RefreshPolicyAndSettingsFlowTest {
   }
 
   @Test
+  fun homeViewModeDefaultsPersistsExpandedAndFallsBackOnUnknownValue() = runTest {
+    val dataStore = InMemoryPreferencesDataStore()
+    val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    val emissions = mutableListOf<HomeViewMode>()
+
+    val job =
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        settingsRepository.homeViewMode.toList(emissions)
+      }
+
+    assertEquals(listOf(HomeViewMode.Default), emissions)
+
+    settingsRepository.updateHomeViewMode(HomeViewMode.Expanded)
+    dataStore.edit { it[stringPreferencesKey("home_view_mode")] = "UnknownMode" }
+
+    assertEquals(
+      listOf(HomeViewMode.Default, HomeViewMode.Expanded, HomeViewMode.Default),
+      emissions,
+    )
+
+    job.cancel()
+  }
+
+  @Test
   fun appFontScaleFactorDefaultsPersistsAndClampsToBounds() = runTest {
     val dataStore = InMemoryPreferencesDataStore()
     val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)

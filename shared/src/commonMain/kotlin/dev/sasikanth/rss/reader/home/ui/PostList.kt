@@ -245,6 +245,28 @@ internal fun PostsList(
         }
 
       when (homeViewMode) {
+        HomeViewMode.Expanded -> {
+          ExpandedPostListItem(
+            modifier = itemModifier,
+            item = post,
+            highlighted = highlighted,
+            onClick = { onPostClicked(post, index) },
+            onPostBookmarkClick = { onPostBookmarkClick(post) },
+            onPostCommentsClick = { onPostCommentsClick(post.commentsLink!!) },
+            onPostSourceClick = { onPostSourceClick(post.sourceId) },
+            updatePostReadStatus = { updatedReadStatus ->
+              updateReadStatus(post.id, updatedReadStatus)
+            },
+            reduceReadItemAlpha = true,
+            contentPadding = effectiveListItemPadding,
+            blockImages = blockImages,
+            applyHorizontalSystemBarInsets = false,
+            actionLabels = actionLabels,
+            sharedElementScope = PostSharedElementScope.Home,
+            onMarkAboveAsRead = markAboveCallback,
+            onMarkBelowAsRead = markBelowCallback,
+          )
+        }
         HomeViewMode.Default -> {
           PostListItem(
             modifier = itemModifier,

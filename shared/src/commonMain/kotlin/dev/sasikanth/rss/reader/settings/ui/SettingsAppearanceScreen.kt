@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -73,10 +76,9 @@ import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.FontScaleSlider
+import dev.sasikanth.rss.reader.components.SelectablePillChip
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
-import dev.sasikanth.rss.reader.components.ToggleableButtonGroup
-import dev.sasikanth.rss.reader.components.ToggleableButtonItem
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.TypefacePickerRow
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
@@ -87,6 +89,7 @@ import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.home.ui.CompactPostListItem
+import dev.sasikanth.rss.reader.home.ui.ExpandedPostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.SimplePostListItem
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
@@ -106,7 +109,9 @@ import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
+import dev.sasikanth.rss.reader.utils.rememberSelectionListState
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
+import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.math.roundToInt
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -116,6 +121,7 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.homeViewMode
 import twine.shared.generated.resources.homeViewModeCompact
 import twine.shared.generated.resources.homeViewModeDefault
+import twine.shared.generated.resources.homeViewModeExpanded
 import twine.shared.generated.resources.homeViewModeSimple
 import twine.shared.generated.resources.other
 import twine.shared.generated.resources.settingsAmoledSubtitle
@@ -185,6 +191,7 @@ private fun SettingsAppearanceContent(
   goBack: () -> Unit,
   openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
+  listState: LazyListState = rememberLazyListState(),
 ) {
   val layoutDirection = LocalLayoutDirection.current
   var previewAppFontScale by
@@ -202,6 +209,7 @@ private fun SettingsAppearanceContent(
     contentColor = Color.Unspecified,
     content = { padding ->
       LazyColumn(
+        state = listState,
         modifier = Modifier.restrictContentWidth().iosBottomSafeAreaPadding(),
         contentPadding =
           PaddingValues(
@@ -317,12 +325,18 @@ private fun SettingsAppearanceContent(
         item { SubHeader(text = stringResource(Res.string.other)) }
 
         item {
-          SettingsSwitchItem(
-            title = stringResource(Res.string.settingsShowFeaturedSectionTitle),
-            subtitle = stringResource(Res.string.settingsShowFeaturedSectionSubtitle),
-            checked = state.showFeaturedSection,
-            onValueChanged = { dispatch(SettingsEvent.ToggleShowFeaturedSection(it)) },
-          )
+          AnimatedVisibility(
+            visible = state.homeViewMode != HomeViewMode.Expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+          ) {
+            SettingsSwitchItem(
+              title = stringResource(Res.string.settingsShowFeaturedSectionTitle),
+              subtitle = stringResource(Res.string.settingsShowFeaturedSectionSubtitle),
+              checked = state.showFeaturedSection,
+              onValueChanged = { dispatch(SettingsEvent.ToggleShowFeaturedSection(it)) },
+            )
+          }
         }
 
         if (platform !is Platform.Desktop) {
@@ -423,32 +437,42 @@ private fun LayoutSelection(
   previewFontScale: Float,
   onLayoutChanged: (HomeViewMode) -> Unit,
 ) {
-  Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
-    ToggleableButtonGroup(
-      items =
-        listOf(
-          ToggleableButtonItem(
-            label = stringResource(Res.string.homeViewModeDefault),
-            isSelected = homeViewMode == HomeViewMode.Default,
-            identifier = HomeViewMode.Default,
-          ),
-          ToggleableButtonItem(
-            label = stringResource(Res.string.homeViewModeSimple),
-            isSelected = homeViewMode == HomeViewMode.Simple,
-            identifier = HomeViewMode.Simple,
-          ),
-          ToggleableButtonItem(
-            label = stringResource(Res.string.homeViewModeCompact),
-            isSelected = homeViewMode == HomeViewMode.Compact,
-            identifier = HomeViewMode.Compact,
-          ),
-        ),
-      onItemSelected = { onLayoutChanged(it.identifier as HomeViewMode) },
-    )
+  Column(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+    LayoutPickerRow(homeViewMode = homeViewMode, onLayoutChanged = onLayoutChanged)
 
-    Spacer(Modifier.requiredHeight(16.dp))
+    Spacer(Modifier.requiredHeight(12.dp))
 
-    LayoutPreview(homeViewMode = homeViewMode, previewFontScale = previewFontScale)
+    Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+      LayoutPreview(homeViewMode = homeViewMode, previewFontScale = previewFontScale)
+    }
+  }
+}
+
+@Composable
+private fun LayoutPickerRow(
+  homeViewMode: HomeViewMode,
+  onLayoutChanged: (HomeViewMode) -> Unit,
+  modifier: Modifier = Modifier,
+  contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+) {
+  val selectedIndex = HomeViewMode.entries.indexOf(homeViewMode).coerceAtLeast(0)
+  val layoutListState = rememberSelectionListState(selectedIndex)
+
+  LazyRow(
+    state = layoutListState,
+    modifier = modifier.fillMaxWidth().scrollOnMouseWheel(layoutListState),
+    contentPadding = contentPadding,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    items(items = HomeViewMode.entries, key = { it.name }, contentType = { "home-view-mode" }) {
+      mode ->
+      SelectablePillChip(
+        selected = mode == homeViewMode,
+        label = mode.displayName(),
+        onClick = { onLayoutChanged(mode) },
+      )
+    }
   }
 }
 
@@ -511,6 +535,17 @@ private fun LayoutPreview(homeViewMode: HomeViewMode, previewFontScale: Float) {
         CompositionLocalProvider(LocalWindowSizeClass provides previewSizeClass) {
           AnimatedContent(homeViewMode) {
             when (it) {
+              HomeViewMode.Expanded -> {
+                ExpandedPostListItem(
+                  item = mockPost,
+                  onClick = {},
+                  onPostBookmarkClick = {},
+                  onPostCommentsClick = {},
+                  onPostSourceClick = {},
+                  updatePostReadStatus = {},
+                  applyHorizontalSystemBarInsets = false,
+                )
+              }
               HomeViewMode.Default -> {
                 PostListItem(
                   item = mockPost,
@@ -557,6 +592,16 @@ private fun LayoutPreview(homeViewMode: HomeViewMode, previewFontScale: Float) {
             },
           )
     )
+  }
+}
+
+@Composable
+private fun HomeViewMode.displayName(): String {
+  return when (this) {
+    HomeViewMode.Expanded -> stringResource(Res.string.homeViewModeExpanded)
+    HomeViewMode.Default -> stringResource(Res.string.homeViewModeDefault)
+    HomeViewMode.Simple -> stringResource(Res.string.homeViewModeSimple)
+    HomeViewMode.Compact -> stringResource(Res.string.homeViewModeCompact)
   }
 }
 
@@ -609,6 +654,44 @@ private fun SettingsAppearancePreview() {
       dispatch = {},
       goBack = {},
       openPaywall = {},
+    )
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun ExpandedLayoutSettingsLightPreview() {
+  ExpandedLayoutSettingsPreviewContent(useDarkTheme = false)
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun ExpandedLayoutSettingsDarkPreview() {
+  ExpandedLayoutSettingsPreviewContent(useDarkTheme = true)
+}
+
+@Composable
+private fun ExpandedLayoutSettingsPreviewContent(useDarkTheme: Boolean) {
+  AppTheme(useDarkTheme = useDarkTheme) {
+    SettingsAppearanceContent(
+      state =
+        SettingsState.default(
+            appInfo =
+              AppInfo(
+                versionCode = 1,
+                versionName = "1.0.0",
+                isDebugBuild = true,
+                isFoss = false,
+                isGoogleDriveSupported = true,
+                cachePath = { "" },
+                platform = AppPlatform.Android,
+              )
+          )
+          .copy(homeViewMode = HomeViewMode.Expanded, showFeaturedSection = true),
+      dispatch = {},
+      goBack = {},
+      openPaywall = {},
+      listState = rememberLazyListState(initialFirstVisibleItemIndex = 9),
     )
   }
 }
@@ -700,30 +783,14 @@ private fun AquaThemePreviewContent(useDarkTheme: Boolean) {
 
         SubHeader(text = stringResource(Res.string.homeViewMode))
 
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
-          ToggleableButtonGroup(
-            items =
-              listOf(
-                ToggleableButtonItem(
-                  label = stringResource(Res.string.homeViewModeDefault),
-                  isSelected = true,
-                  identifier = HomeViewMode.Default,
-                ),
-                ToggleableButtonItem(
-                  label = stringResource(Res.string.homeViewModeSimple),
-                  isSelected = false,
-                  identifier = HomeViewMode.Simple,
-                ),
-                ToggleableButtonItem(
-                  label = stringResource(Res.string.homeViewModeCompact),
-                  isSelected = false,
-                  identifier = HomeViewMode.Compact,
-                ),
-              ),
-            onItemSelected = {},
-          )
+        LayoutPickerRow(
+          homeViewMode = HomeViewMode.Default,
+          onLayoutChanged = {},
+          contentPadding = PaddingValues(horizontal = 24.dp, vertical = 4.dp),
+        )
 
-          Spacer(Modifier.requiredHeight(8.dp))
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
+          Spacer(Modifier.requiredHeight(4.dp))
 
           Box(
             modifier =

@@ -65,6 +65,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -362,14 +364,19 @@ class HomeViewModel(
     // Started lazily (not WhileSubscribed) so the value stays fresh while the reader
     // screen is on top of home; calculateHomeIndex depends on it to map indices.
     val featuredPosts =
-      combine(
-          allPostsPager.featuredPosts(observableActiveReaderPost.openedPostIds.map { it.toList() }),
-          settingsRepository.showFeaturedSection,
-        ) { featuredPosts, showFeaturedSection ->
-          if (showFeaturedSection) {
-            featuredPosts
+      combine(settingsRepository.showFeaturedSection, settingsRepository.homeViewMode) {
+          showFeaturedSection,
+          homeViewMode ->
+          showFeaturedSection && homeViewMode != HomeViewMode.Expanded
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { showFeatured ->
+          if (showFeatured) {
+            allPostsPager.featuredPosts(
+              observableActiveReaderPost.openedPostIds.map { it.toList() }
+            )
           } else {
-            persistentListOf()
+            flowOf(persistentListOf())
           }
         }
         .stateIn(
