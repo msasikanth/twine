@@ -18,8 +18,8 @@
 package dev.sasikanth.rss.reader.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +53,7 @@ fun UnreadBadge(unreadCount: Long, modifier: Modifier = Modifier) {
     Badge(
       containerColor = backgroundColor,
       contentColor = contentColor,
-      modifier = modifier.size(24.dp),
+      modifier = modifier.defaultMinSize(minWidth = 24.dp, minHeight = 24.dp),
     ) {
       val badgeText = unreadCount.toString()
 

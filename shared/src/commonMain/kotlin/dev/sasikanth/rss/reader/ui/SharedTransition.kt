@@ -69,7 +69,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
-import dev.sasikanth.rss.reader.data.repository.ReaderFont
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 
 internal val LocalSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
@@ -198,7 +198,8 @@ internal class PostSharedTransitionState(
 @Immutable
 internal data class ReaderInitialAppearance(
   val themeVariant: ThemeVariant,
-  val readerFont: ReaderFont,
+  val appFont: AppFont,
+  val readerFont: AppFont?,
   val fontScaleFactor: Float,
   val lineHeightScaleFactor: Float,
 )

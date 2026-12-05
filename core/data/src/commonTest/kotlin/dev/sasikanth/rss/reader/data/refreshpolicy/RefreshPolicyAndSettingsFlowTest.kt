@@ -24,11 +24,13 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -187,5 +189,95 @@ class RefreshPolicyAndSettingsFlowTest {
 
     job1.cancel()
     job2.cancel()
+  }
+
+  @Test
+  fun appFontStyleDefaultsPersistsAndFallsBackOnUnknownValue() = runTest {
+    val dataStore = InMemoryPreferencesDataStore()
+    val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    val emissions = mutableListOf<AppFont>()
+
+    val job =
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        settingsRepository.appFontStyle.toList(emissions)
+      }
+
+    assertEquals(listOf(AppFont.Outfit), emissions)
+
+    settingsRepository.updateAppFont(AppFont.System)
+    settingsRepository.updateAppFont(AppFont.Golos)
+    dataStore.edit { it[stringPreferencesKey("app_font_style")] = "UnknownFont" }
+
+    assertEquals(listOf(AppFont.Outfit, AppFont.System, AppFont.Golos, AppFont.Outfit), emissions)
+
+    job.cancel()
+  }
+
+  @Test
+  fun homeViewModeDefaultsPersistsExpandedAndFallsBackOnUnknownValue() = runTest {
+    val dataStore = InMemoryPreferencesDataStore()
+    val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    val emissions = mutableListOf<HomeViewMode>()
+
+    val job =
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        settingsRepository.homeViewMode.toList(emissions)
+      }
+
+    assertEquals(listOf(HomeViewMode.Default), emissions)
+
+    settingsRepository.updateHomeViewMode(HomeViewMode.Expanded)
+    dataStore.edit { it[stringPreferencesKey("home_view_mode")] = "UnknownMode" }
+
+    assertEquals(
+      listOf(HomeViewMode.Default, HomeViewMode.Expanded, HomeViewMode.Default),
+      emissions,
+    )
+
+    job.cancel()
+  }
+
+  @Test
+  fun appFontScaleFactorDefaultsPersistsAndClampsToBounds() = runTest {
+    val dataStore = InMemoryPreferencesDataStore()
+    val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    val emissions = mutableListOf<Float>()
+
+    val job =
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        settingsRepository.appFontScaleFactor.toList(emissions)
+      }
+
+    assertEquals(listOf(1f), emissions)
+
+    settingsRepository.updateAppFontScaleFactor(1.2f)
+    settingsRepository.updateAppFontScaleFactor(0.5f)
+    settingsRepository.updateAppFontScaleFactor(2.0f)
+
+    assertEquals(listOf(1f, 1.2f, 0.8f, 1.3f), emissions)
+
+    job.cancel()
+  }
+
+  @Test
+  fun readerFontStyleDefaultsToNullPersistsAndClearsBackToNull() = runTest {
+    val dataStore = InMemoryPreferencesDataStore()
+    val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    val emissions = mutableListOf<AppFont?>()
+
+    val job =
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        settingsRepository.readerFontStyle.toList(emissions)
+      }
+
+    assertEquals(listOf<AppFont?>(null), emissions)
+    assertNull(emissions.first())
+
+    settingsRepository.updateReaderFont(AppFont.Lora)
+    settingsRepository.updateReaderFont(null)
+
+    assertEquals(listOf(null, AppFont.Lora, null), emissions)
+
+    job.cancel()
   }
 }

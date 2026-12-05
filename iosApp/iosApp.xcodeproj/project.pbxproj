@@ -13,6 +13,7 @@
 		22983D202F1756B30087F804 /* AppIconCoral.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F804 /* AppIconCoral.icon */; };
 		22983D202F1756B30087F805 /* AppIconRaspberry.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F805 /* AppIconRaspberry.icon */; };
 		22983D202F1756B30087F806 /* AppIconSkyline.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F806 /* AppIconSkyline.icon */; };
+		22983D202F1756B30087F80C /* AppIconAqua.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80C /* AppIconAqua.icon */; };
 		22983D202F1756B30087F807 /* AppIconLavender.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F807 /* AppIconLavender.icon */; };
 		22983D202F1756B30087F808 /* AppIconParchment.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F808 /* AppIconParchment.icon */; };
 		22983D202F1756B30087F809 /* AppIconSlate.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F809 /* AppIconSlate.icon */; };
@@ -24,6 +25,7 @@
 		22983D302F1756B30087F804 /* AppIconCoral.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F804 /* AppIconCoral.icon */; };
 		22983D302F1756B30087F805 /* AppIconRaspberry.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F805 /* AppIconRaspberry.icon */; };
 		22983D302F1756B30087F806 /* AppIconSkyline.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F806 /* AppIconSkyline.icon */; };
+		22983D302F1756B30087F80C /* AppIconAqua.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80C /* AppIconAqua.icon */; };
 		22983D302F1756B30087F807 /* AppIconLavender.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F807 /* AppIconLavender.icon */; };
 		22983D302F1756B30087F808 /* AppIconParchment.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F808 /* AppIconParchment.icon */; };
 		22983D302F1756B30087F809 /* AppIconSlate.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F809 /* AppIconSlate.icon */; };
@@ -75,6 +77,7 @@
 		22983D102F1756B30087F803 /* AppIconAmber.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconAmber.icon; sourceTree = "<group>"; };
 		22983D102F1756B30087F804 /* AppIconCoral.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconCoral.icon; sourceTree = "<group>"; };
 		22983D102F1756B30087F805 /* AppIconRaspberry.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconRaspberry.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F80C /* AppIconAqua.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconAqua.icon; sourceTree = "<group>"; };
 		22983D102F1756B30087F806 /* AppIconSkyline.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconSkyline.icon; sourceTree = "<group>"; };
 		22983D102F1756B30087F807 /* AppIconLavender.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconLavender.icon; sourceTree = "<group>"; };
 		22983D102F1756B30087F808 /* AppIconParchment.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconParchment.icon; sourceTree = "<group>"; };
@@ -166,6 +169,7 @@
 				22983D102F1756B30087F803 /* AppIconAmber.icon */,
 				22983D102F1756B30087F804 /* AppIconCoral.icon */,
 				22983D102F1756B30087F805 /* AppIconRaspberry.icon */,
+				22983D102F1756B30087F80C /* AppIconAqua.icon */,
 				22983D102F1756B30087F806 /* AppIconSkyline.icon */,
 				22983D102F1756B30087F807 /* AppIconLavender.icon */,
 				22983D102F1756B30087F808 /* AppIconParchment.icon */,
@@ -310,6 +314,7 @@
 				22983D302F1756B30087F803 /* AppIconAmber.icon in Resources */,
 				22983D302F1756B30087F804 /* AppIconCoral.icon in Resources */,
 				22983D302F1756B30087F805 /* AppIconRaspberry.icon in Resources */,
+				22983D302F1756B30087F80C /* AppIconAqua.icon in Resources */,
 				22983D302F1756B30087F806 /* AppIconSkyline.icon in Resources */,
 				22983D302F1756B30087F807 /* AppIconLavender.icon in Resources */,
 				22983D302F1756B30087F808 /* AppIconParchment.icon in Resources */,
@@ -331,6 +336,7 @@
 				22983D202F1756B30087F803 /* AppIconAmber.icon in Resources */,
 				22983D202F1756B30087F804 /* AppIconCoral.icon in Resources */,
 				22983D202F1756B30087F805 /* AppIconRaspberry.icon in Resources */,
+				22983D202F1756B30087F80C /* AppIconAqua.icon in Resources */,
 				22983D202F1756B30087F806 /* AppIconSkyline.icon in Resources */,
 				22983D202F1756B30087F807 /* AppIconLavender.icon in Resources */,
 				22983D202F1756B30087F808 /* AppIconParchment.icon in Resources */,

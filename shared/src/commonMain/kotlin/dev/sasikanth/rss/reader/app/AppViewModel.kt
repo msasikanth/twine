@@ -25,10 +25,10 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.DebugSettingsRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.ReaderFont
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
@@ -101,22 +101,30 @@ class AppViewModel(
           settingsRepository.useAmoled,
           settingsRepository.themeVariant,
           settingsRepository.showFeedFavIcon,
+          settingsRepository.appFontStyle,
           ::AppAppearanceSettings,
         ),
-        combine(settingsRepository.showReaderView, settingsRepository.blockImages, ::Pair),
+        combine(
+          settingsRepository.appFontScaleFactor,
+          settingsRepository.showReaderView,
+          settingsRepository.blockImages,
+          ::Triple,
+        ),
         combine(
           settingsRepository.readerFontStyle,
           settingsRepository.readerFontScaleFactor,
           settingsRepository.readerLineHeightScaleFactor,
           ::ReaderAppearanceSettings,
         ),
-      ) { appearanceSettings, (showReaderView, blockImages), readerAppearance ->
+      ) { appearanceSettings, (appFontScaleFactor, showReaderView, blockImages), readerAppearance ->
         _state.update {
           it.copy(
             appThemeMode = appearanceSettings.appThemeMode,
             useAmoled = appearanceSettings.useAmoled,
             themeVariant = appearanceSettings.themeVariant,
             showFeedFavIcon = appearanceSettings.showFeedFavIcon,
+            appFont = appearanceSettings.appFont,
+            appFontScaleFactor = appFontScaleFactor,
             showReaderView = showReaderView,
             blockImages = blockImages,
             readerFont = readerAppearance.readerFont,
@@ -302,10 +310,11 @@ private data class AppAppearanceSettings(
   val useAmoled: Boolean,
   val themeVariant: ThemeVariant,
   val showFeedFavIcon: Boolean,
+  val appFont: AppFont,
 )
 
 private data class ReaderAppearanceSettings(
-  val readerFont: ReaderFont,
+  val readerFont: AppFont?,
   val fontScaleFactor: Float,
   val lineHeightScaleFactor: Float,
 )

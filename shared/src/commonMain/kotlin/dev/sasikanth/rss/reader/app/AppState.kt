@@ -18,8 +18,8 @@
 package dev.sasikanth.rss.reader.app
 
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
-import dev.sasikanth.rss.reader.data.repository.ReaderFont
 
 data class AppState(
   val appThemeMode: AppThemeMode,
@@ -30,7 +30,9 @@ data class AppState(
   val blockImages: Boolean,
   val showChangelog: Boolean,
   val versionName: String,
-  val readerFont: ReaderFont = ReaderFont.Golos,
+  val appFont: AppFont = AppFont.Outfit,
+  val appFontScaleFactor: Float = 1f,
+  val readerFont: AppFont? = null,
   val readerFontScaleFactor: Float = 1f,
   val readerLineHeightScaleFactor: Float = 1f,
   val showFpsOverlay: Boolean = false,

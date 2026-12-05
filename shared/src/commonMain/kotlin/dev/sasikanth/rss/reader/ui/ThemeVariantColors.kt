@@ -29,6 +29,7 @@ internal fun ThemeVariant.getOverriddenColorScheme(isDark: Boolean): AppColorSch
     ThemeVariant.Amber -> amberColorScheme(isDark)
     ThemeVariant.Coral -> coralColorScheme(isDark)
     ThemeVariant.Raspberry -> raspberryColorScheme(isDark)
+    ThemeVariant.Aqua -> aquaColorScheme(isDark)
     ThemeVariant.Skyline -> skylineColorScheme(isDark)
     ThemeVariant.Parchment -> parchmentColorScheme(isDark)
     ThemeVariant.Sepia -> sepiaColorScheme(isDark)
@@ -143,6 +144,16 @@ internal fun raspberryColorScheme(isDark: Boolean): AppColorScheme {
       seedColor = Color(0xFFE87DC8),
       useDarkTheme = isDark,
       scheme = TwineDynamicColors.Scheme.Vibrant,
+    )
+  )
+}
+
+internal fun aquaColorScheme(isDark: Boolean): AppColorScheme {
+  return AppColorScheme(
+    TwineDynamicColors.calculateColorScheme(
+      seedColor = Color(0xFF85CED1),
+      useDarkTheme = isDark,
+      scheme = TwineDynamicColors.Scheme.TonalSpot,
     )
   )
 }

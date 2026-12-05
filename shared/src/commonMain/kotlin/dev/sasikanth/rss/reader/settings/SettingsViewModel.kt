@@ -36,6 +36,7 @@ import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlFeedGroup
 import dev.sasikanth.rss.reader.data.opml.OpmlManager
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
@@ -48,6 +49,7 @@ import dev.sasikanth.rss.reader.data.repository.Period
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
+import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -131,7 +133,13 @@ class SettingsViewModel(
           )
         },
         combine(
-          combine(settingsRepository.appThemeMode, settingsRepository.useAmoled, ::Pair),
+          combine(
+            settingsRepository.appThemeMode,
+            settingsRepository.useAmoled,
+            settingsRepository.appFontStyle,
+            settingsRepository.appFontScaleFactor,
+            ::SettingsGroupAppearance,
+          ),
           combine(
             settingsRepository.themeVariant,
             settingsRepository.showFeedFavIcon,
@@ -140,10 +148,12 @@ class SettingsViewModel(
             settingsRepository.showPinnedSources,
             ::SettingsGroup2,
           ),
-        ) { (appThemeMode, useAmoled), group2 ->
+        ) { appearance, group2 ->
           SettingsGroupCombined(
-            appThemeMode = appThemeMode,
-            useAmoled = useAmoled,
+            appThemeMode = appearance.appThemeMode,
+            useAmoled = appearance.useAmoled,
+            appFont = appearance.appFont,
+            appFontScaleFactor = appearance.appFontScaleFactor,
             themeVariant = group2.themeVariant,
             showFeedFavIcon = group2.showFeedFavIcon,
             showFeaturedSection = group2.showFeaturedSection,
@@ -177,6 +187,8 @@ class SettingsViewModel(
           appThemeMode = combinedGroup.appThemeMode,
           themeVariant = combinedGroup.themeVariant,
           useAmoled = combinedGroup.useAmoled,
+          appFont = combinedGroup.appFont,
+          appFontScaleFactor = combinedGroup.appFontScaleFactor,
           enableAutoSync = group3.enableAutoSync,
           showFeedFavIcon = combinedGroup.showFeedFavIcon,
           showFeaturedSection = combinedGroup.showFeaturedSection,
@@ -206,6 +218,8 @@ class SettingsViewModel(
             appThemeMode = settings.appThemeMode,
             themeVariant = settings.themeVariant,
             useAmoled = settings.useAmoled,
+            appFont = settings.appFont,
+            appFontScaleFactor = settings.appFontScaleFactor,
             enableAutoSync = settings.enableAutoSync,
             showFeedFavIcon = settings.showFeedFavIcon,
             showFeaturedSection = settings.showFeaturedSection,
@@ -292,6 +306,8 @@ class SettingsViewModel(
       is SettingsEvent.PostsDeletionPeriodChanged -> postsDeletionPeriodChanged(event.newPeriod)
       is SettingsEvent.OnAppThemeModeChanged -> onAppThemeModeChanged(event.appThemeMode)
       is SettingsEvent.OnThemeVariantChanged -> onThemeVariantChanged(event.themeVariant)
+      is SettingsEvent.OnAppFontChanged -> onAppFontChanged(event.appFont)
+      is SettingsEvent.OnAppFontScaleChanged -> onAppFontScaleChanged(event.scaleFactor)
       is SettingsEvent.ToggleAmoled -> toggleAmoled(event.value)
       is SettingsEvent.MarkAsReadOnChanged -> markAsReadOnChanged(event.newMarkAsReadOn)
       is SettingsEvent.ToggleConfirmMarkAllAsRead -> toggleConfirmMarkAllAsRead(event.value)
@@ -462,6 +478,20 @@ class SettingsViewModel(
     viewModelScope.launch { settingsRepository.updateThemeVariant(themeVariant) }
   }
 
+  private fun onAppFontChanged(appFont: AppFont) {
+    viewModelScope.launch {
+      if (appFont.isPremium && !billingHandler.isSubscribed()) {
+        _state.update { it.copy(openPaywall = true) }
+      } else {
+        settingsRepository.updateAppFont(appFont)
+      }
+    }
+  }
+
+  private fun onAppFontScaleChanged(scaleFactor: Float) {
+    viewModelScope.launch { settingsRepository.updateAppFontScaleFactor(scaleFactor) }
+  }
+
   private fun toggleAmoled(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleAmoled(value) }
   }
@@ -550,6 +580,8 @@ private data class Settings(
   val appThemeMode: AppThemeMode,
   val themeVariant: ThemeVariant,
   val useAmoled: Boolean,
+  val appFont: AppFont,
+  val appFontScaleFactor: Float,
   val enableAutoSync: Boolean,
   val showFeedFavIcon: Boolean,
   val showFeaturedSection: Boolean,
@@ -585,9 +617,18 @@ private data class SettingsGroup2(
   val showPinnedSources: Boolean,
 )
 
+private data class SettingsGroupAppearance(
+  val appThemeMode: AppThemeMode,
+  val useAmoled: Boolean,
+  val appFont: AppFont,
+  val appFontScaleFactor: Float,
+)
+
 private data class SettingsGroupCombined(
   val appThemeMode: AppThemeMode,
   val useAmoled: Boolean,
+  val appFont: AppFont,
+  val appFontScaleFactor: Float,
   val themeVariant: ThemeVariant,
   val showFeedFavIcon: Boolean,
   val showFeaturedSection: Boolean,

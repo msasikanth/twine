@@ -71,6 +71,8 @@ class SettingsRepository(
   private val readerFontScaleFactorKey = floatPreferencesKey("reader_font_scale")
   private val readerLineHeightScaleFactorKey = floatPreferencesKey("reader_line_height_scale")
   private val readerFontStyleKey = stringPreferencesKey("reader_font_style")
+  private val appFontStyleKey = stringPreferencesKey("app_font_style")
+  private val appFontScaleFactorKey = floatPreferencesKey("app_font_scale")
   private val themeVariantKey = stringPreferencesKey("pref_theme_variant")
   private val blockImagesKey = booleanPreferencesKey("block_images")
   private val enableNotificationsKey = booleanPreferencesKey("enable_notifications")
@@ -209,9 +211,21 @@ class SettingsRepository(
       .map { preferences -> preferences[readerLineHeightScaleFactorKey] ?: 1f }
       .distinctUntilChanged()
 
-  val readerFontStyle: Flow<ReaderFont> =
+  val readerFontStyle: Flow<AppFont?> =
     dataStore.data
       .map { preferences -> mapToReaderFont(preferences[readerFontStyleKey]) }
+      .distinctUntilChanged()
+
+  val appFontStyle: Flow<AppFont> =
+    dataStore.data
+      .map { preferences -> mapToAppFont(preferences[appFontStyleKey]) }
+      .distinctUntilChanged()
+
+  val appFontScaleFactor: Flow<Float> =
+    dataStore.data
+      .map { preferences ->
+        (preferences[appFontScaleFactorKey] ?: 1f).coerceIn(APP_FONT_SCALE_MIN, APP_FONT_SCALE_MAX)
+      }
       .distinctUntilChanged()
 
   val themeVariant: Flow<ThemeVariant> =
@@ -386,8 +400,24 @@ class SettingsRepository(
     dataStore.edit { preferences -> preferences[readerLineHeightScaleFactorKey] = value }
   }
 
-  suspend fun updateReaderFont(value: ReaderFont) {
-    dataStore.edit { preferences -> preferences[readerFontStyleKey] = value.name }
+  suspend fun updateReaderFont(value: AppFont?) {
+    dataStore.edit { preferences ->
+      if (value == null) {
+        preferences.remove(readerFontStyleKey)
+      } else {
+        preferences[readerFontStyleKey] = value.name
+      }
+    }
+  }
+
+  suspend fun updateAppFont(value: AppFont) {
+    dataStore.edit { preferences -> preferences[appFontStyleKey] = value.name }
+  }
+
+  suspend fun updateAppFontScaleFactor(value: Float) {
+    dataStore.edit { preferences ->
+      preferences[appFontScaleFactorKey] = value.coerceIn(APP_FONT_SCALE_MIN, APP_FONT_SCALE_MAX)
+    }
   }
 
   suspend fun updateThemeVariant(value: ThemeVariant) {
@@ -529,16 +559,17 @@ class SettingsRepository(
 
   private fun mapToHomeViewMode(pref: String?): HomeViewMode {
     if (pref.isNullOrBlank()) return HomeViewMode.Default
-    return HomeViewMode.valueOf(pref)
+    return runCatching { HomeViewMode.valueOf(pref) }.getOrDefault(HomeViewMode.Default)
   }
 
-  private fun mapToReaderFont(pref: String?): ReaderFont {
-    if (pref.isNullOrBlank()) return ReaderFont.Outfit
-    return try {
-      ReaderFont.valueOf(pref)
-    } catch (e: Exception) {
-      ReaderFont.Outfit
-    }
+  private fun mapToAppFont(pref: String?): AppFont {
+    if (pref.isNullOrBlank()) return AppFont.Outfit
+    return runCatching { AppFont.valueOf(pref) }.getOrDefault(AppFont.Outfit)
+  }
+
+  private fun mapToReaderFont(pref: String?): AppFont? {
+    if (pref.isNullOrBlank()) return null
+    return runCatching { AppFont.valueOf(pref) }.getOrNull()
   }
 
   private fun mapToThemeVariant(pref: String?): ThemeVariant {
@@ -625,26 +656,31 @@ enum class AudioMarkAsReadThreshold(val value: Float) {
 }
 
 enum class HomeViewMode {
+  Expanded,
   Default,
   Simple,
   Compact,
 }
 
-enum class ReaderFont(val value: String) {
-  ComicNeue("Comic Neue"),
+const val APP_FONT_SCALE_MIN = 0.8f
+const val APP_FONT_SCALE_MAX = 1.3f
+
+enum class AppFont(val value: String) {
+  System("System"),
+  Outfit("Outfit"),
   Golos("Golos Text"),
+  ComicNeue("Comic Neue"),
   RobotoSerif("Roboto Serif"),
   GoogleSans("Google Sans"),
   Lora("Lora"),
   Merriweather("Merriweather"),
-  Outfit("Outfit"),
 }
 
-val ReaderFont.isPremium: Boolean
+val AppFont.isPremium: Boolean
   get() =
     when (this) {
-      ReaderFont.Lora -> true
-      ReaderFont.Merriweather -> true
-      ReaderFont.GoogleSans -> true
+      AppFont.Lora,
+      AppFont.Merriweather,
+      AppFont.GoogleSans -> true
       else -> false
     }

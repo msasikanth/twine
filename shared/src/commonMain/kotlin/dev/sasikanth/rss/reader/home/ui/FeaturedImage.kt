@@ -59,7 +59,7 @@ import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.disableAnimation
 
-private val FeaturedCardImageSize = CoilSize(960, 540)
+internal val FeaturedCardImageSize = CoilSize(960, 540)
 private val UnlockedFeaturedImageSize = CoilSize(Dimension.Undefined, 500)
 
 internal fun featuredImageMemoryCacheKey(url: String, unlockAspectRatio: Boolean): String {

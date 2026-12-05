@@ -90,6 +90,9 @@ internal fun FeaturedSection(
   onPostCommentsClick: (String) -> Unit,
   onPostSourceClick: (String) -> Unit,
   updateReadStatus: (id: String, updatedReadStatus: Boolean) -> Unit,
+  hasNonFeaturedPosts: Boolean,
+  onMarkAboveAsRead: (ResolvedPost) -> Unit,
+  onMarkBelowAsRead: (ResolvedPost) -> Unit,
 ) {
   val layoutDirection = LocalLayoutDirection.current
   val density = LocalDensity.current
@@ -281,6 +284,18 @@ internal fun FeaturedSection(
               ),
             sharedElementScope =
               if (page == pagerState.currentPage) PostSharedElementScope.Home else null,
+            onMarkAboveAsRead =
+              if (page > 0) {
+                { onMarkAboveAsRead(postWithMetadata) }
+              } else {
+                null
+              },
+            onMarkBelowAsRead =
+              if (page < featuredPosts.lastIndex || hasNonFeaturedPosts) {
+                { onMarkBelowAsRead(postWithMetadata) }
+              } else {
+                null
+              },
           ) { suppressInnerClip ->
             FeaturedImage(
               imageUrl = postWithMetadata.imageUrl,

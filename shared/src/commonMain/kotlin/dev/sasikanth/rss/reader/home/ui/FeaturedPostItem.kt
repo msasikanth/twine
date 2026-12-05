@@ -103,6 +103,8 @@ internal fun FeaturedPostItem(
   updateReadStatus: (updatedReadStatus: Boolean) -> Unit,
   modifier: Modifier = Modifier,
   sharedElementScope: PostSharedElementScope? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
   featuredImage: @Composable (suppressInnerClip: Boolean) -> Unit,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
@@ -260,6 +262,8 @@ internal fun FeaturedPostItem(
       showDropdown = showDropdown,
       onDropdownChange = { showDropdown = it },
       onSourceClick = onSourceClick,
+      onMarkAboveAsRead = onMarkAboveAsRead,
+      onMarkBelowAsRead = onMarkBelowAsRead,
     )
   }
 }
