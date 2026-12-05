@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.reader.page.ui
 
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -38,9 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -183,17 +185,30 @@ internal fun PodcastArtworkHero(
       Modifier
     }
 
+  val isDarkTheme = AppTheme.isDark
+  val shadowAlpha by
+    animateFloatAsState(
+      targetValue = if (suppressInnerClip) 0f else 1f,
+      animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+      label = "podcastArtworkShadowAlpha",
+    )
+
   Box(
     modifier =
       modifier
         .size(size)
-        .then(
-          if (suppressInnerClip) {
-            Modifier
-          } else {
-            Modifier.shadow(elevation = 12.dp, shape = clipShape, clip = false)
-          }
-        )
+        .dropShadow(shape = clipShape) {
+          color = Color.Black.copy(alpha = (if (isDarkTheme) 0.42f else 0.20f) * shadowAlpha)
+          offset = Offset(0f, 8.dp.toPx())
+          radius = 18.dp.toPx()
+          spread = 0f
+        }
+        .dropShadow(shape = clipShape) {
+          color = Color.Black.copy(alpha = (if (isDarkTheme) 0.22f else 0.08f) * shadowAlpha)
+          offset = Offset(0f, 2.dp.toPx())
+          radius = 5.dp.toPx()
+          spread = 0f
+        }
         .then(sharedElementModifier)
         .then(if (suppressInnerClip) Modifier else Modifier.clip(clipShape))
         .then(

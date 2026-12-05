@@ -74,4 +74,7 @@ sealed interface ReaderPanelContent {
   data object Customizations : ReaderPanelContent
 
   data class Player(val targetPostId: String) : ReaderPanelContent
+
+  data class SleepTimer(val targetPostId: String, val openedFromPlayer: Boolean) :
+    ReaderPanelContent
 }

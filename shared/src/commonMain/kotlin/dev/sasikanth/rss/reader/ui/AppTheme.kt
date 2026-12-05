@@ -50,6 +50,7 @@ internal fun AppTheme(
   CompositionLocalProvider(LocalIsDarkTheme provides useDarkTheme) {
     MaterialTheme(
       colorScheme = if (useDarkTheme) DarkMaterialColorScheme else LightMaterialColorScheme,
+      motionScheme = TwineMotionScheme,
       typography = typography,
     ) {
       val dynamicColorState = LocalDynamicColorState.current

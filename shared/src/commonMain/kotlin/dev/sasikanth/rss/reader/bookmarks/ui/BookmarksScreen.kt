@@ -39,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
@@ -117,19 +116,20 @@ private fun BookmarksContent(
   val blockImages = LocalBlockImage.current
 
   Scaffold(
-    modifier = modifier.drawBehind { drawRect(colorScheme.backdrop) },
+    modifier = modifier,
     topBar = {
       SimpleTopAppBar(title = stringResource(Res.string.bookmarks), onBackClick = goBack)
     },
     content = { padding ->
       if (hasBookmarks) {
-        Box(modifier = Modifier.fillMaxSize().iosBottomSafeAreaPadding()) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(top = padding.calculateTopPadding())
+              .iosBottomSafeAreaPadding()
+        ) {
           LazyColumn(
-            contentPadding =
-              PaddingValues(
-                bottom = padding.calculateBottomPadding() + 80.dp,
-                top = padding.calculateTopPadding(),
-              ),
+            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 80.dp),
             state = listState,
           ) {
             val itemCount = bookmarks.itemCount

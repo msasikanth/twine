@@ -31,6 +31,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -71,8 +72,8 @@ fun SimpleTopAppBar(
       scrollBehavior = behavior,
       colors =
         TopAppBarDefaults.topAppBarColors(
-          containerColor = AppTheme.colorScheme.backdrop,
-          scrolledContainerColor = AppTheme.colorScheme.backdrop,
+          containerColor = Color.Transparent,
+          scrolledContainerColor = Color.Transparent,
           navigationIconContentColor = AppTheme.colorScheme.onSurface,
           titleContentColor = AppTheme.colorScheme.onSurface,
           actionIconContentColor = AppTheme.colorScheme.onSurface,

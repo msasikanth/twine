@@ -18,11 +18,6 @@
 package dev.sasikanth.rss.reader.addfeed.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -69,13 +64,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.paging.compose.collectAsLazyPagingItems
 import dev.sasikanth.rss.reader.addfeed.AddFeedEffect
 import dev.sasikanth.rss.reader.addfeed.AddFeedErrorType
 import dev.sasikanth.rss.reader.addfeed.AddFeedEvent
@@ -91,14 +92,16 @@ import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TextField
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.groupselection.ui.CreateGroupStepContent
+import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionStepContent
 import dev.sasikanth.rss.reader.resources.icons.Add
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.removeLineBreaks
-import kotlinx.coroutines.flow.Flow
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.addFeedAddedSubtitle
@@ -126,29 +129,17 @@ import twine.shared.generated.resources.feedEntryTitleHint
 private val FEED_OPTION_ROW_HEIGHT = 48.dp
 private val FEED_OPTION_ROW_SPACING = 16.dp
 
-private const val STEP_TRANSITION_MILLIS = 220
-private const val STEP_FADE_MILLIS = 90
+private enum class AddFeedStep {
+  FeedLink,
+  FeedDetails,
+  GroupSelection,
+  CreateGroup,
+}
 
 @Composable
-fun AddFeedScreen(
-  viewModel: AddFeedViewModel,
-  dismiss: () -> Unit,
-  groupSelectionResults: Flow<Set<String>>,
-  onGroupSelectionConsumed: () -> Unit,
-  openGroupSelection: (Set<String>) -> Unit,
-  modifier: Modifier = Modifier,
-) {
+fun AddFeedScreen(viewModel: AddFeedViewModel, dismiss: () -> Unit, modifier: Modifier = Modifier) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val inAppRating = LocalInAppRating.current
-
-  LaunchedEffect(Unit) {
-    groupSelectionResults.collect { selectedGroupIds ->
-      if (selectedGroupIds.isNotEmpty()) {
-        viewModel.dispatch(AddFeedEvent.OnGroupsSelected(selectedGroupIds))
-        onGroupSelectionConsumed()
-      }
-    }
-  }
 
   LaunchedEffect(Unit) {
     viewModel.effects.collect { effect ->
@@ -169,7 +160,6 @@ fun AddFeedScreen(
     state = state,
     dispatch = viewModel::dispatch,
     dismiss = dismiss,
-    openGroupSelection = openGroupSelection,
     modifier = modifier,
   )
 }
@@ -179,12 +169,45 @@ private fun AddFeedContent(
   state: AddFeedState,
   dispatch: (AddFeedEvent) -> Unit,
   dismiss: () -> Unit,
-  openGroupSelection: (Set<String>) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val addedFeed = state.addedFeed
   var feedLink by remember { mutableStateOf(TextFieldValue()) }
   val isLoading = state.feedFetchingState == FeedFetchingState.Loading
+  var postAddSubStep by remember(addedFeed?.id) { mutableStateOf(AddFeedStep.FeedDetails) }
+  var draftSelectedGroupIds by remember(addedFeed?.id) { mutableStateOf(emptySet<String>()) }
+  var syncDraftFromState by remember(addedFeed?.id) { mutableStateOf(false) }
+
+  LaunchedEffect(state.selectedFeedGroups, syncDraftFromState) {
+    if (syncDraftFromState) {
+      draftSelectedGroupIds = state.selectedFeedGroups.mapTo(mutableSetOf()) { it.id }
+      syncDraftFromState = false
+    }
+  }
+
+  val currentStep =
+    if (addedFeed == null) {
+      AddFeedStep.FeedLink
+    } else {
+      postAddSubStep
+    }
+
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val groups = state.groups.collectAsLazyPagingItems()
+
+  NavigationBackHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled =
+      currentStep == AddFeedStep.GroupSelection || currentStep == AddFeedStep.CreateGroup,
+  ) {
+    postAddSubStep =
+      when (currentStep) {
+        AddFeedStep.CreateGroup -> AddFeedStep.GroupSelection
+        AddFeedStep.GroupSelection -> AddFeedStep.FeedDetails
+        AddFeedStep.FeedLink,
+        AddFeedStep.FeedDetails -> AddFeedStep.FeedDetails
+      }
+  }
 
   AppTheme(useDarkTheme = true) {
     val translucentStyle = LocalTranslucentStyles.current
@@ -208,71 +231,108 @@ private fun AddFeedContent(
           .union(WindowInsets.ime.only(WindowInsetsSides.Bottom))
       },
     ) {
-      Column(
-        modifier =
-          Modifier.weight(1f, fill = false)
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
-      ) {
-        AnimatedContent(
-          targetState = addedFeed,
-          transitionSpec = {
-            val enter =
-              fadeIn(tween(STEP_TRANSITION_MILLIS, delayMillis = STEP_FADE_MILLIS)) +
-                slideInVertically(tween(STEP_TRANSITION_MILLIS, delayMillis = STEP_FADE_MILLIS)) {
-                  it / 6
-                }
+      AnimatedContent(
+        targetState = currentStep,
+        transitionSpec = {
+          horizontalStepTransform(
+            forward = targetState.ordinal >= initialState.ordinal,
+            isRtl = isRtl,
+          )
+        },
+        label = "AddFeedStep",
+      ) { step ->
+        when (step) {
+          AddFeedStep.FeedLink -> {
+            Column(modifier = Modifier.fillMaxWidth()) {
+              Column(
+                modifier =
+                  Modifier.weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp)
+              ) {
+                FeedLinkStep(
+                  state = state,
+                  feedLink = feedLink,
+                  onFeedLinkChanged = { feedLink = it },
+                  isSheetSettled = sheetState.currentValue == SheetValue.Expanded,
+                  dispatch = dispatch,
+                )
+              }
 
-            enter togetherWith fadeOut(tween(STEP_FADE_MILLIS))
-          },
-          contentKey = { it != null },
-          label = "AddFeedStep",
-        ) { step ->
-          Column {
-            if (step == null) {
-              FeedLinkStep(
-                state = state,
-                feedLink = feedLink,
-                onFeedLinkChanged = { feedLink = it },
-                isSheetSettled = sheetState.currentValue == SheetValue.Expanded,
-                dispatch = dispatch,
-              )
-            } else {
-              FeedDetailsStep(
-                state = state,
-                addedFeed = step,
-                dispatch = dispatch,
-                openGroupSelection = openGroupSelection,
+              PrimaryButton(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
+                text = stringResource(Res.string.buttonAddFeed),
+                isLoading = isLoading,
+                enabled = feedLink.text.isNotBlank() && !isLoading,
+                onClick = {
+                  dispatch(AddFeedEvent.AddFeedClicked(feedLink = feedLink.text, name = null))
+                },
               )
             }
           }
+          AddFeedStep.FeedDetails -> {
+            val detailsFeed = addedFeed ?: return@AnimatedContent
+            Column(modifier = Modifier.fillMaxWidth()) {
+              Column(
+                modifier =
+                  Modifier.weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp)
+              ) {
+                FeedDetailsStep(
+                  state = state,
+                  addedFeed = detailsFeed,
+                  dispatch = dispatch,
+                  onOpenGroupSelection = { selectedIds ->
+                    draftSelectedGroupIds = selectedIds
+                    postAddSubStep = AddFeedStep.GroupSelection
+                  },
+                )
+              }
+
+              PrimaryButton(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
+                text = stringResource(Res.string.buttonChange),
+                isLoading = isLoading,
+                enabled = detailsFeed.name.isNotBlank(),
+                onClick = { dispatch(AddFeedEvent.DoneClicked) },
+              )
+            }
+          }
+          AddFeedStep.GroupSelection -> {
+            GroupSelectionStepContent(
+              groups = groups,
+              selectedGroupIds = draftSelectedGroupIds,
+              onToggleGroup = { group ->
+                draftSelectedGroupIds =
+                  if (draftSelectedGroupIds.contains(group.id)) {
+                    emptySet()
+                  } else {
+                    setOf(group.id)
+                  }
+              },
+              onCreateGroupClick = { postAddSubStep = AddFeedStep.CreateGroup },
+              onCancel = { postAddSubStep = AddFeedStep.FeedDetails },
+              onConfirm = {
+                dispatch(AddFeedEvent.OnGroupsSelected(draftSelectedGroupIds))
+                postAddSubStep = AddFeedStep.FeedDetails
+              },
+            )
+          }
+          AddFeedStep.CreateGroup -> {
+            CreateGroupStepContent(
+              onCreateGroup = { name ->
+                syncDraftFromState = true
+                dispatch(AddFeedEvent.CreateGroup(name))
+                postAddSubStep = AddFeedStep.GroupSelection
+              },
+              onBack = { postAddSubStep = AddFeedStep.GroupSelection },
+            )
+          }
         }
       }
-
-      PrimaryButton(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
-        text =
-          if (addedFeed == null) {
-            stringResource(Res.string.buttonAddFeed)
-          } else {
-            stringResource(Res.string.buttonChange)
-          },
-        isLoading = isLoading,
-        enabled =
-          if (addedFeed == null) {
-            feedLink.text.isNotBlank() && !isLoading
-          } else {
-            addedFeed.name.isNotBlank()
-          },
-        onClick = {
-          if (addedFeed == null) {
-            dispatch(AddFeedEvent.AddFeedClicked(feedLink = feedLink.text, name = null))
-          } else {
-            dispatch(AddFeedEvent.DoneClicked)
-          }
-        },
-      )
     }
   }
 }
@@ -337,7 +397,7 @@ private fun ColumnScope.FeedDetailsStep(
   state: AddFeedState,
   addedFeed: AddedFeed,
   dispatch: (AddFeedEvent) -> Unit,
-  openGroupSelection: (Set<String>) -> Unit,
+  onOpenGroupSelection: (Set<String>) -> Unit,
 ) {
   StepHeader(
     title = stringResource(Res.string.addFeedAddedTitle),
@@ -372,7 +432,7 @@ private fun ColumnScope.FeedDetailsStep(
   Column(verticalArrangement = Arrangement.spacedBy(FEED_OPTION_ROW_SPACING)) {
     GroupRow(
       group = state.selectedFeedGroups.firstOrNull(),
-      onSelectClick = { group -> openGroupSelection(setOfNotNull(group?.id)) },
+      onSelectClick = { group -> onOpenGroupSelection(setOfNotNull(group?.id)) },
       onClearClick = { group -> dispatch(AddFeedEvent.OnRemoveGroupClicked(group)) },
     )
 

@@ -16,10 +16,7 @@
  */
 package dev.sasikanth.rss.reader.home.ui
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -53,7 +50,10 @@ import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import kotlinx.collections.immutable.ImmutableList
@@ -63,18 +63,11 @@ import kotlinx.coroutines.launch
 
 private const val FEATURED_ITEMS_KEY = "featured_items"
 private const val POST_ITEM_CONTENT_TYPE = "post_item"
-private const val FADE_IN_DURATION = 220
-private const val FADE_OUT_DURATION = 160
+private val PostFadeInSpec = FloatingEnterEffectSpec
+private val PostPlacementSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
+private val PostFadeOutSpec = FloatingExitEffectSpec
 private const val WINDOW_HASH_OFFSET = -3750763034362895579L
 private const val WINDOW_HASH_PRIME = 1099511628211L
-
-private val PostFadeInSpec = tween<Float>(durationMillis = FADE_IN_DURATION)
-private val PostPlacementSpec =
-  spring<IntOffset>(
-    stiffness = Spring.StiffnessMediumLow,
-    visibilityThreshold = IntOffset.VisibilityThreshold,
-  )
-private val PostFadeOutSpec = tween<Float>(durationMillis = FADE_OUT_DURATION)
 
 @OptIn(FlowPreview::class)
 @Composable

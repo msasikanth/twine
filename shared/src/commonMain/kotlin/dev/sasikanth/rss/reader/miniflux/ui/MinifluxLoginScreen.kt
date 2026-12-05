@@ -17,7 +17,6 @@
 
 package dev.sasikanth.rss.reader.miniflux.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -177,8 +176,7 @@ private fun MinifluxLoginContent(
       Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Button(
           modifier =
-            Modifier.background(AppTheme.colorScheme.backdrop)
-              .padding(horizontal = 24.dp, vertical = 8.dp)
+            Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
               .navigationBarsPadding()
               .imePadding()
               .widthIn(max = Constants.MAX_CONTENT_WIDTH)
@@ -209,7 +207,7 @@ private fun MinifluxLoginContent(
         }
       }
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
   ) { padding ->
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {

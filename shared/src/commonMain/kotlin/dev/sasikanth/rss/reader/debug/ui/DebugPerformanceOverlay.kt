@@ -17,8 +17,6 @@
 package dev.sasikanth.rss.reader.debug.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -62,6 +60,7 @@ import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.debug.FpsStatus
 import dev.sasikanth.rss.reader.debug.ObserveFrameMetrics
 import dev.sasikanth.rss.reader.debug.formatOneDecimal
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -151,7 +150,7 @@ internal fun DebugPerformanceOverlay(
                     try {
                       dockState.snapOffsetX.animateTo(
                         targetValue = targetX,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        animationSpec = floatingSpatialSpring(),
                       )
                     } finally {
                       if (dockState.mode.intValue == DOCK_MODE_SNAPPING) {

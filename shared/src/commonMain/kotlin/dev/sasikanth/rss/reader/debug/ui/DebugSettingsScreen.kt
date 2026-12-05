@@ -171,15 +171,18 @@ private fun DebugSettingsContent(
         )
       }
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     content = { padding ->
       LazyColumn(
-        modifier = Modifier.restrictContentWidth().iosBottomSafeAreaPadding(),
+        modifier =
+          Modifier.restrictContentWidth()
+            .padding(top = padding.calculateTopPadding())
+            .iosBottomSafeAreaPadding(),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),
-            top = padding.calculateTopPadding() + 8.dp,
+            top = 8.dp,
             end = padding.calculateEndPadding(layoutDirection),
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),

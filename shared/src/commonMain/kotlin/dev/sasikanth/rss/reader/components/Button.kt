@@ -20,8 +20,7 @@ package dev.sasikanth.rss.reader.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -71,9 +70,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 
 @Composable
 fun Button(
@@ -147,11 +150,17 @@ fun TranslucentButton(
         targetState = text,
         contentAlignment = Alignment.Center,
         transitionSpec = {
-          (fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
-              slideInVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium)) { -it })
+          (fadeIn(animationSpec = FloatingEnterEffectSpec) +
+              slideInVertically(
+                animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
+              ) {
+                -it
+              })
             .togetherWith(
-              fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
-                slideOutVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium)) {
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                slideOutVertically(
+                  animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
+                ) {
                   it
                 }
             )
@@ -383,11 +392,11 @@ fun CircularIconButton(
       targetState = icon,
       contentAlignment = Alignment.Center,
       transitionSpec = {
-        (fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
-            scaleIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)))
+        (fadeIn(animationSpec = FloatingEnterEffectSpec) +
+            scaleIn(animationSpec = floatingQuickSpring()))
           .togetherWith(
-            fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
-              scaleOut(animationSpec = spring(stiffness = Spring.StiffnessMedium))
+            fadeOut(animationSpec = FloatingExitEffectSpec) +
+              scaleOut(animationSpec = floatingQuickSpring())
           )
       },
       label = "CircularIconButtonIcon",

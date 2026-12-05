@@ -18,6 +18,8 @@ package dev.sasikanth.rss.reader.settings.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -67,6 +69,9 @@ import dev.sasikanth.rss.reader.settings.ui.items.MarkAsReadOnSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.OpmlFeedSelectionSheet
 import dev.sasikanth.rss.reader.settings.ui.items.PostsDeletionPeriodSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import kotlin.time.Duration.Companion.seconds
@@ -179,7 +184,7 @@ private fun SettingsBehaviorContent(
         )
       }
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     content = { padding ->
       if (state.opmlFeedsToSelect != null) {
@@ -203,11 +208,14 @@ private fun SettingsBehaviorContent(
       }
 
       LazyColumn(
-        modifier = Modifier.restrictContentWidth().iosBottomSafeAreaPadding(),
+        modifier =
+          Modifier.restrictContentWidth()
+            .padding(top = padding.calculateTopPadding())
+            .iosBottomSafeAreaPadding(),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),
-            top = padding.calculateTopPadding() + 8.dp,
+            top = 8.dp,
             end = padding.calculateEndPadding(layoutDirection),
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),
@@ -226,8 +234,12 @@ private fun SettingsBehaviorContent(
         item {
           AnimatedVisibility(
             visible = state.showReaderView,
-            enter = expandVertically(),
-            exit = shrinkVertically(),
+            enter =
+              fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                expandVertically(animationSpec = floatingSpatialSpring()),
+            exit =
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                shrinkVertically(animationSpec = floatingSpatialSpring()),
           ) {
             SettingsSwitchItem(
               title = stringResource(Res.string.settingsAlwaysFetchSourceArticleTitle),

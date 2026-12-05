@@ -22,6 +22,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,8 +103,11 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.items.AppIconSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.ThemeVariantSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.aquaColorScheme
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.toFontFamily
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
@@ -205,16 +209,19 @@ private fun SettingsAppearanceContent(
         onBackClick = goBack,
       )
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     content = { padding ->
       LazyColumn(
         state = listState,
-        modifier = Modifier.restrictContentWidth().iosBottomSafeAreaPadding(),
+        modifier =
+          Modifier.restrictContentWidth()
+            .padding(top = padding.calculateTopPadding())
+            .iosBottomSafeAreaPadding(),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),
-            top = padding.calculateTopPadding() + 8.dp,
+            top = 8.dp,
             end = padding.calculateEndPadding(layoutDirection),
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),
@@ -250,8 +257,12 @@ private fun SettingsAppearanceContent(
               AppTheme.isDark &&
                 !state.themeVariant.isDarkModeOnly &&
                 !state.themeVariant.isLightModeOnly,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter =
+              fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                expandVertically(animationSpec = floatingSpatialSpring()),
+            exit =
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                shrinkVertically(animationSpec = floatingSpatialSpring()),
           ) {
             SettingsSwitchItem(
               title = stringResource(Res.string.settingsAmoledTitle),
@@ -327,8 +338,12 @@ private fun SettingsAppearanceContent(
         item {
           AnimatedVisibility(
             visible = state.homeViewMode != HomeViewMode.Expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter =
+              fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                expandVertically(animationSpec = floatingSpatialSpring()),
+            exit =
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                shrinkVertically(animationSpec = floatingSpatialSpring()),
           ) {
             SettingsSwitchItem(
               title = stringResource(Res.string.settingsShowFeaturedSectionTitle),
@@ -533,7 +548,14 @@ private fun LayoutPreview(homeViewMode: HomeViewMode, previewFontScale: Float) {
             WindowSizeClass(widthDp = maxWidth.value, heightDp = maxHeight.value)
           }
         CompositionLocalProvider(LocalWindowSizeClass provides previewSizeClass) {
-          AnimatedContent(homeViewMode) {
+          AnimatedContent(
+            targetState = homeViewMode,
+            transitionSpec = {
+              fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
+                fadeOut(animationSpec = FloatingExitEffectSpec)
+            },
+            label = "AppearanceHomeViewModePreview",
+          ) {
             when (it) {
               HomeViewMode.Expanded -> {
                 ExpandedPostListItem(

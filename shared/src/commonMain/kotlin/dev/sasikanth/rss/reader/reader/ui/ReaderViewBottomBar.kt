@@ -21,12 +21,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -112,6 +110,10 @@ import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import kotlinx.coroutines.launch
@@ -140,19 +142,10 @@ private val MiniArtworkSize = 36.dp
 private val MiniArtworkSlotSize = 42.dp
 private val DockedArtworkSize = 28.dp
 private val DockedArtworkSlotSize = 34.dp
-private val ToggleSpringSpec =
-  spring<Dp>(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioMediumBouncy)
-private val PillModeSizeTransform =
-  spring<IntSize>(
-    dampingRatio = Spring.DampingRatioLowBouncy,
-    stiffness = Spring.StiffnessMediumLow,
-  )
-private val PillSlideSpringSpec =
-  spring<IntOffset>(
-    dampingRatio = Spring.DampingRatioLowBouncy,
-    stiffness = Spring.StiffnessMediumLow,
-  )
-private val PillContentCrossfadeSpec = tween<Float>(durationMillis = 220)
+private val ToggleSpringSpec = floatingQuickSpring(Dp.VisibilityThreshold)
+private val PillModeSizeTransform = floatingSpatialSpring(IntSize.VisibilityThreshold)
+private val PillSlideSpringSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
+private val PillContentCrossfadeSpec = FloatingEnterEffectSpec
 
 @Immutable
 internal sealed interface ReaderPillMode {
@@ -375,7 +368,7 @@ internal fun ReaderActionPill(
           slideInHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
           expandHorizontally(animationSpec = PillModeSizeTransform, expandFrom = Alignment.Start),
       exit =
-        fadeOut(tween(durationMillis = 120)) +
+        fadeOut(FloatingExitEffectSpec) +
           slideOutHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
           shrinkHorizontally(animationSpec = PillModeSizeTransform, shrinkTowards = Alignment.Start),
     ) {

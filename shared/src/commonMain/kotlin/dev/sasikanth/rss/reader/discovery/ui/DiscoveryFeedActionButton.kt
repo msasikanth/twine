@@ -24,10 +24,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -85,6 +84,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.lavenderColorScheme
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
@@ -245,10 +246,7 @@ internal fun DiscoveryFeedActionButton(
     if (isOutlined) {
       if (hollowProgress.value < 0.99f) {
         hollowProgress.snapTo(0f)
-        hollowProgress.animateTo(
-          targetValue = 1f,
-          animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
-        )
+        hollowProgress.animateTo(targetValue = 1f, animationSpec = floatingSpatialSpring())
       }
     } else if (hollowProgress.value > 0.01f) {
       delay(220L)
@@ -259,11 +257,11 @@ internal fun DiscoveryFeedActionButton(
   val pressScale by
     animateFloatAsState(
       targetValue = if (isPressed) 0.96f else 1f,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      animationSpec = floatingQuickSpring(),
       label = "DiscoveryFeedActionPressScale",
     )
 
-  val colorSpec = spring<Color>(stiffness = Spring.StiffnessMediumLow)
+  val colorSpec = floatingQuickSpring<Color>()
   val ringColor by
     animateColorAsState(
       targetValue =
@@ -482,7 +480,7 @@ private fun MorphingFeedActionIcon(
       DiscoveryFeedActionState.Remove -> RemoveStrokeGeometry
     }
 
-  val offsetSpec = spring<Offset>(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow)
+  val offsetSpec = floatingQuickSpring(Offset.VisibilityThreshold)
   val aStart by
     animateOffsetAsState(
       targetValue = targetGeometry.aStart,

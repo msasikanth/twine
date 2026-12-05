@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
@@ -52,18 +53,12 @@ class PostSharedTransitionTest {
     val postId = "post-42"
     val imageUrl = "https://example.com/hero.jpg"
     val keys =
-      PostSharedElementScope.entries.flatMap { scope ->
-        listOf(
-          postContainerSharedElementKey(scope, postId),
-          postTitleSharedElementKey(scope, postId),
-          postImageSharedElementKey(scope, postId),
-          postActionBarSharedElementKey(scope, postId),
-        )
-      }
+      PostSharedElementScope.entries.map { scope -> postImageSharedElementKey(scope, postId) }
 
-    assertEquals(PostSharedElementScope.entries.size * 4, keys.toSet().size)
+    assertEquals(PostSharedElementScope.entries.size, keys.toSet().size)
     assertFalse(keys.contains("header:$postId:$imageUrl"))
     assertFalse(keys.contains("podcast-hero:$postId:$imageUrl"))
+    assertFalse(keys.contains(FLOATING_BOTTOM_BAR_SHARED_KEY))
   }
 
   @Test
@@ -90,16 +85,21 @@ class PostSharedTransitionTest {
     state.unregisterSourceImageCornerRadius("post-1", 28.dp)
     assertEquals(16.dp, state.sourceImageCornerRadiusFor("post-1"))
 
-    assertEquals(24.dp, state.sourceContainerCornerRadiusFor("post-1"))
-    state.registerSourceContainerCornerRadius("post-1", 28.dp)
-    assertEquals(28.dp, state.sourceContainerCornerRadiusFor("post-1"))
+    val thumbnailAnchor = Offset(0.84f, 0.71f)
+    val podcastPost = samplePost(id = "podcast-1", audioUrl = "https://example.com/ep.mp3")
+    state.registerSourceImageAnchor(podcastPost.id, thumbnailAnchor)
+    state.onPostSelected(podcastPost)
+    assertEquals(thumbnailAnchor, state.washStartAnchor)
+    assertEquals(podcastPost.predictedReaderHeroAnchor(), state.washEndAnchor)
 
-    state.registerSourceContainerCornerRadius("post-1", 16.dp)
-    state.unregisterSourceContainerCornerRadius("post-1", 28.dp)
-    assertEquals(16.dp, state.sourceContainerCornerRadiusFor("post-1"))
+    val measuredHeroAnchor = Offset(0.50f, 0.29f)
+    state.updateActiveTargetImageAnchor(podcastPost.id, measuredHeroAnchor)
+    assertEquals(measuredHeroAnchor, state.washEndAnchor)
+    assertEquals(thumbnailAnchor, state.washStartAnchor)
 
-    state.unregisterSourceContainerCornerRadius("post-1", 16.dp)
-    assertEquals(24.dp, state.sourceContainerCornerRadiusFor("post-1"))
+    state.clearInitialPost()
+    assertEquals(DefaultWashPushStartAnchor, state.washStartAnchor)
+    assertEquals(DefaultWashPushEndAnchor, state.washEndAnchor)
 
     assertFalse(state.isMainReaderTransition)
     state.isMainComposed = true

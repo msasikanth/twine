@@ -87,7 +87,7 @@ internal fun OpmlImportScreen(
 
   Scaffold(
     modifier = modifier,
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     topBar = {
       SimpleTopAppBar(

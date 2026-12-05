@@ -18,8 +18,6 @@
 package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +67,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.filter
@@ -306,17 +305,17 @@ private fun FilterOptionTile(
     animateColorAsState(
       targetValue =
         if (isSelected) colorScheme.inverseSurface else translucentStyle.default.background,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      animationSpec = floatingQuickSpring(),
     )
   val iconColor by
     animateColorAsState(
       targetValue = if (isSelected) colorScheme.inverseOnSurface else colorScheme.onSurfaceVariant,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      animationSpec = floatingQuickSpring(),
     )
   val textColor by
     animateColorAsState(
       targetValue = if (isSelected) colorScheme.inverseOnSurface else colorScheme.onSurface,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      animationSpec = floatingQuickSpring(),
     )
 
   Row(
@@ -360,12 +359,12 @@ private fun SortOptionTile(
     animateColorAsState(
       targetValue =
         if (isSelected) colorScheme.inverseSurface else translucentStyle.default.background,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      animationSpec = floatingQuickSpring(),
     )
   val textColor by
     animateColorAsState(
       targetValue = if (isSelected) colorScheme.inverseOnSurface else colorScheme.onSurface,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      animationSpec = floatingQuickSpring(),
     )
 
   Box(

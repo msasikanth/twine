@@ -65,12 +65,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.size.Size
 import dev.sasikanth.rss.reader.addfeed.AddFeedErrorType
+import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
+import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
@@ -79,6 +87,7 @@ import dev.sasikanth.rss.reader.discovery.DiscoveryFeedPreviewState
 import dev.sasikanth.rss.reader.discovery.DiscoveryPreviewPost
 import dev.sasikanth.rss.reader.discovery.displayHost
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.CopyLink
 import dev.sasikanth.rss.reader.resources.icons.Play
@@ -86,6 +95,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
@@ -99,6 +109,9 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.buttonCancel
+import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.delete
 import twine.shared.generated.resources.discoveryCadenceDaily
 import twine.shared.generated.resources.discoveryCadenceMonthly
 import twine.shared.generated.resources.discoveryCadenceOccasional
@@ -121,10 +134,17 @@ import twine.shared.generated.resources.errorUnknownHttpStatus
 import twine.shared.generated.resources.errorUnsupportedFeed
 import twine.shared.generated.resources.feedOptionCopyLink
 import twine.shared.generated.resources.feedOptionWebsite
+import twine.shared.generated.resources.removeFeed
+import twine.shared.generated.resources.removeFeedDesc
 
 private val PreviewFeedIconShape = RoundedCornerShape(25)
 private val PreviewThumbnailShape = RoundedCornerShape(12.dp)
 private val PreviewThumbnailSize = Size(256, 256)
+
+private enum class DiscoveryPreviewStep {
+  Preview,
+  ConfirmRemove,
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,24 +162,106 @@ internal fun DiscoveryFeedPreviewSheet(
   dismiss: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  var step by remember(feed.link) { mutableStateOf(DiscoveryPreviewStep.Preview) }
 
   ModalSheet(
     onDismissRequest = dismiss,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
   ) {
-    DiscoveryFeedPreviewSheetBody(
-      feed = feed,
-      category = category,
-      previewState = previewState,
-      isAdded = isAdded,
-      isRecentlyAdded = isRecentlyAdded,
-      isLoading = isLoading,
-      allowRemoveState = allowRemoveState,
-      onAddFeed = onAddFeed,
-      onRemoveFeed = onRemoveFeed,
-      onRetryPreview = onRetryPreview,
-    )
+    NavigationBackHandler(
+      state = rememberNavigationEventState(NavigationEventInfo.None),
+      isBackEnabled = step == DiscoveryPreviewStep.ConfirmRemove,
+    ) {
+      step = DiscoveryPreviewStep.Preview
+    }
+
+    AnimatedContent(
+      targetState = step,
+      transitionSpec = {
+        horizontalStepTransform(
+          forward = targetState == DiscoveryPreviewStep.ConfirmRemove,
+          isRtl = isRtl,
+        )
+      },
+      label = "DiscoveryFeedPreviewStep",
+    ) { currentStep ->
+      when (currentStep) {
+        DiscoveryPreviewStep.Preview -> {
+          DiscoveryFeedPreviewSheetBody(
+            feed = feed,
+            category = category,
+            previewState = previewState,
+            isAdded = isAdded,
+            isRecentlyAdded = isRecentlyAdded,
+            isLoading = isLoading,
+            allowRemoveState = allowRemoveState,
+            onAddFeed = onAddFeed,
+            onRemoveFeed = {
+              if (allowRemoveState) {
+                step = DiscoveryPreviewStep.ConfirmRemove
+              } else {
+                onRemoveFeed()
+              }
+            },
+            onRetryPreview = onRetryPreview,
+          )
+        }
+        DiscoveryPreviewStep.ConfirmRemove -> {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              IconButton(
+                icon = TwineIcons.ArrowBack,
+                contentDescription = stringResource(Res.string.buttonGoBack),
+                onClick = { step = DiscoveryPreviewStep.Preview },
+              )
+
+              Text(
+                text = stringResource(Res.string.removeFeed),
+                style = MaterialTheme.typography.titleLarge,
+                color = colorScheme.onSurface,
+              )
+            }
+
+            Text(
+              text = stringResource(Res.string.removeFeedDesc, feed.name),
+              style = MaterialTheme.typography.bodyMedium,
+              color = colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+              InverseButton(
+                modifier = Modifier.weight(1f),
+                text = stringResource(Res.string.buttonCancel),
+                onClick = { step = DiscoveryPreviewStep.Preview },
+              )
+
+              TranslucentButton(
+                modifier = Modifier.weight(1f),
+                text = stringResource(Res.string.delete),
+                onClick = {
+                  onRemoveFeed()
+                  step = DiscoveryPreviewStep.Preview
+                },
+              )
+            }
+          }
+        }
+      }
+    }
   }
 }
 

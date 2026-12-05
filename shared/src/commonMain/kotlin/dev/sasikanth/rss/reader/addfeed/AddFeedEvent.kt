@@ -25,6 +25,8 @@ sealed interface AddFeedEvent {
 
   data class OnGroupsSelected(val selectedGroupIds: Set<String>) : AddFeedEvent
 
+  data class CreateGroup(val name: String) : AddFeedEvent
+
   data class OnRemoveGroupClicked(val group: FeedGroup) : AddFeedEvent
 
   data object MarkGoBackAsDone : AddFeedEvent
