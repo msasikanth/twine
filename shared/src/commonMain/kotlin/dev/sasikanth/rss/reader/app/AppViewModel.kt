@@ -40,7 +40,9 @@ import dev.sasikanth.rss.reader.platform.LinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -285,6 +287,7 @@ class AppViewModel(
 
   private fun refreshFeedsIfExpired() {
     viewModelScope.launch {
+      delay(1500.milliseconds)
       if (refreshPolicy.hasExpired()) {
         syncCoordinator.triggerPull()
       }
