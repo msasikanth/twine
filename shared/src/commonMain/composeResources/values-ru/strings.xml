@@ -545,4 +545,6 @@
   <string name="readerCollapseEpisodePage">Show feed notes</string>
   <string name="readerNowPlaying">Now playing</string>
   <string name="readerOpenCurrentEpisode">Open current episode</string>
+  <string name="videoPlaybackError">Unable to play video</string>
+  <string name="openInBrowser">Open in browser</string>
 </resources>
