@@ -83,30 +83,22 @@ class GroupViewModel(
   }
 
   private fun deleteSelectedSources() {
-    viewModelScope
-      .launch {
-        try {
-          val sourcesToDelete =
-            if (_state.value.feedAction != null) {
-              setOf(_state.value.feedAction!!)
-            } else {
-              _state.value.selectedSources
-            }
-
-          rssRepository.removeFeedIdsFromGroups(
-            groupIds = setOf(groupId),
-            feedIds = sourcesToDelete.map { it.id },
-          )
-          rssRepository.markSourcesAsDeleted(sourcesToDelete)
-        } catch (e: Exception) {
-          Logger.e("Failed to delete feeds from group: $e")
-        }
+    val sourcesToDelete = _state.value.feedAction?.let(::setOf) ?: _state.value.selectedSources
+    _state.update {
+      it.copy(selectedSources = emptySet(), feedAction = null, showDeleteConfirmation = false)
+    }
+    viewModelScope.launch {
+      try {
+        rssRepository.removeFeedIdsFromGroups(
+          groupIds = setOf(groupId),
+          feedIds = sourcesToDelete.map { it.id },
+        )
+        rssRepository.markSourcesAsDeleted(sourcesToDelete)
+      } catch (e: Exception) {
+        Logger.e("Failed to delete feeds from group: $e")
       }
-      .invokeOnCompletion {
-        observableActiveSource.clearSelection()
-        dispatch(GroupEvent.OnCancelSelectionClicked)
-        _state.update { it.copy(feedAction = null) }
-      }
+      observableActiveSource.clearSelection()
+    }
   }
 
   private fun dismissDeleteConfirmation() {
@@ -145,9 +137,9 @@ class GroupViewModel(
       _state.update {
         val selectedFeeds = _state.value.selectedSources
         if (selectedFeeds.any { selectedFeed -> selectedFeed.id == feed.id }) {
-          it.copy(selectedSources = selectedFeeds - setOf(feed))
+          it.copy(selectedSources = selectedFeeds - setOf(feed), feedAction = null)
         } else {
-          it.copy(selectedSources = selectedFeeds + setOf(feed))
+          it.copy(selectedSources = selectedFeeds + setOf(feed), feedAction = null)
         }
       }
     }
@@ -158,7 +150,9 @@ class GroupViewModel(
   }
 
   private fun onCancelSelectionClicked() {
-    _state.update { it.copy(selectedSources = emptySet()) }
+    _state.update {
+      it.copy(selectedSources = emptySet(), feedAction = null, showDeleteConfirmation = false)
+    }
   }
 
   private fun onFeedsSortOrderChanged(feedsOrderBy: FeedsOrderBy) {

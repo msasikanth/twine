@@ -37,6 +37,9 @@ data class GroupState(
   val isInMultiSelectMode: Boolean
     get() = selectedSources.isNotEmpty()
 
+  val singleSourceToDelete: Source?
+    get() = feedAction ?: selectedSources.singleOrNull()
+
   companion object {
 
     val DEFAULT =

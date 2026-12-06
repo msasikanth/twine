@@ -139,9 +139,6 @@ internal fun FeaturedPostItem(
     val titleTextStyle = MaterialTheme.typography.headlineMedium
     val titleMaxLines = 3
     val titleFiller = remember(item.link) { TitleFiller() }
-    val overlayAlphaProvider: () -> Float = {
-      alphaAnimatable.value * contentAlphaProvider.invoke()
-    }
 
     if (!item.imageUrl.isNullOrBlank() && !LocalBlockImage.current) {
       val imageTransition =
@@ -151,7 +148,6 @@ internal fun FeaturedPostItem(
           ownCornerRadius = 28.dp,
           peerCornerRadius = item.readerHeroCornerRadius(),
           registerAsSource = true,
-          overlayAlphaProvider = overlayAlphaProvider,
         )
       Box(modifier = imageTransition.modifier) {
         featuredImage(imageTransition.isOverlayTransitionActive)

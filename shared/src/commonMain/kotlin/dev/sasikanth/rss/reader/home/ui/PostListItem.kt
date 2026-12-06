@@ -335,9 +335,6 @@ internal fun ExpandedPostListItem(
           .semantics { contentDescription = displayTitle }
           .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
     ) {
-      val overlayAlphaProvider: (() -> Float)? =
-        if (reduceReadItemAlpha) ({ readAlpha.value }) else null
-
       if (!blockImages && thumbnailUrl != null) {
         val url = thumbnailUrl
         val sizeClass = LocalWindowSizeClass.current
@@ -356,7 +353,6 @@ internal fun ExpandedPostListItem(
             ownCornerRadius = ExpandedPostImageCornerRadius,
             peerCornerRadius = item.readerHeroCornerRadius(),
             registerAsSource = true,
-            overlayAlphaProvider = overlayAlphaProvider,
           )
         val context = LocalPlatformContext.current
         val memoryCacheKey =
@@ -579,9 +575,6 @@ internal fun PostListItem(
           .semantics { contentDescription = displayTitle }
           .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-      val overlayAlphaProvider: (() -> Float)? =
-        if (reduceReadItemAlpha) ({ readAlpha.value }) else null
-
       Row(modifier = Modifier.padding(top = 8.dp)) {
         Column(modifier = Modifier.weight(1f)) {
           Text(
@@ -618,7 +611,6 @@ internal fun PostListItem(
                 ownCornerRadius = 16.dp,
                 peerCornerRadius = item.readerHeroCornerRadius(),
                 registerAsSource = true,
-                overlayAlphaProvider = overlayAlphaProvider,
               )
             Box(
               modifier = Modifier.requiredSize(64.dp).then(imageTransition.modifier),
@@ -795,9 +787,6 @@ internal fun SimplePostListItem(
           .semantics { contentDescription = displayTitle }
           .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-      val overlayAlphaProvider: (() -> Float)? =
-        if (reduceReadItemAlpha) ({ readAlpha.value }) else null
-
       Row(modifier = Modifier.padding(top = 8.dp)) {
         Column(modifier = Modifier.padding(vertical = 4.dp).weight(1f)) {
           Text(
@@ -819,7 +808,6 @@ internal fun SimplePostListItem(
                 ownCornerRadius = 12.dp,
                 peerCornerRadius = item.readerHeroCornerRadius(),
                 registerAsSource = true,
-                overlayAlphaProvider = overlayAlphaProvider,
               )
             Box(
               modifier = Modifier.requiredSize(48.dp).then(imageTransition.modifier),

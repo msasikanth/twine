@@ -126,6 +126,7 @@ import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
 import dev.sasikanth.rss.reader.ui.AppAmbientBackdropLayer
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
+import dev.sasikanth.rss.reader.ui.ContentWashShaderWarmup
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
@@ -319,6 +320,7 @@ fun App(
     }
 
     val ambientBackdropController = rememberAppAmbientBackdropController()
+    val isTwoPaneActive = remember { mutableStateOf(false) }
     val currentShowReaderView = rememberUpdatedState(appState.showReaderView)
     val openPost: (Int, ResolvedPost, FromScreen) -> Unit =
       remember(
@@ -328,12 +330,13 @@ fun App(
         coroutineScope,
         postSharedTransitionState,
         ambientBackdropController,
+        isTwoPaneActive,
         seedColorExtractor,
         currentShowReaderView,
       ) {
         { index, post, fromScreen ->
           val showReader = currentShowReaderView.value
-          if (showReader) {
+          if (showReader && !isTwoPaneActive.value) {
             postSharedTransitionState.onPostSelected(post)
             val seedUrl = post.resolveDynamicThemeSeedUrl()
             val cachedSeed = seedColorExtractor.cachedSeedColor(url = seedUrl)
@@ -499,6 +502,12 @@ fun App(
           }
         }
       val isTwoPane = paneScaffoldDirective.maxHorizontalPartitions > 1
+      SideEffect { isTwoPaneActive.value = isTwoPane }
+      LaunchedEffect(isTwoPane, ambientBackdropController) {
+        if (isTwoPane) {
+          ambientBackdropController.clearPendingReader()
+        }
+      }
       val listPaneWidthDp =
         remember(
           density,
@@ -842,6 +851,13 @@ fun App(
       val nonOverlayBackStackSize =
         backStack.count { it !is Modals && it !is Screen.AddFeed && it !is Screen.ImageViewer }
       val rootWashDimState = rememberContentWashDimState()
+      val hasEnteredMain = remember { mutableStateOf(false) }
+      val isInMain = backStack.any { it is Screen.Main }
+      LaunchedEffect(isInMain) {
+        if (isInMain) {
+          hasEnteredMain.value = true
+        }
+      }
       val topNonOverlayScreen =
         backStack.lastOrNull { it !is Modals && it !is Screen.AddFeed && it !is Screen.ImageViewer }
       val lastTopNonOverlayScreen = remember { mutableStateOf(topNonOverlayScreen) }
@@ -862,8 +878,9 @@ fun App(
           washDimState = rootWashDimState,
         ) { contentKey, weight ->
           ambientBackdropController.updateRootEntryWeight(
-            isMain = contentKey.startsWith("Main("),
-            isReader = contentKey.startsWith("Reader("),
+            contentKey = contentKey,
+            isMain = contentKey.matchesNavContentKeyPrefix("Main("),
+            isReader = contentKey.matchesNavContentKeyPrefix("Reader("),
             weight = weight,
           )
         }
@@ -913,11 +930,13 @@ fun App(
               modifier = Modifier.fillMaxSize().drawBehind { drawRect(appColorScheme.backdrop) }
             )
 
-            AppAmbientBackdropLayer(
-              controller = ambientBackdropController,
-              isDarkTheme = useDarkTheme,
-              modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
-            )
+            if (!isTwoPane) {
+              AppAmbientBackdropLayer(
+                controller = ambientBackdropController,
+                isDarkTheme = useDarkTheme,
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+              )
+            }
 
             NavDisplay(
               modifier = Modifier.fillMaxSize().then(rootShortcutModifier),
@@ -926,7 +945,11 @@ fun App(
               entryDecorators = entryDecorators,
               sceneStrategies = sceneStrategies,
               transitionSpec = {
-                if (initialState.entries.any { it.contentKey == Screen.Placeholder.toString() }) {
+                if (
+                  initialState.entries.any {
+                    it.contentKey.matchesNavContentKey(Screen.Placeholder)
+                  }
+                ) {
                   fadeIn(tween(durationMillis = 240)) togetherWith
                     fadeOut(tween(durationMillis = 180))
                 } else {
@@ -939,6 +962,10 @@ fun App(
             )
 
             ContentWashDimOverlay(state = rootWashDimState, isDarkTheme = useDarkTheme)
+
+            if (hasEnteredMain.value) {
+              ContentWashShaderWarmup(isDarkTheme = useDarkTheme)
+            }
 
             SnackbarHost(
               hostState = snackbarHostState,

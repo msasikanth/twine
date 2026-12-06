@@ -38,14 +38,19 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -60,12 +65,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.components.shaders.rememberFloatingSurfaceShadowProvider
+import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 
 internal const val FLOATING_QUICK_DAMPING = 0.85f
 internal const val FLOATING_QUICK_STIFFNESS = 800f
@@ -91,7 +101,7 @@ internal val DefaultWashPushStartAnchor = Offset(0.5f, 0.72f)
 internal val DefaultWashPushEndAnchor = Offset(0.5f, 0.24f)
 
 private const val WASH_QUANTIZATION_STEPS = 120
-private const val WASH_BAND_STOPS = 12
+private const val WASH_BAND_STOPS = 8
 private const val EDGE_FADE_STOPS = 12
 
 internal val LightEntranceOffset = 12.dp
@@ -195,25 +205,89 @@ internal object TwineMotionScheme : MotionScheme {
   override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = slowEffects as FiniteAnimationSpec<T>
 }
 
+@Composable
 internal fun Modifier.floatingSurfaceDropShadow(
   shape: Shape,
   isDarkTheme: Boolean,
   alphaProvider: () -> Float = { 1f },
-): Modifier =
-  this.dropShadow(shape = shape) {
-      val a = alphaProvider().coerceIn(0f, 1f)
-      color = Color.Black.copy(alpha = (if (isDarkTheme) 0.50f else 0.24f) * a)
-      offset = Offset(0f, 10.dp.toPx())
-      radius = 22.dp.toPx()
-      spread = 0f
+): Modifier {
+  val cornerShape = shape as? CornerBasedShape
+  val isUniformRoundedShape =
+    cornerShape != null &&
+      cornerShape.topStart == cornerShape.topEnd &&
+      cornerShape.topStart == cornerShape.bottomEnd &&
+      cornerShape.topStart == cornerShape.bottomStart
+  val shadowProvider = if (isUniformRoundedShape) rememberFloatingSurfaceShadowProvider() else null
+  if (shadowProvider == null || cornerShape == null || !isUniformRoundedShape) {
+    return this.dropShadow(shape = shape) {
+        val a = alphaProvider().coerceIn(0f, 1f)
+        color = Color.Black.copy(alpha = (if (isDarkTheme) 0.50f else 0.24f) * a)
+        offset = Offset(0f, 10.dp.toPx())
+        radius = 22.dp.toPx()
+        spread = 0f
+      }
+      .dropShadow(shape = shape) {
+        val a = alphaProvider().coerceIn(0f, 1f)
+        color = Color.Black.copy(alpha = (if (isDarkTheme) 0.28f else 0.10f) * a)
+        offset = Offset(0f, 3.dp.toPx())
+        radius = 6.dp.toPx()
+        spread = 0f
+      }
+  }
+
+  val brushCache = remember { FloatingShadowBrushCache() }
+  return this.drawBehind {
+    val a = alphaProvider().coerceIn(0f, 1f)
+    if (a <= 0.001f || size.width <= 0f || size.height <= 0f) return@drawBehind
+
+    val cornerRadius =
+      cornerShape.topStart.toPx(size, this).coerceIn(0f, minOf(size.width, size.height) * 0.5f)
+    val offset1Y = 10.dp.toPx()
+    val sigma1 = 22.dp.toPx() * 0.5f
+    val alpha1 = (if (isDarkTheme) 0.50f else 0.24f) * a
+    val offset2Y = 3.dp.toPx()
+    val sigma2 = 6.dp.toPx() * 0.5f
+    val alpha2 = (if (isDarkTheme) 0.28f else 0.10f) * a
+
+    val padX = ceil(sigma1 * 3f)
+    val padTop = ceil(sigma1 * 3f)
+    val padBottom = ceil(sigma1 * 3f + offset1Y)
+
+    val brush =
+      brushCache.getOrCreate(
+        width = size.width,
+        height = size.height,
+        cornerRadius = cornerRadius,
+        density = density,
+        alpha = a,
+        isDarkTheme = isDarkTheme,
+      ) {
+        shadowProvider.createBrush(
+          rectMinX = padX,
+          rectMinY = padTop,
+          rectMaxX = padX + size.width,
+          rectMaxY = padTop + size.height,
+          cornerRadius = cornerRadius,
+          offset1X = 0f,
+          offset1Y = offset1Y,
+          sigma1 = sigma1,
+          alpha1 = alpha1,
+          offset2X = 0f,
+          offset2Y = offset2Y,
+          sigma2 = sigma2,
+          alpha2 = alpha2,
+        )
+      } ?: return@drawBehind
+
+    translate(left = -padX, top = -padTop) {
+      drawRect(
+        brush = brush,
+        topLeft = Offset.Zero,
+        size = Size(size.width + padX * 2f, size.height + padTop + padBottom),
+      )
     }
-    .dropShadow(shape = shape) {
-      val a = alphaProvider().coerceIn(0f, 1f)
-      color = Color.Black.copy(alpha = (if (isDarkTheme) 0.28f else 0.10f) * a)
-      offset = Offset(0f, 3.dp.toPx())
-      radius = 6.dp.toPx()
-      spread = 0f
-    }
+  }
+}
 
 internal fun <S> AnimatedContentTransitionScope<S>.horizontalStepTransform(
   forward: Boolean,
@@ -400,6 +474,83 @@ internal fun ContentWashDimOverlay(
           ) ?: return@drawBehind
         drawRect(brush = brush)
       }
+  )
+}
+
+@Composable
+internal fun ContentWashShaderWarmup(isDarkTheme: Boolean) {
+  var phase by remember { mutableIntStateOf(0) }
+  if (phase == 2) return
+
+  LaunchedEffect(Unit) {
+    delay(800.milliseconds)
+    phase = 1
+    withFrameNanos {}
+    withFrameNanos {}
+    phase = 2
+  }
+  if (phase == 0) return
+
+  val washCache = remember { WashBrushCache() }
+  val dimCache = remember { WashDimBrushCache() }
+  val shadowProvider = rememberFloatingSurfaceShadowProvider()
+  val peakDimAlpha = if (isDarkTheme) WASH_DIM_ALPHA_DARK else WASH_DIM_ALPHA_LIGHT
+
+  Spacer(
+    modifier =
+      Modifier.size(4.dp)
+        .graphicsLayer {
+          alpha = 0.01f
+          compositingStrategy = CompositingStrategy.Offscreen
+        }
+        .drawWithContent {
+          if (size.width <= 0f || size.height <= 0f) return@drawWithContent
+          val washBrush =
+            washCache.getOrCreate(
+              transitionProgress = 0.5f,
+              direction = WashDirection.Reveal,
+              startAnchor = DefaultWashPushStartAnchor,
+              endAnchor = DefaultWashPushEndAnchor,
+              size = size,
+              slideMarginPx = 0f,
+              centerOffsetY = 0f,
+            )
+          if (washBrush != null) {
+            drawRect(color = Color.White)
+            drawRect(brush = washBrush, blendMode = BlendMode.DstIn)
+          }
+          val dimBrush =
+            dimCache.getOrCreate(
+              transitionProgress = 0.5f,
+              peakDimAlpha = peakDimAlpha,
+              startAnchor = DefaultWashPushStartAnchor,
+              endAnchor = DefaultWashPushEndAnchor,
+              size = size,
+              slideMarginPx = 0f,
+            )
+          if (dimBrush != null) {
+            drawRect(brush = dimBrush)
+          }
+          val shadowBrush =
+            shadowProvider?.createBrush(
+              rectMinX = 1f,
+              rectMinY = 1f,
+              rectMaxX = size.width,
+              rectMaxY = size.height,
+              cornerRadius = 1f,
+              offset1X = 0f,
+              offset1Y = 1f,
+              sigma1 = 2f,
+              alpha1 = 0.24f,
+              offset2X = 0f,
+              offset2Y = 0.5f,
+              sigma2 = 1f,
+              alpha2 = 0.10f,
+            )
+          if (shadowBrush != null) {
+            drawRect(brush = shadowBrush)
+          }
+        }
   )
 }
 
@@ -792,3 +943,44 @@ private class EdgeFadeBrushCache {
 }
 
 private fun quinticSmootherStep(t: Float): Float = t * t * t * (t * (t * 6f - 15f) + 10f)
+
+private class FloatingShadowBrushCache {
+  private var lastWidth = Float.NaN
+  private var lastHeight = Float.NaN
+  private var lastCornerRadius = Float.NaN
+  private var lastDensity = Float.NaN
+  private var lastAlphaStep = -1
+  private var lastIsDark = false
+  private var cachedBrush: Brush? = null
+
+  inline fun getOrCreate(
+    width: Float,
+    height: Float,
+    cornerRadius: Float,
+    density: Float,
+    alpha: Float,
+    isDarkTheme: Boolean,
+    factory: () -> Brush?,
+  ): Brush? {
+    val alphaStep = (alpha.coerceIn(0f, 1f) * 255f).roundToInt()
+    if (
+      lastWidth == width &&
+        lastHeight == height &&
+        lastCornerRadius == cornerRadius &&
+        lastDensity == density &&
+        lastAlphaStep == alphaStep &&
+        lastIsDark == isDarkTheme
+    ) {
+      return cachedBrush
+    }
+    return factory().also {
+      lastWidth = width
+      lastHeight = height
+      lastCornerRadius = cornerRadius
+      lastDensity = density
+      lastAlphaStep = alphaStep
+      lastIsDark = isDarkTheme
+      cachedBrush = it
+    }
+  }
+}

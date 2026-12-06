@@ -108,6 +108,17 @@ internal fun twineWashPopTransitionSpec(): ContentTransform =
 internal fun twineWashPredictivePopTransitionSpec(): ContentTransform =
   TwineWashPopEnterTransition togetherWith TwineWashPopExitTransition
 
+internal fun Any.matchesNavContentKey(key: NavKey): Boolean {
+  val actual = toString()
+  val expected = key.toString()
+  return actual == expected || actual.startsWith("$expected:") || actual.startsWith("($expected, ")
+}
+
+internal fun Any.matchesNavContentKeyPrefix(prefix: String): Boolean {
+  val actual = toString()
+  return actual.startsWith(prefix) || actual.startsWith("($prefix")
+}
+
 @Composable
 internal fun rememberContentWashNavDecorator(
   backStackSize: Int,
@@ -132,7 +143,7 @@ internal fun rememberContentWashNavDecorator(
     NavEntryDecorator { entry ->
       val contentKey = entry.contentKey.toString()
       val isBottomSheet = BottomSheetSceneStrategy.Companion.BottomSheetKey in entry.metadata
-      if (isBottomSheet || contentKey.startsWith("ImageViewer(")) {
+      if (isBottomSheet || contentKey.matchesNavContentKeyPrefix("ImageViewer(")) {
         entry.Content()
         return@NavEntryDecorator
       }

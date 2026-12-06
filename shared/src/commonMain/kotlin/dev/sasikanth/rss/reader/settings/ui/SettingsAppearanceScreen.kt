@@ -198,7 +198,7 @@ private fun SettingsAppearanceContent(
   listState: LazyListState = rememberLazyListState(),
 ) {
   val layoutDirection = LocalLayoutDirection.current
-  var previewAppFontScale by
+  val previewAppFontScaleState =
     remember(state.appFontScaleFactor) { mutableFloatStateOf(state.appFontScaleFactor) }
 
   Scaffold(
@@ -226,9 +226,11 @@ private fun SettingsAppearanceContent(
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),
       ) {
-        item { SubHeader(text = stringResource(Res.string.settingsHeaderTheme)) }
+        item(key = "header-theme", contentType = "sub-header") {
+          SubHeader(text = stringResource(Res.string.settingsHeaderTheme))
+        }
 
-        item {
+        item(key = "theme-mode", contentType = "theme-mode") {
           ThemeModeSelection(
             selectedThemeVariant = state.themeVariant,
             appThemeMode = state.appThemeMode,
@@ -236,7 +238,7 @@ private fun SettingsAppearanceContent(
           )
         }
 
-        item {
+        item(key = "theme-variant", contentType = "theme-variant") {
           ThemeVariantSettingItem(
             selectedThemeVariant = state.themeVariant,
             isSubscribed = state.isSubscribed,
@@ -251,7 +253,7 @@ private fun SettingsAppearanceContent(
           )
         }
 
-        item {
+        item(key = "amoled", contentType = "amoled-switch") {
           AnimatedVisibility(
             visible =
               AppTheme.isDark &&
@@ -274,9 +276,11 @@ private fun SettingsAppearanceContent(
         }
 
         if (platform !is Platform.Desktop) {
-          item { SubHeader(text = stringResource(Res.string.settingsAppIconTitle)) }
+          item(key = "header-app-icon", contentType = "sub-header") {
+            SubHeader(text = stringResource(Res.string.settingsAppIconTitle))
+          }
 
-          item {
+          item(key = "app-icon", contentType = "app-icon") {
             AppIconSettingItem(
               selectedAppIcon = state.appIcon,
               isSubscribed = state.isSubscribed,
@@ -291,9 +295,11 @@ private fun SettingsAppearanceContent(
           }
         }
 
-        item { SubHeader(text = stringResource(Res.string.settingsHeaderTypography)) }
+        item(key = "header-typography", contentType = "sub-header") {
+          SubHeader(text = stringResource(Res.string.settingsHeaderTypography))
+        }
 
-        item {
+        item(key = "typeface-picker", contentType = "typeface-picker") {
           TypefacePickerRow(
             selectedFont = state.appFont,
             isSubscribed = state.isSubscribed,
@@ -310,32 +316,36 @@ private fun SettingsAppearanceContent(
           )
         }
 
-        item {
+        item(key = "font-scale-slider", contentType = "font-scale-slider") {
           FontScaleSlider(
-            value = previewAppFontScale,
+            value = previewAppFontScaleState.floatValue,
             valueRange = APP_FONT_SCALE_MIN..APP_FONT_SCALE_MAX,
             steps = 4,
             horizontalPadding = 24.dp,
-            onValueChange = { previewAppFontScale = (it * 10f).roundToInt() / 10f },
+            onValueChange = { previewAppFontScaleState.floatValue = (it * 10f).roundToInt() / 10f },
             onValueChangeFinished = {
-              dispatch(SettingsEvent.OnAppFontScaleChanged(previewAppFontScale))
+              dispatch(SettingsEvent.OnAppFontScaleChanged(previewAppFontScaleState.floatValue))
             },
           )
         }
 
-        item { SubHeader(text = stringResource(Res.string.homeViewMode)) }
+        item(key = "header-layout", contentType = "sub-header") {
+          SubHeader(text = stringResource(Res.string.homeViewMode))
+        }
 
-        item {
+        item(key = "layout-selection", contentType = "layout-selection") {
           LayoutSelection(
             homeViewMode = state.homeViewMode,
-            previewFontScale = previewAppFontScale,
+            previewFontScale = previewAppFontScaleState.floatValue,
             onLayoutChanged = { dispatch(SettingsEvent.ChangeHomeViewMode(it)) },
           )
         }
 
-        item { SubHeader(text = stringResource(Res.string.other)) }
+        item(key = "header-other", contentType = "sub-header") {
+          SubHeader(text = stringResource(Res.string.other))
+        }
 
-        item {
+        item(key = "featured-section-switch", contentType = "switch") {
           AnimatedVisibility(
             visible = state.homeViewMode != HomeViewMode.Expanded,
             enter =
@@ -355,7 +365,7 @@ private fun SettingsAppearanceContent(
         }
 
         if (platform !is Platform.Desktop) {
-          item {
+          item(key = "pinned-sources-switch", contentType = "switch") {
             SettingsSwitchItem(
               title = stringResource(Res.string.settingsShowPinnedSourcesTitle),
               subtitle = stringResource(Res.string.settingsShowPinnedSourcesSubtitle),
@@ -365,7 +375,7 @@ private fun SettingsAppearanceContent(
           }
         }
 
-        item {
+        item(key = "unread-count-switch", contentType = "switch") {
           SettingsSwitchItem(
             title = stringResource(Res.string.settingsShowUnreadCountTitle),
             subtitle = stringResource(Res.string.settingsShowUnreadCountSubtitle),
@@ -374,7 +384,7 @@ private fun SettingsAppearanceContent(
           )
         }
 
-        item {
+        item(key = "feed-favicon-switch", contentType = "switch") {
           SettingsSwitchItem(
             title = stringResource(Res.string.showFeedFavIconTitle),
             subtitle = stringResource(Res.string.showFeedFavIconDesc),
@@ -495,28 +505,32 @@ private fun LayoutPickerRow(
 @Composable
 private fun LayoutPreview(homeViewMode: HomeViewMode, previewFontScale: Float) {
   val timeZone = TimeZone.currentSystemDefault()
+  val showFeedFavIcon = LocalShowFeedFavIconSetting.current
   val mockPost =
-    ResolvedPost(
-      id = "1",
-      sourceId = "1",
-      title = "Phones are going to get weird next week",
-      description = "Expect rotating camera rings, robot arms, and magnetic modules at MWC 2026...",
-      link = "https://www.theverge.com/tech/885287/mwc-2026-what-to-expect-phones-mobile-weird",
-      imageUrl =
-        "https://platform.theverge.com/wp-content/uploads/sites/2/2026/02/honor-robot-phone.jpg?quality=90&strip=all&crop=0%2C0.011361054305837%2C100%2C99.977277891388&w=1440",
-      audioUrl = null,
-      date = LocalDate(2026, 2, 27).atStartOfDayIn(timeZone),
-      createdAt = LocalDate(2026, 2, 27).atStartOfDayIn(timeZone),
-      commentsLink = null,
-      flags = emptySet(),
-      feedName = "The Verge",
-      feedIcon = "https://theverge.com/icon.png",
-      feedHomepageLink =
-        "https://platform.theverge.com/wp-content/uploads/sites/2/2025/01/verge-rss-large_80b47e.png?w=150&h=150&crop=1",
-      alwaysFetchFullArticle = false,
-      showFeedFavIcon = LocalShowFeedFavIconSetting.current,
-      feedContentReadingTime = 2,
-    )
+    remember(showFeedFavIcon) {
+      ResolvedPost(
+        id = "1",
+        sourceId = "1",
+        title = "Phones are going to get weird next week",
+        description =
+          "Expect rotating camera rings, robot arms, and magnetic modules at MWC 2026...",
+        link = "https://www.theverge.com/tech/885287/mwc-2026-what-to-expect-phones-mobile-weird",
+        imageUrl =
+          "https://platform.theverge.com/wp-content/uploads/sites/2/2026/02/honor-robot-phone.jpg?quality=90&strip=all&crop=0%2C0.011361054305837%2C100%2C99.977277891388&w=1440",
+        audioUrl = null,
+        date = LocalDate(2026, 2, 27).atStartOfDayIn(timeZone),
+        createdAt = LocalDate(2026, 2, 27).atStartOfDayIn(timeZone),
+        commentsLink = null,
+        flags = emptySet(),
+        feedName = "The Verge",
+        feedIcon = "https://theverge.com/icon.png",
+        feedHomepageLink =
+          "https://platform.theverge.com/wp-content/uploads/sites/2/2025/01/verge-rss-large_80b47e.png?w=150&h=150&crop=1",
+        alwaysFetchFullArticle = false,
+        showFeedFavIcon = showFeedFavIcon,
+        feedContentReadingTime = 2,
+      )
+    }
 
   Box(
     modifier =

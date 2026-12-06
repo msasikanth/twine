@@ -226,6 +226,27 @@ internal fun AppFont.toFontFamily(): FontFamily =
   }
 
 @Composable
+internal fun AppFont.toPreviewFontFamily(): FontFamily =
+  when (this) {
+    AppFont.System -> FontFamily.Default
+    AppFont.Outfit -> rememberPreviewFontFamily(Res.font.outfit_regular)
+    AppFont.Golos -> rememberPreviewFontFamily(Res.font.golos_regular)
+    AppFont.ComicNeue -> rememberPreviewFontFamily(Res.font.comic_neue_regular)
+    AppFont.RobotoSerif -> rememberPreviewFontFamily(Res.font.roboto_serif_regular)
+    AppFont.GoogleSans -> rememberPreviewFontFamily(Res.font.google_sans)
+    AppFont.Lora -> rememberPreviewFontFamily(Res.font.lora_regular)
+    AppFont.Merriweather -> rememberPreviewFontFamily(Res.font.merriweather_regular)
+  }
+
+@Composable
+private fun rememberPreviewFontFamily(
+  resource: org.jetbrains.compose.resources.FontResource
+): FontFamily {
+  val font = Font(resource, weight = FontWeight.Normal)
+  return remember(font) { FontFamily(font) }
+}
+
+@Composable
 internal fun AppFont.displayName(): String =
   when (this) {
     AppFont.System -> stringResource(Res.string.fontSystem)
