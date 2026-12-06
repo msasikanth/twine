@@ -110,6 +110,8 @@ import dev.sasikanth.rss.reader.platform.ImageDownloader
 import dev.sasikanth.rss.reader.platform.LinkHandler
 import dev.sasikanth.rss.reader.platform.LocalImageDownloader
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.platform.LocalVideoPlayer
+import dev.sasikanth.rss.reader.platform.VideoPlayer
 import dev.sasikanth.rss.reader.premium.PremiumPaywallViewModel
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
@@ -192,6 +194,7 @@ fun App(
   shareHandler: ShareHandler,
   linkHandler: LinkHandler,
   imageDownloader: ImageDownloader,
+  videoPlayer: VideoPlayer,
   inAppRating: InAppRating,
   imageLoader: ImageLoader,
   seedColorExtractor: SeedColorExtractor,
@@ -250,6 +253,7 @@ fun App(
     LocalSnackbarHostState provides snackbarHostState,
     LocalLinkHandler provides linkHandler,
     LocalImageDownloader provides imageDownloader,
+    LocalVideoPlayer provides videoPlayer,
     LocalInAppRating provides inAppRating,
     LocalDynamicColorState provides dynamicColorState,
     LocalShowFeedFavIconSetting provides appState.showFeedFavIcon,

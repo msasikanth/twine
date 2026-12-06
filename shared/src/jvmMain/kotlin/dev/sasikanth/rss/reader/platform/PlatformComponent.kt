@@ -26,4 +26,6 @@ actual interface PlatformComponent {
   @Provides fun JvmAppIconManager.bind(): AppIconManager = this
 
   @Provides fun JvmImageDownloader.bind(): ImageDownloader = this
+
+  @Provides fun JvmVideoPlayer.bind(): VideoPlayer = this
 }

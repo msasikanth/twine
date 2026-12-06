@@ -32,4 +32,6 @@ actual interface PlatformComponent {
   @Provides fun AndroidAppIconManager.bind(): AppIconManager = this
 
   @Provides fun AndroidImageDownloader.bind(): ImageDownloader = this
+
+  @Provides fun AndroidVideoPlayer.bind(): VideoPlayer = this
 }

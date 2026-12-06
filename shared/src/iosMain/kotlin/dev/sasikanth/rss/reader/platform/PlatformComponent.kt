@@ -32,4 +32,6 @@ actual interface PlatformComponent {
   @Provides fun IosAppIconManager.bind(): AppIconManager = this
 
   @Provides fun IOSImageDownloader.bind(): ImageDownloader = this
+
+  @Provides fun IOSVideoPlayer.bind(): VideoPlayer = this
 }

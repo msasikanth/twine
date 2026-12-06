@@ -462,6 +462,12 @@
         <action android:name="androidx.media3.session.MediaSessionService" />
       </intent-filter>
     </service>
+
+    <activity
+        android:name="dev.sasikanth.rss.reader.platform.VideoPlayerActivity"
+        android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+        android:exported="false"
+        android:theme="@style/Theme.Twine.App" />
   </application>
 
 </manifest>
