@@ -137,9 +137,9 @@ class GroupViewModel(
       _state.update {
         val selectedFeeds = _state.value.selectedSources
         if (selectedFeeds.any { selectedFeed -> selectedFeed.id == feed.id }) {
-          it.copy(selectedSources = selectedFeeds - setOf(feed))
+          it.copy(selectedSources = selectedFeeds - setOf(feed), feedAction = null)
         } else {
-          it.copy(selectedSources = selectedFeeds + setOf(feed))
+          it.copy(selectedSources = selectedFeeds + setOf(feed), feedAction = null)
         }
       }
     }

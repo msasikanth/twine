@@ -173,6 +173,7 @@ private fun GroupContent(
           onCancel = { dispatch(GroupEvent.OnCancelSelectionClicked) },
           isMultiSelectMode = state.isInMultiSelectMode,
           showDeleteConfirmation = state.showDeleteConfirmation,
+          sourceToDelete = state.singleSourceToDelete,
           onConfirmDelete = { dispatch(GroupEvent.DeleteSelectedSources) },
           onDismissDeleteConfirmation = { dispatch(GroupEvent.DismissDeleteConfirmation) },
         ) {

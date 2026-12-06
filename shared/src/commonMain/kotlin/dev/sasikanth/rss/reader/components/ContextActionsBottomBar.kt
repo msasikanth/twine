@@ -37,6 +37,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,14 +49,22 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.core.model.local.SourceType
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.delete
+import twine.shared.generated.resources.removeFeed
+import twine.shared.generated.resources.removeFeedDesc
+import twine.shared.generated.resources.removeGroup
+import twine.shared.generated.resources.removeGroupDesc
 import twine.shared.generated.resources.removeSources
 import twine.shared.generated.resources.removeSourcesDesc
+
+private class SourceRef(var value: Source? = null)
 
 @Composable
 internal fun ContextActionsBottomBar(
@@ -63,11 +73,25 @@ internal fun ContextActionsBottomBar(
   tooltip: (@Composable () -> Unit)? = null,
   isMultiSelectMode: Boolean = true,
   showDeleteConfirmation: Boolean = false,
+  sourceToDelete: Source? = null,
   onConfirmDelete: () -> Unit = {},
   onDismissDeleteConfirmation: () -> Unit = {},
   content: @Composable RowScope.() -> Unit,
 ) {
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val lastSourceToDelete = remember { SourceRef() }
+  val displayedSourceToDelete =
+    if (showDeleteConfirmation) {
+      sourceToDelete
+    } else {
+      lastSourceToDelete.value
+    }
+
+  SideEffect {
+    if (showDeleteConfirmation) {
+      lastSourceToDelete.value = sourceToDelete
+    }
+  }
 
   NavigationBackHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
@@ -83,18 +107,32 @@ internal fun ContextActionsBottomBar(
       label = "ContextActionsBottomBarStep",
     ) { confirmingDelete ->
       if (confirmingDelete) {
+        val target = displayedSourceToDelete?.takeIf { it.name.isNotBlank() }
+        val title =
+          when (target?.sourceType) {
+            SourceType.Feed -> stringResource(Res.string.removeFeed)
+            SourceType.FeedGroup -> stringResource(Res.string.removeGroup)
+            null -> stringResource(Res.string.removeSources)
+          }
+        val description =
+          when (target?.sourceType) {
+            SourceType.Feed -> stringResource(Res.string.removeFeedDesc, target.name)
+            SourceType.FeedGroup -> stringResource(Res.string.removeGroupDesc, target.name)
+            null -> stringResource(Res.string.removeSourcesDesc)
+          }
+
         Column(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Text(
-            text = stringResource(Res.string.removeSources),
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             color = AppTheme.colorScheme.onSurface,
           )
 
           Text(
-            text = stringResource(Res.string.removeSourcesDesc),
+            text = description,
             style = MaterialTheme.typography.bodySmall,
             color = AppTheme.colorScheme.onSurfaceVariant,
           )

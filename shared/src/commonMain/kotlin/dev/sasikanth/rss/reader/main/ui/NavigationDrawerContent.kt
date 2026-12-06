@@ -617,6 +617,7 @@ private fun ExpandedDrawerContent(
             onCancel = { dispatch(FeedsEvent.CancelSourcesSelection) },
             isMultiSelectMode = state.isInMultiSelectMode,
             showDeleteConfirmation = state.showDeleteConfirmation,
+            sourceToDelete = state.singleSourceToDelete,
             onConfirmDelete = { dispatch(FeedsEvent.DeleteSelectedSources) },
             onDismissDeleteConfirmation = { dispatch(FeedsEvent.DismissDeleteConfirmation) },
           ) {

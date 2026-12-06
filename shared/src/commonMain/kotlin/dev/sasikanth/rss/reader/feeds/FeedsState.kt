@@ -52,6 +52,9 @@ data class FeedsState(
   val isInMultiSelectMode: Boolean
     get() = selectedSources.isNotEmpty()
 
+  val singleSourceToDelete: Source?
+    get() = sourceToDelete ?: selectedSources.singleOrNull()
+
   val visibleFeedsCount: Int
     get() = if (hideFeedsWithoutUnreadPosts) numberOfFeedsWithUnreadPosts else numberOfFeeds
 
