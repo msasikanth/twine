@@ -249,22 +249,22 @@ class FeedsViewModel(
   }
 
   private fun deleteSelectedSources() {
-    viewModelScope
-      .launch {
-        val sourcesToDelete =
-          if (_state.value.sourceToDelete != null) {
-            setOf(_state.value.sourceToDelete!!)
-          } else {
-            _state.value.selectedSources
-          }
+    val sourcesToDelete = _state.value.sourceToDelete?.let(::setOf) ?: _state.value.selectedSources
+    _state.update {
+      it.copy(
+        selectedSources = emptySet(),
+        sourceToAddToGroup = null,
+        sourceToDelete = null,
+        showDeleteConfirmation = false,
+      )
+    }
+    viewModelScope.launch {
+      rssRepository.markSourcesAsDeleted(sourcesToDelete)
 
-        rssRepository.markSourcesAsDeleted(sourcesToDelete)
-
-        if (sourcesToDelete.any { it.id == _state.value.activeSource?.id }) {
-          observableActiveSource.clearSelection()
-        }
+      if (sourcesToDelete.any { it.id == _state.value.activeSource?.id }) {
+        observableActiveSource.clearSelection()
       }
-      .invokeOnCompletion { dispatch(FeedsEvent.CancelSourcesSelection) }
+    }
   }
 
   private fun onGroupsSelected(groupIds: Set<String>) {
@@ -333,7 +333,14 @@ class FeedsViewModel(
   }
 
   private fun onCancelSourcesSelection() {
-    _state.update { it.copy(selectedSources = emptySet(), sourceToAddToGroup = null) }
+    _state.update {
+      it.copy(
+        selectedSources = emptySet(),
+        sourceToAddToGroup = null,
+        sourceToDelete = null,
+        showDeleteConfirmation = false,
+      )
+    }
   }
 
   private fun onHomeSelected() {

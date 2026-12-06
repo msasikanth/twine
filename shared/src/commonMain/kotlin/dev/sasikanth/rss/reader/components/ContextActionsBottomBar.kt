@@ -61,6 +61,7 @@ internal fun ContextActionsBottomBar(
   onCancel: () -> Unit,
   modifier: Modifier = Modifier,
   tooltip: (@Composable () -> Unit)? = null,
+  isMultiSelectMode: Boolean = true,
   showDeleteConfirmation: Boolean = false,
   onConfirmDelete: () -> Unit = {},
   onDismissDeleteConfirmation: () -> Unit = {},
@@ -77,7 +78,7 @@ internal fun ContextActionsBottomBar(
 
   BottomBarWithGradientShadow(modifier) {
     AnimatedContent(
-      targetState = showDeleteConfirmation,
+      targetState = showDeleteConfirmation || !isMultiSelectMode,
       transitionSpec = { horizontalStepTransform(forward = targetState, isRtl = isRtl) },
       label = "ContextActionsBottomBarStep",
     ) { confirmingDelete ->

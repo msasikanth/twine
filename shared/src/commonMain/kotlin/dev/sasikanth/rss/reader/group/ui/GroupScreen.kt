@@ -164,13 +164,14 @@ private fun GroupContent(
     },
     bottomBar = {
       AnimatedVisibility(
-        visible = state.isInMultiSelectMode,
+        visible = state.isInMultiSelectMode || state.showDeleteConfirmation,
         enter = lightEnterVertical(),
         exit = lightExitVertical(),
       ) {
         ContextActionsBottomBar(
           tooltip = null,
           onCancel = { dispatch(GroupEvent.OnCancelSelectionClicked) },
+          isMultiSelectMode = state.isInMultiSelectMode,
           showDeleteConfirmation = state.showDeleteConfirmation,
           onConfirmDelete = { dispatch(GroupEvent.DeleteSelectedSources) },
           onDismissDeleteConfirmation = { dispatch(GroupEvent.DismissDeleteConfirmation) },

@@ -600,7 +600,7 @@ private fun ExpandedDrawerContent(
 
       Box(modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
         androidx.compose.animation.AnimatedVisibility(
-          visible = state.isInMultiSelectMode,
+          visible = state.isInMultiSelectMode || state.showDeleteConfirmation,
           enter = lightEnterVertical(),
           exit = lightExitVertical(),
         ) {
@@ -615,6 +615,7 @@ private fun ExpandedDrawerContent(
           ContextActionsBottomBar(
             tooltip = tooltip,
             onCancel = { dispatch(FeedsEvent.CancelSourcesSelection) },
+            isMultiSelectMode = state.isInMultiSelectMode,
             showDeleteConfirmation = state.showDeleteConfirmation,
             onConfirmDelete = { dispatch(FeedsEvent.DeleteSelectedSources) },
             onDismissDeleteConfirmation = { dispatch(FeedsEvent.DismissDeleteConfirmation) },
