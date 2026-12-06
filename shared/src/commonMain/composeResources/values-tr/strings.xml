@@ -210,6 +210,8 @@
   <string name="addFeedGroupLabel">Group</string>
   <string name="removeSources">Kaynakları sil</string>
   <string name="removeSourcesDesc">Seçilen kaynakları silmek istediğinizden emin misiniz?</string>
+  <string name="removeGroup">Remove group</string>
+  <string name="removeGroupDesc">Do you want to remove "%1$s"?</string>
   <string name="databaseMaintainenceTitle">Lütfen bekleyin…</string>
   <string name="databaseMaintainenceSubtitle">Veritabanı bakımı yapılıyor, uygulamayı kapatmayın</string>
   <string name="cdLoadFullArticle">Tüm makaleyi yükle</string>
