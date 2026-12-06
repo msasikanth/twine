@@ -1301,4 +1301,43 @@ class XmlFeedParserTest {
 
     assertEquals("https://i1.ytimg.com/vi/zqzk43bSdDI/maxresdefault.jpg", post.imageUrl)
   }
+
+  @Test
+  fun rssVideoMediaContentExtractsNestedMediaThumbnail() = runTest {
+    val rssXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+        <channel>
+          <title>NASA Science</title>
+          <link>https://science.nasa.gov/</link>
+          <item>
+            <title>APOD: 2026 December 6: Parker: Sounds of the Solar Wind</title>
+            <link>https://science.nasa.gov/image-article/apod-2026-december-6-parker-sounds-of-the-solar-wind/</link>
+            <description><![CDATA[<video title="Parker: Sounds of the Solar Wind"><source src="https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2026/december/SolarWindSounds_Parker.mp4" type="video/mp4"></video><p>Explanation text</p>]]></description>
+            <media:content url="https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2026/december/SolarWindSounds_Parker.mp4" medium="video">
+              <media:player url="https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2026/december/SolarWindSounds_Parker.mp4" />
+              <media:title type="plain">APOD: 2026 December 6: Parker: Sounds of the Solar Wind - NASA Science</media:title>
+              <media:thumbnail url="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/december/SolarWindSounds_Parker_first_frame.jpg?w=360&#038;h=384&#038;fit=clip" />
+              <media:rating scheme="urn:simple">nonadult</media:rating>
+            </media:content>
+          </item>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val post =
+      xmlFeedParser
+        .parse(ByteReadChannel(rssXml.toByteArray()), feedUrl, Charsets.UTF8)
+        .posts
+        .toList()
+        .single()
+
+    assertEquals(
+      "https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/december/SolarWindSounds_Parker_first_frame.jpg?w=360&h=384&fit=clip",
+      post.imageUrl,
+    )
+    assertEquals(null, post.audioUrl)
+  }
 }
