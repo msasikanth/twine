@@ -65,6 +65,7 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.app.AppNavigator
 import dev.sasikanth.rss.reader.app.Screen
+import dev.sasikanth.rss.reader.app.matchesNavContentKey
 import dev.sasikanth.rss.reader.app.rememberContentWashNavDecorator
 import dev.sasikanth.rss.reader.app.twineWashPopTransitionSpec
 import dev.sasikanth.rss.reader.app.twineWashPredictivePopTransitionSpec
@@ -437,7 +438,7 @@ private fun MainScreenContent(
       backStackSize = navigator.backStack.size,
       washDimState = washDimState,
     ) { contentKey, weight ->
-      if (contentKey == Screen.MainHome.toString()) {
+      if (contentKey.matchesNavContentKey(Screen.MainHome)) {
         ambientBackdropController?.updateMainHomeWeight(weight)
       }
     }

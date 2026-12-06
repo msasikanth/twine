@@ -17,9 +17,13 @@
 
 package dev.sasikanth.rss.reader.ui
 
+import dev.sasikanth.rss.reader.app.Screen
+import dev.sasikanth.rss.reader.app.matchesNavContentKey
+import dev.sasikanth.rss.reader.app.matchesNavContentKeyPrefix
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AppAmbientBackdropTest {
@@ -115,5 +119,59 @@ class AppAmbientBackdropTest {
     assertFloatEquals(0f, state.containerBlurredAlpha)
     assertFloatEquals(0.6f, state.fallbackAlpha)
     assertTrue(state.layers.isEmpty())
+  }
+
+  @Test
+  fun matchesNavContentKeyHandlesNavigation3Formats() {
+    assertTrue("MainHome".matchesNavContentKey(Screen.MainHome))
+    assertTrue(
+      "MainHome:class dev.sasikanth.rss.reader.app.Screen.MainHome"
+        .matchesNavContentKey(Screen.MainHome)
+    )
+    assertTrue(
+      "(MainHome, class dev.sasikanth.rss.reader.app.Screen.MainHome)"
+        .matchesNavContentKey(Screen.MainHome)
+    )
+    assertFalse(
+      "MainSettings:class dev.sasikanth.rss.reader.app.Screen.MainSettings"
+        .matchesNavContentKey(Screen.MainHome)
+    )
+    assertTrue("Reader(post1):class Screen.Reader".matchesNavContentKeyPrefix("Reader("))
+    assertTrue("(Reader(post1), class Screen.Reader)".matchesNavContentKeyPrefix("Reader("))
+    assertFalse("MainHome:class Screen.MainHome".matchesNavContentKeyPrefix("Reader("))
+  }
+
+  @Test
+  fun rootEntryWeightsTrackEntriesByContentKey() {
+    val controller = AppAmbientBackdropController()
+    controller.updateRootEntryWeight(
+      contentKey = "Reader(post1):class Screen.Reader",
+      isMain = false,
+      isReader = true,
+      weight = 1f,
+    )
+    controller.updateRootEntryWeight(
+      contentKey = "Reader(post2):class Screen.Reader",
+      isMain = false,
+      isReader = true,
+      weight = 1f,
+    )
+    assertFloatEquals(1f, controller.readerRootWeight)
+
+    controller.updateRootEntryWeight(
+      contentKey = "Reader(post1):class Screen.Reader",
+      isMain = false,
+      isReader = true,
+      weight = 0f,
+    )
+    assertFloatEquals(1f, controller.readerRootWeight)
+
+    controller.updateRootEntryWeight(
+      contentKey = "Reader(post2):class Screen.Reader",
+      isMain = false,
+      isReader = true,
+      weight = 0f,
+    )
+    assertFloatEquals(0f, controller.readerRootWeight)
   }
 }

@@ -172,9 +172,16 @@ internal class AppAmbientBackdropController {
   internal var pendingReaderPost by mutableStateOf<ResolvedPost?>(null)
   internal var isReaderActive by mutableStateOf(false)
 
-  internal var mainRootWeight by mutableFloatStateOf(0f)
+  private val mainRootWeights = mutableStateMapOf<String, Float>()
+  private val readerRootWeights = mutableStateMapOf<String, Float>()
+
+  internal val mainRootWeight: Float
+    get() = mainRootWeights.values.maxOrNull() ?: 0f
+
   internal var mainHomeTabWeight by mutableFloatStateOf(1f)
-  internal var readerRootWeight by mutableFloatStateOf(0f)
+
+  internal val readerRootWeight: Float
+    get() = readerRootWeights.values.maxOrNull() ?: 0f
 
   internal var homeSeedFrom by mutableStateOf<Color?>(null)
   internal var homeSeedTo by mutableStateOf<Color?>(null)
@@ -257,12 +264,18 @@ internal class AppAmbientBackdropController {
     readerSeedProgress = progress
   }
 
-  fun updateRootEntryWeight(isMain: Boolean, isReader: Boolean, weight: Float) {
+  fun updateRootEntryWeight(contentKey: String, isMain: Boolean, isReader: Boolean, weight: Float) {
     val clamped = weight.coerceIn(0f, 1f)
-    if (isMain) {
-      mainRootWeight = clamped
-    } else if (isReader) {
-      readerRootWeight = clamped
+    val map =
+      when {
+        isMain -> mainRootWeights
+        isReader -> readerRootWeights
+        else -> return
+      }
+    if (clamped <= 0f) {
+      map.remove(contentKey)
+    } else {
+      map[contentKey] = clamped
     }
   }
 
