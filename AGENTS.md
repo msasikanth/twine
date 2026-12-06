@@ -35,6 +35,11 @@ The project follows a modular Kotlin Multiplatform structure:
 - **Testing**: Tests are primarily located in `commonTest` directories within each module. Run tests using `./gradlew test`.
 - **License**: GNU GPLv3 as specified in `LICENSE.txt`.
 
+## Performance Verification
+- For any performance-related change, always measure **before and after** on an optimized release or staging build to produce concrete numbers.
+- Use apples-to-apples scenarios and platform profiling tools (`xcrun xctrace` with `Animation Hitches`, `Time Profiler`, or `App Launch` on iOS; `adb shell dumpsys gfxinfo` or Perfetto traces on Android) to record metrics such as launch/transition latency, frame times, hitch duration/count, or janky frame percentage.
+- Report the before-and-after numbers alongside the device, build variant, and scenario tested.
+
 ## Key Features
 - Supports **RDF**, **RSS**, **Atom**, and **JSON** feeds.
 - Feed management: Add, edit, delete, pin, and group feeds.
