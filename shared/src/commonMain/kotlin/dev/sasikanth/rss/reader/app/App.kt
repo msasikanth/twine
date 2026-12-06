@@ -464,26 +464,10 @@ fun App(
             isReaderExpanded = isReaderExpanded,
           )
         }
-      var hasEnteredListDetailScaffold by remember {
-        mutableStateOf(
-          shouldUseListDetailForSinglePane(
-            isDesktop = platform == Platform.Desktop,
-            isSplitCapableWindow = isSplitCapableWindow,
-            hasEnteredListDetailScaffold = false,
-            isReaderExpanded = isReaderExpanded,
-          )
-        )
-      }
-      SideEffect {
-        if (paneScaffoldDirective.maxHorizontalPartitions > 1 && !hasEnteredListDetailScaffold) {
-          hasEnteredListDetailScaffold = true
-        }
-      }
       val shouldHandleSinglePaneLayout =
         shouldUseListDetailForSinglePane(
           isDesktop = platform == Platform.Desktop,
           isSplitCapableWindow = isSplitCapableWindow,
-          hasEnteredListDetailScaffold = hasEnteredListDetailScaffold,
           isReaderExpanded = isReaderExpanded,
         )
 
@@ -1042,10 +1026,9 @@ internal fun calculateReaderPaneScaffoldDirective(
 internal fun shouldUseListDetailForSinglePane(
   isDesktop: Boolean,
   isSplitCapableWindow: Boolean,
-  hasEnteredListDetailScaffold: Boolean,
   isReaderExpanded: Boolean,
 ): Boolean {
-  return isDesktop || isSplitCapableWindow || hasEnteredListDetailScaffold || isReaderExpanded
+  return isDesktop || isSplitCapableWindow || isReaderExpanded
 }
 
 internal fun calculateReaderPaneWidth(
