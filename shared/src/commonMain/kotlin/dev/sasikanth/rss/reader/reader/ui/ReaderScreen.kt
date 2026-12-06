@@ -176,7 +176,6 @@ import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.FlowPreview
@@ -1000,8 +999,7 @@ internal fun ReaderScreen(
                 modifier =
                   Modifier.widthIn(max = readerContentMaxWidth)
                     .fillMaxSize()
-                    .align(Alignment.Center)
-                    .iosBottomSafeAreaPadding(),
+                    .align(Alignment.Center),
                 state = pagerState,
                 overscrollEffect = null,
                 beyondViewportPageCount = if (hasInitialTransitionSettled) 1 else 0,

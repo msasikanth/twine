@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.HorizontalDivider
@@ -74,6 +75,7 @@ import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.UnGroup
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
 import dev.sasikanth.rss.reader.utils.removeLineBreaks
@@ -204,9 +206,14 @@ private fun GroupContent(
   ) { innerPadding ->
     val selectedSourceIds =
       remember(state.selectedSources) { state.selectedSources.mapTo(mutableSetOf()) { it.id } }
+    val listState = rememberLazyListState()
 
     LazyColumn(
-      modifier = Modifier.restrictContentWidth().padding(top = innerPadding.calculateTopPadding()),
+      state = listState,
+      modifier =
+        Modifier.restrictContentWidth()
+          .padding(top = innerPadding.calculateTopPadding())
+          .edgeToEdgeBottomFade(scrollableState = listState),
       contentPadding =
         PaddingValues(
           start = innerPadding.calculateStartPadding(layoutDirection),

@@ -144,7 +144,6 @@ import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.collections.immutable.ImmutableList
@@ -668,7 +667,7 @@ private fun HomeContent(
       )
     },
   ) { scaffoldPadding ->
-    Box(modifier = Modifier.fillMaxSize().iosBottomSafeAreaPadding()) {
+    Box(modifier = Modifier.fillMaxSize()) {
       val nestedScrollModifier =
         if (platform !is Platform.Desktop) {
           Modifier.nestedScroll(bottomBarScrollState.nestedScrollConnection)

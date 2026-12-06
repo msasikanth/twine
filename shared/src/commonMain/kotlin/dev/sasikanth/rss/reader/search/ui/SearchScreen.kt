@@ -126,11 +126,11 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -252,11 +252,14 @@ private fun SearchContent(
       }
     },
     content = { padding ->
-      Box(modifier = Modifier.fillMaxSize().iosBottomSafeAreaPadding()) {
+      Box(modifier = Modifier.fillMaxSize()) {
         LaunchedEffect(searchSortOrder, state.selectedSource) { listState.animateScrollToItem(0) }
 
         LazyColumn(
-          modifier = Modifier.padding(top = padding.calculateTopPadding()),
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(top = padding.calculateTopPadding())
+              .edgeToEdgeBottomFade(scrollableState = listState),
           contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 80.dp),
           state = listState,
         ) {

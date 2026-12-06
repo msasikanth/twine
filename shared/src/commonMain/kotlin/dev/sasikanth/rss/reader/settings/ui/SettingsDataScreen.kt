@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,8 +67,8 @@ import dev.sasikanth.rss.reader.statistics.StatisticsState
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.formatReadingTrendDate
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import kotlin.time.Clock
 import kotlinx.collections.immutable.ImmutableList
@@ -123,11 +124,13 @@ private fun SettingsDataContent(
         }
       } else {
         val statistics = state.statistics
+        val listState = rememberLazyListState()
         LazyColumn(
+          state = listState,
           modifier =
             Modifier.restrictContentWidth()
               .padding(top = padding.calculateTopPadding())
-              .iosBottomSafeAreaPadding(),
+              .edgeToEdgeBottomFade(scrollableState = listState),
           contentPadding =
             PaddingValues(
               start = padding.calculateStartPadding(layoutDirection),

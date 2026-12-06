@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,8 +58,8 @@ import dev.sasikanth.rss.reader.settings.ui.items.TwinePremiumBanner
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.settings
@@ -126,15 +127,17 @@ private fun SettingsContent(
   modifier: Modifier = Modifier,
 ) {
   val layoutDirection = LocalLayoutDirection.current
+  val listState = rememberLazyListState()
   Scaffold(
     modifier = modifier,
     topBar = { SimpleTopAppBar(title = stringResource(Res.string.settings), onBackClick = goBack) },
     content = { padding ->
       LazyColumn(
+        state = listState,
         modifier =
           Modifier.fillMaxSize()
             .padding(top = padding.calculateTopPadding())
-            .iosBottomSafeAreaPadding(),
+            .edgeToEdgeBottomFade(scrollableState = listState),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection) + settingsItemHorizontalPadding,

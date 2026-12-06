@@ -47,7 +47,6 @@ import dev.sasikanth.rss.reader.opmlimport.OpmlImportEvent
 import dev.sasikanth.rss.reader.opmlimport.OpmlImportViewModel
 import dev.sasikanth.rss.reader.settings.ui.items.OpmlFeedSelectionSheet
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
@@ -115,7 +114,7 @@ internal fun OpmlImportScreen(
     }
 
     Column(
-      modifier = Modifier.fillMaxSize().padding(paddingValues).iosBottomSafeAreaPadding(),
+      modifier = Modifier.fillMaxSize().padding(paddingValues),
       verticalArrangement = Arrangement.Center,
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
