@@ -75,7 +75,6 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.size.Size
 import dev.sasikanth.rss.reader.addfeed.AddFeedErrorType
-import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.TranslucentButton
@@ -87,7 +86,6 @@ import dev.sasikanth.rss.reader.discovery.DiscoveryFeedPreviewState
 import dev.sasikanth.rss.reader.discovery.DiscoveryPreviewPost
 import dev.sasikanth.rss.reader.discovery.displayHost
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
-import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.CopyLink
 import dev.sasikanth.rss.reader.resources.icons.Play
@@ -110,7 +108,6 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
-import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.delete
 import twine.shared.generated.resources.discoveryCadenceDaily
 import twine.shared.generated.resources.discoveryCadenceMonthly
@@ -213,23 +210,11 @@ internal fun DiscoveryFeedPreviewSheet(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              IconButton(
-                icon = TwineIcons.ArrowBack,
-                contentDescription = stringResource(Res.string.buttonGoBack),
-                onClick = { step = DiscoveryPreviewStep.Preview },
-              )
-
-              Text(
-                text = stringResource(Res.string.removeFeed),
-                style = MaterialTheme.typography.titleLarge,
-                color = colorScheme.onSurface,
-              )
-            }
+            Text(
+              text = stringResource(Res.string.removeFeed),
+              style = MaterialTheme.typography.titleLarge,
+              color = colorScheme.onSurface,
+            )
 
             Text(
               text = stringResource(Res.string.removeFeedDesc, feed.name),
