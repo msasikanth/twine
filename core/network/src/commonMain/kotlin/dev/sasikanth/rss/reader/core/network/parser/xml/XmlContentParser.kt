@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.core.network.parser.xml
 
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.isSponsorChapterTitle
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.local.parseNormalPlayTimeMs
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
@@ -34,6 +35,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_MEDIA_DESCRIPTION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_MEDIA_GROUP
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_MEDIA_THUMBNAIL
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_NAME
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_PSC_CHAPTER
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_PSC_CHAPTERS
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -185,6 +187,36 @@ abstract class XmlContentParser {
     }
 
     return text?.trim()?.ifBlank { null }
+  }
+
+  protected fun readAuthorElement(parser: XmlPullParser): String? {
+    var depth = 1
+    val directText = StringBuilder()
+    var nestedName: String? = null
+
+    while (depth > 0) {
+      when (parser.next()) {
+        EventType.START_TAG -> {
+          if (depth == 1 && parser.name == TAG_NAME) {
+            nestedName = parser.nextText().trim().ifBlank { null }
+          } else {
+            depth++
+          }
+        }
+        EventType.END_TAG -> depth--
+        EventType.TEXT,
+        EventType.CDSECT,
+        EventType.ENTITY_REF -> {
+          if (depth == 1) {
+            directText.append(parser.text)
+          }
+        }
+        EventType.END_DOCUMENT -> break
+        else -> {}
+      }
+    }
+
+    return (nestedName ?: directText.toString().trim().ifBlank { null })?.decodeHTMLString()
   }
 
   protected fun readMediaContent(parser: XmlPullParser): MediaContentResult {
@@ -405,6 +437,7 @@ abstract class XmlContentParser {
     hostLink: String?,
     chaptersUrl: String? = null,
     chapters: List<MediaChapter> = emptyList(),
+    authors: List<String> = emptyList(),
   ): PostPayload? {
     val postPubDateInMillis = date?.dateStringToEpochMillis()
 
@@ -429,6 +462,7 @@ abstract class XmlContentParser {
       isDateParsedCorrectly = postPubDateInMillis != null,
       chaptersUrl = chaptersUrl,
       chapters = chapters,
+      authors = normalizePostAuthors(authors),
     )
   }
 

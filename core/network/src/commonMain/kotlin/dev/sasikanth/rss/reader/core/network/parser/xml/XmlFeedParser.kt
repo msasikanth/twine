@@ -100,6 +100,8 @@ class XmlFeedParser(
     internal const val TAG_COMMENTS = "comments"
     internal const val TAG_FEED_IMAGE = "image"
     internal const val TAG_AUTHOR = "author"
+    internal const val TAG_DC_CREATOR = "dc:creator"
+    internal const val TAG_ITUNES_AUTHOR = "itunes:author"
     internal const val TAG_NAME = "name"
     internal const val TAG_URI = "uri"
     internal const val TAG_ICON = "icon"

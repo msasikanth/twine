@@ -18,12 +18,14 @@
 package dev.sasikanth.rss.reader.core.network.parser.json
 
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.dateStringToEpochMillis
+import dev.sasikanth.rss.reader.util.decodeHTMLString
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
@@ -52,6 +54,12 @@ class JsonFeedParser(
         val host =
           UrlUtils.extractHost(
             urlString = jsonFeedPayload.homePageUrl ?: jsonFeedPayload.url ?: feedUrl
+          )
+        val feedAuthors =
+          normalizePostAuthors(
+            (jsonFeedPayload.authors.map { it.name } + listOf(jsonFeedPayload.author?.name)).map {
+              it?.decodeHTMLString()
+            }
           )
 
         val posts = flow {
@@ -90,6 +98,13 @@ class JsonFeedParser(
                 ?.trim()
                 ?.ifBlank { null }
                 ?.let { UrlUtils.safeUrl(host, it) }
+            val itemAuthors =
+              normalizePostAuthors(
+                  (jsonFeedPost.authors.map { it.name } + listOf(jsonFeedPost.author?.name)).map {
+                    it?.decodeHTMLString()
+                  }
+                )
+                .ifEmpty { feedAuthors }
 
             emit(
               PostPayload(
@@ -109,6 +124,7 @@ class JsonFeedParser(
                 commentsLink = null,
                 isDateParsedCorrectly = postPublishedAt != null,
                 chaptersUrl = chaptersUrl,
+                authors = itemAuthors,
               )
             )
           }
@@ -146,8 +162,13 @@ private data class JsonFeedPayload(
   @SerialName("feed_url") val url: String? = null,
   val icon: String? = null,
   @SerialName("favicon") val favIcon: String? = null,
+  val authors: List<Author> = emptyList(),
+  val author: Author? = null,
   val items: List<Post> = emptyList(),
 ) {
+
+  @Serializable
+  data class Author(val name: String? = null, val url: String? = null, val avatar: String? = null)
 
   @Serializable
   data class Post(
@@ -160,6 +181,8 @@ private data class JsonFeedPayload(
     @SerialName("banner_image") val bannerImage: String? = null,
     @SerialName("date_published") val publishedAt: String? = null,
     val url: String? = null,
+    val authors: List<Author> = emptyList(),
+    val author: Author? = null,
     val attachments: List<Attachment> = emptyList(),
   )
 

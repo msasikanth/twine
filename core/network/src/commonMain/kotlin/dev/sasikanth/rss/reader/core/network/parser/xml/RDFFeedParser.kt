@@ -17,11 +17,13 @@
 
 package dev.sasikanth.rss.reader.core.network.parser.xml
 
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATTR_RDF_RESOURCE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_CONTENT_ENCODED
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DC_CREATOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DC_DATE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DESCRIPTION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_FEED_IMAGE
@@ -107,6 +109,7 @@ class RDFContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
     var rawContentEncoded: String? = null
     var date: String? = null
     var image: String? = null
+    val dcCreators = mutableListOf<String>()
 
     forEachChildTag(parser, TAG_RSS_ITEM) { name ->
       when {
@@ -125,6 +128,9 @@ class RDFContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
         name == TAG_PUB_DATE || name == TAG_DC_DATE -> {
           date = parser.nextText()
         }
+        name == TAG_DC_CREATOR -> {
+          readAuthorElement(parser)?.let(dcCreators::add)
+        }
         else -> parser.skipSubTree()
       }
     }
@@ -141,6 +147,7 @@ class RDFContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
       audioUrl = null,
       date = date,
       hostLink = hostLink,
+      authors = normalizePostAuthors(dcCreators),
     )
   }
 }
