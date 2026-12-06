@@ -31,7 +31,6 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -213,8 +212,6 @@ private const val READER_CHROME_OVERLAY_Z_INDEX = 1f
 
 private val PostSharedContentEnter: EnterTransition =
   fadeIn(animationSpec = SharedElementCrossfadeEnterSpec)
-private val PostSharedContentExit: ExitTransition =
-  fadeOut(animationSpec = SharedElementCrossfadeExitSpec)
 
 private class AnimatedRoundedRectShape(private val cornerRadius: () -> Dp) : Shape {
   override fun createOutline(
@@ -244,7 +241,6 @@ internal fun rememberPostSharedImageTransition(
   ownCornerRadius: Dp,
   peerCornerRadius: Dp,
   registerAsSource: Boolean = false,
-  overlayAlphaProvider: (() -> Float)? = null,
   fadeWhenUnmatched: Boolean = !registerAsSource,
 ): PostSharedImageTransition {
   val transitionState = LocalPostSharedTransitionState.current
@@ -325,27 +321,31 @@ internal fun rememberPostSharedImageTransition(
         Modifier
       }
 
+    val isEnteringTarget = animatedVisibilityScope.transition.targetState == EnterExitState.Visible
+    val overlayZIndex =
+      if (isEnteringTarget) {
+        POST_IMAGE_OVERLAY_Z_INDEX + 0.01f
+      } else {
+        POST_IMAGE_OVERLAY_Z_INDEX
+      }
+
     val modifier =
       Modifier.then(anchorModifier)
         .sharedBounds(
           sharedContentState = sharedContentState,
           animatedVisibilityScope = animatedVisibilityScope,
           enter = PostSharedContentEnter,
-          exit = PostSharedContentExit,
+          exit = ExitTransition.None,
           boundsTransform = SharedImageBoundsTransform,
           resizeMode = resizeMode,
-          zIndexInOverlay = POST_IMAGE_OVERLAY_Z_INDEX,
+          zIndexInOverlay = overlayZIndex,
           clipInOverlayDuringTransition = overlayClip,
         )
         .then(
-          if (overlayAlphaProvider != null || unmatchedRevealStates != null) {
+          if (unmatchedRevealStates != null) {
             Modifier.graphicsLayer {
-              if (sharedContentState.isMatchFound) {
-                if (overlayAlphaProvider != null && sharedTransitionScope.isTransitionActive) {
-                  alpha = overlayAlphaProvider()
-                }
-              } else if (
-                unmatchedRevealStates != null && transitionState?.isMainReaderTransition == true
+              if (
+                !sharedContentState.isMatchFound && transitionState?.isMainReaderTransition == true
               ) {
                 alpha = unmatchedRevealStates.first.value
                 translationY = unmatchedRevealStates.second.value.toPx()
