@@ -39,6 +39,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.compositionLocalWithComputedDefaultOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -125,8 +126,21 @@ internal fun ResolvedPost.predictedReaderHeroAnchor(): Offset =
 internal class PostSharedTransitionState(
   private val isTopScreenMainOrReaderProvider: (() -> Boolean)? = null
 ) {
-  var isMainComposed by mutableStateOf(false)
-    internal set
+  private var mainCompositionCount by mutableIntStateOf(0)
+
+  var isMainComposed: Boolean
+    get() = mainCompositionCount > 0
+    internal set(value) {
+      mainCompositionCount = if (value) 1 else 0
+    }
+
+  fun onMainComposed() {
+    mainCompositionCount += 1
+  }
+
+  fun onMainDisposed() {
+    mainCompositionCount = (mainCompositionCount - 1).coerceAtLeast(0)
+  }
 
   private var _isTopScreenMainOrReader by mutableStateOf(false)
   var isTopScreenMainOrReader: Boolean

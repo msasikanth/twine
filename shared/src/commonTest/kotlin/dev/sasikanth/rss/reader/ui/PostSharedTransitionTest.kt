@@ -123,6 +123,32 @@ class PostSharedTransitionTest {
   }
 
   @Test
+  fun postSharedTransitionStateRefCountsMainCompositionAcrossOverlappingScenes() {
+    val state = PostSharedTransitionState(isTopScreenMainOrReaderProvider = { true })
+
+    assertFalse(state.isMainComposed)
+    assertFalse(state.isMainReaderTransition)
+
+    state.onMainComposed()
+    state.onMainComposed()
+    assertTrue(state.isMainComposed)
+    assertTrue(state.isMainReaderTransition)
+
+    state.onMainDisposed()
+    assertTrue(state.isMainComposed)
+    assertTrue(state.isMainReaderTransition)
+
+    state.onMainDisposed()
+    assertFalse(state.isMainComposed)
+    assertFalse(state.isMainReaderTransition)
+
+    // Extra disposal must clamp at 0 and not underflow.
+    state.onMainDisposed()
+    state.onMainComposed()
+    assertTrue(state.isMainComposed)
+  }
+
+  @Test
   fun readerHeroCornerRadiusMatchesContentTypeAndAspectRatio() {
     assertEquals(
       28.dp,
