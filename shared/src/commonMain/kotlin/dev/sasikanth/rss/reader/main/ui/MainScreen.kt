@@ -22,6 +22,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -377,6 +378,7 @@ internal fun MainScreen(
               Modifier.fillMaxWidth().widthIn(max = 400.dp).drawBehind {
                 drawRect(colorScheme.backdrop)
               },
+            windowInsets = WindowInsets(0, 0, 0, 0),
             drawerContainerColor = Color.Transparent,
             drawerContentColor = colorScheme.settledOnSurface,
             drawerShape = RectangleShape,
