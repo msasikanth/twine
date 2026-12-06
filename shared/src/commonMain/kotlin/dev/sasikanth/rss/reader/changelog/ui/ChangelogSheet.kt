@@ -19,10 +19,15 @@ package dev.sasikanth.rss.reader.changelog.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.compose.LocalMarkdownColors
@@ -46,6 +52,7 @@ import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.markdownPadding
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.changelogTitle
@@ -66,13 +73,26 @@ internal fun ChangelogSheet(
     onDismissRequest = onDismiss,
     containerColor = AppTheme.colorScheme.surfaceContainerHighest,
     contentColor = AppTheme.colorScheme.onSurface,
+    contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top) },
   ) {
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
+    val topFadeDistancePx = remember(density) { with(density) { 24.dp.toPx() } }
+    val bottomFadeHeightPx = navBarBottomPx + remember(density) { with(density) { 32.dp.toPx() } }
+
     Column(
       modifier =
         Modifier.fillMaxWidth()
-          .verticalScroll(rememberScrollState())
+          .verticalAlphaEdgeFade(
+            topFadeDistancePx = topFadeDistancePx,
+            topAlphaProvider = { (scrollState.value / 100f).coerceIn(0f, 1f) },
+            bottomFadeHeightPx = bottomFadeHeightPx,
+            bottomAlphaProvider = { if (scrollState.canScrollForward) 1f else 0f },
+          )
+          .verticalScroll(scrollState)
           .padding(horizontal = 24.dp)
-          .padding(top = 24.dp, bottom = 24.dp)
+          .padding(top = 24.dp, bottom = 56.dp)
           .navigationBarsPadding()
     ) {
       Text(
