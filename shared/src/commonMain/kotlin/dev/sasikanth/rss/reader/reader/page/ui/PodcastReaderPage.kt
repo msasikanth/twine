@@ -493,7 +493,8 @@ private fun PodcastHeroIdentity(
         showFeedFavIcon = readerPost.showFeedFavIcon,
         size = artworkSize,
         fallbackPlaceholderUrl = readerPost.resolvePostListImageUrl(),
-        suppressInnerClip = imageTransition.isOverlayTransitionActive,
+        externalCornerRadiusProvider = imageTransition.cornerRadiusProvider,
+        suppressDecoration = imageTransition.isOverlayTransitionActive,
         onImageClick = onImageClick,
       )
     }

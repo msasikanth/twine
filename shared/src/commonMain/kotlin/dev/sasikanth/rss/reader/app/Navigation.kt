@@ -604,6 +604,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
         onBack = { navigator.goBack() },
         openPaywall = { navigator.navigate(Screen.Paywall) },
         onImageClick = { event ->
+          postSharedTransitionState.onImageViewerOpened(event.sharedElementKey)
           navigator.navigate(
             Screen.ImageViewer(
               imageUrl = event.imageUrl,

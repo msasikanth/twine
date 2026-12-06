@@ -123,7 +123,7 @@ internal fun PostHeader(
           imageUrl = postImage,
           unlockAspectRatio = unlockAspectRatio,
           sharedElementKey = sharedElementKey,
-          suppressInnerClip = imageTransition.isOverlayTransitionActive,
+          externalCornerRadiusProvider = imageTransition.cornerRadiusProvider,
           alignment =
             remember(page, pagerState) {
               ParallaxAlignment(

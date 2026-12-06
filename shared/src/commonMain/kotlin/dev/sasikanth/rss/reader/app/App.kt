@@ -908,6 +908,12 @@ fun App(
               ambientBackdropController.clearPendingReader()
             }
         }
+        LaunchedEffect(this, postSharedTransitionState) {
+          snapshotFlow { backStack.none { it is Screen.ImageViewer } && !isTransitionActive }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { postSharedTransitionState.clearImageViewerIfIdle() }
+        }
         CompositionLocalProvider(
           LocalSharedTransitionScope provides this,
           LocalPostSharedTransitionState provides postSharedTransitionState,

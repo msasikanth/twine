@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
@@ -102,7 +103,7 @@ internal fun FeaturedPostItem(
   sharedElementScope: PostSharedElementScope? = null,
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
-  featuredImage: @Composable (suppressInnerClip: Boolean) -> Unit,
+  featuredImage: @Composable (cornerRadiusProvider: (() -> Dp)?) -> Unit,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
   val targetAlpha = if (readStatus) Constants.ITEM_READ_ALPHA else Constants.ITEM_UNREAD_ALPHA
@@ -150,10 +151,10 @@ internal fun FeaturedPostItem(
           registerAsSource = true,
         )
       Box(modifier = imageTransition.modifier) {
-        featuredImage(imageTransition.isOverlayTransitionActive)
+        featuredImage(imageTransition.cornerRadiusProvider)
       }
     } else {
-      featuredImage(false)
+      featuredImage(null)
     }
 
     Spacer(Modifier.height(16.dp))

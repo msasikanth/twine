@@ -21,7 +21,6 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateDp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -44,11 +43,14 @@ import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.LocalOnImageClick
+import dev.sasikanth.rss.reader.ui.AnimatedRoundedRectShape
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
 import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
+import dev.sasikanth.rss.reader.ui.animatedRoundedCornerClip
 
 internal val MarkdownImageSize = coil3.size.Size(2048, Dimension.Undefined)
 private const val INLINE_IMAGE_MEMORY_CACHE_SUFFIX = "#reader_inline"
@@ -88,62 +90,69 @@ object CoilMarkdownTransformer : ImageTransformer {
     val targetCornerRadius = 16.dp
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedContentScopeOrNull.current
+    val postSharedTransitionState = LocalPostSharedTransitionState.current
 
-    val (sharedElementModifier, clipShape) =
+    val (sharedElementModifier, clipModifier) =
       if (sharedTransitionScope != null && animatedVisibilityScope != null) {
         with(sharedTransitionScope) {
           val sharedContentState = rememberSharedContentState(key = sharedElementKey)
-          val cornerRadius by
+          val isMatchingImageViewer =
+            postSharedTransitionState?.activeImageViewerKey == sharedElementKey ||
+              sharedContentState.isMatchFound
+          val cornerRadiusState =
             animatedVisibilityScope.transition.animateDp(
               transitionSpec = { ImageViewerCornerRadiusSpec },
               label = "markdownImageCornerRadius",
             ) { state ->
-              if (state != EnterExitState.Visible && sharedContentState.isMatchFound) {
+              if (state != EnterExitState.Visible && isMatchingImageViewer) {
                 0.dp
               } else {
                 targetCornerRadius
               }
             }
-          val shape =
-            if (cornerRadius == targetCornerRadius) {
-              targetShape
-            } else {
-              RoundedCornerShape(cornerRadius)
-            }
+          val radiusProvider = remember(cornerRadiusState) { { cornerRadiusState.value } }
+          val animatedShape = remember(radiusProvider) { AnimatedRoundedRectShape(radiusProvider) }
           val sharedModifier =
             Modifier.sharedElement(
               sharedContentState = sharedContentState,
               animatedVisibilityScope = animatedVisibilityScope,
               boundsTransform = ImageViewerBoundsTransform,
             )
-          sharedModifier to shape
+          val shapeModifier =
+            remember(animatedShape, radiusProvider) {
+              Modifier.animatedRoundedCornerClip(animatedShape, radiusProvider)
+            }
+          sharedModifier to shapeModifier
         }
       } else {
-        Modifier to targetShape
+        Modifier to Modifier.clip(targetShape)
       }
 
     return rememberAsyncImagePainter(model = model).let { painter ->
       ImageData(
         painter = painter,
         modifier =
-          Modifier.padding(vertical = 8.dp).then(sharedElementModifier).clip(clipShape).clickable {
-            val intrinsic = painter.intrinsicSize
-            val sourceAspectRatio =
-              if (intrinsic.isSpecified && intrinsic.width > 0f && intrinsic.height > 0f) {
-                intrinsic.width / intrinsic.height
-              } else {
-                0f
-              }
-            onImageClick(
-              ImageClickEvent(
-                imageUrl = link,
-                sharedElementKey = sharedElementKey,
-                memoryCacheKey = memoryCacheKey,
-                sourceCornerRadiusDp = 16f,
-                sourceAspectRatio = sourceAspectRatio,
+          Modifier.padding(vertical = 8.dp)
+            .then(sharedElementModifier)
+            .then(clipModifier)
+            .clickable {
+              val intrinsic = painter.intrinsicSize
+              val sourceAspectRatio =
+                if (intrinsic.isSpecified && intrinsic.width > 0f && intrinsic.height > 0f) {
+                  intrinsic.width / intrinsic.height
+                } else {
+                  0f
+                }
+              onImageClick(
+                ImageClickEvent(
+                  imageUrl = link,
+                  sharedElementKey = sharedElementKey,
+                  memoryCacheKey = memoryCacheKey,
+                  sourceCornerRadiusDp = 16f,
+                  sourceAspectRatio = sourceAspectRatio,
+                )
               )
-            )
-          },
+            },
         alignment = Alignment.Center,
       )
     }

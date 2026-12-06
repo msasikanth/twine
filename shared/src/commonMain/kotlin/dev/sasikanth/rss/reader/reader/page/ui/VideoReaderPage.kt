@@ -197,8 +197,8 @@ internal fun VideoReaderPage(
               providerLabel = contentType.providerLabel,
               onClick = { onWatchVideo(contentType.videoUrl) },
               sharedModifier = imageTransition.modifier,
+              clipModifier = imageTransition.clipModifier,
               overlayChromeModifier = heroOverlayChromeModifier,
-              suppressInnerClip = imageTransition.isOverlayTransitionActive,
               fallbackPlaceholderUrl = readerPost.imageUrl,
             )
           }
@@ -288,8 +288,8 @@ private fun VideoHeroSurface(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   sharedModifier: Modifier = Modifier,
+  clipModifier: Modifier = Modifier.clip(VideoHeroShape),
   overlayChromeModifier: Modifier = Modifier,
-  suppressInnerClip: Boolean = false,
   fallbackPlaceholderUrl: String? = null,
 ) {
   val watchLabel = stringResource(Res.string.cdWatchVideo)
@@ -315,7 +315,7 @@ private fun VideoHeroSurface(
         .fillMaxWidth()
         .aspectRatio(16f / 9f)
         .then(sharedModifier)
-        .then(if (suppressInnerClip) Modifier else Modifier.clip(VideoHeroShape))
+        .then(clipModifier)
         .background(Color.Black)
         .semantics { role = Role.Button }
         .clickable(onClickLabel = watchLabel, onClick = onClick)

@@ -322,6 +322,72 @@ class PostSharedTransitionTest {
     )
   }
 
+  @Test
+  fun retainedSourceCornerRadiiAndActivePostIdSurviveSourceDisposalUntilCleared() {
+    val state = PostSharedTransitionState()
+    val post1 = samplePost(id = "post-1")
+    val post2 = samplePost(id = "post-2")
+
+    state.registerSourceImageCornerRadius(post1.id, 28.dp)
+    state.registerSourceImageCornerRadius(post2.id, 12.dp)
+    state.onPostSelected(post1)
+
+    assertEquals(post1.id, state.activePostId)
+
+    // Simulating Main disposal while Reader is open must retain corner radii for return transition.
+    state.unregisterSourceImageCornerRadius(post1.id, 28.dp)
+    state.unregisterSourceImageCornerRadius(post2.id, 12.dp)
+    assertEquals(28.dp, state.sourceImageCornerRadiusFor(post1.id))
+    assertEquals(12.dp, state.sourceImageCornerRadiusFor(post2.id))
+
+    // Swiping in Reader updates activePostId.
+    state.onActiveReaderPostChanged(post2.id)
+    assertEquals(post2.id, state.activePostId)
+
+    // Returning to idle clears retained corner radii and activePostId.
+    state.clearInitialPost()
+    assertNull(state.activePostId)
+    assertEquals(16.dp, state.sourceImageCornerRadiusFor(post1.id))
+    assertEquals(16.dp, state.sourceImageCornerRadiusFor(post2.id))
+  }
+
+  @Test
+  fun imageViewerTrackingRefCountsCompositionsAndClearsWhenIdle() {
+    val state = PostSharedTransitionState()
+    val key1 = "header:post-1:https://example.com/a.jpg"
+    val key2 = "header:post-2:https://example.com/b.jpg"
+
+    assertNull(state.activeImageViewerKey)
+
+    state.onImageViewerOpened(key1)
+    assertEquals(key1, state.activeImageViewerKey)
+
+    // While still opening (before composition), idle cleanup clears it.
+    state.clearImageViewerIfIdle()
+    assertNull(state.activeImageViewerKey)
+
+    // While composed, clearImageViewerIfIdle must preserve the active key.
+    state.onImageViewerOpened(key1)
+    state.onImageViewerComposed(key1)
+    state.clearImageViewerIfIdle()
+    assertEquals(key1, state.activeImageViewerKey)
+
+    // Overlapping viewer composition keeps count > 0 until the last one disposes.
+    state.onImageViewerComposed(key2)
+    assertEquals(key2, state.activeImageViewerKey)
+    state.onImageViewerDisposed(key1)
+    assertEquals(key2, state.activeImageViewerKey)
+
+    state.onImageViewerDisposed(key2)
+    assertNull(state.activeImageViewerKey)
+
+    // Extra disposal must clamp at 0 and not underflow.
+    state.onImageViewerDisposed(key2)
+    state.onImageViewerOpened(key1)
+    state.clearImageViewerIfIdle()
+    assertNull(state.activeImageViewerKey)
+  }
+
   private fun samplePost(
     id: String = "post-1",
     link: String = "https://example.com/post",
