@@ -182,6 +182,7 @@ class FileCloudSyncService(
                 flags = it.flags,
                 feedContent = content?.feedContent,
                 articleContent = content?.articleContent,
+                authors = content?.authors,
               )
             }
           val serializedChunk =
@@ -389,6 +390,7 @@ class FileCloudSyncService(
               articleContentReadingTime = articleReadingTime,
               chaptersUrl = null,
               chaptersJson = null,
+              authors = remotePost.authors,
             )
           }
         }

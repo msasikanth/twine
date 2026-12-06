@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.core.network.parser.xml
 import com.fleeksoft.ksoup.Ksoup
 import com.fleeksoft.ksoup.parseSource
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
@@ -32,6 +33,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ATOM_FEED
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_AUTHOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_CONTENT
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DC_CREATOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_GOOGLEPLAY_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ICON
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_IMAGE
@@ -51,6 +53,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_UPDATED
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_URI
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
+import dev.sasikanth.rss.reader.util.decodeHTMLString
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsChannel
@@ -83,6 +86,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
     var googlePlayImage: String? = null
     var authorName: String? = null
     var authorUri: String? = null
+    val feedAuthors = mutableListOf<String>()
     var firstPost: PostPayload? = null
 
     while (parser.next() != EventType.END_TAG) {
@@ -135,17 +139,22 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
           }
         }
         TAG_AUTHOR -> {
+          var currentAuthorName: String? = null
           forEachChildTag(parser, TAG_AUTHOR) { authorTag ->
             when (authorTag) {
-              TAG_NAME -> authorName = parser.nextText()
+              TAG_NAME -> {
+                currentAuthorName = parser.nextText()
+                authorName = currentAuthorName
+              }
               TAG_URI -> authorUri = parser.nextText()
               else -> parser.skipSubTree()
             }
           }
+          currentAuthorName?.decodeHTMLString()?.let(feedAuthors::add)
         }
         TAG_ATOM_ENTRY -> {
           val host = UrlUtils.extractHost(link ?: feedUrl)
-          firstPost = readAtomEntry(parser, host)
+          firstPost = readAtomEntry(parser, host, feedAuthors)
           if (firstPost != null) {
             break
           }
@@ -183,7 +192,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
           firstPost = firstPost,
           containerTag = TAG_ATOM_FEED,
           itemTag = TAG_ATOM_ENTRY,
-          readItem = { readAtomEntry(it, postHostLink) },
+          readItem = { readAtomEntry(it, postHostLink, feedAuthors) },
         ),
     )
   }
@@ -198,7 +207,11 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
     }
   }
 
-  private fun readAtomEntry(parser: XmlPullParser, hostLink: String?): PostPayload? {
+  private fun readAtomEntry(
+    parser: XmlPullParser,
+    hostLink: String?,
+    feedAuthors: List<String>,
+  ): PostPayload? {
     parser.require(EventType.START_TAG, null, "entry")
 
     var title: String? = null
@@ -218,6 +231,8 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
     var mediaContentAudioUrl: String? = null
     var chaptersUrl: String? = null
     var chapters: List<MediaChapter> = emptyList()
+    val entryAuthors = mutableListOf<String>()
+    val dcCreators = mutableListOf<String>()
 
     forEachChildTag(parser, TAG_ATOM_ENTRY) { tagName ->
       when (tagName) {
@@ -318,6 +333,12 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
             chapters = parsedChapters
           }
         }
+        TAG_AUTHOR -> {
+          readAuthorElement(parser)?.let(entryAuthors::add)
+        }
+        TAG_DC_CREATOR -> {
+          readAuthorElement(parser)?.let(dcCreators::add)
+        }
         else -> parser.skipSubTree()
       }
     }
@@ -333,6 +354,11 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
         ?: enclosureImage
         ?: postContent?.heroImage
 
+    val resolvedAuthors =
+      normalizePostAuthors(entryAuthors)
+        .ifEmpty { normalizePostAuthors(dcCreators) }
+        .ifEmpty { normalizePostAuthors(feedAuthors) }
+
     return createPostPayload(
       title = title,
       link = link,
@@ -344,6 +370,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
       hostLink = hostLink,
       chaptersUrl = chaptersUrl,
       chapters = chapters,
+      authors = resolvedAuthors,
     )
   }
 

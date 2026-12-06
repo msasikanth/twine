@@ -78,6 +78,7 @@ internal fun ArticleReaderPage(
   onImageClick: (ImageClickEvent) -> Unit,
   onContentWidthChanged: (Dp) -> Unit,
   modifier: Modifier = Modifier,
+  authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
 ) {
@@ -134,6 +135,7 @@ internal fun ArticleReaderPage(
         onCommentsClick = onCommentsClick,
         onMarkAsUnread = onMarkAsUnread,
         onImageClick = onImageClick,
+        authors = authors,
         sharedElementScope = sharedElementScope,
       )
     }

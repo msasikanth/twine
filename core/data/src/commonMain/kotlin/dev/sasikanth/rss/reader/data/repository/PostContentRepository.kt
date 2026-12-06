@@ -48,7 +48,8 @@ class PostContentRepository(
         feedContentReadingTime,
         articleContentReadingTime,
         chaptersUrl,
-        chaptersJson ->
+        chaptersJson,
+        authors ->
         PostContent(
           id = id,
           feedContent = feedContent,
@@ -57,6 +58,7 @@ class PostContentRepository(
           articleContentReadingTime = articleContentReadingTime?.toInt(),
           chaptersUrl = chaptersUrl,
           chaptersJson = chaptersJson,
+          authors = authors,
         )
       }
       .asFlow()
@@ -87,6 +89,7 @@ class PostContentRepository(
     createdAt: Instant,
     chaptersUrl: String? = null,
     chaptersJson: String? = null,
+    authors: String? = null,
   ) {
     val feedReadingTime = readingTimeCalculator.calculate(feedContent)
     val articleReadingTime =
@@ -107,6 +110,7 @@ class PostContentRepository(
         articleContentReadingTime = articleReadingTime?.toLong(),
         chaptersUrl = chaptersUrl,
         chaptersJson = chaptersJson,
+        authors = authors,
       )
     }
   }

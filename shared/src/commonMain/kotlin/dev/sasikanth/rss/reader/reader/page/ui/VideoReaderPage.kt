@@ -123,6 +123,7 @@ internal fun VideoReaderPage(
   onMarkAsUnread: () -> Unit,
   onContentWidthChanged: (Dp) -> Unit,
   modifier: Modifier = Modifier,
+  authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
 ) {
@@ -214,13 +215,19 @@ internal fun VideoReaderPage(
           remember(readerPost.title, readerPost.description) {
             readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
           }
-        Text(
-          text = displayTitle,
-          style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-          color = colorScheme.onSurface,
-          maxLines = if (readerPost.title.isBlank()) 4 else Int.MAX_VALUE,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = displayTitle,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = colorScheme.onSurface,
+            maxLines = if (readerPost.title.isBlank()) 4 else Int.MAX_VALUE,
+            overflow = TextOverflow.Ellipsis,
+          )
+
+          if (authors.isNotEmpty()) {
+            ReaderAuthorsByline(authors = authors)
+          }
+        }
 
         DisableSelection {
           var showDropdown by remember { mutableStateOf(false) }

@@ -32,6 +32,7 @@ data class PostPayload(
   val remoteId: String? = null,
   val chaptersUrl: String? = null,
   val chapters: List<MediaChapter> = emptyList(),
+  val authors: List<String> = emptyList(),
 ) {
   companion object
 }

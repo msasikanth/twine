@@ -230,4 +230,56 @@ class JsonFeedParserTest {
     assertEquals("https://example.com/ep1.mp3", posts[0].audioUrl)
     assertEquals("https://example.com/attach2.png", posts[1].imageUrl)
   }
+
+  @Test
+  fun parsingJsonFeedExtractsV11AndV10AuthorsWithFeedFallback() = runTest {
+    val rawJson =
+      """
+      {
+        "version": "https://jsonfeed.org/version/1.1",
+        "title": "JSON Authors Feed",
+        "home_page_url": "https://example.com",
+        "feed_url": "https://example.com/feed.json",
+        "authors": [
+          { "name": "Feed Author" }
+        ],
+        "items": [
+          {
+            "id": "1",
+            "url": "https://example.com/1",
+            "title": "v1.1 Multi Authors",
+            "content_text": "Body 1",
+            "authors": [
+              { "name": "Alice Smith" },
+              { "name": "Bob Jones" }
+            ]
+          },
+          {
+            "id": "2",
+            "url": "https://example.com/2",
+            "title": "v1.0 Single Author",
+            "content_text": "Body 2",
+            "author": { "name": "Legacy Author" }
+          },
+          {
+            "id": "3",
+            "url": "https://example.com/3",
+            "title": "Feed Author Fallback",
+            "content_text": "Body 3"
+          }
+        ]
+      }
+      """
+        .trimIndent()
+
+    val posts =
+      parser
+        .parse(ByteReadChannel(rawJson).readBuffer(), "https://example.com/feed.json")
+        .posts
+        .toList()
+
+    assertEquals(listOf("Alice Smith", "Bob Jones"), posts[0].authors)
+    assertEquals(listOf("Legacy Author"), posts[1].authors)
+    assertEquals(listOf("Feed Author"), posts[2].authors)
+  }
 }

@@ -94,7 +94,6 @@ class ListDetailPaneDirectiveTest {
       shouldUseListDetailForSinglePane(
         isDesktop = false,
         isSplitCapableWindow = false,
-        hasEnteredListDetailScaffold = false,
         isReaderExpanded = false,
       )
     )
@@ -106,7 +105,6 @@ class ListDetailPaneDirectiveTest {
       shouldUseListDetailForSinglePane(
         isDesktop = false,
         isSplitCapableWindow = true,
-        hasEnteredListDetailScaffold = false,
         isReaderExpanded = false,
       )
     )
@@ -114,7 +112,6 @@ class ListDetailPaneDirectiveTest {
       shouldUseListDetailForSinglePane(
         isDesktop = false,
         isSplitCapableWindow = true,
-        hasEnteredListDetailScaffold = true,
         isReaderExpanded = true,
       )
     )
@@ -126,19 +123,24 @@ class ListDetailPaneDirectiveTest {
       shouldUseListDetailForSinglePane(
         isDesktop = true,
         isSplitCapableWindow = false,
-        hasEnteredListDetailScaffold = false,
         isReaderExpanded = false,
       )
     )
   }
 
   @Test
-  fun shouldUseListDetailForSinglePane_staysTrueAfterEnteringListDetailScaffold() {
+  fun shouldUseListDetailForSinglePane_returnsTrueWhenReaderExpandedAndFalseWhenReturnedToCompact() {
     assertTrue(
       shouldUseListDetailForSinglePane(
         isDesktop = false,
         isSplitCapableWindow = false,
-        hasEnteredListDetailScaffold = true,
+        isReaderExpanded = true,
+      )
+    )
+    assertFalse(
+      shouldUseListDetailForSinglePane(
+        isDesktop = false,
+        isSplitCapableWindow = false,
         isReaderExpanded = false,
       )
     )

@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.data.sync.freshrss
 import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Post
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.model.remote.freshrss.LinksPayload
@@ -34,6 +35,7 @@ import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import dev.sasikanth.rss.reader.util.decodeHTMLString
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -580,6 +582,7 @@ class FreshRSSSyncCoordinator(
                 fullContent = fullContent,
                 isDateParsedCorrectly = true,
                 remoteId = remoteId,
+                authors = normalizePostAuthors(listOf(item.author?.decodeHTMLString())),
               )
 
             postsToUpsertByFeed.getOrPut(feed.id) { mutableListOf() }.add(postPayload)

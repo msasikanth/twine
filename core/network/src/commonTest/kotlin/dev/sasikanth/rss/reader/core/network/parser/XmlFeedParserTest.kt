@@ -717,6 +717,7 @@ class XmlFeedParserTest {
                 commentsLink = null,
                 isDateParsedCorrectly = true,
                 audioUrl = null,
+                authors = listOf("Google Developers"),
               )
             )
             .asFlow(),
@@ -755,6 +756,7 @@ class XmlFeedParserTest {
                 commentsLink = null,
                 isDateParsedCorrectly = true,
                 audioUrl = null,
+                authors = listOf("Google Developers"),
               )
             )
             .asFlow(),
@@ -1339,5 +1341,120 @@ class XmlFeedParserTest {
       post.imageUrl,
     )
     assertEquals(null, post.audioUrl)
+  }
+
+  @Test
+  fun parsingRssFeedExtractsAuthorsWithExpectedPrecedenceAndCleanup() = runTest {
+    val rssXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+        <channel>
+          <title>Example News</title>
+          <link>https://example.com/</link>
+          <itunes:author>Channel Fallback Author</itunes:author>
+          <item>
+            <title>Multiple dc creators</title>
+            <link>https://example.com/1</link>
+            <description>Body 1</description>
+            <dc:creator><![CDATA[Alice & Bob]]></dc:creator>
+            <dc:creator>Carol &amp; Dave</dc:creator>
+            <author>ignored@example.com (Ignored Author)</author>
+          </item>
+          <item>
+            <title>RSS email format author</title>
+            <link>https://example.com/2</link>
+            <description>Body 2</description>
+            <author>jane@example.com (Jane Doe)</author>
+          </item>
+          <item>
+            <title>iTunes item author</title>
+            <link>https://example.com/3</link>
+            <description>Body 3</description>
+            <itunes:author>Podcast Host</itunes:author>
+          </item>
+          <item>
+            <title>Channel fallback</title>
+            <link>https://example.com/4</link>
+            <description>Body 4</description>
+          </item>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val posts =
+      xmlFeedParser
+        .parse(ByteReadChannel(rssXml.toByteArray()), feedUrl, Charsets.UTF8)
+        .posts
+        .toList()
+
+    assertEquals(listOf("Alice & Bob", "Carol & Dave"), posts[0].authors)
+    assertEquals(listOf("Jane Doe"), posts[1].authors)
+    assertEquals(listOf("Podcast Host"), posts[2].authors)
+    assertEquals(listOf("Channel Fallback Author"), posts[3].authors)
+  }
+
+  @Test
+  fun parsingAtomAndRdfFeedsExtractAuthors() = runTest {
+    val atomXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Atom Blog</title>
+        <link rel="alternate" href="https://example.com/" />
+        <author><name>Feed Author</name></author>
+        <entry>
+          <title>Multi Author Entry</title>
+          <link rel="alternate" href="https://example.com/a1" />
+          <content type="html">Content 1</content>
+          <author><name>Alice Smith</name><uri>https://example.com/alice</uri></author>
+          <author><name>Bob Jones</name></author>
+        </entry>
+        <entry>
+          <title>Fallback Entry</title>
+          <link rel="alternate" href="https://example.com/a2" />
+          <content type="html">Content 2</content>
+        </entry>
+      </feed>
+      """
+        .trimIndent()
+
+    val atomPosts =
+      xmlFeedParser
+        .parse(ByteReadChannel(atomXml.toByteArray()), feedUrl, Charsets.UTF8)
+        .posts
+        .toList()
+
+    assertEquals(listOf("Alice Smith", "Bob Jones"), atomPosts[0].authors)
+    assertEquals(listOf("Feed Author"), atomPosts[1].authors)
+
+    val rdfXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <channel>
+          <title>RDF Feed</title>
+          <link>https://example.com/</link>
+          <description>Desc</description>
+        </channel>
+        <item>
+          <title>RDF Post</title>
+          <link>https://example.com/r1</link>
+          <description>Body</description>
+          <dc:creator>RDF Creator</dc:creator>
+        </item>
+      </rdf:RDF>
+      """
+        .trimIndent()
+
+    val rdfPost =
+      xmlFeedParser
+        .parse(ByteReadChannel(rdfXml.toByteArray()), feedUrl, Charsets.UTF8)
+        .posts
+        .toList()
+        .single()
+
+    assertEquals(listOf("RDF Creator"), rdfPost.authors)
   }
 }

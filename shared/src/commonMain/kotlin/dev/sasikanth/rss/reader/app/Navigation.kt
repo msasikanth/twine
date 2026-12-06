@@ -238,8 +238,8 @@ fun EntryProviderScope<NavKey>.mainScreen(
     val postSharedTransitionState = LocalPostSharedTransitionState.current
     if (postSharedTransitionState != null) {
       DisposableEffect(postSharedTransitionState) {
-        postSharedTransitionState.isMainComposed = true
-        onDispose { postSharedTransitionState.isMainComposed = false }
+        postSharedTransitionState.onMainComposed()
+        onDispose { postSharedTransitionState.onMainDisposed() }
       }
     }
 

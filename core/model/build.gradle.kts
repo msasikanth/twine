@@ -32,6 +32,7 @@ kotlin {
       implementation(libs.uuid)
       implementation(libs.kotlinx.immutable.collections)
     }
+    commonTest.dependencies { implementation(libs.kotlin.test) }
   }
 
   compilerOptions { optIn.add("kotlin.time.ExperimentalTime") }

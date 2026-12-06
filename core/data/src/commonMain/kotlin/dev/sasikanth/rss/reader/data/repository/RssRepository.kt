@@ -34,6 +34,7 @@ import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.SourceType
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSyncPerFeed
+import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.data.database.AppConfigQueries
@@ -281,6 +282,7 @@ class RssRepository(
             articleContentReadingTime = prepared.htmlContentReadingTime?.toLong(),
             chaptersUrl = postPayload.chaptersUrl,
             chaptersJson = encodedChaptersJson,
+            authors = encodePostAuthors(postPayload.authors),
           )
         }
       }

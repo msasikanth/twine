@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
@@ -58,6 +59,9 @@ import dev.sasikanth.rss.reader.utils.ParallaxAlignment
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
+import org.jetbrains.compose.resources.stringResource
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.readerPostByline
 
 @Composable
 internal fun PostHeader(
@@ -73,6 +77,7 @@ internal fun PostHeader(
   onMarkAsUnread: () -> Unit,
   onImageClick: (ImageClickEvent) -> Unit,
   modifier: Modifier = Modifier,
+  authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
 ) {
   Column(modifier = Modifier.fillMaxWidth().then(modifier)) {
@@ -162,6 +167,11 @@ internal fun PostHeader(
         overflow = TextOverflow.Ellipsis,
       )
 
+      if (authors.isNotEmpty()) {
+        Spacer(Modifier.requiredHeight(8.dp))
+        ReaderAuthorsByline(authors = authors)
+      }
+
       Spacer(Modifier.requiredHeight(12.dp))
 
       DisableSelection {
@@ -197,4 +207,31 @@ internal fun PostHeader(
       }
     }
   }
+}
+
+@Composable
+internal fun ReaderAuthorsByline(
+  authors: List<String>,
+  modifier: Modifier = Modifier,
+  textAlign: TextAlign = TextAlign.Start,
+  maxLines: Int = Int.MAX_VALUE,
+) {
+  if (authors.isEmpty()) return
+
+  val colorScheme = AppTheme.colorScheme
+  val onSurfaceVariantProducer =
+    remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
+  val formattedAuthors = remember(authors) { authors.joinToString(", ") }
+  val bylineText = stringResource(Res.string.readerPostByline, formattedAuthors)
+  val labelLarge = MaterialTheme.typography.labelLarge
+  val bylineStyle = remember(labelLarge, textAlign) { labelLarge.copy(textAlign = textAlign) }
+
+  BasicText(
+    modifier = modifier,
+    text = bylineText,
+    style = bylineStyle,
+    color = onSurfaceVariantProducer,
+    maxLines = maxLines,
+    overflow = TextOverflow.Ellipsis,
+  )
 }

@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.core.network.parser.xml
 
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
@@ -25,13 +26,16 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATTR_SRCSET
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATTR_TYPE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATTR_URL
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_AUTHOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_COMMENTS
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_CONTENT_ENCODED
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DC_CREATOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DESCRIPTION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ENCLOSURE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_FEATURED_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_FEED_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_GOOGLEPLAY_IMAGE
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_AUTHOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_LINK
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_MEDIA_CONTENT
@@ -63,6 +67,7 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
     var podcastImages: String? = null
     var googlePlayImage: String? = null
     var channelImageUrl: String? = null
+    var channelAuthor: String? = null
     var firstPost: PostPayload? = null
 
     while (parser.next() != EventType.END_TAG) {
@@ -109,9 +114,15 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
             googlePlayImage = href
           }
         }
+        TAG_ITUNES_AUTHOR -> {
+          val parsedAuthor = readAuthorElement(parser)
+          if (channelAuthor.isNullOrBlank() && parsedAuthor != null) {
+            channelAuthor = parsedAuthor
+          }
+        }
         TAG_RSS_ITEM -> {
           val host = UrlUtils.extractHost(link ?: feedUrl)
-          firstPost = readRssItem(parser, host)
+          firstPost = readRssItem(parser, host, channelAuthor)
           if (firstPost != null) {
             break
           }
@@ -136,7 +147,7 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
           firstPost = firstPost,
           containerTag = TAG_RSS_CHANNEL,
           itemTag = TAG_RSS_ITEM,
-          readItem = { readRssItem(it, postHostLink) },
+          readItem = { readRssItem(it, postHostLink, channelAuthor) },
         ),
     )
   }
@@ -157,7 +168,11 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
     return imageUrl
   }
 
-  private fun readRssItem(parser: XmlPullParser, hostLink: String?): PostPayload? {
+  private fun readRssItem(
+    parser: XmlPullParser,
+    hostLink: String?,
+    channelAuthor: String?,
+  ): PostPayload? {
     parser.require(EventType.START_TAG, parser.namespace, TAG_RSS_ITEM)
 
     var title: String? = null
@@ -179,6 +194,9 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
     var commentsLink: String? = null
     var chaptersUrl: String? = null
     var chapters: List<MediaChapter> = emptyList()
+    val dcCreators = mutableListOf<String>()
+    val rssAuthors = mutableListOf<String>()
+    val itunesAuthors = mutableListOf<String>()
 
     forEachChildTag(parser, TAG_RSS_ITEM) { name ->
       when {
@@ -284,6 +302,15 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
             chapters = parsedChapters
           }
         }
+        name == TAG_DC_CREATOR -> {
+          readAuthorElement(parser)?.let(dcCreators::add)
+        }
+        name == TAG_AUTHOR -> {
+          readAuthorElement(parser)?.let(rssAuthors::add)
+        }
+        name == TAG_ITUNES_AUTHOR -> {
+          readAuthorElement(parser)?.let(itunesAuthors::add)
+        }
         else -> parser.skipSubTree()
       }
     }
@@ -300,6 +327,12 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
         ?: featuredImage
         ?: postContent?.heroImage
 
+    val resolvedAuthors =
+      normalizePostAuthors(dcCreators)
+        .ifEmpty { normalizePostAuthors(rssAuthors) }
+        .ifEmpty { normalizePostAuthors(itunesAuthors) }
+        .ifEmpty { normalizePostAuthors(listOf(channelAuthor)) }
+
     return createPostPayload(
       title = title,
       link = link,
@@ -312,6 +345,7 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
       hostLink = hostLink,
       chaptersUrl = chaptersUrl,
       chapters = chapters,
+      authors = resolvedAuthors,
     )
   }
 }
