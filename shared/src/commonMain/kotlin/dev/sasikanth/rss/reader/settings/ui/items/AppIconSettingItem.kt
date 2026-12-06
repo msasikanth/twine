@@ -49,7 +49,7 @@ internal fun AppIconSettingItem(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.Top,
   ) {
-    items(AppIcon.entries) { appIcon ->
+    items(items = AppIcon.entries, key = { it.name }, contentType = { "app-icon" }) { appIcon ->
       AppIconButton(
         appIcon = appIcon,
         selected = appIcon == selectedAppIcon,

@@ -34,8 +34,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -119,10 +120,25 @@ internal fun SliderThumb(modifier: Modifier = Modifier, enabled: Boolean = true)
     modifier =
       modifier
         .requiredSize(SliderThumbSize)
-        .dropShadow(shape = SliderThumbShape) {
-          radius = 3.dp.toPx()
-          offset = Offset(0f, 1.dp.toPx())
-          color = outerDropShadowColor
+        .drawWithCache {
+          val radiusPx = size.minDimension / 2f + 3.dp.toPx()
+          val centerOffset = Offset(size.width / 2f, size.height / 2f + 1.dp.toPx())
+          val shadowBrush =
+            Brush.radialGradient(
+              colorStops =
+                arrayOf(
+                  0f to outerDropShadowColor,
+                  0.75f to outerDropShadowColor,
+                  1f to Color.Transparent,
+                ),
+              center = centerOffset,
+              radius = radiusPx,
+            )
+          onDrawBehind {
+            if (shadowAlpha > 0f) {
+              drawCircle(brush = shadowBrush, radius = radiusPx, center = centerOffset)
+            }
+          }
         }
         .background(color = containerColor, shape = SliderThumbShape)
         .border(width = 1.dp, color = borderColor, shape = SliderThumbShape),

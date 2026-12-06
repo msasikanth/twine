@@ -19,7 +19,6 @@ package dev.sasikanth.rss.reader.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,8 +39,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -55,19 +54,8 @@ import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
-import dev.sasikanth.rss.reader.ui.amberColorScheme
-import dev.sasikanth.rss.reader.ui.aquaColorScheme
-import dev.sasikanth.rss.reader.ui.coralColorScheme
-import dev.sasikanth.rss.reader.ui.forestColorScheme
-import dev.sasikanth.rss.reader.ui.lavenderColorScheme
-import dev.sasikanth.rss.reader.ui.parchmentColorScheme
-import dev.sasikanth.rss.reader.ui.raspberryColorScheme
-import dev.sasikanth.rss.reader.ui.sepiaColorScheme
-import dev.sasikanth.rss.reader.ui.skylineColorScheme
-import dev.sasikanth.rss.reader.ui.slateColorScheme
-import dev.sasikanth.rss.reader.ui.solarizedColorScheme
+import dev.sasikanth.rss.reader.ui.cachedColorValues
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
-import dev.sasikanth.rss.reader.util.canBlurImage
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.themeVariantAmber
@@ -95,41 +83,26 @@ fun ThemeVariantIconButton(
   modifier: Modifier = Modifier,
   showLabel: Boolean = false,
 ) {
-  val appDynamicColorState = LocalDynamicColorState.current
   val isDark = themeVariant.isDark(useDarkTheme)
-  val colorScheme =
-    when (themeVariant) {
-      ThemeVariant.Dynamic -> {
-        if (isDark) appDynamicColorState.darkAppColorScheme
-        else appDynamicColorState.lightAppColorScheme
-      }
-      ThemeVariant.SystemDynamic -> systemDynamicColorScheme(isDark)
-      ThemeVariant.Solarized -> solarizedColorScheme(isDark)
-      ThemeVariant.Forest -> forestColorScheme(isDark)
-      ThemeVariant.Amber -> amberColorScheme(isDark)
-      ThemeVariant.Coral -> coralColorScheme(isDark)
-      ThemeVariant.Raspberry -> raspberryColorScheme(isDark)
-      ThemeVariant.Aqua -> aquaColorScheme(isDark)
-      ThemeVariant.Skyline -> skylineColorScheme(isDark)
-      ThemeVariant.Parchment -> parchmentColorScheme(isDark)
-      ThemeVariant.Sepia -> sepiaColorScheme(isDark)
-      ThemeVariant.Slate -> slateColorScheme(isDark)
-      ThemeVariant.Lavender -> lavenderColorScheme(isDark)
-    }
-
   val (backgroundColor, contentColor) =
     when (themeVariant) {
       ThemeVariant.Dynamic -> {
-        Pair(Color.Transparent, colorScheme.inverseOnSurface)
+        val appDynamicColorState = LocalDynamicColorState.current
+        val dynamicScheme =
+          if (isDark) appDynamicColorState.darkAppColorScheme
+          else appDynamicColorState.lightAppColorScheme
+        Pair(Color.Transparent, dynamicScheme.inverseOnSurface)
       }
 
       ThemeVariant.SystemDynamic -> {
-        Pair(colorScheme.primaryContainer, colorScheme.onPrimaryContainer)
+        val systemColors = systemDynamicColorScheme(isDark).peekValues()
+        Pair(systemColors.primaryContainer, systemColors.onPrimaryContainer)
       }
 
       ThemeVariant.Solarized,
       ThemeVariant.Sepia -> {
-        Pair(colorScheme.surfaceContainerHighest, colorScheme.onSurface)
+        val colors = themeVariant.cachedColorValues(isDark)!!
+        Pair(colors.surfaceContainerHighest, colors.onSurface)
       }
 
       ThemeVariant.Forest,
@@ -139,12 +112,14 @@ fun ThemeVariantIconButton(
       ThemeVariant.Aqua,
       ThemeVariant.Skyline,
       ThemeVariant.Lavender -> {
-        Pair(colorScheme.primary, colorScheme.onPrimary)
+        val colors = themeVariant.cachedColorValues(isDark)!!
+        Pair(colors.primary, colors.onPrimary)
       }
 
       ThemeVariant.Parchment,
       ThemeVariant.Slate -> {
-        Pair(colorScheme.surface, colorScheme.onSurface)
+        val colors = themeVariant.cachedColorValues(isDark)!!
+        Pair(colors.surface, colors.onSurface)
       }
     }
 
@@ -187,53 +162,61 @@ fun ThemeVariantIconButton(
         contentAlignment = Alignment.Center,
       ) {
         if (themeVariant == ThemeVariant.Dynamic) {
-          val coralColor = coralColorScheme(isDark = isDark).primary
-          val forestColor = forestColorScheme(isDark = isDark).primary
-          val raspberryColor = raspberryColorScheme(isDark = isDark).primary
-          val skylineColor = skylineColorScheme(isDark = isDark).primary
+          val appDynamicColorState = LocalDynamicColorState.current
+          val dynamicScheme =
+            if (isDark) appDynamicColorState.darkAppColorScheme
+            else appDynamicColorState.lightAppColorScheme
+          val surfaceContainerHighest = dynamicScheme.surfaceContainerHighest
+          val coralColor = ThemeVariant.Coral.cachedColorValues(isDark)!!.primary
+          val forestColor = ThemeVariant.Forest.cachedColorValues(isDark)!!.primary
+          val raspberryColor = ThemeVariant.Raspberry.cachedColorValues(isDark)!!.primary
+          val skylineColor = ThemeVariant.Skyline.cachedColorValues(isDark)!!.primary
 
-          Canvas(
+          Spacer(
             modifier =
-              Modifier.matchParentSize().then(if (canBlurImage) Modifier.blur(24.dp) else Modifier)
-          ) {
-            drawRect(colorScheme.surfaceContainerHighest)
-
-            drawRect(
-              brush =
-                Brush.radialGradient(
-                  colors = listOf(coralColor, Color.Transparent),
-                  center = Offset(0f, 0f),
-                  radius = size.width * 1.5f,
-                )
-            )
-
-            drawRect(
-              brush =
-                Brush.radialGradient(
-                  colors = listOf(forestColor, Color.Transparent),
-                  center = Offset(size.width, size.height),
-                  radius = size.width * 1.5f,
-                )
-            )
-
-            drawRect(
-              brush =
-                Brush.radialGradient(
-                  colors = listOf(raspberryColor, Color.Transparent),
-                  center = Offset(0f, size.height),
-                  radius = size.width * 1.5f,
-                )
-            )
-
-            drawRect(
-              brush =
-                Brush.radialGradient(
-                  colors = listOf(skylineColor, Color.Transparent),
-                  center = Offset(size.width, 0f),
-                  radius = size.width * 1.5f,
-                )
-            )
-          }
+              Modifier.matchParentSize().drawWithCache {
+                val meshRadius = size.maxDimension * 1.25f
+                val coralBrush =
+                  Brush.radialGradient(
+                    0f to coralColor.copy(alpha = 0.72f),
+                    0.45f to coralColor.copy(alpha = 0.32f),
+                    1f to Color.Transparent,
+                    center = Offset.Zero,
+                    radius = meshRadius,
+                  )
+                val forestBrush =
+                  Brush.radialGradient(
+                    0f to forestColor.copy(alpha = 0.72f),
+                    0.45f to forestColor.copy(alpha = 0.32f),
+                    1f to Color.Transparent,
+                    center = Offset(size.width, size.height),
+                    radius = meshRadius,
+                  )
+                val raspberryBrush =
+                  Brush.radialGradient(
+                    0f to raspberryColor.copy(alpha = 0.72f),
+                    0.45f to raspberryColor.copy(alpha = 0.32f),
+                    1f to Color.Transparent,
+                    center = Offset(0f, size.height),
+                    radius = meshRadius,
+                  )
+                val skylineBrush =
+                  Brush.radialGradient(
+                    0f to skylineColor.copy(alpha = 0.72f),
+                    0.45f to skylineColor.copy(alpha = 0.32f),
+                    1f to Color.Transparent,
+                    center = Offset(size.width, 0f),
+                    radius = meshRadius,
+                  )
+                onDrawBehind {
+                  drawRect(surfaceContainerHighest)
+                  drawRect(brush = coralBrush)
+                  drawRect(brush = forestBrush)
+                  drawRect(brush = raspberryBrush)
+                  drawRect(brush = skylineBrush)
+                }
+              }
+          )
         }
 
         val icon =

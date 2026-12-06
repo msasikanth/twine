@@ -184,11 +184,13 @@ internal fun AppIconPreview(
       AppIcon.Sepia -> Color(0xFF8A6246)
     }
   val backgroundBrush =
-    Brush.radialGradient(
-      0.17f to backgroundColor.copy(alpha = 0.55f).compositeOver(Color.White),
-      1f to backgroundColor,
-      center = Offset(20f, 24f),
-    )
+    remember(backgroundColor) {
+      Brush.radialGradient(
+        0.17f to backgroundColor.copy(alpha = 0.55f).compositeOver(Color.White),
+        1f to backgroundColor,
+        center = Offset(20f, 24f),
+      )
+    }
 
   Box(
     modifier = modifier.clip(shape).background(backgroundBrush),

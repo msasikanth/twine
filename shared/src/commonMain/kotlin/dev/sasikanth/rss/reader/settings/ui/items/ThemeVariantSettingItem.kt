@@ -59,14 +59,16 @@ internal fun ThemeVariantSettingItem(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.Top,
   ) {
-    items(availableThemeVariants) { themeVariant ->
+    items(items = availableThemeVariants, key = { it.name }, contentType = { "theme-variant" }) {
+      themeVariant ->
       ThemeVariantIconButton(
         themeVariant = themeVariant,
         selected = themeVariant == selectedThemeVariant,
         isSubscribed = isSubscribed,
         useDarkTheme = useDarkTheme,
         showLabel = true,
-        onClick = { onThemeVariantChanged(themeVariant) },
+        onClick =
+          remember(themeVariant, onThemeVariantChanged) { { onThemeVariantChanged(themeVariant) } },
       )
     }
   }
