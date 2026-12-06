@@ -26,6 +26,9 @@ import com.mikepenz.markdown.model.parseMarkdown
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.ReadabilityResult
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.decodePostAuthors
+import dev.sasikanth.rss.reader.core.model.local.filterDisplayAuthors
+import dev.sasikanth.rss.reader.core.model.local.sanitizeReadabilityByline
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.sync.PodcastChaptersCoordinator
@@ -49,6 +52,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -125,6 +129,20 @@ class ReaderPageViewModel(
 
   private val isParsingContent = MutableStateFlow(true)
   private val isFetchingFullArticle = MutableStateFlow(false)
+  private val readabilityByline = MutableStateFlow<List<String>>(emptyList())
+  val authors: StateFlow<List<String>> =
+    combine(
+        postContentRepository
+          .postContent(readerPost.id)
+          .map { decodePostAuthors(it?.authors) }
+          .distinctUntilChanged(),
+        readabilityByline,
+      ) { feedAuthors, fallbackByline ->
+        val resolvedAuthors = feedAuthors.ifEmpty { fallbackByline }
+        filterDisplayAuthors(resolvedAuthors, readerPost.feedName)
+      }
+      .distinctUntilChanged()
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
   val parsingProgress: StateFlow<ReaderProcessingProgress> =
     combine(isParsingContent, isFetchingFullArticle) { isParsing, isFetching ->
         if (isParsing || isFetching) {
@@ -315,6 +333,7 @@ class ReaderPageViewModel(
 
   private fun onParsingComplete(result: ReadabilityResult) {
     _contentState.update { result.content ?: it }
+    readabilityByline.value = sanitizeReadabilityByline(result.byline)
     isParsingContent.value = false
   }
 }

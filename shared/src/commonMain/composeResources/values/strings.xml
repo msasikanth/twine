@@ -570,4 +570,5 @@
   <string name="readerOpenCurrentEpisode">Open current episode</string>
   <string name="videoPlaybackError">Unable to play video</string>
   <string name="openInBrowser">Open in browser</string>
+  <string name="readerPostByline">By %1$s</string>
 </resources>

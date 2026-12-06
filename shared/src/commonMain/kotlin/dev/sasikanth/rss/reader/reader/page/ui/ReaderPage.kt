@@ -150,6 +150,7 @@ internal fun ReaderPage(
   val contentParsingProgress by pageViewModel.parsingProgress.collectAsStateWithLifecycle()
   val resolvedCoverArtUrl by pageViewModel.resolvedCoverArtUrl.collectAsStateWithLifecycle()
   val chapters by pageViewModel.chapters.collectAsStateWithLifecycle()
+  val authors by pageViewModel.authors.collectAsStateWithLifecycle()
 
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
@@ -204,6 +205,7 @@ internal fun ReaderPage(
             onOpenWebsite = onOpenWebsite,
             onImageClick = onImageClick,
             onContentWidthChanged = updateContentWidth,
+            authors = authors,
             sharedElementScope = sharedElementScope,
             onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
           )
@@ -239,6 +241,7 @@ internal fun ReaderPage(
             onOpenWebsite = onOpenWebsite,
             onHeroVisibilityChanged = onHeroVisibilityChanged,
             onContentWidthChanged = updateContentWidth,
+            authors = authors,
             sharedElementScope = sharedElementScope,
             onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
           )
@@ -258,6 +261,7 @@ internal fun ReaderPage(
             onCommentsClick = onCommentsClick,
             onMarkAsUnread = onMarkAsUnread,
             onContentWidthChanged = updateContentWidth,
+            authors = authors,
             sharedElementScope = sharedElementScope,
             onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
           )

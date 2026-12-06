@@ -154,6 +154,7 @@ internal fun PodcastReaderPage(
   onHeroVisibilityChanged: (Boolean) -> Unit,
   onContentWidthChanged: (Dp) -> Unit,
   modifier: Modifier = Modifier,
+  authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
 ) {
@@ -278,6 +279,7 @@ internal fun PodcastReaderPage(
             episodeDurationMs = episodeDurationMs,
             artworkSize = 240.dp,
             fromScreen = fromScreen,
+            authors = authors,
             sharedElementScope = sharedElementScope,
             onBookmarkClick = onBookmarkClick,
             onCommentsClick = onCommentsClick,
@@ -399,6 +401,7 @@ internal fun PodcastReaderPage(
             episodeDurationMs = episodeDurationMs,
             artworkSize = 224.dp,
             fromScreen = fromScreen,
+            authors = authors,
             sharedElementScope = sharedElementScope,
             onBookmarkClick = onBookmarkClick,
             onCommentsClick = onCommentsClick,
@@ -460,6 +463,7 @@ private fun PodcastHeroIdentity(
   episodeDurationMs: Long,
   artworkSize: Dp,
   fromScreen: ReaderScreenArgs.FromScreen,
+  authors: List<String>,
   sharedElementScope: PostSharedElementScope?,
   onBookmarkClick: () -> Unit,
   onCommentsClick: () -> Unit,
@@ -510,6 +514,16 @@ private fun PodcastHeroIdentity(
     maxLines = if (readerPost.title.isBlank()) 4 else Int.MAX_VALUE,
     overflow = TextOverflow.Ellipsis,
   )
+
+  if (authors.isNotEmpty()) {
+    Spacer(Modifier.requiredHeight(6.dp))
+    ReaderAuthorsByline(
+      authors = authors,
+      textAlign = TextAlign.Center,
+      maxLines = 2,
+      modifier = bodyTransitionModifier,
+    )
+  }
 
   Spacer(Modifier.requiredHeight(12.dp))
 
