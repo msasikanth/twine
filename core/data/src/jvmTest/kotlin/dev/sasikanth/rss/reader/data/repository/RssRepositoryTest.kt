@@ -26,6 +26,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup as FeedGroupModel
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source as SourceModel
+import dev.sasikanth.rss.reader.core.model.local.decodePostAuthors
 import dev.sasikanth.rss.reader.data.database.BlockedWord
 import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
@@ -1660,6 +1661,71 @@ class RssRepositoryTest {
     repository.updatePostReadStatusByKeys(posts = marked, read = false)
     assertEquals(false, isPostRead("p-1", feedId))
     assertEquals(false, isPostRead("p-${total - 1}", feedId))
+  }
+
+  @Test
+  fun upsertFeedWithPostsStoresAndBackfillsPostAuthorsInPostContent() = runTest {
+    val feedLink = "https://authors.example.com/feed.xml"
+    val postLink = "https://authors.example.com/post-1"
+    val postId = dev.sasikanth.rss.reader.util.nameBasedUuidOf(postLink).toString()
+
+    repository.upsertFeedWithPosts(
+      feedPayload =
+        dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+          name = "Authors Feed",
+          icon = "https://authors.example.com/icon.png",
+          description = "Desc",
+          homepageLink = "https://authors.example.com",
+          link = feedLink,
+          posts =
+            kotlinx.coroutines.flow.flowOf(
+              dev.sasikanth.rss.reader.core.model.remote.PostPayload(
+                title = "Post 1",
+                link = postLink,
+                description = "Description",
+                rawContent = "<p>Body</p>",
+                fullContent = null,
+                imageUrl = null,
+                date = 1_000L,
+                commentsLink = null,
+                isDateParsedCorrectly = true,
+                authors = emptyList(),
+              )
+            ),
+        )
+    )
+
+    val initialRow = database.postContentQueries.getByPostId(postId).executeAsOne()
+    assertEquals(emptyList(), decodePostAuthors(initialRow.authors))
+
+    repository.upsertFeedWithPosts(
+      feedPayload =
+        dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+          name = "Authors Feed",
+          icon = "https://authors.example.com/icon.png",
+          description = "Desc",
+          homepageLink = "https://authors.example.com",
+          link = feedLink,
+          posts =
+            kotlinx.coroutines.flow.flowOf(
+              dev.sasikanth.rss.reader.core.model.remote.PostPayload(
+                title = "Post 1",
+                link = postLink,
+                description = "Description",
+                rawContent = "<p>Body</p>",
+                fullContent = null,
+                imageUrl = null,
+                date = 1_000L,
+                commentsLink = null,
+                isDateParsedCorrectly = true,
+                authors = listOf("Alice Smith", "Bob Jones"),
+              )
+            ),
+        )
+    )
+
+    val updatedRow = database.postContentQueries.getByPostId(postId).executeAsOne()
+    assertEquals(listOf("Alice Smith", "Bob Jones"), decodePostAuthors(updatedRow.authors))
   }
 
   private val postDate = Instant.fromEpochMilliseconds(1000)

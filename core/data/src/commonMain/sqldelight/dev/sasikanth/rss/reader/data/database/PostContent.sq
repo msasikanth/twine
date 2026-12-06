@@ -9,12 +9,13 @@ CREATE TABLE postContent (
   feedContentReadingTime INTEGER DEFAULT NULL,
   articleContentReadingTime INTEGER DEFAULT NULL,
   chaptersUrl TEXT,
-  chaptersJson TEXT
+  chaptersJson TEXT,
+  authors TEXT
 );
 
 upsert:
-INSERT INTO postContent (id, feedContent, feedContentLen, articleContent, createdAt, feedContentReadingTime, articleContentReadingTime, chaptersUrl, chaptersJson)
-VALUES (:id, :feedContent, :feedContentLen, :articleContent, :createdAt, :feedContentReadingTime, :articleContentReadingTime, :chaptersUrl, :chaptersJson)
+INSERT INTO postContent (id, feedContent, feedContentLen, articleContent, createdAt, feedContentReadingTime, articleContentReadingTime, chaptersUrl, chaptersJson, authors)
+VALUES (:id, :feedContent, :feedContentLen, :articleContent, :createdAt, :feedContentReadingTime, :articleContentReadingTime, :chaptersUrl, :chaptersJson, :authors)
 ON CONFLICT (id) DO UPDATE SET
   feedContent = CASE WHEN COALESCE(postContent.feedContentLen, 0) < COALESCE(length(excluded.feedContent), 0) THEN excluded.feedContent ELSE postContent.feedContent END,
   feedContentLen = CASE WHEN COALESCE(postContent.feedContentLen, 0) < COALESCE(length(excluded.feedContent), 0) THEN excluded.feedContentLen ELSE postContent.feedContentLen END,
@@ -22,13 +23,15 @@ ON CONFLICT (id) DO UPDATE SET
   articleContent = COALESCE(excluded.articleContent, postContent.articleContent),
   articleContentReadingTime = COALESCE(excluded.articleContentReadingTime, postContent.articleContentReadingTime),
   chaptersUrl = COALESCE(excluded.chaptersUrl, postContent.chaptersUrl),
-  chaptersJson = COALESCE(excluded.chaptersJson, postContent.chaptersJson)
+  chaptersJson = COALESCE(excluded.chaptersJson, postContent.chaptersJson),
+  authors = COALESCE(excluded.authors, postContent.authors)
 WHERE
   COALESCE(postContent.feedContentLen, 0) < COALESCE(length(excluded.feedContent), 0) OR
   (excluded.articleContent IS NOT NULL AND excluded.articleContent IS NOT postContent.articleContent) OR
   (excluded.articleContentReadingTime IS NOT NULL AND excluded.articleContentReadingTime IS NOT postContent.articleContentReadingTime) OR
   (excluded.chaptersUrl IS NOT NULL AND excluded.chaptersUrl IS NOT postContent.chaptersUrl) OR
-  (excluded.chaptersJson IS NOT NULL AND excluded.chaptersJson IS NOT postContent.chaptersJson);
+  (excluded.chaptersJson IS NOT NULL AND excluded.chaptersJson IS NOT postContent.chaptersJson) OR
+  (excluded.authors IS NOT NULL AND excluded.authors IS NOT postContent.authors);
 
 upsertChapters:
 INSERT INTO postContent (id, createdAt, chaptersJson)

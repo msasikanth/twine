@@ -104,6 +104,7 @@ data class PostSyncEntity(
   val isDeleted: Boolean = false,
   val feedContent: String? = null,
   val articleContent: String? = null,
+  val authors: String? = null,
 )
 
 @Serializable

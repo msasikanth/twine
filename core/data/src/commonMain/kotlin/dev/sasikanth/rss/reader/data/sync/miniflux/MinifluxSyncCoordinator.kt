@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.data.sync.miniflux
 import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Post
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxCategory
@@ -36,6 +37,7 @@ import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.dateStringToEpochMillis
+import dev.sasikanth.rss.reader.util.decodeHTMLString
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
@@ -632,6 +634,7 @@ class MinifluxSyncCoordinator(
                 fullContent = fullContent,
                 isDateParsedCorrectly = postPubDateInMillis != null,
                 remoteId = remoteId,
+                authors = normalizePostAuthors(listOf(entry.author?.decodeHTMLString())),
               )
 
             postsToUpsertByFeed.getOrPut(feed.id) { mutableListOf() }.add(postPayload)
