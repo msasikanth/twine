@@ -113,6 +113,7 @@ import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.PageIndicatorState
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.markdown.ReaderMarkdownTable
 import dev.sasikanth.rss.reader.markdown.SafeMarkdownCheckBox
@@ -125,6 +126,7 @@ import dev.sasikanth.rss.reader.markdown.safeUnescapedTextInNode
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.platform.LocalVideoPlayer
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderEvent
 import dev.sasikanth.rss.reader.reader.ReaderPanelContent
@@ -220,6 +222,7 @@ internal fun ReaderScreen(
   val state by viewModel.state.collectAsStateWithLifecycle()
   val posts = state.posts.collectAsLazyPagingItems()
   val linkHandler = LocalLinkHandler.current
+  val handleWatchVideo = rememberWatchVideoHandler(viewModel = viewModel)
   val seedColorExtractor = LocalSeedColorExtractor.current
   val appDynamicColorState = LocalDynamicColorState.current
   val ambientBackdropController = LocalAppAmbientBackdropController.current
@@ -1068,7 +1071,8 @@ internal fun ReaderScreen(
                       )
                     },
                     onImageClick = onImageClick,
-                    onWatchVideo = { url -> coroutineScope.launch { linkHandler.openLink(url) } },
+                    onWatchVideo = { url -> handleWatchVideo(url, false) },
+                    onVideoClick = { video -> handleWatchVideo(video.src, video.isDirect) },
                     onOpenWebsite = {
                       coroutineScope.launch { linkHandler.openLink(readerPost.link) }
                     },
@@ -1197,6 +1201,23 @@ private fun ReaderPageCountLabel(
 }
 
 @Composable
+private fun rememberWatchVideoHandler(viewModel: ReaderViewModel): (String, Boolean) -> Unit {
+  val linkHandler = LocalLinkHandler.current
+  val videoPlayer = LocalVideoPlayer.current
+  val coroutineScope = rememberCoroutineScope()
+  return remember(videoPlayer, linkHandler, viewModel, coroutineScope) {
+    { url, isDirect ->
+      if (isDirect || UrlUtils.isDirectVideoUrl(url)) {
+        viewModel.pauseAudio()
+        videoPlayer.play(url)
+      } else {
+        coroutineScope.launch { linkHandler.openLink(url) }
+      }
+    }
+  }
+}
+
+@Composable
 private fun ReaderSettledActionsPanel(
   settledPost: ResolvedPost,
   settledPageViewModel: ReaderPageViewModel,
@@ -1219,6 +1240,7 @@ private fun ReaderSettledActionsPanel(
   val resolvedCoverArtUrl by settledPageViewModel.resolvedCoverArtUrl.collectAsStateWithLifecycle()
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
+  val handleWatchVideo = rememberWatchVideoHandler(viewModel = viewModel)
 
   ReaderActionsPanel(
     modifier = modifier,
@@ -1244,7 +1266,7 @@ private fun ReaderSettledActionsPanel(
     watchVideoClick = {
       val videoType = settledPageViewModel.contentType as? ReaderContentType.Video
       if (videoType != null) {
-        coroutineScope.launch { linkHandler.openLink(videoType.videoUrl) }
+        handleWatchVideo(videoType.videoUrl, false)
       }
     },
     openReaderViewSettings = {

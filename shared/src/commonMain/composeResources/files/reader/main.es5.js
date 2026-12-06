@@ -41,31 +41,228 @@ function neutralizeIframeTags(html) {
   return html.replace(/<(\/?)i?frame\b/gi, "<$1" + IFRAME_TAG);
 }
 
+var DIRECT_VIDEO_EXTENSION_REGEX = /\.(mp4|m4v|webm|mov|mkv|m3u8)$/i;
+var YOUTUBE_IFRAME_REGEX =
+  /^(?:https?:)?\/\/(?:(?:www|m|music)\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^&]*&)*v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)[\w\-]{11}/i;
+var VIMEO_IFRAME_REGEX =
+  /^(?:https?:)?\/\/(?:www\.|player\.)?vimeo\.com\/(?:(?:channels\/[^/]+\/|groups\/[^/]+\/videos\/|album\/\d+\/video\/|video\/)?\d+)/i;
+var PEERTUBE_IFRAME_REGEX =
+  /^https?:\/\/[^/]+\/(?:videos\/(?:watch|embed)\/[A-Za-z0-9_-]+|w\/[A-Za-z0-9]{6,})(?:[/?#].*)?$/i;
+
+function resolveAbsoluteUrl(rawUrl, baseURI) {
+  if (!rawUrl) return "";
+  var trimmed = rawUrl.replace(/^\s+|\s+$/g, "");
+  if (!trimmed) return "";
+
+  if (/^(?:blob|data|javascript|about):/i.test(trimmed)) {
+    return "";
+  }
+
+  if (trimmed.indexOf("//") === 0) {
+    return "https:" + trimmed;
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  if (/^[a-zA-Z][a-zA-Z0-9+\-.]*:/.test(trimmed)) {
+    return "";
+  }
+
+  if (baseURI && /^https?:\/\//i.test(baseURI)) {
+    try {
+      var resolved = new URL(trimmed, baseURI).href;
+      if (/^https?:\/\//i.test(resolved)) {
+        return resolved;
+      }
+    } catch (e) {
+      return "";
+    }
+  }
+
+  return "";
+}
+
+function isDirectVideoUrl(url) {
+  if (!url) return false;
+  var path = url.split("?")[0].split("#")[0];
+  return DIRECT_VIDEO_EXTENSION_REGEX.test(path);
+}
+
+function isVideoIframeUrl(url) {
+  if (!url) return false;
+  return (
+    YOUTUBE_IFRAME_REGEX.test(url) ||
+    VIMEO_IFRAME_REGEX.test(url) ||
+    PEERTUBE_IFRAME_REGEX.test(url) ||
+    isDirectVideoUrl(url)
+  );
+}
+
+function extractVideoSource(video, baseURI) {
+  var directSrc =
+    video.getAttribute("src") ||
+    video.getAttribute("data-src") ||
+    video.getAttribute("data-video-src");
+  var resolvedDirect = resolveAbsoluteUrl(directSrc, baseURI);
+  if (resolvedDirect) return resolvedDirect;
+
+  var sources = video.querySelectorAll("source");
+  var fallbackSrc = "";
+
+  for (var i = 0; i < sources.length; i++) {
+    var source = sources[i];
+    var rawSourceUrl = source.getAttribute("src") || source.getAttribute("data-src");
+    var resolvedSource = resolveAbsoluteUrl(rawSourceUrl, baseURI);
+    if (!resolvedSource) continue;
+
+    var type = (source.getAttribute("type") || "").toLowerCase();
+    if (
+      type.indexOf("mp4") !== -1 ||
+      type.indexOf("mpegurl") !== -1 ||
+      type.indexOf("webm") !== -1 ||
+      isDirectVideoUrl(resolvedSource)
+    ) {
+      return resolvedSource;
+    }
+
+    if (!fallbackSrc) {
+      fallbackSrc = resolvedSource;
+    }
+  }
+
+  return fallbackSrc;
+}
+
+function extractVideoTitle(element) {
+  var rawTitle =
+    element.getAttribute("title") ||
+    element.getAttribute("aria-label") ||
+    element.getAttribute("data-title") ||
+    "";
+  return rawTitle.replace(/```/g, "").replace(/\s+/g, " ").trim();
+}
+
+function createVideoPlaceholder(doc, src, poster, title, isDirect) {
+  var figure = doc.createElement("figure");
+  figure.setAttribute("data-twine-video-wrapper", "true");
+
+  var img = doc.createElement("img");
+  img.setAttribute("data-twine-video", "true");
+  img.setAttribute("data-twine-video-src", src);
+  img.setAttribute("src", poster || src);
+  if (poster) {
+    img.setAttribute("data-twine-video-poster", poster);
+  }
+  if (title) {
+    img.setAttribute("data-twine-video-title", title);
+  }
+  if (isDirect) {
+    img.setAttribute("data-twine-video-direct", "true");
+  }
+
+  figure.appendChild(img);
+  return figure;
+}
+
+function isPureVideoWrapperDiv(container) {
+  if (!container || container.tagName !== "DIV") return false;
+  if (!container.parentNode || container.parentNode.nodeType !== 1 || container.parentNode.tagName === "HTML") {
+    return false;
+  }
+  if (container.querySelectorAll("[data-twine-video-wrapper]").length < 1) {
+    return false;
+  }
+
+  var clone = container.cloneNode(true);
+  var placeholders = clone.querySelectorAll("[data-twine-video-wrapper], [data-twine-video]");
+  for (var i = 0; i < placeholders.length; i++) {
+    if (placeholders[i].parentNode) {
+      placeholders[i].remove();
+    }
+  }
+
+  if ((clone.textContent || "").replace(/\s+/g, "") !== "") {
+    return false;
+  }
+  if (clone.querySelector("img, video, audio, table, picture, embed, object, canvas, " + IFRAME_TAG)) {
+    return false;
+  }
+
+  return true;
+}
+
+function liftVideosOutOfWrapperDivs(doc) {
+  var placeholders = Array.prototype.slice.call(doc.querySelectorAll("[data-twine-video-wrapper]"));
+  for (var i = 0; i < placeholders.length; i++) {
+    var placeholder = placeholders[i];
+    while (placeholder.parentNode && isPureVideoWrapperDiv(placeholder.parentNode)) {
+      var wrapperDiv = placeholder.parentNode;
+      var grandParent = wrapperDiv.parentNode;
+      var videos = Array.prototype.slice.call(wrapperDiv.querySelectorAll("[data-twine-video-wrapper]"));
+      for (var j = 0; j < videos.length; j++) {
+        grandParent.insertBefore(videos[j], wrapperDiv);
+      }
+      wrapperDiv.remove();
+    }
+  }
+}
+
+function replaceVideosWithPlaceholders(doc) {
+  var videos = Array.prototype.slice.call(doc.querySelectorAll("video"));
+  for (var i = 0; i < videos.length; i++) {
+    var video = videos[i];
+    if (!video.parentNode) continue;
+
+    var src = extractVideoSource(video, doc.baseURI);
+    if (!src) {
+      video.remove();
+      continue;
+    }
+
+    var rawPoster = video.getAttribute("poster") || video.getAttribute("data-poster");
+    var poster = resolveAbsoluteUrl(rawPoster, doc.baseURI);
+    var title = extractVideoTitle(video);
+    var placeholder = createVideoPlaceholder(doc, src, poster, title, true);
+    video.parentNode.replaceChild(placeholder, video);
+  }
+}
+
 /**
  * Renamed iframe tags are opaque to Readability's own iframe handling (which
- * expects real "iframe" elements), so swap each one for a plain link before
- * Readability runs. This also means the result survives Readability's content
- * scoring like any other link, instead of relying on iframe-specific rules.
+ * expects real "iframe" elements), so swap each one before Readability runs:
+ * recognized video embeds become video placeholders, and other iframes become
+ * plain links so both survive Readability's content scoring.
  */
 function replaceIframesWithLinks(doc) {
-  var iframes = doc.querySelectorAll(IFRAME_TAG);
+  var iframes = Array.prototype.slice.call(doc.querySelectorAll(IFRAME_TAG));
   for (var i = 0; i < iframes.length; i++) {
     var iframe = iframes[i];
-    var src =
+    if (!iframe.parentNode) continue;
+
+    var rawSrc =
       iframe.getAttribute("src") ||
       iframe.getAttribute("data-src") ||
       iframe.getAttribute("data-runner-src") ||
       iframe.getAttribute("data-lazy-src");
+    var src = resolveAbsoluteUrl(rawSrc, doc.baseURI);
 
     if (!src) {
       iframe.remove();
       continue;
     }
 
-    var label = src.includes("youtube.com") ? "YouTube Video" : "Video";
+    if (isVideoIframeUrl(src)) {
+      var title = extractVideoTitle(iframe);
+      var placeholder = createVideoPlaceholder(doc, src, "", title, isDirectVideoUrl(src));
+      iframe.parentNode.replaceChild(placeholder, iframe);
+      continue;
+    }
+
     var link = doc.createElement("a");
     link.setAttribute("href", src);
-    link.textContent = label;
+    link.textContent = "Video";
 
     iframe.parentNode.replaceChild(link, iframe);
   }
@@ -714,7 +911,9 @@ function parseReaderContent(link, bannerImage, html) {
         });
 
         turndownService.addRule("image", {
-          filter: "img",
+          filter: function(node) {
+            return node.nodeName === "IMG" && node.getAttribute("data-twine-video") !== "true";
+          },
           replacement: function(content, node) {
             var alt = node.alt || "";
             var src = getBestSrc(node);
@@ -737,7 +936,7 @@ function parseReaderContent(link, bannerImage, html) {
 
         turndownService.addRule("linked-image", {
           filter: function(node) {
-            return node.nodeName === "A" && node.querySelector("img");
+            return node.nodeName === "A" && node.querySelector("img:not([data-twine-video])");
           },
           replacement: function(content, node) {
             var href = node.getAttribute("href");
@@ -755,6 +954,29 @@ function parseReaderContent(link, bannerImage, html) {
           }
         });
 
+        // Turndown prepends rules with unshift(), so register twine-video last
+        // to ensure it runs before image/linked-image rules.
+        turndownService.addRule("twine-video", {
+          filter: function(node) {
+            return node.nodeName === "IMG" && node.getAttribute("data-twine-video") === "true";
+          },
+          replacement: function(content, node) {
+            var src = node.getAttribute("data-twine-video-src");
+            if (!src) return "";
+
+            var payload = { src: src };
+            var poster = node.getAttribute("data-twine-video-poster");
+            var title = node.getAttribute("data-twine-video-title");
+            var isDirect = node.getAttribute("data-twine-video-direct") === "true";
+
+            if (poster) payload.poster = poster;
+            if (title) payload.title = title;
+            if (isDirect) payload.isDirect = true;
+
+            return "\n\n```twine-video\n" + JSON.stringify(payload) + "\n```\n\n";
+          }
+        });
+
         if (isXkcdUrl(link)) {
           var markdown = turndownService.turndown(doc.body.innerHTML);
           // The comic itself is shown as the post's banner image, so the
@@ -766,7 +988,6 @@ function parseReaderContent(link, bannerImage, html) {
 
         removeFirstH1(doc);
         stripAriaHidden(doc);
-        replaceIframesWithLinks(doc);
         processNoScriptImages(doc);
         preserveTableAlignment(doc);
         transformScorecards(doc);
@@ -779,6 +1000,9 @@ function parseReaderContent(link, bannerImage, html) {
 
         removeReadMoreLinks(doc);
         deduplicateImages(doc);
+        replaceIframesWithLinks(doc);
+        replaceVideosWithPlaceholders(doc);
+        liftVideosOutOfWrapperDivs(doc);
         dedupeAdjacentHeadings(doc);
 
         var reader = new Readability(doc, {
