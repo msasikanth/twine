@@ -107,12 +107,12 @@ import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.aquaColorScheme
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.toFontFamily
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.rememberSelectionListState
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
@@ -217,7 +217,7 @@ private fun SettingsAppearanceContent(
         modifier =
           Modifier.restrictContentWidth()
             .padding(top = padding.calculateTopPadding())
-            .iosBottomSafeAreaPadding(),
+            .edgeToEdgeBottomFade(scrollableState = listState),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),

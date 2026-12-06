@@ -71,8 +71,8 @@ import dev.sasikanth.rss.reader.settings.ui.items.PostsDeletionPeriodSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
@@ -147,6 +147,7 @@ private fun SettingsBehaviorContent(
   val sourceFlow = remember(sources) { sources() }
   val defaultSources = sourceFlow.collectAsLazyPagingItems()
   val defaultSourceListState = rememberLazyListState()
+  val listState = rememberLazyListState()
 
   Scaffold(
     modifier = modifier,
@@ -208,10 +209,11 @@ private fun SettingsBehaviorContent(
       }
 
       LazyColumn(
+        state = listState,
         modifier =
           Modifier.restrictContentWidth()
             .padding(top = padding.calculateTopPadding())
-            .iosBottomSafeAreaPadding(),
+            .edgeToEdgeBottomFade(scrollableState = listState),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),

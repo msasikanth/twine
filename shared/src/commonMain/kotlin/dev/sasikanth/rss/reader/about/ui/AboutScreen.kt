@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,6 +64,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Twitter
 import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import kotlinx.coroutines.launch
@@ -146,9 +148,12 @@ private fun AboutContent(persons: List<Person>, goBack: () -> Unit, modifier: Mo
     modifier = modifier,
     topBar = { SimpleTopAppBar(title = stringResource(Res.string.about), onBackClick = goBack) },
     content = { padding ->
+      val listState = rememberLazyListState()
       Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         LazyColumn(
-          modifier = Modifier.restrictContentWidth(),
+          state = listState,
+          modifier =
+            Modifier.restrictContentWidth().edgeToEdgeBottomFade(scrollableState = listState),
           contentPadding =
             PaddingValues(
               start = padding.calculateStartPadding(layoutDirection),

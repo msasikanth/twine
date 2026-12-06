@@ -43,6 +43,7 @@ kotlin {
       "-linker-option", "-framework", "-linker-option", "CoreText",
       "-linker-option", "-framework", "-linker-option", "CoreGraphics",
       "-linker-option", "-framework", "-linker-option", "AVFoundation",
+      "-linker-option", "-framework", "-linker-option", "AVKit",
       "-linker-option", "-framework", "-linker-option", "MediaPlayer",
     )
   // spotless:on

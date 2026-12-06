@@ -26,15 +26,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -74,6 +77,7 @@ import dev.sasikanth.rss.reader.resources.icons.Miniflux
 import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import org.jetbrains.compose.resources.stringResource
@@ -190,9 +194,21 @@ private fun AccountSelectionContent(
       }
     },
   ) { padding ->
+    val listState = rememberLazyListState()
+    val layoutDirection = LocalLayoutDirection.current
+
     LazyColumn(
-      modifier = Modifier.restrictContentWidth().padding(padding),
-      contentPadding = PaddingValues(bottom = 24.dp),
+      state = listState,
+      modifier =
+        Modifier.restrictContentWidth()
+          .padding(top = padding.calculateTopPadding())
+          .edgeToEdgeBottomFade(scrollableState = listState),
+      contentPadding =
+        PaddingValues(
+          start = padding.calculateStartPadding(layoutDirection),
+          end = padding.calculateEndPadding(layoutDirection),
+          bottom = padding.calculateBottomPadding() + 48.dp,
+        ),
     ) {
       item { SubHeader(text = stringResource(Res.string.accountSelectionLocal)) }
 
@@ -265,7 +281,6 @@ private fun AccountSelectionContent(
           Column(
             modifier =
               Modifier.fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .clip(cardShape)
                 .background(AppTheme.colorScheme.surfaceContainerLow, cardShape)

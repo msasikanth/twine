@@ -79,7 +79,9 @@ import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
 import dev.sasikanth.rss.reader.markdown.CoilMarkdownTransformer
 import dev.sasikanth.rss.reader.markdown.LocalMarkdownAnnotatorSettings
 import dev.sasikanth.rss.reader.markdown.LocalMarkdownTextColorProducer
+import dev.sasikanth.rss.reader.markdown.LocalOnVideoClick
 import dev.sasikanth.rss.reader.markdown.LocalReaderContentWidth
+import dev.sasikanth.rss.reader.markdown.MarkdownVideo
 import dev.sasikanth.rss.reader.markdown.rememberAnnotatorSettings
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
@@ -142,6 +144,7 @@ internal fun ReaderPage(
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
   onResolvedCoverArtUrlChanged: (String?) -> Unit = {},
+  onVideoClick: (MarkdownVideo) -> Unit = {},
 ) {
   val markdownContentState by pageViewModel.contentState.collectAsStateWithLifecycle()
   val contentParsingProgress by pageViewModel.parsingProgress.collectAsStateWithLifecycle()
@@ -177,6 +180,7 @@ internal fun ReaderPage(
   ProvideReaderMarkdownLocals(
     markdownComponents = markdownComponents,
     onImageClick = onImageClick,
+    onVideoClick = onVideoClick,
   ) { updateContentWidth ->
     Box(modifier = modifier.clipToBounds()) {
       when (contentType) {
@@ -267,6 +271,7 @@ internal fun ReaderPage(
 internal fun ProvideReaderMarkdownLocals(
   markdownComponents: MarkdownComponents,
   onImageClick: (ImageClickEvent) -> Unit,
+  onVideoClick: (MarkdownVideo) -> Unit = {},
   content: @Composable (updateContentWidth: (Dp) -> Unit) -> Unit,
 ) {
   val shouldBlockImage = LocalBlockImage.current
@@ -353,6 +358,7 @@ internal fun ProvideReaderMarkdownLocals(
     SelectionContainer {
       CompositionLocalProvider(
         LocalOnImageClick provides onImageClick,
+        LocalOnVideoClick provides onVideoClick,
         LocalMarkdownComponents provides markdownComponents,
         LocalReferenceLinkHandler provides referenceLinkHandler,
         LocalMarkdownPadding provides padding,

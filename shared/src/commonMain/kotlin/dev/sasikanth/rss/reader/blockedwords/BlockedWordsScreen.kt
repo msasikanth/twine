@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -75,6 +76,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
@@ -118,9 +120,14 @@ fun BlockedWordsScreen(
       }
     }
 
+    val listState = rememberLazyListState()
     LazyColumn(
-      modifier = Modifier.restrictContentWidth().padding(top = innerPadding.calculateTopPadding()),
-      contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
+      state = listState,
+      modifier =
+        Modifier.restrictContentWidth()
+          .padding(top = innerPadding.calculateTopPadding())
+          .edgeToEdgeBottomFade(scrollableState = listState),
+      contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 80.dp),
     ) {
       item { Spacer(Modifier.requiredHeight(16.dp)) }
 

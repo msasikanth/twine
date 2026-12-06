@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.miniflux.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,6 +68,7 @@ import dev.sasikanth.rss.reader.miniflux.MinifluxLoginEvent
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginState
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.Constants
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -210,13 +213,17 @@ private fun MinifluxLoginContent(
     containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
   ) { padding ->
+    val listState = rememberLazyListState()
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
       LazyColumn(
+        state = listState,
         modifier =
           Modifier.widthIn(max = Constants.MAX_CONTENT_WIDTH)
             .fillMaxSize()
             .padding(padding)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 24.dp)
+            .edgeToEdgeBottomFade(scrollableState = listState, includeNavigationBarInset = false),
+        contentPadding = PaddingValues(bottom = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {

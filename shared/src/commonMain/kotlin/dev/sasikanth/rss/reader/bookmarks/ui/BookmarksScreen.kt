@@ -61,8 +61,8 @@ import dev.sasikanth.rss.reader.resources.icons.BookmarkStacks
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -122,13 +122,9 @@ private fun BookmarksContent(
     },
     content = { padding ->
       if (hasBookmarks) {
-        Box(
-          modifier =
-            Modifier.fillMaxSize()
-              .padding(top = padding.calculateTopPadding())
-              .iosBottomSafeAreaPadding()
-        ) {
+        Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
           LazyColumn(
+            modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
             contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 80.dp),
             state = listState,
           ) {
@@ -180,7 +176,7 @@ private fun BookmarksContent(
         }
       } else {
         Box(
-          modifier = Modifier.fillMaxSize().iosBottomSafeAreaPadding(),
+          modifier = Modifier.fillMaxSize().padding(padding),
           contentAlignment = Alignment.Center,
         ) {
           Column(horizontalAlignment = Alignment.CenterHorizontally) {

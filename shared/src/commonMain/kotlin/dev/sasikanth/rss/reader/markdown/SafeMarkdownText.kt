@@ -531,13 +531,19 @@ internal fun SafeMarkdownHighlightedCodeFence(
   style: TextStyle = LocalMarkdownTypography.current.code,
 ) {
   MarkdownCodeFence(content, node, style) { code, language, codeStyle ->
-    SafeMarkdownHighlightedCode(
-      code = code,
-      language = language,
-      style = codeStyle,
-      isDarkTheme = isDarkTheme,
-      showHeader = showHeader,
-    )
+    val video = remember(language, code) { parseMarkdownVideo(language, code) }
+    if (video != null) {
+      val onVideoClick = LocalOnVideoClick.current
+      ReaderMarkdownVideoCard(video = video, onVideoClick = onVideoClick)
+    } else {
+      SafeMarkdownHighlightedCode(
+        code = code,
+        language = language,
+        style = codeStyle,
+        isDarkTheme = isDarkTheme,
+        showHeader = showHeader,
+      )
+    }
   }
 }
 

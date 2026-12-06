@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -81,6 +83,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -122,12 +125,12 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
 import dev.sasikanth.rss.reader.utils.Constants
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
@@ -219,6 +222,7 @@ private fun DiscoveryContent(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val layoutDirection = LocalLayoutDirection.current
   val listState = rememberLazyListState()
   val chipListState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
@@ -257,7 +261,7 @@ private fun DiscoveryContent(
   ) { paddingValues ->
     if (state.isLoading && state.groups.isEmpty()) {
       Box(
-        modifier = Modifier.fillMaxSize().padding(paddingValues).iosBottomSafeAreaPadding(),
+        modifier = Modifier.fillMaxSize().padding(paddingValues),
         contentAlignment = Alignment.Center,
       ) {
         CircularProgressIndicator(color = colorScheme.primary)
@@ -268,9 +272,8 @@ private fun DiscoveryContent(
           Modifier.fillMaxSize()
             .padding(
               top = paddingValues.calculateTopPadding(),
-              bottom = paddingValues.calculateBottomPadding(),
+              bottom = if (showDoneButton) paddingValues.calculateBottomPadding() else 0.dp,
             )
-            .iosBottomSafeAreaPadding()
       ) {
         PullToRefreshBox(
           state = pullToRefreshState,
@@ -290,15 +293,26 @@ private fun DiscoveryContent(
           val filteredGroups = state.filteredGroups
           val bottomContentPadding =
             if (showDoneButton) {
-              paddingValues.calculateBottomPadding() + 24.dp
+              40.dp
             } else {
               paddingValues.calculateBottomPadding() + 80.dp
             }
 
           LazyColumn(
-            modifier = Modifier.restrictContentWidth(),
+            modifier =
+              Modifier.restrictContentWidth()
+                .edgeToEdgeBottomFade(
+                  scrollableState = listState,
+                  includeNavigationBarInset = !showDoneButton,
+                ),
             state = listState,
-            contentPadding = PaddingValues(top = 8.dp, bottom = bottomContentPadding),
+            contentPadding =
+              PaddingValues(
+                start = paddingValues.calculateStartPadding(layoutDirection),
+                top = 8.dp,
+                end = paddingValues.calculateEndPadding(layoutDirection),
+                bottom = bottomContentPadding,
+              ),
           ) {
             filteredGroups.forEach { group ->
               if (state.selectedCategory == null) {
@@ -375,7 +389,13 @@ private fun DiscoveryContent(
           visible = showScrollToTop,
           enter = lightEnterVertical(),
           exit = lightExitVertical(),
-          modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+          modifier =
+            Modifier.align(Alignment.BottomEnd)
+              .padding(
+                end = paddingValues.calculateEndPadding(layoutDirection) + 20.dp,
+                bottom =
+                  if (showDoneButton) 20.dp else paddingValues.calculateBottomPadding() + 20.dp,
+              ),
         ) {
           CircularIconButton(
             icon = TwineIcons.ArrowUp,

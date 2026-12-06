@@ -28,15 +28,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -112,6 +117,7 @@ import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.edgeToEdgeVerticalFade
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
 import dev.sasikanth.rss.reader.utils.Constants
@@ -264,9 +270,14 @@ private fun ExpandedDrawerContent(
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
   Column(
-    modifier = Modifier.fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars)
+    modifier =
+      Modifier.fillMaxWidth()
+        .fillMaxHeight()
+        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
   ) {
     Box(modifier = Modifier.fillMaxSize()) {
       val allSources = state.sources.collectAsLazyPagingItems()
@@ -371,9 +382,11 @@ private fun ExpandedDrawerContent(
       }
 
       LazyColumn(
-        modifier = Modifier.fillMaxSize().imePadding(),
+        modifier =
+          Modifier.fillMaxSize().imePadding().edgeToEdgeVerticalFade(listState = lazyListState),
         state = lazyListState,
-        contentPadding = PaddingValues(bottom = 100.dp),
+        contentPadding =
+          PaddingValues(top = statusBarTopPadding, bottom = navBarBottomPadding + 100.dp),
         overscrollEffect = null,
       ) {
         if (showCloseIcon) {
@@ -701,6 +714,9 @@ private fun CollapsedDrawerContent(
 ) {
   val sources = state.sources.collectAsLazyPagingItems()
   val colorScheme = AppTheme.colorScheme
+  val lazyListState = rememberLazyListState()
+  val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
   val navigationRailItemColors =
     NavigationRailItemDefaults.colors(
@@ -711,10 +727,12 @@ private fun CollapsedDrawerContent(
 
   LazyColumn(
     modifier =
-      Modifier.fillMaxHeight()
-        .fillMaxWidth()
-        .windowInsetsPadding(WindowInsets.systemBars)
-        .padding(vertical = 16.dp),
+      Modifier.fillMaxSize()
+        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
+        .edgeToEdgeVerticalFade(listState = lazyListState),
+    state = lazyListState,
+    contentPadding =
+      PaddingValues(top = statusBarTopPadding + 16.dp, bottom = navBarBottomPadding + 48.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     items(

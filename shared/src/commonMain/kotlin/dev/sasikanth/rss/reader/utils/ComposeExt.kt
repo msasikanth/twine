@@ -20,14 +20,10 @@ import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -307,16 +303,6 @@ fun Morph.toComposePath(progress: Float, scale: Float = 1f, path: Path = Path())
   path.close()
   return path
 }
-
-@Composable
-fun Modifier.iosBottomSafeAreaPadding(): Modifier =
-  if (platform is Platform.Apple) {
-    val safeDrawing = WindowInsets.safeDrawing
-    val bottomInsets = remember(safeDrawing) { safeDrawing.only(WindowInsetsSides.Bottom) }
-    windowInsetsPadding(bottomInsets)
-  } else {
-    this
-  }
 
 // Desktop delivers wheel notches as small deltas (~1f); scale them up so a single notch
 // moves the list a noticeable amount.

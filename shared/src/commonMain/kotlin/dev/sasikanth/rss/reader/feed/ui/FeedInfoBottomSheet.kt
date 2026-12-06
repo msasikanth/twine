@@ -82,7 +82,6 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import dev.sasikanth.rss.reader.components.ContextActionItem
 import dev.sasikanth.rss.reader.components.FeedIconPicker
-import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
@@ -91,7 +90,6 @@ import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.feed.FeedEvent
 import dev.sasikanth.rss.reader.feed.FeedViewModel
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
-import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.CopyLink
 import dev.sasikanth.rss.reader.resources.icons.DeleteOutline
@@ -115,7 +113,6 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.actionDelete
 import twine.shared.generated.resources.alwaysFetchSourceArticle
 import twine.shared.generated.resources.buttonCancel
-import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.delete
 import twine.shared.generated.resources.enableNotifications
 import twine.shared.generated.resources.feedOptionCopyLink
@@ -291,23 +288,11 @@ fun FeedInfoBottomSheet(
                   .padding(bottom = 24.dp),
               verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                IconButton(
-                  icon = TwineIcons.ArrowBack,
-                  contentDescription = stringResource(Res.string.buttonGoBack),
-                  onClick = { step = FeedInfoStep.Details },
-                )
-
-                Text(
-                  text = stringResource(Res.string.removeFeed),
-                  style = MaterialTheme.typography.titleLarge,
-                  color = AppTheme.colorScheme.onSurface,
-                )
-              }
+              Text(
+                text = stringResource(Res.string.removeFeed),
+                style = MaterialTheme.typography.titleLarge,
+                color = AppTheme.colorScheme.onSurface,
+              )
 
               Text(
                 text = stringResource(Res.string.removeFeedDesc, feed?.name.orEmpty()),

@@ -192,15 +192,32 @@ abstract class XmlContentParser {
     val type = parser.getAttributeValue(parser.namespace, ATTR_TYPE)?.trim()?.lowercase()
     val urlFromAttribute =
       parser.getAttributeValue(parser.namespace, ATTR_URL)?.trim()?.ifBlank { null }
-    val rawUrl =
-      if (!urlFromAttribute.isNullOrBlank()) {
-        parser.skipSubTree()
-        urlFromAttribute
-      } else {
-        readTextContentAndSkipSubTree(parser)
-      }
 
-    if (rawUrl.isNullOrBlank()) return MediaContentResult()
+    var textUrl: String? = null
+    var nestedThumbnail: String? = null
+    var depth = 1
+
+    while (depth > 0) {
+      when (parser.next()) {
+        EventType.START_TAG -> {
+          if (depth == 1 && parser.name == TAG_MEDIA_THUMBNAIL) {
+            val thumbnailUrl = readMediaImageUrl(parser)?.trim()?.ifBlank { null }
+            if (nestedThumbnail.isNullOrBlank() && thumbnailUrl != null) {
+              nestedThumbnail = thumbnailUrl
+            }
+          } else {
+            depth++
+          }
+        }
+        EventType.END_TAG -> depth--
+        EventType.TEXT -> if (depth == 1 && textUrl.isNullOrBlank()) textUrl = parser.text
+        EventType.END_DOCUMENT -> break
+        else -> {}
+      }
+    }
+
+    val rawUrl = urlFromAttribute ?: textUrl?.trim()?.ifBlank { null }
+    if (rawUrl.isNullOrBlank() && nestedThumbnail.isNullOrBlank()) return MediaContentResult()
 
     val isAudio = medium == "audio" || type?.startsWith("audio/") == true
     val isImage =
@@ -209,9 +226,9 @@ abstract class XmlContentParser {
         (medium.isNullOrBlank() && type.isNullOrBlank())
 
     return when {
-      isAudio -> MediaContentResult(audioUrl = rawUrl)
-      isImage -> MediaContentResult(imageUrl = rawUrl)
-      else -> MediaContentResult()
+      isAudio -> MediaContentResult(imageUrl = nestedThumbnail, audioUrl = rawUrl)
+      isImage -> MediaContentResult(imageUrl = rawUrl ?: nestedThumbnail)
+      else -> MediaContentResult(imageUrl = nestedThumbnail)
     }
   }
 

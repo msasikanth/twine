@@ -36,9 +36,14 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
@@ -67,6 +72,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -611,6 +617,10 @@ internal fun Modifier.contentWashMask(
     }
 }
 
+private val DEFAULT_BOTTOM_EDGE_FADE_EXTRA = 32.dp
+private val DEFAULT_TOP_EDGE_FADE_DISTANCE = 36.dp
+private const val TOP_EDGE_FADE_SCROLL_THRESHOLD_PX = 200f
+
 internal fun Modifier.verticalAlphaEdgeFade(
   topFadeSolidPx: Float = 0f,
   topFadeDistancePx: Float = 0f,
@@ -669,6 +679,68 @@ internal fun Modifier.verticalAlphaEdgeFade(
         )
       }
     }
+}
+
+@Composable
+internal fun Modifier.edgeToEdgeBottomFade(
+  scrollableState: ScrollableState,
+  includeNavigationBarInset: Boolean = true,
+  extraFadeHeight: Dp = DEFAULT_BOTTOM_EDGE_FADE_EXTRA,
+): Modifier {
+  val density = LocalDensity.current
+  val navBarBottomPx =
+    if (includeNavigationBarInset) WindowInsets.navigationBars.getBottom(density).toFloat() else 0f
+  val extraFadePx = remember(density, extraFadeHeight) { with(density) { extraFadeHeight.toPx() } }
+  val bottomFadeHeightPx = navBarBottomPx + extraFadePx
+  val bottomAlphaProvider =
+    remember(scrollableState) { { if (scrollableState.canScrollForward) 1f else 0f } }
+
+  return verticalAlphaEdgeFade(
+    bottomFadeHeightPx = bottomFadeHeightPx,
+    bottomAlphaProvider = bottomAlphaProvider,
+  )
+}
+
+@Composable
+internal fun Modifier.edgeToEdgeVerticalFade(
+  listState: LazyListState,
+  includeStatusBarInset: Boolean = true,
+  includeNavigationBarInset: Boolean = true,
+  topFadeDistance: Dp = DEFAULT_TOP_EDGE_FADE_DISTANCE,
+  bottomExtraFadeHeight: Dp = DEFAULT_BOTTOM_EDGE_FADE_EXTRA,
+): Modifier {
+  val density = LocalDensity.current
+  val statusBarTopPx =
+    if (includeStatusBarInset) WindowInsets.statusBars.getTop(density).toFloat() else 0f
+  val navBarBottomPx =
+    if (includeNavigationBarInset) WindowInsets.navigationBars.getBottom(density).toFloat() else 0f
+  val topFadeDistancePx =
+    remember(density, topFadeDistance) { with(density) { topFadeDistance.toPx() } }
+  val extraFadePx =
+    remember(density, bottomExtraFadeHeight) { with(density) { bottomExtraFadeHeight.toPx() } }
+  val bottomFadeHeightPx = navBarBottomPx + extraFadePx
+  val topAlphaProvider =
+    remember(listState) {
+      {
+        if (listState.firstVisibleItemIndex == 0) {
+          (listState.firstVisibleItemScrollOffset / TOP_EDGE_FADE_SCROLL_THRESHOLD_PX).coerceIn(
+            0f,
+            1f,
+          )
+        } else {
+          1f
+        }
+      }
+    }
+  val bottomAlphaProvider = remember(listState) { { if (listState.canScrollForward) 1f else 0f } }
+
+  return verticalAlphaEdgeFade(
+    topFadeSolidPx = statusBarTopPx,
+    topFadeDistancePx = topFadeDistancePx,
+    topAlphaProvider = topAlphaProvider,
+    bottomFadeHeightPx = bottomFadeHeightPx,
+    bottomAlphaProvider = bottomAlphaProvider,
+  )
 }
 
 private class WashBrushCache {
