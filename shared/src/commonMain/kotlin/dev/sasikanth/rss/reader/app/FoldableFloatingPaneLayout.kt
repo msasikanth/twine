@@ -133,6 +133,7 @@ internal class FoldablePaneHostState {
   var feedsViewModel by mutableStateOf<FeedsViewModel?>(null)
   var onDestinationSelected: ((MainDestination) -> Unit)? by mutableStateOf(null)
   var isAutoSelectedReader by mutableStateOf(false)
+  var isAutoSelectedSettingsDetail by mutableStateOf(false)
   var promoteAutoSelectedReaderTick by mutableIntStateOf(0)
   var lastAutoSelectedKey: String? = null
 }
@@ -144,13 +145,14 @@ internal fun shouldForceSinglePaneOnFoldable(
   hasSearchReaderOnBackStack: Boolean,
   showReaderView: Boolean,
 ): Boolean {
-  if (!showReaderView) return true
   return when (selectedDestination) {
-    MainDestination.Settings,
+    MainDestination.Settings -> false
     MainDestination.Discovery -> true
-    MainDestination.Home -> homePostsAvailability == PaneContentAvailability.Empty
-    MainDestination.Bookmarks -> bookmarksAvailability == PaneContentAvailability.Empty
-    MainDestination.Search -> !hasSearchReaderOnBackStack
+    MainDestination.Home ->
+      !showReaderView || homePostsAvailability == PaneContentAvailability.Empty
+    MainDestination.Bookmarks ->
+      !showReaderView || bookmarksAvailability == PaneContentAvailability.Empty
+    MainDestination.Search -> !showReaderView || !hasSearchReaderOnBackStack
   }
 }
 
@@ -179,27 +181,22 @@ internal fun FloatingPaneContainer(
   backgroundColor: Color? = null,
   content: @Composable () -> Unit,
 ) {
-  if (!enabled) {
-    content()
-    return
-  }
+  val containerModifier =
+    if (enabled) {
+      val colorScheme = AppTheme.colorScheme
+      val isDarkTheme = AppTheme.isDark
+      val useAmoled = LocalAmoledSetting.current
+      val containerColor =
+        backgroundColor
+          ?: foldablePaneSurfaceColor(
+            colorScheme = colorScheme,
+            isDarkTheme = isDarkTheme,
+            useAmoled = useAmoled,
+          )
+      val borderColor =
+        if (isDarkTheme && useAmoled) colorScheme.outlineVariant.copy(alpha = 0.45f) else null
+      val appliedInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(insetSides)
 
-  val colorScheme = AppTheme.colorScheme
-  val isDarkTheme = AppTheme.isDark
-  val useAmoled = LocalAmoledSetting.current
-  val containerColor =
-    backgroundColor
-      ?: foldablePaneSurfaceColor(
-        colorScheme = colorScheme,
-        isDarkTheme = isDarkTheme,
-        useAmoled = useAmoled,
-      )
-  val borderColor =
-    if (isDarkTheme && useAmoled) colorScheme.outlineVariant.copy(alpha = 0.45f) else null
-  val appliedInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(insetSides)
-
-  Box(
-    modifier =
       modifier
         .windowInsetsPadding(appliedInsets)
         .consumeWindowInsets(appliedInsets)
@@ -222,8 +219,12 @@ internal fun FloatingPaneContainer(
             }
           }
         }
-  ) {
-    CompositionLocalProvider(LocalIsFloatingPane provides true) { content() }
+    } else {
+      modifier
+    }
+
+  Box(modifier = containerModifier) {
+    CompositionLocalProvider(LocalIsFloatingPane provides enabled) { content() }
   }
 }
 
@@ -237,33 +238,37 @@ internal fun FoldableDrawerDeckLayout(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
-  if (!enabled) {
-    content()
-    return
-  }
-
   val density = LocalDensity.current
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val coroutineScope = rememberCoroutineScope()
   val currentOnDrawerOpenChange by rememberUpdatedState(onDrawerOpenChange)
-  val progress = remember { Animatable(if (isDrawerOpen) 1f else 0f) }
+  val effectiveDrawerOpen = enabled && isDrawerOpen
+  val progress = remember { Animatable(if (effectiveDrawerOpen) 1f else 0f) }
   var isOpeningDrag by remember { mutableStateOf(false) }
   var isClosingDrag by remember { mutableStateOf(false) }
-  val isDragging = isOpeningDrag || isClosingDrag
+  val isDragging = enabled && (isOpeningDrag || isClosingDrag)
 
-  LaunchedEffect(isDrawerOpen, isDragging) {
-    if (!isDragging) {
+  LaunchedEffect(enabled) {
+    if (!enabled) {
+      isOpeningDrag = false
+      isClosingDrag = false
+      progress.snapTo(0f)
+    }
+  }
+
+  LaunchedEffect(enabled, effectiveDrawerOpen, isDragging) {
+    if (enabled && !isDragging) {
       progress.animateTo(
-        targetValue = if (isDrawerOpen) 1f else 0f,
+        targetValue = if (effectiveDrawerOpen) 1f else 0f,
         animationSpec = screenTransitionSpring(),
       )
     }
   }
 
   val shiftPx = with(density) { (FoldableDrawerWidth + FoldableDrawerGap).toPx() }
-  val isDrawerVisible = isDrawerOpen || progress.value > 0.001f
+  val isDrawerVisible = enabled && (effectiveDrawerOpen || progress.value > 0.001f)
 
-  Box(modifier = modifier.fillMaxSize().clipToBounds()) {
+  Box(modifier = modifier.fillMaxSize().then(if (enabled) Modifier.clipToBounds() else Modifier)) {
     Layout(
       modifier = Modifier.fillMaxSize(),
       content = {
@@ -283,7 +288,7 @@ internal fun FoldableDrawerDeckLayout(
       val contentPlaceable = measurables[0].measure(constraints)
       val drawerPlaceable = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0))
 
-      val currentProgress = progress.value
+      val currentProgress = if (enabled) progress.value else 0f
       val contentOffsetX = (shiftPx * currentProgress).roundToInt()
 
       layout(constraints.maxWidth, constraints.maxHeight) {
@@ -295,7 +300,7 @@ internal fun FoldableDrawerDeckLayout(
       }
     }
 
-    if (gesturesEnabled && (!isDrawerOpen || isOpeningDrag) && !isClosingDrag) {
+    if (enabled && gesturesEnabled && (!effectiveDrawerOpen || isOpeningDrag) && !isClosingDrag) {
       Box(
         modifier =
           Modifier.align(Alignment.CenterStart).fillMaxHeight().width(32.dp).pointerInput(
@@ -340,7 +345,7 @@ internal fun FoldableDrawerDeckLayout(
       )
     }
 
-    if (isDrawerOpen || isClosingDrag) {
+    if (enabled && (effectiveDrawerOpen || isClosingDrag)) {
       Box(
         modifier =
           Modifier.fillMaxSize()

@@ -51,24 +51,27 @@ fun SimpleTopAppBar(
   showDivider: Boolean = true,
   navigationIcon: ImageVector = TwineIcons.ArrowBack,
   navigationIconLabel: String? = null,
+  showNavigationIcon: Boolean = true,
 ) {
   Box(modifier = modifier) {
     TopAppBar(
       title = {
         Text(
-          modifier = Modifier.padding(start = 12.dp),
+          modifier = Modifier.padding(start = if (showNavigationIcon) 12.dp else 8.dp),
           text = title,
           color = AppTheme.colorScheme.onSurface,
           style = MaterialTheme.typography.titleLarge,
         )
       },
       navigationIcon = {
-        CircularIconButton(
-          modifier = Modifier.padding(start = 12.dp),
-          icon = navigationIcon,
-          label = navigationIconLabel ?: stringResource(Res.string.buttonGoBack),
-          onClick = onBackClick,
-        )
+        if (showNavigationIcon) {
+          CircularIconButton(
+            modifier = Modifier.padding(start = 12.dp),
+            icon = navigationIcon,
+            label = navigationIconLabel ?: stringResource(Res.string.buttonGoBack),
+            onClick = onBackClick,
+          )
+        }
       },
       actions = actions,
       contentPadding = PaddingValues(vertical = 8.dp),

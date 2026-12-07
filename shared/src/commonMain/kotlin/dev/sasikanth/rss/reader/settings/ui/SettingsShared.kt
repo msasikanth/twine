@@ -30,6 +30,15 @@ import dev.sasikanth.rss.reader.settings.ui.items.SettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 
+internal enum class SettingsSection {
+  Appearance,
+  Behavior,
+  Services,
+  Data,
+  AppInfo,
+  Debug,
+}
+
 internal val settingsItemHorizontalPadding: Dp
   @Composable
   @ReadOnlyComposable

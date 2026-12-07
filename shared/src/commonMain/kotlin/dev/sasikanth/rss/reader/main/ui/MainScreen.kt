@@ -118,6 +118,7 @@ internal fun MainScreen(
   foldablePaneHostState: FoldablePaneHostState? = null,
   isTwoPane: Boolean = false,
   onLeaveDestination: () -> Unit = {},
+  onRootBack: () -> Unit = {},
 ) {
   // Inline side navigation (rail/expanded drawer) is reserved for large widths; on
   // expanded widths (foldables) the navigation is a floating drawer pushing the
@@ -154,6 +155,7 @@ internal fun MainScreen(
 
   LaunchedEffect(startTab) {
     if (startTab == Screen.Main.TAB_BOOKMARKS) {
+      foldablePaneHostState?.selectedDestination = MainDestination.Bookmarks
       navigator.popUpTo(Screen.MainHome::class, inclusive = true)
       navigator.navigate(Screen.MainBookmarks)
     }
@@ -174,30 +176,6 @@ internal fun MainScreen(
     } else {
       drawerState.isOpen
     }
-
-  NavigationEventHandler(
-    state = rememberNavigationEventState(NavigationEventInfo.None),
-    isBackEnabled =
-      canHandleBack &&
-        (selectedDestination != MainDestination.Home || isDrawerOpen || canResetActiveSource),
-  ) {
-    when {
-      isDrawerOpen -> {
-        if (hasFloatingDrawerDeck) {
-          foldablePaneHostState.isDrawerOpen = false
-        } else {
-          scope.launch { drawerState.close() }
-        }
-      }
-      selectedDestination != MainDestination.Home -> {
-        onLeaveDestination()
-        navigator.popUpTo(Screen.MainHome::class, inclusive = false)
-      }
-      else -> {
-        feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
-      }
-    }
-  }
 
   val focusManager = LocalFocusManager.current
 
@@ -239,6 +217,7 @@ internal fun MainScreen(
 
   val goBackToHome = {
     if (selectedDestination != MainDestination.Home) {
+      foldablePaneHostState?.selectedDestination = MainDestination.Home
       onLeaveDestination()
       navigator.popUpTo(Screen.MainHome::class, inclusive = false)
     }
@@ -246,6 +225,7 @@ internal fun MainScreen(
 
   val navigateToDestination = { destination: MainDestination ->
     if (selectedDestination != destination) {
+      foldablePaneHostState?.selectedDestination = destination
       onLeaveDestination()
       navigator.popUpTo(Screen.MainHome::class, inclusive = false)
       val route =
@@ -333,6 +313,7 @@ internal fun MainScreen(
           if (it == MainDestination.Home && selectedDestination == MainDestination.Home) {
             feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
           } else {
+            foldablePaneHostState?.selectedDestination = it
             onLeaveDestination()
             val route =
               when (it) {
@@ -415,6 +396,7 @@ internal fun MainScreen(
             bookmarksContent = { bookmarksContent(goBackToHome) },
             settingsContent = { settingsContent(goBackToHome) },
             discoveryContent = { discoveryContent(goBackToHome) },
+            onBack = goBackToHome,
           )
         }
       }
@@ -428,6 +410,7 @@ internal fun MainScreen(
           bookmarksContent = { bookmarksContent(openDrawer) },
           settingsContent = { settingsContent(openDrawer) },
           discoveryContent = { discoveryContent(openDrawer) },
+          onBack = goBackToHome,
         )
       }
     }
@@ -463,7 +446,29 @@ internal fun MainScreen(
           bookmarksContent = { bookmarksContent(goBackToHome) },
           settingsContent = { settingsContent(goBackToHome) },
           discoveryContent = { discoveryContent(goBackToHome) },
+          onBack = goBackToHome,
         )
+      }
+    }
+  }
+
+  NavigationEventHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled = isDrawerOpen || !canHandleBack || canResetActiveSource,
+  ) {
+    when {
+      isDrawerOpen -> {
+        if (hasFloatingDrawerDeck) {
+          foldablePaneHostState.isDrawerOpen = false
+        } else {
+          scope.launch { drawerState.close() }
+        }
+      }
+      !canHandleBack -> {
+        onRootBack()
+      }
+      else -> {
+        feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
       }
     }
   }
@@ -481,6 +486,7 @@ private fun MainScreenContent(
   bookmarksContent: @Composable () -> Unit,
   settingsContent: @Composable () -> Unit,
   discoveryContent: @Composable () -> Unit,
+  onBack: () -> Unit,
 ) {
   val currentHomeContent by rememberUpdatedState(homeContent)
   val currentSearchContent by rememberUpdatedState(searchContent)
@@ -524,7 +530,7 @@ private fun MainScreenContent(
       transitionSpec = { twineWashTransitionSpec(washDimState) },
       popTransitionSpec = { twineWashPopTransitionSpec(washDimState) },
       predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec(washDimState) },
-      onBack = { navigator.goBack() },
+      onBack = onBack,
     )
 
     ContentWashDimOverlay(state = washDimState, isDarkTheme = AppTheme.isDark)

@@ -165,6 +165,7 @@ internal fun SettingsAppearanceScreen(
   goBack: () -> Unit,
   openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -185,6 +186,7 @@ internal fun SettingsAppearanceScreen(
     goBack = goBack,
     openPaywall = openPaywall,
     modifier = modifier,
+    showNavigationIcon = showNavigationIcon,
   )
 }
 
@@ -195,6 +197,7 @@ private fun SettingsAppearanceContent(
   goBack: () -> Unit,
   openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
   listState: LazyListState = rememberLazyListState(),
 ) {
   val layoutDirection = LocalLayoutDirection.current
@@ -207,6 +210,8 @@ private fun SettingsAppearanceContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsAppearanceAndLayout),
         onBackClick = goBack,
+        showDivider = false,
+        showNavigationIcon = showNavigationIcon,
       )
     },
     containerColor = Color.Transparent,
@@ -782,6 +787,7 @@ private fun AquaThemePreviewContent(useDarkTheme: Boolean) {
         SimpleTopAppBar(
           title = stringResource(Res.string.settingsAppearanceAndLayout),
           onBackClick = {},
+          showDivider = false,
         )
       },
       containerColor = AppTheme.colorScheme.backdrop,

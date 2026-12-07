@@ -95,6 +95,7 @@ internal fun DebugSettingsScreen(
   openChangelog: () -> Unit,
   navigateToOnboarding: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -136,6 +137,7 @@ internal fun DebugSettingsScreen(
       }
     },
     modifier = modifier,
+    showNavigationIcon = showNavigationIcon,
   )
 }
 
@@ -150,12 +152,20 @@ private fun DebugSettingsContent(
   onTriggerInAppRating: () -> Unit,
   onCopyDiagnostics: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val layoutDirection = LocalLayoutDirection.current
 
   Scaffold(
     modifier = modifier,
-    topBar = { SimpleTopAppBar(title = "Developer Settings", onBackClick = goBack) },
+    topBar = {
+      SimpleTopAppBar(
+        title = "Developer Settings",
+        onBackClick = goBack,
+        showDivider = false,
+        showNavigationIcon = showNavigationIcon,
+      )
+    },
     snackbarHost = {
       SnackbarHost(hostState = snackbarHostState) { snackbarData ->
         Snackbar(

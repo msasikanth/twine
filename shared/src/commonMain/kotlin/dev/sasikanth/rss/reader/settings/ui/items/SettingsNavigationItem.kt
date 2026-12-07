@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.settings.ui.items
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -25,12 +26,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,6 +45,9 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 
+private val SettingsNavItemShape = RoundedCornerShape(16.dp)
+private val SettingsNavItemCornerRadius = 16.dp
+
 @Composable
 internal fun SettingsNavigationItem(
   title: String,
@@ -46,9 +55,33 @@ internal fun SettingsNavigationItem(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   icon: ImageVector = TwineIcons.RSS,
+  selected: Boolean = false,
 ) {
-  Box(modifier = modifier.clickable(onClick = onClick)) {
-    Row(modifier = Modifier.padding(all = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+  val highlightAlpha by animateFloatAsState(if (selected) 1f else 0f)
+  val colorScheme = AppTheme.colorScheme
+
+  Box(
+    modifier =
+      modifier
+        .padding(horizontal = 8.dp)
+        .clip(SettingsNavItemShape)
+        .drawWithCache {
+          val cornerRadius = CornerRadius(SettingsNavItemCornerRadius.toPx())
+          onDrawBehind {
+            if (highlightAlpha > 0f) {
+              drawRoundRect(
+                color = colorScheme.surfaceContainerHighest.copy(alpha = highlightAlpha),
+                cornerRadius = cornerRadius,
+              )
+            }
+          }
+        }
+        .clickable(onClick = onClick)
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
       val translucentStyle = LocalTranslucentStyles.current
 
       Box(

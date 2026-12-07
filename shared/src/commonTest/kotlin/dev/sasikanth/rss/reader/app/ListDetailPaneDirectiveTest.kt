@@ -22,9 +22,11 @@ import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.settings.ui.SettingsSection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
@@ -247,13 +249,22 @@ class ListDetailPaneDirectiveTest {
         showReaderView = true,
       )
     )
-    assertTrue(
+    assertFalse(
       shouldForceSinglePaneOnFoldable(
         selectedDestination = MainDestination.Settings,
         homePostsAvailability = PaneContentAvailability.HasPosts,
         bookmarksAvailability = PaneContentAvailability.HasPosts,
         hasSearchReaderOnBackStack = true,
         showReaderView = true,
+      )
+    )
+    assertFalse(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Settings,
+        homePostsAvailability = PaneContentAvailability.Empty,
+        bookmarksAvailability = PaneContentAvailability.Empty,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = false,
       )
     )
     assertTrue(
@@ -274,5 +285,39 @@ class ListDetailPaneDirectiveTest {
         showReaderView = false,
       )
     )
+  }
+
+  @Test
+  fun settingsDetailRouteHelpers_classifyAndMapAllRoutes() {
+    val primaryRoutes =
+      listOf(
+        Screen.SettingsAppearance to SettingsSection.Appearance,
+        Screen.SettingsBehavior to SettingsSection.Behavior,
+        Screen.SettingsServices to SettingsSection.Services,
+        Screen.SettingsData to SettingsSection.Data,
+        Screen.SettingsAppInfo to SettingsSection.AppInfo,
+        Screen.SettingsDebug to SettingsSection.Debug,
+      )
+
+    primaryRoutes.forEach { (route, expectedSection) ->
+      assertTrue(route.isPrimarySettingsDetailRoute())
+      assertTrue(route.isSettingsDetailRoute())
+      assertEquals(expectedSection, route.toSettingsSection())
+    }
+
+    assertFalse(Screen.BlockedWords.isPrimarySettingsDetailRoute())
+    assertTrue(Screen.BlockedWords.isSettingsDetailRoute())
+    assertEquals(SettingsSection.Behavior, Screen.BlockedWords.toSettingsSection())
+
+    assertFalse(Screen.About.isPrimarySettingsDetailRoute())
+    assertTrue(Screen.About.isSettingsDetailRoute())
+    assertEquals(SettingsSection.AppInfo, Screen.About.toSettingsSection())
+
+    val nonSettingsRoutes = listOf(Screen.Main(), Screen.Discovery(), Screen.AddFeed, null)
+    nonSettingsRoutes.forEach { route ->
+      assertFalse(route.isPrimarySettingsDetailRoute())
+      assertFalse(route.isSettingsDetailRoute())
+      assertNull(route.toSettingsSection())
+    }
   }
 }
