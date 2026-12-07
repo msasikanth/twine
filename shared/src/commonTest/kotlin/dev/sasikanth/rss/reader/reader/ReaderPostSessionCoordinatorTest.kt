@@ -489,6 +489,112 @@ class ReaderPostSessionCoordinatorTest {
     )
   }
 
+  @Test
+  fun autoSelectedInitialPostHighlightsWithoutMarkingReadUntilUserInteracts() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+    val markedReadIds = mutableListOf<String>()
+    var exitMarkedIds: Set<String>? = null
+
+    val session =
+      shared.session(
+        sessionScope = sessionScope,
+        dispatcher = dispatcher,
+        initialPostIndex = 0,
+        initialPostId = "post-0",
+        deferMarkReadForInitialPost = true,
+      )
+
+    assertEquals("post-0", shared.activeReaderPost.activePostId.value)
+    assertTrue(shared.activeReaderPost.openedPostIds.value.isEmpty())
+
+    session.visit("post-0", 0) { markedReadIds += "post-0" }
+    runCurrent()
+
+    assertTrue(markedReadIds.isEmpty())
+    assertTrue(session.openedPostItems.value.isEmpty())
+    assertTrue(shared.activeReaderPost.openedPostIds.value.isEmpty())
+
+    sessionScope.cancel()
+    session.onClear { openedIds -> exitMarkedIds = openedIds }
+    runCurrent()
+
+    assertNull(exitMarkedIds)
+    assertTrue(markedReadIds.isEmpty())
+  }
+
+  @Test
+  fun autoSelectedInitialPostMarksReadWhenUserInteracts() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+    val markedReadIds = mutableListOf<String>()
+    var exitMarkedIds: Set<String>? = null
+
+    val session =
+      shared.session(
+        sessionScope = sessionScope,
+        dispatcher = dispatcher,
+        initialPostIndex = 0,
+        initialPostId = "post-0",
+        deferMarkReadForInitialPost = true,
+      )
+
+    session.visit("post-0", 0) { markedReadIds += "post-0" }
+    runCurrent()
+    assertTrue(markedReadIds.isEmpty())
+
+    session.onUserInteracted()
+    runCurrent()
+
+    assertEquals(listOf("post-0"), markedReadIds)
+    assertEquals(setOf("post-0"), session.openedPostItems.value)
+    assertEquals(setOf("post-0"), shared.activeReaderPost.openedPostIds.value)
+    assertEquals(SelectedPost(index = 0, id = "post-0"), shared.selectedPost.selectedPost.value)
+
+    sessionScope.cancel()
+    session.onClear { openedIds -> exitMarkedIds = openedIds }
+    runCurrent()
+
+    assertEquals(setOf("post-0"), exitMarkedIds)
+  }
+
+  @Test
+  fun swipingAwayFromAutoSelectedInitialPostMarksNewPostReadAndLeavesInitialUnread() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+    val markedReadIds = mutableListOf<String>()
+    var exitMarkedIds: Set<String>? = null
+
+    val session =
+      shared.session(
+        sessionScope = sessionScope,
+        dispatcher = dispatcher,
+        initialPostIndex = 0,
+        initialPostId = "post-0",
+        deferMarkReadForInitialPost = true,
+      )
+
+    session.visit("post-0", 0) { markedReadIds += "post-0" }
+    runCurrent()
+    assertTrue(markedReadIds.isEmpty())
+
+    session.visit("post-1", 1) { markedReadIds += "post-1" }
+    runCurrent()
+
+    assertEquals(listOf("post-1"), markedReadIds)
+    assertEquals(setOf("post-1"), session.openedPostItems.value)
+    assertEquals(setOf("post-1"), shared.activeReaderPost.openedPostIds.value)
+
+    sessionScope.cancel()
+    session.onClear { openedIds -> exitMarkedIds = openedIds }
+    runCurrent()
+
+    assertEquals(setOf("post-1"), exitMarkedIds)
+  }
+
   private class SharedReaderObservables {
     val activeReaderPost = ObservableActiveReaderPost()
     val selectedPost = ObservableSelectedPost()
@@ -500,6 +606,7 @@ class ReaderPostSessionCoordinatorTest {
       initialPostIndex: Int,
       initialPostId: String,
       canPublishSelectedPost: Boolean = true,
+      deferMarkReadForInitialPost: Boolean = false,
     ) =
       ReaderPostSessionCoordinator(
         sessionScope = sessionScope,
@@ -511,6 +618,7 @@ class ReaderPostSessionCoordinatorTest {
         sessionRegistry = registry,
         canPublishSelectedPost = { canPublishSelectedPost },
         initialTransitionSettled = true,
+        deferMarkReadForInitialPost = deferMarkReadForInitialPost,
       )
   }
 
