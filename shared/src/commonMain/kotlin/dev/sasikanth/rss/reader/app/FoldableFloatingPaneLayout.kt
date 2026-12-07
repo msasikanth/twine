@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppColorScheme
@@ -137,6 +138,25 @@ internal class FoldablePaneHostState {
   var promoteAutoSelectedReaderTick by mutableIntStateOf(0)
   var lastAutoSelectedKey: String? = null
 }
+
+internal enum class ReaderNavIcon {
+  None,
+  Back,
+  Close,
+}
+
+internal fun resolveReaderNavIcon(
+  isSplitCapableWindow: Boolean,
+  twoPaneActive: Boolean,
+  isReaderPaneExpanded: Boolean,
+  fromScreen: FromScreen,
+): ReaderNavIcon =
+  when {
+    !isSplitCapableWindow -> ReaderNavIcon.Back
+    fromScreen is FromScreen.Search -> ReaderNavIcon.Close
+    twoPaneActive || isReaderPaneExpanded -> ReaderNavIcon.None
+    else -> ReaderNavIcon.Close
+  }
 
 internal fun shouldForceSinglePaneOnFoldable(
   selectedDestination: MainDestination,
