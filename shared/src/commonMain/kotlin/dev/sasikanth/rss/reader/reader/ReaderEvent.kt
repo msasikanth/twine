@@ -44,6 +44,8 @@ sealed interface ReaderEvent {
 
   data object OnInitialTransitionSettled : ReaderEvent
 
+  data object OnUserInteracted : ReaderEvent
+
   data class OnMarkAsUnread(val postId: String) : ReaderEvent
 
   data class TogglePostReadStatus(val postId: String, val currentReadStatus: Boolean) : ReaderEvent

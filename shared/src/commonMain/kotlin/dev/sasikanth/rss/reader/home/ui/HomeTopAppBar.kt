@@ -63,6 +63,7 @@ import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
 import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
@@ -97,6 +98,7 @@ internal fun HomeTopAppBar(
   confirmMarkAllAsRead: Boolean,
   modifier: Modifier = Modifier,
   showBackButton: Boolean = false,
+  isDrawerOpen: Boolean = false,
   onMenuClicked: (() -> Unit)? = null,
   onBackClicked: () -> Unit = {},
   onShowPostsSortFilter: () -> Unit,
@@ -116,7 +118,12 @@ internal fun HomeTopAppBar(
     title = { SourceInfo(source = source) },
     navigationIcon = {
       if (showBackButton || onMenuClicked != null) {
-        val icon = if (showBackButton) TwineIcons.ArrowBack else TwineIcons.Menu
+        val icon =
+          when {
+            showBackButton -> TwineIcons.ArrowBack
+            isDrawerOpen -> TwineIcons.MenuOpen
+            else -> TwineIcons.Menu
+          }
         val label =
           if (showBackButton) {
             stringResource(Res.string.buttonGoBack)

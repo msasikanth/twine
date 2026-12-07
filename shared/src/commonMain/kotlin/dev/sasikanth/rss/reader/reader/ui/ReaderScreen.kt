@@ -29,6 +29,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +74,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -90,6 +92,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
@@ -108,7 +111,9 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.markdownComponents
+import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
+import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.PageIndicatorState
@@ -213,11 +218,15 @@ internal fun ReaderScreen(
   toggleLightNavBar: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
   showCloseNavIcon: Boolean = false,
+  showNavIcon: Boolean = true,
   isReaderPaneExpanded: Boolean = false,
   toggleReaderPaneExpanded: (() -> Unit)? = null,
   initialPost: ResolvedPost? = null,
   initialAppearance: ReaderInitialAppearance? = null,
   isTwoPane: Boolean = false,
+  isAutoSelected: Boolean = false,
+  promoteAutoSelectedTick: Int = 0,
+  onUserInteracted: () -> Unit = {},
 ) {
   val coroutineScope = rememberCoroutineScope()
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -227,7 +236,8 @@ internal fun ReaderScreen(
   val seedColorExtractor = LocalSeedColorExtractor.current
   val appDynamicColorState = LocalDynamicColorState.current
   val ambientBackdropController = LocalAppAmbientBackdropController.current
-  val useRootAmbientLayer = !isTwoPane && ambientBackdropController != null
+  val isFloatingPane = LocalIsFloatingPane.current
+  val useRootAmbientLayer = !isTwoPane && !isFloatingPane && ambientBackdropController != null
   val shouldBlockImage = LocalBlockImage.current
   val podcastHeroVisibility = remember { mutableStateMapOf<String, Boolean>() }
   val pageBackdropVisibilityProviders = remember { mutableStateMapOf<String, () -> Float>() }
@@ -292,9 +302,9 @@ internal fun ReaderScreen(
     }
   }
 
-  LaunchedEffect(navTransition, sharedTransitionScope, showCloseNavIcon, pagerState) {
+  LaunchedEffect(navTransition, sharedTransitionScope, showCloseNavIcon, isTwoPane, pagerState) {
     if (!hasInitialTransitionSettled) {
-      if (showCloseNavIcon) {
+      if (showCloseNavIcon || isTwoPane) {
         withTimeoutOrNull(300.milliseconds) {
           snapshotFlow { pagerState.isScrollInProgress }.first { it }
         }
@@ -426,9 +436,32 @@ internal fun ReaderScreen(
       initialAppearance.lineHeightScaleFactor
     }
 
+  val currentOnUserInteracted by rememberUpdatedState(onUserInteracted)
+  var hasPromotedAutoSelected by remember(initialPostId) { mutableStateOf(!isAutoSelected) }
+  val promoteAutoSelected = {
+    if (!hasPromotedAutoSelected) {
+      hasPromotedAutoSelected = true
+      viewModel.dispatch(ReaderEvent.OnUserInteracted)
+      currentOnUserInteracted()
+    }
+  }
+
+  LaunchedEffect(promoteAutoSelectedTick, isAutoSelected) {
+    if (isAutoSelected && promoteAutoSelectedTick > 0) {
+      promoteAutoSelected()
+    }
+  }
+
+  LaunchedEffect(pagerState.currentPage, targetInitialPage, initialPageRestored, isAutoSelected) {
+    if (isAutoSelected && initialPageRestored && pagerState.currentPage != targetInitialPage) {
+      promoteAutoSelected()
+    }
+  }
+
   // In a split layout the list pane keeps the app theme, so article-based dynamic colors
   // in the reader pane would clash with it.
-  val isDynamicColorEnabled = effectiveThemeVariant == ThemeVariant.Dynamic && !showCloseNavIcon
+  val isDynamicColorEnabled =
+    effectiveThemeVariant == ThemeVariant.Dynamic && !showCloseNavIcon && !isTwoPane
   val isSettledPostLoaded by
     remember(pagerState, posts, initialPost, targetInitialPage) {
       derivedStateOf {
@@ -588,9 +621,11 @@ internal fun ReaderScreen(
       effectiveThemeVariant.isDark(isParentThemeDark)
     }
 
-  SideEffect(isDarkTheme) {
-    toggleLightStatusBar(!isDarkTheme)
-    toggleLightNavBar(!isDarkTheme)
+  SideEffect(isDarkTheme, isFloatingPane) {
+    if (!isFloatingPane) {
+      toggleLightStatusBar(!isDarkTheme)
+      toggleLightNavBar(!isDarkTheme)
+    }
   }
 
   val snackbarHostState = remember { SnackbarHostState() }
@@ -814,8 +849,30 @@ internal fun ReaderScreen(
         }
       }
 
+      val readerContainerColor =
+        if (isFloatingPane) {
+          foldablePaneSurfaceColor(
+            colorScheme = colorScheme,
+            isDarkTheme = isDarkTheme,
+            useAmoled = LocalAmoledSetting.current,
+          )
+        } else {
+          Color.Transparent
+        }
+      val interactionModifier =
+        if (isAutoSelected && !hasPromotedAutoSelected) {
+          Modifier.pointerInput(initialPostId) {
+            awaitEachGesture {
+              awaitPointerEvent(PointerEventPass.Initial)
+              promoteAutoSelected()
+            }
+          }
+        } else {
+          Modifier
+        }
+
       Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().then(interactionModifier),
         topBar = {
           CenterAlignedTopAppBar(
             modifier = rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled),
@@ -826,15 +883,17 @@ internal fun ReaderScreen(
                 scrolledContainerColor = Color.Transparent,
               ),
             navigationIcon = {
-              CircularIconButton(
-                modifier = Modifier.padding(start = 12.dp),
-                icon = if (showCloseNavIcon) TwineIcons.Close else TwineIcons.ArrowBack,
-                label =
-                  stringResource(
-                    if (showCloseNavIcon) Res.string.buttonClose else Res.string.buttonGoBack
-                  ),
-                onClick = onBack,
-              )
+              if (showNavIcon) {
+                CircularIconButton(
+                  modifier = Modifier.padding(start = 12.dp),
+                  icon = if (showCloseNavIcon) TwineIcons.Close else TwineIcons.ArrowBack,
+                  label =
+                    stringResource(
+                      if (showCloseNavIcon) Res.string.buttonClose else Res.string.buttonGoBack
+                    ),
+                  onClick = onBack,
+                )
+              }
             },
             title = {
               ReaderTopBarTitle(pagerState = pagerState, totalPageCount = posts.itemCount)
@@ -864,7 +923,7 @@ internal fun ReaderScreen(
           )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = Color.Transparent,
+        containerColor = readerContainerColor,
         contentColor = Color.Unspecified,
       ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -994,6 +1053,7 @@ internal fun ReaderScreen(
                     Modifier.fillMaxWidth().height(backdropHeight).align(Alignment.TopCenter),
                   initialPost = initialPost,
                   initialPostPage = targetInitialPage,
+                  scrimColor = if (isFloatingPane) readerContainerColor else null,
                 )
               }
 
@@ -1888,4 +1948,8 @@ private val READER_ACTIONS_PANEL_COLLAPSED_HEIGHT = 64.dp
 
 @Composable
 private fun readerActionsPanelBottomInset(): Dp =
-  WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
+  if (LocalIsFloatingPane.current) {
+    16.dp
+  } else {
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
+  }

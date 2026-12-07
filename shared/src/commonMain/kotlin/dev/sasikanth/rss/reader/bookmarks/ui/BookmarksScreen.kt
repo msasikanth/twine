@@ -33,10 +33,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,9 +47,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import androidx.window.core.layout.WindowSizeClass
+import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.bookmarks.BookmarksEvent
 import dev.sasikanth.rss.reader.bookmarks.BookmarksState
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
@@ -57,17 +63,25 @@ import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.BookmarkStacks
+import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.bookmarks
 import twine.shared.generated.resources.bookmarksPlaceholder
+import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.moreMenuOptions
 
 private val BookmarksPostMetadataConfig =
   PostMetadataConfig.DEFAULT.copy(
@@ -82,8 +96,14 @@ internal fun BookmarksScreen(
   goBack: () -> Unit,
   openPost: (postIndex: Int, post: ResolvedPost) -> Unit,
   modifier: Modifier = Modifier,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
+  onBookmarksAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
+  canAutoSelectFirstPost: Boolean = false,
 ) {
   val state by bookmarksViewModel.state.collectAsStateWithLifecycle()
+  val activeReaderPostId by bookmarksViewModel.activeReaderPostId.collectAsStateWithLifecycle()
   val bookmarks = state.bookmarks.collectAsLazyPagingItems()
 
   BookmarksContent(
@@ -92,6 +112,12 @@ internal fun BookmarksScreen(
     goBack = goBack,
     openPost = openPost,
     modifier = modifier,
+    activeReaderPostId = activeReaderPostId,
+    useMenuIcon = useMenuIcon,
+    isDrawerOpen = isDrawerOpen,
+    onBookmarksAvailabilityChanged = onBookmarksAvailabilityChanged,
+    onAutoSelectFirstPost = onAutoSelectFirstPost,
+    canAutoSelectFirstPost = canAutoSelectFirstPost,
   )
 }
 
@@ -102,6 +128,12 @@ private fun BookmarksContent(
   goBack: () -> Unit,
   openPost: (postIndex: Int, post: ResolvedPost) -> Unit,
   modifier: Modifier = Modifier,
+  activeReaderPostId: String? = null,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
+  onBookmarksAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
+  canAutoSelectFirstPost: Boolean = false,
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
@@ -114,11 +146,51 @@ private fun BookmarksContent(
   val linkHandler = LocalLinkHandler.current
   val colorScheme = AppTheme.colorScheme
   val blockImages = LocalBlockImage.current
+  val isExpandedWidth =
+    LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
+      WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
+    )
+  val currentOnBookmarksAvailabilityChanged by rememberUpdatedState(onBookmarksAvailabilityChanged)
+  val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
+
+  val availability =
+    when {
+      bookmarks.itemCount > 0 -> PaneContentAvailability.HasPosts
+      bookmarks.loadState.refresh is LoadState.NotLoading -> PaneContentAvailability.Empty
+      else -> PaneContentAvailability.Loading
+    }
+  LaunchedEffect(availability) { currentOnBookmarksAvailabilityChanged(availability) }
+
+  LaunchedEffect(canAutoSelectFirstPost, bookmarks) {
+    if (!canAutoSelectFirstPost) return@LaunchedEffect
+    val firstPost =
+      snapshotFlow {
+          if (bookmarks.itemCount > 0) {
+            runCatching { bookmarks.peek(0) }.getOrNull()
+          } else {
+            null
+          }
+        }
+        .filterNotNull()
+        .first()
+    currentOnAutoSelectFirstPost(0, firstPost)
+  }
 
   Scaffold(
     modifier = modifier,
     topBar = {
-      SimpleTopAppBar(title = stringResource(Res.string.bookmarks), onBackClick = goBack)
+      SimpleTopAppBar(
+        title = stringResource(Res.string.bookmarks),
+        onBackClick = goBack,
+        navigationIcon =
+          when {
+            !useMenuIcon -> TwineIcons.ArrowBack
+            isDrawerOpen -> TwineIcons.MenuOpen
+            else -> TwineIcons.Menu
+          },
+        navigationIconLabel =
+          stringResource(if (useMenuIcon) Res.string.moreMenuOptions else Res.string.buttonGoBack),
+      )
     },
     content = { padding ->
       if (hasBookmarks) {
@@ -138,6 +210,7 @@ private fun BookmarksContent(
               if (post != null) {
                 PostListItem(
                   item = post,
+                  highlighted = isExpandedWidth && post.id == activeReaderPostId,
                   onClick = { openPost(index, post) },
                   onPostBookmarkClick = { dispatch(BookmarksEvent.OnPostBookmarkClick(post)) },
                   onPostCommentsClick = {

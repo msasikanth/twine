@@ -1,0 +1,399 @@
+/*
+ * Copyright 2026 Sasikanth Miriyampalli
+ *
+ * Licensed under the GPL, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.gnu.org/licenses/gpl-3.0.en.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package dev.sasikanth.rss.reader.app
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.feeds.FeedsViewModel
+import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.ui.AppColorScheme
+import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.screenTransitionSpring
+import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+internal val LocalIsFloatingPane = staticCompositionLocalOf { false }
+
+internal val FoldablePaneOuterHorizontalPadding = 8.dp
+internal val FoldablePaneOuterTopPadding = 4.dp
+internal val FoldablePaneOuterBottomPadding = 8.dp
+internal val FoldablePaneCenterGutter = 16.dp
+internal val FoldableDrawerWidth = 340.dp
+internal val FoldableDrawerGap = 12.dp
+internal val FoldablePaneCornerRadius = 24.dp
+internal val FoldablePaneShape = RoundedCornerShape(FoldablePaneCornerRadius)
+
+internal val floatingPaneOuterTopPadding: Dp
+  get() = if (platform is Platform.Desktop) 8.dp else FoldablePaneOuterTopPadding
+
+internal fun foldableTwoPaneStartPadding(): PaddingValues =
+  PaddingValues(
+    start = FoldablePaneOuterHorizontalPadding,
+    top = floatingPaneOuterTopPadding,
+    bottom = FoldablePaneOuterBottomPadding,
+  )
+
+internal fun foldableTwoPaneEndPadding(): PaddingValues =
+  PaddingValues(
+    end = FoldablePaneOuterHorizontalPadding,
+    top = floatingPaneOuterTopPadding,
+    bottom = FoldablePaneOuterBottomPadding,
+  )
+
+internal fun foldableSinglePanePadding(): PaddingValues =
+  PaddingValues(
+    start = FoldablePaneOuterHorizontalPadding,
+    end = FoldablePaneOuterHorizontalPadding,
+    top = floatingPaneOuterTopPadding,
+    bottom = FoldablePaneOuterBottomPadding,
+  )
+
+internal fun inlineNavContentPanePadding(isTwoPane: Boolean): PaddingValues =
+  PaddingValues(
+    start = 4.dp,
+    end = if (isTwoPane) 0.dp else FoldablePaneOuterHorizontalPadding,
+    top = floatingPaneOuterTopPadding,
+    bottom = FoldablePaneOuterBottomPadding,
+  )
+
+internal enum class PaneContentAvailability {
+  Loading,
+  HasPosts,
+  Empty,
+}
+
+@Stable
+internal class FoldablePaneHostState {
+  var selectedDestination by mutableStateOf(MainDestination.Home)
+  var isDrawerOpen by mutableStateOf(false)
+  var homePostsAvailability by mutableStateOf(PaneContentAvailability.Loading)
+  var bookmarksAvailability by mutableStateOf(PaneContentAvailability.Loading)
+  var feedsViewModel by mutableStateOf<FeedsViewModel?>(null)
+  var onDestinationSelected: ((MainDestination) -> Unit)? by mutableStateOf(null)
+  var isAutoSelectedReader by mutableStateOf(false)
+  var promoteAutoSelectedReaderTick by mutableIntStateOf(0)
+  var lastAutoSelectedKey: String? = null
+}
+
+internal fun shouldForceSinglePaneOnFoldable(
+  selectedDestination: MainDestination,
+  homePostsAvailability: PaneContentAvailability,
+  bookmarksAvailability: PaneContentAvailability,
+  hasSearchReaderOnBackStack: Boolean,
+  showReaderView: Boolean,
+): Boolean {
+  if (!showReaderView) return true
+  return when (selectedDestination) {
+    MainDestination.Settings,
+    MainDestination.Discovery -> true
+    MainDestination.Home -> homePostsAvailability == PaneContentAvailability.Empty
+    MainDestination.Bookmarks -> bookmarksAvailability == PaneContentAvailability.Empty
+    MainDestination.Search -> !hasSearchReaderOnBackStack
+  }
+}
+
+internal fun foldableCanvasColor(colorScheme: AppColorScheme, isDarkTheme: Boolean): Color {
+  return if (isDarkTheme) Color.Black else colorScheme.surfaceContainerHigh
+}
+
+internal fun foldablePaneSurfaceColor(
+  colorScheme: AppColorScheme,
+  isDarkTheme: Boolean,
+  useAmoled: Boolean,
+): Color {
+  return when {
+    isDarkTheme && useAmoled -> Color.Black
+    isDarkTheme -> colorScheme.surfaceContainerLow
+    else -> colorScheme.surface
+  }
+}
+
+@Composable
+internal fun FloatingPaneContainer(
+  enabled: Boolean,
+  outerPadding: PaddingValues,
+  insetSides: WindowInsetsSides,
+  modifier: Modifier = Modifier,
+  backgroundColor: Color? = null,
+  content: @Composable () -> Unit,
+) {
+  if (!enabled) {
+    content()
+    return
+  }
+
+  val colorScheme = AppTheme.colorScheme
+  val isDarkTheme = AppTheme.isDark
+  val useAmoled = LocalAmoledSetting.current
+  val containerColor =
+    backgroundColor
+      ?: foldablePaneSurfaceColor(
+        colorScheme = colorScheme,
+        isDarkTheme = isDarkTheme,
+        useAmoled = useAmoled,
+      )
+  val borderColor =
+    if (isDarkTheme && useAmoled) colorScheme.outlineVariant.copy(alpha = 0.45f) else null
+  val appliedInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(insetSides)
+
+  Box(
+    modifier =
+      modifier
+        .windowInsetsPadding(appliedInsets)
+        .consumeWindowInsets(appliedInsets)
+        .padding(outerPadding)
+        .clip(FoldablePaneShape)
+        .drawWithCache {
+          val outline = FoldablePaneShape.createOutline(size, layoutDirection, this)
+          val strokeWidthPx = 1.dp.toPx()
+          onDrawWithContent {
+            if (containerColor != Color.Transparent) {
+              drawOutline(outline = outline, color = containerColor)
+            }
+            drawContent()
+            if (borderColor != null) {
+              drawOutline(
+                outline = outline,
+                color = borderColor,
+                style = Stroke(width = strokeWidthPx),
+              )
+            }
+          }
+        }
+  ) {
+    CompositionLocalProvider(LocalIsFloatingPane provides true) { content() }
+  }
+}
+
+@Composable
+internal fun FoldableDrawerDeckLayout(
+  enabled: Boolean,
+  isDrawerOpen: Boolean,
+  onDrawerOpenChange: (Boolean) -> Unit,
+  gesturesEnabled: Boolean,
+  drawerContent: @Composable () -> Unit,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  if (!enabled) {
+    content()
+    return
+  }
+
+  val density = LocalDensity.current
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val coroutineScope = rememberCoroutineScope()
+  val currentOnDrawerOpenChange by rememberUpdatedState(onDrawerOpenChange)
+  val progress = remember { Animatable(if (isDrawerOpen) 1f else 0f) }
+  var isOpeningDrag by remember { mutableStateOf(false) }
+  var isClosingDrag by remember { mutableStateOf(false) }
+  val isDragging = isOpeningDrag || isClosingDrag
+
+  LaunchedEffect(isDrawerOpen, isDragging) {
+    if (!isDragging) {
+      progress.animateTo(
+        targetValue = if (isDrawerOpen) 1f else 0f,
+        animationSpec = screenTransitionSpring(),
+      )
+    }
+  }
+
+  val shiftPx = with(density) { (FoldableDrawerWidth + FoldableDrawerGap).toPx() }
+  val isDrawerVisible = isDrawerOpen || progress.value > 0.001f
+
+  Box(modifier = modifier.fillMaxSize().clipToBounds()) {
+    Layout(
+      modifier = Modifier.fillMaxSize(),
+      content = {
+        Box(modifier = Modifier.fillMaxSize()) { content() }
+
+        if (isDrawerVisible) {
+          FloatingPaneContainer(
+            enabled = true,
+            outerPadding = foldableTwoPaneStartPadding(),
+            insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
+          ) {
+            Box(modifier = Modifier.width(FoldableDrawerWidth).fillMaxHeight()) { drawerContent() }
+          }
+        }
+      },
+    ) { measurables, constraints ->
+      val contentPlaceable = measurables[0].measure(constraints)
+      val drawerPlaceable = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0))
+
+      val currentProgress = progress.value
+      val contentOffsetX = (shiftPx * currentProgress).roundToInt()
+
+      layout(constraints.maxWidth, constraints.maxHeight) {
+        contentPlaceable.placeRelative(x = contentOffsetX, y = 0)
+        if (drawerPlaceable != null) {
+          val drawerOffsetX = (-drawerPlaceable.width * (1f - currentProgress)).roundToInt()
+          drawerPlaceable.placeRelative(x = drawerOffsetX, y = 0)
+        }
+      }
+    }
+
+    if (gesturesEnabled && (!isDrawerOpen || isOpeningDrag) && !isClosingDrag) {
+      Box(
+        modifier =
+          Modifier.align(Alignment.CenterStart).fillMaxHeight().width(32.dp).pointerInput(
+            shiftPx,
+            isRtl,
+          ) {
+            val velocityTracker = VelocityTracker()
+            detectHorizontalDragGestures(
+              onDragStart = {
+                isOpeningDrag = true
+                velocityTracker.resetTracking()
+              },
+              onDragEnd = {
+                val velocityX = velocityTracker.calculateVelocity().x
+                val directionalVelocity = if (isRtl) -velocityX else velocityX
+                val shouldOpen = directionalVelocity > 300f || progress.value >= 0.35f
+                isOpeningDrag = false
+                currentOnDrawerOpenChange(shouldOpen)
+                coroutineScope.launch {
+                  progress.animateTo(
+                    targetValue = if (shouldOpen) 1f else 0f,
+                    animationSpec = screenTransitionSpring(),
+                  )
+                }
+              },
+              onDragCancel = {
+                isOpeningDrag = false
+                currentOnDrawerOpenChange(false)
+                coroutineScope.launch {
+                  progress.animateTo(0f, animationSpec = screenTransitionSpring())
+                }
+              },
+              onHorizontalDrag = { change, dragAmount ->
+                change.consume()
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                val delta = if (isRtl) -dragAmount else dragAmount
+                val next = (progress.value + delta / shiftPx).coerceIn(0f, 1f)
+                coroutineScope.launch { progress.snapTo(next) }
+              },
+            )
+          }
+      )
+    }
+
+    if (isDrawerOpen || isClosingDrag) {
+      Box(
+        modifier =
+          Modifier.fillMaxSize()
+            .windowInsetsPadding(
+              WindowInsets.systemBars
+                .union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Start)
+            )
+            .padding(
+              start = FoldablePaneOuterHorizontalPadding + FoldableDrawerWidth + FoldableDrawerGap
+            )
+            .pointerInput(shiftPx, isRtl) { detectTapGestures { currentOnDrawerOpenChange(false) } }
+            .pointerInput(shiftPx, isRtl) {
+              val velocityTracker = VelocityTracker()
+              detectHorizontalDragGestures(
+                onDragStart = {
+                  isClosingDrag = true
+                  velocityTracker.resetTracking()
+                },
+                onDragEnd = {
+                  val velocityX = velocityTracker.calculateVelocity().x
+                  val directionalVelocity = if (isRtl) -velocityX else velocityX
+                  val shouldKeepOpen =
+                    directionalVelocity > -300f &&
+                      (directionalVelocity > 300f || progress.value >= 0.5f)
+                  isClosingDrag = false
+                  currentOnDrawerOpenChange(shouldKeepOpen)
+                  coroutineScope.launch {
+                    progress.animateTo(
+                      targetValue = if (shouldKeepOpen) 1f else 0f,
+                      animationSpec = screenTransitionSpring(),
+                    )
+                  }
+                },
+                onDragCancel = {
+                  isClosingDrag = false
+                  coroutineScope.launch {
+                    progress.animateTo(
+                      targetValue = if (isDrawerOpen) 1f else 0f,
+                      animationSpec = screenTransitionSpring(),
+                    )
+                  }
+                },
+                onHorizontalDrag = { change, dragAmount ->
+                  change.consume()
+                  velocityTracker.addPosition(change.uptimeMillis, change.position)
+                  val delta = if (isRtl) -dragAmount else dragAmount
+                  val next = (progress.value + delta / shiftPx).coerceIn(0f, 1f)
+                  coroutineScope.launch { progress.snapTo(next) }
+                },
+              )
+            }
+      )
+    }
+  }
+}

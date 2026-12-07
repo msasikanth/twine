@@ -68,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,10 +88,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
@@ -116,6 +119,8 @@ import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Bookmarked
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.FilterList
+import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.RadioUnselected
 import dev.sasikanth.rss.reader.resources.icons.Sort
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -131,6 +136,7 @@ import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -143,6 +149,7 @@ import twine.shared.generated.resources.buttonAll
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.feeds
 import twine.shared.generated.resources.filter
+import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.postsSearchHint
 import twine.shared.generated.resources.postsUnread
 import twine.shared.generated.resources.searchResultsCount
@@ -163,8 +170,12 @@ internal fun SearchScreen(
   openPost:
     (searchQuery: String, sortOrder: SearchSortOrder, postIndex: Int, post: ResolvedPost) -> Unit,
   modifier: Modifier = Modifier,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
+  onSearchResultsEmpty: () -> Unit = {},
 ) {
   val state by searchViewModel.state.collectAsStateWithLifecycle()
+  val activeReaderPostId by searchViewModel.activeReaderPostId.collectAsStateWithLifecycle()
   val searchResults = state.searchResults.collectAsLazyPagingItems()
 
   SearchContent(
@@ -177,6 +188,10 @@ internal fun SearchScreen(
     goBack = goBack,
     openPost = openPost,
     modifier = modifier,
+    activeReaderPostId = activeReaderPostId,
+    useMenuIcon = useMenuIcon,
+    isDrawerOpen = isDrawerOpen,
+    onSearchResultsEmpty = onSearchResultsEmpty,
   )
 }
 
@@ -192,6 +207,10 @@ private fun SearchContent(
   openPost:
     (searchQuery: String, sortOrder: SearchSortOrder, postIndex: Int, post: ResolvedPost) -> Unit,
   modifier: Modifier = Modifier,
+  activeReaderPostId: String? = null,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
+  onSearchResultsEmpty: () -> Unit = {},
 ) {
   val listState = rememberLazyListState()
   val sourcePickerListState = rememberLazyListState()
@@ -202,6 +221,21 @@ private fun SearchContent(
     }
   val layoutDirection = LocalLayoutDirection.current
   val linkHandler = LocalLinkHandler.current
+  val isExpandedWidth =
+    LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
+      WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
+    )
+  val currentOnSearchResultsEmpty by rememberUpdatedState(onSearchResultsEmpty)
+
+  val hasQuery = searchQuery.text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS
+  val isSearchEmpty =
+    !hasQuery ||
+      (searchResults.itemCount == 0 && searchResults.loadState.refresh is LoadState.NotLoading)
+  LaunchedEffect(isSearchEmpty) {
+    if (isSearchEmpty) {
+      currentOnSearchResultsEmpty()
+    }
+  }
 
   var showSourcePicker by remember { mutableStateOf(false) }
   val colorScheme = AppTheme.colorScheme
@@ -224,6 +258,8 @@ private fun SearchContent(
           onBackClick = goBack,
           onClearClick = { dispatch(SearchEvent.ClearSearchQuery) },
           onSortOrderChanged = { dispatch(SearchEvent.SearchSortOrderChanged(it)) },
+          useMenuIcon = useMenuIcon,
+          isDrawerOpen = isDrawerOpen,
         )
 
         AnimatedVisibility(
@@ -283,6 +319,7 @@ private fun SearchContent(
               PostListItem(
                 modifier = Modifier.animateItem(),
                 item = post,
+                highlighted = isExpandedWidth && post.id == activeReaderPostId,
                 onClick = { openPost(searchQuery.text, searchSortOrder, index, post) },
                 onPostBookmarkClick = { dispatch(SearchEvent.OnPostBookmarkClick(post)) },
                 onPostCommentsClick = {
@@ -570,6 +607,8 @@ private fun SearchBar(
   onBackClick: () -> Unit,
   onClearClick: () -> Unit,
   onSortOrderChanged: (SearchSortOrder) -> Unit,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
 ) {
   val focusRequester = remember { FocusRequester() }
   val keyboardState by keyboardVisibilityAsState()
@@ -595,8 +634,14 @@ private fun SearchBar(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       CircularIconButton(
-        icon = TwineIcons.ArrowBack,
-        label = stringResource(Res.string.buttonGoBack),
+        icon =
+          when {
+            !useMenuIcon -> TwineIcons.ArrowBack
+            isDrawerOpen -> TwineIcons.MenuOpen
+            else -> TwineIcons.Menu
+          },
+        label =
+          stringResource(if (useMenuIcon) Res.string.moreMenuOptions else Res.string.buttonGoBack),
         onClick = onBackClick,
       )
 

@@ -23,6 +23,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -32,7 +33,9 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +68,11 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.app.AppNavigator
+import dev.sasikanth.rss.reader.app.FloatingPaneContainer
+import dev.sasikanth.rss.reader.app.FoldableDrawerWidth
+import dev.sasikanth.rss.reader.app.FoldablePaneHostState
 import dev.sasikanth.rss.reader.app.Screen
+import dev.sasikanth.rss.reader.app.inlineNavContentPanePadding
 import dev.sasikanth.rss.reader.app.matchesNavContentKey
 import dev.sasikanth.rss.reader.app.rememberContentWashNavDecorator
 import dev.sasikanth.rss.reader.app.twineWashPopTransitionSpec
@@ -108,13 +115,17 @@ internal fun MainScreen(
   canHandleBack: Boolean = true,
   canResetActiveSourceOnBack: Boolean = true,
   startTab: String? = null,
+  foldablePaneHostState: FoldablePaneHostState? = null,
+  isTwoPane: Boolean = false,
+  onLeaveDestination: () -> Unit = {},
 ) {
   // Inline side navigation (rail/expanded drawer) is reserved for large widths; on
-  // expanded widths (foldables) the navigation is a modal drawer overlaying the
-  // list-detail split, keeping the content panes stable when it opens.
+  // expanded widths (foldables) the navigation is a floating drawer pushing the
+  // content panes, keeping them unresized when it opens.
   val sizeClass = LocalRootWindowSizeClass.current
   val hasInlineNavigation =
     sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND)
+  val hasFloatingDrawerDeck = foldablePaneHostState != null && !hasInlineNavigation
   val drawerState = rememberDrawerState(DrawerValue.Closed)
   val scope = rememberCoroutineScope()
 
@@ -157,17 +168,29 @@ internal fun MainScreen(
   val canResetActiveSource =
     canResetActiveSourceOnBack && selectedDestination == MainDestination.Home && hasActiveSource
 
+  val isDrawerOpen =
+    if (hasFloatingDrawerDeck) {
+      foldablePaneHostState.isDrawerOpen
+    } else {
+      drawerState.isOpen
+    }
+
   NavigationEventHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
     isBackEnabled =
       canHandleBack &&
-        (selectedDestination != MainDestination.Home || drawerState.isOpen || canResetActiveSource),
+        (selectedDestination != MainDestination.Home || isDrawerOpen || canResetActiveSource),
   ) {
     when {
-      drawerState.isOpen -> {
-        scope.launch { drawerState.close() }
+      isDrawerOpen -> {
+        if (hasFloatingDrawerDeck) {
+          foldablePaneHostState.isDrawerOpen = false
+        } else {
+          scope.launch { drawerState.close() }
+        }
       }
       selectedDestination != MainDestination.Home -> {
+        onLeaveDestination()
         navigator.popUpTo(Screen.MainHome::class, inclusive = false)
       }
       else -> {
@@ -192,8 +215,8 @@ internal fun MainScreen(
     }
   }
 
-  LaunchedEffect(drawerState.isOpen, isSideNavigationExpanded) {
-    if (drawerState.isOpen || isSideNavigationExpanded) {
+  LaunchedEffect(isDrawerOpen, isSideNavigationExpanded) {
+    if (isDrawerOpen || isSideNavigationExpanded) {
       focusManager.clearFocus()
     }
   }
@@ -204,6 +227,9 @@ internal fun MainScreen(
       hasInlineNavigation -> {
         setSideNavigationExpanded(!isSideNavigationExpanded)
       }
+      hasFloatingDrawerDeck -> {
+        foldablePaneHostState.isDrawerOpen = !foldablePaneHostState.isDrawerOpen
+      }
       else -> {
         scope.launch { drawerState.open() }
       }
@@ -213,12 +239,14 @@ internal fun MainScreen(
 
   val goBackToHome = {
     if (selectedDestination != MainDestination.Home) {
+      onLeaveDestination()
       navigator.popUpTo(Screen.MainHome::class, inclusive = false)
     }
   }
 
   val navigateToDestination = { destination: MainDestination ->
     if (selectedDestination != destination) {
+      onLeaveDestination()
       navigator.popUpTo(Screen.MainHome::class, inclusive = false)
       val route =
         when (destination) {
@@ -233,6 +261,22 @@ internal fun MainScreen(
       }
     }
     Unit
+  }
+
+  if (foldablePaneHostState != null) {
+    SideEffect {
+      foldablePaneHostState.selectedDestination = selectedDestination
+      foldablePaneHostState.feedsViewModel = feedsViewModel
+      foldablePaneHostState.onDestinationSelected = navigateToDestination
+    }
+    DisposableEffect(foldablePaneHostState) {
+      onDispose {
+        if (foldablePaneHostState.feedsViewModel === feedsViewModel) {
+          foldablePaneHostState.feedsViewModel = null
+        }
+        foldablePaneHostState.onDestinationSelected = null
+      }
+    }
   }
 
   var showKeyboardShortcuts by remember { mutableStateOf(false) }
@@ -289,6 +333,7 @@ internal fun MainScreen(
           if (it == MainDestination.Home && selectedDestination == MainDestination.Home) {
             feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
           } else {
+            onLeaveDestination()
             val route =
               when (it) {
                 MainDestination.Home -> Screen.MainHome
@@ -336,7 +381,7 @@ internal fun MainScreen(
       Row(modifier = modifier.fillMaxSize()) {
         val sideNavigationWidthState =
           animateDpAsState(
-            targetValue = if (isSideNavigationExpanded) 360.dp else 80.dp,
+            targetValue = if (isSideNavigationExpanded) FoldableDrawerWidth else 80.dp,
             animationSpec = screenTransitionSpring(Dp.VisibilityThreshold),
           )
 
@@ -352,7 +397,17 @@ internal fun MainScreen(
           drawerContent(isSideNavigationExpanded)
         }
 
-        Box(modifier = Modifier.weight(1f)) {
+        FloatingPaneContainer(
+          enabled = foldablePaneHostState != null,
+          outerPadding = inlineNavContentPanePadding(isTwoPane = isTwoPane),
+          insetSides =
+            if (isTwoPane) {
+              WindowInsetsSides.Top + WindowInsetsSides.Bottom
+            } else {
+              WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+            },
+          modifier = Modifier.weight(1f),
+        ) {
           MainScreenContent(
             navigator = navigator,
             homeContent = { homeContent(openDrawer) },
@@ -362,6 +417,18 @@ internal fun MainScreen(
             discoveryContent = { discoveryContent(goBackToHome) },
           )
         }
+      }
+    }
+    hasFloatingDrawerDeck -> {
+      Box(modifier = modifier.fillMaxSize()) {
+        MainScreenContent(
+          navigator = navigator,
+          homeContent = { homeContent(openDrawer) },
+          searchContent = { searchContent(openDrawer) },
+          bookmarksContent = { bookmarksContent(openDrawer) },
+          settingsContent = { settingsContent(openDrawer) },
+          discoveryContent = { discoveryContent(openDrawer) },
+        )
       }
     }
     else -> {

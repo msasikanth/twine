@@ -45,8 +45,11 @@ import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.resources.icons.Account
 import dev.sasikanth.rss.reader.resources.icons.Appearance
+import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Behaviors
 import dev.sasikanth.rss.reader.resources.icons.Changelog
+import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.Sync
 import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -62,6 +65,8 @@ import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.settings
 import twine.shared.generated.resources.settingsAppInfoAndFeedback
 import twine.shared.generated.resources.settingsAppearanceAndLayout
@@ -85,6 +90,8 @@ internal fun SettingsScreen(
   openDebugSettings: () -> Unit,
   openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -110,6 +117,8 @@ internal fun SettingsScreen(
     openDebugSettings = openDebugSettings,
     openPaywall = openPaywall,
     modifier = modifier,
+    useMenuIcon = useMenuIcon,
+    isDrawerOpen = isDrawerOpen,
   )
 }
 
@@ -125,12 +134,27 @@ private fun SettingsContent(
   openDebugSettings: () -> Unit,
   openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
 ) {
   val layoutDirection = LocalLayoutDirection.current
   val listState = rememberLazyListState()
   Scaffold(
     modifier = modifier,
-    topBar = { SimpleTopAppBar(title = stringResource(Res.string.settings), onBackClick = goBack) },
+    topBar = {
+      SimpleTopAppBar(
+        title = stringResource(Res.string.settings),
+        onBackClick = goBack,
+        navigationIcon =
+          when {
+            !useMenuIcon -> TwineIcons.ArrowBack
+            isDrawerOpen -> TwineIcons.MenuOpen
+            else -> TwineIcons.Menu
+          },
+        navigationIconLabel =
+          stringResource(if (useMenuIcon) Res.string.moreMenuOptions else Res.string.buttonGoBack),
+      )
+    },
     content = { padding ->
       LazyColumn(
         state = listState,

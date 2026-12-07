@@ -40,10 +40,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.paging.compose.LazyPagingItems
+import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
@@ -111,11 +113,19 @@ internal fun PostsList(
   val blockImages = LocalBlockImage.current
   val actionLabels = rememberPostActionLabels()
   val layoutDirection = LocalLayoutDirection.current
-  val systemBars = WindowInsets.systemBars
-  val horizontalSystemBarsPadding =
-    remember(systemBars) { systemBars.only(WindowInsetsSides.Horizontal) }.asPaddingValues()
-  val startInset = horizontalSystemBarsPadding.calculateStartPadding(layoutDirection)
-  val endInset = horizontalSystemBarsPadding.calculateEndPadding(layoutDirection)
+  val isFloatingPane = LocalIsFloatingPane.current
+  val startInset: Dp
+  val endInset: Dp
+  if (isFloatingPane) {
+    startInset = 0.dp
+    endInset = 0.dp
+  } else {
+    val systemBars = WindowInsets.systemBars
+    val horizontalSystemBarsPadding =
+      remember(systemBars) { systemBars.only(WindowInsetsSides.Horizontal) }.asPaddingValues()
+    startInset = horizontalSystemBarsPadding.calculateStartPadding(layoutDirection)
+    endInset = horizontalSystemBarsPadding.calculateEndPadding(layoutDirection)
+  }
   val effectiveListItemPadding =
     remember(listItemPadding, startInset, endInset, layoutDirection) {
       PaddingValues(

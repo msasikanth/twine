@@ -103,6 +103,7 @@ class ReaderViewModel(
       observableSelectedPost = observableSelectedPost,
       sessionRegistry = readerSessionRegistry,
       canPublishSelectedPost = { canPublishSelectedPost },
+      deferMarkReadForInitialPost = readerScreenArgs.isAutoSelected,
     )
   private val coroutineScope: CoroutineScope
     get() = sessionCoordinator.exitScope
@@ -200,6 +201,7 @@ class ReaderViewModel(
         _state.update { it.copy(openPaywall = false) }
       }
       ReaderEvent.OnInitialTransitionSettled -> sessionCoordinator.onInitialTransitionSettled()
+      ReaderEvent.OnUserInteracted -> sessionCoordinator.onUserInteracted()
       is ReaderEvent.OnMarkAsUnread -> onMarkAsUnreadAndExit(postId = event.postId)
       is ReaderEvent.TogglePostReadStatus ->
         togglePostReadStatus(postId = event.postId, currentReadStatus = event.currentReadStatus)
@@ -389,12 +391,13 @@ internal class ReaderPostSessionCoordinator(
   private val sessionScope: CoroutineScope,
   exitDispatcher: CoroutineDispatcher,
   initialPostIndex: Int = 0,
-  initialPostId: String = "",
+  private val initialPostId: String = "",
   private val observableActiveReaderPost: ObservableActiveReaderPost = ObservableActiveReaderPost(),
   private val observableSelectedPost: ObservableSelectedPost = ObservableSelectedPost(),
   private val sessionRegistry: ReaderSessionRegistry = ReaderSessionRegistry(),
   private val canPublishSelectedPost: () -> Boolean = { false },
   initialTransitionSettled: Boolean = false,
+  deferMarkReadForInitialPost: Boolean = false,
 ) {
   private val exitJob = SupervisorJob()
   val exitScope = CoroutineScope(exitJob + exitDispatcher)
@@ -408,6 +411,8 @@ internal class ReaderPostSessionCoordinator(
 
   private val markedUnreadPostIds = mutableSetOf<String>()
   private var isExiting = false
+  private var hasUserInteractedWithInitialPost = !deferMarkReadForInitialPost
+  private var deferredInitialPostMarkRead: (suspend () -> Unit)? = null
 
   private val initialTransitionGate =
     CompletableDeferred<Unit>().apply {
@@ -440,10 +445,20 @@ internal class ReaderPostSessionCoordinator(
   ) {
     if (shouldIgnorePageChange(postId)) return
 
+    if (!hasUserInteractedWithInitialPost && postId != initialPostId) {
+      hasUserInteractedWithInitialPost = true
+      deferredInitialPostMarkRead = null
+    }
+
     activePostIndex = postIndex
     activePostId = postId
     if (ownsActiveReaderPost()) {
       publishActivePost(postId)
+    }
+
+    if (!hasUserInteractedWithInitialPost) {
+      deferredInitialPostMarkRead = if (shouldMarkReadImmediately) markPostRead else null
+      return
     }
 
     _openedPostItems.update { it + postId }
@@ -458,6 +473,37 @@ internal class ReaderPostSessionCoordinator(
         onSettled()
         if (shouldMarkReadImmediately && postId in _openedPostItems.value) {
           markPostRead()
+        }
+      }
+  }
+
+  fun onUserInteracted() {
+    if (hasUserInteractedWithInitialPost || isExiting) return
+    hasUserInteractedWithInitialPost = true
+
+    val postId = activePostId
+    if (postId.isBlank() || postId in markedUnreadPostIds) {
+      deferredInitialPostMarkRead = null
+      return
+    }
+
+    if (ownsActiveReaderPost()) {
+      publishActivePost(postId)
+    }
+    _openedPostItems.update { it + postId }
+
+    val pendingMarkRead = deferredInitialPostMarkRead
+    deferredInitialPostMarkRead = null
+    pageSettleJob?.cancel()
+    pageSettleJob =
+      sessionScope.launch {
+        initialTransitionGate.await()
+        if (shouldIgnorePageChange(postId)) return@launch
+        if (canPublishSelectedPost() && ownsActiveReaderPost()) {
+          observableSelectedPost.updateSelectedPost(activePostIndex, postId)
+        }
+        if (postId in _openedPostItems.value) {
+          pendingMarkRead?.invoke()
         }
       }
   }
@@ -492,7 +538,7 @@ internal class ReaderPostSessionCoordinator(
   }
 
   private fun publishActivePost(postId: String) {
-    if (canPublishSelectedPost()) {
+    if (canPublishSelectedPost() && hasUserInteractedWithInitialPost) {
       observableActiveReaderPost.addOpenedPost(postId)
     }
     observableActiveReaderPost.updateActivePost(postId)

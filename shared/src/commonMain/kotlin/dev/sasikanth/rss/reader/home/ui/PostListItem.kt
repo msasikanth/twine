@@ -87,6 +87,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
+import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.components.image.asyncImageMemoryCacheKey
@@ -229,7 +230,7 @@ internal fun ExpandedPostListItem(
   postMetadataConfig: PostMetadataConfig = PostMetadataConfig.DEFAULT,
   contentPadding: PaddingValues = postListPadding,
   blockImages: Boolean = LocalBlockImage.current,
-  applyHorizontalSystemBarInsets: Boolean = true,
+  applyHorizontalSystemBarInsets: Boolean = !LocalIsFloatingPane.current,
   actionLabels: PostActionLabels? = null,
   sharedElementScope: PostSharedElementScope? = null,
   onMarkAboveAsRead: (() -> Unit)? = null,
@@ -463,7 +464,7 @@ internal fun PostListItem(
   postMetadataConfig: PostMetadataConfig = PostMetadataConfig.DEFAULT,
   contentPadding: PaddingValues = postListPadding,
   blockImages: Boolean = LocalBlockImage.current,
-  applyHorizontalSystemBarInsets: Boolean = true,
+  applyHorizontalSystemBarInsets: Boolean = !LocalIsFloatingPane.current,
   actionLabels: PostActionLabels? = null,
   sharedElementScope: PostSharedElementScope? = null,
   onMarkAboveAsRead: (() -> Unit)? = null,
@@ -667,7 +668,7 @@ internal fun SimplePostListItem(
   postMetadataConfig: PostMetadataConfig = PostMetadataConfig.DEFAULT,
   contentPadding: PaddingValues = postListPadding,
   blockImages: Boolean = LocalBlockImage.current,
-  applyHorizontalSystemBarInsets: Boolean = true,
+  applyHorizontalSystemBarInsets: Boolean = !LocalIsFloatingPane.current,
   actionLabels: PostActionLabels? = null,
   sharedElementScope: PostSharedElementScope? = null,
   onMarkAboveAsRead: (() -> Unit)? = null,

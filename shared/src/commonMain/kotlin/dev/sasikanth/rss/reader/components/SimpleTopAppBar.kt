@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -48,6 +49,8 @@ fun SimpleTopAppBar(
   behavior: TopAppBarScrollBehavior? = null,
   actions: @Composable RowScope.() -> Unit = {},
   showDivider: Boolean = true,
+  navigationIcon: ImageVector = TwineIcons.ArrowBack,
+  navigationIconLabel: String? = null,
 ) {
   Box(modifier = modifier) {
     TopAppBar(
@@ -62,8 +65,8 @@ fun SimpleTopAppBar(
       navigationIcon = {
         CircularIconButton(
           modifier = Modifier.padding(start = 12.dp),
-          icon = TwineIcons.ArrowBack,
-          label = stringResource(Res.string.buttonGoBack),
+          icon = navigationIcon,
+          label = navigationIconLabel ?: stringResource(Res.string.buttonGoBack),
           onClick = onBackClick,
         )
       },

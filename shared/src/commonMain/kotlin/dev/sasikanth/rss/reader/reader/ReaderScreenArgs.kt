@@ -21,7 +21,12 @@ import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class ReaderScreenArgs(val postIndex: Int, val postId: String, val fromScreen: FromScreen) {
+data class ReaderScreenArgs(
+  val postIndex: Int,
+  val postId: String,
+  val fromScreen: FromScreen,
+  val isAutoSelected: Boolean = false,
+) {
 
   @Serializable
   sealed interface FromScreen {
