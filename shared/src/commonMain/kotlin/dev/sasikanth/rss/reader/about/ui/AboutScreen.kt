@@ -146,7 +146,13 @@ private fun AboutContent(persons: List<Person>, goBack: () -> Unit, modifier: Mo
   val layoutDirection = LocalLayoutDirection.current
   Scaffold(
     modifier = modifier,
-    topBar = { SimpleTopAppBar(title = stringResource(Res.string.about), onBackClick = goBack) },
+    topBar = {
+      SimpleTopAppBar(
+        title = stringResource(Res.string.about),
+        onBackClick = goBack,
+        showDivider = false,
+      )
+    },
     content = { padding ->
       val listState = rememberLazyListState()
       Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {

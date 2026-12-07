@@ -103,6 +103,7 @@ internal fun SettingsServicesScreen(
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val linkHandler = LocalLinkHandler.current
@@ -135,6 +136,7 @@ internal fun SettingsServicesScreen(
     openMinifluxLogin = openMinifluxLogin,
     openBazQuxLogin = openBazQuxLogin,
     modifier = modifier,
+    showNavigationIcon = showNavigationIcon,
   )
 }
 
@@ -149,6 +151,7 @@ private fun SettingsServicesContent(
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val layoutDirection = LocalLayoutDirection.current
 
@@ -202,6 +205,8 @@ private fun SettingsServicesContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsServicesAndSync),
         onBackClick = goBack,
+        showDivider = false,
+        showNavigationIcon = showNavigationIcon,
       )
     },
     containerColor = Color.Transparent,

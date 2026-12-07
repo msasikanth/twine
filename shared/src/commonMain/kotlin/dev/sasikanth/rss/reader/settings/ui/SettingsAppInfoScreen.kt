@@ -67,6 +67,7 @@ internal fun SettingsAppInfoScreen(
   openAbout: () -> Unit,
   openChangelog: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -77,6 +78,7 @@ internal fun SettingsAppInfoScreen(
     openAbout = openAbout,
     openChangelog = openChangelog,
     modifier = modifier,
+    showNavigationIcon = showNavigationIcon,
   )
 }
 
@@ -88,6 +90,7 @@ private fun SettingsAppInfoContent(
   openAbout: () -> Unit,
   openChangelog: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val coroutineScope = rememberCoroutineScope()
   val layoutDirection = LocalLayoutDirection.current
@@ -110,6 +113,8 @@ private fun SettingsAppInfoContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsAppInfoAndFeedback),
         onBackClick = goBack,
+        showDivider = false,
+        showNavigationIcon = showNavigationIcon,
       )
     },
     content = { padding ->

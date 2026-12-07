@@ -32,6 +32,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -92,6 +93,10 @@ internal fun SettingsScreen(
   modifier: Modifier = Modifier,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
+  selectedSection: SettingsSection? = null,
+  isTwoPane: Boolean = false,
+  canAutoSelectInitialSection: Boolean = false,
+  onAutoSelectInitialSection: () -> Unit = {},
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -119,6 +124,10 @@ internal fun SettingsScreen(
     modifier = modifier,
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
+    selectedSection = selectedSection,
+    isTwoPane = isTwoPane,
+    canAutoSelectInitialSection = canAutoSelectInitialSection,
+    onAutoSelectInitialSection = onAutoSelectInitialSection,
   )
 }
 
@@ -136,15 +145,28 @@ private fun SettingsContent(
   modifier: Modifier = Modifier,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
+  selectedSection: SettingsSection? = null,
+  isTwoPane: Boolean = false,
+  canAutoSelectInitialSection: Boolean = false,
+  onAutoSelectInitialSection: () -> Unit = {},
 ) {
   val layoutDirection = LocalLayoutDirection.current
   val listState = rememberLazyListState()
+  val horizontalPadding = if (isTwoPane) 0.dp else settingsItemHorizontalPadding
+  val currentOnAutoSelectInitialSection by rememberUpdatedState(onAutoSelectInitialSection)
+
+  LaunchedEffect(canAutoSelectInitialSection) {
+    if (canAutoSelectInitialSection) {
+      currentOnAutoSelectInitialSection()
+    }
+  }
   Scaffold(
     modifier = modifier,
     topBar = {
       SimpleTopAppBar(
         title = stringResource(Res.string.settings),
         onBackClick = goBack,
+        showDivider = false,
         navigationIcon =
           when {
             !useMenuIcon -> TwineIcons.ArrowBack
@@ -164,9 +186,9 @@ private fun SettingsContent(
             .edgeToEdgeBottomFade(scrollableState = listState),
         contentPadding =
           PaddingValues(
-            start = padding.calculateStartPadding(layoutDirection) + settingsItemHorizontalPadding,
+            start = padding.calculateStartPadding(layoutDirection) + horizontalPadding,
             top = 8.dp,
-            end = padding.calculateEndPadding(layoutDirection) + settingsItemHorizontalPadding,
+            end = padding.calculateEndPadding(layoutDirection) + horizontalPadding,
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),
       ) {
@@ -175,6 +197,7 @@ private fun SettingsContent(
             title = stringResource(Res.string.settingsAppearanceAndLayout),
             subtitle = stringResource(Res.string.settingsAppearanceAndLayoutSubtitle),
             icon = TwineIcons.Appearance,
+            selected = isTwoPane && selectedSection == SettingsSection.Appearance,
             onClick = openAppearanceSettings,
           )
         }
@@ -184,6 +207,7 @@ private fun SettingsContent(
             title = stringResource(Res.string.settingsFeaturesAndBehaviors),
             subtitle = stringResource(Res.string.settingsFeaturesAndBehaviorsSubtitle),
             icon = TwineIcons.Behaviors,
+            selected = isTwoPane && selectedSection == SettingsSection.Behavior,
             onClick = openBehaviorSettings,
           )
         }
@@ -193,6 +217,7 @@ private fun SettingsContent(
             title = stringResource(Res.string.settingsServicesAndSync),
             subtitle = stringResource(Res.string.settingsServicesAndSyncSubtitle),
             icon = TwineIcons.Sync,
+            selected = isTwoPane && selectedSection == SettingsSection.Services,
             onClick = openServicesSettings,
           )
         }
@@ -202,6 +227,7 @@ private fun SettingsContent(
             title = stringResource(Res.string.settingsYourInsights),
             subtitle = stringResource(Res.string.settingsYourInsightsSubtitle),
             icon = TwineIcons.Account,
+            selected = isTwoPane && selectedSection == SettingsSection.Data,
             onClick = openDataSettings,
           )
         }
@@ -211,6 +237,7 @@ private fun SettingsContent(
             title = stringResource(Res.string.settingsAppInfoAndFeedback),
             subtitle = null,
             icon = TwineIcons.Changelog,
+            selected = isTwoPane && selectedSection == SettingsSection.AppInfo,
             onClick = openAppInfoSettings,
           )
         }
@@ -221,6 +248,7 @@ private fun SettingsContent(
               title = "Developer Settings",
               subtitle = "FPS overlay, caches, sync & diagnostics",
               icon = TwineIcons.Tune,
+              selected = isTwoPane && selectedSection == SettingsSection.Debug,
               onClick = openDebugSettings,
             )
           }

@@ -95,10 +95,16 @@ internal fun SettingsDataScreen(
   statisticsViewModel: StatisticsViewModel,
   goBack: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val state by statisticsViewModel.state.collectAsStateWithLifecycle()
 
-  SettingsDataContent(state = state, goBack = goBack, modifier = modifier)
+  SettingsDataContent(
+    state = state,
+    goBack = goBack,
+    modifier = modifier,
+    showNavigationIcon = showNavigationIcon,
+  )
 }
 
 @Composable
@@ -106,13 +112,19 @@ private fun SettingsDataContent(
   state: StatisticsState,
   goBack: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val layoutDirection = LocalLayoutDirection.current
 
   Scaffold(
     modifier = modifier,
     topBar = {
-      SimpleTopAppBar(title = stringResource(Res.string.settingsYourInsights), onBackClick = goBack)
+      SimpleTopAppBar(
+        title = stringResource(Res.string.settingsYourInsights),
+        onBackClick = goBack,
+        showDivider = false,
+        showNavigationIcon = showNavigationIcon,
+      )
     },
     content = { padding ->
       if (state.isLoading) {

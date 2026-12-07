@@ -101,6 +101,7 @@ internal fun SettingsBehaviorScreen(
   goBack: () -> Unit,
   openBlockedWords: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -129,6 +130,7 @@ internal fun SettingsBehaviorScreen(
     goBack = goBack,
     openBlockedWords = openBlockedWords,
     modifier = modifier,
+    showNavigationIcon = showNavigationIcon,
   )
 }
 
@@ -141,6 +143,7 @@ private fun SettingsBehaviorContent(
   goBack: () -> Unit,
   openBlockedWords: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val layoutDirection = LocalLayoutDirection.current
   var showDefaultSourcePicker by remember { mutableStateOf(false) }
@@ -155,6 +158,8 @@ private fun SettingsBehaviorContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsFeaturesAndBehaviors),
         onBackClick = goBack,
+        showDivider = false,
+        showNavigationIcon = showNavigationIcon,
       )
     },
     snackbarHost = {

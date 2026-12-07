@@ -105,7 +105,11 @@ fun BlockedWordsScreen(
   Scaffold(
     modifier = modifier,
     topBar = {
-      SimpleTopAppBar(title = stringResource(Res.string.blockedWords), onBackClick = goBack)
+      SimpleTopAppBar(
+        title = stringResource(Res.string.blockedWords),
+        onBackClick = goBack,
+        showDivider = false,
+      )
     },
     containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
