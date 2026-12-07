@@ -21,7 +21,9 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsSection
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -319,5 +321,71 @@ class ListDetailPaneDirectiveTest {
       assertFalse(route.isSettingsDetailRoute())
       assertNull(route.toSettingsSection())
     }
+  }
+
+  @Test
+  fun resolveReaderNavIcon_handlesCompactTwoPaneExpandedAndSearch() {
+    val searchFromScreen = FromScreen.Search("kotlin", SearchSortOrder.Newest)
+
+    listOf(FromScreen.Home, FromScreen.Bookmarks, searchFromScreen).forEach { fromScreen ->
+      assertEquals(
+        ReaderNavIcon.Back,
+        resolveReaderNavIcon(
+          isSplitCapableWindow = false,
+          twoPaneActive = false,
+          isReaderPaneExpanded = false,
+          fromScreen = fromScreen,
+        ),
+      )
+    }
+
+    listOf(FromScreen.Home, FromScreen.Bookmarks).forEach { fromScreen ->
+      assertEquals(
+        ReaderNavIcon.None,
+        resolveReaderNavIcon(
+          isSplitCapableWindow = true,
+          twoPaneActive = true,
+          isReaderPaneExpanded = false,
+          fromScreen = fromScreen,
+        ),
+      )
+      assertEquals(
+        ReaderNavIcon.None,
+        resolveReaderNavIcon(
+          isSplitCapableWindow = true,
+          twoPaneActive = false,
+          isReaderPaneExpanded = true,
+          fromScreen = fromScreen,
+        ),
+      )
+      assertEquals(
+        ReaderNavIcon.Close,
+        resolveReaderNavIcon(
+          isSplitCapableWindow = true,
+          twoPaneActive = false,
+          isReaderPaneExpanded = false,
+          fromScreen = fromScreen,
+        ),
+      )
+    }
+
+    assertEquals(
+      ReaderNavIcon.Close,
+      resolveReaderNavIcon(
+        isSplitCapableWindow = true,
+        twoPaneActive = true,
+        isReaderPaneExpanded = false,
+        fromScreen = searchFromScreen,
+      ),
+    )
+    assertEquals(
+      ReaderNavIcon.Close,
+      resolveReaderNavIcon(
+        isSplitCapableWindow = true,
+        twoPaneActive = false,
+        isReaderPaneExpanded = true,
+        fromScreen = searchFromScreen,
+      ),
+    )
   }
 }

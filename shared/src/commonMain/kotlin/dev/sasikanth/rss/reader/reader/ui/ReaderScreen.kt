@@ -113,6 +113,7 @@ import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.markdownComponents
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
+import dev.sasikanth.rss.reader.app.ReaderNavIcon
 import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
@@ -217,8 +218,8 @@ internal fun ReaderScreen(
   toggleLightStatusBar: (Boolean) -> Unit,
   toggleLightNavBar: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
-  showCloseNavIcon: Boolean = false,
-  showNavIcon: Boolean = true,
+  onClose: () -> Unit = onBack,
+  navIcon: ReaderNavIcon = ReaderNavIcon.Back,
   isReaderPaneExpanded: Boolean = false,
   toggleReaderPaneExpanded: (() -> Unit)? = null,
   initialPost: ResolvedPost? = null,
@@ -237,6 +238,7 @@ internal fun ReaderScreen(
   val appDynamicColorState = LocalDynamicColorState.current
   val ambientBackdropController = LocalAppAmbientBackdropController.current
   val isFloatingPane = LocalIsFloatingPane.current
+  val isUnexpandedFloatingPane = isFloatingPane && !isReaderPaneExpanded
   val useRootAmbientLayer = !isTwoPane && !isFloatingPane && ambientBackdropController != null
   val shouldBlockImage = LocalBlockImage.current
   val podcastHeroVisibility = remember { mutableStateMapOf<String, Boolean>() }
@@ -302,9 +304,15 @@ internal fun ReaderScreen(
     }
   }
 
-  LaunchedEffect(navTransition, sharedTransitionScope, showCloseNavIcon, isTwoPane, pagerState) {
+  LaunchedEffect(
+    navTransition,
+    sharedTransitionScope,
+    isUnexpandedFloatingPane,
+    isTwoPane,
+    pagerState,
+  ) {
     if (!hasInitialTransitionSettled) {
-      if (showCloseNavIcon || isTwoPane) {
+      if (isUnexpandedFloatingPane || isTwoPane) {
         withTimeoutOrNull(300.milliseconds) {
           snapshotFlow { pagerState.isScrollInProgress }.first { it }
         }
@@ -461,7 +469,7 @@ internal fun ReaderScreen(
   // In a split layout the list pane keeps the app theme, so article-based dynamic colors
   // in the reader pane would clash with it.
   val isDynamicColorEnabled =
-    effectiveThemeVariant == ThemeVariant.Dynamic && !showCloseNavIcon && !isTwoPane
+    effectiveThemeVariant == ThemeVariant.Dynamic && !isUnexpandedFloatingPane && !isTwoPane
   val isSettledPostLoaded by
     remember(pagerState, posts, initialPost, targetInitialPage) {
       derivedStateOf {
@@ -883,16 +891,24 @@ internal fun ReaderScreen(
                 scrolledContainerColor = Color.Transparent,
               ),
             navigationIcon = {
-              if (showNavIcon) {
-                CircularIconButton(
-                  modifier = Modifier.padding(start = 12.dp),
-                  icon = if (showCloseNavIcon) TwineIcons.Close else TwineIcons.ArrowBack,
-                  label =
-                    stringResource(
-                      if (showCloseNavIcon) Res.string.buttonClose else Res.string.buttonGoBack
-                    ),
-                  onClick = onBack,
-                )
+              when (navIcon) {
+                ReaderNavIcon.None -> Unit
+                ReaderNavIcon.Back -> {
+                  CircularIconButton(
+                    modifier = Modifier.padding(start = 12.dp),
+                    icon = TwineIcons.ArrowBack,
+                    label = stringResource(Res.string.buttonGoBack),
+                    onClick = onBack,
+                  )
+                }
+                ReaderNavIcon.Close -> {
+                  CircularIconButton(
+                    modifier = Modifier.padding(start = 12.dp),
+                    icon = TwineIcons.Close,
+                    label = stringResource(Res.string.buttonClose),
+                    onClick = onClose,
+                  )
+                }
               }
             },
             title = {

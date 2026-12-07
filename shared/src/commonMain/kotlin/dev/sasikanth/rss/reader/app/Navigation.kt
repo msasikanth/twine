@@ -836,6 +836,10 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
               navigator.goBack()
             }
           },
+          onClose = {
+            isReaderPaneExpanded.value = false
+            navigator.goBack()
+          },
           openPaywall = { navigator.navigate(Screen.Paywall) },
           onImageClick = { event ->
             postSharedTransitionState.onImageViewerOpened(event.sharedElementKey)
@@ -852,12 +856,13 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
           toggleLightStatusBar = toggleLightStatusBar,
           toggleLightNavBar = toggleLightNavBar,
           modifier = modifier,
-          showCloseNavIcon = isSplitCapableWindow && !isReaderPaneExpanded.value,
-          showNavIcon =
-            !(floatingPaneEnabled &&
-              twoPaneActive &&
-              !isReaderPaneExpanded.value &&
-              route.readerScreenArgs.fromScreen !is FromScreen.Search),
+          navIcon =
+            resolveReaderNavIcon(
+              isSplitCapableWindow = isSplitCapableWindow,
+              twoPaneActive = twoPaneActive,
+              isReaderPaneExpanded = isReaderPaneExpanded.value,
+              fromScreen = route.readerScreenArgs.fromScreen,
+            ),
           isReaderPaneExpanded = isReaderPaneExpanded.value,
           toggleReaderPaneExpanded =
             if (isSplitCapableWindow) {
