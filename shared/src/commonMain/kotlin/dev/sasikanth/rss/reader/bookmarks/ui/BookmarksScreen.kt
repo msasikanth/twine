@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -182,6 +181,7 @@ private fun BookmarksContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.bookmarks),
         onBackClick = goBack,
+        showDivider = false,
         navigationIcon =
           when {
             !useMenuIcon -> TwineIcons.ArrowBack
@@ -224,12 +224,6 @@ private fun BookmarksContent(
                   blockImages = blockImages,
                   sharedElementScope = PostSharedElementScope.Bookmarks,
                 )
-                if (index != itemCount - 1) {
-                  HorizontalDivider(
-                    modifier = Modifier.fillParentMaxWidth().padding(horizontal = 24.dp),
-                    color = colorScheme.outlineVariant,
-                  )
-                }
               }
             }
           }

@@ -50,7 +50,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -238,7 +237,6 @@ private fun SearchContent(
   }
 
   var showSourcePicker by remember { mutableStateOf(false) }
-  val colorScheme = AppTheme.colorScheme
   val blockImages = LocalBlockImage.current
 
   Scaffold(
@@ -283,8 +281,6 @@ private fun SearchContent(
         }
 
         Spacer(Modifier.requiredHeight(12.dp))
-
-        HorizontalDivider(modifier = Modifier.fillMaxWidth(), color = colorScheme.outlineVariant)
       }
     },
     content = { padding ->
@@ -334,13 +330,6 @@ private fun SearchContent(
                 blockImages = blockImages,
                 sharedElementScope = PostSharedElementScope.Search,
               )
-
-              if (index != itemCount - 1) {
-                HorizontalDivider(
-                  modifier = Modifier.fillParentMaxWidth().padding(horizontal = 24.dp),
-                  color = colorScheme.outlineVariant,
-                )
-              }
             }
           }
         }

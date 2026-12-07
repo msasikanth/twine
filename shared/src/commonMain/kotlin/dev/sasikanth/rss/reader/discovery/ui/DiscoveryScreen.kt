@@ -51,7 +51,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -337,39 +336,31 @@ private fun DiscoveryContent(
                 }
               }
 
-              itemsIndexed(
+              items(
                 items = group.feeds,
-                key = { _, feed -> "${group.name}:${feed.link}" },
-                contentType = { _, _ -> "DiscoveryFeedItem" },
-              ) { index, feed ->
-                Column(modifier = Modifier.animateItem()) {
-                  DiscoveryFeedItem(
-                    feed = feed,
-                    isAdded = state.isFeedAdded(feed),
-                    isRecentlyAdded = state.isFeedRecentlyAdded(feed),
-                    isLoading = state.isFeedInProgress(feed),
-                    allowRemoveState = !showDoneButton,
-                    onAddFeed = { dispatch(DiscoveryEvent.AddFeedClicked(feed)) },
-                    onRemoveFeed = {
-                      dispatch(
-                        DiscoveryEvent.RemoveFeedClicked(
-                          feed = feed,
-                          requireConfirmation = !showDoneButton,
-                        )
+                key = { feed -> "${group.name}:${feed.link}" },
+                contentType = { "DiscoveryFeedItem" },
+              ) { feed ->
+                DiscoveryFeedItem(
+                  feed = feed,
+                  isAdded = state.isFeedAdded(feed),
+                  isRecentlyAdded = state.isFeedRecentlyAdded(feed),
+                  isLoading = state.isFeedInProgress(feed),
+                  allowRemoveState = !showDoneButton,
+                  onAddFeed = { dispatch(DiscoveryEvent.AddFeedClicked(feed)) },
+                  onRemoveFeed = {
+                    dispatch(
+                      DiscoveryEvent.RemoveFeedClicked(
+                        feed = feed,
+                        requireConfirmation = !showDoneButton,
                       )
-                    },
-                    onFeedClick = {
-                      dispatch(DiscoveryEvent.ShowFeedPreview(feed = feed, category = group.name))
-                    },
-                  )
-
-                  if (index < group.feeds.lastIndex) {
-                    HorizontalDivider(
-                      modifier = Modifier.padding(horizontal = 24.dp),
-                      color = colorScheme.outlineVariant,
                     )
-                  }
-                }
+                  },
+                  onFeedClick = {
+                    dispatch(DiscoveryEvent.ShowFeedPreview(feed = feed, category = group.name))
+                  },
+                  modifier = Modifier.animateItem(),
+                )
               }
             }
 
@@ -594,8 +585,6 @@ private fun DiscoveryTopBar(
         )
       }
     }
-
-    HorizontalDivider(color = colorScheme.outlineVariant)
   }
 }
 
@@ -864,7 +853,7 @@ private fun DiscoveryFeedItem(
         .padding(horizontal = 8.dp)
         .clip(FeedItemShape)
         .clickable(onClick = onFeedClick)
-        .padding(horizontal = 16.dp, vertical = 12.dp),
+        .padding(horizontal = 16.dp, vertical = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(16.dp),
   ) {
