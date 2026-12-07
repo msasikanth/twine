@@ -314,6 +314,13 @@ fun App(
           top is Screen.Main || top is Screen.Reader
         }
       }
+    val isTopScreenFloatingDeckHostState =
+      remember(backStack) {
+        derivedStateOf {
+          val top = backStack.lastOrNull()
+          top is Screen.Main || top is Screen.Reader || top.isSettingsDetailRoute()
+        }
+      }
     val postSharedTransitionState =
       remember(isTopScreenMainOrReaderState) {
         PostSharedTransitionState(
@@ -530,11 +537,15 @@ fun App(
           foldablePaneHostState.isDrawerOpen = false
           foldablePaneHostState.lastAutoSelectedKey = null
           if (
-            foldablePaneHostState.isAutoSelectedReader && backStack.lastOrNull() is Screen.Reader
+            (foldablePaneHostState.isAutoSelectedReader &&
+              backStack.lastOrNull() is Screen.Reader) ||
+              (foldablePaneHostState.isAutoSelectedSettingsDetail &&
+                backStack.lastOrNull().isPrimarySettingsDetailRoute())
           ) {
             navigator.goBack()
           }
           foldablePaneHostState.isAutoSelectedReader = false
+          foldablePaneHostState.isAutoSelectedSettingsDetail = false
         }
       }
 
@@ -557,8 +568,8 @@ fun App(
         }
       }
 
-      LaunchedEffect(isTopScreenMainOrReaderState.value) {
-        if (!isTopScreenMainOrReaderState.value) {
+      LaunchedEffect(isTopScreenFloatingDeckHostState.value) {
+        if (!isTopScreenFloatingDeckHostState.value) {
           foldablePaneHostState.isDrawerOpen = false
         }
       }
@@ -816,6 +827,8 @@ fun App(
               modifier = screenModifier,
               navigator = navigator,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
             )
 
             feedGroupScreen(
@@ -830,6 +843,8 @@ fun App(
               blockedWordsViewModel = blockedWordsViewModel,
               navigator = navigator,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
             )
 
             paywallScreen(
@@ -850,6 +865,8 @@ fun App(
               settingsViewModel = settingsViewModel,
               navigator = navigator,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
             )
 
             settingsBehaviorScreen(
@@ -857,6 +874,8 @@ fun App(
               settingsViewModel = settingsViewModel,
               navigator = navigator,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
             )
 
             settingsServicesScreen(
@@ -864,6 +883,8 @@ fun App(
               settingsViewModel = settingsViewModel,
               navigator = navigator,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
             )
 
             settingsDataScreen(
@@ -871,6 +892,8 @@ fun App(
               navigator = navigator,
               modifier = screenModifier,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
             )
 
             settingsAppInfoScreen(
@@ -879,6 +902,8 @@ fun App(
               openChangelog = openChangelog,
               navigator = navigator,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
             )
 
             settingsDebugScreen(
@@ -887,6 +912,8 @@ fun App(
               openChangelog = openChangelog,
               navigator = navigator,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
             )
 
             feedInfoDialog(feedViewModel = feedViewModel, navigator = navigator)
@@ -1109,11 +1136,13 @@ fun App(
             }
 
             FoldableDrawerDeckLayout(
-              enabled = hasFloatingDrawerDeck && isTopScreenMainOrReaderState.value,
+              enabled = hasFloatingDrawerDeck && isTopScreenFloatingDeckHostState.value,
               isDrawerOpen = foldablePaneHostState.isDrawerOpen,
               onDrawerOpenChange = { foldablePaneHostState.isDrawerOpen = it },
               gesturesEnabled =
-                hasFloatingDrawerDeck && isTopScreenMainOrReaderState.value && !isReaderExpanded,
+                hasFloatingDrawerDeck &&
+                  isTopScreenFloatingDeckHostState.value &&
+                  !isReaderExpanded,
               drawerContent = {
                 val feedsVm = foldablePaneHostState.feedsViewModel
                 if (feedsVm != null) {
@@ -1127,10 +1156,10 @@ fun App(
                       ) {
                         feedsVm.dispatch(FeedsEvent.OnHomeSelected)
                       } else {
-                        if (navigator.backStack.lastOrNull() is Screen.Reader) {
-                          navigator.goBack()
-                        }
+                        foldablePaneHostState.selectedDestination = destination
+                        navigator.popUpTo(Screen.Main::class, inclusive = false)
                         foldablePaneHostState.isAutoSelectedReader = false
+                        foldablePaneHostState.isAutoSelectedSettingsDetail = false
                         foldablePaneHostState.lastAutoSelectedKey = null
                         foldablePaneHostState.onDestinationSelected?.invoke(destination)
                       }
@@ -1173,7 +1202,9 @@ fun App(
                     twineWashPredictivePopTransitionSpec(rootWashDimState)
                   },
                   onBack = {
-                    if (isReaderPaneExpanded.value) {
+                    if (foldablePaneHostState.isDrawerOpen) {
+                      foldablePaneHostState.isDrawerOpen = false
+                    } else if (isReaderPaneExpanded.value) {
                       isReaderPaneExpanded.value = false
                     } else {
                       navigator.goBack()

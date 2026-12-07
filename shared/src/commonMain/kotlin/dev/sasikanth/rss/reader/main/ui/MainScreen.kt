@@ -154,6 +154,7 @@ internal fun MainScreen(
 
   LaunchedEffect(startTab) {
     if (startTab == Screen.Main.TAB_BOOKMARKS) {
+      foldablePaneHostState?.selectedDestination = MainDestination.Bookmarks
       navigator.popUpTo(Screen.MainHome::class, inclusive = true)
       navigator.navigate(Screen.MainBookmarks)
     }
@@ -190,6 +191,7 @@ internal fun MainScreen(
         }
       }
       selectedDestination != MainDestination.Home -> {
+        foldablePaneHostState?.selectedDestination = MainDestination.Home
         onLeaveDestination()
         navigator.popUpTo(Screen.MainHome::class, inclusive = false)
       }
@@ -239,6 +241,7 @@ internal fun MainScreen(
 
   val goBackToHome = {
     if (selectedDestination != MainDestination.Home) {
+      foldablePaneHostState?.selectedDestination = MainDestination.Home
       onLeaveDestination()
       navigator.popUpTo(Screen.MainHome::class, inclusive = false)
     }
@@ -246,6 +249,7 @@ internal fun MainScreen(
 
   val navigateToDestination = { destination: MainDestination ->
     if (selectedDestination != destination) {
+      foldablePaneHostState?.selectedDestination = destination
       onLeaveDestination()
       navigator.popUpTo(Screen.MainHome::class, inclusive = false)
       val route =
@@ -333,6 +337,7 @@ internal fun MainScreen(
           if (it == MainDestination.Home && selectedDestination == MainDestination.Home) {
             feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
           } else {
+            foldablePaneHostState?.selectedDestination = it
             onLeaveDestination()
             val route =
               when (it) {

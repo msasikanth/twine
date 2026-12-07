@@ -240,7 +240,23 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
     metadata =
       ListDetailSceneStrategy.listPane(
         detailPlaceholder = {
-          ReaderPanePlaceholder(isFloatingPaneLayout = isFloatingPaneLayout.value)
+          if (foldablePaneHostState.selectedDestination == MainDestination.Settings) {
+            val isFloating = isFloatingPaneLayout.value
+            val twoPane = isTwoPane.value
+            FloatingPaneContainer(
+              enabled = isFloating,
+              outerPadding =
+                if (twoPane) foldableTwoPaneEndPadding() else foldableSinglePanePadding(),
+              insetSides =
+                if (twoPane) {
+                  WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+                } else {
+                  WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                },
+            ) {}
+          } else {
+            ReaderPanePlaceholder(isFloatingPaneLayout = isFloatingPaneLayout.value)
+          }
         }
       )
   ) { mainRoute ->
@@ -257,13 +273,19 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
       }
     }
 
-    val isMainActive = true
-
     val isDetailOpen by
       remember(navigator) { derivedStateOf { navigator.backStack.lastOrNull() !is Screen.Main } }
+    val isTopPrimaryDetail by
+      remember(navigator) {
+        derivedStateOf {
+          val top = navigator.backStack.lastOrNull()
+          top is Screen.Reader || top.isPrimarySettingsDetailRoute()
+        }
+      }
     val floatingPaneEnabled = isFloatingPaneLayout.value
     val floatingDrawerEnabled = hasFloatingDrawerDeck.value
     val twoPaneActive = isTwoPane.value
+    val isMainActive = !isDetailOpen || (twoPaneActive && isTopPrimaryDetail)
 
     SideEffect(useDarkTheme, toggleLightStatusBar, toggleLightNavBar) {
       toggleLightStatusBar(!useDarkTheme)
@@ -291,10 +313,9 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           foldablePaneHostState = if (floatingPaneEnabled) foldablePaneHostState else null,
           isTwoPane = twoPaneActive,
           onLeaveDestination = {
-            if (navigator.backStack.lastOrNull() is Screen.Reader) {
-              navigator.goBack()
-            }
+            navigator.popUpTo(Screen.Main::class, inclusive = false)
             foldablePaneHostState.isAutoSelectedReader = false
+            foldablePaneHostState.isAutoSelectedSettingsDetail = false
             foldablePaneHostState.lastAutoSelectedKey = null
           },
           homeContent = { openDrawer ->
@@ -440,19 +461,41 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 .launchIn(this)
             }
 
+            val selectedSection = navigator.backStack.lastOrNull().toSettingsSection()
+            val openSettingsSection = { route: Screen ->
+              foldablePaneHostState.isAutoSelectedSettingsDetail = false
+              navigator.navigate(route)
+            }
+
             SettingsScreen(
               viewModel = viewModel,
               goBack = goBack,
-              openAppearanceSettings = { navigator.navigate(Screen.SettingsAppearance) },
-              openBehaviorSettings = { navigator.navigate(Screen.SettingsBehavior) },
-              openServicesSettings = { navigator.navigate(Screen.SettingsServices) },
-              openDataSettings = { navigator.navigate(Screen.SettingsData) },
-              openAppInfoSettings = { navigator.navigate(Screen.SettingsAppInfo) },
-              openDebugSettings = { navigator.navigate(Screen.SettingsDebug) },
+              openAppearanceSettings = { openSettingsSection(Screen.SettingsAppearance) },
+              openBehaviorSettings = { openSettingsSection(Screen.SettingsBehavior) },
+              openServicesSettings = { openSettingsSection(Screen.SettingsServices) },
+              openDataSettings = { openSettingsSection(Screen.SettingsData) },
+              openAppInfoSettings = { openSettingsSection(Screen.SettingsAppInfo) },
+              openDebugSettings = { openSettingsSection(Screen.SettingsDebug) },
               openPaywall = { navigator.navigate(Screen.Paywall) },
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              selectedSection = selectedSection,
+              isTwoPane = twoPaneActive,
+              canAutoSelectInitialSection =
+                floatingPaneEnabled &&
+                  twoPaneActive &&
+                  foldablePaneHostState.selectedDestination == MainDestination.Settings &&
+                  !isDetailOpen,
+              onAutoSelectInitialSection = {
+                if (
+                  foldablePaneHostState.selectedDestination == MainDestination.Settings &&
+                    navigator.backStack.lastOrNull() is Screen.Main
+                ) {
+                  foldablePaneHostState.isAutoSelectedSettingsDetail = true
+                  navigator.navigate(Screen.SettingsAppearance)
+                }
+              },
             )
           },
           discoveryContent = { goBack ->
@@ -483,53 +526,79 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.settingsAppearanceScreen(
   settingsViewModel: () -> SettingsViewModel,
   navigator: AppNavigator,
   isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
   modifier: Modifier = Modifier,
 ) {
-  entry<Screen.SettingsAppearance> {
+  entry<Screen.SettingsAppearance>(metadata = ListDetailSceneStrategy.detailPane()) {
     val viewModel = viewModel { settingsViewModel() }
-    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+    val twoPaneActive = isTwoPane.value
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = twoPaneActive,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
       SettingsAppearanceScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
         openPaywall = { navigator.navigate(Screen.Paywall) },
+        showNavigationIcon = !twoPaneActive,
       )
     }
   }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.settingsBehaviorScreen(
   settingsViewModel: () -> SettingsViewModel,
   navigator: AppNavigator,
   isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
   modifier: Modifier = Modifier,
 ) {
-  entry<Screen.SettingsBehavior> {
+  entry<Screen.SettingsBehavior>(metadata = ListDetailSceneStrategy.detailPane()) {
     val viewModel = viewModel { settingsViewModel() }
-    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+    val twoPaneActive = isTwoPane.value
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = twoPaneActive,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
       SettingsBehaviorScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
         openBlockedWords = { navigator.navigate(Screen.BlockedWords) },
+        showNavigationIcon = !twoPaneActive,
       )
     }
   }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.settingsServicesScreen(
   settingsViewModel: () -> SettingsViewModel,
   navigator: AppNavigator,
   isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
   modifier: Modifier = Modifier,
 ) {
-  entry<Screen.SettingsServices> {
+  entry<Screen.SettingsServices>(metadata = ListDetailSceneStrategy.detailPane()) {
     val viewModel = viewModel { settingsViewModel() }
-    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+    val twoPaneActive = isTwoPane.value
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = twoPaneActive,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
       SettingsServicesScreen(
         modifier = modifier,
         viewModel = viewModel,
@@ -538,60 +607,87 @@ fun EntryProviderScope<NavKey>.settingsServicesScreen(
         openFreshRssLogin = { navigator.navigate(Screen.FreshRssLogin) },
         openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
         openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
+        showNavigationIcon = !twoPaneActive,
       )
     }
   }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.settingsDataScreen(
   statisticsViewModel: () -> StatisticsViewModel,
   navigator: AppNavigator,
   isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
   modifier: Modifier = Modifier,
 ) {
-  entry<Screen.SettingsData> {
+  entry<Screen.SettingsData>(metadata = ListDetailSceneStrategy.detailPane()) {
     val viewModel = viewModel { statisticsViewModel() }
-    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+    val twoPaneActive = isTwoPane.value
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = twoPaneActive,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
       SettingsDataScreen(
         modifier = modifier,
         statisticsViewModel = viewModel,
         goBack = { navigator.goBack() },
+        showNavigationIcon = !twoPaneActive,
       )
     }
   }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.settingsAppInfoScreen(
   settingsViewModel: () -> SettingsViewModel,
   openChangelog: () -> Unit,
   navigator: AppNavigator,
   isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
   modifier: Modifier = Modifier,
 ) {
-  entry<Screen.SettingsAppInfo> {
+  entry<Screen.SettingsAppInfo>(metadata = ListDetailSceneStrategy.detailPane()) {
     val viewModel = viewModel { settingsViewModel() }
-    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+    val twoPaneActive = isTwoPane.value
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = twoPaneActive,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
       SettingsAppInfoScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
         openAbout = { navigator.navigate(Screen.About) },
         openChangelog = openChangelog,
+        showNavigationIcon = !twoPaneActive,
       )
     }
   }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.settingsDebugScreen(
   debugSettingsViewModel: () -> DebugSettingsViewModel,
   openChangelog: () -> Unit,
   navigator: AppNavigator,
   isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
   modifier: Modifier = Modifier,
 ) {
-  entry<Screen.SettingsDebug> {
+  entry<Screen.SettingsDebug>(metadata = ListDetailSceneStrategy.detailPane()) {
     val viewModel = viewModel { debugSettingsViewModel() }
-    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+    val twoPaneActive = isTwoPane.value
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = twoPaneActive,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
       DebugSettingsScreen(
         modifier = modifier,
         viewModel = viewModel,
@@ -599,6 +695,7 @@ fun EntryProviderScope<NavKey>.settingsDebugScreen(
         openPaywall = { navigator.navigate(Screen.Paywall) },
         openChangelog = openChangelog,
         navigateToOnboarding = { navigator.navigateToOnboarding() },
+        showNavigationIcon = !twoPaneActive,
       )
     }
   }
@@ -835,13 +932,20 @@ fun EntryProviderScope<NavKey>.opmlImportScreen(
   }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.aboutScreen(
   modifier: Modifier = Modifier,
   navigator: AppNavigator,
   isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
 ) {
-  entry<Screen.About> {
-    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+  entry<Screen.About>(metadata = ListDetailSceneStrategy.detailPane()) {
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = isTwoPane.value,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
       AboutScreen(modifier = modifier, goBack = { navigator.goBack() })
     }
   }
@@ -881,15 +985,22 @@ fun EntryProviderScope<NavKey>.feedGroupScreen(
   }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.blockedWordsScreen(
   modifier: Modifier = Modifier,
   blockedWordsViewModel: () -> BlockedWordsViewModel,
   navigator: AppNavigator,
   isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
 ) {
-  entry<Screen.BlockedWords> {
+  entry<Screen.BlockedWords>(metadata = ListDetailSceneStrategy.detailPane()) {
     val viewModel = viewModel { blockedWordsViewModel() }
-    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = isTwoPane.value,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
       BlockedWordsScreen(
         modifier = modifier,
         viewModel = viewModel,
@@ -973,6 +1084,28 @@ fun EntryProviderScope<NavKey>.feedInfoDialog(
       feedViewModel(SavedStateHandle(mapOf("feedId" to modalRoute.feedId)))
     }
     FeedInfoBottomSheet(feedViewModel = viewModel, dismiss = { navigator.goBack() })
+  }
+}
+
+@Composable
+private fun DetailFloatingPane(
+  enabled: Boolean,
+  isTwoPane: Boolean,
+  detailPaneSizeClass: WindowSizeClass,
+  content: @Composable () -> Unit,
+) {
+  CompositionLocalProvider(LocalWindowSizeClass provides detailPaneSizeClass) {
+    FloatingPaneContainer(
+      enabled = enabled,
+      outerPadding = if (isTwoPane) foldableTwoPaneEndPadding() else foldableSinglePanePadding(),
+      insetSides =
+        if (isTwoPane) {
+          WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+        } else {
+          WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+        },
+      content = content,
+    )
   }
 }
 

@@ -133,6 +133,7 @@ internal class FoldablePaneHostState {
   var feedsViewModel by mutableStateOf<FeedsViewModel?>(null)
   var onDestinationSelected: ((MainDestination) -> Unit)? by mutableStateOf(null)
   var isAutoSelectedReader by mutableStateOf(false)
+  var isAutoSelectedSettingsDetail by mutableStateOf(false)
   var promoteAutoSelectedReaderTick by mutableIntStateOf(0)
   var lastAutoSelectedKey: String? = null
 }
@@ -144,13 +145,14 @@ internal fun shouldForceSinglePaneOnFoldable(
   hasSearchReaderOnBackStack: Boolean,
   showReaderView: Boolean,
 ): Boolean {
-  if (!showReaderView) return true
   return when (selectedDestination) {
-    MainDestination.Settings,
+    MainDestination.Settings -> false
     MainDestination.Discovery -> true
-    MainDestination.Home -> homePostsAvailability == PaneContentAvailability.Empty
-    MainDestination.Bookmarks -> bookmarksAvailability == PaneContentAvailability.Empty
-    MainDestination.Search -> !hasSearchReaderOnBackStack
+    MainDestination.Home ->
+      !showReaderView || homePostsAvailability == PaneContentAvailability.Empty
+    MainDestination.Bookmarks ->
+      !showReaderView || bookmarksAvailability == PaneContentAvailability.Empty
+    MainDestination.Search -> !showReaderView || !hasSearchReaderOnBackStack
   }
 }
 
