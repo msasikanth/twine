@@ -143,6 +143,19 @@ internal class PostSharedTransitionState(
     mainCompositionCount = (mainCompositionCount - 1).coerceAtLeast(0)
   }
 
+  private var readerCompositionCount by mutableIntStateOf(0)
+
+  val isReaderComposed: Boolean
+    get() = readerCompositionCount > 0
+
+  fun onReaderComposed() {
+    readerCompositionCount += 1
+  }
+
+  fun onReaderDisposed() {
+    readerCompositionCount = (readerCompositionCount - 1).coerceAtLeast(0)
+  }
+
   private var _isTopScreenMainOrReader by mutableStateOf(false)
   var isTopScreenMainOrReader: Boolean
     get() = isTopScreenMainOrReaderProvider?.invoke() ?: _isTopScreenMainOrReader
@@ -157,6 +170,7 @@ internal class PostSharedTransitionState(
   private val sourceImageCornerRadii = mutableMapOf<String, Dp>()
   private val retainedSourceCornerRadii = mutableMapOf<String, Dp>()
   private val sourceImageAnchors = mutableMapOf<String, Offset>()
+  private val retainedSourceImageAnchors = mutableMapOf<String, Offset>()
 
   var activePostId by mutableStateOf<String?>(null)
     internal set
@@ -176,12 +190,18 @@ internal class PostSharedTransitionState(
     activePostId = post.id
     retainedSourceCornerRadii.clear()
     retainedSourceCornerRadii.putAll(sourceImageCornerRadii)
-    washStartAnchor = sourceImageAnchors[post.id] ?: DefaultWashPushStartAnchor
+    retainedSourceImageAnchors.clear()
+    retainedSourceImageAnchors.putAll(sourceImageAnchors)
+    washStartAnchor = sourceImageAnchorFor(post.id) ?: DefaultWashPushStartAnchor
     washEndAnchor = post.predictedReaderHeroAnchor()
   }
 
   fun onActiveReaderPostChanged(postId: String) {
-    activePostId = postId
+    if (activePostId != postId) {
+      activePostId = postId
+      washStartAnchor = sourceImageAnchorFor(postId) ?: DefaultWashPushStartAnchor
+      washEndAnchor = DefaultWashPushEndAnchor
+    }
   }
 
   fun onImageViewerOpened(sharedElementKey: String) {
@@ -212,6 +232,7 @@ internal class PostSharedTransitionState(
     initialPost = null
     activePostId = null
     retainedSourceCornerRadii.clear()
+    retainedSourceImageAnchors.clear()
     washStartAnchor = DefaultWashPushStartAnchor
     washEndAnchor = DefaultWashPushEndAnchor
   }
@@ -229,8 +250,14 @@ internal class PostSharedTransitionState(
   fun sourceImageCornerRadiusFor(postId: String, fallback: Dp = 16.dp): Dp =
     sourceImageCornerRadii[postId] ?: retainedSourceCornerRadii[postId] ?: fallback
 
+  fun sourceImageAnchorFor(postId: String): Offset? =
+    sourceImageAnchors[postId] ?: retainedSourceImageAnchors[postId]
+
   fun registerSourceImageAnchor(postId: String, normalizedCenter: Offset) {
     sourceImageAnchors[postId] = normalizedCenter
+    if (activePostId == postId) {
+      washStartAnchor = normalizedCenter
+    }
   }
 
   fun unregisterSourceImageAnchor(postId: String, normalizedCenter: Offset? = null) {
@@ -241,7 +268,7 @@ internal class PostSharedTransitionState(
 
   fun updateActiveTargetImageAnchor(postId: String, normalizedCenter: Offset) {
     washEndAnchor = normalizedCenter
-    washStartAnchor = sourceImageAnchors[postId] ?: DefaultWashPushStartAnchor
+    washStartAnchor = sourceImageAnchorFor(postId) ?: DefaultWashPushStartAnchor
   }
 }
 

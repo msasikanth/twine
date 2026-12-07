@@ -388,6 +388,68 @@ class PostSharedTransitionTest {
     assertNull(state.activeImageViewerKey)
   }
 
+  @Test
+  fun sourceImageAnchorsSurviveMainDisposalAndFollowActiveReaderPost() {
+    val state = PostSharedTransitionState()
+    val post1 = samplePost(id = "post-1")
+    val post2 = samplePost(id = "post-2")
+    val anchor1 = Offset(0.84f, 0.71f)
+    val anchor2 = Offset(0.76f, 0.42f)
+    val updatedAnchor2 = Offset(0.76f, 0.58f)
+    val targetHero1 = Offset(0.50f, 0.24f)
+
+    state.registerSourceImageAnchor(post1.id, anchor1)
+    state.registerSourceImageAnchor(post2.id, anchor2)
+    state.onPostSelected(post1)
+    assertEquals(anchor1, state.washStartAnchor)
+
+    // Simulating Main disposal while Reader is open must retain source anchors for pop wash.
+    state.unregisterSourceImageAnchor(post1.id, anchor1)
+    state.unregisterSourceImageAnchor(post2.id, anchor2)
+    state.updateActiveTargetImageAnchor(post1.id, targetHero1)
+    assertEquals(anchor1, state.washStartAnchor)
+    assertEquals(targetHero1, state.washEndAnchor)
+
+    // Swiping in Reader switches washStartAnchor to the new post's retained anchor.
+    state.onActiveReaderPostChanged(post2.id)
+    assertEquals(anchor2, state.washStartAnchor)
+    assertEquals(DefaultWashPushEndAnchor, state.washEndAnchor)
+
+    // Re-registering source anchor while active (e.g. after Main restores scroll) updates live.
+    state.registerSourceImageAnchor(post2.id, updatedAnchor2)
+    assertEquals(updatedAnchor2, state.washStartAnchor)
+
+    // Clearing idle resets retained anchors while preserving still-composed source anchors.
+    state.clearInitialPost()
+    assertNull(state.sourceImageAnchorFor(post1.id))
+    assertEquals(updatedAnchor2, state.sourceImageAnchorFor(post2.id))
+
+    state.unregisterSourceImageAnchor(post2.id, updatedAnchor2)
+    assertNull(state.sourceImageAnchorFor(post2.id))
+  }
+
+  @Test
+  fun postSharedTransitionStateRefCountsReaderCompositionAndClampsAtZero() {
+    val state = PostSharedTransitionState()
+
+    assertFalse(state.isReaderComposed)
+
+    state.onReaderComposed()
+    state.onReaderComposed()
+    assertTrue(state.isReaderComposed)
+
+    state.onReaderDisposed()
+    assertTrue(state.isReaderComposed)
+
+    state.onReaderDisposed()
+    assertFalse(state.isReaderComposed)
+
+    // Extra disposal must clamp at 0 and not underflow.
+    state.onReaderDisposed()
+    state.onReaderComposed()
+    assertTrue(state.isReaderComposed)
+  }
+
   private fun samplePost(
     id: String = "post-1",
     link: String = "https://example.com/post",

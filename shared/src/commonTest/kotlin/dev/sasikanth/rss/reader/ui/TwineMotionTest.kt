@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.ui
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import dev.sasikanth.rss.reader.app.resolveWashMaskDirection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -283,5 +284,235 @@ class TwineMotionTest {
         }
       }
     }
+  }
+
+  @Test
+  fun resolveWashMaskDirectionReversesPolarityOnPop() {
+    assertEquals(
+      WashDirection.Reveal,
+      resolveWashMaskDirection(isEnteringEntry = true, isPopping = false),
+    )
+    assertEquals(
+      WashDirection.Dissolve,
+      resolveWashMaskDirection(isEnteringEntry = false, isPopping = false),
+    )
+    assertEquals(
+      WashDirection.Dissolve,
+      resolveWashMaskDirection(isEnteringEntry = true, isPopping = true),
+    )
+    assertEquals(
+      WashDirection.Reveal,
+      resolveWashMaskDirection(isEnteringEntry = false, isPopping = true),
+    )
+  }
+
+  @Test
+  fun reversedPopWashShrinksFromEndToStartAnchorAndFadesDimOut() {
+    val size = Size(1080f, 2400f)
+    val startAnchor = Offset(0.84f, 0.72f)
+    val endAnchor = Offset(0.50f, 0.24f)
+    val popExitSlideMargin = size.height * WASH_POP_EXIT_SLIDE_FRACTION
+    val popEnterSlideMargin = size.height * WASH_POP_ENTER_SLIDE_FRACTION
+
+    val startParams =
+      computeRadialWashMaskParams(
+        1f,
+        startAnchor,
+        endAnchor,
+        size,
+        slideMarginPx = popExitSlideMargin,
+      )
+    val endParams =
+      computeRadialWashMaskParams(
+        0f,
+        startAnchor,
+        endAnchor,
+        size,
+        slideMarginPx = popExitSlideMargin,
+      )
+    val midParams =
+      computeRadialWashMaskParams(
+        0.5f,
+        startAnchor,
+        endAnchor,
+        size,
+        slideMarginPx = popExitSlideMargin,
+      )
+
+    assertEquals(
+      Offset(
+          size.width * (startAnchor.x + endAnchor.x) * 0.5f,
+          size.height * (startAnchor.y + endAnchor.y) * 0.5f,
+        )
+        .x,
+      midParams.center.x,
+      1e-2f,
+    )
+    assertEquals(
+      Offset(
+          size.width * (startAnchor.x + endAnchor.x) * 0.5f,
+          size.height * (startAnchor.y + endAnchor.y) * 0.5f,
+        )
+        .y,
+      midParams.center.y,
+      1e-2f,
+    )
+
+    val corners =
+      listOf(
+        Offset(0f, 0f),
+        Offset(size.width, 0f),
+        Offset(0f, size.height),
+        Offset(size.width, size.height),
+      )
+    for (pt in corners + listOf(midParams.center)) {
+      assertEquals(1f, sampleRadialWashAlpha(pt, startParams, WashDirection.Reveal), 1e-4f)
+      assertEquals(0f, sampleRadialWashAlpha(pt, startParams, WashDirection.Dissolve), 1e-4f)
+      assertEquals(0f, sampleRadialWashAlpha(pt, endParams, WashDirection.Reveal), 1e-4f)
+      assertEquals(1f, sampleRadialWashAlpha(pt, endParams, WashDirection.Dissolve), 1e-4f)
+      assertEquals(
+        0f,
+        sampleRadialWashDimAlpha(
+          pt,
+          startParams,
+          1f,
+          WASH_DIM_ALPHA_DARK,
+          rampProgress = WASH_DIM_RAMP_OUT_PROGRESS,
+        ),
+        1e-4f,
+      )
+      assertEquals(
+        0f,
+        sampleRadialWashDimAlpha(
+          pt,
+          endParams,
+          0f,
+          WASH_DIM_ALPHA_DARK,
+          rampProgress = WASH_DIM_RAMP_OUT_PROGRESS,
+        ),
+        1e-4f,
+      )
+    }
+
+    assertEquals(
+      0f,
+      sampleRadialWashDimAlpha(
+        midParams.center,
+        midParams,
+        0.5f,
+        WASH_DIM_ALPHA_DARK,
+        rampProgress = WASH_DIM_RAMP_OUT_PROGRESS,
+      ),
+      1e-4f,
+    )
+    assertTrue(
+      sampleRadialWashDimAlpha(
+        Offset(0f, size.height),
+        midParams,
+        0.5f,
+        WASH_DIM_ALPHA_DARK,
+        rampProgress = WASH_DIM_RAMP_OUT_PROGRESS,
+      ) > 0f
+    )
+
+    val steps = 50
+    val gridCount = 8
+    for (gx in 0..gridCount) {
+      for (gy in 0..gridCount) {
+        val baseX = (gx / gridCount.toFloat()) * size.width
+        val baseY = (gy / gridCount.toFloat()) * size.height
+        var prevExitReveal = 1f
+        var prevEnterDissolve = 0f
+
+        for (s in 0..steps) {
+          val u = 1f - s / steps.toFloat()
+          val exitParams =
+            computeRadialWashMaskParams(
+              u,
+              startAnchor,
+              endAnchor,
+              size,
+              slideMarginPx = popExitSlideMargin,
+            )
+          val enterParams =
+            computeRadialWashMaskParams(
+              u,
+              startAnchor,
+              endAnchor,
+              size,
+              slideMarginPx = popEnterSlideMargin,
+            )
+          val pt = Offset(baseX, baseY)
+          val exitReveal = sampleRadialWashAlpha(pt, exitParams, WashDirection.Reveal)
+          val enterDissolve = sampleRadialWashAlpha(pt, enterParams, WashDirection.Dissolve)
+
+          assertTrue(
+            exitReveal <= prevExitReveal + 1e-5f,
+            "Pop exit Reveal grew while shrinking at $pt, u=$u: $exitReveal > $prevExitReveal",
+          )
+          assertTrue(
+            enterDissolve >= prevEnterDissolve - 1e-5f,
+            "Pop enter Dissolve shrank while revealing at $pt, u=$u: $enterDissolve < $prevEnterDissolve",
+          )
+          prevExitReveal = exitReveal
+          prevEnterDissolve = enterDissolve
+        }
+
+        var prevDimExposing = 0f
+        for (s in 0..steps) {
+          val u = 1f - (1f - WASH_DIM_RAMP_OUT_PROGRESS) * (s / steps.toFloat())
+          val params =
+            computeRadialWashMaskParams(
+              u,
+              startAnchor,
+              endAnchor,
+              size,
+              slideMarginPx = popExitSlideMargin,
+            )
+          val dim =
+            sampleRadialWashDimAlpha(
+              Offset(baseX, baseY),
+              params,
+              u,
+              WASH_DIM_ALPHA_DARK,
+              rampProgress = WASH_DIM_RAMP_OUT_PROGRESS,
+            )
+          assertTrue(
+            dim >= prevDimExposing - 1e-5f,
+            "Pop dim decreased while circle shrank at u=$u: $dim < $prevDimExposing",
+          )
+          prevDimExposing = dim
+        }
+      }
+    }
+
+    // Outside the shrinking circle at u = WASH_DIM_RAMP_OUT_PROGRESS, dim fades monotonically to 0.
+    val farCorner = Offset(0f, 0f)
+    var prevCornerDim = Float.POSITIVE_INFINITY
+    for (s in 0..steps) {
+      val u = WASH_DIM_RAMP_OUT_PROGRESS * (1f - s / steps.toFloat())
+      val params =
+        computeRadialWashMaskParams(
+          u,
+          startAnchor,
+          endAnchor,
+          size,
+          slideMarginPx = popExitSlideMargin,
+        )
+      val dim =
+        sampleRadialWashDimAlpha(
+          farCorner,
+          params,
+          u,
+          WASH_DIM_ALPHA_DARK,
+          rampProgress = WASH_DIM_RAMP_OUT_PROGRESS,
+        )
+      assertTrue(
+        dim <= prevCornerDim + 1e-5f,
+        "Pop dim increased while fading out at u=$u: $dim > $prevCornerDim",
+      )
+      prevCornerDim = dim
+    }
+    assertEquals(0f, prevCornerDim, 1e-5f)
   }
 }

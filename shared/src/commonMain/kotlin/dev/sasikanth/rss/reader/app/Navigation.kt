@@ -112,6 +112,7 @@ import dev.sasikanth.rss.reader.settings.ui.SettingsScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsServicesScreen
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.ContentWashDimState
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalPostSharedAnimatedVisibilityScope
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
@@ -569,16 +570,23 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
   postSharedTransitionState: PostSharedTransitionState,
   isTwoPane: State<Boolean>,
   readerInitialAppearance: State<ReaderInitialAppearance>,
+  washDimState: ContentWashDimState? = null,
 ) {
   val readerMetadata =
     ListDetailSceneStrategy.detailPane() +
       metadata {
-        put(NavDisplay.TransitionKey) { twineWashTransitionSpec() }
-        put(NavDisplay.PopTransitionKey) { twineWashPopTransitionSpec() }
-        put(NavDisplay.PredictivePopTransitionKey) { twineWashPredictivePopTransitionSpec() }
+        put(NavDisplay.TransitionKey) { twineWashTransitionSpec(washDimState) }
+        put(NavDisplay.PopTransitionKey) { twineWashPopTransitionSpec(washDimState) }
+        put(NavDisplay.PredictivePopTransitionKey) {
+          twineWashPredictivePopTransitionSpec(washDimState)
+        }
       }
 
   entry<Screen.Reader>(metadata = readerMetadata) { route ->
+    DisposableEffect(postSharedTransitionState) {
+      postSharedTransitionState.onReaderComposed()
+      onDispose { postSharedTransitionState.onReaderDisposed() }
+    }
     val viewModel = viewModel {
       readerViewModel(SavedStateHandle(mapOf("readerScreenArgs" to route.readerScreenArgs)))
     }

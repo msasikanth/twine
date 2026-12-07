@@ -96,6 +96,7 @@ internal const val WASH_FEATHER_FRACTION = 0.30f
 internal const val WASH_DIM_ALPHA_LIGHT = 0.32f
 internal const val WASH_DIM_ALPHA_DARK = 0.48f
 internal const val WASH_DIM_RAMP_IN_PROGRESS = 0.05f
+internal const val WASH_DIM_RAMP_OUT_PROGRESS = 0.20f
 internal const val WASH_ENTER_PROGRESS_STIFFNESS = 150f
 internal const val WASH_EXIT_PROGRESS_STIFFNESS = 185f
 internal const val WASH_ENTER_SLIDE_FRACTION = 0.11f
@@ -363,7 +364,7 @@ internal fun computeRadialWashMaskParams(
   val feather =
     (maxOf(size.width, size.height) * featherFraction.coerceAtLeast(0.01f)).coerceAtLeast(1f)
   val maxLeadRadius =
-    maxOf(maxCornerDistance, travelDistance + slideMarginPx.coerceAtLeast(0f)) + feather
+    maxOf(maxCornerDistance, travelDistance) + slideMarginPx.coerceAtLeast(0f) + feather
   val leadRadius = u * maxLeadRadius
   val coreRadius = leadRadius - feather
   return RadialWashMaskParams(
@@ -399,11 +400,12 @@ internal fun sampleRadialWashDimAlpha(
   params: RadialWashMaskParams,
   transitionProgress: Float,
   peakDimAlpha: Float,
+  rampProgress: Float = WASH_DIM_RAMP_IN_PROGRESS,
 ): Float {
   val u = transitionProgress.coerceIn(0f, 1f)
   if (u <= 0.001f || u >= 0.999f || peakDimAlpha <= 0f) return 0f
-  val rampIn = quinticSmootherStep((u / WASH_DIM_RAMP_IN_PROGRESS).coerceIn(0f, 1f))
-  return peakDimAlpha * rampIn * sampleRadialWashAlpha(point, params, WashDirection.Dissolve)
+  val ramp = quinticSmootherStep((u / rampProgress.coerceAtLeast(0.001f)).coerceIn(0f, 1f))
+  return peakDimAlpha * ramp * sampleRadialWashAlpha(point, params, WashDirection.Dissolve)
 }
 
 @Stable
@@ -423,6 +425,8 @@ internal class ContentWashDimState {
     private set
 
   var isEnabled by mutableStateOf(true)
+
+  var isPopping by mutableStateOf(false)
 
   fun bind(
     contentKey: String,
@@ -469,6 +473,8 @@ internal fun ContentWashDimOverlay(
           return@drawBehind
         }
         val slideMarginPx = size.height * state.slideFractionProvider().coerceAtLeast(0f)
+        val rampProgress =
+          if (state.isPopping) WASH_DIM_RAMP_OUT_PROGRESS else WASH_DIM_RAMP_IN_PROGRESS
         val brush =
           cache.getOrCreate(
             transitionProgress = u,
@@ -477,6 +483,7 @@ internal fun ContentWashDimOverlay(
             endAnchor = state.endAnchorProvider(),
             size = size,
             slideMarginPx = slideMarginPx,
+            rampProgress = rampProgress,
           ) ?: return@drawBehind
         drawRect(brush = brush)
       }
@@ -852,6 +859,7 @@ private class WashDimBrushCache {
   private var lastWidth = Float.NaN
   private var lastHeight = Float.NaN
   private var lastSlideMargin = Float.NaN
+  private var lastRampProgress = Float.NaN
   private var cachedBrush: Brush? = null
 
   fun getOrCreate(
@@ -861,6 +869,7 @@ private class WashDimBrushCache {
     endAnchor: Offset,
     size: Size,
     slideMarginPx: Float,
+    rampProgress: Float = WASH_DIM_RAMP_IN_PROGRESS,
   ): Brush? {
     val clampedProgress = transitionProgress.coerceIn(0f, 1f)
     val step = (clampedProgress * WASH_QUANTIZATION_STEPS).roundToInt()
@@ -873,15 +882,16 @@ private class WashDimBrushCache {
         lastEndY == endAnchor.y &&
         lastWidth == size.width &&
         lastHeight == size.height &&
-        lastSlideMargin == slideMarginPx
+        lastSlideMargin == slideMarginPx &&
+        lastRampProgress == rampProgress
     ) {
       return cachedBrush
     }
 
     val quantizedProgress = step / WASH_QUANTIZATION_STEPS.toFloat()
-    val rampIn =
-      quinticSmootherStep((quantizedProgress / WASH_DIM_RAMP_IN_PROGRESS).coerceIn(0f, 1f))
-    val effectiveDim = peakDimAlpha * rampIn
+    val ramp =
+      quinticSmootherStep((quantizedProgress / rampProgress.coerceAtLeast(0.001f)).coerceIn(0f, 1f))
+    val effectiveDim = peakDimAlpha * ramp
     val brush =
       if (effectiveDim <= 0.001f) {
         null
@@ -928,6 +938,7 @@ private class WashDimBrushCache {
     lastWidth = size.width
     lastHeight = size.height
     lastSlideMargin = slideMarginPx
+    lastRampProgress = rampProgress
     cachedBrush = brush
     return brush
   }
