@@ -189,12 +189,12 @@ internal fun FeaturedSection(
               } else {
                 null
               },
-          ) { suppressInnerClip ->
+          ) { cornerRadiusProvider ->
             FeaturedImage(
               imageUrl = postWithMetadata.imageUrl,
               alignment = imageAlignment,
               isActiveAndSettled = isActiveAndSettled,
-              suppressInnerClip = suppressInnerClip,
+              externalCornerRadiusProvider = cornerRadiusProvider,
             )
           }
         }

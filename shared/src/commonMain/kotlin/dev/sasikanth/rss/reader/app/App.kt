@@ -572,6 +572,7 @@ fun App(
           )
         )
 
+      val rootWashDimState = rememberContentWashDimState()
       val entryProvider =
         remember(
           navigator,
@@ -590,6 +591,7 @@ fun App(
           postSharedTransitionState,
           isTwoPaneState,
           readerInitialAppearanceState,
+          rootWashDimState,
         ) {
           entryProvider {
             placeholderScreen(
@@ -666,6 +668,7 @@ fun App(
               postSharedTransitionState = postSharedTransitionState,
               isTwoPane = isTwoPaneState,
               readerInitialAppearance = readerInitialAppearanceState,
+              washDimState = rootWashDimState,
             )
 
             addFeedScreen(addFeedViewModel = addFeedViewModel, navigator = navigator)
@@ -838,7 +841,6 @@ fun App(
       val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
       val nonOverlayBackStackSize =
         backStack.count { it !is Modals && it !is Screen.AddFeed && it !is Screen.ImageViewer }
-      val rootWashDimState = rememberContentWashDimState()
       val hasEnteredMain = remember { mutableStateOf(false) }
       val isInMain = backStack.any { it is Screen.Main }
       LaunchedEffect(isInMain) {
@@ -900,13 +902,23 @@ fun App(
 
       SharedTransitionLayout {
         LaunchedEffect(this, ambientBackdropController) {
-          snapshotFlow { backStack.none { it is Screen.Reader } && !isTransitionActive }
+          snapshotFlow {
+              backStack.none { it is Screen.Reader } &&
+                !postSharedTransitionState.isReaderComposed &&
+                !isTransitionActive
+            }
             .distinctUntilChanged()
             .filter { it }
             .collect {
               postSharedTransitionState.clearInitialPost()
               ambientBackdropController.clearPendingReader()
             }
+        }
+        LaunchedEffect(this, postSharedTransitionState) {
+          snapshotFlow { backStack.none { it is Screen.ImageViewer } && !isTransitionActive }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { postSharedTransitionState.clearImageViewerIfIdle() }
         }
         CompositionLocalProvider(
           LocalSharedTransitionScope provides this,
@@ -941,11 +953,13 @@ fun App(
                   fadeIn(tween(durationMillis = 240)) togetherWith
                     fadeOut(tween(durationMillis = 180))
                 } else {
-                  twineWashTransitionSpec()
+                  twineWashTransitionSpec(rootWashDimState)
                 }
               },
-              popTransitionSpec = { twineWashPopTransitionSpec() },
-              predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec() },
+              popTransitionSpec = { twineWashPopTransitionSpec(rootWashDimState) },
+              predictivePopTransitionSpec = {
+                twineWashPredictivePopTransitionSpec(rootWashDimState)
+              },
               onBack = { navigator.goBack() },
             )
 

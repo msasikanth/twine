@@ -122,8 +122,6 @@ private val PostItemShape = RoundedCornerShape(PostItemCornerRadius)
 private val ExpandedPostItemCornerRadius = 32.dp
 private val ExpandedPostItemShape = RoundedCornerShape(ExpandedPostItemCornerRadius)
 private val ExpandedPostImageCornerRadius = 20.dp
-private val ExpandedPostImageShape = RoundedCornerShape(ExpandedPostImageCornerRadius)
-private val FeedIconShape = RoundedCornerShape(25)
 private val PostListImageSize = Size(256, 256)
 
 internal fun postListImageMemoryCacheKey(url: String): String =
@@ -387,15 +385,9 @@ internal fun ExpandedPostListItem(
           CoilAsyncImage(
             model = model,
             modifier =
-              Modifier.fillMaxSize()
-                .then(
-                  if (imageTransition.isOverlayTransitionActive) {
-                    Modifier
-                  } else {
-                    Modifier.clip(ExpandedPostImageShape)
-                  }
-                )
-                .drawBehind { drawRect(colorScheme.settledOnSurface.copy(alpha = 0.16f)) },
+              Modifier.fillMaxSize().then(imageTransition.clipModifier).drawBehind {
+                drawRect(colorScheme.settledOnSurface.copy(alpha = 0.16f))
+              },
             contentDescription = null,
             contentScale = ContentScale.Crop,
           )
@@ -618,15 +610,7 @@ internal fun PostListItem(
             ) {
               AsyncImage(
                 url = url,
-                modifier =
-                  Modifier.aspectRatio(1f)
-                    .then(
-                      if (imageTransition.isOverlayTransitionActive) {
-                        Modifier
-                      } else {
-                        Modifier.clip(FeedIconShape)
-                      }
-                    ),
+                modifier = Modifier.fillMaxSize().then(imageTransition.clipModifier),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 size = PostListImageSize,
@@ -815,15 +799,7 @@ internal fun SimplePostListItem(
             ) {
               AsyncImage(
                 url = url,
-                modifier =
-                  Modifier.aspectRatio(1f)
-                    .then(
-                      if (imageTransition.isOverlayTransitionActive) {
-                        Modifier
-                      } else {
-                        Modifier.clip(FeedIconShape)
-                      }
-                    ),
+                modifier = Modifier.fillMaxSize().then(imageTransition.clipModifier),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 size = PostListImageSize,

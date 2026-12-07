@@ -454,9 +454,9 @@ private fun MainScreenContent(
       backStack = navigator.backStack,
       entryProvider = entryProvider,
       entryDecorators = entryDecorators,
-      transitionSpec = { twineWashTransitionSpec() },
-      popTransitionSpec = { twineWashPopTransitionSpec() },
-      predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec() },
+      transitionSpec = { twineWashTransitionSpec(washDimState) },
+      popTransitionSpec = { twineWashPopTransitionSpec(washDimState) },
+      predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec(washDimState) },
       onBack = { navigator.goBack() },
     )
 

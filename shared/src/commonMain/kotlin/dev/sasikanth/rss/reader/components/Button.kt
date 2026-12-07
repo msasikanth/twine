@@ -47,7 +47,6 @@ import androidx.compose.material3.ButtonElevation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -77,6 +76,7 @@ import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 
 @Composable
 fun Button(
@@ -248,7 +248,8 @@ fun FilledIconButton(
 ) {
   val interactionSource = remember { MutableInteractionSource() }
   val colorScheme = AppTheme.colorScheme
-  val indication = remember(colorScheme) { ripple(color = { colorScheme.secondary }) }
+  val indication =
+    remember(colorScheme) { twineSoftPressIndication(color = { colorScheme.secondary }) }
 
   Box(
     modifier =
@@ -293,7 +294,11 @@ fun IconButton(
     }
   val indication =
     remember(tintProducer, size) {
-      ripple(color = tintProducer, bounded = false, radius = size.containerSize / 2)
+      twineSoftPressIndication(
+        bounded = false,
+        radius = size.containerSize / 2,
+        color = tintProducer,
+      )
     }
 
   Box(
@@ -352,7 +357,9 @@ fun CircularIconButton(
   val interactionSource = remember { MutableInteractionSource() }
   val indication =
     remember(contentColor, contentColorProvider, colorScheme) {
-      ripple(color = { contentColorProvider?.invoke() ?: contentColor ?: colorScheme.primary })
+      twineSoftPressIndication(
+        color = { contentColorProvider?.invoke() ?: contentColor ?: colorScheme.primary }
+      )
     }
 
   Box(

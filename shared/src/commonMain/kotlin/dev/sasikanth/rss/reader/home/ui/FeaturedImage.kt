@@ -22,8 +22,6 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
@@ -32,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
@@ -50,11 +47,14 @@ import coil3.request.crossfade
 import coil3.size.Dimension
 import coil3.size.Size as CoilSize
 import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
+import dev.sasikanth.rss.reader.ui.AnimatedRoundedRectShape
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
 import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
+import dev.sasikanth.rss.reader.ui.animatedRoundedCornerClip
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.disableAnimation
@@ -79,7 +79,7 @@ fun FeaturedImage(
   unlockAspectRatio: Boolean = false,
   isActiveAndSettled: () -> Boolean = { true },
   sharedElementKey: String? = null,
-  suppressInnerClip: Boolean = false,
+  externalCornerRadiusProvider: (() -> Dp)? = null,
 ) {
   val sizeClass = LocalWindowSizeClass.current
   val imageMaxHeight =
@@ -94,12 +94,6 @@ fun FeaturedImage(
       Modifier.fillMaxWidth()
     } else {
       Modifier.aspectRatio(16f / 9f).heightIn(max = imageMaxHeight)
-    }
-  val targetShape =
-    if (unlockAspectRatio) {
-      MaterialTheme.shapes.small
-    } else {
-      MaterialTheme.shapes.extraLarge
     }
   val targetCornerRadius = if (unlockAspectRatio) 8.dp else 28.dp
   val adaptiveContentScale =
@@ -184,28 +178,26 @@ fun FeaturedImage(
 
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedContentScopeOrNull.current
-    val (sharedElementModifier, clipShape) =
+    val postSharedTransitionState = LocalPostSharedTransitionState.current
+    val (sharedElementModifier, viewerCornerRadiusState) =
       if (
         sharedElementKey != null && sharedTransitionScope != null && animatedVisibilityScope != null
       ) {
         with(sharedTransitionScope) {
           val sharedContentState = rememberSharedContentState(key = sharedElementKey)
-          val cornerRadius by
+          val isMatchingImageViewer =
+            postSharedTransitionState?.activeImageViewerKey == sharedElementKey ||
+              sharedContentState.isMatchFound
+          val cornerRadiusState =
             animatedVisibilityScope.transition.animateDp(
               transitionSpec = { ImageViewerCornerRadiusSpec },
               label = "featuredImageCornerRadius",
             ) { state ->
-              if (state != EnterExitState.Visible && sharedContentState.isMatchFound) {
+              if (state != EnterExitState.Visible && isMatchingImageViewer) {
                 0.dp
               } else {
                 targetCornerRadius
               }
-            }
-          val shape =
-            if (cornerRadius == targetCornerRadius) {
-              targetShape
-            } else {
-              RoundedCornerShape(cornerRadius)
             }
           val sharedModifier =
             Modifier.sharedElement(
@@ -213,10 +205,30 @@ fun FeaturedImage(
               animatedVisibilityScope = animatedVisibilityScope,
               boundsTransform = ImageViewerBoundsTransform,
             )
-          sharedModifier to shape
+          sharedModifier to cornerRadiusState
         }
       } else {
-        Modifier to targetShape
+        Modifier to null
+      }
+
+    val effectiveCornerRadiusProvider: () -> Dp =
+      remember(viewerCornerRadiusState, externalCornerRadiusProvider, targetCornerRadius) {
+        {
+          val viewerRadius = viewerCornerRadiusState?.value
+          if (viewerRadius != null && viewerRadius != targetCornerRadius) {
+            viewerRadius
+          } else {
+            externalCornerRadiusProvider?.invoke() ?: targetCornerRadius
+          }
+        }
+      }
+    val effectiveClipShape =
+      remember(effectiveCornerRadiusProvider) {
+        AnimatedRoundedRectShape(effectiveCornerRadiusProvider)
+      }
+    val clipModifier =
+      remember(effectiveClipShape, effectiveCornerRadiusProvider) {
+        Modifier.animatedRoundedCornerClip(effectiveClipShape, effectiveCornerRadiusProvider)
       }
 
     CoilAsyncImage(
@@ -224,7 +236,7 @@ fun FeaturedImage(
       modifier =
         Modifier.then(adaptiveSizeModifier)
           .then(sharedElementModifier)
-          .then(if (suppressInnerClip) Modifier else Modifier.clip(clipShape))
+          .then(clipModifier)
           .drawBehind { drawRect(colorScheme.settledOnSurface.copy(alpha = 0.16f)) }
           .then(modifier),
       contentDescription = null,

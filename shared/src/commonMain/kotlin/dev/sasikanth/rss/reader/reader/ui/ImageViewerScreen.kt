@@ -30,11 +30,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
@@ -71,11 +70,14 @@ import dev.sasikanth.rss.reader.platform.LocalImageDownloader
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Download
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.ui.AnimatedRoundedRectShape
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
 import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
+import dev.sasikanth.rss.reader.ui.animatedRoundedCornerClip
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -163,7 +165,15 @@ private fun ImageViewerContent(
 ) {
   val sharedTransitionScope = LocalSharedTransitionScope.current
   val animatedVisibilityScope = LocalNavAnimatedContentScopeOrNull.current
+  val postSharedTransitionState = LocalPostSharedTransitionState.current
   val isSharedTransitionActive = sharedTransitionScope?.isTransitionActive == true
+
+  if (postSharedTransitionState != null) {
+    DisposableEffect(postSharedTransitionState, sharedElementKey) {
+      postSharedTransitionState.onImageViewerComposed(sharedElementKey)
+      onDispose { postSharedTransitionState.onImageViewerDisposed(sharedElementKey) }
+    }
+  }
 
   val topBarModifier =
     if (sharedTransitionScope != null && animatedVisibilityScope != null) {
@@ -266,17 +276,19 @@ private fun ImageViewerContent(
     if (sharedTransitionScope != null && animatedVisibilityScope != null) {
       with(sharedTransitionScope) {
         val sharedContentState = rememberSharedContentState(key = sharedElementKey)
-        val cornerRadius by
+        val cornerRadiusState =
           animatedVisibilityScope.transition.animateDp(
             transitionSpec = { ImageViewerCornerRadiusSpec },
             label = "imageViewerCornerRadius",
           ) { state ->
-            if (state == EnterExitState.PreEnter) {
-              sourceCornerRadiusDp.dp
-            } else {
+            if (state == EnterExitState.Visible) {
               0.dp
+            } else {
+              sourceCornerRadiusDp.dp
             }
           }
+        val radiusProvider = remember(cornerRadiusState) { { cornerRadiusState.value } }
+        val clipShape = remember(radiusProvider) { AnimatedRoundedRectShape(radiusProvider) }
         val sharedModifier =
           Modifier.sharedElement(
             sharedContentState = sharedContentState,
@@ -284,10 +296,8 @@ private fun ImageViewerContent(
             boundsTransform = ImageViewerBoundsTransform,
           )
         val shapeModifier =
-          if (cornerRadius > 0.dp) {
-            Modifier.clip(RoundedCornerShape(cornerRadius))
-          } else {
-            Modifier
+          remember(clipShape, radiusProvider) {
+            Modifier.animatedRoundedCornerClip(clipShape, radiusProvider)
           }
         sharedModifier to shapeModifier
       }

@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
@@ -59,15 +58,17 @@ import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
 import dev.sasikanth.rss.reader.home.ui.postListImageMemoryCacheKey
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
+import dev.sasikanth.rss.reader.ui.AnimatedRoundedRectShape
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
 import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
+import dev.sasikanth.rss.reader.ui.animatedRoundedCornerClip
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 
 private val HeroCornerRadius = 24.dp
-private val HeroShape = RoundedCornerShape(HeroCornerRadius)
 private val FallbackIconShape = RoundedCornerShape(16.dp)
 private val HeroRequestSize = CoilSize(800, 800)
 private const val MIN_HIGH_RES_ARTWORK_PX = 128
@@ -82,7 +83,8 @@ internal fun PodcastArtworkHero(
   modifier: Modifier = Modifier,
   size: Dp = 224.dp,
   fallbackPlaceholderUrl: String? = null,
-  suppressInnerClip: Boolean = false,
+  externalCornerRadiusProvider: (() -> Dp)? = null,
+  suppressDecoration: Boolean = false,
   onImageClick: ((ImageClickEvent) -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -123,43 +125,69 @@ internal fun PodcastArtworkHero(
 
   val sharedTransitionScope = LocalSharedTransitionScope.current
   val animatedVisibilityScope = LocalNavAnimatedContentScopeOrNull.current
-  val (sharedElementModifier, clipShape) =
-    if (
-      canDisplayArtwork &&
-        isHighResLoaded &&
-        sharedElementKey != null &&
-        sharedTransitionScope != null &&
-        animatedVisibilityScope != null
-    ) {
-      with(sharedTransitionScope) {
-        val sharedContentState = rememberSharedContentState(key = sharedElementKey)
-        val cornerRadius by
-          animatedVisibilityScope.transition.animateDp(
-            transitionSpec = { ImageViewerCornerRadiusSpec },
-            label = "podcastHeroCornerRadius",
-          ) { state ->
-            if (state != EnterExitState.Visible && sharedContentState.isMatchFound) {
-              0.dp
-            } else {
-              HeroCornerRadius
-            }
-          }
-        val shape =
-          if (cornerRadius == HeroCornerRadius) {
-            HeroShape
-          } else {
-            RoundedCornerShape(cornerRadius)
-          }
-        val sharedModifier =
-          Modifier.sharedElement(
-            sharedContentState = sharedContentState,
-            animatedVisibilityScope = animatedVisibilityScope,
-            boundsTransform = ImageViewerBoundsTransform,
-          )
-        sharedModifier to shape
+  val postSharedTransitionState = LocalPostSharedTransitionState.current
+  val canShareWithImageViewer =
+    canDisplayArtwork &&
+      isHighResLoaded &&
+      sharedElementKey != null &&
+      sharedTransitionScope != null &&
+      animatedVisibilityScope != null
+  val sharedContentState =
+    if (canShareWithImageViewer) {
+      with(sharedTransitionScope) { rememberSharedContentState(key = sharedElementKey) }
+    } else {
+      null
+    }
+  val isMatchingImageViewer =
+    canShareWithImageViewer &&
+      (postSharedTransitionState?.activeImageViewerKey == sharedElementKey ||
+        sharedContentState?.isMatchFound == true)
+  val viewerCornerRadiusState =
+    if (canShareWithImageViewer) {
+      animatedVisibilityScope.transition.animateDp(
+        transitionSpec = { ImageViewerCornerRadiusSpec },
+        label = "podcastHeroCornerRadius",
+      ) { state ->
+        if (state != EnterExitState.Visible && isMatchingImageViewer) {
+          0.dp
+        } else {
+          HeroCornerRadius
+        }
       }
     } else {
-      Modifier to HeroShape
+      null
+    }
+  val sharedElementModifier =
+    if (canShareWithImageViewer && sharedContentState != null) {
+      with(sharedTransitionScope) {
+        Modifier.sharedElement(
+          sharedContentState = sharedContentState,
+          animatedVisibilityScope = animatedVisibilityScope,
+          boundsTransform = ImageViewerBoundsTransform,
+        )
+      }
+    } else {
+      Modifier
+    }
+
+  val effectiveCornerRadiusProvider: () -> Dp =
+    remember(viewerCornerRadiusState, externalCornerRadiusProvider) {
+      {
+        val viewerRadius = viewerCornerRadiusState?.value
+        if (viewerRadius != null && viewerRadius != HeroCornerRadius) {
+          viewerRadius
+        } else {
+          externalCornerRadiusProvider?.invoke() ?: HeroCornerRadius
+        }
+      }
+    }
+  val effectiveClipShape =
+    remember(effectiveCornerRadiusProvider) {
+      AnimatedRoundedRectShape(effectiveCornerRadiusProvider)
+    }
+  val clipModifier =
+    remember(effectiveClipShape, effectiveCornerRadiusProvider) {
+      Modifier.animatedRoundedCornerClip(effectiveClipShape, effectiveCornerRadiusProvider)
     }
 
   val clickModifier =
@@ -186,9 +214,11 @@ internal fun PodcastArtworkHero(
     }
 
   val isDarkTheme = AppTheme.isDark
+  val shouldSuppressDecoration =
+    suppressDecoration || (isMatchingImageViewer && sharedTransitionScope.isTransitionActive)
   val shadowAlpha by
     animateFloatAsState(
-      targetValue = if (suppressInnerClip) 0f else 1f,
+      targetValue = if (shouldSuppressDecoration) 0f else 1f,
       animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
       label = "podcastArtworkShadowAlpha",
     )
@@ -197,28 +227,28 @@ internal fun PodcastArtworkHero(
     modifier =
       modifier
         .size(size)
-        .dropShadow(shape = clipShape) {
+        .dropShadow(shape = effectiveClipShape) {
           color = Color.Black.copy(alpha = (if (isDarkTheme) 0.42f else 0.20f) * shadowAlpha)
           offset = Offset(0f, 8.dp.toPx())
           radius = 18.dp.toPx()
           spread = 0f
         }
-        .dropShadow(shape = clipShape) {
+        .dropShadow(shape = effectiveClipShape) {
           color = Color.Black.copy(alpha = (if (isDarkTheme) 0.22f else 0.08f) * shadowAlpha)
           offset = Offset(0f, 2.dp.toPx())
           radius = 5.dp.toPx()
           spread = 0f
         }
         .then(sharedElementModifier)
-        .then(if (suppressInnerClip) Modifier else Modifier.clip(clipShape))
+        .then(clipModifier)
         .then(
-          if (suppressInnerClip) {
+          if (shouldSuppressDecoration) {
             Modifier
           } else {
             Modifier.border(
               width = 1.dp,
               color = colorScheme.outlineVariant.copy(alpha = 0.4f),
-              shape = clipShape,
+              shape = effectiveClipShape,
             )
           }
         )

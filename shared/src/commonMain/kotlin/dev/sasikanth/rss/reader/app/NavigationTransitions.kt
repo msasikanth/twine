@@ -99,14 +99,37 @@ internal val TwineWashPopExitTransition =
       targetOffsetY = { (it * WASH_POP_EXIT_SLIDE_FRACTION).roundToInt() },
     )
 
-internal fun twineWashTransitionSpec(): ContentTransform =
-  TwineWashEnterTransition togetherWith TwineWashExitTransition
+internal fun twineWashTransitionSpec(washDimState: ContentWashDimState? = null): ContentTransform {
+  if (washDimState != null && washDimState.isPopping) {
+    washDimState.isPopping = false
+  }
+  return TwineWashEnterTransition togetherWith TwineWashExitTransition
+}
 
-internal fun twineWashPopTransitionSpec(): ContentTransform =
-  TwineWashPopEnterTransition togetherWith TwineWashPopExitTransition
+internal fun twineWashPopTransitionSpec(
+  washDimState: ContentWashDimState? = null
+): ContentTransform {
+  if (washDimState != null && !washDimState.isPopping) {
+    washDimState.isPopping = true
+  }
+  return TwineWashPopEnterTransition togetherWith TwineWashPopExitTransition
+}
 
-internal fun twineWashPredictivePopTransitionSpec(): ContentTransform =
-  TwineWashPopEnterTransition togetherWith TwineWashPopExitTransition
+internal fun twineWashPredictivePopTransitionSpec(
+  washDimState: ContentWashDimState? = null
+): ContentTransform {
+  if (washDimState != null && !washDimState.isPopping) {
+    washDimState.isPopping = true
+  }
+  return TwineWashPopEnterTransition togetherWith TwineWashPopExitTransition
+}
+
+internal fun resolveWashMaskDirection(isEnteringEntry: Boolean, isPopping: Boolean): WashDirection =
+  if (isEnteringEntry != isPopping) {
+    WashDirection.Reveal
+  } else {
+    WashDirection.Dissolve
+  }
 
 internal fun Any.matchesNavContentKey(key: NavKey): Boolean {
   val actual = toString()
@@ -134,7 +157,11 @@ internal fun rememberContentWashNavDecorator(
   val lastStackSizeState = remember { mutableIntStateOf(backStackSize) }
   val isPoppingState = remember { mutableStateOf(false) }
   if (backStackSize != lastStackSizeState.intValue) {
-    isPoppingState.value = backStackSize < lastStackSizeState.intValue
+    val popping = backStackSize < lastStackSizeState.intValue
+    isPoppingState.value = popping
+    if (washDimState != null && washDimState.isPopping != popping) {
+      washDimState.isPopping = popping
+    }
     lastStackSizeState.intValue = backStackSize
   }
   val latestIsPopping = rememberUpdatedState(isPoppingState.value)
@@ -163,12 +190,15 @@ internal fun rememberContentWashNavDecorator(
           if (state == EnterExitState.Visible) 0f else 1f
         }
 
-      val washDirection =
-        if (transition.targetState == EnterExitState.Visible) {
-          WashDirection.Reveal
-        } else {
-          WashDirection.Dissolve
-        }
+      val isExitingEntry =
+        transition.targetState == EnterExitState.PostExit ||
+          transition.currentState == EnterExitState.PostExit
+      val isEnteringEntry = !isExitingEntry
+      val currentWashDimState = latestWashDimState.value
+      val isPopping = currentWashDimState?.isPopping ?: latestIsPopping.value
+      val latestEntryIsPopping = rememberUpdatedState(isPopping)
+      val maskDirection =
+        resolveWashMaskDirection(isEnteringEntry = isEnteringEntry, isPopping = isPopping)
 
       val callback = latestWeightCallback.value
       if (callback != null) {
@@ -181,52 +211,35 @@ internal fun rememberContentWashNavDecorator(
         }
       }
 
-      val entryStartAnchorProvider = remember {
-        {
-          if (latestIsPopping.value) {
-            latestEndAnchor.value()
-          } else {
-            latestStartAnchor.value()
-          }
-        }
-      }
-      val entryEndAnchorProvider = remember {
-        {
-          if (latestIsPopping.value) {
-            latestStartAnchor.value()
-          } else {
-            latestEndAnchor.value()
-          }
-        }
-      }
+      val entryStartAnchorProvider = remember { { latestStartAnchor.value() } }
+      val entryEndAnchorProvider = remember { { latestEndAnchor.value() } }
       val entrySlideFractionProvider =
-        remember(washDirection) {
+        remember(isEnteringEntry) {
           {
-            val isPopping = latestIsPopping.value
+            val popping = latestEntryIsPopping.value
             when {
-              washDirection == WashDirection.Reveal && !isPopping -> WASH_ENTER_SLIDE_FRACTION
-              washDirection == WashDirection.Dissolve && !isPopping -> WASH_EXIT_SLIDE_FRACTION
-              washDirection == WashDirection.Reveal && isPopping -> WASH_POP_ENTER_SLIDE_FRACTION
+              isEnteringEntry && !popping -> WASH_ENTER_SLIDE_FRACTION
+              !isEnteringEntry && !popping -> WASH_EXIT_SLIDE_FRACTION
+              isEnteringEntry && popping -> WASH_POP_ENTER_SLIDE_FRACTION
               else -> WASH_POP_EXIT_SLIDE_FRACTION
             }
           }
         }
       val entrySlideSignProvider =
-        remember(washDirection) {
+        remember(isEnteringEntry) {
           {
-            val isPopping = latestIsPopping.value
+            val popping = latestEntryIsPopping.value
             when {
-              washDirection == WashDirection.Reveal && !isPopping -> 1f
-              washDirection == WashDirection.Dissolve && !isPopping -> -1f
-              washDirection == WashDirection.Reveal && isPopping -> -1f
+              isEnteringEntry && !popping -> 1f
+              !isEnteringEntry && !popping -> -1f
+              isEnteringEntry && popping -> -1f
               else -> 1f
             }
           }
         }
 
-      val currentWashDimState = latestWashDimState.value
-      DisposableEffect(contentKey, washDirection, currentWashDimState) {
-        if (currentWashDimState != null && washDirection == WashDirection.Reveal) {
+      DisposableEffect(contentKey, maskDirection, currentWashDimState) {
+        if (currentWashDimState != null && maskDirection == WashDirection.Reveal) {
           currentWashDimState.bind(
             contentKey = contentKey,
             progressProvider = { 1f - washProgressState.value },
@@ -243,7 +256,7 @@ internal fun rememberContentWashNavDecorator(
           Modifier.fillMaxSize()
             .contentWashMask(
               progressProvider = { washProgressState.value },
-              directionProvider = { washDirection },
+              directionProvider = { maskDirection },
               startAnchorProvider = entryStartAnchorProvider,
               endAnchorProvider = entryEndAnchorProvider,
               slideFractionProvider = entrySlideFractionProvider,

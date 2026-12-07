@@ -31,9 +31,11 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
@@ -44,8 +46,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -54,7 +56,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -142,6 +143,19 @@ internal class PostSharedTransitionState(
     mainCompositionCount = (mainCompositionCount - 1).coerceAtLeast(0)
   }
 
+  private var readerCompositionCount by mutableIntStateOf(0)
+
+  val isReaderComposed: Boolean
+    get() = readerCompositionCount > 0
+
+  fun onReaderComposed() {
+    readerCompositionCount += 1
+  }
+
+  fun onReaderDisposed() {
+    readerCompositionCount = (readerCompositionCount - 1).coerceAtLeast(0)
+  }
+
   private var _isTopScreenMainOrReader by mutableStateOf(false)
   var isTopScreenMainOrReader: Boolean
     get() = isTopScreenMainOrReaderProvider?.invoke() ?: _isTopScreenMainOrReader
@@ -154,7 +168,16 @@ internal class PostSharedTransitionState(
 
   private var initialPost: ResolvedPost? = null
   private val sourceImageCornerRadii = mutableMapOf<String, Dp>()
+  private val retainedSourceCornerRadii = mutableMapOf<String, Dp>()
   private val sourceImageAnchors = mutableMapOf<String, Offset>()
+  private val retainedSourceImageAnchors = mutableMapOf<String, Offset>()
+
+  var activePostId by mutableStateOf<String?>(null)
+    internal set
+
+  private var imageViewerCompositionCount by mutableIntStateOf(0)
+  var activeImageViewerKey by mutableStateOf<String?>(null)
+    internal set
 
   var washStartAnchor by mutableStateOf(DefaultWashPushStartAnchor)
     internal set
@@ -164,14 +187,52 @@ internal class PostSharedTransitionState(
 
   fun onPostSelected(post: ResolvedPost) {
     initialPost = post
-    washStartAnchor = sourceImageAnchors[post.id] ?: DefaultWashPushStartAnchor
+    activePostId = post.id
+    retainedSourceCornerRadii.clear()
+    retainedSourceCornerRadii.putAll(sourceImageCornerRadii)
+    retainedSourceImageAnchors.clear()
+    retainedSourceImageAnchors.putAll(sourceImageAnchors)
+    washStartAnchor = sourceImageAnchorFor(post.id) ?: DefaultWashPushStartAnchor
     washEndAnchor = post.predictedReaderHeroAnchor()
+  }
+
+  fun onActiveReaderPostChanged(postId: String) {
+    if (activePostId != postId) {
+      activePostId = postId
+      washStartAnchor = sourceImageAnchorFor(postId) ?: DefaultWashPushStartAnchor
+      washEndAnchor = DefaultWashPushEndAnchor
+    }
+  }
+
+  fun onImageViewerOpened(sharedElementKey: String) {
+    activeImageViewerKey = sharedElementKey
+  }
+
+  fun onImageViewerComposed(sharedElementKey: String) {
+    imageViewerCompositionCount += 1
+    activeImageViewerKey = sharedElementKey
+  }
+
+  fun onImageViewerDisposed(sharedElementKey: String) {
+    imageViewerCompositionCount = (imageViewerCompositionCount - 1).coerceAtLeast(0)
+    if (imageViewerCompositionCount == 0 && activeImageViewerKey == sharedElementKey) {
+      activeImageViewerKey = null
+    }
+  }
+
+  fun clearImageViewerIfIdle() {
+    if (imageViewerCompositionCount == 0) {
+      activeImageViewerKey = null
+    }
   }
 
   fun initialPostFor(postId: String): ResolvedPost? = initialPost?.takeIf { it.id == postId }
 
   fun clearInitialPost() {
     initialPost = null
+    activePostId = null
+    retainedSourceCornerRadii.clear()
+    retainedSourceImageAnchors.clear()
     washStartAnchor = DefaultWashPushStartAnchor
     washEndAnchor = DefaultWashPushEndAnchor
   }
@@ -187,10 +248,16 @@ internal class PostSharedTransitionState(
   }
 
   fun sourceImageCornerRadiusFor(postId: String, fallback: Dp = 16.dp): Dp =
-    sourceImageCornerRadii[postId] ?: fallback
+    sourceImageCornerRadii[postId] ?: retainedSourceCornerRadii[postId] ?: fallback
+
+  fun sourceImageAnchorFor(postId: String): Offset? =
+    sourceImageAnchors[postId] ?: retainedSourceImageAnchors[postId]
 
   fun registerSourceImageAnchor(postId: String, normalizedCenter: Offset) {
     sourceImageAnchors[postId] = normalizedCenter
+    if (activePostId == postId) {
+      washStartAnchor = normalizedCenter
+    }
   }
 
   fun unregisterSourceImageAnchor(postId: String, normalizedCenter: Offset? = null) {
@@ -201,7 +268,7 @@ internal class PostSharedTransitionState(
 
   fun updateActiveTargetImageAnchor(postId: String, normalizedCenter: Offset) {
     washEndAnchor = normalizedCenter
-    washStartAnchor = sourceImageAnchors[postId] ?: DefaultWashPushStartAnchor
+    washStartAnchor = sourceImageAnchorFor(postId) ?: DefaultWashPushStartAnchor
   }
 }
 
@@ -217,6 +284,8 @@ internal data class ReaderInitialAppearance(
 @Immutable
 internal data class PostSharedImageTransition(
   val modifier: Modifier,
+  val clipModifier: Modifier,
+  val cornerRadiusProvider: () -> Dp,
   val isOverlayTransitionActive: Boolean,
 )
 
@@ -227,7 +296,7 @@ private const val READER_CHROME_OVERLAY_Z_INDEX = 1f
 private val PostSharedContentEnter: EnterTransition =
   fadeIn(animationSpec = SharedElementCrossfadeEnterSpec)
 
-private class AnimatedRoundedRectShape(private val cornerRadius: () -> Dp) : Shape {
+internal class AnimatedRoundedRectShape(private val cornerRadius: () -> Dp) : Shape {
   override fun createOutline(
     size: Size,
     layoutDirection: LayoutDirection,
@@ -248,6 +317,18 @@ private class AnimatedRoundedRectShape(private val cornerRadius: () -> Dp) : Sha
   }
 }
 
+internal fun Modifier.animatedRoundedCornerClip(
+  shape: Shape,
+  cornerRadiusProvider: () -> Dp,
+): Modifier =
+  this.graphicsLayer {
+    val radius = cornerRadiusProvider()
+    clip = radius > 0.dp
+    if (clip) {
+      this.shape = shape
+    }
+  }
+
 @Composable
 internal fun rememberPostSharedImageTransition(
   scope: PostSharedElementScope?,
@@ -267,37 +348,49 @@ internal fun rememberPostSharedImageTransition(
         transitionState.unregisterSourceImageAnchor(postId, lastRegisteredAnchor.value)
       }
     }
+  } else if (!registerAsSource && scope != null && transitionState != null) {
+    LaunchedEffect(transitionState, postId) { transitionState.onActiveReaderPostChanged(postId) }
   }
 
   val sharedTransitionScope = LocalSharedTransitionScope.current
   val animatedVisibilityScope = LocalPostSharedAnimatedVisibilityScope.current
   if (scope == null || sharedTransitionScope == null || animatedVisibilityScope == null) {
-    return PostSharedImageTransition(modifier = Modifier, isOverlayTransitionActive = false)
+    val staticShape = remember(ownCornerRadius) { RoundedCornerShape(ownCornerRadius) }
+    val staticRadiusProvider = remember(ownCornerRadius) { { ownCornerRadius } }
+    return PostSharedImageTransition(
+      modifier = Modifier,
+      clipModifier = Modifier.clip(staticShape),
+      cornerRadiusProvider = staticRadiusProvider,
+      isOverlayTransitionActive = false,
+    )
   }
 
   return with(sharedTransitionScope) {
     val sharedContentState =
       rememberSharedContentState(key = postImageSharedElementKey(scope, postId))
+    val isMatchedPostTransition =
+      transitionState?.isMainReaderTransition == true &&
+        (transitionState.activePostId == postId || sharedContentState.isMatchFound)
     val cornerRadiusState =
       animatedVisibilityScope.transition.animateDp(
         transitionSpec = { SharedImageCornerRadiusSpec },
         label = "postSharedImageCornerRadius",
       ) { state ->
-        if (state == EnterExitState.Visible) {
+        if (state == EnterExitState.Visible || !isMatchedPostTransition) {
           ownCornerRadius
         } else {
           peerCornerRadius
         }
       }
+    val cornerRadiusProvider = remember(cornerRadiusState) { { cornerRadiusState.value } }
     val clipShape =
-      remember(cornerRadiusState) { AnimatedRoundedRectShape { cornerRadiusState.value } }
-    val overlayClip =
-      remember(sharedTransitionScope, clipShape) { sharedTransitionScope.OverlayClip(clipShape) }
+      remember(cornerRadiusProvider) { AnimatedRoundedRectShape(cornerRadiusProvider) }
+    val clipModifier =
+      remember(clipShape, cornerRadiusProvider) {
+        Modifier.animatedRoundedCornerClip(clipShape, cornerRadiusProvider)
+      }
     val isOverlayTransitionActive =
       sharedContentState.isMatchFound && sharedTransitionScope.isTransitionActive
-    val resizeMode = remember {
-      SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop, Alignment.Center)
-    }
     val unmatchedRevealStates =
       if (fadeWhenUnmatched) {
         rememberReaderContentRevealStates(
@@ -351,9 +444,8 @@ internal fun rememberPostSharedImageTransition(
           enter = PostSharedContentEnter,
           exit = ExitTransition.None,
           boundsTransform = SharedImageBoundsTransform,
-          resizeMode = resizeMode,
+          resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
           zIndexInOverlay = overlayZIndex,
-          clipInOverlayDuringTransition = overlayClip,
         )
         .then(
           if (unmatchedRevealStates != null) {
@@ -372,6 +464,8 @@ internal fun rememberPostSharedImageTransition(
 
     PostSharedImageTransition(
       modifier = modifier,
+      clipModifier = clipModifier,
+      cornerRadiusProvider = cornerRadiusProvider,
       isOverlayTransitionActive = isOverlayTransitionActive,
     )
   }
