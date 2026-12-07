@@ -28,10 +28,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
@@ -55,7 +57,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,6 +72,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -486,9 +488,9 @@ fun App(
           WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND
         )
       val navigationWidth = if (isSideNavigationExpanded.value) FoldableDrawerWidth else 80.dp
-      val listPaneWidth = if (hasInlineNavigation) navigationWidth + 420.dp else 420.dp
 
       val density = LocalDensity.current
+      val layoutDirection = LocalLayoutDirection.current
       val containerSize = LocalWindowInfo.current.containerSize
       val windowWidth = with(density) { containerSize.width.toDp() }
       val windowHeight = with(density) { containerSize.height.toDp() }
@@ -500,6 +502,25 @@ fun App(
         )
       val isFloatingPaneLayout = isSplitCapableWindow
       val hasFloatingDrawerDeck = isSplitCapableWindow && !hasInlineNavigation
+      val systemInsetsPadding =
+        WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+      val startSystemInset =
+        if (isFloatingPaneLayout) systemInsetsPadding.calculateStartPadding(layoutDirection)
+        else 0.dp
+      val endSystemInset =
+        if (isFloatingPaneLayout) systemInsetsPadding.calculateEndPadding(layoutDirection) else 0.dp
+      val usableWindowWidth = (windowWidth - startSystemInset - endSystemInset).coerceAtLeast(0.dp)
+      val defaultListPaneContentWidth =
+        calculateDefaultListPaneContentWidth(
+          usableWindowWidth = usableWindowWidth,
+          hasInlineNavigation = hasInlineNavigation,
+        )
+      val listPaneWidth =
+        if (hasInlineNavigation) {
+          navigationWidth + defaultListPaneContentWidth
+        } else {
+          defaultListPaneContentWidth
+        }
       SideEffect {
         isFloatingPaneLayoutState.value = isFloatingPaneLayout
         hasFloatingDrawerDeckState.value = hasFloatingDrawerDeck
@@ -584,7 +605,7 @@ fun App(
       val paneScaffoldDirective =
         remember(
           baseDirective,
-          windowWidth,
+          usableWindowWidth,
           listPaneWidth,
           isReaderExpanded,
           forceSinglePane,
@@ -592,7 +613,7 @@ fun App(
         ) {
           calculateReaderPaneScaffoldDirective(
             baseDirective = baseDirective,
-            windowWidth = windowWidth,
+            windowWidth = usableWindowWidth,
             listPaneWidth = listPaneWidth,
             minReaderPaneWidth = minReaderPaneWidth,
             isReaderExpanded = isReaderExpanded,
@@ -607,16 +628,32 @@ fun App(
           isReaderExpanded = isReaderExpanded,
         )
 
-      val listPaneContentWidth = rememberSaveable { mutableFloatStateOf(420f) }
+      val userPreferredListPaneContentWidth = rememberSaveable { mutableStateOf<Float?>(null) }
+      val effectiveListPaneContentWidth =
+        userPreferredListPaneContentWidth.value?.dp ?: defaultListPaneContentWidth
       val navigationPaneWidth = if (hasInlineNavigation) navigationWidth else 0.dp
       val listPaneWidthLimits =
-        remember(density, navigationPaneWidth, windowWidth, partitionSpacerSize) {
+        remember(
+          density,
+          windowWidth,
+          startSystemInset,
+          endSystemInset,
+          navigationPaneWidth,
+          partitionSpacerSize,
+        ) {
+          val rangeDp =
+            calculateListPaneWidthRange(
+              windowWidth = windowWidth,
+              startSystemInset = startSystemInset,
+              endSystemInset = endSystemInset,
+              navigationPaneWidth = navigationPaneWidth,
+              partitionSpacerSize = partitionSpacerSize,
+              minListPaneContentWidth = minListPaneContentWidth,
+              minReaderPaneWidth = minReaderPaneWidth,
+            )
           with(density) {
-            val min = (navigationPaneWidth + minListPaneContentWidth).roundToPx()
-            val max =
-              (windowWidth - partitionSpacerSize - minReaderPaneWidth)
-                .roundToPx()
-                .coerceAtLeast(min)
+            val min = rangeDp.start.roundToPx()
+            val max = rangeDp.endInclusive.roundToPx().coerceAtLeast(min)
             min..max
           }
         }
@@ -627,25 +664,30 @@ fun App(
           ambientBackdropController.clearPendingReader()
         }
       }
-      val listPaneWidthDp =
+      val listPaneSlotWidthDp =
         remember(
           density,
+          startSystemInset,
           navigationPaneWidth,
-          listPaneContentWidth.floatValue,
+          effectiveListPaneContentWidth,
           listPaneWidthLimits,
         ) {
           val paneWidthPx =
-            with(density) { (navigationPaneWidth + listPaneContentWidth.floatValue.dp).roundToPx() }
+            with(density) {
+                (startSystemInset + navigationPaneWidth + effectiveListPaneContentWidth).roundToPx()
+              }
               .coerceIn(listPaneWidthLimits)
           with(density) { paneWidthPx.toDp() }
         }
+      val visibleListPaneWidthDp =
+        (listPaneSlotWidthDp - startSystemInset).coerceAtLeast(minListPaneContentWidth)
       val listPaneSizeClass =
-        remember(isTwoPane, windowInfo.windowSizeClass, listPaneWidthDp, windowHeight) {
+        remember(isTwoPane, windowInfo.windowSizeClass, visibleListPaneWidthDp, windowHeight) {
           if (!isTwoPane) {
             windowInfo.windowSizeClass
           } else {
             WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(
-              widthDp = listPaneWidthDp.value,
+              widthDp = visibleListPaneWidthDp.value,
               heightDp = windowHeight.value,
             )
           }
@@ -655,9 +697,9 @@ fun App(
         remember(
           isTwoPane,
           windowInfo.windowSizeClass,
-          windowWidth,
+          usableWindowWidth,
           partitionSpacerSize,
-          listPaneWidthDp,
+          visibleListPaneWidthDp,
           minReaderPaneWidth,
           windowHeight,
         ) {
@@ -666,9 +708,9 @@ fun App(
           } else {
             val readerPaneWidth =
               calculateReaderPaneWidth(
-                windowWidth = windowWidth,
+                windowWidth = usableWindowWidth,
                 partitionSpacerWidth = partitionSpacerSize,
-                listPaneWidth = listPaneWidthDp,
+                listPaneWidth = visibleListPaneWidthDp,
                 minReaderPaneWidth = minReaderPaneWidth,
               )
             WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(
@@ -926,6 +968,10 @@ fun App(
         }
 
       val halfSpacerPx = with(density) { partitionSpacerSize.roundToPx() } / 2
+      val currentHalfSpacerPx by rememberUpdatedState(halfSpacerPx)
+      val currentListPaneWidthLimits by rememberUpdatedState(listPaneWidthLimits)
+      val currentStartSystemInset by rememberUpdatedState(startSystemInset)
+      val currentNavigationPaneWidth by rememberUpdatedState(navigationPaneWidth)
       val dividerCenterRef = remember { FloatRef(Float.NaN) }
       val paneExpansionState =
         rememberPaneExpansionState(
@@ -936,16 +982,24 @@ fun App(
             } else {
               val target =
                 (currentOffset + delta).coerceIn(
-                  (listPaneWidthLimits.first + halfSpacerPx).toFloat(),
-                  (listPaneWidthLimits.last + halfSpacerPx).toFloat(),
+                  (currentListPaneWidthLimits.first + currentHalfSpacerPx).toFloat(),
+                  (currentListPaneWidthLimits.last + currentHalfSpacerPx).toFloat(),
                 )
               target - currentOffset
             }
           }
         )
-      LaunchedEffect(navigationPaneWidth, listPaneWidthLimits, density) {
+      LaunchedEffect(
+        startSystemInset,
+        navigationPaneWidth,
+        effectiveListPaneContentWidth,
+        listPaneWidthLimits,
+        density,
+      ) {
         val paneWidthPx =
-          with(density) { (navigationPaneWidth + listPaneContentWidth.floatValue.dp).roundToPx() }
+          with(density) {
+            (startSystemInset + navigationPaneWidth + effectiveListPaneContentWidth).roundToPx()
+          }
         paneExpansionState.setFirstPaneWidth(paneWidthPx.coerceIn(listPaneWidthLimits))
       }
       val listDetailSceneStrategy =
@@ -965,8 +1019,9 @@ fun App(
                 wasDragged = false
                 val center = dividerCenterRef.value
                 if (!center.isNaN()) {
-                  val paneWidth = with(density) { (center - halfSpacerPx).toDp() }
-                  listPaneContentWidth.floatValue = (paneWidth - navigationPaneWidth).value
+                  val paneWidth = with(density) { (center - currentHalfSpacerPx).toDp() }
+                  userPreferredListPaneContentWidth.value =
+                    (paneWidth - currentStartSystemInset - currentNavigationPaneWidth).value
                 }
               }
             }
@@ -974,13 +1029,11 @@ fun App(
             val dragHandleInsetModifier =
               if (isFloatingPaneLayout) {
                 Modifier.windowInsetsPadding(
-                    WindowInsets.systemBars
-                      .union(WindowInsets.displayCutout)
-                      .only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)
+                    floatingPaneOuterSystemInsets(WindowInsetsSides.Top + WindowInsetsSides.Bottom)
                   )
                   .padding(
                     top = floatingPaneOuterTopPadding,
-                    bottom = FoldablePaneOuterBottomPadding,
+                    bottom = floatingPaneOuterBottomPadding,
                   )
               } else {
                 Modifier
@@ -1311,6 +1364,29 @@ internal fun shouldUseListDetailForSinglePane(
   isReaderExpanded: Boolean,
 ): Boolean {
   return isDesktop || isSplitCapableWindow || isReaderExpanded
+}
+
+internal fun calculateDefaultListPaneContentWidth(
+  usableWindowWidth: Dp,
+  hasInlineNavigation: Boolean,
+): Dp {
+  if (hasInlineNavigation) return 420.dp
+  return (usableWindowWidth * 0.43f).coerceIn(360.dp, 420.dp)
+}
+
+internal fun calculateListPaneWidthRange(
+  windowWidth: Dp,
+  startSystemInset: Dp,
+  endSystemInset: Dp,
+  navigationPaneWidth: Dp,
+  partitionSpacerSize: Dp,
+  minListPaneContentWidth: Dp,
+  minReaderPaneWidth: Dp,
+): ClosedRange<Dp> {
+  val min = startSystemInset + navigationPaneWidth + minListPaneContentWidth
+  val max =
+    (windowWidth - endSystemInset - partitionSpacerSize - minReaderPaneWidth).coerceAtLeast(min)
+  return min..max
 }
 
 internal fun calculateReaderPaneWidth(

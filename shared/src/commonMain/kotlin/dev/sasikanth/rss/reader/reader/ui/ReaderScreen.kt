@@ -111,6 +111,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.markdownComponents
+import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.ReaderNavIcon
@@ -1965,7 +1966,7 @@ private val READER_ACTIONS_PANEL_COLLAPSED_HEIGHT = 64.dp
 @Composable
 private fun readerActionsPanelBottomInset(): Dp =
   if (LocalIsFloatingPane.current) {
-    16.dp
+    LocalFloatingPaneBottomBarPadding.current
   } else {
     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
   }

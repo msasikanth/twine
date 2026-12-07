@@ -96,6 +96,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
+import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.PaneContentAvailability
@@ -1101,7 +1102,11 @@ private fun HomeContent(
 
       val isFloatingPane = LocalIsFloatingPane.current
       val floatingBottomBarExtraPadding =
-        if (platform == Platform.Desktop || isFloatingPane) 16.dp else 0.dp
+        when {
+          isFloatingPane -> LocalFloatingPaneBottomBarPadding.current
+          platform == Platform.Desktop -> 16.dp
+          else -> 0.dp
+        }
       val bottomOverlayModifier =
         remember(
           canShowBottomBar,
@@ -1194,10 +1199,10 @@ private fun HomeBottomBar(
 ) {
   val isFloatingPane = LocalIsFloatingPane.current
   val scaffoldBottomPadding =
-    if (platform == Platform.Desktop || isFloatingPane) {
-      16.dp
-    } else {
-      0.dp
+    when {
+      isFloatingPane -> LocalFloatingPaneBottomBarPadding.current
+      platform == Platform.Desktop -> 16.dp
+      else -> 0.dp
     }
 
   val bottomBarModifier =
