@@ -279,7 +279,8 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
       remember(navigator) {
         derivedStateOf {
           val top = navigator.backStack.lastOrNull()
-          top is Screen.Reader || top.isPrimarySettingsDetailRoute()
+          (top is Screen.Reader && top.readerScreenArgs.fromScreen !is FromScreen.Search) ||
+            top.isPrimarySettingsDetailRoute()
         }
       }
     val floatingPaneEnabled = isFloatingPaneLayout.value
@@ -318,6 +319,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
             foldablePaneHostState.isAutoSelectedSettingsDetail = false
             foldablePaneHostState.lastAutoSelectedKey = null
           },
+          onRootBack = { navigator.goBack() },
           homeContent = { openDrawer ->
             val viewModel = viewModel { homeViewModel() }
 
