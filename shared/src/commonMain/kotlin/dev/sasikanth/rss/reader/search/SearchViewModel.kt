@@ -33,6 +33,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,7 +54,12 @@ import me.tatarka.inject.annotations.Inject
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @Stable
 @Inject
-class SearchViewModel(private val rssRepository: RssRepository) : ViewModel() {
+class SearchViewModel(
+  private val rssRepository: RssRepository,
+  private val observableActiveReaderPost: ObservableActiveReaderPost,
+) : ViewModel() {
+
+  val activeReaderPostId: StateFlow<String?> = observableActiveReaderPost.activePostId
 
   val sources by lazy {
     Pager(config = PagingConfig(pageSize = 20)) { rssRepository.sources() }

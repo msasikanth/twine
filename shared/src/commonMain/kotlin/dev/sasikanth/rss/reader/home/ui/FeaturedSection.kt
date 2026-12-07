@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.PageIndicatorState
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
@@ -71,21 +72,26 @@ internal fun FeaturedSection(
 ) {
   val layoutDirection = LocalLayoutDirection.current
   val density = LocalDensity.current
+  val isFloatingPane = LocalIsFloatingPane.current
 
-  val systemBars = WindowInsets.systemBars
-  val systemBarsPaddingValues =
-    remember(systemBars, density) {
-      systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(density)
-    }
   val systemBarsHorizontalPadding =
-    remember(systemBarsPaddingValues, layoutDirection) {
-      val systemBarsStartPadding = systemBarsPaddingValues.calculateStartPadding(layoutDirection)
-      val systemBarsEndPadding = systemBarsPaddingValues.calculateEndPadding(layoutDirection)
+    if (isFloatingPane) {
+      0.dp
+    } else {
+      val systemBars = WindowInsets.systemBars
+      val systemBarsPaddingValues =
+        remember(systemBars, density) {
+          systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(density)
+        }
+      remember(systemBarsPaddingValues, layoutDirection) {
+        val systemBarsStartPadding = systemBarsPaddingValues.calculateStartPadding(layoutDirection)
+        val systemBarsEndPadding = systemBarsPaddingValues.calculateEndPadding(layoutDirection)
 
-      if (systemBarsStartPadding > systemBarsEndPadding) {
-        systemBarsStartPadding
-      } else {
-        systemBarsEndPadding
+        if (systemBarsStartPadding > systemBarsEndPadding) {
+          systemBarsStartPadding
+        } else {
+          systemBarsEndPadding
+        }
       }
     }
 

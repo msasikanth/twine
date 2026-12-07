@@ -92,12 +92,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
+import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
+import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
+import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
@@ -216,6 +221,11 @@ internal fun HomeScreen(
   openCurrentlyPlaying: () -> Unit,
   onMenuClicked: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  isFoldablePaneLayout: Boolean = false,
+  isDrawerOpen: Boolean = false,
+  onPostsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
+  canAutoSelectFirstPost: Boolean = false,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val initialPinnedSourceIds =
@@ -351,6 +361,11 @@ internal fun HomeScreen(
       onStopPlayback = viewModel::stopPlayback,
       onScrollStateChanged = viewModel::onScrollStateChanged,
       snackbarHostState = snackbarHostState,
+      isFoldablePaneLayout = isFoldablePaneLayout,
+      isDrawerOpen = isDrawerOpen,
+      onPostsAvailabilityChanged = onPostsAvailabilityChanged,
+      onAutoSelectFirstPost = onAutoSelectFirstPost,
+      canAutoSelectFirstPost = canAutoSelectFirstPost,
       pendingAnchorScroll = pendingAnchorScroll,
       onAnchorScrollHandled = { handled ->
         if (pendingAnchorScroll === handled) {
@@ -381,6 +396,11 @@ private fun HomeContent(
   activeReaderPostId: String? = null,
   onScrollStateChanged: (Boolean) -> Unit = {},
   snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+  isFoldablePaneLayout: Boolean = false,
+  isDrawerOpen: Boolean = false,
+  onPostsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
+  canAutoSelectFirstPost: Boolean = false,
   pendingAnchorScroll: MarkAboveScrollTarget? = null,
   onAnchorScrollHandled: (MarkAboveScrollTarget) -> Unit = {},
 ) {
@@ -691,7 +711,9 @@ private fun HomeContent(
             listState = postsListState,
             hasUnreadPosts = latestState.hasUnreadPosts,
             confirmMarkAllAsRead = latestState.confirmMarkAllAsRead,
-            showBackButton = !hasInlineNavigation && latestState.activeSource != null,
+            showBackButton =
+              !hasInlineNavigation && !isFoldablePaneLayout && latestState.activeSource != null,
+            isDrawerOpen = isDrawerOpen,
             onMenuClicked = onMenuClicked,
             onBackClicked = onHomeSelected,
             onShowPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(true)) },
@@ -924,6 +946,52 @@ private fun HomeContent(
             }
           }
 
+          val currentOnPostsAvailabilityChanged by rememberUpdatedState(onPostsAvailabilityChanged)
+          val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
+          val availability =
+            when {
+              state.hasFeeds == false -> PaneContentAvailability.Empty
+              state.hasFeeds == null || posts == null -> PaneContentAvailability.Loading
+              featuredPosts.isNotEmpty() || posts.itemCount > 0 -> PaneContentAvailability.HasPosts
+              showEmptyState && hasNoContent && posts.loadState.refresh is LoadState.NotLoading ->
+                PaneContentAvailability.Empty
+              else -> PaneContentAvailability.Loading
+            }
+          LaunchedEffect(availability) { currentOnPostsAvailabilityChanged(availability) }
+
+          LaunchedEffect(
+            canAutoSelectFirstPost,
+            state.hasFeeds,
+            state.activeSource?.id,
+            state.postsType,
+            state.postsSortOrder,
+            posts,
+          ) {
+            if (!canAutoSelectFirstPost || posts == null || state.hasFeeds != true) {
+              return@LaunchedEffect
+            }
+            withTimeoutOrNull(120) {
+              snapshotFlow { posts.loadState.refresh is LoadState.Loading }.first { it }
+            }
+            val activeSource = state.activeSource
+            val firstPost =
+              snapshotFlow {
+                  if (posts.loadState.refresh is LoadState.NotLoading && posts.itemCount > 0) {
+                    val candidate = runCatching { posts.peek(0) }.getOrNull()
+                    if (candidate != null && postMatchesActiveSource(candidate, activeSource)) {
+                      candidate
+                    } else {
+                      null
+                    }
+                  } else {
+                    null
+                  }
+                }
+                .filterNotNull()
+                .first()
+            currentOnAutoSelectFirstPost(0, firstPost)
+          }
+
           when {
             state.hasFeeds == null || posts == null -> {
               // no-op
@@ -1031,12 +1099,21 @@ private fun HomeContent(
           }
         }
 
+      val isFloatingPane = LocalIsFloatingPane.current
+      val floatingBottomBarExtraPadding =
+        if (platform == Platform.Desktop || isFloatingPane) 16.dp else 0.dp
       val bottomOverlayModifier =
-        remember(canShowBottomBar, hasActiveTrack, bottomBarScrollState) {
+        remember(
+          canShowBottomBar,
+          hasActiveTrack,
+          bottomBarScrollState,
+          floatingBottomBarExtraPadding,
+        ) {
           Modifier.navigationBarsPadding()
             .padding(
               bottom =
-                if (canShowBottomBar || hasActiveTrack) PINNED_SOURCES_BOTTOM_BAR_HEIGHT else 0.dp
+                (if (canShowBottomBar || hasActiveTrack) PINNED_SOURCES_BOTTOM_BAR_HEIGHT
+                else 0.dp) + floatingBottomBarExtraPadding
             )
             .graphicsLayer {
               translationY =
@@ -1115,8 +1192,9 @@ private fun HomeBottomBar(
   onOpenCurrentlyPlaying: () -> Unit,
   onStopPlayback: () -> Unit,
 ) {
+  val isFloatingPane = LocalIsFloatingPane.current
   val scaffoldBottomPadding =
-    if (platform == Platform.Desktop) {
+    if (platform == Platform.Desktop || isFloatingPane) {
       16.dp
     } else {
       0.dp
@@ -1357,6 +1435,15 @@ internal fun shouldWaitForPostsBeforeRestoreScroll(
   targetIsFeatured: Boolean,
   savedScrollOffset: Int?,
 ): Boolean = !targetIsFeatured || (savedScrollOffset != null && savedScrollOffset < 0)
+
+private fun postMatchesActiveSource(post: ResolvedPost, activeSource: Source?): Boolean {
+  return when (activeSource) {
+    null -> true
+    is Feed -> post.sourceId == activeSource.id
+    is FeedGroup -> post.sourceId in activeSource.feedIds
+    else -> true
+  }
+}
 
 @Preview(locale = "en")
 @Composable

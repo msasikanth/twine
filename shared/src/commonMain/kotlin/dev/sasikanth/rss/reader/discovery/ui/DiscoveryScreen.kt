@@ -115,6 +115,8 @@ import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.ArrowUp
 import dev.sasikanth.rss.reader.resources.icons.Close
+import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.RSS
 import dev.sasikanth.rss.reader.resources.icons.Search
@@ -159,6 +161,7 @@ import twine.shared.generated.resources.discoverySearchAllCategories
 import twine.shared.generated.resources.discoverySearchHintWithUrl
 import twine.shared.generated.resources.discoveryTitle
 import twine.shared.generated.resources.discoveryUnlockUnlimited
+import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.scrollToTop
 
 private val CategoryChipShape = RoundedCornerShape(12.dp)
@@ -175,6 +178,8 @@ fun DiscoveryScreen(
   onImportOpml: () -> Unit = {},
   openPaywall: () -> Unit = {},
   modifier: Modifier = Modifier,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -206,6 +211,8 @@ fun DiscoveryScreen(
     onImportOpml = onImportOpml,
     openPaywall = openPaywall,
     modifier = modifier,
+    useMenuIcon = useMenuIcon,
+    isDrawerOpen = isDrawerOpen,
   )
 }
 
@@ -220,6 +227,8 @@ private fun DiscoveryContent(
   onImportOpml: () -> Unit,
   openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
 ) {
   val colorScheme = AppTheme.colorScheme
   val layoutDirection = LocalLayoutDirection.current
@@ -246,6 +255,8 @@ private fun DiscoveryContent(
         onImportOpml = onImportOpml,
         openPaywall = openPaywall,
         dispatch = dispatch,
+        useMenuIcon = useMenuIcon,
+        isDrawerOpen = isDrawerOpen,
       )
     },
     bottomBar = {
@@ -449,6 +460,8 @@ private fun DiscoveryTopBar(
   onImportOpml: () -> Unit,
   openPaywall: () -> Unit,
   dispatch: (DiscoveryEvent) -> Unit,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
 ) {
   val colorScheme = AppTheme.colorScheme
   val focusManager = LocalFocusManager.current
@@ -515,6 +528,14 @@ private fun DiscoveryTopBar(
         title = stringResource(Res.string.discoveryTitle),
         onBackClick = goBack,
         showDivider = false,
+        navigationIcon =
+          when {
+            !useMenuIcon -> TwineIcons.ArrowBack
+            isDrawerOpen -> TwineIcons.MenuOpen
+            else -> TwineIcons.Menu
+          },
+        navigationIconLabel =
+          stringResource(if (useMenuIcon) Res.string.moreMenuOptions else Res.string.buttonGoBack),
       )
     }
 

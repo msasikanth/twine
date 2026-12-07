@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ContextActionItem
 import dev.sasikanth.rss.reader.components.ContextActionsBottomBar
@@ -270,15 +271,20 @@ private fun ExpandedDrawerContent(
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-  val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val isFloatingPane = LocalIsFloatingPane.current
+  val statusBarTopPadding =
+    if (isFloatingPane) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val navBarBottomPadding =
+    if (isFloatingPane) 0.dp
+    else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val startInsetModifier =
+    if (isFloatingPane) {
+      Modifier
+    } else {
+      Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
+    }
 
-  Column(
-    modifier =
-      Modifier.fillMaxWidth()
-        .fillMaxHeight()
-        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
-  ) {
+  Column(modifier = Modifier.fillMaxWidth().fillMaxHeight().then(startInsetModifier)) {
     Box(modifier = Modifier.fillMaxSize()) {
       val allSources = state.sources.collectAsLazyPagingItems()
       val isInSearchMode = searchQuery.text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS
@@ -715,8 +721,18 @@ private fun CollapsedDrawerContent(
   val sources = state.sources.collectAsLazyPagingItems()
   val colorScheme = AppTheme.colorScheme
   val lazyListState = rememberLazyListState()
-  val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-  val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val isFloatingPane = LocalIsFloatingPane.current
+  val statusBarTopPadding =
+    if (isFloatingPane) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val navBarBottomPadding =
+    if (isFloatingPane) 0.dp
+    else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val startInsetModifier =
+    if (isFloatingPane) {
+      Modifier
+    } else {
+      Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
+    }
 
   val navigationRailItemColors =
     NavigationRailItemDefaults.colors(
@@ -728,7 +744,7 @@ private fun CollapsedDrawerContent(
   LazyColumn(
     modifier =
       Modifier.fillMaxSize()
-        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
+        .then(startInsetModifier)
         .edgeToEdgeVerticalFade(listState = lazyListState),
     state = lazyListState,
     contentPadding =
