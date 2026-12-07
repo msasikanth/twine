@@ -111,6 +111,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.markdownComponents
+import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.ReaderNavIcon
@@ -963,8 +964,6 @@ internal fun ReaderScreen(
             }
           val startInset = paddingValues.calculateStartPadding(layoutDirection)
           val endInset = paddingValues.calculateEndPadding(layoutDirection)
-          val pagerContentPadding =
-            remember(startInset, endInset) { PaddingValues(start = startInset, end = endInset) }
 
           val markdownComponents =
             remember(isDarkTheme) {
@@ -1073,119 +1072,121 @@ internal fun ReaderScreen(
                 )
               }
 
-              HorizontalPager(
-                modifier =
-                  Modifier.widthIn(max = readerContentMaxWidth)
-                    .fillMaxSize()
-                    .align(Alignment.Center),
-                state = pagerState,
-                overscrollEffect = null,
-                beyondViewportPageCount = if (hasInitialTransitionSettled) 1 else 0,
-                contentPadding = pagerContentPadding,
-                key = { page ->
-                  resolveReaderPagePost(
-                      page = page,
-                      pagedItemCount = posts.itemCount,
-                      getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
-                      initialPost = initialPost,
-                      targetInitialPage = targetInitialPage,
-                    )
-                    ?.let { it.id + it.sourceId } ?: page
-                },
-              ) { page ->
-                val readerPost =
-                  if (page in 0 until posts.itemCount) {
-                    posts[page] ?: initialPost?.takeIf { page == targetInitialPage }
-                  } else {
-                    initialPost?.takeIf { page == targetInitialPage }
-                  }
-
-                if (readerPost != null) {
-                  val pageViewModel = pageViewModelFactory.invoke(readerPost)
-                  val showFullArticle by pageViewModel.showFullArticle.collectAsStateWithLifecycle()
-
-                  DisposableEffect(readerPost.id) {
-                    onDispose {
-                      podcastHeroVisibility.remove(readerPost.id)
-                      pageBackdropVisibilityProviders.remove(readerPost.id)
-                      enrichedPodcastArtworkUrls.remove(readerPost.id)
+              Box(modifier = Modifier.fillMaxSize().padding(start = startInset, end = endInset)) {
+                HorizontalPager(
+                  modifier =
+                    Modifier.widthIn(max = readerContentMaxWidth)
+                      .fillMaxSize()
+                      .align(Alignment.Center),
+                  state = pagerState,
+                  overscrollEffect = null,
+                  beyondViewportPageCount = if (hasInitialTransitionSettled) 1 else 0,
+                  key = { page ->
+                    resolveReaderPagePost(
+                        page = page,
+                        pagedItemCount = posts.itemCount,
+                        getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+                        initialPost = initialPost,
+                        targetInitialPage = targetInitialPage,
+                      )
+                      ?.let { it.id + it.sourceId } ?: page
+                  },
+                ) { page ->
+                  val readerPost =
+                    if (page in 0 until posts.itemCount) {
+                      posts[page] ?: initialPost?.takeIf { page == targetInitialPage }
+                    } else {
+                      initialPost?.takeIf { page == targetInitialPage }
                     }
-                  }
 
-                  ReaderPage(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPaddingValues = readerContentPadding,
-                    pageViewModel = pageViewModel,
-                    readerPost = readerPost,
-                    showFullArticle = showFullArticle,
-                    page = page,
-                    pagerState = pagerState,
-                    markdownComponents = markdownComponents,
-                    playbackStateFlow = viewModel.playbackState,
-                    isDarkTheme = isDarkTheme,
-                    themeVariant = effectiveThemeVariant,
-                    fromScreen = state.fromScreen,
-                    sharedElementScope =
-                      if (page == pagerState.currentPage) readerSharedScope else null,
-                    onBookmarkClick = {
-                      viewModel.dispatch(
-                        ReaderEvent.TogglePostBookmark(
-                          postId = readerPost.id,
-                          currentBookmarkStatus = readerPost.bookmarked,
-                        )
-                      )
-                    },
-                    onMarkAsUnread = {
-                      viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = readerPost.id))
-                    },
-                    onTogglePostRead = {
-                      viewModel.dispatch(
-                        ReaderEvent.TogglePostReadStatus(
-                          postId = readerPost.id,
-                          currentReadStatus = readerPost.read,
-                        )
-                      )
-                    },
-                    onImageClick = onImageClick,
-                    onWatchVideo = { url -> handleWatchVideo(url, false) },
-                    onVideoClick = { video -> handleWatchVideo(video.src, video.isDirect) },
-                    onOpenWebsite = {
-                      coroutineScope.launch { linkHandler.openLink(readerPost.link) }
-                    },
-                    onPauseAudio = viewModel::pauseAudio,
-                    onResumeAudio = viewModel::resumeAudio,
-                    onSeekAudio = viewModel::seekAudio,
-                    onSeekForward = viewModel::seekForward,
-                    onSeekBackward = viewModel::seekBackward,
-                    onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
-                    onOpenSleepTimer = {
-                      viewModel.dispatch(
-                        ReaderEvent.ShowPanelContent(
-                          ReaderPanelContent.SleepTimer(
-                            targetPostId = readerPost.id,
-                            openedFromPlayer = false,
-                          )
-                        )
-                      )
-                    },
-                    onHeroVisibilityChanged = { visible ->
-                      podcastHeroVisibility[readerPost.id] = visible
-                    },
-                    onBackdropVisibilityProviderChanged = { provider ->
-                      if (provider != null) {
-                        pageBackdropVisibilityProviders[readerPost.id] = provider
-                      } else {
+                  if (readerPost != null) {
+                    val pageViewModel = pageViewModelFactory.invoke(readerPost)
+                    val showFullArticle by
+                      pageViewModel.showFullArticle.collectAsStateWithLifecycle()
+
+                    DisposableEffect(readerPost.id) {
+                      onDispose {
+                        podcastHeroVisibility.remove(readerPost.id)
                         pageBackdropVisibilityProviders.remove(readerPost.id)
-                      }
-                    },
-                    onResolvedCoverArtUrlChanged = { url ->
-                      if (!url.isNullOrBlank()) {
-                        enrichedPodcastArtworkUrls[readerPost.id] = url
-                      } else {
                         enrichedPodcastArtworkUrls.remove(readerPost.id)
                       }
-                    },
-                  )
+                    }
+
+                    ReaderPage(
+                      modifier = Modifier.fillMaxSize(),
+                      contentPaddingValues = readerContentPadding,
+                      pageViewModel = pageViewModel,
+                      readerPost = readerPost,
+                      showFullArticle = showFullArticle,
+                      page = page,
+                      pagerState = pagerState,
+                      markdownComponents = markdownComponents,
+                      playbackStateFlow = viewModel.playbackState,
+                      isDarkTheme = isDarkTheme,
+                      themeVariant = effectiveThemeVariant,
+                      fromScreen = state.fromScreen,
+                      sharedElementScope =
+                        if (page == pagerState.currentPage) readerSharedScope else null,
+                      onBookmarkClick = {
+                        viewModel.dispatch(
+                          ReaderEvent.TogglePostBookmark(
+                            postId = readerPost.id,
+                            currentBookmarkStatus = readerPost.bookmarked,
+                          )
+                        )
+                      },
+                      onMarkAsUnread = {
+                        viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = readerPost.id))
+                      },
+                      onTogglePostRead = {
+                        viewModel.dispatch(
+                          ReaderEvent.TogglePostReadStatus(
+                            postId = readerPost.id,
+                            currentReadStatus = readerPost.read,
+                          )
+                        )
+                      },
+                      onImageClick = onImageClick,
+                      onWatchVideo = { url -> handleWatchVideo(url, false) },
+                      onVideoClick = { video -> handleWatchVideo(video.src, video.isDirect) },
+                      onOpenWebsite = {
+                        coroutineScope.launch { linkHandler.openLink(readerPost.link) }
+                      },
+                      onPauseAudio = viewModel::pauseAudio,
+                      onResumeAudio = viewModel::resumeAudio,
+                      onSeekAudio = viewModel::seekAudio,
+                      onSeekForward = viewModel::seekForward,
+                      onSeekBackward = viewModel::seekBackward,
+                      onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
+                      onOpenSleepTimer = {
+                        viewModel.dispatch(
+                          ReaderEvent.ShowPanelContent(
+                            ReaderPanelContent.SleepTimer(
+                              targetPostId = readerPost.id,
+                              openedFromPlayer = false,
+                            )
+                          )
+                        )
+                      },
+                      onHeroVisibilityChanged = { visible ->
+                        podcastHeroVisibility[readerPost.id] = visible
+                      },
+                      onBackdropVisibilityProviderChanged = { provider ->
+                        if (provider != null) {
+                          pageBackdropVisibilityProviders[readerPost.id] = provider
+                        } else {
+                          pageBackdropVisibilityProviders.remove(readerPost.id)
+                        }
+                      },
+                      onResolvedCoverArtUrlChanged = { url ->
+                        if (!url.isNullOrBlank()) {
+                          enrichedPodcastArtworkUrls[readerPost.id] = url
+                        } else {
+                          enrichedPodcastArtworkUrls.remove(readerPost.id)
+                        }
+                      },
+                    )
+                  }
                 }
               }
             }
@@ -1204,7 +1205,8 @@ internal fun ReaderScreen(
 
           if (settledPost != null && settledPageViewModel != null) {
             ReaderSettledActionsPanel(
-              modifier = Modifier.align(Alignment.BottomCenter),
+              modifier =
+                Modifier.align(Alignment.BottomCenter).padding(start = startInset, end = endInset),
               sharedPillTransition =
                 rememberFloatingBottomBarSharedTransition(enabled = isReaderSharedChromeEnabled),
               settledPost = settledPost,
@@ -1965,7 +1967,7 @@ private val READER_ACTIONS_PANEL_COLLAPSED_HEIGHT = 64.dp
 @Composable
 private fun readerActionsPanelBottomInset(): Dp =
   if (LocalIsFloatingPane.current) {
-    16.dp
+    LocalFloatingPaneBottomBarPadding.current
   } else {
     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
   }

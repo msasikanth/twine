@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
@@ -76,10 +77,12 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 internal val LocalIsFloatingPane = staticCompositionLocalOf { false }
+internal val LocalFloatingPaneBottomBarPadding = staticCompositionLocalOf { 16.dp }
 
 internal val FoldablePaneOuterHorizontalPadding = 8.dp
 internal val FoldablePaneOuterTopPadding = 4.dp
 internal val FoldablePaneOuterBottomPadding = 8.dp
+internal val FoldableApplePaneOuterBottomPadding = 20.dp
 internal val FoldablePaneCenterGutter = 16.dp
 internal val FoldableDrawerWidth = 340.dp
 internal val FoldableDrawerGap = 12.dp
@@ -89,18 +92,26 @@ internal val FoldablePaneShape = RoundedCornerShape(FoldablePaneCornerRadius)
 internal val floatingPaneOuterTopPadding: Dp
   get() = if (platform is Platform.Desktop) 8.dp else FoldablePaneOuterTopPadding
 
+internal val floatingPaneOuterBottomPadding: Dp
+  get() =
+    if (platform is Platform.Apple) {
+      FoldableApplePaneOuterBottomPadding
+    } else {
+      FoldablePaneOuterBottomPadding
+    }
+
 internal fun foldableTwoPaneStartPadding(): PaddingValues =
   PaddingValues(
     start = FoldablePaneOuterHorizontalPadding,
     top = floatingPaneOuterTopPadding,
-    bottom = FoldablePaneOuterBottomPadding,
+    bottom = floatingPaneOuterBottomPadding,
   )
 
 internal fun foldableTwoPaneEndPadding(): PaddingValues =
   PaddingValues(
     end = FoldablePaneOuterHorizontalPadding,
     top = floatingPaneOuterTopPadding,
-    bottom = FoldablePaneOuterBottomPadding,
+    bottom = floatingPaneOuterBottomPadding,
   )
 
 internal fun foldableSinglePanePadding(): PaddingValues =
@@ -108,7 +119,7 @@ internal fun foldableSinglePanePadding(): PaddingValues =
     start = FoldablePaneOuterHorizontalPadding,
     end = FoldablePaneOuterHorizontalPadding,
     top = floatingPaneOuterTopPadding,
-    bottom = FoldablePaneOuterBottomPadding,
+    bottom = floatingPaneOuterBottomPadding,
   )
 
 internal fun inlineNavContentPanePadding(isTwoPane: Boolean): PaddingValues =
@@ -116,8 +127,31 @@ internal fun inlineNavContentPanePadding(isTwoPane: Boolean): PaddingValues =
     start = 4.dp,
     end = if (isTwoPane) 0.dp else FoldablePaneOuterHorizontalPadding,
     top = floatingPaneOuterTopPadding,
-    bottom = FoldablePaneOuterBottomPadding,
+    bottom = floatingPaneOuterBottomPadding,
   )
+
+internal fun calculateFloatingPaneBottomBarPadding(
+  isApplePlatform: Boolean,
+  rawBottomSystemInset: Dp,
+  outerBottomPadding: Dp,
+  minBottomBarPadding: Dp = 16.dp,
+): Dp =
+  if (isApplePlatform) {
+    (rawBottomSystemInset - outerBottomPadding).coerceAtLeast(minBottomBarPadding)
+  } else {
+    minBottomBarPadding
+  }
+
+@Composable
+internal fun floatingPaneOuterSystemInsets(insetSides: WindowInsetsSides): WindowInsets {
+  val allSystemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+  val sideInsets = allSystemInsets.only(insetSides)
+  return if (platform is Platform.Apple) {
+    sideInsets.exclude(allSystemInsets.only(WindowInsetsSides.Bottom))
+  } else {
+    sideInsets
+  }
+}
 
 internal enum class PaneContentAvailability {
   Loading,
@@ -201,6 +235,7 @@ internal fun FloatingPaneContainer(
   backgroundColor: Color? = null,
   content: @Composable () -> Unit,
 ) {
+  var innerBottomBarPadding = 16.dp
   val containerModifier =
     if (enabled) {
       val colorScheme = AppTheme.colorScheme
@@ -215,11 +250,19 @@ internal fun FloatingPaneContainer(
           )
       val borderColor =
         if (isDarkTheme && useAmoled) colorScheme.outlineVariant.copy(alpha = 0.45f) else null
-      val appliedInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(insetSides)
+      val allSystemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+      val appliedInsets = floatingPaneOuterSystemInsets(insetSides)
+      val rawBottomInset = with(LocalDensity.current) { allSystemInsets.getBottom(this).toDp() }
+      innerBottomBarPadding =
+        calculateFloatingPaneBottomBarPadding(
+          isApplePlatform = platform is Platform.Apple,
+          rawBottomSystemInset = rawBottomInset,
+          outerBottomPadding = outerPadding.calculateBottomPadding(),
+        )
 
       modifier
         .windowInsetsPadding(appliedInsets)
-        .consumeWindowInsets(appliedInsets)
+        .consumeWindowInsets(allSystemInsets)
         .padding(outerPadding)
         .clip(FoldablePaneShape)
         .drawWithCache {
@@ -244,7 +287,12 @@ internal fun FloatingPaneContainer(
     }
 
   Box(modifier = containerModifier) {
-    CompositionLocalProvider(LocalIsFloatingPane provides enabled) { content() }
+    CompositionLocalProvider(
+      LocalIsFloatingPane provides enabled,
+      LocalFloatingPaneBottomBarPadding provides innerBottomBarPadding,
+    ) {
+      content()
+    }
   }
 }
 

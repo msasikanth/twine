@@ -74,25 +74,22 @@ internal fun FeaturedSection(
   val density = LocalDensity.current
   val isFloatingPane = LocalIsFloatingPane.current
 
-  val systemBarsHorizontalPadding =
+  val systemBarsPaddingValues =
     if (isFloatingPane) {
-      0.dp
+      null
     } else {
       val systemBars = WindowInsets.systemBars
-      val systemBarsPaddingValues =
-        remember(systemBars, density) {
-          systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(density)
-        }
-      remember(systemBarsPaddingValues, layoutDirection) {
-        val systemBarsStartPadding = systemBarsPaddingValues.calculateStartPadding(layoutDirection)
-        val systemBarsEndPadding = systemBarsPaddingValues.calculateEndPadding(layoutDirection)
-
-        if (systemBarsStartPadding > systemBarsEndPadding) {
-          systemBarsStartPadding
-        } else {
-          systemBarsEndPadding
-        }
+      remember(systemBars, density) {
+        systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(density)
       }
+    }
+  val systemBarsStartPadding =
+    remember(systemBarsPaddingValues, layoutDirection) {
+      systemBarsPaddingValues?.calculateStartPadding(layoutDirection) ?: 0.dp
+    }
+  val systemBarsEndPadding =
+    remember(systemBarsPaddingValues, layoutDirection) {
+      systemBarsPaddingValues?.calculateEndPadding(layoutDirection) ?: 0.dp
     }
 
   val isFeaturedVisibleState = remember { mutableStateOf(true) }
@@ -101,10 +98,10 @@ internal fun FeaturedSection(
     modifier.onVisibilityChanged(minFractionVisible = 0.05f) { isFeaturedVisibleState.value = it }
   ) {
     val contentPadding =
-      remember(systemBarsHorizontalPadding, featuredPosts.isNotEmpty()) {
+      remember(featuredPosts.isNotEmpty()) {
         PaddingValues(
-          start = systemBarsHorizontalPadding + 8.dp,
-          end = systemBarsHorizontalPadding + 8.dp,
+          start = 8.dp,
+          end = 8.dp,
           bottom = if (featuredPosts.isNotEmpty()) 24.dp else 0.dp,
         )
       }
@@ -117,6 +114,7 @@ internal fun FeaturedSection(
       }
 
     HorizontalPager(
+      modifier = Modifier.padding(start = systemBarsStartPadding, end = systemBarsEndPadding),
       state = pagerState,
       verticalAlignment = Alignment.Top,
       contentPadding = contentPadding,
@@ -223,7 +221,14 @@ internal fun FeaturedSection(
         }
 
       HorizontalPageIndicators(
-        modifier = Modifier.padding(vertical = 8.dp).align(Alignment.BottomCenter),
+        modifier =
+          Modifier.padding(
+              start = systemBarsStartPadding,
+              top = 8.dp,
+              end = systemBarsEndPadding,
+              bottom = 8.dp,
+            )
+            .align(Alignment.BottomCenter),
         pageIndicatorState = pageIndicatorState,
       )
     }

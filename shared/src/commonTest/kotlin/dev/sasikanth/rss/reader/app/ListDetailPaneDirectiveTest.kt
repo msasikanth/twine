@@ -388,4 +388,110 @@ class ListDetailPaneDirectiveTest {
       ),
     )
   }
+
+  @Test
+  fun calculateDefaultListPaneContentWidth_scalesAndClampsWithoutInlineNavigation() {
+    assertEquals(
+      420.dp,
+      calculateDefaultListPaneContentWidth(usableWindowWidth = 840.dp, hasInlineNavigation = true),
+    )
+    assertEquals(
+      420.dp,
+      calculateDefaultListPaneContentWidth(usableWindowWidth = 1050.dp, hasInlineNavigation = true),
+    )
+    assertEquals(
+      360.dp,
+      calculateDefaultListPaneContentWidth(usableWindowWidth = 760.dp, hasInlineNavigation = false),
+    )
+    assertEquals(
+      (840.dp * 0.43f),
+      calculateDefaultListPaneContentWidth(usableWindowWidth = 840.dp, hasInlineNavigation = false),
+    )
+    assertEquals(
+      (870.dp * 0.43f),
+      calculateDefaultListPaneContentWidth(usableWindowWidth = 870.dp, hasInlineNavigation = false),
+    )
+    assertEquals(
+      420.dp,
+      calculateDefaultListPaneContentWidth(usableWindowWidth = 1050.dp, hasInlineNavigation = false),
+    )
+  }
+
+  @Test
+  fun calculateListPaneWidthRange_accountsForAsymmetricHorizontalInsets() {
+    val zeroInsetRange =
+      calculateListPaneWidthRange(
+        windowWidth = 960.dp,
+        startSystemInset = 0.dp,
+        endSystemInset = 0.dp,
+        navigationPaneWidth = 0.dp,
+        partitionSpacerSize = 16.dp,
+        minListPaneContentWidth = 320.dp,
+        minReaderPaneWidth = 360.dp,
+      )
+    assertEquals(320.dp, zeroInsetRange.start)
+    assertEquals(584.dp, zeroInsetRange.endInclusive)
+
+    val endInsetRange =
+      calculateListPaneWidthRange(
+        windowWidth = 960.dp,
+        startSystemInset = 0.dp,
+        endSystemInset = 90.dp,
+        navigationPaneWidth = 0.dp,
+        partitionSpacerSize = 16.dp,
+        minListPaneContentWidth = 320.dp,
+        minReaderPaneWidth = 360.dp,
+      )
+    assertEquals(320.dp, endInsetRange.start)
+    assertEquals(494.dp, endInsetRange.endInclusive)
+
+    val startInsetRange =
+      calculateListPaneWidthRange(
+        windowWidth = 960.dp,
+        startSystemInset = 90.dp,
+        endSystemInset = 0.dp,
+        navigationPaneWidth = 0.dp,
+        partitionSpacerSize = 16.dp,
+        minListPaneContentWidth = 320.dp,
+        minReaderPaneWidth = 360.dp,
+      )
+    assertEquals(410.dp, startInsetRange.start)
+    assertEquals(584.dp, startInsetRange.endInclusive)
+  }
+
+  @Test
+  fun calculateFloatingPaneBottomBarPadding_adjustsForAppleBottomSafeArea() {
+    assertEquals(
+      20.dp,
+      calculateFloatingPaneBottomBarPadding(
+        isApplePlatform = true,
+        rawBottomSystemInset = 40.dp,
+        outerBottomPadding = 20.dp,
+      ),
+    )
+    assertEquals(
+      16.dp,
+      calculateFloatingPaneBottomBarPadding(
+        isApplePlatform = true,
+        rawBottomSystemInset = 34.dp,
+        outerBottomPadding = 20.dp,
+      ),
+    )
+    assertEquals(
+      16.dp,
+      calculateFloatingPaneBottomBarPadding(
+        isApplePlatform = true,
+        rawBottomSystemInset = 0.dp,
+        outerBottomPadding = 20.dp,
+      ),
+    )
+    assertEquals(
+      16.dp,
+      calculateFloatingPaneBottomBarPadding(
+        isApplePlatform = false,
+        rawBottomSystemInset = 48.dp,
+        outerBottomPadding = 8.dp,
+      ),
+    )
+  }
 }
