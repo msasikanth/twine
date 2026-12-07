@@ -28,6 +28,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -170,6 +171,7 @@ import dev.sasikanth.rss.reader.ui.rememberReaderTopBarOverlayModifier
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.ui.toFontFamily
 import dev.sasikanth.rss.reader.ui.toSharedElementScope
+import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.CollectItemTransition
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
@@ -1699,6 +1701,9 @@ private fun ReaderActionsPanelTheme(
       RippleConfiguration(color = colorScheme.settledSecondary, rippleAlpha = DefaultRippleAlpha)
     }
 
+  val softPressIndication =
+    remember(colorScheme) { twineSoftPressIndication(color = { colorScheme.secondary }) }
+
   val panelFontFamily = LocalAppFont.current.toFontFamily()
   val panelTypography = remember(panelFontFamily) { typography(panelFontFamily) }
 
@@ -1706,6 +1711,7 @@ private fun ReaderActionsPanelTheme(
     MaterialTheme(colorScheme = PanelDarkMaterialColorScheme, typography = panelTypography) {
       CompositionLocalProvider(
         LocalAppColorScheme provides colorScheme,
+        LocalIndication provides softPressIndication,
         LocalRippleConfiguration provides rippleConfiguration,
         LocalTranslucentStyles provides localTranslucentStyles,
       ) {

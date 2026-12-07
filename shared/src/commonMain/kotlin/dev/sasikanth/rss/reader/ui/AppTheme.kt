@@ -16,6 +16,7 @@
  */
 package dev.sasikanth.rss.reader.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
@@ -125,8 +126,12 @@ internal fun AppTheme(
           )
         }
 
+      val softPressIndication =
+        remember(colorScheme) { twineSoftPressIndication(color = { colorScheme.secondary }) }
+
       CompositionLocalProvider(
         LocalAppColorScheme provides colorScheme,
+        LocalIndication provides softPressIndication,
         LocalRippleConfiguration provides rippleConfiguration,
         LocalTranslucentStyles provides localTranslucentStyles,
         LocalRelativeDateFormatter provides rememberRelativeDateFormatter(),
