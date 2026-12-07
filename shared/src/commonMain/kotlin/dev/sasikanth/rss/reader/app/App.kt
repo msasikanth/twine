@@ -27,9 +27,15 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.DragHandleColors
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -95,11 +101,14 @@ import dev.sasikanth.rss.reader.debug.DebugSettingsViewModel
 import dev.sasikanth.rss.reader.debug.ui.DebugPerformanceOverlay
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
 import dev.sasikanth.rss.reader.feed.FeedViewModel
+import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.group.GroupViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
+import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.main.ui.NavigationDrawerContent
 import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
 import dev.sasikanth.rss.reader.onboarding.OnboardingPlansViewModel
@@ -325,6 +334,9 @@ fun App(
 
     val ambientBackdropController = rememberAppAmbientBackdropController()
     val isTwoPaneActive = remember { mutableStateOf(false) }
+    val isFloatingPaneLayoutState = remember { mutableStateOf(false) }
+    val hasFloatingDrawerDeckState = remember { mutableStateOf(false) }
+    val foldablePaneHostState = remember { FoldablePaneHostState() }
     val currentShowReaderView = rememberUpdatedState(appState.showReaderView)
     val openPost: (Int, ResolvedPost, FromScreen) -> Unit =
       remember(
@@ -337,40 +349,78 @@ fun App(
         isTwoPaneActive,
         seedColorExtractor,
         currentShowReaderView,
+        foldablePaneHostState,
       ) {
         { index, post, fromScreen ->
           val showReader = currentShowReaderView.value
-          if (showReader && !isTwoPaneActive.value) {
-            postSharedTransitionState.onPostSelected(post)
-            val seedUrl = post.resolveDynamicThemeSeedUrl()
-            val cachedSeed = seedColorExtractor.cachedSeedColor(url = seedUrl)
-            ambientBackdropController.prepareReaderTransition(
-              post = post,
-              cachedSeedColor = cachedSeed,
-            )
-            if (post.seedColor == null && cachedSeed == null && !seedUrl.isNullOrBlank()) {
-              coroutineScope.launch {
-                val calculated = seedColorExtractor.calculateSeedColor(url = seedUrl)
-                if (
-                  calculated != null && ambientBackdropController.pendingReaderPost?.id == post.id
-                ) {
-                  ambientBackdropController.pendingReaderSeedColor = calculated
+          val currentReader = navigator.backStack.lastOrNull() as? Screen.Reader
+          if (
+            showReader &&
+              foldablePaneHostState.isAutoSelectedReader &&
+              currentReader != null &&
+              currentReader.readerScreenArgs.postId == post.id &&
+              currentReader.readerScreenArgs.fromScreen == fromScreen
+          ) {
+            foldablePaneHostState.isAutoSelectedReader = false
+            foldablePaneHostState.promoteAutoSelectedReaderTick++
+          } else {
+            foldablePaneHostState.isAutoSelectedReader = false
+            if (showReader && !isTwoPaneActive.value) {
+              postSharedTransitionState.onPostSelected(post)
+              val seedUrl = post.resolveDynamicThemeSeedUrl()
+              val cachedSeed = seedColorExtractor.cachedSeedColor(url = seedUrl)
+              ambientBackdropController.prepareReaderTransition(
+                post = post,
+                cachedSeedColor = cachedSeed,
+              )
+              if (post.seedColor == null && cachedSeed == null && !seedUrl.isNullOrBlank()) {
+                coroutineScope.launch {
+                  val calculated = seedColorExtractor.calculateSeedColor(url = seedUrl)
+                  if (
+                    calculated != null && ambientBackdropController.pendingReaderPost?.id == post.id
+                  ) {
+                    ambientBackdropController.pendingReaderSeedColor = calculated
+                  }
                 }
               }
             }
+            navigator.navigateToReaderOrOpenLink(
+              showReader = showReader,
+              index = index,
+              post = post,
+              fromScreen = fromScreen,
+              openLink = {
+                coroutineScope.launch {
+                  linkHandler.openLink(post.link)
+                  appViewModel.onPostOpened(post.id)
+                }
+              },
+            )
           }
-          navigator.navigateToReaderOrOpenLink(
-            showReader = showReader,
-            index = index,
-            post = post,
-            fromScreen = fromScreen,
-            openLink = {
-              coroutineScope.launch {
-                linkHandler.openLink(post.link)
-                appViewModel.onPostOpened(post.id)
-              }
-            },
-          )
+        }
+      }
+    val autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit =
+      remember(navigator, currentShowReaderView, isFloatingPaneLayoutState, foldablePaneHostState) {
+        { index, post, fromScreen, selectionKey ->
+          if (
+            isFloatingPaneLayoutState.value &&
+              currentShowReaderView.value &&
+              navigator.backStack.lastOrNull() is Screen.Main &&
+              foldablePaneHostState.lastAutoSelectedKey != selectionKey
+          ) {
+            foldablePaneHostState.lastAutoSelectedKey = selectionKey
+            foldablePaneHostState.isAutoSelectedReader = true
+            navigator.navigate(
+              Screen.Reader(
+                ReaderScreenArgs(
+                  postIndex = index,
+                  postId = post.id,
+                  fromScreen = fromScreen,
+                  isAutoSelected = true,
+                )
+              )
+            )
+          }
         }
       }
     val screenModifier = remember { Modifier.fillMaxSize() }
@@ -420,22 +470,15 @@ fun App(
 
     AppTheme(useDarkTheme = useDarkTheme, overriddenColorScheme = overriddenColorScheme) {
       val appColorScheme = AppTheme.colorScheme
-      LaunchedEffect(appColorScheme) {
-        updateWindowBackdropColor(appColorScheme.backdrop)
-        snapshotFlow { appColorScheme.backdrop }
-          .debounce(100.milliseconds)
-          .distinctUntilChanged()
-          .collect { color -> updateWindowBackdropColor(color) }
-      }
 
       // Inline side navigation (rail or expanded drawer) only exists at large widths;
-      // below that the navigation is a modal drawer overlaying content, so the list
+      // below that the navigation is a floating drawer pushing content, so the list
       // pane only needs the posts list's own width.
       val hasInlineNavigation =
         windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(
           WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND
         )
-      val navigationWidth = if (isSideNavigationExpanded.value) 360.dp else 80.dp
+      val navigationWidth = if (isSideNavigationExpanded.value) FoldableDrawerWidth else 80.dp
       val listPaneWidth = if (hasInlineNavigation) navigationWidth + 420.dp else 420.dp
 
       val density = LocalDensity.current
@@ -448,20 +491,102 @@ fun App(
         windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(
           WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
         )
+      val isFloatingPaneLayout = isSplitCapableWindow
+      val hasFloatingDrawerDeck = isSplitCapableWindow && !hasInlineNavigation
+      SideEffect {
+        isFloatingPaneLayoutState.value = isFloatingPaneLayout
+        hasFloatingDrawerDeckState.value = hasFloatingDrawerDeck
+      }
       val hasReaderOnBackStack by remember {
         derivedStateOf { backStack.any { it is Screen.Reader } }
       }
+      val hasSearchReaderOnBackStack by remember {
+        derivedStateOf {
+          backStack.any {
+            it is Screen.Reader && it.readerScreenArgs.fromScreen is FromScreen.Search
+          }
+        }
+      }
       val isReaderExpanded =
         isSplitCapableWindow && isReaderPaneExpanded.value && hasReaderOnBackStack
+      val forceSinglePane =
+        isFloatingPaneLayout &&
+          shouldForceSinglePaneOnFoldable(
+            selectedDestination = foldablePaneHostState.selectedDestination,
+            homePostsAvailability = foldablePaneHostState.homePostsAvailability,
+            bookmarksAvailability = foldablePaneHostState.bookmarksAvailability,
+            hasSearchReaderOnBackStack = hasSearchReaderOnBackStack,
+            showReaderView = appState.showReaderView,
+          )
+
+      LaunchedEffect(hasFloatingDrawerDeck) {
+        if (!hasFloatingDrawerDeck) {
+          foldablePaneHostState.isDrawerOpen = false
+        }
+      }
+
+      LaunchedEffect(isFloatingPaneLayout) {
+        if (!isFloatingPaneLayout) {
+          foldablePaneHostState.isDrawerOpen = false
+          foldablePaneHostState.lastAutoSelectedKey = null
+          if (
+            foldablePaneHostState.isAutoSelectedReader && backStack.lastOrNull() is Screen.Reader
+          ) {
+            navigator.goBack()
+          }
+          foldablePaneHostState.isAutoSelectedReader = false
+        }
+      }
+
+      LaunchedEffect(foldablePaneHostState.isDrawerOpen) {
+        if (!foldablePaneHostState.isDrawerOpen) {
+          foldablePaneHostState.feedsViewModel?.dispatch(FeedsEvent.ClearSearchQuery)
+          foldablePaneHostState.feedsViewModel?.dispatch(FeedsEvent.CancelSourcesSelection)
+        }
+      }
+
+      LaunchedEffect(isFloatingPaneLayout, forceSinglePane, isReaderExpanded) {
+        if (
+          isFloatingPaneLayout &&
+            forceSinglePane &&
+            !isReaderExpanded &&
+            backStack.lastOrNull() is Screen.Reader
+        ) {
+          navigator.goBack()
+          foldablePaneHostState.isAutoSelectedReader = false
+        }
+      }
+
+      LaunchedEffect(isTopScreenMainOrReaderState.value) {
+        if (!isTopScreenMainOrReaderState.value) {
+          foldablePaneHostState.isDrawerOpen = false
+        }
+      }
+
       val baseDirective = remember(windowInfo) { calculatePaneScaffoldDirective(windowInfo) }
+      val partitionSpacerSize =
+        if (isFloatingPaneLayout) {
+          FoldablePaneCenterGutter
+        } else {
+          baseDirective.horizontalPartitionSpacerSize
+        }
       val paneScaffoldDirective =
-        remember(baseDirective, windowWidth, listPaneWidth, isReaderExpanded) {
+        remember(
+          baseDirective,
+          windowWidth,
+          listPaneWidth,
+          isReaderExpanded,
+          forceSinglePane,
+          partitionSpacerSize,
+        ) {
           calculateReaderPaneScaffoldDirective(
             baseDirective = baseDirective,
             windowWidth = windowWidth,
             listPaneWidth = listPaneWidth,
             minReaderPaneWidth = minReaderPaneWidth,
             isReaderExpanded = isReaderExpanded,
+            forceSinglePane = forceSinglePane,
+            partitionSpacerSize = partitionSpacerSize,
           )
         }
       val shouldHandleSinglePaneLayout =
@@ -474,16 +599,11 @@ fun App(
       val listPaneContentWidth = rememberSaveable { mutableFloatStateOf(420f) }
       val navigationPaneWidth = if (hasInlineNavigation) navigationWidth else 0.dp
       val listPaneWidthLimits =
-        remember(
-          density,
-          navigationPaneWidth,
-          windowWidth,
-          baseDirective.horizontalPartitionSpacerSize,
-        ) {
+        remember(density, navigationPaneWidth, windowWidth, partitionSpacerSize) {
           with(density) {
             val min = (navigationPaneWidth + minListPaneContentWidth).roundToPx()
             val max =
-              (windowWidth - baseDirective.horizontalPartitionSpacerSize - minReaderPaneWidth)
+              (windowWidth - partitionSpacerSize - minReaderPaneWidth)
                 .roundToPx()
                 .coerceAtLeast(min)
             min..max
@@ -525,7 +645,7 @@ fun App(
           isTwoPane,
           windowInfo.windowSizeClass,
           windowWidth,
-          baseDirective.horizontalPartitionSpacerSize,
+          partitionSpacerSize,
           listPaneWidthDp,
           minReaderPaneWidth,
           windowHeight,
@@ -536,7 +656,7 @@ fun App(
             val readerPaneWidth =
               calculateReaderPaneWidth(
                 windowWidth = windowWidth,
-                partitionSpacerWidth = baseDirective.horizontalPartitionSpacerSize,
+                partitionSpacerWidth = partitionSpacerSize,
                 listPaneWidth = listPaneWidthDp,
                 minReaderPaneWidth = minReaderPaneWidth,
               )
@@ -635,6 +755,11 @@ fun App(
               isSideNavigationExpanded = isSideNavigationExpanded,
               listPaneSizeClass = listPaneSizeClassState,
               postSharedTransitionsEnabled = postSharedTransitionsEnabledState,
+              isFloatingPaneLayout = isFloatingPaneLayoutState,
+              hasFloatingDrawerDeck = hasFloatingDrawerDeckState,
+              isTwoPane = isTwoPaneState,
+              foldablePaneHostState = foldablePaneHostState,
+              autoSelectPost = autoSelectPost,
             )
 
             freshRssLoginScreen(
@@ -667,6 +792,8 @@ fun App(
               postSharedTransitionsEnabled = postSharedTransitionsEnabledState,
               postSharedTransitionState = postSharedTransitionState,
               isTwoPane = isTwoPaneState,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              foldablePaneHostState = foldablePaneHostState,
               readerInitialAppearance = readerInitialAppearanceState,
               washDimState = rootWashDimState,
             )
@@ -685,18 +812,24 @@ fun App(
               modifier = screenModifier,
             )
 
-            aboutScreen(modifier = screenModifier, navigator = navigator)
+            aboutScreen(
+              modifier = screenModifier,
+              navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+            )
 
             feedGroupScreen(
               modifier = screenModifier,
               groupViewModel = groupViewModel,
               navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
             )
 
             blockedWordsScreen(
               modifier = screenModifier,
               blockedWordsViewModel = blockedWordsViewModel,
               navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
             )
 
             paywallScreen(
@@ -716,24 +849,28 @@ fun App(
               modifier = screenModifier,
               settingsViewModel = settingsViewModel,
               navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
             )
 
             settingsBehaviorScreen(
               modifier = screenModifier,
               settingsViewModel = settingsViewModel,
               navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
             )
 
             settingsServicesScreen(
               modifier = screenModifier,
               settingsViewModel = settingsViewModel,
               navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
             )
 
             settingsDataScreen(
               statisticsViewModel = statisticsViewModel,
               navigator = navigator,
               modifier = screenModifier,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
             )
 
             settingsAppInfoScreen(
@@ -741,6 +878,7 @@ fun App(
               settingsViewModel = settingsViewModel,
               openChangelog = openChangelog,
               navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
             )
 
             settingsDebugScreen(
@@ -748,6 +886,7 @@ fun App(
               debugSettingsViewModel = debugSettingsViewModel,
               openChangelog = openChangelog,
               navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
             )
 
             feedInfoDialog(feedViewModel = feedViewModel, navigator = navigator)
@@ -759,8 +898,7 @@ fun App(
           }
         }
 
-      val halfSpacerPx =
-        with(density) { baseDirective.horizontalPartitionSpacerSize.roundToPx() } / 2
+      val halfSpacerPx = with(density) { partitionSpacerSize.roundToPx() } / 2
       val dividerCenterRef = remember { FloatRef(Float.NaN) }
       val paneExpansionState =
         rememberPaneExpansionState(
@@ -806,9 +944,25 @@ fun App(
               }
             }
 
+            val dragHandleInsetModifier =
+              if (isFloatingPaneLayout) {
+                Modifier.windowInsetsPadding(
+                    WindowInsets.systemBars
+                      .union(WindowInsets.displayCutout)
+                      .only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)
+                  )
+                  .padding(
+                    top = floatingPaneOuterTopPadding,
+                    bottom = FoldablePaneOuterBottomPadding,
+                  )
+              } else {
+                Modifier
+              }
+
             VerticalDragHandle(
               modifier =
-                Modifier.pointerHoverIcon(horizontalResizePointerIcon)
+                dragHandleInsetModifier
+                  .pointerHoverIcon(horizontalResizePointerIcon)
                   .onPlaced { coordinates ->
                     dividerCenterRef.value =
                       coordinates.positionInParent().x + coordinates.size.width / 2f
@@ -884,7 +1038,10 @@ fun App(
         }
 
       val isDynamicColorSyncEnabled =
-        appState.themeVariant == ThemeVariant.Dynamic && !appState.blockImages && !isTwoPane
+        appState.themeVariant == ThemeVariant.Dynamic &&
+          !appState.blockImages &&
+          !isTwoPane &&
+          !isFloatingPaneLayout
       LaunchedEffect(isDynamicColorSyncEnabled, dynamicColorState, ambientBackdropController) {
         if (!isDynamicColorSyncEnabled) {
           dynamicColorState.reset()
@@ -898,6 +1055,21 @@ fun App(
               progress = progress,
             )
           }
+      }
+
+      val usesFloatingCanvas = isFloatingPaneLayout && isFloatingCanvasRoute(topNonOverlayScreen)
+      val rootCanvasColor =
+        if (usesFloatingCanvas) {
+          foldableCanvasColor(appColorScheme, useDarkTheme)
+        } else {
+          appColorScheme.backdrop
+        }
+      LaunchedEffect(rootCanvasColor) {
+        updateWindowBackdropColor(rootCanvasColor)
+        snapshotFlow { rootCanvasColor }
+          .debounce(100.milliseconds)
+          .distinctUntilChanged()
+          .collect { color -> updateWindowBackdropColor(color) }
       }
 
       SharedTransitionLayout {
@@ -926,11 +1098,9 @@ fun App(
           LocalAppAmbientBackdropController provides ambientBackdropController,
         ) {
           Box(modifier = Modifier.fillMaxSize()) {
-            Spacer(
-              modifier = Modifier.fillMaxSize().drawBehind { drawRect(appColorScheme.backdrop) }
-            )
+            Spacer(modifier = Modifier.fillMaxSize().drawBehind { drawRect(rootCanvasColor) })
 
-            if (!isTwoPane) {
+            if (!isTwoPane && !isFloatingPaneLayout) {
               AppAmbientBackdropLayer(
                 controller = ambientBackdropController,
                 isDarkTheme = useDarkTheme,
@@ -938,32 +1108,82 @@ fun App(
               )
             }
 
-            NavDisplay(
-              modifier = Modifier.fillMaxSize().then(rootShortcutModifier),
-              backStack = backStack,
-              entryProvider = entryProvider,
-              entryDecorators = entryDecorators,
-              sceneStrategies = sceneStrategies,
-              transitionSpec = {
-                if (
-                  initialState.entries.any {
-                    it.contentKey.matchesNavContentKey(Screen.Placeholder)
-                  }
-                ) {
-                  fadeIn(tween(durationMillis = 240)) togetherWith
-                    fadeOut(tween(durationMillis = 180))
-                } else {
-                  twineWashTransitionSpec(rootWashDimState)
+            FoldableDrawerDeckLayout(
+              enabled = hasFloatingDrawerDeck && isTopScreenMainOrReaderState.value,
+              isDrawerOpen = foldablePaneHostState.isDrawerOpen,
+              onDrawerOpenChange = { foldablePaneHostState.isDrawerOpen = it },
+              gesturesEnabled =
+                hasFloatingDrawerDeck && isTopScreenMainOrReaderState.value && !isReaderExpanded,
+              drawerContent = {
+                val feedsVm = foldablePaneHostState.feedsViewModel
+                if (feedsVm != null) {
+                  NavigationDrawerContent(
+                    feedsViewModel = feedsVm,
+                    selectedDestination = foldablePaneHostState.selectedDestination,
+                    onDestinationSelected = { destination ->
+                      if (
+                        destination == MainDestination.Home &&
+                          foldablePaneHostState.selectedDestination == MainDestination.Home
+                      ) {
+                        feedsVm.dispatch(FeedsEvent.OnHomeSelected)
+                      } else {
+                        if (navigator.backStack.lastOrNull() is Screen.Reader) {
+                          navigator.goBack()
+                        }
+                        foldablePaneHostState.isAutoSelectedReader = false
+                        foldablePaneHostState.lastAutoSelectedKey = null
+                        foldablePaneHostState.onDestinationSelected?.invoke(destination)
+                      }
+                      foldablePaneHostState.isDrawerOpen = false
+                    },
+                    openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
+                    openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
+                    openGroupSelectionSheet = { feedsVm.dispatch(FeedsEvent.OnAddToGroupClicked) },
+                    openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
+                    openPaywall = { navigator.navigate(Screen.Paywall) },
+                    closeDrawer = { foldablePaneHostState.isDrawerOpen = false },
+                    expanded = true,
+                    showCloseIcon = false,
+                    dismissOnSelection = true,
+                  )
                 }
               },
-              popTransitionSpec = { twineWashPopTransitionSpec(rootWashDimState) },
-              predictivePopTransitionSpec = {
-                twineWashPredictivePopTransitionSpec(rootWashDimState)
-              },
-              onBack = { navigator.goBack() },
-            )
+            ) {
+              Box(modifier = Modifier.fillMaxSize()) {
+                NavDisplay(
+                  modifier = Modifier.fillMaxSize().then(rootShortcutModifier),
+                  backStack = backStack,
+                  entryProvider = entryProvider,
+                  entryDecorators = entryDecorators,
+                  sceneStrategies = sceneStrategies,
+                  transitionSpec = {
+                    if (
+                      initialState.entries.any {
+                        it.contentKey.matchesNavContentKey(Screen.Placeholder)
+                      }
+                    ) {
+                      fadeIn(tween(durationMillis = 240)) togetherWith
+                        fadeOut(tween(durationMillis = 180))
+                    } else {
+                      twineWashTransitionSpec(rootWashDimState)
+                    }
+                  },
+                  popTransitionSpec = { twineWashPopTransitionSpec(rootWashDimState) },
+                  predictivePopTransitionSpec = {
+                    twineWashPredictivePopTransitionSpec(rootWashDimState)
+                  },
+                  onBack = {
+                    if (isReaderPaneExpanded.value) {
+                      isReaderPaneExpanded.value = false
+                    } else {
+                      navigator.goBack()
+                    }
+                  },
+                )
 
-            ContentWashDimOverlay(state = rootWashDimState, isDarkTheme = useDarkTheme)
+                ContentWashDimOverlay(state = rootWashDimState, isDarkTheme = useDarkTheme)
+              }
+            }
 
             if (hasEnteredMain.value) {
               ContentWashShaderWarmup(isDarkTheme = useDarkTheme)
@@ -1022,20 +1242,37 @@ internal fun calculateReaderPaneScaffoldDirective(
   listPaneWidth: Dp,
   minReaderPaneWidth: Dp,
   isReaderExpanded: Boolean,
+  forceSinglePane: Boolean = false,
+  partitionSpacerSize: Dp = baseDirective.horizontalPartitionSpacerSize,
 ): PaneScaffoldDirective {
-  val requiredTwoPaneWidth =
-    listPaneWidth + baseDirective.horizontalPartitionSpacerSize + minReaderPaneWidth
+  val requiredTwoPaneWidth = listPaneWidth + partitionSpacerSize + minReaderPaneWidth
   return when {
-    isReaderExpanded ->
+    isReaderExpanded || forceSinglePane ->
       baseDirective.copy(
         maxHorizontalPartitions = 1,
         horizontalPartitionSpacerSize = 0.dp,
         excludedBounds = emptyList(),
       )
     windowWidth < requiredTwoPaneWidth -> baseDirective.copy(maxHorizontalPartitions = 1)
-    else -> baseDirective
+    else -> baseDirective.copy(horizontalPartitionSpacerSize = partitionSpacerSize)
   }
 }
+
+private fun isFloatingCanvasRoute(route: NavKey?): Boolean =
+  when (route) {
+    is Screen.Main,
+    is Screen.Reader,
+    is Screen.SettingsAppearance,
+    is Screen.SettingsBehavior,
+    is Screen.SettingsServices,
+    is Screen.SettingsData,
+    is Screen.SettingsAppInfo,
+    is Screen.SettingsDebug,
+    is Screen.BlockedWords,
+    is Screen.About,
+    is Screen.FeedGroup -> true
+    else -> false
+  }
 
 internal fun shouldUseListDetailForSinglePane(
   isDesktop: Boolean,

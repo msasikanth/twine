@@ -24,6 +24,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -81,6 +83,7 @@ import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionSheet
 import dev.sasikanth.rss.reader.groupselection.ui.SELECTED_GROUPS_KEY
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.home.ui.HomeScreen
+import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.MainScreen
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
 import dev.sasikanth.rss.reader.miniflux.ui.MINIFLUX_LOGIN_SUCCESS_KEY
@@ -210,7 +213,7 @@ fun EntryProviderScope<NavKey>.accountSelectionScreen(
 }
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
-fun EntryProviderScope<NavKey>.mainScreen(
+internal fun EntryProviderScope<NavKey>.mainScreen(
   navigator: AppNavigator,
   useDarkTheme: Boolean,
   toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
@@ -227,9 +230,19 @@ fun EntryProviderScope<NavKey>.mainScreen(
   isSideNavigationExpanded: MutableState<Boolean>,
   listPaneSizeClass: State<WindowSizeClass>,
   postSharedTransitionsEnabled: State<Boolean>,
+  isFloatingPaneLayout: State<Boolean>,
+  hasFloatingDrawerDeck: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  foldablePaneHostState: FoldablePaneHostState,
+  autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit,
 ) {
   entry<Screen.Main>(
-    metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { ReaderPanePlaceholder() })
+    metadata =
+      ListDetailSceneStrategy.listPane(
+        detailPlaceholder = {
+          ReaderPanePlaceholder(isFloatingPaneLayout = isFloatingPaneLayout.value)
+        }
+      )
   ) { mainRoute ->
     val triggerSync = mainRoute.triggerSync
     val startTab = mainRoute.startTab
@@ -248,6 +261,9 @@ fun EntryProviderScope<NavKey>.mainScreen(
 
     val isDetailOpen by
       remember(navigator) { derivedStateOf { navigator.backStack.lastOrNull() !is Screen.Main } }
+    val floatingPaneEnabled = isFloatingPaneLayout.value
+    val floatingDrawerEnabled = hasFloatingDrawerDeck.value
+    val twoPaneActive = isTwoPane.value
 
     SideEffect(useDarkTheme, toggleLightStatusBar, toggleLightNavBar) {
       toggleLightStatusBar(!useDarkTheme)
@@ -258,140 +274,211 @@ fun EntryProviderScope<NavKey>.mainScreen(
       LocalWindowSizeClass provides listPaneSizeClass.value,
       LocalPostSharedAnimatedVisibilityScope provides postSharedScope,
     ) {
-      MainScreen(
-        feedsViewModel = feedsViewModel,
-        startTab = startTab,
-        homeContent = { openDrawer ->
-          val viewModel = viewModel { homeViewModel() }
+      FloatingPaneContainer(
+        enabled = floatingDrawerEnabled,
+        outerPadding =
+          if (twoPaneActive) foldableTwoPaneStartPadding() else foldableSinglePanePadding(),
+        insetSides =
+          if (twoPaneActive) {
+            WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start
+          } else {
+            WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+          },
+      ) {
+        MainScreen(
+          feedsViewModel = feedsViewModel,
+          startTab = startTab,
+          foldablePaneHostState = if (floatingPaneEnabled) foldablePaneHostState else null,
+          isTwoPane = twoPaneActive,
+          onLeaveDestination = {
+            if (navigator.backStack.lastOrNull() is Screen.Reader) {
+              navigator.goBack()
+            }
+            foldablePaneHostState.isAutoSelectedReader = false
+            foldablePaneHostState.lastAutoSelectedKey = null
+          },
+          homeContent = { openDrawer ->
+            val viewModel = viewModel { homeViewModel() }
 
-          LaunchedEffect(Unit) {
-            launch {
-              viewModel.state
-                .map { it.activeSource?.id }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect {
-                  if (navigator.backStack.lastOrNull() is Screen.Reader) {
-                    navigator.goBack()
+            LaunchedEffect(Unit) {
+              launch {
+                viewModel.state
+                  .map { it.activeSource?.id }
+                  .distinctUntilChanged()
+                  .drop(1)
+                  .collect {
+                    foldablePaneHostState.lastAutoSelectedKey = null
+                    foldablePaneHostState.isAutoSelectedReader = false
+                    if (navigator.backStack.lastOrNull() is Screen.Reader) {
+                      navigator.goBack()
+                    }
+                  }
+              }
+
+              navigator
+                .result(SELECTED_GROUPS_KEY)
+                .onEach { selectedGroupIds ->
+                  if (selectedGroupIds.isNotEmpty()) {
+                    feedsViewModel.dispatch(FeedsEvent.OnGroupsSelected(selectedGroupIds))
+                    navigator.consumeResult(SELECTED_GROUPS_KEY)
                   }
                 }
+                .launchIn(this)
+
+              feedsViewModel.state
+                .mapNotNull { it.openGroupSelection }
+                .onEach { selectedGroupIds ->
+                  navigator.navigate(Modals.GroupSelection(selectedGroupIds.toList()))
+                  feedsViewModel.dispatch(FeedsEvent.MarkOpenGroupSelectionDone)
+                }
+                .launchIn(this)
             }
 
-            navigator
-              .result(SELECTED_GROUPS_KEY)
-              .onEach { selectedGroupIds ->
-                if (selectedGroupIds.isNotEmpty()) {
-                  feedsViewModel.dispatch(FeedsEvent.OnGroupsSelected(selectedGroupIds))
-                  navigator.consumeResult(SELECTED_GROUPS_KEY)
+            val homeState by viewModel.state.collectAsStateWithLifecycle()
+
+            HomeScreen(
+              viewModel = viewModel,
+              feedsViewModel = feedsViewModel,
+              triggerSync = triggerSync,
+              openPost = { index, post -> openPost(index, post, FromScreen.Home) },
+              openCurrentlyPlaying = openCurrentlyPlaying,
+              onMenuClicked = openDrawer,
+              modifier = screenModifier,
+              isFoldablePaneLayout = floatingDrawerEnabled,
+              isDrawerOpen =
+                if (floatingDrawerEnabled) {
+                  foldablePaneHostState.isDrawerOpen
+                } else if (floatingPaneEnabled) {
+                  isSideNavigationExpanded.value
+                } else {
+                  false
+                },
+              onPostsAvailabilityChanged = { foldablePaneHostState.homePostsAvailability = it },
+              canAutoSelectFirstPost =
+                floatingPaneEnabled &&
+                  foldablePaneHostState.selectedDestination == MainDestination.Home &&
+                  !isDetailOpen,
+              onAutoSelectFirstPost = { index, post ->
+                autoSelectPost(
+                  index,
+                  post,
+                  FromScreen.Home,
+                  "home:${homeState.activeSource?.id}:${homeState.postsType}:${homeState.postsSortOrder}",
+                )
+              },
+            )
+          },
+          searchContent = { goBack ->
+            val viewModel = viewModel { searchViewModel() }
+
+            SearchScreen(
+              searchViewModel = viewModel,
+              goBack = goBack,
+              openPost = { searchQuery, sortOrder, index, post ->
+                openPost(index, post, FromScreen.Search(searchQuery, sortOrder))
+              },
+              modifier = screenModifier,
+              useMenuIcon = floatingDrawerEnabled,
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              onSearchResultsEmpty = {
+                val topReader = navigator.backStack.lastOrNull() as? Screen.Reader
+                if (
+                  topReader != null && topReader.readerScreenArgs.fromScreen is FromScreen.Search
+                ) {
+                  navigator.goBack()
                 }
-              }
-              .launchIn(this)
+              },
+            )
+          },
+          bookmarksContent = { goBack ->
+            val viewModel = viewModel { bookmarksViewModel() }
 
-            feedsViewModel.state
-              .mapNotNull { it.openGroupSelection }
-              .onEach { selectedGroupIds ->
-                navigator.navigate(Modals.GroupSelection(selectedGroupIds.toList()))
-                feedsViewModel.dispatch(FeedsEvent.MarkOpenGroupSelectionDone)
-              }
-              .launchIn(this)
-          }
+            BookmarksScreen(
+              bookmarksViewModel = viewModel,
+              goBack = goBack,
+              openPost = { index, post -> openPost(index, post, FromScreen.Bookmarks) },
+              modifier = screenModifier,
+              useMenuIcon = floatingDrawerEnabled,
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              onBookmarksAvailabilityChanged = { foldablePaneHostState.bookmarksAvailability = it },
+              canAutoSelectFirstPost =
+                floatingPaneEnabled &&
+                  foldablePaneHostState.selectedDestination == MainDestination.Bookmarks &&
+                  !isDetailOpen,
+              onAutoSelectFirstPost = { index, post ->
+                autoSelectPost(index, post, FromScreen.Bookmarks, "bookmarks")
+              },
+            )
+          },
+          settingsContent = { goBack ->
+            val viewModel = viewModel { settingsViewModel() }
 
-          HomeScreen(
-            viewModel = viewModel,
-            feedsViewModel = feedsViewModel,
-            triggerSync = triggerSync,
-            openPost = { index, post -> openPost(index, post, FromScreen.Home) },
-            openCurrentlyPlaying = openCurrentlyPlaying,
-            onMenuClicked = openDrawer,
-            modifier = screenModifier,
-          )
-        },
-        searchContent = { goBack ->
-          val viewModel = viewModel { searchViewModel() }
+            LaunchedEffect(Unit) {
+              navigator
+                .result(FRESH_RSS_LOGIN_SUCCESS_KEY)
+                .filter { it }
+                .onEach {
+                  viewModel.dispatch(SettingsEvent.TriggerSync)
+                  navigator.consumeResult(FRESH_RSS_LOGIN_SUCCESS_KEY)
+                }
+                .launchIn(this)
+              navigator
+                .result(MINIFLUX_LOGIN_SUCCESS_KEY)
+                .filter { it }
+                .onEach {
+                  viewModel.dispatch(SettingsEvent.TriggerSync)
+                  navigator.consumeResult(MINIFLUX_LOGIN_SUCCESS_KEY)
+                }
+                .launchIn(this)
+              navigator
+                .result(BAZQUX_LOGIN_SUCCESS_KEY)
+                .filter { it }
+                .onEach {
+                  viewModel.dispatch(SettingsEvent.TriggerSync)
+                  navigator.consumeResult(BAZQUX_LOGIN_SUCCESS_KEY)
+                }
+                .launchIn(this)
+            }
 
-          SearchScreen(
-            searchViewModel = viewModel,
-            goBack = goBack,
-            openPost = { searchQuery, sortOrder, index, post ->
-              openPost(index, post, FromScreen.Search(searchQuery, sortOrder))
-            },
-            modifier = screenModifier,
-          )
-        },
-        bookmarksContent = { goBack ->
-          val viewModel = viewModel { bookmarksViewModel() }
+            SettingsScreen(
+              viewModel = viewModel,
+              goBack = goBack,
+              openAppearanceSettings = { navigator.navigate(Screen.SettingsAppearance) },
+              openBehaviorSettings = { navigator.navigate(Screen.SettingsBehavior) },
+              openServicesSettings = { navigator.navigate(Screen.SettingsServices) },
+              openDataSettings = { navigator.navigate(Screen.SettingsData) },
+              openAppInfoSettings = { navigator.navigate(Screen.SettingsAppInfo) },
+              openDebugSettings = { navigator.navigate(Screen.SettingsDebug) },
+              openPaywall = { navigator.navigate(Screen.Paywall) },
+              modifier = screenModifier,
+              useMenuIcon = floatingDrawerEnabled,
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+            )
+          },
+          discoveryContent = { goBack ->
+            val viewModel = viewModel { discoveryViewModel() }
 
-          BookmarksScreen(
-            bookmarksViewModel = viewModel,
-            goBack = goBack,
-            openPost = { index, post -> openPost(index, post, FromScreen.Bookmarks) },
-            modifier = screenModifier,
-          )
-        },
-        settingsContent = { goBack ->
-          val viewModel = viewModel { settingsViewModel() }
-
-          LaunchedEffect(Unit) {
-            navigator
-              .result(FRESH_RSS_LOGIN_SUCCESS_KEY)
-              .filter { it }
-              .onEach {
-                viewModel.dispatch(SettingsEvent.TriggerSync)
-                navigator.consumeResult(FRESH_RSS_LOGIN_SUCCESS_KEY)
-              }
-              .launchIn(this)
-            navigator
-              .result(MINIFLUX_LOGIN_SUCCESS_KEY)
-              .filter { it }
-              .onEach {
-                viewModel.dispatch(SettingsEvent.TriggerSync)
-                navigator.consumeResult(MINIFLUX_LOGIN_SUCCESS_KEY)
-              }
-              .launchIn(this)
-            navigator
-              .result(BAZQUX_LOGIN_SUCCESS_KEY)
-              .filter { it }
-              .onEach {
-                viewModel.dispatch(SettingsEvent.TriggerSync)
-                navigator.consumeResult(BAZQUX_LOGIN_SUCCESS_KEY)
-              }
-              .launchIn(this)
-          }
-
-          SettingsScreen(
-            viewModel = viewModel,
-            goBack = goBack,
-            openAppearanceSettings = { navigator.navigate(Screen.SettingsAppearance) },
-            openBehaviorSettings = { navigator.navigate(Screen.SettingsBehavior) },
-            openServicesSettings = { navigator.navigate(Screen.SettingsServices) },
-            openDataSettings = { navigator.navigate(Screen.SettingsData) },
-            openAppInfoSettings = { navigator.navigate(Screen.SettingsAppInfo) },
-            openDebugSettings = { navigator.navigate(Screen.SettingsDebug) },
-            openPaywall = { navigator.navigate(Screen.Paywall) },
-            modifier = screenModifier,
-          )
-        },
-        discoveryContent = { goBack ->
-          val viewModel = viewModel { discoveryViewModel() }
-
-          DiscoveryScreen(
-            viewModel = viewModel,
-            showDoneButton = false,
-            openPaywall = { navigator.navigate(Screen.Paywall) },
-            goBack = goBack,
-            modifier = screenModifier,
-          )
-        },
-        openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
-        openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
-        openGroupSelectionSheet = { feedsViewModel.dispatch(FeedsEvent.OnAddToGroupClicked) },
-        openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
-        openPaywall = { navigator.navigate(Screen.Paywall) },
-        canHandleBack = isMainActive,
-        canResetActiveSourceOnBack = !isDetailOpen,
-        isSideNavigationExpanded = isSideNavigationExpanded.value,
-        setSideNavigationExpanded = { isSideNavigationExpanded.value = it },
-      )
+            DiscoveryScreen(
+              viewModel = viewModel,
+              showDoneButton = false,
+              openPaywall = { navigator.navigate(Screen.Paywall) },
+              goBack = goBack,
+              modifier = screenModifier,
+              useMenuIcon = floatingDrawerEnabled,
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+            )
+          },
+          openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
+          openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
+          openGroupSelectionSheet = { feedsViewModel.dispatch(FeedsEvent.OnAddToGroupClicked) },
+          openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
+          openPaywall = { navigator.navigate(Screen.Paywall) },
+          canHandleBack = isMainActive,
+          canResetActiveSourceOnBack = !isDetailOpen,
+          isSideNavigationExpanded = isSideNavigationExpanded.value,
+          setSideNavigationExpanded = { isSideNavigationExpanded.value = it },
+        )
+      }
     }
   }
 }
@@ -399,66 +486,78 @@ fun EntryProviderScope<NavKey>.mainScreen(
 fun EntryProviderScope<NavKey>.settingsAppearanceScreen(
   settingsViewModel: () -> SettingsViewModel,
   navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
   modifier: Modifier = Modifier,
 ) {
   entry<Screen.SettingsAppearance> {
     val viewModel = viewModel { settingsViewModel() }
-    SettingsAppearanceScreen(
-      modifier = modifier,
-      viewModel = viewModel,
-      goBack = { navigator.goBack() },
-      openPaywall = { navigator.navigate(Screen.Paywall) },
-    )
+    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+      SettingsAppearanceScreen(
+        modifier = modifier,
+        viewModel = viewModel,
+        goBack = { navigator.goBack() },
+        openPaywall = { navigator.navigate(Screen.Paywall) },
+      )
+    }
   }
 }
 
 fun EntryProviderScope<NavKey>.settingsBehaviorScreen(
   settingsViewModel: () -> SettingsViewModel,
   navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
   modifier: Modifier = Modifier,
 ) {
   entry<Screen.SettingsBehavior> {
     val viewModel = viewModel { settingsViewModel() }
-    SettingsBehaviorScreen(
-      modifier = modifier,
-      viewModel = viewModel,
-      goBack = { navigator.goBack() },
-      openBlockedWords = { navigator.navigate(Screen.BlockedWords) },
-    )
+    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+      SettingsBehaviorScreen(
+        modifier = modifier,
+        viewModel = viewModel,
+        goBack = { navigator.goBack() },
+        openBlockedWords = { navigator.navigate(Screen.BlockedWords) },
+      )
+    }
   }
 }
 
 fun EntryProviderScope<NavKey>.settingsServicesScreen(
   settingsViewModel: () -> SettingsViewModel,
   navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
   modifier: Modifier = Modifier,
 ) {
   entry<Screen.SettingsServices> {
     val viewModel = viewModel { settingsViewModel() }
-    SettingsServicesScreen(
-      modifier = modifier,
-      viewModel = viewModel,
-      goBack = { navigator.goBack() },
-      openPaywall = { navigator.navigate(Screen.Paywall) },
-      openFreshRssLogin = { navigator.navigate(Screen.FreshRssLogin) },
-      openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
-      openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
-    )
+    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+      SettingsServicesScreen(
+        modifier = modifier,
+        viewModel = viewModel,
+        goBack = { navigator.goBack() },
+        openPaywall = { navigator.navigate(Screen.Paywall) },
+        openFreshRssLogin = { navigator.navigate(Screen.FreshRssLogin) },
+        openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
+        openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
+      )
+    }
   }
 }
 
 fun EntryProviderScope<NavKey>.settingsDataScreen(
   statisticsViewModel: () -> StatisticsViewModel,
   navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
   modifier: Modifier = Modifier,
 ) {
   entry<Screen.SettingsData> {
     val viewModel = viewModel { statisticsViewModel() }
-    SettingsDataScreen(
-      modifier = modifier,
-      statisticsViewModel = viewModel,
-      goBack = { navigator.goBack() },
-    )
+    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+      SettingsDataScreen(
+        modifier = modifier,
+        statisticsViewModel = viewModel,
+        goBack = { navigator.goBack() },
+      )
+    }
   }
 }
 
@@ -466,17 +565,20 @@ fun EntryProviderScope<NavKey>.settingsAppInfoScreen(
   settingsViewModel: () -> SettingsViewModel,
   openChangelog: () -> Unit,
   navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
   modifier: Modifier = Modifier,
 ) {
   entry<Screen.SettingsAppInfo> {
     val viewModel = viewModel { settingsViewModel() }
-    SettingsAppInfoScreen(
-      modifier = modifier,
-      viewModel = viewModel,
-      goBack = { navigator.goBack() },
-      openAbout = { navigator.navigate(Screen.About) },
-      openChangelog = openChangelog,
-    )
+    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+      SettingsAppInfoScreen(
+        modifier = modifier,
+        viewModel = viewModel,
+        goBack = { navigator.goBack() },
+        openAbout = { navigator.navigate(Screen.About) },
+        openChangelog = openChangelog,
+      )
+    }
   }
 }
 
@@ -484,18 +586,21 @@ fun EntryProviderScope<NavKey>.settingsDebugScreen(
   debugSettingsViewModel: () -> DebugSettingsViewModel,
   openChangelog: () -> Unit,
   navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
   modifier: Modifier = Modifier,
 ) {
   entry<Screen.SettingsDebug> {
     val viewModel = viewModel { debugSettingsViewModel() }
-    DebugSettingsScreen(
-      modifier = modifier,
-      viewModel = viewModel,
-      goBack = { navigator.goBack() },
-      openPaywall = { navigator.navigate(Screen.Paywall) },
-      openChangelog = openChangelog,
-      navigateToOnboarding = { navigator.navigateToOnboarding() },
-    )
+    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+      DebugSettingsScreen(
+        modifier = modifier,
+        viewModel = viewModel,
+        goBack = { navigator.goBack() },
+        openPaywall = { navigator.navigate(Screen.Paywall) },
+        openChangelog = openChangelog,
+        navigateToOnboarding = { navigator.navigateToOnboarding() },
+      )
+    }
   }
 }
 
@@ -569,6 +674,8 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
   postSharedTransitionsEnabled: State<Boolean>,
   postSharedTransitionState: PostSharedTransitionState,
   isTwoPane: State<Boolean>,
+  isFoldablePaneLayout: State<Boolean>,
+  foldablePaneHostState: FoldablePaneHostState,
   readerInitialAppearance: State<ReaderInitialAppearance>,
   washDimState: ContentWashDimState? = null,
 ) {
@@ -601,43 +708,72 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
       LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
         WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
       )
+    val floatingPaneEnabled = isFoldablePaneLayout.value
+    val twoPaneActive = isTwoPane.value
 
     CompositionLocalProvider(
       LocalWindowSizeClass provides readerPaneSizeClass.value,
       LocalPostSharedAnimatedVisibilityScope provides postSharedScope,
     ) {
-      ReaderScreen(
-        viewModel = viewModel,
-        pageViewModelFactory = { post -> viewModel(key = post.id) { readerPageViewModel(post) } },
-        onBack = { navigator.goBack() },
-        openPaywall = { navigator.navigate(Screen.Paywall) },
-        onImageClick = { event ->
-          postSharedTransitionState.onImageViewerOpened(event.sharedElementKey)
-          navigator.navigate(
-            Screen.ImageViewer(
-              imageUrl = event.imageUrl,
-              sharedElementKey = event.sharedElementKey,
-              memoryCacheKey = event.memoryCacheKey,
-              sourceCornerRadiusDp = event.sourceCornerRadiusDp,
-              sourceAspectRatio = event.sourceAspectRatio,
-            )
-          )
-        },
-        toggleLightStatusBar = toggleLightStatusBar,
-        toggleLightNavBar = toggleLightNavBar,
-        modifier = modifier,
-        showCloseNavIcon = isSplitCapableWindow && !isReaderPaneExpanded.value,
-        isReaderPaneExpanded = isReaderPaneExpanded.value,
-        toggleReaderPaneExpanded =
-          if (isSplitCapableWindow) {
-            { isReaderPaneExpanded.value = !isReaderPaneExpanded.value }
+      FloatingPaneContainer(
+        enabled = floatingPaneEnabled,
+        outerPadding =
+          if (twoPaneActive) foldableTwoPaneEndPadding() else foldableSinglePanePadding(),
+        insetSides =
+          if (twoPaneActive) {
+            WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
           } else {
-            null
+            WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
           },
-        initialPost = initialPost,
-        initialAppearance = readerInitialAppearance.value,
-        isTwoPane = isTwoPane.value,
-      )
+        backgroundColor = Color.Transparent,
+      ) {
+        ReaderScreen(
+          viewModel = viewModel,
+          pageViewModelFactory = { post -> viewModel(key = post.id) { readerPageViewModel(post) } },
+          onBack = {
+            if (isReaderPaneExpanded.value) {
+              isReaderPaneExpanded.value = false
+            } else {
+              navigator.goBack()
+            }
+          },
+          openPaywall = { navigator.navigate(Screen.Paywall) },
+          onImageClick = { event ->
+            postSharedTransitionState.onImageViewerOpened(event.sharedElementKey)
+            navigator.navigate(
+              Screen.ImageViewer(
+                imageUrl = event.imageUrl,
+                sharedElementKey = event.sharedElementKey,
+                memoryCacheKey = event.memoryCacheKey,
+                sourceCornerRadiusDp = event.sourceCornerRadiusDp,
+                sourceAspectRatio = event.sourceAspectRatio,
+              )
+            )
+          },
+          toggleLightStatusBar = toggleLightStatusBar,
+          toggleLightNavBar = toggleLightNavBar,
+          modifier = modifier,
+          showCloseNavIcon = isSplitCapableWindow && !isReaderPaneExpanded.value,
+          showNavIcon =
+            !(floatingPaneEnabled &&
+              twoPaneActive &&
+              !isReaderPaneExpanded.value &&
+              route.readerScreenArgs.fromScreen !is FromScreen.Search),
+          isReaderPaneExpanded = isReaderPaneExpanded.value,
+          toggleReaderPaneExpanded =
+            if (isSplitCapableWindow) {
+              { isReaderPaneExpanded.value = !isReaderPaneExpanded.value }
+            } else {
+              null
+            },
+          initialPost = initialPost,
+          initialAppearance = readerInitialAppearance.value,
+          isTwoPane = twoPaneActive,
+          isAutoSelected = route.readerScreenArgs.isAutoSelected,
+          promoteAutoSelectedTick = foldablePaneHostState.promoteAutoSelectedReaderTick,
+          onUserInteracted = { foldablePaneHostState.isAutoSelectedReader = false },
+        )
+      }
     }
   }
 }
@@ -699,14 +835,23 @@ fun EntryProviderScope<NavKey>.opmlImportScreen(
   }
 }
 
-fun EntryProviderScope<NavKey>.aboutScreen(modifier: Modifier = Modifier, navigator: AppNavigator) {
-  entry<Screen.About> { AboutScreen(modifier = modifier, goBack = { navigator.goBack() }) }
+fun EntryProviderScope<NavKey>.aboutScreen(
+  modifier: Modifier = Modifier,
+  navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
+) {
+  entry<Screen.About> {
+    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+      AboutScreen(modifier = modifier, goBack = { navigator.goBack() })
+    }
+  }
 }
 
 fun EntryProviderScope<NavKey>.feedGroupScreen(
   modifier: Modifier = Modifier,
   groupViewModel: (SavedStateHandle) -> GroupViewModel,
   navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
 ) {
   entry<Screen.FeedGroup> { feedGroupRoute ->
     val viewModel = viewModel {
@@ -725,12 +870,14 @@ fun EntryProviderScope<NavKey>.feedGroupScreen(
         .launchIn(this)
     }
 
-    GroupScreen(
-      modifier = modifier,
-      viewModel = viewModel,
-      goBack = { navigator.goBack() },
-      openGroupSelection = { navigator.navigate(Modals.GroupSelection()) },
-    )
+    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+      GroupScreen(
+        modifier = modifier,
+        viewModel = viewModel,
+        goBack = { navigator.goBack() },
+        openGroupSelection = { navigator.navigate(Modals.GroupSelection()) },
+      )
+    }
   }
 }
 
@@ -738,10 +885,17 @@ fun EntryProviderScope<NavKey>.blockedWordsScreen(
   modifier: Modifier = Modifier,
   blockedWordsViewModel: () -> BlockedWordsViewModel,
   navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
 ) {
   entry<Screen.BlockedWords> {
     val viewModel = viewModel { blockedWordsViewModel() }
-    BlockedWordsScreen(modifier = modifier, viewModel = viewModel, goBack = { navigator.goBack() })
+    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
+      BlockedWordsScreen(
+        modifier = modifier,
+        viewModel = viewModel,
+        goBack = { navigator.goBack() },
+      )
+    }
   }
 }
 
@@ -823,14 +977,30 @@ fun EntryProviderScope<NavKey>.feedInfoDialog(
 }
 
 @Composable
-private fun ReaderPanePlaceholder(modifier: Modifier = Modifier) {
-  val colorScheme = AppTheme.colorScheme
-  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Text(
-      text = stringResource(Res.string.readerPanePlaceholder),
-      style = MaterialTheme.typography.labelLarge,
-      color = colorScheme.onSurfaceVariant,
-    )
+private fun SingleFloatingPane(enabled: Boolean, content: @Composable () -> Unit) {
+  FloatingPaneContainer(
+    enabled = enabled,
+    outerPadding = foldableSinglePanePadding(),
+    insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+    content = content,
+  )
+}
+
+@Composable
+private fun ReaderPanePlaceholder(isFloatingPaneLayout: Boolean, modifier: Modifier = Modifier) {
+  FloatingPaneContainer(
+    enabled = isFloatingPaneLayout,
+    outerPadding = foldableTwoPaneEndPadding(),
+    insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End,
+  ) {
+    val colorScheme = AppTheme.colorScheme
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+      Text(
+        text = stringResource(Res.string.readerPanePlaceholder),
+        style = MaterialTheme.typography.labelLarge,
+        color = colorScheme.onSurfaceVariant,
+      )
+    }
   }
 }
 
