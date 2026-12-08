@@ -122,7 +122,6 @@ private fun SettingsDataContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsYourInsights),
         onBackClick = goBack,
-        showDivider = false,
         showNavigationIcon = showNavigationIcon,
       )
     },

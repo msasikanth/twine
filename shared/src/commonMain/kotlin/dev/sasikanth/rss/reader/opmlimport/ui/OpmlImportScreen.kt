@@ -98,7 +98,6 @@ internal fun OpmlImportScreen(
             goBack()
           }
         },
-        showDivider = false,
       )
     },
   ) { paddingValues ->

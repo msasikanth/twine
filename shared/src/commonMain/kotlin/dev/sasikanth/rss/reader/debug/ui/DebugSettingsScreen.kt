@@ -162,7 +162,6 @@ private fun DebugSettingsContent(
       SimpleTopAppBar(
         title = "Developer Settings",
         onBackClick = goBack,
-        showDivider = false,
         showNavigationIcon = showNavigationIcon,
       )
     },

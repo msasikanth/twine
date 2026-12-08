@@ -166,7 +166,6 @@ private fun SettingsContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settings),
         onBackClick = goBack,
-        showDivider = false,
         navigationIcon =
           when {
             !useMenuIcon -> TwineIcons.ArrowBack

@@ -205,7 +205,6 @@ private fun SettingsServicesContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsServicesAndSync),
         onBackClick = goBack,
-        showDivider = false,
         showNavigationIcon = showNavigationIcon,
       )
     },

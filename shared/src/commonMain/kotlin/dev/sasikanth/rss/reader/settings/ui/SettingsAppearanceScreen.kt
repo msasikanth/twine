@@ -210,7 +210,6 @@ private fun SettingsAppearanceContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsAppearanceAndLayout),
         onBackClick = goBack,
-        showDivider = false,
         showNavigationIcon = showNavigationIcon,
       )
     },
@@ -787,7 +786,6 @@ private fun AquaThemePreviewContent(useDarkTheme: Boolean) {
         SimpleTopAppBar(
           title = stringResource(Res.string.settingsAppearanceAndLayout),
           onBackClick = {},
-          showDivider = false,
         )
       },
       containerColor = AppTheme.colorScheme.backdrop,
