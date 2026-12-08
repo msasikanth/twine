@@ -44,6 +44,22 @@ data class FeedReadCount(
 @Immutable data class HourlyReadingActivity(val hour: Int, val count: Long)
 
 @Immutable
+data class ReadingProgressSummary(
+  val readTodayCount: Long = 0L,
+  val currentStreakDays: Int = 0,
+  val dailyReadingGoal: Int = 0,
+) {
+  val hasGoal: Boolean
+    get() = dailyReadingGoal > 0
+
+  val isGoalReached: Boolean
+    get() = hasGoal && readTodayCount >= dailyReadingGoal
+
+  val hasAnyActivity: Boolean
+    get() = hasGoal || currentStreakDays > 0 || readTodayCount > 0L
+}
+
+@Immutable
 data class ReadingStatistics(
   val totalReadCount: Long,
   val dailyAverage: Double,

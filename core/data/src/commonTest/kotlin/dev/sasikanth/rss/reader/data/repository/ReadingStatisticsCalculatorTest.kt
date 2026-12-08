@@ -265,4 +265,53 @@ class ReadingStatisticsCalculatorTest {
     assertEquals(2L, stats.hourlyActivity[20].count)
     assertEquals(9, stats.peakHour)
   }
+
+  @Test
+  fun calculateProgressSummaryMatchesStreakAndTodayCount() {
+    val now = Instant.parse("2026-12-08T15:00:00Z")
+
+    val emptySummary =
+      ReadingStatisticsCalculator.calculateProgressSummary(
+        allReadTimestamps = emptyList(),
+        now = now,
+        timeZone = utc,
+      )
+    assertEquals(0L, emptySummary.readTodayCount)
+    assertEquals(0, emptySummary.currentStreakDays)
+
+    val activeToday =
+      ReadingStatisticsCalculator.calculateProgressSummary(
+        allReadTimestamps =
+          listOf(
+            Instant.parse("2026-12-06T10:00:00Z"),
+            Instant.parse("2026-12-07T10:00:00Z"),
+            Instant.parse("2026-12-08T09:00:00Z"),
+            Instant.parse("2026-12-08T12:00:00Z"),
+          ),
+        now = now,
+        timeZone = utc,
+      )
+    assertEquals(2L, activeToday.readTodayCount)
+    assertEquals(3, activeToday.currentStreakDays)
+
+    val yesterdayStreak =
+      ReadingStatisticsCalculator.calculateProgressSummary(
+        allReadTimestamps =
+          listOf(Instant.parse("2026-12-06T10:00:00Z"), Instant.parse("2026-12-07T10:00:00Z")),
+        now = now,
+        timeZone = utc,
+      )
+    assertEquals(0L, yesterdayStreak.readTodayCount)
+    assertEquals(2, yesterdayStreak.currentStreakDays)
+
+    val brokenStreak =
+      ReadingStatisticsCalculator.calculateProgressSummary(
+        allReadTimestamps =
+          listOf(Instant.parse("2026-12-04T10:00:00Z"), Instant.parse("2026-12-05T10:00:00Z")),
+        now = now,
+        timeZone = utc,
+      )
+    assertEquals(0L, brokenStreak.readTodayCount)
+    assertEquals(0, brokenStreak.currentStreakDays)
+  }
 }

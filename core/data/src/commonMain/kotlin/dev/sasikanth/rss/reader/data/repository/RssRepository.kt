@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
+import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
@@ -1474,6 +1475,10 @@ class RssRepository(
 
   fun getReadingStatistics(period: StatisticsPeriod): Flow<ReadingStatistics> {
     return readingHistoryRepository.getReadingStatistics(period)
+  }
+
+  fun observeReadingProgress(): Flow<ReadingProgressSummary> {
+    return readingHistoryRepository.observeReadingProgress()
   }
 
   suspend fun resetFeedsRefreshMetadata() {

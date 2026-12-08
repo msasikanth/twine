@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.data.repository
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import dev.sasikanth.rss.reader.core.model.local.FeedReadCount
+import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
 import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
@@ -27,6 +28,7 @@ import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.TimeZone
 import me.tatarka.inject.annotations.Inject
@@ -90,5 +92,20 @@ class ReadingHistoryRepository(
         timeZone = timeZone,
       )
     }
+  }
+
+  fun observeReadingProgress(): Flow<ReadingProgressSummary> {
+    return readingHistoryQueries
+      .allReadTimestamps()
+      .asFlow()
+      .mapToList(dispatchersProvider.databaseRead)
+      .map { timestamps ->
+        ReadingStatisticsCalculator.calculateProgressSummary(
+          allReadTimestamps = timestamps,
+          now = Clock.System.now(),
+          timeZone = TimeZone.currentSystemDefault(),
+        )
+      }
+      .distinctUntilChanged()
   }
 }

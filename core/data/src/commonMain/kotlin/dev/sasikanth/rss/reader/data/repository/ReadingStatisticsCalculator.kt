@@ -18,6 +18,7 @@ package dev.sasikanth.rss.reader.data.repository
 
 import dev.sasikanth.rss.reader.core.model.local.FeedReadCount
 import dev.sasikanth.rss.reader.core.model.local.HourlyReadingActivity
+import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
 import dev.sasikanth.rss.reader.core.model.local.ReadingTrend
 import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
@@ -118,17 +119,7 @@ object ReadingStatisticsCalculator {
     }
 
     val yesterday = today.minus(1, DateTimeUnit.DAY)
-    var streakCursor =
-      when {
-        today in allDates -> today
-        yesterday in allDates -> yesterday
-        else -> null
-      }
-    var currentStreak = 0
-    while (streakCursor != null && streakCursor in allDates) {
-      currentStreak++
-      streakCursor = streakCursor.minus(1, DateTimeUnit.DAY)
-    }
+    val currentStreak = calculateCurrentStreak(allDates, today, yesterday)
 
     val effectiveStart =
       minOf(
@@ -166,5 +157,50 @@ object ReadingStatisticsCalculator {
       hourlyActivity = hourlyActivity,
       peakHour = peakHour,
     )
+  }
+
+  fun calculateProgressSummary(
+    allReadTimestamps: List<Instant>,
+    now: Instant,
+    timeZone: TimeZone,
+  ): ReadingProgressSummary {
+    if (allReadTimestamps.isEmpty()) return ReadingProgressSummary()
+
+    val today = now.toLocalDateTime(timeZone).date
+    val yesterday = today.minus(1, DateTimeUnit.DAY)
+    val allDates = HashSet<LocalDate>()
+    var readTodayCount = 0L
+
+    for (ts in allReadTimestamps) {
+      val date = ts.toLocalDateTime(timeZone).date
+      allDates.add(date)
+      if (date == today) {
+        readTodayCount++
+      }
+    }
+
+    return ReadingProgressSummary(
+      readTodayCount = readTodayCount,
+      currentStreakDays = calculateCurrentStreak(allDates, today, yesterday),
+    )
+  }
+
+  private fun calculateCurrentStreak(
+    allDates: Set<LocalDate>,
+    today: LocalDate,
+    yesterday: LocalDate,
+  ): Int {
+    var streakCursor =
+      when {
+        today in allDates -> today
+        yesterday in allDates -> yesterday
+        else -> null
+      }
+    var currentStreak = 0
+    while (streakCursor != null && streakCursor in allDates) {
+      currentStreak++
+      streakCursor = streakCursor.minus(1, DateTimeUnit.DAY)
+    }
+    return currentStreak
   }
 }
