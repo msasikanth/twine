@@ -357,8 +357,8 @@
   <string name="sleep_timer_off">Kapalı</string>
   <string name="sleep_timer_end_of_track">Bölüm bittiğinde</string>
   <string name="sleep_timer_minutes">%1$d dakika</string>
-  <string name="media_player_unavailable_title">Ses oynatmak için VLC gereklidir</string>
-  <string name="media_player_unavailable_message">Bu bölümü dinlemek için VLC'yi kurup Twine'ı yeniden başlatın.</string>
+  <string name="media_player_unavailable_title">Audio playback is unavailable</string>
+  <string name="media_player_unavailable_message">Unable to initialize audio playback on this device.</string>
   <string name="media_player_unavailable_copied">Kopyalandı</string>
   <string name="readerPageCount">%1$d / %2$d</string>
   <string name="statistics">İstatistikler</string>
