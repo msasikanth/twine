@@ -46,12 +46,12 @@ import dev.sasikanth.rss.reader.components.ThemeVariantIconButton
 import dev.sasikanth.rss.reader.components.TypefacePickerRow
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
-import dev.sasikanth.rss.reader.data.repository.isDynamicThemeSupported
 import dev.sasikanth.rss.reader.resources.icons.CustomTypography
 import dev.sasikanth.rss.reader.resources.icons.FormatLineSpacing
 import dev.sasikanth.rss.reader.resources.icons.Palette
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.availableThemeVariants
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -85,9 +85,7 @@ internal fun ReaderCustomizationsContent(
   ) {
     ColorSchemeHeader()
 
-    val availableThemeVariants = remember {
-      ThemeVariant.entries.filter { it != ThemeVariant.Dynamic || isDynamicThemeSupported }
-    }
+    val availableThemeVariants = remember { availableThemeVariants() }
     val themeVariantListState =
       rememberLazyListState(
         initialFirstVisibleItemIndex =

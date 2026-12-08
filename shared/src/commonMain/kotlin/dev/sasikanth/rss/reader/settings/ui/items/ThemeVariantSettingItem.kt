@@ -29,8 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.ThemeVariantIconButton
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
-import dev.sasikanth.rss.reader.data.repository.isDynamicThemeSupported
-import dev.sasikanth.rss.reader.ui.isSystemDynamicColorSupported
+import dev.sasikanth.rss.reader.ui.availableThemeVariants
 import dev.sasikanth.rss.reader.utils.rememberSelectionListState
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 
@@ -42,13 +41,7 @@ internal fun ThemeVariantSettingItem(
   onThemeVariantChanged: (ThemeVariant) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val availableThemeVariants =
-    remember(isSystemDynamicColorSupported) {
-      ThemeVariant.entries.filter {
-        (!it.isAndroidOnly || isSystemDynamicColorSupported) &&
-          (it != ThemeVariant.Dynamic || isDynamicThemeSupported)
-      }
-    }
+  val availableThemeVariants = remember { availableThemeVariants() }
   val themeVariantListState =
     rememberSelectionListState(availableThemeVariants.indexOf(selectedThemeVariant))
 

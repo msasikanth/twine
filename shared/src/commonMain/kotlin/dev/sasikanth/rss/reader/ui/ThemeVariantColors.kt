@@ -19,6 +19,17 @@ package dev.sasikanth.rss.reader.ui
 
 import androidx.compose.ui.graphics.Color
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.repository.isDynamicThemeSupported
+
+internal fun availableThemeVariants(
+  dynamicThemeSupported: Boolean = isDynamicThemeSupported,
+  systemDynamicColorSupported: Boolean = isSystemDynamicColorSupported,
+): List<ThemeVariant> {
+  return ThemeVariant.entries.filter {
+    (!it.isAndroidOnly || systemDynamicColorSupported) &&
+      (it != ThemeVariant.Dynamic || dynamicThemeSupported)
+  }
+}
 
 private val parchmentLightValues by lazy {
   TwineDynamicColors.calculateColorScheme(
