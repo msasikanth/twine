@@ -35,7 +35,6 @@ import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthManager
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.debug.toKermitSeverity
-import dev.sasikanth.rss.reader.di.scopes.ActivityScope
 import dev.sasikanth.rss.reader.platform.LinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
@@ -61,7 +60,6 @@ import me.tatarka.inject.annotations.Inject
 
 @Stable
 @Inject
-@ActivityScope
 class AppViewModel(
   private val refreshPolicy: RefreshPolicy,
   private val rssRepository: RssRepository,
