@@ -64,6 +64,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -170,6 +171,7 @@ import dev.sasikanth.rss.reader.utils.ShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.horizontalResizePointerIcon
 import dev.sasikanth.rss.reader.utils.updateWindowBackdropColor
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
@@ -183,6 +185,16 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import me.tatarka.inject.annotations.Assisted
 import me.tatarka.inject.annotations.Inject
+
+/**
+ * Window-scoped [CoroutineScope] provided at the root of [App].
+ *
+ * Reserve this strictly for window-scoped actions that must survive transient UI dismissal, such as
+ * opening external links, triggering share sheets, or showing root snackbars. Do not use it for
+ * screen-local work (animations, collectors, or screen effects) that should cancel when leaving a
+ * screen; use a local `rememberCoroutineScope()` or `viewModelScope` for those.
+ */
+internal val LocalAppCoroutineScope = staticCompositionLocalOf<CoroutineScope?> { null }
 
 typealias App =
   @Composable
@@ -260,6 +272,7 @@ fun App(
     LocalShortcutDispatcher provides shortcutDispatcher,
     LocalWindowSizeClass provides windowInfo.windowSizeClass,
     LocalRootWindowSizeClass provides windowInfo.windowSizeClass,
+    LocalAppCoroutineScope provides coroutineScope,
     LocalShareHandler provides shareHandler,
     LocalSnackbarHostState provides snackbarHostState,
     LocalLinkHandler provides linkHandler,

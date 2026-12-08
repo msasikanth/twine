@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.app.LocalAppCoroutineScope
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
@@ -87,7 +88,6 @@ import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.utils.Constants
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -473,14 +473,12 @@ internal fun PostActions(
         expanded = showDropdown,
         onDismissRequest = { onDropdownChange(false) },
       ) {
-        val coroutineScope = rememberCoroutineScope()
         PostActionsMenuItems(
           postLink = postLink,
           postRead = postRead,
           config = config,
           alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
           hideMarkAsOptions = hideMarkAsOptions,
-          coroutineScope = coroutineScope,
           onDropdownChange = onDropdownChange,
           togglePostReadClick = togglePostReadClick,
           onMarkAboveAsRead = onMarkAboveAsRead,
@@ -510,8 +508,6 @@ internal fun PostActionsContextMenu(
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
-  val coroutineScope = rememberCoroutineScope()
-
   DropdownMenu(
     modifier = modifier.width(IntrinsicSize.Min),
     expanded = expanded,
@@ -523,7 +519,6 @@ internal fun PostActionsContextMenu(
       config = config,
       alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
       hideMarkAsOptions = hideMarkAsOptions,
-      coroutineScope = coroutineScope,
       onDropdownChange = { if (!it) onDismissRequest() },
       togglePostReadClick = togglePostReadClick,
       onMarkAboveAsRead = onMarkAboveAsRead,
@@ -539,12 +534,12 @@ private fun PostActionsMenuItems(
   config: PostMetadataConfig,
   alwaysShowMarkAsUnread: Boolean,
   hideMarkAsOptions: Boolean,
-  coroutineScope: CoroutineScope,
   onDropdownChange: (Boolean) -> Unit,
   togglePostReadClick: () -> Unit,
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
+  val coroutineScope = LocalAppCoroutineScope.current ?: rememberCoroutineScope()
   val showToggleReadUnread = config.showToggleReadUnreadOption && !hideMarkAsOptions
   val showMarkAbove = !hideMarkAsOptions && onMarkAboveAsRead != null
   val showMarkBelow = !hideMarkAsOptions && onMarkBelowAsRead != null
@@ -568,10 +563,8 @@ private fun PostActionsMenuItems(
       text = markAsReadLabel,
       contentDescription = markAsReadLabel,
       onClick = {
-        coroutineScope.launch {
-          onDropdownChange(false)
-          togglePostReadClick()
-        }
+        onDropdownChange(false)
+        togglePostReadClick()
       },
     )
   }
@@ -619,7 +612,7 @@ private fun PostActionsMenuItems(
     onClick = {
       coroutineScope.launch {
         onDropdownChange(false)
-        delay(150)
+        delay(150.milliseconds)
         linkHandler.openLink(postLink)
       }
     },
