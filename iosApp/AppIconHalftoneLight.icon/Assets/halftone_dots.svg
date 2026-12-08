@@ -1,0 +1,101 @@
+<!--
+  - Copyright 2026 Sasikanth Miriyampalli
+  -
+  - Licensed under the GPL, Version 3.0 (the "License");
+  - you may not use this file except in compliance with the License.
+  - You may obtain a copy of the License at
+  -
+  -     https://www.gnu.org/licenses/gpl-3.0.en.html
+  -
+  - Unless required by applicable law or agreed to in writing, software
+  - distributed under the License is distributed on an "AS IS" BASIS,
+  - WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  - See the License for the specific language governing permissions and
+  - limitations under the License.
+  -
+  -->
+
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <circle cx="-51.2" cy="-88.7" r="26.1" fill="#62BE96" />
+  <circle cx="-88.7" cy="51.2" r="23.4" fill="#6AC49B" />
+  <circle cx="0.0" cy="0.0" r="26.1" fill="#62BE96" />
+  <circle cx="88.7" cy="-51.2" r="28.2" fill="#5CBA92" />
+  <circle cx="177.4" cy="-102.4" r="30.6" fill="#53B58C" />
+  <circle cx="-37.5" cy="139.9" r="18.8" fill="#75CBA2" />
+  <circle cx="51.2" cy="88.7" r="22.6" fill="#6CC59C" />
+  <circle cx="139.9" cy="37.5" r="27.6" fill="#5EBB93" />
+  <circle cx="228.6" cy="-13.7" r="32.1" fill="#4EB189" />
+  <circle cx="317.2" cy="-64.9" r="34.7" fill="#44AA82" />
+  <circle cx="-75.0" cy="279.8" r="11.4" fill="#82D4AB" />
+  <circle cx="13.7" cy="228.6" r="14.3" fill="#7ED1A8" />
+  <circle cx="102.4" cy="177.4" r="18.9" fill="#75CBA2" />
+  <circle cx="191.1" cy="126.2" r="24.1" fill="#68C29A" />
+  <circle cx="279.8" cy="75.0" r="29.7" fill="#56B78E" />
+  <circle cx="368.4" cy="23.8" r="35.0" fill="#42A981" />
+  <circle cx="457.1" cy="-27.4" r="38.5" fill="#339F77" />
+  <circle cx="545.8" cy="-78.6" r="40.5" fill="#2B9972" />
+  <circle cx="64.9" cy="317.2" r="10.5" fill="#84D5AC" />
+  <circle cx="153.6" cy="266.0" r="15.1" fill="#7DD0A7" />
+  <circle cx="242.3" cy="214.8" r="20.6" fill="#71C9A0" />
+  <circle cx="331.0" cy="163.6" r="26.5" fill="#61BE95" />
+  <circle cx="419.6" cy="112.4" r="32.3" fill="#4DB088" />
+  <circle cx="508.3" cy="61.2" r="37.3" fill="#39A37B" />
+  <circle cx="597.0" cy="10.0" r="41.3" fill="#299770" />
+  <circle cx="685.7" cy="-41.2" r="43.2" fill="#24926D" />
+  <circle cx="774.4" cy="-92.4" r="44.6" fill="#218E6A" />
+  <circle cx="204.8" cy="354.7" r="11.3" fill="#83D4AB" />
+  <circle cx="293.5" cy="303.5" r="16.9" fill="#79CEA5" />
+  <circle cx="382.2" cy="252.3" r="23.1" fill="#6BC49B" />
+  <circle cx="470.8" cy="201.1" r="29.4" fill="#57B78F" />
+  <circle cx="559.5" cy="149.9" r="34.9" fill="#43A981" />
+  <circle cx="648.2" cy="98.7" r="39.4" fill="#2F9C74" />
+  <circle cx="736.9" cy="47.5" r="42.8" fill="#25936E" />
+  <circle cx="825.6" cy="-3.7" r="45.4" fill="#1F8C69" />
+  <circle cx="914.2" cy="-54.9" r="46.5" fill="#1B8966" />
+  <circle cx="344.7" cy="392.2" r="13.2" fill="#80D2A9" />
+  <circle cx="433.4" cy="341.0" r="19.7" fill="#73CAA1" />
+  <circle cx="522.0" cy="289.8" r="26.4" fill="#61BE95" />
+  <circle cx="610.7" cy="238.6" r="32.5" fill="#4CB088" />
+  <circle cx="699.4" cy="187.4" r="37.4" fill="#38A27A" />
+  <circle cx="788.1" cy="136.2" r="41.3" fill="#299770" />
+  <circle cx="876.8" cy="85.0" r="44.3" fill="#228F6B" />
+  <circle cx="965.4" cy="33.8" r="46.6" fill="#1B8866" />
+  <circle cx="1054.1" cy="-17.4" r="47.8" fill="#188564" />
+  <circle cx="484.6" cy="429.7" r="16.3" fill="#7ACFA6" />
+  <circle cx="573.2" cy="378.5" r="23.4" fill="#6AC49B" />
+  <circle cx="661.9" cy="327.3" r="29.9" fill="#56B68E" />
+  <circle cx="750.6" cy="276.1" r="35.4" fill="#41A880" />
+  <circle cx="839.3" cy="224.9" r="39.6" fill="#2E9C74" />
+  <circle cx="928.0" cy="173.7" r="43.0" fill="#25936D" />
+  <circle cx="1016.6" cy="122.5" r="45.6" fill="#1E8B68" />
+  <circle cx="1105.3" cy="71.3" r="46.7" fill="#1B8866" />
+  <circle cx="535.8" cy="518.4" r="12.8" fill="#80D3AA" />
+  <circle cx="624.4" cy="467.2" r="20.3" fill="#72C9A0" />
+  <circle cx="713.1" cy="416.0" r="27.3" fill="#5FBC93" />
+  <circle cx="801.8" cy="364.8" r="33.2" fill="#4AAE86" />
+  <circle cx="890.5" cy="313.6" r="37.9" fill="#36A179" />
+  <circle cx="979.2" cy="262.4" r="41.5" fill="#299770" />
+  <circle cx="1067.8" cy="211.2" r="43.7" fill="#23916C" />
+  <circle cx="675.6" cy="555.8" r="17.1" fill="#79CEA5" />
+  <circle cx="764.3" cy="504.6" r="24.5" fill="#67C299" />
+  <circle cx="853.0" cy="453.4" r="30.9" fill="#52B48B" />
+  <circle cx="941.7" cy="402.2" r="36.0" fill="#3EA77E" />
+  <circle cx="1030.4" cy="351.0" r="39.8" fill="#2D9B73" />
+  <circle cx="1119.0" cy="299.8" r="41.4" fill="#299770" />
+  <circle cx="726.8" cy="644.5" r="14.0" fill="#7FD1A9" />
+  <circle cx="815.5" cy="593.3" r="21.8" fill="#6EC79E" />
+  <circle cx="904.2" cy="542.1" r="28.5" fill="#5AB991" />
+  <circle cx="992.9" cy="490.9" r="34.0" fill="#46AC84" />
+  <circle cx="1081.6" cy="439.7" r="36.8" fill="#3BA47C" />
+  <circle cx="778.0" cy="733.2" r="10.8" fill="#83D4AC" />
+  <circle cx="866.7" cy="682.0" r="18.9" fill="#75CBA2" />
+  <circle cx="955.4" cy="630.8" r="26.1" fill="#62BE96" />
+  <circle cx="1044.1" cy="579.6" r="31.2" fill="#51B38B" />
+  <circle cx="917.9" cy="770.7" r="16.1" fill="#7BCFA6" />
+  <circle cx="1006.6" cy="719.5" r="23.6" fill="#6AC39B" />
+  <circle cx="1095.3" cy="668.3" r="27.0" fill="#5FBD94" />
+  <circle cx="969.1" cy="859.4" r="13.1" fill="#80D2A9" />
+  <circle cx="1057.8" cy="808.2" r="19.3" fill="#74CAA2" />
+  <circle cx="1020.3" cy="948.1" r="10.1" fill="#84D5AC" />
+  <circle cx="1109.0" cy="896.9" r="13.7" fill="#7FD2A9" />
+</svg>

@@ -1,0 +1,69 @@
+{
+  "fill": {
+    "solid": "srgb:0.01176,0.13725,0.17647,1.00000"
+  },
+  "groups": [
+    {
+      "blur-material": 0.5,
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "rss_feed_24dp_1F1F1F_FILL0_wght700_GRAD200_opsz24.svg",
+          "name": "rss_feed_24dp_1F1F1F_FILL0_wght700_GRAD200_opsz24",
+          "position": {
+            "scale": 30,
+            "translation-in-points": [
+              -5.236866090613603,
+              -1.5157354820877345
+            ]
+          },
+          "fill": {
+            "automatic-gradient": "extended-gray:1.00000,1.00000",
+            "orientation": {
+              "start": {
+                "x": 0.5,
+                "y": 1
+              },
+              "stop": {
+                "x": 0.5,
+                "y": 0.3
+              }
+            }
+          }
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "halftone_dots.svg",
+          "name": "halftone_dots"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}
