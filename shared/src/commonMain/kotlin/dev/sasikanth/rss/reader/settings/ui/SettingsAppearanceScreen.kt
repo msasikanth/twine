@@ -93,6 +93,7 @@ import dev.sasikanth.rss.reader.home.ui.CompactPostListItem
 import dev.sasikanth.rss.reader.home.ui.ExpandedPostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.SimplePostListItem
+import dev.sasikanth.rss.reader.home.ui.isFeaturedSectionSupported
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -111,6 +112,7 @@ import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.toFontFamily
 import dev.sasikanth.rss.reader.ui.typography
+import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.rememberSelectionListState
@@ -201,6 +203,11 @@ private fun SettingsAppearanceContent(
   listState: LazyListState = rememberLazyListState(),
 ) {
   val layoutDirection = LocalLayoutDirection.current
+  val rootSizeClass = LocalRootWindowSizeClass.current
+  val isFeaturedSectionSupported =
+    isFeaturedSectionSupported(platform = platform, rootWindowSizeClass = rootSizeClass)
+  val hasInlineNavigation =
+    rootSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND)
   val previewAppFontScaleState =
     remember(state.appFontScaleFactor) { mutableFloatStateOf(state.appFontScaleFactor) }
 
@@ -349,26 +356,28 @@ private fun SettingsAppearanceContent(
           SubHeader(text = stringResource(Res.string.other))
         }
 
-        item(key = "featured-section-switch", contentType = "switch") {
-          AnimatedVisibility(
-            visible = state.homeViewMode != HomeViewMode.Expanded,
-            enter =
-              fadeIn(animationSpec = FloatingEnterEffectSpec) +
-                expandVertically(animationSpec = floatingSpatialSpring()),
-            exit =
-              fadeOut(animationSpec = FloatingExitEffectSpec) +
-                shrinkVertically(animationSpec = floatingSpatialSpring()),
-          ) {
-            SettingsSwitchItem(
-              title = stringResource(Res.string.settingsShowFeaturedSectionTitle),
-              subtitle = stringResource(Res.string.settingsShowFeaturedSectionSubtitle),
-              checked = state.showFeaturedSection,
-              onValueChanged = { dispatch(SettingsEvent.ToggleShowFeaturedSection(it)) },
-            )
+        if (isFeaturedSectionSupported) {
+          item(key = "featured-section-switch", contentType = "switch") {
+            AnimatedVisibility(
+              visible = state.homeViewMode != HomeViewMode.Expanded,
+              enter =
+                fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                  expandVertically(animationSpec = floatingSpatialSpring()),
+              exit =
+                fadeOut(animationSpec = FloatingExitEffectSpec) +
+                  shrinkVertically(animationSpec = floatingSpatialSpring()),
+            ) {
+              SettingsSwitchItem(
+                title = stringResource(Res.string.settingsShowFeaturedSectionTitle),
+                subtitle = stringResource(Res.string.settingsShowFeaturedSectionSubtitle),
+                checked = state.showFeaturedSection,
+                onValueChanged = { dispatch(SettingsEvent.ToggleShowFeaturedSection(it)) },
+              )
+            }
           }
         }
 
-        if (platform !is Platform.Desktop) {
+        if (platform !is Platform.Desktop && !hasInlineNavigation) {
           item(key = "pinned-sources-switch", contentType = "switch") {
             SettingsSwitchItem(
               title = stringResource(Res.string.settingsShowPinnedSourcesTitle),
