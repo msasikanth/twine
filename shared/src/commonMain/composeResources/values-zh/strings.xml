@@ -408,6 +408,9 @@
   <string name="settingsDangerZone">危险操作区域</string>
   <string name="changelogTitle">最新变化</string>
   <string name="changelogVersion">版本：%1$s</string>
+  <string name="changelogRegionalPricingTitle">New regional pricing</string>
+  <string name="changelogRegionalPricingDesc">Twine Premium is now more affordable in many countries to better match local purchasing power.</string>
+  <string name="changelogRegionalPricingAction">View plans</string>
   <string name="sourcesCount">%1$d 个来源</string>
   <string name="discoveryTitle">发现</string>
   <string name="discoverySearchHint">搜索来源</string>
