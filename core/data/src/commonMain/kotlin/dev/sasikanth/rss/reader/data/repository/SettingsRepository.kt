@@ -507,7 +507,7 @@ class SettingsRepository(
 
   private fun mapToAppThemeMode(pref: String?): AppThemeMode? {
     if (pref.isNullOrBlank()) return null
-    return AppThemeMode.valueOf(pref)
+    return runCatching { AppThemeMode.valueOf(pref) }.getOrNull()
   }
 
   private fun mapToFeedsOrderBy(pref: String?): FeedsOrderBy? {
