@@ -89,6 +89,7 @@ class SettingsRepository(
   private val showFeaturedSectionKey = booleanPreferencesKey("show_featured_section")
   private val lastSeenChangelogVersionKey = stringPreferencesKey("last_seen_changelog_version")
   private val defaultSourceIdKey = stringPreferencesKey("default_source_id")
+  private val dailyReadingGoalKey = intPreferencesKey("daily_reading_goal")
 
   val browserType: Flow<BrowserType> =
     dataStore.data
@@ -293,6 +294,11 @@ class SettingsRepository(
   val defaultSourceId: Flow<String?> =
     dataStore.data.map { preferences -> preferences[defaultSourceIdKey] }.distinctUntilChanged()
 
+  val dailyReadingGoal: Flow<Int> =
+    dataStore.data
+      .map { preferences -> preferences[dailyReadingGoalKey] ?: 0 }
+      .distinctUntilChanged()
+
   suspend fun enableAutoSyncImmediate(): Boolean {
     return enableAutoSync.first()
   }
@@ -476,6 +482,10 @@ class SettingsRepository(
         preferences.remove(defaultSourceIdKey)
       }
     }
+  }
+
+  suspend fun updateDailyReadingGoal(goal: Int) {
+    dataStore.edit { preferences -> preferences[dailyReadingGoalKey] = goal.coerceIn(0, 100) }
   }
 
   suspend fun clear() {

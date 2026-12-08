@@ -17,6 +17,12 @@
 
 package dev.sasikanth.rss.reader.statistics
 
+import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
+
 sealed interface StatisticsEvent {
   data object LoadStatistics : StatisticsEvent
+
+  data class SelectPeriod(val period: StatisticsPeriod) : StatisticsEvent
+
+  data class UpdateDailyReadingGoal(val goal: Int) : StatisticsEvent
 }

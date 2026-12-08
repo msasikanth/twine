@@ -21,6 +21,15 @@ import androidx.compose.runtime.Immutable
 import kotlinx.collections.immutable.ImmutableList
 
 @Immutable
+enum class StatisticsPeriod {
+  WEEK,
+  MONTH,
+  SIX_MONTHS,
+  YEAR,
+  ALL_TIME,
+}
+
+@Immutable
 data class FeedReadCount(
   val feedId: String,
   val feedName: String,
@@ -32,10 +41,20 @@ data class FeedReadCount(
 
 @Immutable data class ReadingTrend(val date: String, val count: Long)
 
+@Immutable data class HourlyReadingActivity(val hour: Int, val count: Long)
+
 @Immutable
 data class ReadingStatistics(
   val totalReadCount: Long,
-  val dailyAverage: Int,
+  val dailyAverage: Double,
+  val currentStreakDays: Int,
+  val longestStreakDays: Int,
+  val readTodayCount: Long,
+  val activeDaysCount: Int,
+  val hasAnyHistory: Boolean,
+  val firstReadingDate: String?,
   val topFeeds: ImmutableList<FeedReadCount>,
   val readingTrends: ImmutableList<ReadingTrend>,
+  val hourlyActivity: ImmutableList<HourlyReadingActivity>,
+  val peakHour: Int?,
 )

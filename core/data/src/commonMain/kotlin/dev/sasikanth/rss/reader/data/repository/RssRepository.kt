@@ -32,6 +32,7 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.SourceType
+import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSyncPerFeed
 import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
@@ -1471,8 +1472,8 @@ class RssRepository(
       .mapToList(dispatchersProvider.databaseRead)
   }
 
-  suspend fun getReadingStatistics(startDate: Instant): Flow<ReadingStatistics> {
-    return readingHistoryRepository.getReadingStatistics(startDate)
+  fun getReadingStatistics(period: StatisticsPeriod): Flow<ReadingStatistics> {
+    return readingHistoryRepository.getReadingStatistics(period)
   }
 
   suspend fun resetFeedsRefreshMetadata() {

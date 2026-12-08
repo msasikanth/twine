@@ -42,6 +42,9 @@ SELECT COUNT(*) FROM readingHistory;
 firstReadingDate:
 SELECT MIN(readAt) AS firstReadingDate FROM readingHistory;
 
+allReadTimestamps:
+SELECT readAt FROM readingHistory ORDER BY readAt ASC;
+
 readPostsByFeed:
 SELECT
   feedId,
@@ -51,6 +54,19 @@ SELECT
   showFeedFavIcon,
   COUNT(postId) AS readCount
 FROM readingHistory
+GROUP BY feedId, feedName, feedIcon, feedHomepageLink, showFeedFavIcon
+ORDER BY readCount DESC;
+
+readPostsByFeedSince:
+SELECT
+  feedId,
+  feedName,
+  feedIcon,
+  feedHomepageLink,
+  showFeedFavIcon,
+  COUNT(postId) AS readCount
+FROM readingHistory
+WHERE readAt >= :startDate
 GROUP BY feedId, feedName, feedIcon, feedHomepageLink, showFeedFavIcon
 ORDER BY readCount DESC;
 

@@ -20,20 +20,30 @@ package dev.sasikanth.rss.reader.statistics
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.sasikanth.rss.reader.data.repository.Period
+import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 import dev.sasikanth.rss.reader.data.repository.RssRepository
-import dev.sasikanth.rss.reader.utils.calculateInstantBeforePeriod
+import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.tatarka.inject.annotations.Inject
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Stable
 @Inject
-class StatisticsViewModel(private val rssRepository: RssRepository) : ViewModel() {
+class StatisticsViewModel(
+  private val rssRepository: RssRepository,
+  private val settingsRepository: SettingsRepository,
+) : ViewModel() {
+
+  private val selectedPeriod = MutableStateFlow(StatisticsPeriod.SIX_MONTHS)
+  private var observeJob: Job? = null
 
   private val _state = MutableStateFlow(StatisticsState())
   val state: StateFlow<StatisticsState>
@@ -46,21 +56,32 @@ class StatisticsViewModel(private val rssRepository: RssRepository) : ViewModel(
   fun dispatch(event: StatisticsEvent) {
     when (event) {
       StatisticsEvent.LoadStatistics -> loadStatistics()
+      is StatisticsEvent.SelectPeriod -> selectedPeriod.value = event.period
+      is StatisticsEvent.UpdateDailyReadingGoal -> updateDailyReadingGoal(event.goal)
     }
   }
 
   private fun loadStatistics() {
-    viewModelScope.launch {
-      _state.update { it.copy(isLoading = true) }
+    if (observeJob?.isActive == true) return
 
-      val startDate = Period.SIX_MONTHS.calculateInstantBeforePeriod()
-
-      rssRepository
-        .getReadingStatistics(startDate)
-        .onEach { statistics ->
-          _state.update { it.copy(statistics = statistics, isLoading = false) }
+    observeJob =
+      combine(
+          selectedPeriod,
+          selectedPeriod.flatMapLatest { period -> rssRepository.getReadingStatistics(period) },
+          settingsRepository.dailyReadingGoal,
+        ) { period, statistics, dailyReadingGoal ->
+          StatisticsState(
+            selectedPeriod = period,
+            statistics = statistics,
+            dailyReadingGoal = dailyReadingGoal,
+            isLoading = false,
+          )
         }
-        .launchIn(this)
-    }
+        .onEach { nextState -> _state.value = nextState }
+        .launchIn(viewModelScope)
+  }
+
+  private fun updateDailyReadingGoal(goal: Int) {
+    viewModelScope.launch { settingsRepository.updateDailyReadingGoal(goal) }
   }
 }
