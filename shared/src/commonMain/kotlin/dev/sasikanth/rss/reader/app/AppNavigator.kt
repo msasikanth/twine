@@ -121,7 +121,8 @@ internal fun NavKey?.isPrimarySettingsDetailRoute(): Boolean =
 internal fun NavKey?.isSettingsDetailRoute(): Boolean =
   isPrimarySettingsDetailRoute() || this is Screen.BlockedWords || this is Screen.About
 
-internal fun NavKey?.isBottomSheetOverlay(): Boolean = this is Modals || this is Screen.AddFeed
+internal fun NavKey?.isBottomSheetOverlay(): Boolean =
+  this is Modals || this is Screen.AddFeed || this is Screen.FeedGroup
 
 internal fun isFloatingDeckHostBackStack(backStack: List<NavKey>): Boolean {
   val topNonSheet = backStack.lastOrNull { !it.isBottomSheetOverlay() }

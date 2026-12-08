@@ -75,7 +75,6 @@ import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.freshrss.ui.FRESH_RSS_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.freshrss.ui.FreshRssLoginScreen
-import dev.sasikanth.rss.reader.group.GroupEvent
 import dev.sasikanth.rss.reader.group.GroupViewModel
 import dev.sasikanth.rss.reader.group.ui.GroupScreen
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
@@ -964,36 +963,15 @@ fun EntryProviderScope<NavKey>.aboutScreen(
 }
 
 fun EntryProviderScope<NavKey>.feedGroupScreen(
-  modifier: Modifier = Modifier,
   groupViewModel: (SavedStateHandle) -> GroupViewModel,
   navigator: AppNavigator,
-  isFoldablePaneLayout: State<Boolean>,
 ) {
-  entry<Screen.FeedGroup> { feedGroupRoute ->
+  entry<Screen.FeedGroup>(metadata = BottomSheetSceneStrategy.bottomSheet()) { feedGroupRoute ->
     val viewModel = viewModel {
       groupViewModel(SavedStateHandle(mapOf("id" to feedGroupRoute.groupId)))
     }
 
-    LaunchedEffect(Unit) {
-      navigator
-        .result(SELECTED_GROUPS_KEY)
-        .onEach { selectedGroupIds ->
-          if (selectedGroupIds.isNotEmpty()) {
-            viewModel.dispatch(GroupEvent.OnGroupsSelected(selectedGroupIds))
-            navigator.consumeResult(SELECTED_GROUPS_KEY)
-          }
-        }
-        .launchIn(this)
-    }
-
-    SingleFloatingPane(enabled = isFoldablePaneLayout.value) {
-      GroupScreen(
-        modifier = modifier,
-        viewModel = viewModel,
-        goBack = { navigator.goBack() },
-        openGroupSelection = { navigator.navigate(Modals.GroupSelection()) },
-      )
-    }
+    GroupScreen(viewModel = viewModel, dismiss = { navigator.goBack() })
   }
 }
 
@@ -1119,16 +1097,6 @@ private fun DetailFloatingPane(
       content = content,
     )
   }
-}
-
-@Composable
-private fun SingleFloatingPane(enabled: Boolean, content: @Composable () -> Unit) {
-  FloatingPaneContainer(
-    enabled = enabled,
-    outerPadding = foldableSinglePanePadding(),
-    insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
-    content = content,
-  )
 }
 
 @Composable

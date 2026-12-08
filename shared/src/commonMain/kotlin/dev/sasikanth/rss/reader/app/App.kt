@@ -870,12 +870,7 @@ fun App(
               detailPaneSizeClass = readerPaneSizeClassState,
             )
 
-            feedGroupScreen(
-              modifier = screenModifier,
-              groupViewModel = groupViewModel,
-              navigator = navigator,
-              isFoldablePaneLayout = isFloatingPaneLayoutState,
-            )
+            feedGroupScreen(groupViewModel = groupViewModel, navigator = navigator)
 
             blockedWordsScreen(
               modifier = screenModifier,
@@ -1353,8 +1348,7 @@ private fun isFloatingCanvasRoute(route: NavKey?): Boolean =
     is Screen.SettingsAppInfo,
     is Screen.SettingsDebug,
     is Screen.BlockedWords,
-    is Screen.About,
-    is Screen.FeedGroup -> true
+    is Screen.About -> true
     else -> false
   }
 

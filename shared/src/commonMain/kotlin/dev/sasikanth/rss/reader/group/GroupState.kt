@@ -28,7 +28,9 @@ import kotlinx.coroutines.flow.emptyFlow
 data class GroupState(
   val group: FeedGroup?,
   val feeds: Flow<PagingData<Feed>>,
+  val groups: Flow<PagingData<FeedGroup>> = emptyFlow(),
   val selectedSources: Set<Source>,
+  val selectedMoveGroupIds: Set<String> = emptySet(),
   val feedsOrderBy: FeedsOrderBy,
   val feedAction: Feed? = null,
   val showDeleteConfirmation: Boolean,
@@ -46,7 +48,9 @@ data class GroupState(
       GroupState(
         group = null,
         feeds = emptyFlow(),
+        groups = emptyFlow(),
         selectedSources = emptySet(),
+        selectedMoveGroupIds = emptySet(),
         feedsOrderBy = FeedsOrderBy.Latest,
         feedAction = null,
         showDeleteConfirmation = false,
