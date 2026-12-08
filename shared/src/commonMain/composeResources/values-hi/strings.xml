@@ -57,6 +57,7 @@
   <string name="bookmark">Bookmark</string>
   <string name="unBookmark">Un-bookmark</string>
   <string name="bookmarks">Bookmarks</string>
+  <string name="insights">Insights</string>
   <string name="bookmarksPlaceholder">Bookmarked posts will appear here 🔖</string>
   <string name="readerPanePlaceholder">Select a post to read</string>
   <string name="buttonClose">Close</string>
@@ -69,8 +70,6 @@
   <string name="settingsFeaturesAndBehaviorsSubtitle">ट्विन कस्टमाइज़ करें</string>
   <string name="settingsServicesAndSync">सेवाएँ और सिंक</string>
   <string name="settingsServicesAndSyncSubtitle">RSS सेवाओं को मैनेज करें</string>
-  <string name="settingsYourInsights">आपकी जानकारी</string>
-  <string name="settingsYourInsightsSubtitle">अपना रीडिंग डेटा प्रबंधित करें</string>
   <string name="settingsAppInfoAndFeedback">ऐप की जानकारी और फ़ीडबैक</string>
   <string name="moreMenuOptions">More menu options</string>
   <string name="settingsHeaderBehaviour">Behavior</string>
@@ -372,6 +371,38 @@
   <string name="statisticsReadingTrends">Reading Trends</string>
   <string name="statisticsLess">Less</string>
   <string name="statisticsMore">More</string>
+  <string name="statisticsPeriodWeek">7 Days</string>
+  <string name="statisticsPeriodMonth">30 Days</string>
+  <string name="statisticsPeriodSixMonths">6 Months</string>
+  <string name="statisticsPeriodYear">1 Year</string>
+  <string name="statisticsPeriodAllTime">All Time</string>
+  <string name="statisticsNoDataSubtitle">Articles you read will appear here along with streaks, trends, and top feeds.</string>
+  <string name="statisticsNoDataForPeriod">No articles read in this period</string>
+  <string name="statisticsArticlesRead">Articles read</string>
+  <string name="statisticsPerDay">per day</string>
+  <string name="statisticsCurrentStreak">Current streak</string>
+  <string name="statisticsBestStreak">Best streak</string>
+  <string name="statisticsAllTimeRecord">All-time record</string>
+  <string name="statisticsStreakReadToday">Read today</string>
+  <string name="statisticsStreakKeepGoing">Read 1 today to continue</string>
+  <string name="statisticsStreakStartToday">Start reading today</string>
+  <string name="statisticsDailyGoalTitle">Daily reading goal</string>
+  <string name="statisticsDailyGoalSetPrompt">Stay consistent by setting a daily article target</string>
+  <string name="statisticsDailyGoalSetButton">Set goal</string>
+  <string name="statisticsDailyGoalEdit">Edit</string>
+  <string name="statisticsDailyGoalProgress">%1$d / %2$d today</string>
+  <string name="statisticsDailyGoalReached">Goal reached</string>
+  <string name="statisticsDailyGoalSheetSubtitle">Choose how many articles you want to read each day.</string>
+  <string name="statisticsDailyGoalSave">Save goal</string>
+  <string name="statisticsDailyGoalClear">Clear goal</string>
+  <string name="statisticsDailyGoalDecrease">Decrease daily goal</string>
+  <string name="statisticsDailyGoalIncrease">Increase daily goal</string>
+  <string name="statisticsReadingActivity">Reading activity</string>
+  <string name="statisticsActiveHours">Active hours</string>
+  <string name="statisticsPeakHour">Most active around %1$s</string>
+  <string name="statisticsTapToInspect">Tap to inspect</string>
+  <string name="statisticsShowMore">Show more</string>
+  <string name="statisticsShowLess">Show less</string>
   <string name="settingsStatisticsTitle">Statistics</string>
   <string name="settingsStatisticsSubtitle">View your reading habits and insights</string>
   <string name="settingsDangerZone">Danger zone</string>
@@ -475,6 +506,22 @@
   <plurals name="postsMarkedAsRead">
     <item quantity="one">%1$d article marked as read</item>
     <item quantity="other">%1$d articles marked as read</item>
+  </plurals>
+  <plurals name="statisticsDays">
+    <item quantity="one">%1$d day</item>
+    <item quantity="other">%1$d days</item>
+  </plurals>
+  <plurals name="statisticsActiveDays">
+    <item quantity="one">across %1$d day</item>
+    <item quantity="other">across %1$d days</item>
+  </plurals>
+  <plurals name="statisticsArticlesCount">
+    <item quantity="one">%1$d article</item>
+    <item quantity="other">%1$d articles</item>
+  </plurals>
+  <plurals name="statisticsDailyGoalUnit">
+    <item quantity="one">article / day</item>
+    <item quantity="other">articles / day</item>
   </plurals>
   <string name="premiumPaywallTitle">Unlock Twine Pro</string>
   <string name="premiumPaywallSubtitle">Get access to all premium features and support the development of Twine.</string>
