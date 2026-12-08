@@ -162,12 +162,14 @@ import dev.sasikanth.rss.reader.utils.ExternalUriHandler
 import dev.sasikanth.rss.reader.utils.InAppRating
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.LocalHasPointer
 import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutDispatcher
+import dev.sasikanth.rss.reader.utils.detectPointerInput
 import dev.sasikanth.rss.reader.utils.horizontalResizePointerIcon
 import dev.sasikanth.rss.reader.utils.updateWindowBackdropColor
 import kotlin.time.Duration.Companion.milliseconds
@@ -267,8 +269,10 @@ fun App(
   // Other platforms have no such hook, so the root gets one that key events bubble up into.
   val windowShortcutDispatcher = LocalShortcutDispatcher.current
   val shortcutDispatcher = windowShortcutDispatcher ?: remember { ShortcutDispatcher() }
+  val hasPointer = remember { mutableStateOf(false) }
 
   CompositionLocalProvider(
+    LocalHasPointer provides hasPointer.value,
     LocalShortcutDispatcher provides shortcutDispatcher,
     LocalWindowSizeClass provides windowInfo.windowSizeClass,
     LocalRootWindowSizeClass provides windowInfo.windowSizeClass,
@@ -1186,7 +1190,18 @@ fun App(
           LocalPostSharedTransitionState provides postSharedTransitionState,
           LocalAppAmbientBackdropController provides ambientBackdropController,
         ) {
-          Box(modifier = Modifier.fillMaxSize()) {
+          val onPointerDetected = remember(hasPointer) { { hasPointer.value = true } }
+          Box(
+            modifier =
+              Modifier.fillMaxSize()
+                .then(
+                  if (!hasPointer.value) {
+                    Modifier.detectPointerInput(onPointerDetected)
+                  } else {
+                    Modifier
+                  }
+                )
+          ) {
             Spacer(modifier = Modifier.fillMaxSize().drawBehind { drawRect(rootCanvasColor) })
 
             if (!isTwoPane && !isFloatingPaneLayout) {

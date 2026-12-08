@@ -62,7 +62,7 @@ import dev.sasikanth.rss.reader.resources.icons.PinFilled
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
-import dev.sasikanth.rss.reader.utils.onDesktopContextMenu
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -130,7 +130,7 @@ internal fun FeedGroupItem(
         )
         .let { base ->
           if (dropdownMenuContent != null && !isInMultiSelectMode) {
-            base.onDesktopContextMenu { offset ->
+            base.onPointerContextMenu { offset ->
               contextMenuOffset = offset
               showDropdownMenu = true
             }
