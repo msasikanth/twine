@@ -45,29 +45,43 @@ SELECT MIN(readAt) AS firstReadingDate FROM readingHistory;
 allReadTimestamps:
 SELECT readAt FROM readingHistory ORDER BY readAt ASC;
 
+syncFeedMetadata:
+UPDATE readingHistory
+SET
+  feedName = (SELECT name FROM feed WHERE id = :feedId),
+  feedIcon = (SELECT icon FROM feed WHERE id = :feedId),
+  feedHomepageLink = (SELECT homepageLink FROM feed WHERE id = :feedId),
+  showFeedFavIcon = (SELECT showFeedFavIcon FROM feed WHERE id = :feedId)
+WHERE feedId = :feedId
+  AND EXISTS (SELECT 1 FROM feed WHERE id = :feedId);
+
 readPostsByFeed:
 SELECT
-  feedId,
-  feedName,
-  feedIcon,
-  feedHomepageLink,
-  showFeedFavIcon,
-  COUNT(postId) AS readCount
+  readingHistory.feedId,
+  COALESCE(feed.name, readingHistory.feedName) AS feedName,
+  COALESCE(feed.icon, readingHistory.feedIcon) AS feedIcon,
+  COALESCE(feed.homepageLink, readingHistory.feedHomepageLink) AS feedHomepageLink,
+  COALESCE(feed.showFeedFavIcon, readingHistory.showFeedFavIcon) AS showFeedFavIcon,
+  COUNT(readingHistory.postId) AS readCount,
+  MAX(readingHistory.readAt) AS latestReadAt
 FROM readingHistory
-GROUP BY feedId, feedName, feedIcon, feedHomepageLink, showFeedFavIcon
+LEFT JOIN feed ON readingHistory.feedId = feed.id
+GROUP BY readingHistory.feedId
 ORDER BY readCount DESC;
 
 readPostsByFeedSince:
 SELECT
-  feedId,
-  feedName,
-  feedIcon,
-  feedHomepageLink,
-  showFeedFavIcon,
-  COUNT(postId) AS readCount
+  readingHistory.feedId,
+  COALESCE(feed.name, readingHistory.feedName) AS feedName,
+  COALESCE(feed.icon, readingHistory.feedIcon) AS feedIcon,
+  COALESCE(feed.homepageLink, readingHistory.feedHomepageLink) AS feedHomepageLink,
+  COALESCE(feed.showFeedFavIcon, readingHistory.showFeedFavIcon) AS showFeedFavIcon,
+  COUNT(readingHistory.postId) AS readCount,
+  MAX(readingHistory.readAt) AS latestReadAt
 FROM readingHistory
-WHERE readAt >= :startDate
-GROUP BY feedId, feedName, feedIcon, feedHomepageLink, showFeedFavIcon
+LEFT JOIN feed ON readingHistory.feedId = feed.id
+WHERE readingHistory.readAt >= :startDate
+GROUP BY readingHistory.feedId
 ORDER BY readCount DESC;
 
 readPostsOverTime:

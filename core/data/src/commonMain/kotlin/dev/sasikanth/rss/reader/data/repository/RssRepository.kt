@@ -1310,6 +1310,7 @@ class RssRepository(
               postQueries.deletePostsForFeed(source.id)
               val postsCount = postQueries.countPostsForFeed(source.id).executeAsOne()
               if (postsCount == 0L) {
+                readingHistoryQueries.syncFeedMetadata(feedId = source.id)
                 feedQueries.remove(id = source.id)
               }
             }
