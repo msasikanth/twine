@@ -820,6 +820,7 @@ fun App(
               bookmarksViewModel = bookmarksViewModel,
               settingsViewModel = settingsViewModel,
               discoveryViewModel = discoveryViewModel,
+              statisticsViewModel = statisticsViewModel,
               openPost = openPost,
               openCurrentlyPlaying = openCurrentlyPlaying,
               screenModifier = screenModifier,
@@ -937,15 +938,6 @@ fun App(
               modifier = screenModifier,
               settingsViewModel = settingsViewModel,
               navigator = navigator,
-              isFoldablePaneLayout = isFloatingPaneLayoutState,
-              isTwoPane = isTwoPaneState,
-              detailPaneSizeClass = readerPaneSizeClassState,
-            )
-
-            settingsDataScreen(
-              statisticsViewModel = statisticsViewModel,
-              navigator = navigator,
-              modifier = screenModifier,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
               isTwoPane = isTwoPaneState,
               detailPaneSizeClass = readerPaneSizeClassState,
@@ -1376,7 +1368,6 @@ private fun isFloatingCanvasRoute(route: NavKey?): Boolean =
     is Screen.SettingsAppearance,
     is Screen.SettingsBehavior,
     is Screen.SettingsServices,
-    is Screen.SettingsData,
     is Screen.SettingsAppInfo,
     is Screen.SettingsDebug,
     is Screen.BlockedWords,

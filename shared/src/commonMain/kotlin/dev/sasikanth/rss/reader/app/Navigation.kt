@@ -109,10 +109,10 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.SettingsAppInfoScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsAppearanceScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsBehaviorScreen
-import dev.sasikanth.rss.reader.settings.ui.SettingsDataScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsServicesScreen
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
+import dev.sasikanth.rss.reader.statistics.ui.StatisticsScreen
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimState
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
@@ -222,6 +222,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   bookmarksViewModel: () -> BookmarksViewModel,
   settingsViewModel: () -> SettingsViewModel,
   discoveryViewModel: () -> DiscoveryViewModel,
+  statisticsViewModel: () -> StatisticsViewModel,
   openPost: (Int, ResolvedPost, FromScreen) -> Unit,
   openCurrentlyPlaying: () -> Unit,
   screenModifier: Modifier,
@@ -478,7 +479,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               openAppearanceSettings = { openSettingsSection(Screen.SettingsAppearance) },
               openBehaviorSettings = { openSettingsSection(Screen.SettingsBehavior) },
               openServicesSettings = { openSettingsSection(Screen.SettingsServices) },
-              openDataSettings = { openSettingsSection(Screen.SettingsData) },
               openAppInfoSettings = { openSettingsSection(Screen.SettingsAppInfo) },
               openDebugSettings = { openSettingsSection(Screen.SettingsDebug) },
               openPaywall = { navigator.navigate(Screen.Paywall) },
@@ -510,6 +510,17 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               viewModel = viewModel,
               showDoneButton = false,
               openPaywall = { navigator.navigate(Screen.Paywall) },
+              goBack = goBack,
+              modifier = screenModifier,
+              useMenuIcon = floatingDrawerEnabled,
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+            )
+          },
+          insightsContent = { goBack ->
+            val viewModel = viewModel { statisticsViewModel() }
+
+            StatisticsScreen(
+              viewModel = viewModel,
               goBack = goBack,
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
@@ -613,33 +624,6 @@ fun EntryProviderScope<NavKey>.settingsServicesScreen(
         openFreshRssLogin = { navigator.navigate(Screen.FreshRssLogin) },
         openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
         openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
-        showNavigationIcon = !twoPaneActive,
-      )
-    }
-  }
-}
-
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
-fun EntryProviderScope<NavKey>.settingsDataScreen(
-  statisticsViewModel: () -> StatisticsViewModel,
-  navigator: AppNavigator,
-  isFoldablePaneLayout: State<Boolean>,
-  isTwoPane: State<Boolean>,
-  detailPaneSizeClass: State<WindowSizeClass>,
-  modifier: Modifier = Modifier,
-) {
-  entry<Screen.SettingsData>(metadata = ListDetailSceneStrategy.detailPane()) {
-    val viewModel = viewModel { statisticsViewModel() }
-    val twoPaneActive = isTwoPane.value
-    DetailFloatingPane(
-      enabled = isFoldablePaneLayout.value,
-      isTwoPane = twoPaneActive,
-      detailPaneSizeClass = detailPaneSizeClass.value,
-    ) {
-      SettingsDataScreen(
-        modifier = modifier,
-        statisticsViewModel = viewModel,
-        goBack = { navigator.goBack() },
         showNavigationIcon = !twoPaneActive,
       )
     }

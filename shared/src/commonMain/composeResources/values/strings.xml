@@ -58,6 +58,7 @@
   <string name="bookmark">Bookmark</string>
   <string name="unBookmark">Un-bookmark</string>
   <string name="bookmarks">Bookmarks</string>
+  <string name="insights">Insights</string>
   <string name="bookmarksPlaceholder">Bookmarked posts will appear here 🔖</string>
   <string name="readerPanePlaceholder">Select a post to read</string>
   <string name="buttonClose">Close</string>
@@ -70,8 +71,6 @@
   <string name="settingsFeaturesAndBehaviorsSubtitle">Customize how Twine works</string>
   <string name="settingsServicesAndSync">Services &amp; sync</string>
   <string name="settingsServicesAndSyncSubtitle">Manage RSS services</string>
-  <string name="settingsYourInsights">Your insights</string>
-  <string name="settingsYourInsightsSubtitle">Manage your reading data</string>
   <string name="settingsAppInfoAndFeedback">App info &amp; feedback</string>
   <string name="moreMenuOptions">More menu options</string>
   <string name="settingsHeaderBehaviour">Behavior</string>

@@ -281,6 +281,15 @@ class ListDetailPaneDirectiveTest {
     )
     assertTrue(
       shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Insights,
+        homePostsAvailability = PaneContentAvailability.HasPosts,
+        bookmarksAvailability = PaneContentAvailability.HasPosts,
+        hasSearchReaderOnBackStack = true,
+        showReaderView = true,
+      )
+    )
+    assertTrue(
+      shouldForceSinglePaneOnFoldable(
         selectedDestination = MainDestination.Home,
         homePostsAvailability = PaneContentAvailability.HasPosts,
         bookmarksAvailability = PaneContentAvailability.HasPosts,
@@ -297,7 +306,6 @@ class ListDetailPaneDirectiveTest {
         Screen.SettingsAppearance to SettingsSection.Appearance,
         Screen.SettingsBehavior to SettingsSection.Behavior,
         Screen.SettingsServices to SettingsSection.Services,
-        Screen.SettingsData to SettingsSection.Data,
         Screen.SettingsAppInfo to SettingsSection.AppInfo,
         Screen.SettingsDebug to SettingsSection.Debug,
       )

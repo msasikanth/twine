@@ -224,7 +224,8 @@ internal fun shouldForceSinglePaneOnFoldable(
 ): Boolean {
   return when (selectedDestination) {
     MainDestination.Settings -> false
-    MainDestination.Discovery -> true
+    MainDestination.Discovery,
+    MainDestination.Insights -> true
     MainDestination.Home ->
       !showReaderView || homePostsAvailability == PaneContentAvailability.Empty
     MainDestination.Bookmarks ->

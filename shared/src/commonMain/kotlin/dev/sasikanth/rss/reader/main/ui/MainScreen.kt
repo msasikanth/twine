@@ -110,6 +110,7 @@ internal fun MainScreen(
   bookmarksContent: @Composable (openDrawer: () -> Unit) -> Unit,
   settingsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   discoveryContent: @Composable (openDrawer: () -> Unit) -> Unit,
+  insightsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
   openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
@@ -157,6 +158,7 @@ internal fun MainScreen(
       is Screen.MainBookmarks -> MainDestination.Bookmarks
       is Screen.MainSettings -> MainDestination.Settings
       is Screen.MainDiscovery -> MainDestination.Discovery
+      is Screen.MainInsights -> MainDestination.Insights
       else -> MainDestination.Home
     }
 
@@ -242,6 +244,7 @@ internal fun MainScreen(
           MainDestination.Bookmarks -> Screen.MainBookmarks
           MainDestination.Settings -> Screen.MainSettings
           MainDestination.Discovery -> Screen.MainDiscovery
+          MainDestination.Insights -> Screen.MainInsights
         }
       if (route != null) {
         navigator.navigate(route)
@@ -329,6 +332,7 @@ internal fun MainScreen(
                 MainDestination.Bookmarks -> Screen.MainBookmarks
                 MainDestination.Settings -> Screen.MainSettings
                 MainDestination.Discovery -> Screen.MainDiscovery
+                MainDestination.Insights -> Screen.MainInsights
               }
 
             // pop up to start destination, launch single top, restore state
@@ -419,6 +423,7 @@ internal fun MainScreen(
             bookmarksContent = { bookmarksContent(goBackToHome) },
             settingsContent = { settingsContent(goBackToHome) },
             discoveryContent = { discoveryContent(goBackToHome) },
+            insightsContent = { insightsContent(goBackToHome) },
             onBack = goBackToHome,
           )
         }
@@ -433,6 +438,7 @@ internal fun MainScreen(
           bookmarksContent = { bookmarksContent(openDrawer) },
           settingsContent = { settingsContent(openDrawer) },
           discoveryContent = { discoveryContent(openDrawer) },
+          insightsContent = { insightsContent(openDrawer) },
           onBack = goBackToHome,
         )
       }
@@ -469,6 +475,7 @@ internal fun MainScreen(
           bookmarksContent = { bookmarksContent(goBackToHome) },
           settingsContent = { settingsContent(goBackToHome) },
           discoveryContent = { discoveryContent(goBackToHome) },
+          insightsContent = { insightsContent(goBackToHome) },
           onBack = goBackToHome,
         )
       }
@@ -509,6 +516,7 @@ private fun MainScreenContent(
   bookmarksContent: @Composable () -> Unit,
   settingsContent: @Composable () -> Unit,
   discoveryContent: @Composable () -> Unit,
+  insightsContent: @Composable () -> Unit,
   onBack: () -> Unit,
 ) {
   val currentHomeContent by rememberUpdatedState(homeContent)
@@ -516,6 +524,7 @@ private fun MainScreenContent(
   val currentBookmarksContent by rememberUpdatedState(bookmarksContent)
   val currentSettingsContent by rememberUpdatedState(settingsContent)
   val currentDiscoveryContent by rememberUpdatedState(discoveryContent)
+  val currentInsightsContent by rememberUpdatedState(insightsContent)
 
   val entryProvider =
     remember(navigator) {
@@ -525,6 +534,7 @@ private fun MainScreenContent(
         entry<Screen.MainBookmarks> { currentBookmarksContent() }
         entry<Screen.MainSettings> { currentSettingsContent() }
         entry<Screen.MainDiscovery> { currentDiscoveryContent() }
+        entry<Screen.MainInsights> { currentInsightsContent() }
       }
     }
 

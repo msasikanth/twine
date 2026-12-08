@@ -112,7 +112,6 @@ internal fun NavKey?.isPrimarySettingsDetailRoute(): Boolean =
     is Screen.SettingsAppearance,
     is Screen.SettingsBehavior,
     is Screen.SettingsServices,
-    is Screen.SettingsData,
     is Screen.SettingsAppInfo,
     is Screen.SettingsDebug -> true
     else -> false
@@ -137,7 +136,6 @@ internal fun NavKey?.toSettingsSection(): SettingsSection? =
     is Screen.SettingsBehavior,
     is Screen.BlockedWords -> SettingsSection.Behavior
     is Screen.SettingsServices -> SettingsSection.Services
-    is Screen.SettingsData -> SettingsSection.Data
     is Screen.SettingsAppInfo,
     is Screen.About -> SettingsSection.AppInfo
     is Screen.SettingsDebug -> SettingsSection.Debug

@@ -34,7 +34,6 @@ internal enum class SettingsSection {
   Appearance,
   Behavior,
   Services,
-  Data,
   AppInfo,
   Debug,
 }

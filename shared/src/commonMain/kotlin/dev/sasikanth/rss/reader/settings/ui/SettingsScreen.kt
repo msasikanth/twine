@@ -44,7 +44,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
-import dev.sasikanth.rss.reader.resources.icons.Account
 import dev.sasikanth.rss.reader.resources.icons.Appearance
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Behaviors
@@ -76,8 +75,6 @@ import twine.shared.generated.resources.settingsFeaturesAndBehaviors
 import twine.shared.generated.resources.settingsFeaturesAndBehaviorsSubtitle
 import twine.shared.generated.resources.settingsServicesAndSync
 import twine.shared.generated.resources.settingsServicesAndSyncSubtitle
-import twine.shared.generated.resources.settingsYourInsights
-import twine.shared.generated.resources.settingsYourInsightsSubtitle
 
 @Composable
 internal fun SettingsScreen(
@@ -86,7 +83,6 @@ internal fun SettingsScreen(
   openAppearanceSettings: () -> Unit,
   openBehaviorSettings: () -> Unit,
   openServicesSettings: () -> Unit,
-  openDataSettings: () -> Unit,
   openAppInfoSettings: () -> Unit,
   openDebugSettings: () -> Unit,
   openPaywall: () -> Unit,
@@ -117,7 +113,6 @@ internal fun SettingsScreen(
     openAppearanceSettings = openAppearanceSettings,
     openBehaviorSettings = openBehaviorSettings,
     openServicesSettings = openServicesSettings,
-    openDataSettings = openDataSettings,
     openAppInfoSettings = openAppInfoSettings,
     openDebugSettings = openDebugSettings,
     openPaywall = openPaywall,
@@ -138,7 +133,6 @@ private fun SettingsContent(
   openAppearanceSettings: () -> Unit,
   openBehaviorSettings: () -> Unit,
   openServicesSettings: () -> Unit,
-  openDataSettings: () -> Unit,
   openAppInfoSettings: () -> Unit,
   openDebugSettings: () -> Unit,
   openPaywall: () -> Unit,
@@ -223,16 +217,6 @@ private fun SettingsContent(
 
         item {
           SettingsNavigationItem(
-            title = stringResource(Res.string.settingsYourInsights),
-            subtitle = stringResource(Res.string.settingsYourInsightsSubtitle),
-            icon = TwineIcons.Account,
-            selected = isTwoPane && selectedSection == SettingsSection.Data,
-            onClick = openDataSettings,
-          )
-        }
-
-        item {
-          SettingsNavigationItem(
             title = stringResource(Res.string.settingsAppInfoAndFeedback),
             subtitle = null,
             icon = TwineIcons.Changelog,
@@ -305,7 +289,6 @@ private fun SettingsPreview() {
       openAppearanceSettings = {},
       openBehaviorSettings = {},
       openServicesSettings = {},
-      openDataSettings = {},
       openAppInfoSettings = {},
       openDebugSettings = {},
       openPaywall = {},

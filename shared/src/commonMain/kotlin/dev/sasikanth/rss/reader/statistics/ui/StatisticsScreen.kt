@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  */
-package dev.sasikanth.rss.reader.settings.ui
+package dev.sasikanth.rss.reader.statistics.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,19 +58,14 @@ import dev.sasikanth.rss.reader.core.model.local.HourlyReadingActivity
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
 import dev.sasikanth.rss.reader.core.model.local.ReadingTrend
 import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
+import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.DataUsageRoundedFilled
+import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.statistics.StatisticsEvent
 import dev.sasikanth.rss.reader.statistics.StatisticsState
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
-import dev.sasikanth.rss.reader.statistics.ui.ActiveHoursCard
-import dev.sasikanth.rss.reader.statistics.ui.DailyReadingGoalCard
-import dev.sasikanth.rss.reader.statistics.ui.DailyReadingGoalSheet
-import dev.sasikanth.rss.reader.statistics.ui.OverviewBentoGrid
-import dev.sasikanth.rss.reader.statistics.ui.ReadingActivityCard
-import dev.sasikanth.rss.reader.statistics.ui.StatisticsCard
-import dev.sasikanth.rss.reader.statistics.ui.StatisticsPeriodSelector
-import dev.sasikanth.rss.reader.statistics.ui.TopFeedsCard
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
@@ -78,36 +73,41 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
-import twine.shared.generated.resources.settingsYourInsights
+import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.insights
+import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.statisticsNoData
 import twine.shared.generated.resources.statisticsNoDataForPeriod
 import twine.shared.generated.resources.statisticsNoDataSubtitle
 
 @Composable
-internal fun SettingsDataScreen(
-  statisticsViewModel: StatisticsViewModel,
+internal fun StatisticsScreen(
+  viewModel: StatisticsViewModel,
   goBack: () -> Unit,
   modifier: Modifier = Modifier,
-  showNavigationIcon: Boolean = true,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
 ) {
-  val state by statisticsViewModel.state.collectAsStateWithLifecycle()
+  val state by viewModel.state.collectAsStateWithLifecycle()
 
-  SettingsDataContent(
+  StatisticsContent(
     state = state,
-    dispatch = statisticsViewModel::dispatch,
+    dispatch = viewModel::dispatch,
     goBack = goBack,
     modifier = modifier,
-    showNavigationIcon = showNavigationIcon,
+    useMenuIcon = useMenuIcon,
+    isDrawerOpen = isDrawerOpen,
   )
 }
 
 @Composable
-private fun SettingsDataContent(
+private fun StatisticsContent(
   state: StatisticsState,
   dispatch: (StatisticsEvent) -> Unit,
   goBack: () -> Unit,
   modifier: Modifier = Modifier,
-  showNavigationIcon: Boolean = true,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
 ) {
   val layoutDirection = LocalLayoutDirection.current
   var showGoalSheet by remember { mutableStateOf(false) }
@@ -125,9 +125,16 @@ private fun SettingsDataContent(
     modifier = modifier,
     topBar = {
       SimpleTopAppBar(
-        title = stringResource(Res.string.settingsYourInsights),
+        title = stringResource(Res.string.insights),
         onBackClick = goBack,
-        showNavigationIcon = showNavigationIcon,
+        navigationIcon =
+          when {
+            !useMenuIcon -> TwineIcons.ArrowBack
+            isDrawerOpen -> TwineIcons.MenuOpen
+            else -> TwineIcons.Menu
+          },
+        navigationIconLabel =
+          stringResource(if (useMenuIcon) Res.string.moreMenuOptions else Res.string.buttonGoBack),
       )
     },
     content = { padding ->
@@ -144,7 +151,7 @@ private fun SettingsDataContent(
 
         if (statistics == null || !statistics.hasAnyHistory) {
           EmptyStatisticsState(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp)
+            modifier = Modifier.restrictContentWidth().padding(padding).padding(horizontal = 24.dp)
           )
         } else {
           LazyColumn(
@@ -285,18 +292,18 @@ private fun EmptyStatisticsState(modifier: Modifier = Modifier) {
 
 @Preview(locale = "en")
 @Composable
-private fun SettingsDataPreview() {
-  AppTheme(useDarkTheme = false) { SettingsDataPreviewContent() }
+private fun StatisticsPreview() {
+  AppTheme(useDarkTheme = false) { StatisticsPreviewContent() }
 }
 
 @Preview(locale = "en")
 @Composable
-private fun SettingsDataDarkPreview() {
-  AppTheme(useDarkTheme = true) { SettingsDataPreviewContent() }
+private fun StatisticsDarkPreview() {
+  AppTheme(useDarkTheme = true) { StatisticsPreviewContent() }
 }
 
 @Composable
-private fun SettingsDataPreviewContent() {
+private fun StatisticsPreviewContent() {
   val mockHourly =
     (0..23)
       .map { hour ->
@@ -385,7 +392,7 @@ private fun SettingsDataPreviewContent() {
     )
 
   Box(modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop)) {
-    SettingsDataContent(
+    StatisticsContent(
       state =
         StatisticsState(
           selectedPeriod = StatisticsPeriod.SIX_MONTHS,
