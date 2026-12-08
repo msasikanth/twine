@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -235,6 +236,18 @@ class FeedsViewModel(
     observeSources()
     observePreferences()
     observeShowUnreadCountPreference()
+    observeReadingProgress()
+  }
+
+  private fun observeReadingProgress() {
+    combine(rssRepository.observeReadingProgress(), settingsRepository.dailyReadingGoal) {
+        summary,
+        dailyGoal ->
+        summary.copy(dailyReadingGoal = dailyGoal)
+      }
+      .distinctUntilChanged()
+      .onEach { progress -> _state.update { it.copy(readingProgress = progress) } }
+      .launchIn(viewModelScope)
   }
 
   private fun onPinnedSourcePositionChanged(newSourcesList: List<Source>) {

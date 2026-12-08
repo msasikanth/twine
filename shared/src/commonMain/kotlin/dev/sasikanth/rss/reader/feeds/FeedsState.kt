@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.feeds
 import androidx.compose.runtime.Immutable
 import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import kotlinx.collections.immutable.ImmutableList
@@ -47,6 +48,7 @@ data class FeedsState(
   val openPaywall: Boolean,
   val openAddFeedScreen: Boolean,
   val openGroupSelection: Set<String>? = null,
+  val readingProgress: ReadingProgressSummary = ReadingProgressSummary(),
 ) {
 
   val isInMultiSelectMode: Boolean

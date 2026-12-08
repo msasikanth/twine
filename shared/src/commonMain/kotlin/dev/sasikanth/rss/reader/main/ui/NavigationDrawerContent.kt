@@ -21,11 +21,14 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -49,6 +52,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DividerDefaults
@@ -83,6 +87,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -103,6 +108,7 @@ import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.SourceType
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
@@ -114,9 +120,11 @@ import dev.sasikanth.rss.reader.feeds.ui.common.AllFeedsHeader
 import dev.sasikanth.rss.reader.feeds.ui.common.allSources
 import dev.sasikanth.rss.reader.feeds.ui.common.pinnedSources
 import dev.sasikanth.rss.reader.feeds.ui.common.sourcesSearchResults
+import dev.sasikanth.rss.reader.resources.icons.CheckCircle
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Delete
 import dev.sasikanth.rss.reader.resources.icons.Edit
+import dev.sasikanth.rss.reader.resources.icons.ModeHeat
 import dev.sasikanth.rss.reader.resources.icons.NewGroup
 import dev.sasikanth.rss.reader.resources.icons.Pin
 import dev.sasikanth.rss.reader.resources.icons.Tune
@@ -512,6 +520,15 @@ private fun ExpandedDrawerContent(
                 contentDescription = stringResource(destination.label),
               )
             },
+            badge =
+              if (
+                destination == MainDestination.Insights &&
+                  (state.readingProgress.hasGoal || state.readingProgress.currentStreakDays > 0)
+              ) {
+                { InsightsDrawerBadge(progress = state.readingProgress) }
+              } else {
+                null
+              },
             selected = selected,
             shape = NavigationItemShape,
             colors =
@@ -1159,6 +1176,82 @@ private fun SearchBar(
         focusedContainerColor = containerColor,
       ),
   )
+}
+
+@Composable
+private fun InsightsDrawerBadge(progress: ReadingProgressSummary) {
+  val colorScheme = AppTheme.colorScheme
+  val translucentStyle = LocalTranslucentStyles.current
+  val containerColor =
+    if (progress.isGoalReached) colorScheme.primaryContainer
+    else translucentStyle.default.background
+  val textColor =
+    if (progress.isGoalReached) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
+
+  Row(
+    modifier =
+      Modifier.clip(CircleShape)
+        .background(containerColor)
+        .padding(horizontal = 10.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    if (progress.hasGoal) {
+      if (progress.isGoalReached) {
+        Icon(
+          imageVector = TwineIcons.CheckCircle,
+          contentDescription = null,
+          modifier = Modifier.requiredSize(14.dp),
+          tint = colorScheme.onPrimaryContainer,
+        )
+      }
+      Text(
+        text = "${progress.readTodayCount}/${progress.dailyReadingGoal}",
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Medium,
+        color = textColor,
+        maxLines = 1,
+      )
+    }
+
+    if (progress.hasGoal && progress.currentStreakDays > 0) {
+      Text(text = "·", style = MaterialTheme.typography.labelMedium, color = textColor)
+    }
+
+    if (progress.currentStreakDays > 0) {
+      val flameTint =
+        when {
+          progress.isGoalReached -> colorScheme.onPrimaryContainer
+          progress.readTodayCount > 0L -> colorScheme.primary
+          else -> colorScheme.onSurfaceVariant
+        }
+      val streakTextColor =
+        when {
+          progress.isGoalReached -> colorScheme.onPrimaryContainer
+          progress.readTodayCount > 0L -> colorScheme.onSurface
+          else -> colorScheme.onSurfaceVariant
+        }
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Icon(
+          imageVector = TwineIcons.ModeHeat,
+          contentDescription = null,
+          modifier = Modifier.requiredSize(15.dp),
+          tint = flameTint,
+        )
+        Text(
+          text = progress.currentStreakDays.toString(),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.Medium,
+          color = streakTextColor,
+          maxLines = 1,
+        )
+      }
+    }
+  }
 }
 
 @Composable

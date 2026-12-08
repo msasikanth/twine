@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +68,7 @@ import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
 import dev.sasikanth.rss.reader.core.model.local.ReadingTrend
 import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 import dev.sasikanth.rss.reader.resources.icons.CheckCircle
+import dev.sasikanth.rss.reader.resources.icons.ModeHeat
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
@@ -213,6 +215,7 @@ internal fun OverviewBentoGrid(statistics: ReadingStatistics, modifier: Modifier
           ),
         subtitle = streakSubtitle,
         highlighted = hasActiveStreak && readToday,
+        valueLeadingIcon = TwineIcons.ModeHeat,
         modifier = Modifier.weight(1f),
       )
       BentoStatTile(
@@ -237,6 +240,7 @@ private fun BentoStatTile(
   subtitle: String?,
   modifier: Modifier = Modifier,
   highlighted: Boolean = false,
+  valueLeadingIcon: ImageVector? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   val borderColor =
@@ -259,14 +263,36 @@ private fun BentoStatTile(
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
-    Text(
-      text = value,
-      style = MaterialTheme.typography.headlineMedium,
-      fontWeight = FontWeight.SemiBold,
-      color = valueColor,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
+    if (valueLeadingIcon != null) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Icon(
+          imageVector = valueLeadingIcon,
+          contentDescription = null,
+          tint = valueColor,
+          modifier = Modifier.requiredSize(22.dp),
+        )
+        Text(
+          text = value,
+          style = MaterialTheme.typography.headlineMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = valueColor,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    } else {
+      Text(
+        text = value,
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = valueColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
     if (!subtitle.isNullOrBlank()) {
       Text(
         text = subtitle,
