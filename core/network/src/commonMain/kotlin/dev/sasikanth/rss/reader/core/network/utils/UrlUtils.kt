@@ -50,8 +50,22 @@ object UrlUtils {
       "^(?:https?:)?(?://)?(?:(?:www|m|music)\\.)?" +
         "(?:youtube(?:-nocookie)?\\.com/(?:watch\\?(?:[^&]*&)*v=|embed/|shorts/|live/|v/)" +
         "|youtu\\.be/)" +
-        "([\\w\\-]{11})(?:[?&#/].*)?$"
+        "([\\w\\-]{11})(?:[?&#/].*)?$",
+      RegexOption.IGNORE_CASE,
     )
+
+  private val youtubeVideoIdValueRegex = Regex("^[\\w\\-]{11}$")
+
+  private val youtubeDurationTimestampRegex =
+    Regex("^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$", RegexOption.IGNORE_CASE)
+
+  private val reservedYouTubeEmbedIds = setOf("videoseries", "live_stream")
+
+  private val youtubeStandardHosts =
+    setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")
+
+  private val youtubeNoCookieHosts =
+    setOf("youtube-nocookie.com", "www.youtube-nocookie.com", "m.youtube-nocookie.com")
 
   private val vimeoVideoIdRegex =
     Regex(
@@ -74,7 +88,96 @@ object UrlUtils {
 
   fun youTubeVideoId(url: String?): String? {
     if (url.isNullOrBlank()) return null
-    return youtubeVideoIdRegex.find(url.trim())?.groupValues?.getOrNull(1)
+    val videoId = youtubeVideoIdRegex.find(url.trim())?.groupValues?.getOrNull(1) ?: return null
+    return videoId.takeUnless { it.lowercase() in reservedYouTubeEmbedIds }
+  }
+
+  fun normalizeYouTubeEmbedUrl(url: String): String {
+    val trimmed = url.trim()
+    val urlToParse =
+      when {
+        trimmed.startsWith("//") -> "https:$trimmed"
+        trimmed.startsWith("http://", ignoreCase = true) ||
+          trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+        else -> return url
+      }
+
+    val parsed = runCatching { Url(urlToParse) }.getOrNull() ?: return url
+    val host = parsed.host.lowercase()
+    val isNoCookieHost = host in youtubeNoCookieHosts
+    if (!isNoCookieHost && host !in youtubeStandardHosts) return url
+
+    val segments = parsed.segments.filter { it.isNotEmpty() }
+    val firstSegment = segments.firstOrNull()?.lowercase() ?: return url
+
+    if ((firstSegment == "embed" || firstSegment == "v") && segments.size == 2) {
+      val embedTarget = segments[1]
+      if (embedTarget.equals("videoseries", ignoreCase = true)) {
+        val list = parsed.parameters["list"]?.trim()?.takeIf { it.isNotEmpty() } ?: return url
+        return URLBuilder("https://www.youtube.com/playlist")
+          .apply { parameters.append("list", list) }
+          .buildString()
+      }
+      if (embedTarget.equals("live_stream", ignoreCase = true)) {
+        val channel = parsed.parameters["channel"]?.trim()?.takeIf { it.isNotEmpty() } ?: return url
+        return URLBuilder("https://www.youtube.com")
+          .apply { pathSegments = listOf("channel", channel, "live") }
+          .buildString()
+      }
+      if (youtubeVideoIdValueRegex.matches(embedTarget)) {
+        return buildYouTubeWatchUrl(videoId = embedTarget, source = parsed)
+      }
+      return url
+    }
+
+    if (isNoCookieHost && firstSegment == "watch") {
+      val videoId =
+        parsed.parameters["v"]?.trim()?.takeIf { youtubeVideoIdValueRegex.matches(it) }
+          ?: return url
+      return buildYouTubeWatchUrl(videoId = videoId, source = parsed)
+    }
+
+    return url
+  }
+
+  private fun buildYouTubeWatchUrl(videoId: String, source: Url): String {
+    val list = source.parameters["list"]?.trim()?.takeIf { it.isNotEmpty() }
+    val timestamp = resolveYouTubeTimestamp(source)
+    return URLBuilder("https://www.youtube.com/watch")
+      .apply {
+        parameters.append("v", videoId)
+        list?.let { parameters.append("list", it) }
+        timestamp?.let { parameters.append("t", it) }
+      }
+      .buildString()
+  }
+
+  private fun resolveYouTubeTimestamp(source: Url): String? {
+    val rawT = source.parameters["t"]?.trim()
+    if (!rawT.isNullOrEmpty()) {
+      rawT
+        .toLongOrNull()
+        ?.takeIf { it > 0L }
+        ?.let {
+          return it.toString()
+        }
+      val match = youtubeDurationTimestampRegex.matchEntire(rawT)
+      if (match != null) {
+        val hours = match.groupValues[1].toLongOrNull() ?: 0L
+        val minutes = match.groupValues[2].toLongOrNull() ?: 0L
+        val seconds = match.groupValues[3].toLongOrNull() ?: 0L
+        if (hours + minutes + seconds > 0L) {
+          return rawT.lowercase()
+        }
+      }
+    }
+
+    return source.parameters["start"]
+      ?.trim()
+      ?.toDoubleOrNull()
+      ?.toLong()
+      ?.takeIf { it > 0L }
+      ?.toString()
   }
 
   fun vimeoVideoId(url: String?): String? {
