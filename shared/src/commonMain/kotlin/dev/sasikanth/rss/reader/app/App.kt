@@ -1312,6 +1312,11 @@ fun App(
       if (appState.showChangelog) {
         ChangelogSheet(
           versionName = appState.versionName,
+          showRegionalPricingBanner = appState.showChangelogPricingBanner,
+          onOpenPaywall = {
+            appViewModel.onChangelogDismissed()
+            navigator.navigate(Screen.Paywall)
+          },
           onDismiss = appViewModel::onChangelogDismissed,
         )
       }

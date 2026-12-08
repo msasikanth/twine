@@ -439,6 +439,9 @@
 
   <string name="changelogTitle">What's new</string>
   <string name="changelogVersion">version: %1$s</string>
+  <string name="changelogRegionalPricingTitle">New regional pricing</string>
+  <string name="changelogRegionalPricingDesc">Twine Premium is now more affordable in many countries to better match local purchasing power.</string>
+  <string name="changelogRegionalPricingAction">View plans</string>
 
   <string name="sourcesCount">%1$d sources</string>
   <string name="discoveryTitle">Discover</string>
