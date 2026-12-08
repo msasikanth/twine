@@ -53,6 +53,7 @@ import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
+import dev.sasikanth.rss.reader.notifications.isNotificationsSupported
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.settings.SettingsEvent
 import dev.sasikanth.rss.reader.settings.SettingsState
@@ -205,7 +206,6 @@ private fun SettingsServicesContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsServicesAndSync),
         onBackClick = goBack,
-        showDivider = false,
         showNavigationIcon = showNavigationIcon,
       )
     },
@@ -329,7 +329,7 @@ private fun SettingsServicesContent(
           )
         }
 
-        if (state.appInfo.platform == AppPlatform.Android) {
+        if (isNotificationsSupported) {
           item {
             SettingsSwitchItem(
               title = stringResource(Res.string.settingsEnableNotificationsTitle),

@@ -518,7 +518,6 @@ private fun DiscoveryTopBar(
       SimpleTopAppBar(
         title = stringResource(Res.string.discoveryTitle),
         onBackClick = goBack,
-        showDivider = false,
         navigationIcon =
           when {
             !useMenuIcon -> TwineIcons.ArrowBack

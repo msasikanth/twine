@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsSection
 import kotlin.test.Test
@@ -280,6 +281,15 @@ class ListDetailPaneDirectiveTest {
     )
     assertTrue(
       shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Insights,
+        homePostsAvailability = PaneContentAvailability.HasPosts,
+        bookmarksAvailability = PaneContentAvailability.HasPosts,
+        hasSearchReaderOnBackStack = true,
+        showReaderView = true,
+      )
+    )
+    assertTrue(
+      shouldForceSinglePaneOnFoldable(
         selectedDestination = MainDestination.Home,
         homePostsAvailability = PaneContentAvailability.HasPosts,
         bookmarksAvailability = PaneContentAvailability.HasPosts,
@@ -296,7 +306,6 @@ class ListDetailPaneDirectiveTest {
         Screen.SettingsAppearance to SettingsSection.Appearance,
         Screen.SettingsBehavior to SettingsSection.Behavior,
         Screen.SettingsServices to SettingsSection.Services,
-        Screen.SettingsData to SettingsSection.Data,
         Screen.SettingsAppInfo to SettingsSection.AppInfo,
         Screen.SettingsDebug to SettingsSection.Debug,
       )
@@ -493,5 +502,99 @@ class ListDetailPaneDirectiveTest {
         outerBottomPadding = 8.dp,
       ),
     )
+  }
+
+  @Test
+  fun isBottomSheetOverlay_matchesSheetRoutesOnly() {
+    val sheetRoutes =
+      listOf(
+        Modals.FeedInfo("feed-1"),
+        Modals.GroupSelection(listOf("group-1")),
+        Screen.AddFeed,
+        Screen.FeedGroup("group-1"),
+      )
+    sheetRoutes.forEach { route -> assertTrue(route.isBottomSheetOverlay()) }
+
+    val nonSheetRoutes =
+      listOf(
+        Screen.Main(),
+        Screen.Reader(ReaderScreenArgs(postIndex = 0, postId = "p1", fromScreen = FromScreen.Home)),
+        Screen.SettingsAppearance,
+        Screen.Paywall,
+        Screen.ImageViewer(imageUrl = "https://example.com/image.png"),
+        Screen.Discovery(),
+        null,
+      )
+    nonSheetRoutes.forEach { route -> assertFalse(route.isBottomSheetOverlay()) }
+  }
+
+  @Test
+  fun isFloatingDeckHostBackStack_preservesDrawerBehindBottomSheets() {
+    val reader =
+      Screen.Reader(ReaderScreenArgs(postIndex = 0, postId = "p1", fromScreen = FromScreen.Home))
+
+    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main())))
+    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Modals.FeedInfo("feed-1"))))
+    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Modals.GroupSelection())))
+    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.AddFeed)))
+    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.FeedGroup("group-1"))))
+    assertTrue(
+      isFloatingDeckHostBackStack(listOf(Screen.Main(), reader, Modals.FeedInfo("feed-1")))
+    )
+    assertTrue(
+      isFloatingDeckHostBackStack(listOf(Screen.Main(), reader, Screen.FeedGroup("group-1")))
+    )
+    assertTrue(
+      isFloatingDeckHostBackStack(
+        listOf(Screen.Main(), Screen.SettingsAppearance, Modals.GroupSelection())
+      )
+    )
+    assertTrue(
+      isFloatingDeckHostBackStack(
+        listOf(Screen.Main(), Screen.FeedGroup("group-1"), Modals.GroupSelection())
+      )
+    )
+
+    assertFalse(isFloatingDeckHostBackStack(emptyList()))
+    assertFalse(isFloatingDeckHostBackStack(listOf(Screen.Onboarding)))
+    assertFalse(isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.Paywall)))
+    assertFalse(
+      isFloatingDeckHostBackStack(
+        listOf(Screen.Main(), reader, Screen.ImageViewer(imageUrl = "https://example.com/a.png"))
+      )
+    )
+    assertFalse(
+      isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.Discovery(), Modals.FeedInfo("f1")))
+    )
+  }
+
+  @Test
+  fun inlineNavigationPaneWidth_accountsForFloatingPaneMarginsOnlyWhenExpanded() {
+    assertEquals(
+      80.dp,
+      inlineNavigationPaneWidth(isSideNavigationExpanded = false, hasFloatingPane = true),
+    )
+    assertEquals(
+      80.dp,
+      inlineNavigationPaneWidth(isSideNavigationExpanded = false, hasFloatingPane = false),
+    )
+    assertEquals(
+      340.dp,
+      inlineNavigationPaneWidth(isSideNavigationExpanded = true, hasFloatingPane = false),
+    )
+    val expandedFloatingWidth =
+      inlineNavigationPaneWidth(isSideNavigationExpanded = true, hasFloatingPane = true)
+    assertEquals(356.dp, expandedFloatingWidth)
+
+    val directiveAtLargeLowerBound =
+      calculateReaderPaneScaffoldDirective(
+        baseDirective = twoPaneBaseDirective,
+        windowWidth = 1200.dp,
+        listPaneWidth = expandedFloatingWidth + 420.dp,
+        minReaderPaneWidth = 360.dp,
+        isReaderExpanded = false,
+        partitionSpacerSize = FoldablePaneCenterGutter,
+      )
+    assertEquals(2, directiveAtLargeLowerBound.maxHorizontalPartitions)
   }
 }

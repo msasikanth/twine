@@ -21,15 +21,19 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,10 +47,12 @@ import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DividerDefaults
@@ -81,6 +87,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -90,7 +97,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import dev.sasikanth.rss.reader.app.FloatingPaneContainer
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
+import dev.sasikanth.rss.reader.app.foldableCanvasColor
+import dev.sasikanth.rss.reader.app.inlineNavExpandedDrawerPanePadding
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ContextActionItem
 import dev.sasikanth.rss.reader.components.ContextActionsBottomBar
@@ -98,6 +108,7 @@ import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.SourceType
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
@@ -109,9 +120,11 @@ import dev.sasikanth.rss.reader.feeds.ui.common.AllFeedsHeader
 import dev.sasikanth.rss.reader.feeds.ui.common.allSources
 import dev.sasikanth.rss.reader.feeds.ui.common.pinnedSources
 import dev.sasikanth.rss.reader.feeds.ui.common.sourcesSearchResults
+import dev.sasikanth.rss.reader.resources.icons.CheckCircle
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Delete
 import dev.sasikanth.rss.reader.resources.icons.Edit
+import dev.sasikanth.rss.reader.resources.icons.ModeHeat
 import dev.sasikanth.rss.reader.resources.icons.NewGroup
 import dev.sasikanth.rss.reader.resources.icons.Pin
 import dev.sasikanth.rss.reader.resources.icons.Tune
@@ -157,6 +170,7 @@ internal fun NavigationDrawerContent(
   expanded: Boolean = true,
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
+  wrapExpandedInFloatingPane: Boolean = false,
 ) {
   val state by feedsViewModel.state.collectAsStateWithLifecycle()
   val focusManager = LocalFocusManager.current
@@ -194,6 +208,7 @@ internal fun NavigationDrawerContent(
     expanded = expanded,
     showCloseIcon = showCloseIcon,
     dismissOnSelection = dismissOnSelection,
+    wrapExpandedInFloatingPane = wrapExpandedInFloatingPane,
     scrollIndex = feedsViewModel.drawerListScrollIndex,
     scrollOffset = feedsViewModel.drawerListScrollOffset,
     onScrollPositionChanged = { index, offset ->
@@ -218,29 +233,51 @@ internal fun NavigationDrawerContent(
   expanded: Boolean = true,
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
+  wrapExpandedInFloatingPane: Boolean = false,
   scrollIndex: Int = 0,
   scrollOffset: Int = 0,
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit = { _, _ -> },
 ) {
   Crossfade(targetState = expanded, modifier = modifier) { isExpanded ->
     if (isExpanded) {
-      ExpandedDrawerContent(
-        state = state,
-        searchQuery = searchQuery,
-        selectedDestination = selectedDestination,
-        onDestinationSelected = onDestinationSelected,
-        dispatch = dispatch,
-        openFeedInfoSheet = openFeedInfoSheet,
-        openGroupScreen = openGroupScreen,
-        openGroupSelectionSheet = openGroupSelectionSheet,
-        closeDrawer = closeDrawer,
-        showCloseIcon = showCloseIcon,
-        dismissOnSelection = dismissOnSelection,
-        scrollIndex = scrollIndex,
-        scrollOffset = scrollOffset,
-        onScrollPositionChanged = onScrollPositionChanged,
-      )
+      val expandedContent =
+        @Composable {
+          ExpandedDrawerContent(
+            state = state,
+            searchQuery = searchQuery,
+            selectedDestination = selectedDestination,
+            onDestinationSelected = onDestinationSelected,
+            dispatch = dispatch,
+            openFeedInfoSheet = openFeedInfoSheet,
+            openGroupScreen = openGroupScreen,
+            openGroupSelectionSheet = openGroupSelectionSheet,
+            closeDrawer = closeDrawer,
+            showCloseIcon = showCloseIcon,
+            dismissOnSelection = dismissOnSelection,
+            scrollIndex = scrollIndex,
+            scrollOffset = scrollOffset,
+            onScrollPositionChanged = onScrollPositionChanged,
+          )
+        }
+
+      if (wrapExpandedInFloatingPane) {
+        FloatingPaneContainer(
+          enabled = true,
+          outerPadding = inlineNavExpandedDrawerPanePadding(),
+          insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
+        ) {
+          expandedContent()
+        }
+      } else {
+        expandedContent()
+      }
     } else {
+      val canvasSurfaceColor =
+        if (wrapExpandedInFloatingPane) {
+          foldableCanvasColor(AppTheme.colorScheme, AppTheme.isDark)
+        } else {
+          AppTheme.colorScheme.backdrop
+        }
       CollapsedDrawerContent(
         state = state,
         selectedDestination = selectedDestination,
@@ -248,6 +285,7 @@ internal fun NavigationDrawerContent(
         dispatch = dispatch,
         closeDrawer = closeDrawer,
         dismissOnSelection = dismissOnSelection,
+        canvasSurfaceColor = canvasSurfaceColor,
       )
     }
   }
@@ -482,6 +520,15 @@ private fun ExpandedDrawerContent(
                 contentDescription = stringResource(destination.label),
               )
             },
+            badge =
+              if (
+                destination == MainDestination.Insights &&
+                  (state.readingProgress.hasGoal || state.readingProgress.currentStreakDays > 0)
+              ) {
+                { InsightsDrawerBadge(progress = state.readingProgress) }
+              } else {
+                null
+              },
             selected = selected,
             shape = NavigationItemShape,
             colors =
@@ -717,6 +764,7 @@ private fun CollapsedDrawerContent(
   dispatch: (FeedsEvent) -> Unit,
   closeDrawer: () -> Unit,
   dismissOnSelection: Boolean,
+  canvasSurfaceColor: Color,
 ) {
   val sources = state.sources.collectAsLazyPagingItems()
   val colorScheme = AppTheme.colorScheme
@@ -731,7 +779,9 @@ private fun CollapsedDrawerContent(
     if (isFloatingPane) {
       Modifier
     } else {
-      Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
+      Modifier.windowInsetsPadding(
+        WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start)
+      )
     }
 
   val navigationRailItemColors =
@@ -815,6 +865,7 @@ private fun CollapsedDrawerContent(
             source = source,
             selected = selected,
             hasActiveSource = state.activeSource != null,
+            surfaceColor = canvasSurfaceColor,
             onClick = {
               if (selected) {
                 dispatch(FeedsEvent.OnHomeSelected)
@@ -872,6 +923,7 @@ private fun CollapsedDrawerContent(
               source = source,
               selected = selected,
               hasActiveSource = state.activeSource != null,
+              surfaceColor = canvasSurfaceColor,
               onClick = {
                 if (selected) {
                   dispatch(FeedsEvent.OnHomeSelected)
@@ -896,6 +948,7 @@ private fun PinnedSourceIcon(
   source: Source,
   selected: Boolean,
   hasActiveSource: Boolean,
+  surfaceColor: Color,
   onClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -947,8 +1000,8 @@ private fun PinnedSourceIcon(
       }
       is FeedGroup -> {
         val groupCutoutColor =
-          remember(colorScheme) {
-            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(colorScheme.backdrop) }
+          remember(colorScheme, surfaceColor) {
+            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColor) }
           }
         Box(
           modifier =
@@ -973,8 +1026,8 @@ private fun PinnedSourceIcon(
     Box(
       modifier =
         Modifier.align(Alignment.TopEnd).requiredSize(14.dp).drawBehind {
-          drawCircle(color = colorScheme.backdrop, radius = 8.dp.toPx())
-          drawCircle(color = lerp(colorScheme.backdrop, colorScheme.inverseSurface, iconAlpha))
+          drawCircle(color = surfaceColor, radius = 8.dp.toPx())
+          drawCircle(color = lerp(surfaceColor, colorScheme.inverseSurface, iconAlpha))
         },
       contentAlignment = Alignment.Center,
     ) {
@@ -993,6 +1046,7 @@ private fun SourceIcon(
   source: Source,
   selected: Boolean,
   hasActiveSource: Boolean,
+  surfaceColor: Color,
   onClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -1046,8 +1100,8 @@ private fun SourceIcon(
       }
       is FeedGroup -> {
         val groupCutoutColor =
-          remember(colorScheme) {
-            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(colorScheme.backdrop) }
+          remember(colorScheme, surfaceColor) {
+            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColor) }
           }
         Box(
           modifier =
@@ -1122,6 +1176,82 @@ private fun SearchBar(
         focusedContainerColor = containerColor,
       ),
   )
+}
+
+@Composable
+private fun InsightsDrawerBadge(progress: ReadingProgressSummary) {
+  val colorScheme = AppTheme.colorScheme
+  val translucentStyle = LocalTranslucentStyles.current
+  val containerColor =
+    if (progress.isGoalReached) colorScheme.primaryContainer
+    else translucentStyle.default.background
+  val textColor =
+    if (progress.isGoalReached) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
+
+  Row(
+    modifier =
+      Modifier.clip(CircleShape)
+        .background(containerColor)
+        .padding(horizontal = 10.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    if (progress.hasGoal) {
+      if (progress.isGoalReached) {
+        Icon(
+          imageVector = TwineIcons.CheckCircle,
+          contentDescription = null,
+          modifier = Modifier.requiredSize(14.dp),
+          tint = colorScheme.onPrimaryContainer,
+        )
+      }
+      Text(
+        text = "${progress.readTodayCount}/${progress.dailyReadingGoal}",
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Medium,
+        color = textColor,
+        maxLines = 1,
+      )
+    }
+
+    if (progress.hasGoal && progress.currentStreakDays > 0) {
+      Text(text = "·", style = MaterialTheme.typography.labelMedium, color = textColor)
+    }
+
+    if (progress.currentStreakDays > 0) {
+      val flameTint =
+        when {
+          progress.isGoalReached -> colorScheme.onPrimaryContainer
+          progress.readTodayCount > 0L -> colorScheme.primary
+          else -> colorScheme.onSurfaceVariant
+        }
+      val streakTextColor =
+        when {
+          progress.isGoalReached -> colorScheme.onPrimaryContainer
+          progress.readTodayCount > 0L -> colorScheme.onSurface
+          else -> colorScheme.onSurfaceVariant
+        }
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Icon(
+          imageVector = TwineIcons.ModeHeat,
+          contentDescription = null,
+          modifier = Modifier.requiredSize(15.dp),
+          tint = flameTint,
+        )
+        Text(
+          text = progress.currentStreakDays.toString(),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.Medium,
+          color = streakTextColor,
+          maxLines = 1,
+        )
+      }
+    }
+  }
 }
 
 @Composable

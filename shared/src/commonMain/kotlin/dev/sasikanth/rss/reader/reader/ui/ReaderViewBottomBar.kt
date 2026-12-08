@@ -56,10 +56,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -77,7 +73,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,18 +89,17 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.resources.icons.ArticleShortcut
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.Pause
-import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.RSS
 import dev.sasikanth.rss.reader.resources.icons.Settings
 import dev.sasikanth.rss.reader.resources.icons.Share
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
-import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppColorScheme
@@ -135,7 +129,6 @@ import twine.shared.generated.resources.share
 import twine.shared.generated.resources.shareLinkCopied
 
 private val PillShape = RoundedCornerShape(50)
-private val TooltipShape = RoundedCornerShape(4.dp)
 private val BottomBarHeight = 64.dp
 private val IconSlotWidth = 52.dp
 private val MiniArtworkSize = 36.dp
@@ -278,7 +271,7 @@ internal fun ReaderActionPill(
           val miniMode = lastMiniPlayerMode
           if (miniMode != null) {
             val expandLabel = stringResource(Res.string.readerExpandPlayer)
-            ReaderActionTooltip(label = expandLabel) {
+            ActionTooltip(label = expandLabel) {
               CircularProgressArtwork(
                 coverUrl = miniMode.coverUrl,
                 progress = miniMode.progress,
@@ -336,7 +329,7 @@ internal fun ReaderActionPill(
       }
     val showProgress = mode is ReaderPillMode.PodcastMiniPlayer && mode.isBuffering
 
-    ReaderActionTooltip(label = centerLabel) {
+    ActionTooltip(label = centerLabel) {
       BottomBarToggleIconButton(
         label = centerLabel,
         icon = centerIcon,
@@ -392,7 +385,7 @@ private fun PillIconButton(
   onClick: () -> Unit,
   contentColor: () -> Color,
 ) {
-  ReaderActionTooltip(label = label) {
+  ActionTooltip(label = label) {
     BottomBarIconButton(
       modifier = Modifier.padding(vertical = 12.dp),
       label = label,
@@ -476,7 +469,7 @@ internal fun DockedNowPlayingStrip(
         overflow = TextOverflow.Ellipsis,
       )
 
-      ReaderActionTooltip(label = playPauseLabel) {
+      ActionTooltip(label = playPauseLabel) {
         Box(
           modifier =
             Modifier.size(36.dp)
@@ -497,7 +490,7 @@ internal fun DockedNowPlayingStrip(
         }
       }
 
-      ReaderActionTooltip(label = stopLabel) {
+      ActionTooltip(label = stopLabel) {
         Box(
           modifier =
             Modifier.size(36.dp)
@@ -617,38 +610,6 @@ private fun CircularProgressArtwork(
       }
     }
   }
-}
-
-@Composable
-private fun ReaderActionTooltip(label: String, content: @Composable () -> Unit) {
-  if (platform !is Platform.Desktop) {
-    content()
-    return
-  }
-
-  val colorScheme = AppTheme.colorScheme
-  TooltipBox(
-    state = rememberTooltipState(),
-    positionProvider =
-      TooltipDefaults.rememberTooltipPositionProvider(positioning = TooltipAnchorPosition.Above),
-    tooltip = {
-      Box(
-        modifier =
-          Modifier.drawWithCache {
-              val outline = TooltipShape.createOutline(size, layoutDirection, this)
-              onDrawBehind { drawOutline(outline, colorScheme.surface) }
-            }
-            .padding(8.dp)
-      ) {
-        Text(
-          text = label,
-          style = MaterialTheme.typography.labelMedium,
-          color = colorScheme.onSurface,
-        )
-      }
-    },
-    content = content,
-  )
 }
 
 @Composable

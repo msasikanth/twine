@@ -29,6 +29,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -358,8 +359,9 @@ internal fun ProvideReaderMarkdownLocals(
       }
     }
 
+  val selectionState = remember { SelectionState() }
   CompositionLocalProvider(LocalTextSelectionColors provides textSelectionColors) {
-    SelectionContainer {
+    SelectionContainer(state = selectionState) {
       CompositionLocalProvider(
         LocalOnImageClick provides onImageClick,
         LocalOnVideoClick provides onVideoClick,

@@ -32,6 +32,8 @@ import dev.sasikanth.rss.reader.core.base.R
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import me.tatarka.inject.annotations.Inject
 
+actual val isNotificationsSupported: Boolean = true
+
 @Inject
 @AppScope
 class AndroidNotifier(private val context: Context) : Notifier {

@@ -25,6 +25,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.data.repository.AppFont
+import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import kotlin.test.Test
@@ -277,6 +278,27 @@ class RefreshPolicyAndSettingsFlowTest {
     settingsRepository.updateReaderFont(null)
 
     assertEquals(listOf(null, AppFont.Lora, null), emissions)
+
+    job.cancel()
+  }
+
+  @Test
+  fun appThemeModeDefaultsPersistsAndFallsBackOnUnknownValue() = runTest {
+    val dataStore = InMemoryPreferencesDataStore()
+    val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    val emissions = mutableListOf<AppThemeMode>()
+
+    val job =
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        settingsRepository.appThemeMode.toList(emissions)
+      }
+
+    assertEquals(listOf(AppThemeMode.Auto), emissions)
+
+    settingsRepository.updateAppTheme(AppThemeMode.Dark)
+    dataStore.edit { it[stringPreferencesKey("pref_app_theme_mode_v2")] = "UnknownTheme" }
+
+    assertEquals(listOf(AppThemeMode.Auto, AppThemeMode.Dark, AppThemeMode.Auto), emissions)
 
     job.cancel()
   }

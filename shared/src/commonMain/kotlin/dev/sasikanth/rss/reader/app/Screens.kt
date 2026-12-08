@@ -63,8 +63,6 @@ sealed interface Screen : NavKey {
 
   @Serializable data object SettingsServices : Screen
 
-  @Serializable data object SettingsData : Screen
-
   @Serializable data object SettingsAppInfo : Screen
 
   @Serializable data object SettingsDebug : Screen
@@ -115,4 +113,6 @@ sealed interface Screen : NavKey {
   @Serializable data object MainSettings : Screen
 
   @Serializable data object MainDiscovery : Screen
+
+  @Serializable data object MainInsights : Screen
 }

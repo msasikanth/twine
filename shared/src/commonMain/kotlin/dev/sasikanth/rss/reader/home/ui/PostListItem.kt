@@ -95,18 +95,17 @@ import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
-import dev.sasikanth.rss.reader.resources.icons.Platform
-import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.LocalHasPointer
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.disableAnimation
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
-import dev.sasikanth.rss.reader.utils.onDesktopContextMenu
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.math.roundToInt
 import kotlinx.datetime.LocalDate
@@ -176,8 +175,8 @@ private fun rememberLazyAnimatedFloat(key: Any, targetValue: Float): State<Float
 }
 
 @Composable
-private inline fun DesktopContextMenuHost(
-  isDesktop: Boolean,
+private inline fun ContextMenuHost(
+  enabled: Boolean,
   modifier: Modifier,
   contextMenuOffset: Offset?,
   postLink: String,
@@ -190,7 +189,7 @@ private inline fun DesktopContextMenuHost(
   noinline onMarkBelowAsRead: (() -> Unit)? = null,
   content: @Composable (Modifier) -> Unit,
 ) {
-  if (isDesktop) {
+  if (enabled) {
     Box(modifier = Modifier.then(modifier)) {
       content(Modifier)
 
@@ -278,8 +277,8 @@ internal fun ExpandedPostListItem(
       Modifier
     }
 
-  DesktopContextMenuHost(
-    isDesktop = platform is Platform.Desktop,
+  ContextMenuHost(
+    enabled = LocalHasPointer.current || contextMenuOffset != null,
     modifier = modifier,
     contextMenuOffset = contextMenuOffset,
     postLink = item.link,
@@ -305,7 +304,7 @@ internal fun ExpandedPostListItem(
           .padding(horizontal = PostItemHighlightHorizontalPadding)
           .clip(ExpandedPostItemShape)
           .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
-          .onDesktopContextMenu { offset ->
+          .onPointerContextMenu { offset ->
             contextMenuOffset = offset
             showDropdown = true
           }
@@ -512,8 +511,8 @@ internal fun PostListItem(
       Modifier
     }
 
-  DesktopContextMenuHost(
-    isDesktop = platform is Platform.Desktop,
+  ContextMenuHost(
+    enabled = LocalHasPointer.current || contextMenuOffset != null,
     modifier = modifier,
     contextMenuOffset = contextMenuOffset,
     postLink = item.link,
@@ -539,7 +538,7 @@ internal fun PostListItem(
           .padding(horizontal = PostItemHighlightHorizontalPadding)
           .clip(PostItemShape)
           .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
-          .onDesktopContextMenu { offset ->
+          .onPointerContextMenu { offset ->
             contextMenuOffset = offset
             showDropdown = true
           }
@@ -716,8 +715,8 @@ internal fun SimplePostListItem(
       Modifier
     }
 
-  DesktopContextMenuHost(
-    isDesktop = platform is Platform.Desktop,
+  ContextMenuHost(
+    enabled = LocalHasPointer.current || contextMenuOffset != null,
     modifier = modifier,
     contextMenuOffset = contextMenuOffset,
     postLink = item.link,
@@ -743,7 +742,7 @@ internal fun SimplePostListItem(
           .padding(horizontal = PostItemHighlightHorizontalPadding)
           .clip(PostItemShape)
           .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
-          .onDesktopContextMenu { offset ->
+          .onPointerContextMenu { offset ->
             contextMenuOffset = offset
             showDropdown = true
           }
@@ -903,8 +902,8 @@ internal fun CompactPostListItem(
       }
     }
 
-  DesktopContextMenuHost(
-    isDesktop = platform is Platform.Desktop,
+  ContextMenuHost(
+    enabled = LocalHasPointer.current || contextMenuOffset != null,
     modifier = modifier,
     contextMenuOffset = contextMenuOffset,
     postLink = item.link,
@@ -929,7 +928,7 @@ internal fun CompactPostListItem(
           .padding(horizontal = PostItemHighlightHorizontalPadding)
           .clip(PostItemShape)
           .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
-          .onDesktopContextMenu { offset ->
+          .onPointerContextMenu { offset ->
             contextMenuOffset = offset
             showDropdown = true
           }

@@ -24,9 +24,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
@@ -54,6 +59,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,10 +75,10 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.app.AppNavigator
 import dev.sasikanth.rss.reader.app.FloatingPaneContainer
-import dev.sasikanth.rss.reader.app.FoldableDrawerWidth
 import dev.sasikanth.rss.reader.app.FoldablePaneHostState
 import dev.sasikanth.rss.reader.app.Screen
 import dev.sasikanth.rss.reader.app.inlineNavContentPanePadding
+import dev.sasikanth.rss.reader.app.inlineNavigationPaneWidth
 import dev.sasikanth.rss.reader.app.matchesNavContentKey
 import dev.sasikanth.rss.reader.app.rememberContentWashNavDecorator
 import dev.sasikanth.rss.reader.app.twineWashPopTransitionSpec
@@ -104,6 +110,7 @@ internal fun MainScreen(
   bookmarksContent: @Composable (openDrawer: () -> Unit) -> Unit,
   settingsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   discoveryContent: @Composable (openDrawer: () -> Unit) -> Unit,
+  insightsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
   openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
@@ -114,6 +121,7 @@ internal fun MainScreen(
   modifier: Modifier = Modifier,
   canHandleBack: Boolean = true,
   canResetActiveSourceOnBack: Boolean = true,
+  isModalOpen: Boolean = false,
   startTab: String? = null,
   foldablePaneHostState: FoldablePaneHostState? = null,
   isTwoPane: Boolean = false,
@@ -150,6 +158,7 @@ internal fun MainScreen(
       is Screen.MainBookmarks -> MainDestination.Bookmarks
       is Screen.MainSettings -> MainDestination.Settings
       is Screen.MainDiscovery -> MainDestination.Discovery
+      is Screen.MainInsights -> MainDestination.Insights
       else -> MainDestination.Home
     }
 
@@ -235,6 +244,7 @@ internal fun MainScreen(
           MainDestination.Bookmarks -> Screen.MainBookmarks
           MainDestination.Settings -> Screen.MainSettings
           MainDestination.Discovery -> Screen.MainDiscovery
+          MainDestination.Insights -> Screen.MainInsights
         }
       if (route != null) {
         navigator.navigate(route)
@@ -322,6 +332,7 @@ internal fun MainScreen(
                 MainDestination.Bookmarks -> Screen.MainBookmarks
                 MainDestination.Settings -> Screen.MainSettings
                 MainDestination.Discovery -> Screen.MainDiscovery
+                MainDestination.Insights -> Screen.MainInsights
               }
 
             // pop up to start destination, launch single top, restore state
@@ -354,22 +365,38 @@ internal fun MainScreen(
         expanded = isExpanded,
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
+        wrapExpandedInFloatingPane = hasInlineNavigation && foldablePaneHostState != null,
       )
     }
 
   when {
     hasInlineNavigation -> {
+      val hasFloatingPane = foldablePaneHostState != null
+      val layoutDirection = LocalLayoutDirection.current
+      val startSystemInset =
+        if (hasFloatingPane) {
+          WindowInsets.systemBars
+            .union(WindowInsets.displayCutout)
+            .asPaddingValues()
+            .calculateStartPadding(layoutDirection)
+        } else {
+          0.dp
+        }
       Row(modifier = modifier.fillMaxSize()) {
         val sideNavigationWidthState =
           animateDpAsState(
-            targetValue = if (isSideNavigationExpanded) FoldableDrawerWidth else 80.dp,
+            targetValue =
+              inlineNavigationPaneWidth(
+                isSideNavigationExpanded = isSideNavigationExpanded,
+                hasFloatingPane = hasFloatingPane,
+              ),
             animationSpec = screenTransitionSpring(Dp.VisibilityThreshold),
           )
 
         Box(
           modifier =
             Modifier.layout { measurable, constraints ->
-              val widthPx = sideNavigationWidthState.value.roundToPx()
+              val widthPx = (startSystemInset + sideNavigationWidthState.value).roundToPx()
               val placeable =
                 measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
               layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
@@ -379,7 +406,7 @@ internal fun MainScreen(
         }
 
         FloatingPaneContainer(
-          enabled = foldablePaneHostState != null,
+          enabled = hasFloatingPane,
           outerPadding = inlineNavContentPanePadding(isTwoPane = isTwoPane),
           insetSides =
             if (isTwoPane) {
@@ -396,6 +423,7 @@ internal fun MainScreen(
             bookmarksContent = { bookmarksContent(goBackToHome) },
             settingsContent = { settingsContent(goBackToHome) },
             discoveryContent = { discoveryContent(goBackToHome) },
+            insightsContent = { insightsContent(goBackToHome) },
             onBack = goBackToHome,
           )
         }
@@ -410,6 +438,7 @@ internal fun MainScreen(
           bookmarksContent = { bookmarksContent(openDrawer) },
           settingsContent = { settingsContent(openDrawer) },
           discoveryContent = { discoveryContent(openDrawer) },
+          insightsContent = { insightsContent(openDrawer) },
           onBack = goBackToHome,
         )
       }
@@ -446,6 +475,7 @@ internal fun MainScreen(
           bookmarksContent = { bookmarksContent(goBackToHome) },
           settingsContent = { settingsContent(goBackToHome) },
           discoveryContent = { discoveryContent(goBackToHome) },
+          insightsContent = { insightsContent(goBackToHome) },
           onBack = goBackToHome,
         )
       }
@@ -454,7 +484,7 @@ internal fun MainScreen(
 
   NavigationEventHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
-    isBackEnabled = isDrawerOpen || !canHandleBack || canResetActiveSource,
+    isBackEnabled = !isModalOpen && (isDrawerOpen || !canHandleBack || canResetActiveSource),
   ) {
     when {
       isDrawerOpen -> {
@@ -486,6 +516,7 @@ private fun MainScreenContent(
   bookmarksContent: @Composable () -> Unit,
   settingsContent: @Composable () -> Unit,
   discoveryContent: @Composable () -> Unit,
+  insightsContent: @Composable () -> Unit,
   onBack: () -> Unit,
 ) {
   val currentHomeContent by rememberUpdatedState(homeContent)
@@ -493,6 +524,7 @@ private fun MainScreenContent(
   val currentBookmarksContent by rememberUpdatedState(bookmarksContent)
   val currentSettingsContent by rememberUpdatedState(settingsContent)
   val currentDiscoveryContent by rememberUpdatedState(discoveryContent)
+  val currentInsightsContent by rememberUpdatedState(insightsContent)
 
   val entryProvider =
     remember(navigator) {
@@ -502,6 +534,7 @@ private fun MainScreenContent(
         entry<Screen.MainBookmarks> { currentBookmarksContent() }
         entry<Screen.MainSettings> { currentSettingsContent() }
         entry<Screen.MainDiscovery> { currentDiscoveryContent() }
+        entry<Screen.MainInsights> { currentInsightsContent() }
       }
     }
 

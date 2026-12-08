@@ -16,12 +16,16 @@
  */
 package dev.sasikanth.rss.reader.core.network
 
+import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.core.model.local.User
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.core.network.utils.TestDispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.resources.Resources
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
@@ -33,29 +37,29 @@ import kotlinx.coroutines.test.runTest
 
 class FullArticleFetcherTest {
 
-  private fun fetcherRespondingWith(html: String): FullArticleFetcher {
+  private fun fetcherRespondingWith(
+    body: String,
+    headers: Headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Html.toString()),
+    user: User? = null,
+  ): FullArticleFetcher {
     val dispatchersProvider = TestDispatchersProvider()
     val httpClient =
       HttpClient(MockEngine) {
+        install(Resources)
         engine {
           dispatcher = dispatchersProvider.io
-          addHandler {
-            respond(
-              content = ByteReadChannel(html.toByteArray()),
-              headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Html.toString()),
-            )
-          }
+          addHandler { respond(content = ByteReadChannel(body.toByteArray()), headers = headers) }
         }
       }
-    val user: suspend () -> Nothing? = { null }
+    val userProvider: suspend () -> User? = { user }
 
     return FullArticleFetcher(
-      user = user,
+      user = userProvider,
       httpClient = httpClient,
       minifluxSource =
         MinifluxSource(
           appHttpClient = httpClient,
-          user = user,
+          user = userProvider,
           dispatchersProvider = dispatchersProvider,
         ),
       dispatchersProvider = dispatchersProvider,
@@ -143,5 +147,72 @@ class FullArticleFetcherTest {
 
     assertTrue(body.contains("Releases"))
     assertTrue(body.contains("Full page content"))
+  }
+
+  @Test
+  fun fetchRejectsResponseWithOversizedContentLengthHeader() = runTest {
+    val fetcher =
+      fetcherRespondingWith(
+        body = "<html><body><p>Small body</p></body></html>",
+        headers =
+          headersOf(
+            HttpHeaders.ContentType to listOf(ContentType.Text.Html.toString()),
+            HttpHeaders.ContentLength to
+              listOf((FullArticleFetcher.MAX_CONTENT_SIZE + 1).toString()),
+          ),
+      )
+
+    val result = fetcher.fetch("https://example.com/article")
+
+    assertTrue(result.isFailure)
+  }
+
+  @Test
+  fun fetchRejectsHeaderlessResponseExceedingMaxContentSize() = runTest {
+    val oversizedHtml = "<p>" + "a".repeat(FullArticleFetcher.MAX_CONTENT_SIZE) + "</p>"
+    val fetcher = fetcherRespondingWith(body = oversizedHtml)
+
+    val result = fetcher.fetch("https://example.com/article")
+
+    assertTrue(result.isFailure)
+  }
+
+  @Test
+  fun fetchDecodesHeaderlessUtf8ResponseWithinMaxContentSize() = runTest {
+    val html = "<html><body><p>Café — 日本語 🚀</p></body></html>"
+    val fetcher = fetcherRespondingWith(body = html)
+
+    val result = fetcher.fetch("https://example.com/article")
+    val body = result.getOrThrow()
+
+    assertTrue(body.contains("Café — 日本語 🚀"))
+  }
+
+  @Test
+  fun fetchRejectsOversizedMinifluxEntryContent() = runTest {
+    val oversizedContent = "<p>" + "a".repeat(FullArticleFetcher.MAX_CONTENT_SIZE) + "</p>"
+    val payload = """{"content":"$oversizedContent","reading_time":1}"""
+    val minifluxUser =
+      User(
+        id = "1",
+        name = "Test",
+        email = "test@example.com",
+        avatarUrl = null,
+        token = "token",
+        refreshToken = "",
+        serverUrl = "https://miniflux.example.com",
+        lastSyncStatus = "",
+        serviceType = ServiceType.MINIFLUX,
+      )
+    val fetcher =
+      fetcherRespondingWith(
+        body = payload,
+        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+        user = minifluxUser,
+      )
+
+    val result = fetcher.fetch("https://example.com/article", remoteId = "42")
+
+    assertTrue(result.isFailure)
   }
 }

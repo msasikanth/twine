@@ -27,11 +27,13 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
+import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.SourceType
+import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSyncPerFeed
 import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
@@ -1471,8 +1473,12 @@ class RssRepository(
       .mapToList(dispatchersProvider.databaseRead)
   }
 
-  suspend fun getReadingStatistics(startDate: Instant): Flow<ReadingStatistics> {
-    return readingHistoryRepository.getReadingStatistics(startDate)
+  fun getReadingStatistics(period: StatisticsPeriod): Flow<ReadingStatistics> {
+    return readingHistoryRepository.getReadingStatistics(period)
+  }
+
+  fun observeReadingProgress(): Flow<ReadingProgressSummary> {
+    return readingHistoryRepository.observeReadingProgress()
   }
 
   suspend fun resetFeedsRefreshMetadata() {

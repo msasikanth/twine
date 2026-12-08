@@ -46,7 +46,7 @@ data class AppState(
         useAmoled = false,
         themeVariant = ThemeVariant.Dynamic,
         showFeedFavIcon = true,
-        showReaderView = false,
+        showReaderView = true,
         blockImages = false,
         showChangelog = false,
         versionName = "",

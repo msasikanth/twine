@@ -181,7 +181,6 @@ private fun BookmarksContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.bookmarks),
         onBackClick = goBack,
-        showDivider = false,
         navigationIcon =
           when {
             !useMenuIcon -> TwineIcons.ArrowBack

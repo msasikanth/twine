@@ -100,7 +100,7 @@ data class SettingsState(
         appInfo = appInfo,
         opmlResult = null,
         postsDeletionPeriod = null,
-        showReaderView = false,
+        showReaderView = true,
         alwaysFetchSourceArticle = false,
         appThemeMode = AppThemeMode.Auto,
         themeVariant = ThemeVariant.Dynamic,

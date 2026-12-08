@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -235,6 +236,18 @@ class FeedsViewModel(
     observeSources()
     observePreferences()
     observeShowUnreadCountPreference()
+    observeReadingProgress()
+  }
+
+  private fun observeReadingProgress() {
+    combine(rssRepository.observeReadingProgress(), settingsRepository.dailyReadingGoal) {
+        summary,
+        dailyGoal ->
+        summary.copy(dailyReadingGoal = dailyGoal)
+      }
+      .distinctUntilChanged()
+      .onEach { progress -> _state.update { it.copy(readingProgress = progress) } }
+      .launchIn(viewModelScope)
   }
 
   private fun onPinnedSourcePositionChanged(newSourcesList: List<Source>) {
@@ -400,9 +413,12 @@ class FeedsViewModel(
     _state.update {
       val selectedFeeds = _state.value.selectedSources
       if (selectedFeeds.any { selectedFeed -> selectedFeed.id == source.id }) {
-        it.copy(selectedSources = selectedFeeds.filterNot { feed -> feed.id == source.id }.toSet())
+        it.copy(
+          selectedSources = selectedFeeds.filterNot { feed -> feed.id == source.id }.toSet(),
+          sourceToAddToGroup = null,
+        )
       } else {
-        it.copy(selectedSources = selectedFeeds + setOf(source))
+        it.copy(selectedSources = selectedFeeds + setOf(source), sourceToAddToGroup = null)
       }
     }
   }

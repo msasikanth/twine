@@ -158,7 +158,6 @@ private fun SettingsBehaviorContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsFeaturesAndBehaviors),
         onBackClick = goBack,
-        showDivider = false,
         showNavigationIcon = showNavigationIcon,
       )
     },

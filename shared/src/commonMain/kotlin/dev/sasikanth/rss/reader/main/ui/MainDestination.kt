@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.main.ui
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.sasikanth.rss.reader.resources.icons.Bookmark
 import dev.sasikanth.rss.reader.resources.icons.BookmarkFilled
+import dev.sasikanth.rss.reader.resources.icons.DataUsageRoundedFilled
 import dev.sasikanth.rss.reader.resources.icons.Home
 import dev.sasikanth.rss.reader.resources.icons.HomeFilled
 import dev.sasikanth.rss.reader.resources.icons.Newsstand
@@ -31,6 +32,7 @@ import org.jetbrains.compose.resources.StringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.bookmarks
 import twine.shared.generated.resources.discoveryTitle
+import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.postsSearchHint
 import twine.shared.generated.resources.screenHome
 import twine.shared.generated.resources.settings
@@ -55,6 +57,11 @@ internal enum class MainDestination(
     icon = TwineIcons.Bookmark,
     selectedIcon = TwineIcons.BookmarkFilled,
     label = Res.string.bookmarks,
+  ),
+  Insights(
+    icon = TwineIcons.DataUsageRoundedFilled,
+    selectedIcon = TwineIcons.DataUsageRoundedFilled,
+    label = Res.string.insights,
   ),
   Settings(
     icon = TwineIcons.Settings,

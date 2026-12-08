@@ -73,7 +73,7 @@ class AppNavigator(val backStack: NavBackStack<NavKey>) {
     if (index != -1) {
       val targetSize = if (inclusive) index else index + 1
       while (backStack.size > targetSize) {
-        backStack.removeLast()
+        backStack.removeAt(backStack.lastIndex)
       }
       return true
     }
@@ -86,7 +86,7 @@ class AppNavigator(val backStack: NavBackStack<NavKey>) {
     if (mainIndex != -1) {
       // Pop to Main (exclusive)
       while (backStack.size > mainIndex + 1) {
-        backStack.removeLast()
+        backStack.removeAt(backStack.lastIndex)
       }
     } else {
       // Clear and add Main
@@ -112,7 +112,6 @@ internal fun NavKey?.isPrimarySettingsDetailRoute(): Boolean =
     is Screen.SettingsAppearance,
     is Screen.SettingsBehavior,
     is Screen.SettingsServices,
-    is Screen.SettingsData,
     is Screen.SettingsAppInfo,
     is Screen.SettingsDebug -> true
     else -> false
@@ -121,13 +120,22 @@ internal fun NavKey?.isPrimarySettingsDetailRoute(): Boolean =
 internal fun NavKey?.isSettingsDetailRoute(): Boolean =
   isPrimarySettingsDetailRoute() || this is Screen.BlockedWords || this is Screen.About
 
+internal fun NavKey?.isBottomSheetOverlay(): Boolean =
+  this is Modals || this is Screen.AddFeed || this is Screen.FeedGroup
+
+internal fun isFloatingDeckHostBackStack(backStack: List<NavKey>): Boolean {
+  val topNonSheet = backStack.lastOrNull { !it.isBottomSheetOverlay() }
+  return topNonSheet is Screen.Main ||
+    topNonSheet is Screen.Reader ||
+    topNonSheet.isSettingsDetailRoute()
+}
+
 internal fun NavKey?.toSettingsSection(): SettingsSection? =
   when (this) {
     is Screen.SettingsAppearance -> SettingsSection.Appearance
     is Screen.SettingsBehavior,
     is Screen.BlockedWords -> SettingsSection.Behavior
     is Screen.SettingsServices -> SettingsSection.Services
-    is Screen.SettingsData -> SettingsSection.Data
     is Screen.SettingsAppInfo,
     is Screen.About -> SettingsSection.AppInfo
     is Screen.SettingsDebug -> SettingsSection.Debug

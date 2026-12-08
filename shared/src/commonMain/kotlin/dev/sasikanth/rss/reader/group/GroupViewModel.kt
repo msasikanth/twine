@@ -30,6 +30,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.RssRepository
@@ -71,6 +72,9 @@ class GroupViewModel(
     when (event) {
       is GroupEvent.OnGroupNameChanged -> onGroupNameChanged(event.name)
       is GroupEvent.OnGroupsSelected -> onGroupsSelected(event.groupIds)
+      is GroupEvent.OnCreateGroup -> onCreateGroup(event.name)
+      is GroupEvent.OnToggleMoveGroupSelection -> onToggleMoveGroupSelection(event.feedGroup)
+      GroupEvent.OnClearMoveGroupSelection -> onClearMoveGroupSelection()
       GroupEvent.OnUngroupClicked -> onUngroupClicked()
       is GroupEvent.OnFeedsSortOrderChanged -> onFeedsSortOrderChanged(event.feedsOrderBy)
       GroupEvent.OnCancelSelectionClicked -> onCancelSelectionClicked()
@@ -121,7 +125,11 @@ class GroupViewModel(
             .flow
         }
         .cachedIn(viewModelScope)
-    _state.update { it.copy(feeds = feeds) }
+    val groups =
+      Pager(config = PagingConfig(pageSize = 20)) { rssRepository.allGroups() }
+        .flow
+        .cachedIn(viewModelScope)
+    _state.update { it.copy(feeds = feeds, groups = groups) }
 
     rssRepository
       .groupById(groupId)
@@ -151,8 +159,35 @@ class GroupViewModel(
 
   private fun onCancelSelectionClicked() {
     _state.update {
-      it.copy(selectedSources = emptySet(), feedAction = null, showDeleteConfirmation = false)
+      it.copy(
+        selectedSources = emptySet(),
+        selectedMoveGroupIds = emptySet(),
+        feedAction = null,
+        showDeleteConfirmation = false,
+      )
     }
+  }
+
+  private fun onCreateGroup(name: String) {
+    viewModelScope.launch {
+      val newGroupId = rssRepository.createGroup(name)
+      _state.update { it.copy(selectedMoveGroupIds = setOf(newGroupId)) }
+    }
+  }
+
+  private fun onToggleMoveGroupSelection(feedGroup: FeedGroup) {
+    _state.update {
+      val selectedGroups = it.selectedMoveGroupIds
+      if (selectedGroups.contains(feedGroup.id)) {
+        it.copy(selectedMoveGroupIds = emptySet())
+      } else {
+        it.copy(selectedMoveGroupIds = setOf(feedGroup.id))
+      }
+    }
+  }
+
+  private fun onClearMoveGroupSelection() {
+    _state.update { it.copy(selectedMoveGroupIds = emptySet(), feedAction = null) }
   }
 
   private fun onFeedsSortOrderChanged(feedsOrderBy: FeedsOrderBy) {
@@ -193,7 +228,9 @@ class GroupViewModel(
 
       rssRepository.addFeedIdsToGroups(groupIds = groupIds, feedIds = feedsToMove.map { it.id })
 
-      _state.update { it.copy(selectedSources = emptySet(), feedAction = null) }
+      _state.update {
+        it.copy(selectedSources = emptySet(), selectedMoveGroupIds = emptySet(), feedAction = null)
+      }
     }
   }
 

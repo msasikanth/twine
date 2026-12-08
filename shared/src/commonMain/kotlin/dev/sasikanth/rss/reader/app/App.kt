@@ -64,6 +64,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -161,15 +162,18 @@ import dev.sasikanth.rss.reader.utils.ExternalUriHandler
 import dev.sasikanth.rss.reader.utils.InAppRating
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.LocalHasPointer
 import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutDispatcher
+import dev.sasikanth.rss.reader.utils.detectPointerInput
 import dev.sasikanth.rss.reader.utils.horizontalResizePointerIcon
 import dev.sasikanth.rss.reader.utils.updateWindowBackdropColor
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
@@ -183,6 +187,16 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import me.tatarka.inject.annotations.Assisted
 import me.tatarka.inject.annotations.Inject
+
+/**
+ * Window-scoped [CoroutineScope] provided at the root of [App].
+ *
+ * Reserve this strictly for window-scoped actions that must survive transient UI dismissal, such as
+ * opening external links, triggering share sheets, or showing root snackbars. Do not use it for
+ * screen-local work (animations, collectors, or screen effects) that should cancel when leaving a
+ * screen; use a local `rememberCoroutineScope()` or `viewModelScope` for those.
+ */
+internal val LocalAppCoroutineScope = staticCompositionLocalOf<CoroutineScope?> { null }
 
 typealias App =
   @Composable
@@ -255,11 +269,14 @@ fun App(
   // Other platforms have no such hook, so the root gets one that key events bubble up into.
   val windowShortcutDispatcher = LocalShortcutDispatcher.current
   val shortcutDispatcher = windowShortcutDispatcher ?: remember { ShortcutDispatcher() }
+  val hasPointer = remember { mutableStateOf(false) }
 
   CompositionLocalProvider(
+    LocalHasPointer provides hasPointer.value,
     LocalShortcutDispatcher provides shortcutDispatcher,
     LocalWindowSizeClass provides windowInfo.windowSizeClass,
     LocalRootWindowSizeClass provides windowInfo.windowSizeClass,
+    LocalAppCoroutineScope provides coroutineScope,
     LocalShareHandler provides shareHandler,
     LocalSnackbarHostState provides snackbarHostState,
     LocalLinkHandler provides linkHandler,
@@ -317,12 +334,9 @@ fun App(
         }
       }
     val isTopScreenFloatingDeckHostState =
-      remember(backStack) {
-        derivedStateOf {
-          val top = backStack.lastOrNull()
-          top is Screen.Main || top is Screen.Reader || top.isSettingsDetailRoute()
-        }
-      }
+      remember(backStack) { derivedStateOf { isFloatingDeckHostBackStack(backStack) } }
+    val hasBottomSheetOverlayState =
+      remember(backStack) { derivedStateOf { backStack.lastOrNull().isBottomSheetOverlay() } }
     val postSharedTransitionState =
       remember(isTopScreenMainOrReaderState) {
         PostSharedTransitionState(
@@ -487,7 +501,6 @@ fun App(
         windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(
           WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND
         )
-      val navigationWidth = if (isSideNavigationExpanded.value) FoldableDrawerWidth else 80.dp
 
       val density = LocalDensity.current
       val layoutDirection = LocalLayoutDirection.current
@@ -501,6 +514,11 @@ fun App(
           WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
         )
       val isFloatingPaneLayout = isSplitCapableWindow
+      val navigationWidth =
+        inlineNavigationPaneWidth(
+          isSideNavigationExpanded = isSideNavigationExpanded.value,
+          hasFloatingPane = isFloatingPaneLayout,
+        )
       val hasFloatingDrawerDeck = isSplitCapableWindow && !hasInlineNavigation
       val systemInsetsPadding =
         WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
@@ -802,6 +820,7 @@ fun App(
               bookmarksViewModel = bookmarksViewModel,
               settingsViewModel = settingsViewModel,
               discoveryViewModel = discoveryViewModel,
+              statisticsViewModel = statisticsViewModel,
               openPost = openPost,
               openCurrentlyPlaying = openCurrentlyPlaying,
               screenModifier = screenModifier,
@@ -873,12 +892,7 @@ fun App(
               detailPaneSizeClass = readerPaneSizeClassState,
             )
 
-            feedGroupScreen(
-              modifier = screenModifier,
-              groupViewModel = groupViewModel,
-              navigator = navigator,
-              isFoldablePaneLayout = isFloatingPaneLayoutState,
-            )
+            feedGroupScreen(groupViewModel = groupViewModel, navigator = navigator)
 
             blockedWordsScreen(
               modifier = screenModifier,
@@ -924,15 +938,6 @@ fun App(
               modifier = screenModifier,
               settingsViewModel = settingsViewModel,
               navigator = navigator,
-              isFoldablePaneLayout = isFloatingPaneLayoutState,
-              isTwoPane = isTwoPaneState,
-              detailPaneSizeClass = readerPaneSizeClassState,
-            )
-
-            settingsDataScreen(
-              statisticsViewModel = statisticsViewModel,
-              navigator = navigator,
-              modifier = screenModifier,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
               isTwoPane = isTwoPaneState,
               detailPaneSizeClass = readerPaneSizeClassState,
@@ -1074,7 +1079,7 @@ fun App(
       val saveableStateHolderDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
       val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
       val nonOverlayBackStackSize =
-        backStack.count { it !is Modals && it !is Screen.AddFeed && it !is Screen.ImageViewer }
+        backStack.count { !it.isBottomSheetOverlay() && it !is Screen.ImageViewer }
       val hasEnteredMain = remember { mutableStateOf(false) }
       val isInMain = backStack.any { it is Screen.Main }
       LaunchedEffect(isInMain) {
@@ -1083,7 +1088,7 @@ fun App(
         }
       }
       val topNonOverlayScreen =
-        backStack.lastOrNull { it !is Modals && it !is Screen.AddFeed && it !is Screen.ImageViewer }
+        backStack.lastOrNull { !it.isBottomSheetOverlay() && it !is Screen.ImageViewer }
       val lastTopNonOverlayScreen = remember { mutableStateOf(topNonOverlayScreen) }
       val isBootFromPlaceholder = remember {
         mutableStateOf(topNonOverlayScreen is Screen.Placeholder)
@@ -1177,7 +1182,18 @@ fun App(
           LocalPostSharedTransitionState provides postSharedTransitionState,
           LocalAppAmbientBackdropController provides ambientBackdropController,
         ) {
-          Box(modifier = Modifier.fillMaxSize()) {
+          val onPointerDetected = remember(hasPointer) { { hasPointer.value = true } }
+          Box(
+            modifier =
+              Modifier.fillMaxSize()
+                .then(
+                  if (!hasPointer.value) {
+                    Modifier.detectPointerInput(onPointerDetected)
+                  } else {
+                    Modifier
+                  }
+                )
+          ) {
             Spacer(modifier = Modifier.fillMaxSize().drawBehind { drawRect(rootCanvasColor) })
 
             if (!isTwoPane && !isFloatingPaneLayout) {
@@ -1195,7 +1211,8 @@ fun App(
               gesturesEnabled =
                 hasFloatingDrawerDeck &&
                   isTopScreenFloatingDeckHostState.value &&
-                  !isReaderExpanded,
+                  !isReaderExpanded &&
+                  !hasBottomSheetOverlayState.value,
               drawerContent = {
                 val feedsVm = foldablePaneHostState.feedsViewModel
                 if (feedsVm != null) {
@@ -1255,7 +1272,9 @@ fun App(
                     twineWashPredictivePopTransitionSpec(rootWashDimState)
                   },
                   onBack = {
-                    if (foldablePaneHostState.isDrawerOpen) {
+                    if (backStack.lastOrNull().isBottomSheetOverlay()) {
+                      navigator.goBack()
+                    } else if (foldablePaneHostState.isDrawerOpen) {
                       foldablePaneHostState.isDrawerOpen = false
                     } else if (isReaderPaneExpanded.value) {
                       isReaderPaneExpanded.value = false
@@ -1349,12 +1368,10 @@ private fun isFloatingCanvasRoute(route: NavKey?): Boolean =
     is Screen.SettingsAppearance,
     is Screen.SettingsBehavior,
     is Screen.SettingsServices,
-    is Screen.SettingsData,
     is Screen.SettingsAppInfo,
     is Screen.SettingsDebug,
     is Screen.BlockedWords,
-    is Screen.About,
-    is Screen.FeedGroup -> true
+    is Screen.About -> true
     else -> false
   }
 

@@ -17,7 +17,7 @@
 -dontwarn com.oracle.svm.core.annotate.**
 -dontwarn nl.adaptivity.xmlutil.**
 -dontwarn org.slf4j.impl.**
--dontwarn uk.co.caprica.vlcj.**
+-dontwarn org.bytedeco.**
 
 # Keep everything for now to ensure functionality while we fix packaging
 -keep class ** { *; }

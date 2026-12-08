@@ -294,7 +294,7 @@ internal fun HomeScreen(
   val forceShowAllPosts =
     shouldBlockImage ||
       state.homeViewMode == HomeViewMode.Expanded ||
-      rootSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+      !isFeaturedSectionSupported(platform = platform, rootWindowSizeClass = rootSizeClass)
 
   val posts =
     remember(
@@ -437,6 +437,7 @@ private fun HomeContent(
     state.activeSource == null || state.activeSource.id in pinnedSourceIds
   val canShowBottomBar =
     platform !is Platform.Desktop &&
+      !hasInlineNavigation &&
       state.showPinnedSources &&
       pinnedSourceIds.isNotEmpty() &&
       isActiveSourceInPinnedSources
@@ -690,7 +691,7 @@ private fun HomeContent(
   ) { scaffoldPadding ->
     Box(modifier = Modifier.fillMaxSize()) {
       val nestedScrollModifier =
-        if (platform !is Platform.Desktop) {
+        if (platform !is Platform.Desktop && !hasInlineNavigation) {
           Modifier.nestedScroll(bottomBarScrollState.nestedScrollConnection)
         } else {
           Modifier
@@ -1411,6 +1412,14 @@ private fun NoNewPosts() {
       textAlign = TextAlign.Center,
     )
   }
+}
+
+internal fun isFeaturedSectionSupported(
+  platform: Platform,
+  rootWindowSizeClass: WindowSizeClass,
+): Boolean {
+  return platform !is Platform.Desktop &&
+    !rootWindowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 }
 
 internal fun shouldSkipListPostRestoreScroll(

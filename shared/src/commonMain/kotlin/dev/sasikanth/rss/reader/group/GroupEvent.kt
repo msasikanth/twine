@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.group
 
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 
 sealed interface GroupEvent {
@@ -25,6 +26,12 @@ sealed interface GroupEvent {
   data class OnGroupNameChanged(val name: String) : GroupEvent
 
   data class OnGroupsSelected(val groupIds: Set<String>) : GroupEvent
+
+  data class OnCreateGroup(val name: String) : GroupEvent
+
+  data class OnToggleMoveGroupSelection(val feedGroup: FeedGroup) : GroupEvent
+
+  data object OnClearMoveGroupSelection : GroupEvent
 
   data object OnUngroupClicked : GroupEvent
 
