@@ -13,6 +13,8 @@ package dev.sasikanth.rss.reader.notifications
 
 import me.tatarka.inject.annotations.Inject
 
+actual val isNotificationsSupported: Boolean = false
+
 @Inject
 class JvmNotifier : Notifier {
   override suspend fun show(

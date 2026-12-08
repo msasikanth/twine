@@ -94,6 +94,7 @@ import dev.sasikanth.rss.reader.components.TextField
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.groupselection.ui.CreateGroupStepContent
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionStepContent
+import dev.sasikanth.rss.reader.notifications.isNotificationsSupported
 import dev.sasikanth.rss.reader.resources.icons.Add
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -442,11 +443,13 @@ private fun ColumnScope.FeedDetailsStep(
       onValueChanged = { dispatch(AddFeedEvent.AlwaysFetchSourceArticleToggled(it)) },
     )
 
-    FeedOptionSwitch(
-      title = stringResource(Res.string.enableNotifications),
-      checked = addedFeed.enableNotifications,
-      onValueChanged = { dispatch(AddFeedEvent.NotificationsToggled(it)) },
-    )
+    if (isNotificationsSupported) {
+      FeedOptionSwitch(
+        title = stringResource(Res.string.enableNotifications),
+        checked = addedFeed.enableNotifications,
+        onValueChanged = { dispatch(AddFeedEvent.NotificationsToggled(it)) },
+      )
+    }
   }
 }
 
