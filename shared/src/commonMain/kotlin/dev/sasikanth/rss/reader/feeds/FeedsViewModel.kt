@@ -400,9 +400,12 @@ class FeedsViewModel(
     _state.update {
       val selectedFeeds = _state.value.selectedSources
       if (selectedFeeds.any { selectedFeed -> selectedFeed.id == source.id }) {
-        it.copy(selectedSources = selectedFeeds.filterNot { feed -> feed.id == source.id }.toSet())
+        it.copy(
+          selectedSources = selectedFeeds.filterNot { feed -> feed.id == source.id }.toSet(),
+          sourceToAddToGroup = null,
+        )
       } else {
-        it.copy(selectedSources = selectedFeeds + setOf(source))
+        it.copy(selectedSources = selectedFeeds + setOf(source), sourceToAddToGroup = null)
       }
     }
   }
