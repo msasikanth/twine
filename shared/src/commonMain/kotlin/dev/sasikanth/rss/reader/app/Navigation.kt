@@ -132,7 +132,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.readerPanePlaceholder
@@ -288,6 +287,26 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
     val twoPaneActive = isTwoPane.value
     val isMainActive = !isDetailOpen || (twoPaneActive && isTopPrimaryDetail)
 
+    LaunchedEffect(feedsViewModel) {
+      navigator
+        .result(SELECTED_GROUPS_KEY)
+        .onEach { selectedGroupIds ->
+          if (selectedGroupIds.isNotEmpty()) {
+            feedsViewModel.dispatch(FeedsEvent.OnGroupsSelected(selectedGroupIds))
+            navigator.consumeResult(SELECTED_GROUPS_KEY)
+          }
+        }
+        .launchIn(this)
+
+      feedsViewModel.state
+        .mapNotNull { it.openGroupSelection }
+        .onEach { selectedGroupIds ->
+          navigator.navigate(Modals.GroupSelection(selectedGroupIds.toList()))
+          feedsViewModel.dispatch(FeedsEvent.MarkOpenGroupSelectionDone)
+        }
+        .launchIn(this)
+    }
+
     SideEffect(useDarkTheme, toggleLightStatusBar, toggleLightNavBar) {
       toggleLightStatusBar(!useDarkTheme)
       toggleLightNavBar(!useDarkTheme)
@@ -324,37 +343,17 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
             val viewModel = viewModel { homeViewModel() }
 
             LaunchedEffect(Unit) {
-              launch {
-                viewModel.state
-                  .map { it.activeSource?.id }
-                  .distinctUntilChanged()
-                  .drop(1)
-                  .collect {
-                    foldablePaneHostState.lastAutoSelectedKey = null
-                    foldablePaneHostState.isAutoSelectedReader = false
-                    if (navigator.backStack.lastOrNull() is Screen.Reader) {
-                      navigator.goBack()
-                    }
-                  }
-              }
-
-              navigator
-                .result(SELECTED_GROUPS_KEY)
-                .onEach { selectedGroupIds ->
-                  if (selectedGroupIds.isNotEmpty()) {
-                    feedsViewModel.dispatch(FeedsEvent.OnGroupsSelected(selectedGroupIds))
-                    navigator.consumeResult(SELECTED_GROUPS_KEY)
+              viewModel.state
+                .map { it.activeSource?.id }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                  foldablePaneHostState.lastAutoSelectedKey = null
+                  foldablePaneHostState.isAutoSelectedReader = false
+                  if (navigator.backStack.lastOrNull() is Screen.Reader) {
+                    navigator.goBack()
                   }
                 }
-                .launchIn(this)
-
-              feedsViewModel.state
-                .mapNotNull { it.openGroupSelection }
-                .onEach { selectedGroupIds ->
-                  navigator.navigate(Modals.GroupSelection(selectedGroupIds.toList()))
-                  feedsViewModel.dispatch(FeedsEvent.MarkOpenGroupSelectionDone)
-                }
-                .launchIn(this)
             }
 
             val homeState by viewModel.state.collectAsStateWithLifecycle()
