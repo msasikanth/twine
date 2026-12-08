@@ -408,6 +408,9 @@
   <string name="settingsDangerZone">Kritik Bölge</string>
   <string name="changelogTitle">Yenilikler</string>
   <string name="changelogVersion">Sürüm: %1$s</string>
+  <string name="changelogRegionalPricingTitle">New regional pricing</string>
+  <string name="changelogRegionalPricingDesc">Twine Premium is now more affordable in many countries to better match local purchasing power.</string>
+  <string name="changelogRegionalPricingAction">View plans</string>
   <string name="sourcesCount">%1$d kaynak</string>
   <string name="discoveryTitle">Keşfet</string>
   <string name="discoverySearchHint">Yeni akışlar bulun</string>
