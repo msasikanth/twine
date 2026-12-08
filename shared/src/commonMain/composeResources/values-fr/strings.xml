@@ -357,8 +357,8 @@
   <string name="sleep_timer_off">Off</string>
   <string name="sleep_timer_end_of_track">Fin de piste</string>
   <string name="sleep_timer_minutes">%1$d minutes</string>
-  <string name="media_player_unavailable_title">La lecture audio nécessite VLC</string>
-  <string name="media_player_unavailable_message">Installez VLC et redémarrez Twine pour lire cet épisode.</string>
+  <string name="media_player_unavailable_title">Audio playback is unavailable</string>
+  <string name="media_player_unavailable_message">Unable to initialize audio playback on this device.</string>
   <string name="media_player_unavailable_copied">Copié</string>
   <string name="readerPageCount">%1$d sur %2$d</string>
   <string name="statistics">Statistiques</string>
