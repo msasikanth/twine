@@ -83,6 +83,7 @@ import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.Sync
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.Constants
 import org.jetbrains.compose.resources.stringResource
@@ -246,6 +247,16 @@ fun PremiumPaywallScreen(
         }
       }
 
+      val translucentStyle = LocalTranslucentStyles.current
+      val topBarButtonBackground =
+        remember(translucentStyle, colorScheme) {
+          {
+            translucentStyle.default.background.compositeOver(
+              colorScheme.backdrop.copy(alpha = 0.85f)
+            )
+          }
+        }
+
       Row(
         modifier =
           Modifier.align(Alignment.TopCenter)
@@ -259,6 +270,7 @@ fun PremiumPaywallScreen(
           modifier = Modifier.padding(start = 12.dp),
           icon = TwineIcons.ArrowBack,
           label = stringResource(Res.string.buttonGoBack),
+          backgroundColorProvider = topBarButtonBackground,
           onClick = goBack,
         )
 
@@ -266,6 +278,7 @@ fun PremiumPaywallScreen(
           modifier = Modifier.padding(end = 12.dp),
           text = stringResource(Res.string.premiumPaywallRestorePurchase),
           enabled = !inProgress,
+          backgroundColorProvider = topBarButtonBackground,
           onClick = onRestore,
         )
       }

@@ -29,6 +29,7 @@ data class AppState(
   val showReaderView: Boolean,
   val blockImages: Boolean,
   val showChangelog: Boolean,
+  val showChangelogPricingBanner: Boolean = false,
   val versionName: String,
   val appFont: AppFont = AppFont.Outfit,
   val appFontScaleFactor: Float = 1f,

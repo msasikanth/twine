@@ -41,10 +41,11 @@ class IOSLinkHandler(
   override suspend fun openLink(link: String?, useInAppBrowser: Boolean) {
     if (link.isNullOrBlank()) return
 
+    val resolvedLink = UrlUtils.normalizeYouTubeEmbedUrl(link)
     val browserType = settingsRepository.browserType.first()
-    val url = NSURL(string = link)
+    val url = NSURL(string = resolvedLink)
 
-    if (UrlUtils.youTubeVideoId(link) != null && isYouTubeAppInstalled()) {
+    if (UrlUtils.youTubeVideoId(resolvedLink) != null && isYouTubeAppInstalled()) {
       openBrowser(url)
       return
     }

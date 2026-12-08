@@ -41,15 +41,16 @@ class AndroidLinkHandler(
     if (link.isNullOrBlank()) return
 
     try {
-      if (UrlUtils.youTubeVideoId(link) != null && openInExternalApp(link)) return
+      val resolvedLink = UrlUtils.normalizeYouTubeEmbedUrl(link)
+      if (UrlUtils.youTubeVideoId(resolvedLink) != null && openInExternalApp(resolvedLink)) return
 
       val browserType = settingsRepository.browserType.first()
       when (browserType) {
         BrowserType.Default -> {
-          openDefaultBrowserIfExists(link, useInAppBrowser)
+          openDefaultBrowserIfExists(resolvedLink, useInAppBrowser)
         }
         BrowserType.InApp -> {
-          openCustomTab(link)
+          openCustomTab(resolvedLink)
         }
       }
     } catch (e: Exception) {

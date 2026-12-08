@@ -19,6 +19,10 @@
 		22983D202F1756B30087F809 /* AppIconSlate.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F809 /* AppIconSlate.icon */; };
 		22983D202F1756B30087F80A /* AppIconSepia.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80A /* AppIconSepia.icon */; };
 		22983D202F1756B30087F80B /* AppIconClassic.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80B /* AppIconClassic.icon */; };
+		22983D202F1756B30087F80D /* AppIconHalftoneLight.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80D /* AppIconHalftoneLight.icon */; };
+		22983D202F1756B30087F80E /* AppIconHalftoneDark.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80E /* AppIconHalftoneDark.icon */; };
+		22983D202F1756B30087F80F /* AppIconHalftoneEmerald.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80F /* AppIconHalftoneEmerald.icon */; };
+		22983D202F1756B30087F810 /* AppIconHalftoneSolarized.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F810 /* AppIconHalftoneSolarized.icon */; };
 		22983D302F1756B30087F800 /* AppIconDefault.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F800 /* AppIconDefault.icon */; };
 		22983D302F1756B30087F801 /* AppIconSolarized.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F801 /* AppIconSolarized.icon */; };
 		22983D302F1756B30087F803 /* AppIconAmber.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F803 /* AppIconAmber.icon */; };
@@ -31,6 +35,10 @@
 		22983D302F1756B30087F809 /* AppIconSlate.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F809 /* AppIconSlate.icon */; };
 		22983D302F1756B30087F80A /* AppIconSepia.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80A /* AppIconSepia.icon */; };
 		22983D302F1756B30087F80B /* AppIconClassic.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80B /* AppIconClassic.icon */; };
+		22983D302F1756B30087F80D /* AppIconHalftoneLight.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80D /* AppIconHalftoneLight.icon */; };
+		22983D302F1756B30087F80E /* AppIconHalftoneDark.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80E /* AppIconHalftoneDark.icon */; };
+		22983D302F1756B30087F80F /* AppIconHalftoneEmerald.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80F /* AppIconHalftoneEmerald.icon */; };
+		22983D302F1756B30087F810 /* AppIconHalftoneSolarized.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F810 /* AppIconHalftoneSolarized.icon */; };
 		058557BB273AAA24004C7B11 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557BA273AAA24004C7B11 /* Assets.xcassets */; };
 		058557D9273AAEEB004C7B11 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */; };
 		2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2152FB032600AC8F00CF470E /* iOSApp.swift */; };
@@ -84,6 +92,10 @@
 		22983D102F1756B30087F809 /* AppIconSlate.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconSlate.icon; sourceTree = "<group>"; };
 		22983D102F1756B30087F80A /* AppIconSepia.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconSepia.icon; sourceTree = "<group>"; };
 		22983D102F1756B30087F80B /* AppIconClassic.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconClassic.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F80D /* AppIconHalftoneLight.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconHalftoneLight.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F80E /* AppIconHalftoneDark.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconHalftoneDark.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F80F /* AppIconHalftoneEmerald.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconHalftoneEmerald.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F810 /* AppIconHalftoneSolarized.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconHalftoneSolarized.icon; sourceTree = "<group>"; };
 		058557BA273AAA24004C7B11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		2152FB032600AC8F00CF470E /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
@@ -176,6 +188,10 @@
 				22983D102F1756B30087F809 /* AppIconSlate.icon */,
 				22983D102F1756B30087F80A /* AppIconSepia.icon */,
 				22983D102F1756B30087F80B /* AppIconClassic.icon */,
+				22983D102F1756B30087F80D /* AppIconHalftoneLight.icon */,
+				22983D102F1756B30087F80E /* AppIconHalftoneDark.icon */,
+				22983D102F1756B30087F80F /* AppIconHalftoneEmerald.icon */,
+				22983D102F1756B30087F810 /* AppIconHalftoneSolarized.icon */,
 			);
 			sourceTree = "<group>";
 		};
@@ -321,6 +337,10 @@
 				22983D302F1756B30087F809 /* AppIconSlate.icon in Resources */,
 				22983D302F1756B30087F80A /* AppIconSepia.icon in Resources */,
 				22983D302F1756B30087F80B /* AppIconClassic.icon in Resources */,
+				22983D302F1756B30087F80D /* AppIconHalftoneLight.icon in Resources */,
+				22983D302F1756B30087F80E /* AppIconHalftoneDark.icon in Resources */,
+				22983D302F1756B30087F80F /* AppIconHalftoneEmerald.icon in Resources */,
+				22983D302F1756B30087F810 /* AppIconHalftoneSolarized.icon in Resources */,
 				058557D9273AAEEB004C7B11 /* Preview Assets.xcassets in Resources */,
 				058557BB273AAA24004C7B11 /* Assets.xcassets in Resources */,
 				CD9827932E13C8E400D17D40 /* Localizable.xcstrings in Resources */,
@@ -343,6 +363,10 @@
 				22983D202F1756B30087F809 /* AppIconSlate.icon in Resources */,
 				22983D202F1756B30087F80A /* AppIconSepia.icon in Resources */,
 				22983D202F1756B30087F80B /* AppIconClassic.icon in Resources */,
+				22983D202F1756B30087F80D /* AppIconHalftoneLight.icon in Resources */,
+				22983D202F1756B30087F80E /* AppIconHalftoneDark.icon in Resources */,
+				22983D202F1756B30087F80F /* AppIconHalftoneEmerald.icon in Resources */,
+				22983D202F1756B30087F810 /* AppIconHalftoneSolarized.icon in Resources */,
 				CD9827922E13C8E400D17D40 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

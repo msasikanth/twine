@@ -20,6 +20,10 @@ package dev.sasikanth.rss.reader.app
 enum class AppIcon(val isPremium: Boolean = true) {
   Default(isPremium = false),
   Classic,
+  HalftoneLight,
+  HalftoneDark,
+  HalftoneEmerald,
+  HalftoneSolarized,
   Solarized,
   Amber,
   Coral,

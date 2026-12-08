@@ -20,6 +20,8 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.billing.BillingHandler
+import dev.sasikanth.rss.reader.billing.SubscriptionResult
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.PostsType
@@ -70,6 +72,7 @@ class AppViewModel(
   private val oAuthManager: OAuthManager,
   private val appInfo: AppInfo,
   private val appIconManager: AppIconManager,
+  private val billingHandler: BillingHandler,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(AppState.DEFAULT.copy(versionName = appInfo.versionName))
@@ -92,6 +95,8 @@ class AppViewModel(
       val lastSeenChangelogVersion = settingsRepository.lastSeenChangelogVersion.first()
       if (isOnboardingDone && lastSeenChangelogVersion != appInfo.versionName) {
         _state.update { it.copy(showChangelog = true) }
+        val showBanner = shouldShowChangelogPricingBanner()
+        _state.update { it.copy(showChangelogPricingBanner = showBanner) }
       }
     }
 
@@ -165,7 +170,7 @@ class AppViewModel(
   fun onChangelogDismissed() {
     viewModelScope.launch {
       settingsRepository.updateLastSeenChangelogVersion(appInfo.versionName)
-      _state.update { it.copy(showChangelog = false) }
+      _state.update { it.copy(showChangelog = false, showChangelogPricingBanner = false) }
     }
   }
 
@@ -266,7 +271,16 @@ class AppViewModel(
   }
 
   fun openChangelog() {
-    viewModelScope.launch { _state.update { it.copy(showChangelog = true) } }
+    viewModelScope.launch {
+      _state.update { it.copy(showChangelog = true) }
+      val showBanner = shouldShowChangelogPricingBanner()
+      _state.update { it.copy(showChangelogPricingBanner = showBanner) }
+    }
+  }
+
+  private suspend fun shouldShowChangelogPricingBanner(): Boolean {
+    if (appInfo.isFoss || !billingHandler.canSubscribe()) return false
+    return billingHandler.customerResult() is SubscriptionResult.NotSubscribed
   }
 
   private fun backfillFeedFavIconDefaults() {

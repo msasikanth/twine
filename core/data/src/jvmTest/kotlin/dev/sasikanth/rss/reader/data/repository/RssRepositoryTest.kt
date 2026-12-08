@@ -26,6 +26,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup as FeedGroupModel
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source as SourceModel
+import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 import dev.sasikanth.rss.reader.core.model.local.decodePostAuthors
 import dev.sasikanth.rss.reader.data.database.BlockedWord
 import dev.sasikanth.rss.reader.data.database.Feed
@@ -1726,6 +1727,52 @@ class RssRepositoryTest {
 
     val updatedRow = database.postContentQueries.getByPostId(postId).executeAsOne()
     assertEquals(listOf("Alice Smith", "Bob Jones"), decodePostAuthors(updatedRow.authors))
+  }
+
+  @Test
+  fun topFeedsUsesCurrentFeedIconSettingWithoutSplittingCounts() = runTest {
+    val feedId = "feed-insights-icon"
+    database.feedQueries.upsert(
+      id = feedId,
+      name = "Original Feed",
+      icon = "https://example.com/feed-icon.png",
+      description = "description",
+      homepageLink = "https://example.com",
+      createdAt = Instant.fromEpochMilliseconds(0),
+      link = "https://example.com/rss",
+      alwaysFetchSourceArticle = false,
+      showFeedFavIcon = true,
+      lastUpdatedAt = Instant.fromEpochMilliseconds(0),
+      enableNotifications = true,
+      coverArtUrl = null,
+    )
+    insertPost(id = "post-1", sourceId = feedId, postDate = postDate)
+    insertPost(id = "post-2", sourceId = feedId, postDate = postDate)
+
+    repository.updatePostReadStatus(read = true, id = "post-1")
+    repository.updateFeedShowFavIcon(feedId = feedId, newValue = false)
+    repository.updateFeedName(newFeedName = "Renamed Feed", feedId = feedId)
+    repository.updatePostReadStatus(read = true, id = "post-2")
+
+    for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
+      val topFeeds = repository.getReadingStatistics(period).first().topFeeds
+      assertEquals(1, topFeeds.size)
+      assertEquals(feedId, topFeeds.single().feedId)
+      assertEquals("Renamed Feed", topFeeds.single().feedName)
+      assertEquals(false, topFeeds.single().showFeedFavIcon)
+      assertEquals(2L, topFeeds.single().readCount)
+    }
+
+    val feed = requireNotNull(repository.feed(feedId))
+    repository.deleteSources(setOf(feed))
+
+    for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
+      val topFeedsAfterDelete = repository.getReadingStatistics(period).first().topFeeds
+      assertEquals(1, topFeedsAfterDelete.size)
+      assertEquals("Renamed Feed", topFeedsAfterDelete.single().feedName)
+      assertEquals(false, topFeedsAfterDelete.single().showFeedFavIcon)
+      assertEquals(2L, topFeedsAfterDelete.single().readCount)
+    }
   }
 
   private val postDate = Instant.fromEpochMilliseconds(1000)

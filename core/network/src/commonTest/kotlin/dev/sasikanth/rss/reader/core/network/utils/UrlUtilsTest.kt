@@ -89,6 +89,118 @@ class UrlUtilsTest {
     assertNull(UrlUtils.youTubeVideoId("https://www.youtube.com/@TomScottGo"))
     assertNull(UrlUtils.youTubeVideoId("https://vimeo.com/12345"))
     assertNull(UrlUtils.youTubeVideoId("https://www.youtube.com/watch?v=tooshort"))
+    assertNull(UrlUtils.youTubeVideoId("https://www.youtube.com/embed/videoseries?list=PL12345"))
+    assertNull(UrlUtils.youTubeVideoId("https://www.youtube.com/embed/live_stream?channel=UC12345"))
+  }
+
+  @Test
+  fun normalizeYouTubeEmbedUrl_shouldConvertEmbedUrlsToWatchUrls() {
+    val videoId = "smdGqiV2oyk"
+    val expected = "https://www.youtube.com/watch?v=$videoId"
+
+    assertEquals(
+      expected,
+      UrlUtils.normalizeYouTubeEmbedUrl("https://www.youtube-nocookie.com/embed/$videoId"),
+    )
+    assertEquals(
+      expected,
+      UrlUtils.normalizeYouTubeEmbedUrl("https://youtube-nocookie.com/embed/$videoId"),
+    )
+    assertEquals(
+      expected,
+      UrlUtils.normalizeYouTubeEmbedUrl("https://www.youtube.com/embed/$videoId"),
+    )
+    assertEquals(
+      expected,
+      UrlUtils.normalizeYouTubeEmbedUrl("https://m.youtube.com/embed/$videoId/"),
+    )
+    assertEquals(
+      expected,
+      UrlUtils.normalizeYouTubeEmbedUrl(
+        "http://www.youtube.com/embed/$videoId?feature=oembed&rel=0"
+      ),
+    )
+    assertEquals(
+      expected,
+      UrlUtils.normalizeYouTubeEmbedUrl("//www.youtube-nocookie.com/embed/$videoId"),
+    )
+    assertEquals(
+      expected,
+      UrlUtils.normalizeYouTubeEmbedUrl("https://www.youtube.com/v/$videoId?version=3"),
+    )
+    assertEquals(
+      expected,
+      UrlUtils.normalizeYouTubeEmbedUrl("https://www.youtube-nocookie.com/watch?v=$videoId"),
+    )
+    assertEquals(
+      expected,
+      UrlUtils.normalizeYouTubeEmbedUrl("HTTPS://WWW.YOUTUBE-NOCOOKIE.COM/EMBED/$videoId"),
+    )
+  }
+
+  @Test
+  fun normalizeYouTubeEmbedUrl_shouldPreserveTimestampAndPlaylistParameters() {
+    val videoId = "smdGqiV2oyk"
+
+    assertEquals(
+      "https://www.youtube.com/watch?v=$videoId&t=90",
+      UrlUtils.normalizeYouTubeEmbedUrl(
+        "https://www.youtube-nocookie.com/embed/$videoId?start=90&feature=oembed"
+      ),
+    )
+    assertEquals(
+      "https://www.youtube.com/watch?v=$videoId&t=90",
+      UrlUtils.normalizeYouTubeEmbedUrl("https://www.youtube.com/embed/$videoId?start=90.5"),
+    )
+    assertEquals(
+      "https://www.youtube.com/watch?v=$videoId&t=1m30s",
+      UrlUtils.normalizeYouTubeEmbedUrl("https://www.youtube.com/embed/$videoId?t=1m30s&autoplay=1"),
+    )
+    assertEquals(
+      "https://www.youtube.com/watch?v=$videoId&list=PL12345&t=42",
+      UrlUtils.normalizeYouTubeEmbedUrl(
+        "https://www.youtube-nocookie.com/embed/$videoId?start=42&list=PL12345&rel=0"
+      ),
+    )
+    assertEquals(
+      "https://www.youtube.com/watch?v=$videoId",
+      UrlUtils.normalizeYouTubeEmbedUrl("https://www.youtube.com/embed/$videoId?start=0&t=0s"),
+    )
+    assertEquals(
+      "https://www.youtube.com/watch?v=$videoId",
+      UrlUtils.normalizeYouTubeEmbedUrl("https://www.youtube.com/embed/$videoId?start=invalid"),
+    )
+    assertEquals(
+      "https://www.youtube.com/playlist?list=PL12345",
+      UrlUtils.normalizeYouTubeEmbedUrl(
+        "https://www.youtube-nocookie.com/embed/videoseries?list=PL12345"
+      ),
+    )
+    assertEquals(
+      "https://www.youtube.com/channel/UC12345/live",
+      UrlUtils.normalizeYouTubeEmbedUrl("https://www.youtube.com/embed/live_stream?channel=UC12345"),
+    )
+  }
+
+  @Test
+  fun normalizeYouTubeEmbedUrl_shouldLeaveNonEmbedAndNonYouTubeUrlsUntouched() {
+    val watchUrl = "https://www.youtube.com/watch?v=smdGqiV2oyk&t=42s&list=PL12345"
+    val shortUrl = "https://youtu.be/smdGqiV2oyk?t=42"
+    val shortsUrl = "https://www.youtube.com/shorts/smdGqiV2oyk"
+    val liveUrl = "https://www.youtube.com/live/smdGqiV2oyk"
+    val musicUrl = "https://music.youtube.com/watch?v=smdGqiV2oyk"
+    val otherHostUrl = "https://example.com/embed/smdGqiV2oyk"
+    val spoofedHostUrl = "https://notyoutube.com/embed/smdGqiV2oyk"
+    val invalidIdUrl = "https://www.youtube.com/embed/tooshort"
+
+    assertEquals(watchUrl, UrlUtils.normalizeYouTubeEmbedUrl(watchUrl))
+    assertEquals(shortUrl, UrlUtils.normalizeYouTubeEmbedUrl(shortUrl))
+    assertEquals(shortsUrl, UrlUtils.normalizeYouTubeEmbedUrl(shortsUrl))
+    assertEquals(liveUrl, UrlUtils.normalizeYouTubeEmbedUrl(liveUrl))
+    assertEquals(musicUrl, UrlUtils.normalizeYouTubeEmbedUrl(musicUrl))
+    assertEquals(otherHostUrl, UrlUtils.normalizeYouTubeEmbedUrl(otherHostUrl))
+    assertEquals(spoofedHostUrl, UrlUtils.normalizeYouTubeEmbedUrl(spoofedHostUrl))
+    assertEquals(invalidIdUrl, UrlUtils.normalizeYouTubeEmbedUrl(invalidIdUrl))
   }
 
   @Test

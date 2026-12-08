@@ -315,6 +315,58 @@
     </activity-alias>
 
     <activity-alias
+        android:name=".MainActivityHalftoneLight"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_halftone_light"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityHalftoneDark"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_halftone_dark"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityHalftoneEmerald"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_halftone_emerald"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityHalftoneSolarized"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_halftone_solarized"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
         android:name=".MainActivityRaspberry"
         android:enabled="false"
         android:exported="true"
