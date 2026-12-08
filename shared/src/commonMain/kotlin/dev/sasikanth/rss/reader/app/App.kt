@@ -497,7 +497,6 @@ fun App(
         windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(
           WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND
         )
-      val navigationWidth = if (isSideNavigationExpanded.value) FoldableDrawerWidth else 80.dp
 
       val density = LocalDensity.current
       val layoutDirection = LocalLayoutDirection.current
@@ -511,6 +510,11 @@ fun App(
           WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
         )
       val isFloatingPaneLayout = isSplitCapableWindow
+      val navigationWidth =
+        inlineNavigationPaneWidth(
+          isSideNavigationExpanded = isSideNavigationExpanded.value,
+          hasFloatingPane = isFloatingPaneLayout,
+        )
       val hasFloatingDrawerDeck = isSplitCapableWindow && !hasInlineNavigation
       val systemInsetsPadding =
         WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()

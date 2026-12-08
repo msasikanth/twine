@@ -86,6 +86,8 @@ internal val FoldableApplePaneOuterBottomPadding = 20.dp
 internal val FoldablePaneCenterGutter = 16.dp
 internal val FoldableDrawerWidth = 340.dp
 internal val FoldableDrawerGap = 12.dp
+internal val InlineNavRailWidth = 80.dp
+internal val InlineNavRailContentGap = 4.dp
 internal val FoldablePaneCornerRadius = 24.dp
 internal val FoldablePaneShape = RoundedCornerShape(FoldablePaneCornerRadius)
 
@@ -122,9 +124,30 @@ internal fun foldableSinglePanePadding(): PaddingValues =
     bottom = floatingPaneOuterBottomPadding,
   )
 
+internal fun inlineNavigationPaneWidth(
+  isSideNavigationExpanded: Boolean,
+  hasFloatingPane: Boolean = true,
+): Dp =
+  when {
+    !isSideNavigationExpanded -> InlineNavRailWidth
+    hasFloatingPane ->
+      FoldablePaneOuterHorizontalPadding +
+        FoldableDrawerWidth +
+        (FoldableDrawerGap - InlineNavRailContentGap)
+    else -> FoldableDrawerWidth
+  }
+
+internal fun inlineNavExpandedDrawerPanePadding(): PaddingValues =
+  PaddingValues(
+    start = FoldablePaneOuterHorizontalPadding,
+    end = FoldableDrawerGap - InlineNavRailContentGap,
+    top = floatingPaneOuterTopPadding,
+    bottom = floatingPaneOuterBottomPadding,
+  )
+
 internal fun inlineNavContentPanePadding(isTwoPane: Boolean): PaddingValues =
   PaddingValues(
-    start = 4.dp,
+    start = InlineNavRailContentGap,
     end = if (isTwoPane) 0.dp else FoldablePaneOuterHorizontalPadding,
     top = floatingPaneOuterTopPadding,
     bottom = floatingPaneOuterBottomPadding,

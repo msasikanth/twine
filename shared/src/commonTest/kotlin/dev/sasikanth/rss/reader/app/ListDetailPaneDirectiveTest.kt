@@ -559,4 +559,34 @@ class ListDetailPaneDirectiveTest {
       isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.Discovery(), Modals.FeedInfo("f1")))
     )
   }
+
+  @Test
+  fun inlineNavigationPaneWidth_accountsForFloatingPaneMarginsOnlyWhenExpanded() {
+    assertEquals(
+      80.dp,
+      inlineNavigationPaneWidth(isSideNavigationExpanded = false, hasFloatingPane = true),
+    )
+    assertEquals(
+      80.dp,
+      inlineNavigationPaneWidth(isSideNavigationExpanded = false, hasFloatingPane = false),
+    )
+    assertEquals(
+      340.dp,
+      inlineNavigationPaneWidth(isSideNavigationExpanded = true, hasFloatingPane = false),
+    )
+    val expandedFloatingWidth =
+      inlineNavigationPaneWidth(isSideNavigationExpanded = true, hasFloatingPane = true)
+    assertEquals(356.dp, expandedFloatingWidth)
+
+    val directiveAtLargeLowerBound =
+      calculateReaderPaneScaffoldDirective(
+        baseDirective = twoPaneBaseDirective,
+        windowWidth = 1200.dp,
+        listPaneWidth = expandedFloatingWidth + 420.dp,
+        minReaderPaneWidth = 360.dp,
+        isReaderExpanded = false,
+        partitionSpacerSize = FoldablePaneCenterGutter,
+      )
+    assertEquals(2, directiveAtLargeLowerBound.maxHorizontalPartitions)
+  }
 }

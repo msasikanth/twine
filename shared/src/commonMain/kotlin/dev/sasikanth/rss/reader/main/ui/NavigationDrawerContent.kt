@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -90,7 +92,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import dev.sasikanth.rss.reader.app.FloatingPaneContainer
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
+import dev.sasikanth.rss.reader.app.foldableCanvasColor
+import dev.sasikanth.rss.reader.app.inlineNavExpandedDrawerPanePadding
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ContextActionItem
 import dev.sasikanth.rss.reader.components.ContextActionsBottomBar
@@ -157,6 +162,7 @@ internal fun NavigationDrawerContent(
   expanded: Boolean = true,
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
+  wrapExpandedInFloatingPane: Boolean = false,
 ) {
   val state by feedsViewModel.state.collectAsStateWithLifecycle()
   val focusManager = LocalFocusManager.current
@@ -194,6 +200,7 @@ internal fun NavigationDrawerContent(
     expanded = expanded,
     showCloseIcon = showCloseIcon,
     dismissOnSelection = dismissOnSelection,
+    wrapExpandedInFloatingPane = wrapExpandedInFloatingPane,
     scrollIndex = feedsViewModel.drawerListScrollIndex,
     scrollOffset = feedsViewModel.drawerListScrollOffset,
     onScrollPositionChanged = { index, offset ->
@@ -218,29 +225,51 @@ internal fun NavigationDrawerContent(
   expanded: Boolean = true,
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
+  wrapExpandedInFloatingPane: Boolean = false,
   scrollIndex: Int = 0,
   scrollOffset: Int = 0,
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit = { _, _ -> },
 ) {
   Crossfade(targetState = expanded, modifier = modifier) { isExpanded ->
     if (isExpanded) {
-      ExpandedDrawerContent(
-        state = state,
-        searchQuery = searchQuery,
-        selectedDestination = selectedDestination,
-        onDestinationSelected = onDestinationSelected,
-        dispatch = dispatch,
-        openFeedInfoSheet = openFeedInfoSheet,
-        openGroupScreen = openGroupScreen,
-        openGroupSelectionSheet = openGroupSelectionSheet,
-        closeDrawer = closeDrawer,
-        showCloseIcon = showCloseIcon,
-        dismissOnSelection = dismissOnSelection,
-        scrollIndex = scrollIndex,
-        scrollOffset = scrollOffset,
-        onScrollPositionChanged = onScrollPositionChanged,
-      )
+      val expandedContent =
+        @Composable {
+          ExpandedDrawerContent(
+            state = state,
+            searchQuery = searchQuery,
+            selectedDestination = selectedDestination,
+            onDestinationSelected = onDestinationSelected,
+            dispatch = dispatch,
+            openFeedInfoSheet = openFeedInfoSheet,
+            openGroupScreen = openGroupScreen,
+            openGroupSelectionSheet = openGroupSelectionSheet,
+            closeDrawer = closeDrawer,
+            showCloseIcon = showCloseIcon,
+            dismissOnSelection = dismissOnSelection,
+            scrollIndex = scrollIndex,
+            scrollOffset = scrollOffset,
+            onScrollPositionChanged = onScrollPositionChanged,
+          )
+        }
+
+      if (wrapExpandedInFloatingPane) {
+        FloatingPaneContainer(
+          enabled = true,
+          outerPadding = inlineNavExpandedDrawerPanePadding(),
+          insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
+        ) {
+          expandedContent()
+        }
+      } else {
+        expandedContent()
+      }
     } else {
+      val canvasSurfaceColor =
+        if (wrapExpandedInFloatingPane) {
+          foldableCanvasColor(AppTheme.colorScheme, AppTheme.isDark)
+        } else {
+          AppTheme.colorScheme.backdrop
+        }
       CollapsedDrawerContent(
         state = state,
         selectedDestination = selectedDestination,
@@ -248,6 +277,7 @@ internal fun NavigationDrawerContent(
         dispatch = dispatch,
         closeDrawer = closeDrawer,
         dismissOnSelection = dismissOnSelection,
+        canvasSurfaceColor = canvasSurfaceColor,
       )
     }
   }
@@ -717,6 +747,7 @@ private fun CollapsedDrawerContent(
   dispatch: (FeedsEvent) -> Unit,
   closeDrawer: () -> Unit,
   dismissOnSelection: Boolean,
+  canvasSurfaceColor: Color,
 ) {
   val sources = state.sources.collectAsLazyPagingItems()
   val colorScheme = AppTheme.colorScheme
@@ -731,7 +762,9 @@ private fun CollapsedDrawerContent(
     if (isFloatingPane) {
       Modifier
     } else {
-      Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
+      Modifier.windowInsetsPadding(
+        WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start)
+      )
     }
 
   val navigationRailItemColors =
@@ -815,6 +848,7 @@ private fun CollapsedDrawerContent(
             source = source,
             selected = selected,
             hasActiveSource = state.activeSource != null,
+            surfaceColor = canvasSurfaceColor,
             onClick = {
               if (selected) {
                 dispatch(FeedsEvent.OnHomeSelected)
@@ -872,6 +906,7 @@ private fun CollapsedDrawerContent(
               source = source,
               selected = selected,
               hasActiveSource = state.activeSource != null,
+              surfaceColor = canvasSurfaceColor,
               onClick = {
                 if (selected) {
                   dispatch(FeedsEvent.OnHomeSelected)
@@ -896,6 +931,7 @@ private fun PinnedSourceIcon(
   source: Source,
   selected: Boolean,
   hasActiveSource: Boolean,
+  surfaceColor: Color,
   onClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -947,8 +983,8 @@ private fun PinnedSourceIcon(
       }
       is FeedGroup -> {
         val groupCutoutColor =
-          remember(colorScheme) {
-            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(colorScheme.backdrop) }
+          remember(colorScheme, surfaceColor) {
+            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColor) }
           }
         Box(
           modifier =
@@ -973,8 +1009,8 @@ private fun PinnedSourceIcon(
     Box(
       modifier =
         Modifier.align(Alignment.TopEnd).requiredSize(14.dp).drawBehind {
-          drawCircle(color = colorScheme.backdrop, radius = 8.dp.toPx())
-          drawCircle(color = lerp(colorScheme.backdrop, colorScheme.inverseSurface, iconAlpha))
+          drawCircle(color = surfaceColor, radius = 8.dp.toPx())
+          drawCircle(color = lerp(surfaceColor, colorScheme.inverseSurface, iconAlpha))
         },
       contentAlignment = Alignment.Center,
     ) {
@@ -993,6 +1029,7 @@ private fun SourceIcon(
   source: Source,
   selected: Boolean,
   hasActiveSource: Boolean,
+  surfaceColor: Color,
   onClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -1046,8 +1083,8 @@ private fun SourceIcon(
       }
       is FeedGroup -> {
         val groupCutoutColor =
-          remember(colorScheme) {
-            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(colorScheme.backdrop) }
+          remember(colorScheme, surfaceColor) {
+            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColor) }
           }
         Box(
           modifier =

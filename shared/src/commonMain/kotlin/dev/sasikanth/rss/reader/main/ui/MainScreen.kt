@@ -24,9 +24,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
@@ -54,6 +59,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,10 +75,10 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.app.AppNavigator
 import dev.sasikanth.rss.reader.app.FloatingPaneContainer
-import dev.sasikanth.rss.reader.app.FoldableDrawerWidth
 import dev.sasikanth.rss.reader.app.FoldablePaneHostState
 import dev.sasikanth.rss.reader.app.Screen
 import dev.sasikanth.rss.reader.app.inlineNavContentPanePadding
+import dev.sasikanth.rss.reader.app.inlineNavigationPaneWidth
 import dev.sasikanth.rss.reader.app.matchesNavContentKey
 import dev.sasikanth.rss.reader.app.rememberContentWashNavDecorator
 import dev.sasikanth.rss.reader.app.twineWashPopTransitionSpec
@@ -355,22 +361,38 @@ internal fun MainScreen(
         expanded = isExpanded,
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
+        wrapExpandedInFloatingPane = hasInlineNavigation && foldablePaneHostState != null,
       )
     }
 
   when {
     hasInlineNavigation -> {
+      val hasFloatingPane = foldablePaneHostState != null
+      val layoutDirection = LocalLayoutDirection.current
+      val startSystemInset =
+        if (hasFloatingPane) {
+          WindowInsets.systemBars
+            .union(WindowInsets.displayCutout)
+            .asPaddingValues()
+            .calculateStartPadding(layoutDirection)
+        } else {
+          0.dp
+        }
       Row(modifier = modifier.fillMaxSize()) {
         val sideNavigationWidthState =
           animateDpAsState(
-            targetValue = if (isSideNavigationExpanded) FoldableDrawerWidth else 80.dp,
+            targetValue =
+              inlineNavigationPaneWidth(
+                isSideNavigationExpanded = isSideNavigationExpanded,
+                hasFloatingPane = hasFloatingPane,
+              ),
             animationSpec = screenTransitionSpring(Dp.VisibilityThreshold),
           )
 
         Box(
           modifier =
             Modifier.layout { measurable, constraints ->
-              val widthPx = sideNavigationWidthState.value.roundToPx()
+              val widthPx = (startSystemInset + sideNavigationWidthState.value).roundToPx()
               val placeable =
                 measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
               layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
@@ -380,7 +402,7 @@ internal fun MainScreen(
         }
 
         FloatingPaneContainer(
-          enabled = foldablePaneHostState != null,
+          enabled = hasFloatingPane,
           outerPadding = inlineNavContentPanePadding(isTwoPane = isTwoPane),
           insetSides =
             if (isTwoPane) {
