@@ -114,6 +114,7 @@ internal fun MainScreen(
   modifier: Modifier = Modifier,
   canHandleBack: Boolean = true,
   canResetActiveSourceOnBack: Boolean = true,
+  isModalOpen: Boolean = false,
   startTab: String? = null,
   foldablePaneHostState: FoldablePaneHostState? = null,
   isTwoPane: Boolean = false,
@@ -454,7 +455,7 @@ internal fun MainScreen(
 
   NavigationEventHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
-    isBackEnabled = isDrawerOpen || !canHandleBack || canResetActiveSource,
+    isBackEnabled = !isModalOpen && (isDrawerOpen || !canHandleBack || canResetActiveSource),
   ) {
     when {
       isDrawerOpen -> {

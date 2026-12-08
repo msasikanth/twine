@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsSection
 import kotlin.test.Test
@@ -492,6 +493,56 @@ class ListDetailPaneDirectiveTest {
         rawBottomSystemInset = 48.dp,
         outerBottomPadding = 8.dp,
       ),
+    )
+  }
+
+  @Test
+  fun isBottomSheetOverlay_matchesSheetRoutesOnly() {
+    val sheetRoutes =
+      listOf(Modals.FeedInfo("feed-1"), Modals.GroupSelection(listOf("group-1")), Screen.AddFeed)
+    sheetRoutes.forEach { route -> assertTrue(route.isBottomSheetOverlay()) }
+
+    val nonSheetRoutes =
+      listOf(
+        Screen.Main(),
+        Screen.Reader(ReaderScreenArgs(postIndex = 0, postId = "p1", fromScreen = FromScreen.Home)),
+        Screen.SettingsAppearance,
+        Screen.Paywall,
+        Screen.ImageViewer(imageUrl = "https://example.com/image.png"),
+        Screen.Discovery(),
+        null,
+      )
+    nonSheetRoutes.forEach { route -> assertFalse(route.isBottomSheetOverlay()) }
+  }
+
+  @Test
+  fun isFloatingDeckHostBackStack_preservesDrawerBehindBottomSheets() {
+    val reader =
+      Screen.Reader(ReaderScreenArgs(postIndex = 0, postId = "p1", fromScreen = FromScreen.Home))
+
+    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main())))
+    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Modals.FeedInfo("feed-1"))))
+    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Modals.GroupSelection())))
+    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.AddFeed)))
+    assertTrue(
+      isFloatingDeckHostBackStack(listOf(Screen.Main(), reader, Modals.FeedInfo("feed-1")))
+    )
+    assertTrue(
+      isFloatingDeckHostBackStack(
+        listOf(Screen.Main(), Screen.SettingsAppearance, Modals.GroupSelection())
+      )
+    )
+
+    assertFalse(isFloatingDeckHostBackStack(emptyList()))
+    assertFalse(isFloatingDeckHostBackStack(listOf(Screen.Onboarding)))
+    assertFalse(isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.Paywall)))
+    assertFalse(
+      isFloatingDeckHostBackStack(
+        listOf(Screen.Main(), reader, Screen.ImageViewer(imageUrl = "https://example.com/a.png"))
+      )
+    )
+    assertFalse(
+      isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.Discovery(), Modals.FeedInfo("f1")))
     )
   }
 }

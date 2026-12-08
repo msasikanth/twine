@@ -274,6 +274,10 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
 
     val isDetailOpen by
       remember(navigator) { derivedStateOf { navigator.backStack.lastOrNull() !is Screen.Main } }
+    val hasBottomSheetOverlay by
+      remember(navigator) {
+        derivedStateOf { navigator.backStack.lastOrNull().isBottomSheetOverlay() }
+      }
     val isTopPrimaryDetail by
       remember(navigator) {
         derivedStateOf {
@@ -462,7 +466,8 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 .launchIn(this)
             }
 
-            val selectedSection = navigator.backStack.lastOrNull().toSettingsSection()
+            val selectedSection =
+              navigator.backStack.lastOrNull { !it.isBottomSheetOverlay() }.toSettingsSection()
             val openSettingsSection = { route: Screen ->
               foldablePaneHostState.isAutoSelectedSettingsDetail = false
               navigator.navigate(route)
@@ -519,6 +524,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           openPaywall = { navigator.navigate(Screen.Paywall) },
           canHandleBack = isMainActive,
           canResetActiveSourceOnBack = !isDetailOpen,
+          isModalOpen = hasBottomSheetOverlay,
           isSideNavigationExpanded = isSideNavigationExpanded.value,
           setSideNavigationExpanded = { isSideNavigationExpanded.value = it },
         )

@@ -317,12 +317,9 @@ fun App(
         }
       }
     val isTopScreenFloatingDeckHostState =
-      remember(backStack) {
-        derivedStateOf {
-          val top = backStack.lastOrNull()
-          top is Screen.Main || top is Screen.Reader || top.isSettingsDetailRoute()
-        }
-      }
+      remember(backStack) { derivedStateOf { isFloatingDeckHostBackStack(backStack) } }
+    val hasBottomSheetOverlayState =
+      remember(backStack) { derivedStateOf { backStack.lastOrNull().isBottomSheetOverlay() } }
     val postSharedTransitionState =
       remember(isTopScreenMainOrReaderState) {
         PostSharedTransitionState(
@@ -1074,7 +1071,7 @@ fun App(
       val saveableStateHolderDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
       val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
       val nonOverlayBackStackSize =
-        backStack.count { it !is Modals && it !is Screen.AddFeed && it !is Screen.ImageViewer }
+        backStack.count { !it.isBottomSheetOverlay() && it !is Screen.ImageViewer }
       val hasEnteredMain = remember { mutableStateOf(false) }
       val isInMain = backStack.any { it is Screen.Main }
       LaunchedEffect(isInMain) {
@@ -1083,7 +1080,7 @@ fun App(
         }
       }
       val topNonOverlayScreen =
-        backStack.lastOrNull { it !is Modals && it !is Screen.AddFeed && it !is Screen.ImageViewer }
+        backStack.lastOrNull { !it.isBottomSheetOverlay() && it !is Screen.ImageViewer }
       val lastTopNonOverlayScreen = remember { mutableStateOf(topNonOverlayScreen) }
       val isBootFromPlaceholder = remember {
         mutableStateOf(topNonOverlayScreen is Screen.Placeholder)
@@ -1195,7 +1192,8 @@ fun App(
               gesturesEnabled =
                 hasFloatingDrawerDeck &&
                   isTopScreenFloatingDeckHostState.value &&
-                  !isReaderExpanded,
+                  !isReaderExpanded &&
+                  !hasBottomSheetOverlayState.value,
               drawerContent = {
                 val feedsVm = foldablePaneHostState.feedsViewModel
                 if (feedsVm != null) {
@@ -1255,7 +1253,9 @@ fun App(
                     twineWashPredictivePopTransitionSpec(rootWashDimState)
                   },
                   onBack = {
-                    if (foldablePaneHostState.isDrawerOpen) {
+                    if (backStack.lastOrNull().isBottomSheetOverlay()) {
+                      navigator.goBack()
+                    } else if (foldablePaneHostState.isDrawerOpen) {
                       foldablePaneHostState.isDrawerOpen = false
                     } else if (isReaderPaneExpanded.value) {
                       isReaderPaneExpanded.value = false
