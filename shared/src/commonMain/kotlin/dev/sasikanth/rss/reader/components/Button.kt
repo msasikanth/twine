@@ -112,6 +112,8 @@ fun TranslucentButton(
   enabled: Boolean = true,
   leadingIcon: ImageVector? = null,
   trailingIcon: ImageVector? = null,
+  backgroundColor: Color? = null,
+  backgroundColorProvider: (() -> Color)? = null,
   onClick: () -> Unit,
 ) {
   val translucentStyle = LocalTranslucentStyles.current
@@ -122,7 +124,13 @@ fun TranslucentButton(
       modifier
         .requiredHeightIn(min = 40.dp)
         .clip(CircleShape)
-        .drawBehind { drawRect(translucentStyle.default.background) }
+        .drawBehind {
+          drawRect(
+            backgroundColorProvider?.invoke()
+              ?: backgroundColor
+              ?: translucentStyle.default.background
+          )
+        }
         .clickable(enabled = enabled) { onClick() }
         .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
     contentAlignment = Alignment.Center,
