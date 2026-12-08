@@ -303,6 +303,10 @@
   <string name="settingsAppIconSubtitle">Choose how Twine looks on your home screen</string>
   <string name="settingsAppIconDefault">Default</string>
   <string name="settingsAppIconClassic">Classic</string>
+  <string name="settingsAppIconHalftoneLight" translatable="false">Halftone Light</string>
+  <string name="settingsAppIconHalftoneDark" translatable="false">Halftone Dark</string>
+  <string name="settingsAppIconHalftoneEmerald" translatable="false">Halftone Emerald</string>
+  <string name="settingsAppIconHalftoneSolarized" translatable="false">Halftone Solarized</string>
   <string name="filter">Filter</string>
   <string name="freshRssLoginTitle">FreshRSS</string>
   <string name="freshRssServerUrl" translatable="false">https://freshrss.example.com/api/greader.php/</string>
