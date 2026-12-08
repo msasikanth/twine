@@ -229,7 +229,7 @@ private class FakePlatformAudioPlayer : PlatformAudioPlayer {
   }
 
   fun completeLatestSeek(durationSeconds: Double) {
-    val seek = pendingSeeks.removeLast()
+    val seek = pendingSeeks.removeAt(pendingSeeks.lastIndex)
     currentTimeSeconds = seek.positionMillis.toDouble() / 1000.0
     currentItemDurationSeconds = durationSeconds
     seek.onComplete()

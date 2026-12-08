@@ -73,7 +73,7 @@ class AppNavigator(val backStack: NavBackStack<NavKey>) {
     if (index != -1) {
       val targetSize = if (inclusive) index else index + 1
       while (backStack.size > targetSize) {
-        backStack.removeLast()
+        backStack.removeAt(backStack.lastIndex)
       }
       return true
     }
@@ -86,7 +86,7 @@ class AppNavigator(val backStack: NavBackStack<NavKey>) {
     if (mainIndex != -1) {
       // Pop to Main (exclusive)
       while (backStack.size > mainIndex + 1) {
-        backStack.removeLast()
+        backStack.removeAt(backStack.lastIndex)
       }
     } else {
       // Clear and add Main
