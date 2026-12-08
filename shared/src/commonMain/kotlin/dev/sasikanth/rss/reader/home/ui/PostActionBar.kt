@@ -29,13 +29,8 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -51,7 +46,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,6 +57,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.app.LocalAppCoroutineScope
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
@@ -76,13 +71,11 @@ import dev.sasikanth.rss.reader.resources.icons.Bookmark
 import dev.sasikanth.rss.reader.resources.icons.Bookmarked
 import dev.sasikanth.rss.reader.resources.icons.Comments
 import dev.sasikanth.rss.reader.resources.icons.MoreHorizFilled
-import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.Share
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Visibility
 import dev.sasikanth.rss.reader.resources.icons.VisibilityOff
 import dev.sasikanth.rss.reader.resources.icons.Website
-import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -104,8 +97,6 @@ import twine.shared.generated.resources.readingTimeEstimate
 import twine.shared.generated.resources.share
 import twine.shared.generated.resources.shareLinkCopied
 import twine.shared.generated.resources.unBookmark
-
-private val TooltipShape = RoundedCornerShape(4.dp)
 
 @Immutable
 internal data class PostActionLabels(
@@ -234,43 +225,6 @@ internal fun PostActionBar(
       onMarkBelowAsRead = onMarkBelowAsRead,
     )
   }
-}
-
-/**
- * Tooltips are a pointer affordance, and every post row in the list pays for the tooltip state,
- * position provider and pointer input of each action. Compose them only where a pointer exists; on
- * touch platforms a long press belongs to the row's context menu.
- */
-@Composable
-private fun ActionTooltip(label: String, content: @Composable () -> Unit) {
-  if (platform !is Platform.Desktop) {
-    content()
-    return
-  }
-
-  val colorScheme = AppTheme.colorScheme
-  TooltipBox(
-    state = rememberTooltipState(),
-    positionProvider =
-      TooltipDefaults.rememberTooltipPositionProvider(positioning = TooltipAnchorPosition.Above),
-    tooltip = {
-      Box(
-        modifier =
-          Modifier.drawWithCache {
-              val outline = TooltipShape.createOutline(size, layoutDirection, this)
-              onDrawBehind { drawOutline(outline, colorScheme.surface) }
-            }
-            .padding(8.dp)
-      ) {
-        Text(
-          text = label,
-          style = MaterialTheme.typography.labelMedium,
-          color = colorScheme.onSurface,
-        )
-      }
-    },
-    content = content,
-  )
 }
 
 @Composable
@@ -492,7 +446,7 @@ internal fun PostActions(
 /**
  * A context menu with the same options as [PostActions]'s overflow menu, anchored at an arbitrary
  * [offset] (in px, relative to the current layout position) rather than a fixed icon. Used to show
- * a right-click context menu on desktop.
+ * a secondary-click context menu.
  */
 @Composable
 internal fun PostActionsContextMenu(
