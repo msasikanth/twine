@@ -285,9 +285,14 @@
   <string name="settingsAppIconDefault">Default</string>
   <string name="settingsAppIconClassic">Classic</string>
   <string name="filter">Filter</string>
+  <string name="showPassword">Show password</string>
+  <string name="hidePassword">Hide password</string>
   <string name="freshRssLoginTitle">FreshRSS</string>
+  <string name="freshRssLoginSubtitle">Connect your FreshRSS server using the Google Reader API.</string>
+  <string name="freshRssServerUrlLabel">Server URL</string>
   <string name="freshRssUsername">Benutzername</string>
   <string name="freshRssPassword">Passwort</string>
+  <string name="freshRssPasswordHint">Use your FreshRSS API password from Settings &gt; Profile &gt; API management</string>
   <string name="freshRssLoginButton">Anmelden</string>
   <string name="freshRssClearDataTitle">Mit FreshRSS anmelden?</string>
   <string name="freshRssClearDataDesc">Twine löscht alle Daten, bevor es fortfährt. Dazu gehören alle Feeds, Beiträge und Lesezeichen.</string>
@@ -295,6 +300,7 @@
   <string name="freshRssErrorLoginFailed">Login fehlgeschlagen. Bitte überprüfe die Zugangsdaten und URL.</string>
   <string name="freshRssErrorUnknown">Ein unbekannter Fehler ist aufgetreten</string>
   <string name="minifluxLoginTitle">Miniflux</string>
+  <string name="minifluxLoginSubtitle">Connect your Miniflux server with an API key or password.</string>
   <string name="minifluxServerUrl">Server-URL</string>
   <string name="minifluxApiKey">API-Schlüssel</string>
   <string name="minifluxUsername">Username</string>
@@ -307,6 +313,7 @@
   <string name="minifluxClearDataPositive">Fortfahren</string>
   <string name="minifluxErrorLoginFailed">Login fehlgeschlagen. Bitte überprüfe die Zugangsdaten und URL.</string>
   <string name="minifluxErrorUnknown">Ein unbekannter Fehler ist aufgetreten</string>
+  <string name="bazQuxLoginSubtitle">Sign in to sync your feeds and reading state from BazQux Reader.</string>
   <string name="bazQuxUsername">Username</string>
   <string name="bazQuxPassword">Password</string>
   <string name="bazQuxLoginButton">Login</string>
