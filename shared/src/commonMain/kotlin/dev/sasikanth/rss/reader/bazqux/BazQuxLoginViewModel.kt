@@ -55,8 +55,10 @@ class BazQuxLoginViewModel(
 
   fun onEvent(event: BazQuxLoginEvent) {
     when (event) {
-      is BazQuxLoginEvent.OnUsernameChanged -> _state.update { it.copy(username = event.username) }
-      is BazQuxLoginEvent.OnPasswordChanged -> _state.update { it.copy(password = event.password) }
+      is BazQuxLoginEvent.OnUsernameChanged ->
+        _state.update { it.copy(username = event.username, error = null) }
+      is BazQuxLoginEvent.OnPasswordChanged ->
+        _state.update { it.copy(password = event.password, error = null) }
       BazQuxLoginEvent.OnLoginClicked -> login()
       BazQuxLoginEvent.OnConfirmClearDataClicked -> confirmClearData()
       BazQuxLoginEvent.OnConfirmationDismissed ->
@@ -65,6 +67,8 @@ class BazQuxLoginViewModel(
   }
 
   private fun login() {
+    if (!state.value.canLogin) return
+
     viewModelScope.launch(dispatchersProvider.io) {
       _state.update { it.copy(isLoading = true, error = null) }
       try {
@@ -146,6 +150,9 @@ data class BazQuxLoginState(
   val showConfirmationDialog: Boolean,
   val error: BazQuxLoginError?,
 ) {
+  val canLogin: Boolean
+    get() = !isLoading && username.isNotBlank() && password.isNotBlank()
+
   companion object {
     val DEFAULT =
       BazQuxLoginState(

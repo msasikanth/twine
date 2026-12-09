@@ -60,12 +60,13 @@ class MinifluxLoginViewModel(
           _state.update { it.copy(authMethod = event.authMethod, error = null) }
         }
       }
-      is MinifluxLoginEvent.OnUrlChanged -> _state.update { it.copy(url = event.url) }
-      is MinifluxLoginEvent.OnApiKeyChanged -> _state.update { it.copy(apiKey = event.apiKey) }
+      is MinifluxLoginEvent.OnUrlChanged -> _state.update { it.copy(url = event.url, error = null) }
+      is MinifluxLoginEvent.OnApiKeyChanged ->
+        _state.update { it.copy(apiKey = event.apiKey, error = null) }
       is MinifluxLoginEvent.OnUsernameChanged ->
-        _state.update { it.copy(username = event.username) }
+        _state.update { it.copy(username = event.username, error = null) }
       is MinifluxLoginEvent.OnPasswordChanged ->
-        _state.update { it.copy(password = event.password) }
+        _state.update { it.copy(password = event.password, error = null) }
       MinifluxLoginEvent.OnLoginClicked -> login()
       MinifluxLoginEvent.OnConfirmClearDataClicked -> confirmClearData()
       MinifluxLoginEvent.OnConfirmationDismissed ->
