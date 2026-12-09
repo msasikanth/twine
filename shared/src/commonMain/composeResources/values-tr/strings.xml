@@ -297,6 +297,10 @@
   <string name="minifluxLoginTitle">Miniflux</string>
   <string name="minifluxServerUrl">Sunucu Adresi</string>
   <string name="minifluxApiKey">API Anahtarı</string>
+  <string name="minifluxUsername">Username</string>
+  <string name="minifluxPassword">Password</string>
+  <string name="minifluxAuthMethodApiKey">API Key</string>
+  <string name="minifluxAuthMethodPassword">Password</string>
   <string name="minifluxLoginButton">Giriş Yap</string>
   <string name="minifluxClearDataTitle">Miniflux ile giriş yapılsın mı?</string>
   <string name="minifluxClearDataDesc">Twine bağlanmadan önce mevcut tüm yerel verileri temizleyecektir. Buna tüm akışlar, yazılar ve yer işaretleri dahildir.</string>
