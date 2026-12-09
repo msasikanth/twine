@@ -27,13 +27,13 @@ enum class ThemeVariant(
   SystemDynamic(isPremium = false, isAndroidOnly = true),
   Solarized(isPremium = false),
   Forest(isPremium = false),
+  Parchment(isPremium = false),
   Amber(isPremium = true),
   Coral(isPremium = true),
   Raspberry(isPremium = true),
   Aqua(isPremium = true),
   Skyline(isPremium = true),
   Lavender(isPremium = true),
-  Parchment(isPremium = true),
   Slate(isPremium = true),
   Sepia(isPremium = true);
 
