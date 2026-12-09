@@ -119,7 +119,8 @@ class BazQuxLoginViewModel(
         )
 
         Logger.d { "BazQux login: user saved, finishing login" }
-        _state.update { it.copy(isLoading = false, loginSuccess = true) }
+        verifiedUserInfo = null
+        _state.update { it.copy(password = "", isLoading = false, loginSuccess = true) }
       } catch (e: Exception) {
         Logger.e(e) { "BazQux login: failed to clear data and save user" }
         _state.update {
