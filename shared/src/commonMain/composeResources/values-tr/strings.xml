@@ -285,9 +285,14 @@
   <string name="settingsAppIconDefault">Varsayılan</string>
   <string name="settingsAppIconClassic">Classic</string>
   <string name="filter">Filtrele</string>
+  <string name="showPassword">Show password</string>
+  <string name="hidePassword">Hide password</string>
   <string name="freshRssLoginTitle">FreshRSS</string>
+  <string name="freshRssLoginSubtitle">Connect your FreshRSS server using the Google Reader API.</string>
+  <string name="freshRssServerUrlLabel">Server URL</string>
   <string name="freshRssUsername">Kullanıcı adı</string>
   <string name="freshRssPassword">Şifre</string>
+  <string name="freshRssPasswordHint">Use your FreshRSS API password from Settings &gt; Profile &gt; API management</string>
   <string name="freshRssLoginButton">Giriş Yap</string>
   <string name="freshRssClearDataTitle">FreshRSS ile giriş yapılsın mı?</string>
   <string name="freshRssClearDataDesc">Twine bağlanmadan önce mevcut tüm yerel verileri temizleyecektir. Buna tüm akışlar, yazılar ve yer işaretleri dahildir.</string>
@@ -295,6 +300,7 @@
   <string name="freshRssErrorLoginFailed">Giriş yapılamadı. Lütfen bilgilerinizi ve sunucu adresini gözden geçirin.</string>
   <string name="freshRssErrorUnknown">Beklenmeyen bir hata oluştu</string>
   <string name="minifluxLoginTitle">Miniflux</string>
+  <string name="minifluxLoginSubtitle">Connect your Miniflux server with an API key or password.</string>
   <string name="minifluxServerUrl">Sunucu Adresi</string>
   <string name="minifluxApiKey">API Anahtarı</string>
   <string name="minifluxUsername">Username</string>
@@ -307,6 +313,7 @@
   <string name="minifluxClearDataPositive">Devam Et</string>
   <string name="minifluxErrorLoginFailed">Giriş yapılamadı. Lütfen sunucu adresinizi ve API anahtarınızı kontrol edin.</string>
   <string name="minifluxErrorUnknown">Beklenmeyen bir hata oluştu</string>
+  <string name="bazQuxLoginSubtitle">Sign in to sync your feeds and reading state from BazQux Reader.</string>
   <string name="bazQuxUsername">Kullanıcı adı</string>
   <string name="bazQuxPassword">Şifre</string>
   <string name="bazQuxLoginButton">Giriş Yap</string>
