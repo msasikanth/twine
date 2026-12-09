@@ -56,11 +56,11 @@ class FreshRssLoginViewModel(
 
   fun onEvent(event: FreshRssLoginEvent) {
     when (event) {
-      is FreshRssLoginEvent.OnUrlChanged -> _state.update { it.copy(url = event.url) }
+      is FreshRssLoginEvent.OnUrlChanged -> _state.update { it.copy(url = event.url, error = null) }
       is FreshRssLoginEvent.OnUsernameChanged ->
-        _state.update { it.copy(username = event.username) }
+        _state.update { it.copy(username = event.username, error = null) }
       is FreshRssLoginEvent.OnPasswordChanged ->
-        _state.update { it.copy(password = event.password) }
+        _state.update { it.copy(password = event.password, error = null) }
       FreshRssLoginEvent.OnLoginClicked -> login()
       FreshRssLoginEvent.OnConfirmClearDataClicked -> confirmClearData()
       FreshRssLoginEvent.OnConfirmationDismissed ->
@@ -69,6 +69,8 @@ class FreshRssLoginViewModel(
   }
 
   private fun login() {
+    if (!state.value.canLogin) return
+
     viewModelScope.launch(dispatchersProvider.io) {
       _state.update { it.copy(isLoading = true, error = null) }
       try {
@@ -125,7 +127,8 @@ class FreshRssLoginViewModel(
         )
 
         Logger.d { "FreshRSS login: user saved, finishing login" }
-        _state.update { it.copy(isLoading = false, loginSuccess = true) }
+        verifiedUserInfo = null
+        _state.update { it.copy(password = "", isLoading = false, loginSuccess = true) }
       } catch (e: Exception) {
         Logger.e(e) { "FreshRSS login: failed to clear data and save user" }
         _state.update {
@@ -153,6 +156,9 @@ data class FreshRssLoginState(
   val showConfirmationDialog: Boolean,
   val error: FreshRssLoginError?,
 ) {
+  val canLogin: Boolean
+    get() = !isLoading && url.isNotBlank() && username.isNotBlank() && password.isNotBlank()
+
   companion object {
     val DEFAULT =
       FreshRssLoginState(

@@ -52,8 +52,13 @@ expect interface SqlDriverPlatformComponent
 
 expect interface DataStorePlatformComponent
 
+expect interface SecureStoragePlatformComponent
+
 interface DataComponent :
-  SqlDriverPlatformComponent, DataStorePlatformComponent, UserDataComponent {
+  SqlDriverPlatformComponent,
+  DataStorePlatformComponent,
+  SecureStoragePlatformComponent,
+  UserDataComponent {
 
   @Provides
   @AppScope

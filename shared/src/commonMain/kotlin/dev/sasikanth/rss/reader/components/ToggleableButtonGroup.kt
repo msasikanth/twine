@@ -53,6 +53,7 @@ fun ToggleableButtonGroup(
   items: List<ToggleableButtonItem>,
   onItemSelected: (ToggleableButtonItem) -> Unit,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
 ) {
   val containerHeight = 48.dp
   val horizontalPadding = 4.dp
@@ -111,6 +112,7 @@ fun ToggleableButtonGroup(
           item = item,
           contentColor = contentColor,
           showDivider = !isFirst && !isSelected && !isPreviousSelected,
+          enabled = enabled,
           onClick = { onItemSelected(item) },
         )
       }
@@ -123,6 +125,7 @@ private fun ToggleableButton(
   item: ToggleableButtonItem,
   contentColor: Color,
   showDivider: Boolean,
+  enabled: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -138,6 +141,7 @@ private fun ToggleableButton(
       modifier = Modifier.fillMaxWidth().requiredHeightIn(min = 40.dp),
       shape = CircleShape,
       color = Color.Transparent,
+      enabled = enabled,
       onClick = onClick,
     ) {
       Box(

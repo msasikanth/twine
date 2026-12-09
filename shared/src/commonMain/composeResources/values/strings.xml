@@ -308,10 +308,15 @@
   <string name="settingsAppIconHalftoneEmerald" translatable="false">Halftone Emerald</string>
   <string name="settingsAppIconHalftoneSolarized" translatable="false">Halftone Solarized</string>
   <string name="filter">Filter</string>
+  <string name="showPassword">Show password</string>
+  <string name="hidePassword">Hide password</string>
   <string name="freshRssLoginTitle">FreshRSS</string>
+  <string name="freshRssLoginSubtitle">Connect your FreshRSS server using the Google Reader API.</string>
+  <string name="freshRssServerUrlLabel">Server URL</string>
   <string name="freshRssServerUrl" translatable="false">https://freshrss.example.com/api/greader.php/</string>
   <string name="freshRssUsername">Username</string>
   <string name="freshRssPassword">Password</string>
+  <string name="freshRssPasswordHint">Use your FreshRSS API password from Settings &gt; Profile &gt; API management</string>
   <string name="freshRssLoginButton">Login</string>
   <string name="freshRssClearDataTitle">Sign in with FreshRSS?</string>
   <string name="freshRssClearDataDesc">Twine will remove all data before proceeding. This includes all feeds, articles and bookmarks.</string>
@@ -321,8 +326,13 @@
   <string name="settingsSyncMiniflux" translatable="false">Miniflux</string>
   <string name="settingsSyncGoogleDrive" translatable="false">Google Drive</string>
   <string name="minifluxLoginTitle">Miniflux</string>
+  <string name="minifluxLoginSubtitle">Connect your Miniflux server with an API key or password.</string>
   <string name="minifluxServerUrl">Server URL</string>
   <string name="minifluxApiKey">API Key</string>
+  <string name="minifluxUsername">Username</string>
+  <string name="minifluxPassword">Password</string>
+  <string name="minifluxAuthMethodApiKey">API Key</string>
+  <string name="minifluxAuthMethodPassword">Password</string>
   <string name="minifluxLoginButton">Login</string>
   <string name="minifluxUrlPlaceholder" translatable="false">https://miniflux.example.com</string>
   <string name="minifluxClearDataTitle">Sign in with Miniflux?</string>
@@ -333,6 +343,7 @@
   <string name="minifluxAPIKeyHint" translatable="false">Miniflux settings > API Keys > Create a new API key</string>
   <string name="settingsSyncBazQux" translatable="false">BazQux Reader</string>
   <string name="bazQuxLoginTitle" translatable="false">BazQux Reader</string>
+  <string name="bazQuxLoginSubtitle">Sign in to sync your feeds and reading state from BazQux Reader.</string>
   <string name="bazQuxUsername">Username</string>
   <string name="bazQuxPassword">Password</string>
   <string name="bazQuxLoginButton">Login</string>
