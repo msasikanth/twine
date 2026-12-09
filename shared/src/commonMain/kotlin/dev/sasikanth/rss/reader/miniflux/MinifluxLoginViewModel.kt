@@ -178,7 +178,8 @@ data class MinifluxLoginState(
         url.isNotBlank() &&
         when (authMethod) {
           MinifluxAuthMethod.ApiKey -> apiKey.isNotBlank()
-          MinifluxAuthMethod.Password -> username.isNotBlank() && password.isNotEmpty()
+          MinifluxAuthMethod.Password ->
+            username.isNotBlank() && !username.contains(':') && password.isNotEmpty()
         }
 
   companion object {

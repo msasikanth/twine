@@ -51,6 +51,7 @@ class MinifluxLoginStateTest {
     assertTrue(valid.copy(password = " ").canLogin)
     assertFalse(valid.copy(url = "").canLogin)
     assertFalse(valid.copy(username = "   ").canLogin)
+    assertFalse(valid.copy(username = "alice:bob").canLogin)
     assertFalse(valid.copy(password = "").canLogin)
     assertFalse(valid.copy(isLoading = true).canLogin)
   }

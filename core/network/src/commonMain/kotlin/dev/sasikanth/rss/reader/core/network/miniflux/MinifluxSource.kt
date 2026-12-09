@@ -87,6 +87,7 @@ class MinifluxSource(
     const val BASIC_AUTH_PREFIX = "Basic "
 
     fun encodeBasicAuth(username: String, password: String): String {
+      require(!username.contains(':')) { "Basic auth username must not contain ':'" }
       val encoded = Base64.encode("$username:$password".encodeToByteArray())
       return "$BASIC_AUTH_PREFIX$encoded"
     }

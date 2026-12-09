@@ -32,6 +32,7 @@ import io.ktor.http.headersOf
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
@@ -109,6 +110,13 @@ class MinifluxSourceTest {
     assertEquals("alice", user.username)
     assertEquals(expectedToken, capturedHeaders?.get(HttpHeaders.Authorization))
     assertNull(capturedHeaders?.get("X-Auth-Token"))
+  }
+
+  @Test
+  fun encodeBasicAuthRejectsColonInUsername() {
+    assertFailsWith<IllegalArgumentException> {
+      MinifluxSource.encodeBasicAuth("alice:bob", "secret")
+    }
   }
 
   @Test
