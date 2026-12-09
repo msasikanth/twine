@@ -323,6 +323,10 @@
   <string name="minifluxLoginTitle">Miniflux</string>
   <string name="minifluxServerUrl">Server URL</string>
   <string name="minifluxApiKey">API Key</string>
+  <string name="minifluxUsername">Username</string>
+  <string name="minifluxPassword">Password</string>
+  <string name="minifluxAuthMethodApiKey">API Key</string>
+  <string name="minifluxAuthMethodPassword">Password</string>
   <string name="minifluxLoginButton">Login</string>
   <string name="minifluxUrlPlaceholder" translatable="false">https://miniflux.example.com</string>
   <string name="minifluxClearDataTitle">Sign in with Miniflux?</string>

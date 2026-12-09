@@ -63,6 +63,9 @@ import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.PasswordTextField
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.TextField
+import dev.sasikanth.rss.reader.components.ToggleableButtonGroup
+import dev.sasikanth.rss.reader.components.ToggleableButtonItem
+import dev.sasikanth.rss.reader.miniflux.MinifluxAuthMethod
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginError
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginEvent
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginState
@@ -76,6 +79,8 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.minifluxAPIKeyHint
 import twine.shared.generated.resources.minifluxApiKey
+import twine.shared.generated.resources.minifluxAuthMethodApiKey
+import twine.shared.generated.resources.minifluxAuthMethodPassword
 import twine.shared.generated.resources.minifluxClearDataDesc
 import twine.shared.generated.resources.minifluxClearDataPositive
 import twine.shared.generated.resources.minifluxClearDataTitle
@@ -83,7 +88,9 @@ import twine.shared.generated.resources.minifluxErrorLoginFailed
 import twine.shared.generated.resources.minifluxErrorUnknown
 import twine.shared.generated.resources.minifluxLoginButton
 import twine.shared.generated.resources.minifluxLoginTitle
+import twine.shared.generated.resources.minifluxPassword
 import twine.shared.generated.resources.minifluxServerUrl
+import twine.shared.generated.resources.minifluxUsername
 
 val MINIFLUX_LOGIN_SUCCESS_KEY = NavResultKey<Boolean>("dev.sasikanth.twine.MINIFLUX_LOGIN_SUCCESS")
 
@@ -96,19 +103,9 @@ fun MinifluxLoginScreen(
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
 
-  LaunchedEffect(state.loginSuccess, state.error) {
+  LaunchedEffect(state.loginSuccess) {
     if (state.loginSuccess) {
       onLoginSuccess()
-    }
-
-    if (state.error != null) {
-      val errorMessage =
-        when (val error = state.error!!) {
-          MinifluxLoginError.LoginFailed -> getString(Res.string.minifluxErrorLoginFailed)
-          is MinifluxLoginError.Unknown ->
-            error.message.ifBlank { getString(Res.string.minifluxErrorUnknown) }
-        }
-      // Note: snackbarHostState handling is now inside MinifluxLoginContent
     }
   }
 
@@ -128,7 +125,8 @@ private fun MinifluxLoginContent(
   modifier: Modifier = Modifier,
 ) {
   val snackbarHostState = remember { SnackbarHostState() }
-  val (urlFocus, apiKeyFocus) = remember { FocusRequester.createRefs() }
+  val (urlFocus, apiKeyFocus, usernameFocus, passwordFocus) =
+    remember { FocusRequester.createRefs() }
 
   LaunchedEffect(state.error) {
     val error = state.error
@@ -190,7 +188,7 @@ private fun MinifluxLoginContent(
               containerColor = AppTheme.colorScheme.inverseSurface,
               contentColor = AppTheme.colorScheme.inverseOnSurface,
             ),
-          enabled = !state.isLoading && state.url.isNotBlank() && state.apiKey.isNotBlank(),
+          enabled = state.canLogin,
           shape = MaterialTheme.shapes.extraLarge,
           onClick = { onEvent(MinifluxLoginEvent.OnLoginClicked) },
         ) {
@@ -227,13 +225,17 @@ private fun MinifluxLoginContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        item { Spacer(Modifier.requiredHeight(8.dp)) }
+        item(key = "top_spacer") { Spacer(Modifier.requiredHeight(8.dp)) }
 
-        item {
+        item(key = "server_url") {
           TextField(
             modifier =
               Modifier.fillMaxWidth().focusRequester(urlFocus).focusProperties {
-                next = apiKeyFocus
+                next =
+                  when (state.authMethod) {
+                    MinifluxAuthMethod.ApiKey -> apiKeyFocus
+                    MinifluxAuthMethod.Password -> usernameFocus
+                  }
               },
             value = state.url,
             onValueChange = { onEvent(MinifluxLoginEvent.OnUrlChanged(it)) },
@@ -248,22 +250,89 @@ private fun MinifluxLoginContent(
           )
         }
 
-        item {
-          PasswordTextField(
-            modifier = Modifier.fillMaxWidth().focusRequester(apiKeyFocus),
-            value = state.apiKey,
-            onValueChange = { onEvent(MinifluxLoginEvent.OnApiKeyChanged(it)) },
-            hint = stringResource(Res.string.minifluxApiKey),
+        item(key = "auth_method") {
+          ToggleableButtonGroup(
+            modifier = Modifier.fillMaxWidth(),
             enabled = !state.isLoading,
-            onKeyboardAction = { onEvent(MinifluxLoginEvent.OnLoginClicked) },
-            supportingText = {
-              Text(
-                text = stringResource(Res.string.minifluxAPIKeyHint),
-                style = MaterialTheme.typography.labelMedium,
-                color = AppTheme.colorScheme.onSurfaceVariant,
-              )
+            items =
+              listOf(
+                ToggleableButtonItem(
+                  label = stringResource(Res.string.minifluxAuthMethodApiKey),
+                  isSelected = state.authMethod == MinifluxAuthMethod.ApiKey,
+                  identifier = MinifluxAuthMethod.ApiKey,
+                ),
+                ToggleableButtonItem(
+                  label = stringResource(Res.string.minifluxAuthMethodPassword),
+                  isSelected = state.authMethod == MinifluxAuthMethod.Password,
+                  identifier = MinifluxAuthMethod.Password,
+                ),
+              ),
+            onItemSelected = { item ->
+              val authMethod =
+                item.identifier as? MinifluxAuthMethod ?: return@ToggleableButtonGroup
+              onEvent(MinifluxLoginEvent.OnAuthMethodChanged(authMethod))
             },
           )
+        }
+
+        when (state.authMethod) {
+          MinifluxAuthMethod.ApiKey -> {
+            item(key = "api_key") {
+              PasswordTextField(
+                modifier =
+                  Modifier.fillMaxWidth().focusRequester(apiKeyFocus).focusProperties {
+                    previous = urlFocus
+                  },
+                value = state.apiKey,
+                onValueChange = { onEvent(MinifluxLoginEvent.OnApiKeyChanged(it)) },
+                hint = stringResource(Res.string.minifluxApiKey),
+                enabled = !state.isLoading,
+                onKeyboardAction = { onEvent(MinifluxLoginEvent.OnLoginClicked) },
+                supportingText = {
+                  Text(
+                    text = stringResource(Res.string.minifluxAPIKeyHint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AppTheme.colorScheme.onSurfaceVariant,
+                  )
+                },
+              )
+            }
+          }
+          MinifluxAuthMethod.Password -> {
+            item(key = "username") {
+              TextField(
+                modifier =
+                  Modifier.fillMaxWidth().focusRequester(usernameFocus).focusProperties {
+                    previous = urlFocus
+                    next = passwordFocus
+                  },
+                value = state.username,
+                onValueChange = { onEvent(MinifluxLoginEvent.OnUsernameChanged(it)) },
+                hint = stringResource(Res.string.minifluxUsername),
+                enabled = !state.isLoading,
+                keyboardOptions =
+                  KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next,
+                  ),
+              )
+            }
+
+            item(key = "password") {
+              PasswordTextField(
+                modifier =
+                  Modifier.fillMaxWidth().focusRequester(passwordFocus).focusProperties {
+                    previous = usernameFocus
+                  },
+                value = state.password,
+                onValueChange = { onEvent(MinifluxLoginEvent.OnPasswordChanged(it)) },
+                hint = stringResource(Res.string.minifluxPassword),
+                enabled = !state.isLoading,
+                onKeyboardAction = { onEvent(MinifluxLoginEvent.OnLoginClicked) },
+              )
+            }
+          }
         }
       }
     }
@@ -274,4 +343,16 @@ private fun MinifluxLoginContent(
 @Composable
 private fun MinifluxLoginPreview() {
   AppTheme { MinifluxLoginContent(state = MinifluxLoginState.DEFAULT, onEvent = {}, goBack = {}) }
+}
+
+@Preview(locale = "en")
+@Composable
+private fun MinifluxPasswordLoginPreview() {
+  AppTheme {
+    MinifluxLoginContent(
+      state = MinifluxLoginState.DEFAULT.copy(authMethod = MinifluxAuthMethod.Password),
+      onEvent = {},
+      goBack = {},
+    )
+  }
 }

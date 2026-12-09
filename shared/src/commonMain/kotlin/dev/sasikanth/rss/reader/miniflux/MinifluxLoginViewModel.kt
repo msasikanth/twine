@@ -55,8 +55,17 @@ class MinifluxLoginViewModel(
 
   fun onEvent(event: MinifluxLoginEvent) {
     when (event) {
+      is MinifluxLoginEvent.OnAuthMethodChanged -> {
+        if (!_state.value.isLoading) {
+          _state.update { it.copy(authMethod = event.authMethod, error = null) }
+        }
+      }
       is MinifluxLoginEvent.OnUrlChanged -> _state.update { it.copy(url = event.url) }
       is MinifluxLoginEvent.OnApiKeyChanged -> _state.update { it.copy(apiKey = event.apiKey) }
+      is MinifluxLoginEvent.OnUsernameChanged ->
+        _state.update { it.copy(username = event.username) }
+      is MinifluxLoginEvent.OnPasswordChanged ->
+        _state.update { it.copy(password = event.password) }
       MinifluxLoginEvent.OnLoginClicked -> login()
       MinifluxLoginEvent.OnConfirmClearDataClicked -> confirmClearData()
       MinifluxLoginEvent.OnConfirmationDismissed ->
@@ -65,20 +74,34 @@ class MinifluxLoginViewModel(
   }
 
   private fun login() {
+    val currentState = state.value
+    if (!currentState.canLogin) return
+
     viewModelScope.launch(dispatchersProvider.io) {
       _state.update { it.copy(isLoading = true, error = null) }
       try {
-        val endpoint = state.value.url.trim()
-        val apiKey = state.value.apiKey.trim()
-
-        val userInfo = minifluxSource.verify(endpoint = endpoint, token = apiKey)
+        val endpoint = currentState.url.trim()
+        val token: String
+        val userInfo =
+          when (currentState.authMethod) {
+            MinifluxAuthMethod.ApiKey -> {
+              token = currentState.apiKey.trim()
+              minifluxSource.verify(endpoint = endpoint, token = token)
+            }
+            MinifluxAuthMethod.Password -> {
+              val username = currentState.username.trim()
+              val password = currentState.password
+              token = MinifluxSource.encodeBasicAuth(username, password)
+              minifluxSource.verify(endpoint = endpoint, username = username, password = password)
+            }
+          }
 
         if (userInfo != null) {
           verifiedUserInfo =
             VerifiedUserInfo(
               id = userInfo.id.toString(),
               name = userInfo.username,
-              token = apiKey,
+              token = token,
               serverUrl = endpoint,
             )
           _state.update { it.copy(isLoading = false, showConfirmationDialog = true) }
@@ -133,19 +156,39 @@ class MinifluxLoginViewModel(
   )
 }
 
+enum class MinifluxAuthMethod {
+  ApiKey,
+  Password,
+}
+
 data class MinifluxLoginState(
   val url: String,
+  val authMethod: MinifluxAuthMethod,
   val apiKey: String,
+  val username: String,
+  val password: String,
   val isLoading: Boolean,
   val loginSuccess: Boolean,
   val showConfirmationDialog: Boolean,
   val error: MinifluxLoginError?,
 ) {
+  val canLogin: Boolean
+    get() =
+      !isLoading &&
+        url.isNotBlank() &&
+        when (authMethod) {
+          MinifluxAuthMethod.ApiKey -> apiKey.isNotBlank()
+          MinifluxAuthMethod.Password -> username.isNotBlank() && password.isNotEmpty()
+        }
+
   companion object {
     val DEFAULT =
       MinifluxLoginState(
         url = "",
+        authMethod = MinifluxAuthMethod.ApiKey,
         apiKey = "",
+        username = "",
+        password = "",
         isLoading = false,
         loginSuccess = false,
         showConfirmationDialog = false,
@@ -161,9 +204,15 @@ sealed interface MinifluxLoginError {
 }
 
 sealed interface MinifluxLoginEvent {
+  data class OnAuthMethodChanged(val authMethod: MinifluxAuthMethod) : MinifluxLoginEvent
+
   data class OnUrlChanged(val url: String) : MinifluxLoginEvent
 
   data class OnApiKeyChanged(val apiKey: String) : MinifluxLoginEvent
+
+  data class OnUsernameChanged(val username: String) : MinifluxLoginEvent
+
+  data class OnPasswordChanged(val password: String) : MinifluxLoginEvent
 
   data object OnLoginClicked : MinifluxLoginEvent
 
