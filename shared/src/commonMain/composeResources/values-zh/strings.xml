@@ -297,6 +297,10 @@
   <string name="minifluxLoginTitle">Miniflux</string>
   <string name="minifluxServerUrl">服务器 URL</string>
   <string name="minifluxApiKey">API 密钥</string>
+  <string name="minifluxUsername">Username</string>
+  <string name="minifluxPassword">Password</string>
+  <string name="minifluxAuthMethodApiKey">API Key</string>
+  <string name="minifluxAuthMethodPassword">Password</string>
   <string name="minifluxLoginButton">登录</string>
   <string name="minifluxClearDataTitle">使用 Miniflux 登录？</string>
   <string name="minifluxClearDataDesc">继续前 Twine 将移除所有数据。包括所有的订阅源、文章和书签。</string>
