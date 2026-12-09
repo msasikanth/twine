@@ -285,9 +285,14 @@
   <string name="settingsAppIconDefault">Default</string>
   <string name="settingsAppIconClassic">Classic</string>
   <string name="filter">过滤</string>
+  <string name="showPassword">Show password</string>
+  <string name="hidePassword">Hide password</string>
   <string name="freshRssLoginTitle">FreshRSS</string>
+  <string name="freshRssLoginSubtitle">Connect your FreshRSS server using the Google Reader API.</string>
+  <string name="freshRssServerUrlLabel">Server URL</string>
   <string name="freshRssUsername">用户名</string>
   <string name="freshRssPassword">密码</string>
+  <string name="freshRssPasswordHint">Use your FreshRSS API password from Settings &gt; Profile &gt; API management</string>
   <string name="freshRssLoginButton">登录</string>
   <string name="freshRssClearDataTitle">通过 FreshRSS 登录？</string>
   <string name="freshRssClearDataDesc">继续前 Twine 将移除所有数据。包括所有的订阅源、文章和书签。</string>
@@ -295,6 +300,7 @@
   <string name="freshRssErrorLoginFailed">登录失败。请检查你的登录凭证和 URL。</string>
   <string name="freshRssErrorUnknown">发生了未知错误</string>
   <string name="minifluxLoginTitle">Miniflux</string>
+  <string name="minifluxLoginSubtitle">Connect your Miniflux server with an API key or password.</string>
   <string name="minifluxServerUrl">服务器 URL</string>
   <string name="minifluxApiKey">API 密钥</string>
   <string name="minifluxUsername">Username</string>
@@ -307,6 +313,7 @@
   <string name="minifluxClearDataPositive">继续</string>
   <string name="minifluxErrorLoginFailed">登录失败。请检查你的登录凭证和 URL。</string>
   <string name="minifluxErrorUnknown">发生了未知错误</string>
+  <string name="bazQuxLoginSubtitle">Sign in to sync your feeds and reading state from BazQux Reader.</string>
   <string name="bazQuxUsername">Username</string>
   <string name="bazQuxPassword">Password</string>
   <string name="bazQuxLoginButton">Login</string>
