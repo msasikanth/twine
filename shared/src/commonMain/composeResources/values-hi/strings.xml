@@ -285,9 +285,14 @@
   <string name="settingsAppIconDefault">Default</string>
   <string name="settingsAppIconClassic">Classic</string>
   <string name="filter">फ़िल्टर</string>
+  <string name="showPassword">Show password</string>
+  <string name="hidePassword">Hide password</string>
   <string name="freshRssLoginTitle">FreshRSS</string>
+  <string name="freshRssLoginSubtitle">Connect your FreshRSS server using the Google Reader API.</string>
+  <string name="freshRssServerUrlLabel">Server URL</string>
   <string name="freshRssUsername">यूज़रनेम</string>
   <string name="freshRssPassword">पासवर्ड</string>
+  <string name="freshRssPasswordHint">Use your FreshRSS API password from Settings &gt; Profile &gt; API management</string>
   <string name="freshRssLoginButton">लॉग इन</string>
   <string name="freshRssClearDataTitle">Clear local data?</string>
   <string name="freshRssClearDataDesc">Logging into FreshRSS will clear all your current local feeds and posts to ensure a clean sync. Do you want to proceed?</string>
@@ -295,6 +300,7 @@
   <string name="freshRssErrorLoginFailed">लॉग इन विफल रहा। कृपया अपने क्रेडेंशियल और यूआरएल की जांच करें।</string>
   <string name="freshRssErrorUnknown">कोई अज्ञात त्रुटि हुई</string>
   <string name="minifluxLoginTitle">Miniflux</string>
+  <string name="minifluxLoginSubtitle">Connect your Miniflux server with an API key or password.</string>
   <string name="minifluxServerUrl">सर्वर यूआरएल</string>
   <string name="minifluxApiKey">एपीआई कुंजी</string>
   <string name="minifluxUsername">Username</string>
@@ -307,6 +313,7 @@
   <string name="minifluxClearDataPositive">Clear and Login</string>
   <string name="minifluxErrorLoginFailed">लॉग इन विफल रहा। कृपया अपने क्रेडेंशियल और यूआरएल की जांच करें।</string>
   <string name="minifluxErrorUnknown">कोई अज्ञात त्रुटि हुई</string>
+  <string name="bazQuxLoginSubtitle">Sign in to sync your feeds and reading state from BazQux Reader.</string>
   <string name="bazQuxUsername">Username</string>
   <string name="bazQuxPassword">Password</string>
   <string name="bazQuxLoginButton">Login</string>
