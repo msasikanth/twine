@@ -308,6 +308,8 @@
   <string name="settingsAppIconHalftoneEmerald" translatable="false">Halftone Emerald</string>
   <string name="settingsAppIconHalftoneSolarized" translatable="false">Halftone Solarized</string>
   <string name="filter">Filter</string>
+  <string name="showPassword">Show password</string>
+  <string name="hidePassword">Hide password</string>
   <string name="freshRssLoginTitle">FreshRSS</string>
   <string name="freshRssServerUrl" translatable="false">https://freshrss.example.com/api/greader.php/</string>
   <string name="freshRssUsername">Username</string>
