@@ -297,6 +297,10 @@
   <string name="minifluxLoginTitle">Miniflux</string>
   <string name="minifluxServerUrl">सर्वर यूआरएल</string>
   <string name="minifluxApiKey">एपीआई कुंजी</string>
+  <string name="minifluxUsername">Username</string>
+  <string name="minifluxPassword">Password</string>
+  <string name="minifluxAuthMethodApiKey">API Key</string>
+  <string name="minifluxAuthMethodPassword">Password</string>
   <string name="minifluxLoginButton">लॉग इन</string>
   <string name="minifluxClearDataTitle">Clear local data?</string>
   <string name="minifluxClearDataDesc">Logging into Miniflux will clear all your current local feeds and posts to ensure a clean sync. Do you want to proceed?</string>
