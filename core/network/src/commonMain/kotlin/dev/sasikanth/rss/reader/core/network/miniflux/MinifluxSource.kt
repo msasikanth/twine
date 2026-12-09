@@ -39,10 +39,13 @@ import io.ktor.client.plugins.resources.put
 import io.ktor.client.request.header
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMessageBuilder
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlin.io.encoding.Base64
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -78,7 +81,20 @@ class MinifluxSource(
   }
 
   private var _authenticatedHttpClient: HttpClient? = null
-  private var cachedUserId: String? = null
+  private var cachedAuth: CachedAuth? = null
+
+  companion object {
+    const val BASIC_AUTH_PREFIX = "Basic "
+
+    fun encodeBasicAuth(username: String, password: String): String {
+      val encoded = Base64.encode("$username:$password".encodeToByteArray())
+      return "$BASIC_AUTH_PREFIX$encoded"
+    }
+  }
+
+  suspend fun verify(endpoint: String, username: String, password: String): MinifluxUser? {
+    return verify(endpoint = endpoint, token = encodeBasicAuth(username, password))
+  }
 
   suspend fun verify(endpoint: String, token: String): MinifluxUser? {
     return withContext(dispatchersProvider.io) {
@@ -88,7 +104,7 @@ class MinifluxSource(
             .config {
               defaultRequest {
                 url(endpoint)
-                header("X-Auth-Token", token.trim())
+                applyAuthHeader(token)
               }
             }
             .get(MinifluxApi.Me())
@@ -354,11 +370,12 @@ class MinifluxSource(
       val user = user()
       if (user == null) {
         _authenticatedHttpClient = null
-        cachedUserId = null
+        cachedAuth = null
         return@withLock defaultHttpClient
       }
 
-      if (_authenticatedHttpClient != null && cachedUserId == user.id) {
+      val auth = CachedAuth(userId = user.id, serverUrl = user.serverUrl, token = user.token)
+      if (_authenticatedHttpClient != null && cachedAuth == auth) {
         return@withLock _authenticatedHttpClient!!
       }
 
@@ -370,16 +387,26 @@ class MinifluxSource(
               url(baseEndPoint)
             }
 
-            val authToken = user.token
-            if (!(authToken.isNullOrBlank())) {
-              header("X-Auth-Token", authToken.trim())
-            }
+            applyAuthHeader(user.token)
           }
         }
         .also {
           _authenticatedHttpClient = it
-          cachedUserId = user.id
+          cachedAuth = auth
         }
     }
   }
+
+  private fun HttpMessageBuilder.applyAuthHeader(token: String) {
+    val trimmed = token.trim()
+    if (trimmed.isBlank()) return
+
+    if (trimmed.startsWith(BASIC_AUTH_PREFIX)) {
+      header(HttpHeaders.Authorization, trimmed)
+    } else {
+      header("X-Auth-Token", trimmed)
+    }
+  }
+
+  private data class CachedAuth(val userId: String, val serverUrl: String?, val token: String)
 }
