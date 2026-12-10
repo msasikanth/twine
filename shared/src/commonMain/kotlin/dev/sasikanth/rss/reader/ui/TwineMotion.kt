@@ -216,6 +216,43 @@ internal object TwineMotionScheme : MotionScheme {
   override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = slowEffects as FiniteAnimationSpec<T>
 }
 
+internal const val DRAWER_OPEN_STIFFNESS = 750f
+internal const val DRAWER_CLOSE_STIFFNESS = 3200f
+internal const val DRAWER_PIXEL_VISIBILITY_THRESHOLD = 1f
+
+@Immutable
+internal object TwineDrawerMotionScheme : MotionScheme {
+  private val drawerOpenSpatial =
+    spring<Float>(
+      dampingRatio = 1f,
+      stiffness = DRAWER_OPEN_STIFFNESS,
+      visibilityThreshold = DRAWER_PIXEL_VISIBILITY_THRESHOLD,
+    )
+  private val drawerCloseEffects =
+    spring<Float>(
+      dampingRatio = 1f,
+      stiffness = DRAWER_CLOSE_STIFFNESS,
+      visibilityThreshold = DRAWER_PIXEL_VISIBILITY_THRESHOLD,
+    )
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
+    drawerOpenSpatial as FiniteAnimationSpec<T>
+
+  override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.fastSpatialSpec()
+
+  override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.slowSpatialSpec()
+
+  override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
+    TwineMotionScheme.defaultEffectsSpec()
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
+    drawerCloseEffects as FiniteAnimationSpec<T>
+
+  override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.slowEffectsSpec()
+}
+
 @Composable
 internal fun Modifier.floatingSurfaceDropShadow(
   shape: Shape,
