@@ -40,7 +40,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -471,35 +470,42 @@ internal fun AppAmbientBackdropLayer(
   val fallbackAlphaProvider =
     remember(computeCompositeState) { { computeCompositeState().fallbackAlpha } }
 
+  val colorScheme = AppTheme.colorScheme
+
   Box(modifier = modifier.fillMaxWidth().height(backdropHeight).clipToBounds()) {
     if (canBlur && blurEffect != null && candidateEntries.isNotEmpty()) {
       Box(
         modifier =
-          Modifier.matchParentSize()
-            .graphicsLayer {
-              val alphaValue = effectiveBlurredAlphaProvider()
-              alpha = alphaValue
-              compositingStrategy =
-                if (alphaValue > 0.001f) {
-                  CompositingStrategy.Offscreen
-                } else {
-                  CompositingStrategy.Auto
-                }
-            }
-            .drawWithCache {
-              val bottomFadeMask =
-                smoothVerticalFade(
-                  color = Color.Black,
-                  startY = size.height * 0.45f,
-                  endY = size.height.coerceAtLeast(1f),
-                )
-              onDrawWithContent {
-                drawContent()
-                if (effectiveBlurredAlphaProvider() > 0.001f) {
-                  drawRect(brush = bottomFadeMask, blendMode = BlendMode.DstIn)
-                }
+          Modifier.matchParentSize().drawWithCache {
+            val scrimMask =
+              smoothVerticalFade(
+                color = Color.White,
+                startY = size.height * 0.45f,
+                endY = size.height.coerceAtLeast(1f),
+                reversed = true,
+              )
+            var lastBackdrop = Color.Unspecified
+            var cachedScrimFilter: ColorFilter? = null
+            onDrawWithContent {
+              val alphaValue = effectiveBlurredAlphaProvider().coerceIn(0f, 1f)
+              if (alphaValue <= 0.001f) {
+                return@onDrawWithContent
               }
+              drawContent()
+              val backdrop = colorScheme.backdrop
+              if (alphaValue < 0.999f) {
+                drawRect(color = backdrop, alpha = 1f - alphaValue)
+              }
+              val scrimFilter =
+                if (backdrop == lastBackdrop) {
+                  cachedScrimFilter
+                } else {
+                  lastBackdrop = backdrop
+                  ColorFilter.tint(backdrop).also { cachedScrimFilter = it }
+                }
+              drawRect(brush = scrimMask, colorFilter = scrimFilter)
             }
+          }
       ) {
         AmbientBlurredBackdrop(
           blurEffect = blurEffect,

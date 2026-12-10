@@ -134,4 +134,16 @@ class TwineSoftPressIndicationTest {
     assertNotEquals(f1, fDiffColor)
     assertNotEquals(f1, fDiffAlpha)
   }
+
+  @Test
+  fun quickTapAlphaAndBloomStartVisibly() {
+    assertTrue(SOFT_PRESS_INITIAL_ALPHA_FRACTION >= 0.4f)
+    assertTrue(SOFT_PRESS_ENTER_DURATION_MS <= 60)
+    assertTrue(SOFT_PRESS_EXPAND_STIFFNESS >= 400f)
+    assertTrue(SOFT_PRESS_MIN_RADIUS_FRACTION >= 0.4f)
+
+    val params = SoftPressBloomParams(center = Offset(200f, 120f), radius = 180f)
+    val midAlpha = sampleSoftPressAlpha(params.center + Offset(90f, 0f), params, peakAlpha = 0.28f)
+    assertEquals(0.14f, midAlpha, 1e-4f)
+  }
 }

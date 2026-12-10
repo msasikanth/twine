@@ -18,6 +18,8 @@
 package dev.sasikanth.rss.reader.ui
 
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import dev.sasikanth.rss.reader.app.resolveWashMaskDirection
@@ -514,5 +516,44 @@ class TwineMotionTest {
       prevCornerDim = dim
     }
     assertEquals(0f, prevCornerDim, 1e-5f)
+  }
+
+  @Test
+  fun drawerMotionSchemeSettlesWithoutInvisibleSubPixelTail() {
+    val openSpec = assertIs<SpringSpec<Float>>(TwineDrawerMotionScheme.defaultSpatialSpec<Float>())
+    val closeSpec = assertIs<SpringSpec<Float>>(TwineDrawerMotionScheme.fastEffectsSpec<Float>())
+    assertEquals(1f, openSpec.dampingRatio)
+    assertEquals(1f, closeSpec.dampingRatio)
+    assertEquals(DRAWER_PIXEL_VISIBILITY_THRESHOLD, openSpec.visibilityThreshold)
+    assertEquals(DRAWER_PIXEL_VISIBILITY_THRESHOLD, closeSpec.visibilityThreshold)
+
+    fun assertNoTail(spec: SpringSpec<Float>, startPx: Float, targetPx: Float) {
+      val anim =
+        TargetBasedAnimation(
+          animationSpec = spec,
+          typeConverter = Float.VectorConverter,
+          initialValue = startPx,
+          targetValue = targetPx,
+        )
+      val durationMs = anim.durationNanos / 1_000_000L
+      var firstSubPixelMs: Long? = null
+      var tMs = 0L
+      while (tMs <= durationMs + 16L) {
+        val value = anim.getValueFromNanos(tMs * 1_000_000L)
+        if (kotlin.math.abs(value - targetPx) < 1f) {
+          firstSubPixelMs = tMs
+          break
+        }
+        tMs += 2L
+      }
+      val visualStopMs = firstSubPixelMs ?: durationMs
+      assertTrue(
+        durationMs - visualStopMs <= 10L,
+        "Expected settle tail <= 10ms after reaching 1px, got ${durationMs - visualStopMs}ms (visualStop=$visualStopMs, duration=$durationMs)",
+      )
+    }
+
+    assertNoTail(openSpec, startPx = -1200f, targetPx = 0f)
+    assertNoTail(closeSpec, startPx = 0f, targetPx = -1200f)
   }
 }

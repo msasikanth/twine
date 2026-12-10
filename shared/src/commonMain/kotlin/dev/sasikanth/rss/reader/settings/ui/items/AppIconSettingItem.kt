@@ -31,6 +31,9 @@ import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.components.AppIconButton
 import dev.sasikanth.rss.reader.utils.rememberSelectionListState
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
+import org.jetbrains.compose.resources.painterResource
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.ic_launcher_foreground
 
 @Composable
 internal fun AppIconSettingItem(
@@ -41,6 +44,7 @@ internal fun AppIconSettingItem(
   appIconListState: LazyListState =
     rememberSelectionListState(AppIcon.entries.indexOf(selectedAppIcon)),
 ) {
+  val foregroundPainter = painterResource(Res.drawable.ic_launcher_foreground)
 
   LazyRow(
     state = appIconListState,
@@ -55,6 +59,7 @@ internal fun AppIconSettingItem(
         selected = appIcon == selectedAppIcon,
         isSubscribed = isSubscribed,
         showLabel = true,
+        foregroundPainter = foregroundPainter,
         onClick = { onAppIconChanged(appIcon) },
       )
     }

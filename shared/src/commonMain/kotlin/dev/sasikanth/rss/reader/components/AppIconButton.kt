@@ -19,7 +19,6 @@ package dev.sasikanth.rss.reader.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -104,6 +105,7 @@ fun AppIconButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   showLabel: Boolean = false,
+  foregroundPainter: Painter? = null,
 ) {
   val iconShape = squircleShape(IconCornerFraction)
   val borderWidth by animateDpAsState(if (selected) 2.dp else 1.dp)
@@ -132,7 +134,12 @@ fun AppIconButton(
           modifier.requiredSize(72.dp).padding(4.dp).clip(iconShape).clickable { onClick() },
         contentAlignment = Alignment.Center,
       ) {
-        AppIconPreview(appIcon = appIcon, shape = iconShape, modifier = Modifier.matchParentSize())
+        AppIconPreview(
+          appIcon = appIcon,
+          shape = iconShape,
+          foregroundPainter = foregroundPainter,
+          modifier = Modifier.matchParentSize(),
+        )
 
         if (appIcon.isPremium && !isSubscribed) {
           PremiumBadge()
@@ -180,7 +187,10 @@ internal fun AppIconPreview(
   appIcon: AppIcon,
   modifier: Modifier = Modifier,
   shape: Shape = squircleShape(IconCornerFraction),
+  foregroundPainter: Painter? = null,
 ) {
+  val resolvedForegroundPainter =
+    foregroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground)
   val halftoneSpec = appIcon.halftoneSpec()
   if (halftoneSpec != null) {
     Box(
@@ -190,7 +200,7 @@ internal fun AppIconPreview(
       HalftoneIconBackdrop(spec = halftoneSpec, modifier = Modifier.matchParentSize())
 
       Icon(
-        painter = painterResource(Res.drawable.ic_launcher_foreground),
+        painter = resolvedForegroundPainter,
         contentDescription = null,
         tint = halftoneSpec.glyphTint,
         modifier = Modifier.scale(1.6f).fillMaxSize(),
@@ -232,7 +242,7 @@ internal fun AppIconPreview(
     contentAlignment = Alignment.Center,
   ) {
     Icon(
-      painter = painterResource(Res.drawable.ic_launcher_foreground),
+      painter = resolvedForegroundPainter,
       contentDescription = null,
       tint = Color.Unspecified,
       modifier = Modifier.scale(1.6f).fillMaxSize(),
@@ -307,50 +317,69 @@ private fun AppIcon.halftoneSpec(): HalftoneIconSpec? =
     else -> null
   }
 
+private data class HalftoneDot(val center: Offset, val radius: Float, val color: Color)
+
 @Composable
 private fun HalftoneIconBackdrop(spec: HalftoneIconSpec, modifier: Modifier = Modifier) {
-  Canvas(modifier = modifier) {
-    val width = size.width
-    val height = size.height
-    if (width <= 0f || height <= 0f) return@Canvas
-
-    val cell = minOf(width, height) / HalftoneIconPitch
-    val cos30 = 0.8660254f
-    val sin30 = 0.5f
-    val maxRadius = cell * 0.54f
-    val minCol = floor((-height * sin30) / cell).toInt() - 1
-    val maxCol = ceil((width * cos30 + height * sin30) / cell).toInt() + 1
-    val minRow = floor((-width * sin30) / cell).toInt() - 1
-    val maxRow = ceil((width * sin30 + height * cos30) / cell).toInt() + 1
-
-    for (row in minRow..maxRow) {
-      for (col in minCol..maxCol) {
-        val rx = col * cell
-        val ry = row * cell
-        val x = rx * cos30 + ry * sin30
-        val y = -rx * sin30 + ry * cos30
-        if (x < -cell || x > width + cell || y < -cell || y > height + cell) continue
-
-        val uvX = (x / width).coerceIn(0f, 1f)
-        val uvY = (y / height).coerceIn(0f, 1f)
-        val curve = 0.05f * sin(uvX * PI.toFloat()) + 0.025f * cos((uvX * 1.4f - uvY) * 4.2f)
-        val sweep = uvY * spec.slopeY + (1f - uvX) * spec.slopeX + curve
-        val t = ((sweep - spec.rampStart) / (spec.rampEnd - spec.rampStart)).coerceIn(0f, 1f)
-        val smooth = t * t * (3f - 2f * t)
-        val tone = (1f - smooth).coerceIn(0f, 1f).pow(1.06f) * spec.peakTone
-        if (tone < 0.03f) continue
-
-        val radius = sqrt(tone) * maxRadius
-        val dotColor =
-          if (tone > 0.52f) {
-            lerp(spec.dotMid, spec.dotHigh, ((tone - 0.52f) / 0.48f).coerceIn(0f, 1f))
+  Spacer(
+    modifier =
+      modifier.drawWithCache {
+        val width = size.width
+        val height = size.height
+        val dots =
+          if (width <= 0f || height <= 0f) {
+            emptyList()
           } else {
-            lerp(spec.dotLow, spec.dotMid, (tone / 0.52f).coerceIn(0f, 1f))
+            val cell = minOf(width, height) / HalftoneIconPitch
+            val cos30 = 0.8660254f
+            val sin30 = 0.5f
+            val maxRadius = cell * 0.54f
+            val minCol = floor((-height * sin30) / cell).toInt() - 1
+            val maxCol = ceil((width * cos30 + height * sin30) / cell).toInt() + 1
+            val minRow = floor((-width * sin30) / cell).toInt() - 1
+            val maxRow = ceil((width * sin30 + height * cos30) / cell).toInt() + 1
+
+            buildList {
+              for (row in minRow..maxRow) {
+                for (col in minCol..maxCol) {
+                  val rx = col * cell
+                  val ry = row * cell
+                  val x = rx * cos30 + ry * sin30
+                  val y = -rx * sin30 + ry * cos30
+                  if (x < -cell || x > width + cell || y < -cell || y > height + cell) continue
+
+                  val uvX = (x / width).coerceIn(0f, 1f)
+                  val uvY = (y / height).coerceIn(0f, 1f)
+                  val curve =
+                    0.05f * sin(uvX * PI.toFloat()) + 0.025f * cos((uvX * 1.4f - uvY) * 4.2f)
+                  val sweep = uvY * spec.slopeY + (1f - uvX) * spec.slopeX + curve
+                  val t =
+                    ((sweep - spec.rampStart) / (spec.rampEnd - spec.rampStart)).coerceIn(0f, 1f)
+                  val smooth = t * t * (3f - 2f * t)
+                  val tone = (1f - smooth).coerceIn(0f, 1f).pow(1.06f) * spec.peakTone
+                  if (tone < 0.03f) continue
+
+                  val radius = sqrt(tone) * maxRadius
+                  val dotColor =
+                    if (tone > 0.52f) {
+                      lerp(spec.dotMid, spec.dotHigh, ((tone - 0.52f) / 0.48f).coerceIn(0f, 1f))
+                    } else {
+                      lerp(spec.dotLow, spec.dotMid, (tone / 0.52f).coerceIn(0f, 1f))
+                    }
+                  add(HalftoneDot(center = Offset(x, y), radius = radius, color = dotColor))
+                }
+              }
+            }
           }
-        drawCircle(color = dotColor, radius = radius, center = Offset(x, y))
+
+        onDrawBehind {
+          for (i in dots.indices) {
+            val dot = dots[i]
+            drawCircle(color = dot.color, radius = dot.radius, center = dot.center)
+          }
+        }
       }
-    }
-  }
+  )
 }
 
 @Composable

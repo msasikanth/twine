@@ -17,12 +17,8 @@ package dev.sasikanth.rss.reader.app
 
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -46,9 +42,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import dev.sasikanth.rss.reader.ui.ContentWashDimState
 import dev.sasikanth.rss.reader.ui.DefaultWashPushEndAnchor
 import dev.sasikanth.rss.reader.ui.DefaultWashPushStartAnchor
-import dev.sasikanth.rss.reader.ui.WASH_ENTER_DURATION_MS
 import dev.sasikanth.rss.reader.ui.WASH_ENTER_SLIDE_FRACTION
-import dev.sasikanth.rss.reader.ui.WASH_EXIT_DURATION_MS
 import dev.sasikanth.rss.reader.ui.WASH_EXIT_SLIDE_FRACTION
 import dev.sasikanth.rss.reader.ui.WASH_POP_ENTER_SLIDE_FRACTION
 import dev.sasikanth.rss.reader.ui.WASH_POP_EXIT_SLIDE_FRACTION
@@ -60,44 +54,28 @@ import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import kotlin.math.roundToInt
 
 internal val TwineWashEnterTransition =
-  fadeIn(
-    animationSpec = tween(durationMillis = WASH_ENTER_DURATION_MS, easing = FastOutSlowInEasing),
-    initialAlpha = 0.99f,
-  ) +
-    slideInVertically(
-      animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
-      initialOffsetY = { (it * WASH_ENTER_SLIDE_FRACTION).roundToInt() },
-    )
+  slideInVertically(
+    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
+    initialOffsetY = { (it * WASH_ENTER_SLIDE_FRACTION).roundToInt() },
+  )
 
 internal val TwineWashExitTransition =
-  fadeOut(
-    animationSpec = tween(durationMillis = WASH_EXIT_DURATION_MS, easing = FastOutSlowInEasing),
-    targetAlpha = 0.99f,
-  ) +
-    slideOutVertically(
-      animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
-      targetOffsetY = { -(it * WASH_EXIT_SLIDE_FRACTION).roundToInt() },
-    )
+  slideOutVertically(
+    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
+    targetOffsetY = { -(it * WASH_EXIT_SLIDE_FRACTION).roundToInt() },
+  )
 
 internal val TwineWashPopEnterTransition =
-  fadeIn(
-    animationSpec = tween(durationMillis = WASH_ENTER_DURATION_MS, easing = FastOutSlowInEasing),
-    initialAlpha = 0.99f,
-  ) +
-    slideInVertically(
-      animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
-      initialOffsetY = { -(it * WASH_POP_ENTER_SLIDE_FRACTION).roundToInt() },
-    )
+  slideInVertically(
+    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
+    initialOffsetY = { -(it * WASH_POP_ENTER_SLIDE_FRACTION).roundToInt() },
+  )
 
 internal val TwineWashPopExitTransition =
-  fadeOut(
-    animationSpec = tween(durationMillis = WASH_EXIT_DURATION_MS, easing = FastOutSlowInEasing),
-    targetAlpha = 0.99f,
-  ) +
-    slideOutVertically(
-      animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
-      targetOffsetY = { (it * WASH_POP_EXIT_SLIDE_FRACTION).roundToInt() },
-    )
+  slideOutVertically(
+    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
+    targetOffsetY = { (it * WASH_POP_EXIT_SLIDE_FRACTION).roundToInt() },
+  )
 
 internal fun twineWashTransitionSpec(washDimState: ContentWashDimState? = null): ContentTransform {
   if (washDimState != null && washDimState.isPopping) {

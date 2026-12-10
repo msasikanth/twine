@@ -71,12 +71,50 @@ class IosReadabilityRunner(private val dispatchersProvider: DispatchersProvider)
   private val shellMutex = Mutex()
   private var cachedShell: String? = null
   private val nextRequestId = AtomicInt(0)
+  private val isWarmedUp = AtomicInt(0)
   private val resultCache = lruCache<ReadabilityCacheKey, ReadabilityResult>(RESULT_CACHE_MAX_SIZE)
 
   private val json = Json {
     ignoreUnknownKeys = true
     isLenient = true
     explicitNulls = false
+  }
+
+  override suspend fun warmUp() {
+    if (!isWarmedUp.compareAndSet(0, 1)) return
+    if (!semaphore.tryAcquire()) return
+
+    try {
+      if (poolMutex.withLock { pool.isNotEmpty() }) return
+
+      val htmlShell =
+        withContext(dispatchersProvider.default) {
+          shellMutex.withLock { cachedShell ?: ReaderHTML.createOrGet().also { cachedShell = it } }
+        }
+
+      withContext(dispatchersProvider.main) {
+        val pooled = getOrCreateWebView()
+        var ready = false
+        try {
+          ready = withTimeoutOrNull(PARSE_TIMEOUT) { awaitShellReady(pooled, htmlShell) } == true
+        } finally {
+          withContext(NonCancellable) {
+            pooled.clearActiveCallbacks()
+            if (ready && pooled.isShellLoaded) {
+              returnWebViewToPool(pooled)
+            } else {
+              pooled.dispose()
+            }
+          }
+        }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Logger.e(e) { "Failed to pre-warm readability WebView" }
+    } finally {
+      semaphore.release()
+    }
   }
 
   override suspend fun parseHtml(
@@ -315,6 +353,48 @@ class IosReadabilityRunner(private val dispatchersProvider: DispatchersProvider)
       expectedNavigation = pooled.webView.loadHTMLString(htmlShell, baseURL = null)
     }
   }
+
+  private suspend fun awaitShellReady(pooled: PooledWebView, htmlShell: String): Boolean =
+    suspendCancellableCoroutine { continuation ->
+      val generation = ++pooled.loadGeneration
+      val isFinished = AtomicInt(0)
+      var expectedNavigation: WKNavigation? = null
+
+      fun finishOnce(loaded: Boolean) {
+        if (generation == pooled.loadGeneration && isFinished.compareAndSet(0, 1)) {
+          pooled.isShellLoaded = loaded
+          continuation.resume(loaded)
+        }
+      }
+
+      pooled.activeAbort = { finishOnce(false) }
+
+      pooled.navigationDelegate.onFinishNavigation = { navigation ->
+        if (expectedNavigation != null && navigation == expectedNavigation) {
+          finishOnce(true)
+        }
+      }
+
+      pooled.navigationDelegate.onFailNavigation = { navigation, _ ->
+        if (expectedNavigation != null && navigation == expectedNavigation) {
+          finishOnce(false)
+        }
+      }
+
+      pooled.handler.onMessage = { message ->
+        if (message == "READY" && expectedNavigation != null) {
+          finishOnce(true)
+        }
+      }
+
+      continuation.invokeOnCancellation { isFinished.value = 1 }
+
+      if (pooled.isShellLoaded) {
+        finishOnce(true)
+      } else {
+        expectedNavigation = pooled.webView.loadHTMLString(htmlShell, baseURL = null)
+      }
+    }
 
   private fun evaluateExecutionScript(
     pooled: PooledWebView,

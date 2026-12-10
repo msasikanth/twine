@@ -45,12 +45,13 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal const val SOFT_PRESS_EXPAND_STIFFNESS = 120f
-internal const val SOFT_PRESS_ENTER_DURATION_MS = 120
+internal const val SOFT_PRESS_EXPAND_STIFFNESS = 420f
+internal const val SOFT_PRESS_ENTER_DURATION_MS = 45
 internal const val SOFT_PRESS_EXIT_DURATION_MS = 260
 internal const val SOFT_PRESS_CANCEL_DURATION_MS = 150
 internal const val SOFT_PRESS_STATE_LAYER_DURATION_MS = 150
-internal const val SOFT_PRESS_MIN_RADIUS_FRACTION = 0.28f
+internal const val SOFT_PRESS_MIN_RADIUS_FRACTION = 0.45f
+internal const val SOFT_PRESS_INITIAL_ALPHA_FRACTION = 0.45f
 internal const val SOFT_PRESS_MAX_RADIUS_MULTIPLIER = 1.15f
 internal const val SOFT_PRESS_UNBOUNDED_FEATHER_MULTIPLIER = 1.25f
 internal const val SOFT_PRESS_CENTER_DRIFT_FRACTION = 0.22f
@@ -59,7 +60,7 @@ private const val SOFT_PRESS_QUANTIZATION_STEPS = 120
 
 @Immutable
 internal data class SoftPressAlpha(
-  val pressedAlpha: Float = 0.24f,
+  val pressedAlpha: Float = 0.28f,
   val focusedAlpha: Float = 0.20f,
   val draggedAlpha: Float = 0.18f,
   val hoveredAlpha: Float = 0.08f,
@@ -136,7 +137,7 @@ internal fun sampleSoftPressAlpha(
 ): Float {
   if (peakAlpha <= 0f || params.radius <= 0.001f) return 0f
   val t = ((point - params.center).getDistance() / params.radius).coerceIn(0f, 1f)
-  return peakAlpha * (1f - softPressQuinticSmootherStep(t))
+  return peakAlpha * (1f - softPressCubicStep(t))
 }
 
 internal fun twineSoftPressIndication(
@@ -236,6 +237,7 @@ private class TwineSoftPressIndicationNode(
               }
             pressEnterJob =
               coroutineScope.launch {
+                pressAlpha.snapTo(maxOf(pressAlpha.value, SOFT_PRESS_INITIAL_ALPHA_FRACTION))
                 pressAlpha.animateTo(
                   targetValue = 1f,
                   animationSpec =
@@ -429,7 +431,7 @@ private class SoftPressBrushCache {
     val stops =
       Array(SOFT_PRESS_RADIAL_STOPS + 1) { i ->
         val t = i / SOFT_PRESS_RADIAL_STOPS.toFloat()
-        val a = quantizedAlpha * baseAlpha * (1f - softPressQuinticSmootherStep(t))
+        val a = quantizedAlpha * baseAlpha * (1f - softPressCubicStep(t))
         t to tint.copy(alpha = a)
       }
 
@@ -444,4 +446,4 @@ private class SoftPressBrushCache {
   }
 }
 
-private fun softPressQuinticSmootherStep(t: Float): Float = t * t * t * (t * (t * 6f - 15f) + 10f)
+private fun softPressCubicStep(t: Float): Float = t * t * (3f - 2f * t)

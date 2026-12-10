@@ -31,10 +31,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
@@ -175,44 +173,35 @@ internal fun AmbientTonalFallbackBackdrop(
 
   Spacer(
     modifier =
-      modifier
-        .graphicsLayer {
-          compositingStrategy = CompositingStrategy.Offscreen
-          alpha = alphaProvider()
+      modifier.drawWithCache {
+        val primaryGlow =
+          colorScheme.primaryContainer.copy(alpha = if (isDarkTheme) 0.55f else 0.45f)
+        val secondaryGlow =
+          colorScheme.inversePrimary.copy(alpha = if (isDarkTheme) 0.18f else 0.22f)
+        val radialRadius =
+          minOf(size.height * 0.71f, maxOf(size.width, size.height) * 0.85f).coerceAtLeast(1f)
+        val radialBrush =
+          Brush.radialGradient(
+            0f to primaryGlow,
+            0.55f to secondaryGlow,
+            1f to Color.Transparent,
+            center = Offset(size.width * 0.5f, size.height * 0.25f),
+            radius = radialRadius,
+          )
+        val fadeEndY = (size.height * 0.96f).coerceAtLeast(1f)
+        val verticalGlow =
+          smoothVerticalFade(
+            color = primaryGlow.copy(alpha = primaryGlow.alpha * 0.45f),
+            startY = 0f,
+            endY = fadeEndY,
+          )
+        onDrawBehind {
+          val alpha = alphaProvider().coerceIn(0f, 1f)
+          if (alpha <= 0.001f) return@onDrawBehind
+          drawRect(brush = radialBrush, alpha = alpha)
+          drawRect(brush = verticalGlow, alpha = alpha)
         }
-        .drawWithCache {
-          val primaryGlow =
-            colorScheme.primaryContainer.copy(alpha = if (isDarkTheme) 0.55f else 0.45f)
-          val secondaryGlow =
-            colorScheme.inversePrimary.copy(alpha = if (isDarkTheme) 0.18f else 0.22f)
-          val radialBrush =
-            Brush.radialGradient(
-              0f to primaryGlow,
-              0.55f to secondaryGlow,
-              1f to Color.Transparent,
-              center = Offset(size.width * 0.5f, size.height * 0.25f),
-              radius = maxOf(size.width, size.height).coerceAtLeast(1f) * 0.85f,
-            )
-          val fadeEndY = (size.height * 0.96f).coerceAtLeast(1f)
-          val verticalGlow =
-            smoothVerticalFade(
-              color = primaryGlow.copy(alpha = primaryGlow.alpha * 0.45f),
-              startY = 0f,
-              endY = fadeEndY,
-            )
-          val maskStartY = size.height * 0.25f
-          val fadeMask =
-            smoothVerticalFade(
-              color = Color.Black,
-              startY = maskStartY,
-              endY = fadeEndY.coerceAtLeast(maskStartY + 1f),
-            )
-          onDrawBehind {
-            drawRect(brush = radialBrush)
-            drawRect(brush = verticalGlow)
-            drawRect(brush = fadeMask, blendMode = BlendMode.DstIn)
-          }
-        }
+      }
   )
 }
 

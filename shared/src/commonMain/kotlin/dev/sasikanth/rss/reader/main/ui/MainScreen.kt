@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
@@ -42,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
@@ -58,8 +61,10 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,9 +91,13 @@ import dev.sasikanth.rss.reader.app.twineWashPredictivePopTransitionSpec
 import dev.sasikanth.rss.reader.app.twineWashTransitionSpec
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
+import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
+import dev.sasikanth.rss.reader.ui.TwineDrawerMotionScheme
+import dev.sasikanth.rss.reader.ui.TwineMotionScheme
 import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
@@ -343,7 +352,7 @@ internal fun MainScreen(
             }
           }
 
-          if (drawerState.isOpen) {
+          if (drawerState.targetValue == DrawerValue.Open) {
             scope.launch { drawerState.close() }
           }
         },
@@ -444,50 +453,73 @@ internal fun MainScreen(
       }
     }
     else -> {
-      ModalNavigationDrawer(
-        modifier = modifier,
-        drawerState = drawerState,
-        gesturesEnabled =
-          drawerState.isOpen || (selectedDestination == MainDestination.Home && !hasActiveSource),
-        drawerContent = {
-          val colorScheme = AppTheme.colorScheme
-          ModalDrawerSheet(
-            // Full-width on phones; partial overlay (Gmail-style) on foldables/expanded.
-            modifier =
-              Modifier.fillMaxWidth().widthIn(max = 400.dp).drawBehind {
-                drawRect(colorScheme.backdrop)
-              },
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            drawerContainerColor = Color.Transparent,
-            drawerContentColor = colorScheme.settledOnSurface,
-            drawerShape = RectangleShape,
-          ) {
-            Box(modifier = Modifier.size(0.dp).focusable(true))
+      val containerWidthPx = LocalWindowInfo.current.containerSize.width
+      var drawerWidthPx by remember { mutableIntStateOf(0) }
 
-            drawerContent(true)
+      MaterialTheme(motionScheme = TwineDrawerMotionScheme) {
+        ModalNavigationDrawer(
+          modifier = modifier,
+          drawerState = drawerState,
+          gesturesEnabled =
+            drawerState.targetValue == DrawerValue.Open ||
+              (selectedDestination == MainDestination.Home && !hasActiveSource),
+          drawerContent = {
+            MaterialTheme(motionScheme = TwineMotionScheme) {
+              val colorScheme = AppTheme.colorScheme
+              ModalDrawerSheet(
+                // Full-width on phones; partial overlay (Gmail-style) on foldables/expanded.
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .widthIn(max = 400.dp)
+                    .onSizeChanged { drawerWidthPx = it.width }
+                    .drawBehind { drawRect(colorScheme.backdrop) },
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                drawerContainerColor = Color.Transparent,
+                drawerContentColor = colorScheme.settledOnSurface,
+                drawerShape = RectangleShape,
+              ) {
+                Box(modifier = Modifier.size(0.dp).focusable(true))
+
+                drawerContent(true)
+              }
+            }
+          },
+        ) {
+          MaterialTheme(motionScheme = TwineMotionScheme) {
+            Box(
+              modifier =
+                Modifier.fillMaxSize().drawWithContent {
+                  val isOpaqueDrawerCoveringViewport =
+                    drawerWidthPx >= containerWidthPx - 1 && drawerState.currentOffset >= -0.5f
+                  if (!isOpaqueDrawerCoveringViewport) {
+                    drawContent()
+                  }
+                }
+            ) {
+              MainScreenContent(
+                navigator = navigator,
+                homeContent = { homeContent(openDrawer) },
+                searchContent = { searchContent(goBackToHome) },
+                bookmarksContent = { bookmarksContent(goBackToHome) },
+                settingsContent = { settingsContent(goBackToHome) },
+                discoveryContent = { discoveryContent(goBackToHome) },
+                insightsContent = { insightsContent(goBackToHome) },
+                onBack = goBackToHome,
+              )
+            }
           }
-        },
-      ) {
-        MainScreenContent(
-          navigator = navigator,
-          homeContent = { homeContent(openDrawer) },
-          searchContent = { searchContent(goBackToHome) },
-          bookmarksContent = { bookmarksContent(goBackToHome) },
-          settingsContent = { settingsContent(goBackToHome) },
-          discoveryContent = { discoveryContent(goBackToHome) },
-          insightsContent = { insightsContent(goBackToHome) },
-          onBack = goBackToHome,
-        )
+        }
       }
     }
   }
 
+  val isBackHandlingDrawer = isDrawerOpen && (hasFloatingDrawerDeck || platform !is Platform.Apple)
   NavigationEventHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
-    isBackEnabled = !isModalOpen && (isDrawerOpen || !canHandleBack || canResetActiveSource),
+    isBackEnabled = !isModalOpen && (isBackHandlingDrawer || !canHandleBack || canResetActiveSource),
   ) {
     when {
-      isDrawerOpen -> {
+      isBackHandlingDrawer -> {
         if (hasFloatingDrawerDeck) {
           foldablePaneHostState.isDrawerOpen = false
         } else {

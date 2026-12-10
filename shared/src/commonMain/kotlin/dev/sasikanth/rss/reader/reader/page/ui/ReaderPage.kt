@@ -74,6 +74,7 @@ import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.model.markdownPadding
+import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
@@ -92,6 +93,7 @@ import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.LocalOnImageClick
+import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
@@ -406,6 +408,17 @@ internal fun Modifier.readerContentWidthAndScrims(
       }
     }
 
+  val isFloatingPane = LocalIsFloatingPane.current
+  val backdropFadeDistancePx = with(density) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
+  val useAlphaCutoutTopProvider =
+    remember(isFloatingPane, listState, backdropFadeDistancePx) {
+      {
+        !isFloatingPane &&
+          listState.firstVisibleItemIndex == 0 &&
+          listState.firstVisibleItemScrollOffset < backdropFadeDistancePx
+      }
+    }
+
   return this.onSizeChanged { intSize ->
       val widthDp = with(density) { (intSize.width.toDp() - horizontalPadding).coerceAtLeast(0.dp) }
       onContentWidthChanged(widthDp)
@@ -416,6 +429,7 @@ internal fun Modifier.readerContentWidthAndScrims(
       topAlphaProvider = topScrimAlphaProvider,
       bottomFadeHeightPx = bottomScrimHeightPx,
       bottomAlphaProvider = { 1f },
+      useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
     )
 }
 

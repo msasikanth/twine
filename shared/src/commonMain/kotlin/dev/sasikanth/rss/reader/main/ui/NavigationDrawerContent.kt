@@ -795,7 +795,7 @@ private fun CollapsedDrawerContent(
     modifier =
       Modifier.fillMaxSize()
         .then(startInsetModifier)
-        .edgeToEdgeVerticalFade(listState = lazyListState),
+        .edgeToEdgeVerticalFade(listState = lazyListState, fadeColor = canvasSurfaceColor),
     state = lazyListState,
     contentPadding =
       PaddingValues(top = statusBarTopPadding + 16.dp, bottom = navBarBottomPadding + 48.dp),

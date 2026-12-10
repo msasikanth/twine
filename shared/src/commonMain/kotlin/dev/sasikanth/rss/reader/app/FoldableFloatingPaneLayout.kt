@@ -71,6 +71,7 @@ import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import kotlin.math.roundToInt
@@ -260,6 +261,7 @@ internal fun FloatingPaneContainer(
   content: @Composable () -> Unit,
 ) {
   var innerBottomBarPadding = 16.dp
+  var edgeFadeSurfaceColor = LocalEdgeFadeSurfaceColor.current
   val containerModifier =
     if (enabled) {
       val colorScheme = AppTheme.colorScheme
@@ -272,6 +274,9 @@ internal fun FloatingPaneContainer(
             isDarkTheme = isDarkTheme,
             useAmoled = useAmoled,
           )
+      if (containerColor != Color.Transparent) {
+        edgeFadeSurfaceColor = containerColor
+      }
       val borderColor =
         if (isDarkTheme && useAmoled) colorScheme.outlineVariant.copy(alpha = 0.45f) else null
       val allSystemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -314,6 +319,7 @@ internal fun FloatingPaneContainer(
     CompositionLocalProvider(
       LocalIsFloatingPane provides enabled,
       LocalFloatingPaneBottomBarPadding provides innerBottomBarPadding,
+      LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor,
     ) {
       content()
     }
