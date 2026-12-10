@@ -62,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -1218,7 +1219,11 @@ private fun HomeBottomBar(
   val bottomBarModifier =
     remember(scaffoldBottomPadding) { Modifier.padding(bottom = scaffoldBottomPadding) }
   val isVisible = canShowBottomBar || hasActiveTrack
-  val canSharePill = isVisible && bottomBarScrollState.state.collapsedFraction < 0.05f
+  val isBottomBarExpanded by
+    remember(bottomBarScrollState) {
+      derivedStateOf { bottomBarScrollState.state.collapsedFraction < 0.05f }
+    }
+  val canSharePill = isVisible && isBottomBarExpanded
 
   val isAppDarkTheme = AppTheme.isDark
 
