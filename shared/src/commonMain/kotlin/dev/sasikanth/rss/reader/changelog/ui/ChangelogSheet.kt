@@ -97,6 +97,7 @@ internal fun ChangelogSheet(
     contentColor = AppTheme.colorScheme.onSurface,
     contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top) },
   ) {
+    val sheetColor = AppTheme.colorScheme.surfaceContainerHighest
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
     val navBarBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
@@ -111,6 +112,7 @@ internal fun ChangelogSheet(
             topAlphaProvider = { (scrollState.value / 100f).coerceIn(0f, 1f) },
             bottomFadeHeightPx = bottomFadeHeightPx,
             bottomAlphaProvider = { if (scrollState.canScrollForward) 1f else 0f },
+            fadeColor = sheetColor,
           )
           .verticalScroll(scrollState)
           .padding(horizontal = 24.dp)

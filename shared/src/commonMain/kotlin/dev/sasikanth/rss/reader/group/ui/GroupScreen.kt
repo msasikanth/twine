@@ -284,7 +284,10 @@ private fun GroupDetailsStep(
         Modifier.fillMaxWidth()
           .weight(1f, fill = false)
           .heightIn(max = 360.dp)
-          .edgeToEdgeBottomFade(scrollableState = listState),
+          .edgeToEdgeBottomFade(
+            scrollableState = listState,
+            fadeColor = LocalTranslucentStyles.current.default.background.compositeOver(Color.Black),
+          ),
       contentPadding =
         PaddingValues(top = 12.dp, bottom = if (state.isInMultiSelectMode) 12.dp else 24.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),

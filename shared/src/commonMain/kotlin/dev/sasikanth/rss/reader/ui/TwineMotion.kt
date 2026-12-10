@@ -55,9 +55,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
@@ -70,8 +70,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -628,64 +632,188 @@ private val DEFAULT_BOTTOM_EDGE_FADE_EXTRA = 32.dp
 private val DEFAULT_TOP_EDGE_FADE_DISTANCE = 36.dp
 private const val TOP_EDGE_FADE_SCROLL_THRESHOLD_PX = 200f
 
+internal val LocalEdgeFadeSurfaceColor = staticCompositionLocalOf { Color.Unspecified }
+
+@Composable
 internal fun Modifier.verticalAlphaEdgeFade(
   topFadeSolidPx: Float = 0f,
   topFadeDistancePx: Float = 0f,
   topAlphaProvider: () -> Float = { 0f },
   bottomFadeHeightPx: Float = 0f,
   bottomAlphaProvider: () -> Float = { 0f },
-): Modifier = composed {
-  val cache = remember { EdgeFadeBrushCache() }
-  this.graphicsLayer {
+  fadeColor: Color = LocalEdgeFadeSurfaceColor.current,
+  fadeColorProvider: (() -> Color)? = null,
+  useAlphaCutoutTopProvider: (() -> Boolean)? = null,
+): Modifier {
+  val colorScheme = AppTheme.colorScheme
+  val resolvedFadeColorProvider =
+    remember(fadeColorProvider, fadeColor, colorScheme) {
+      fadeColorProvider
+        ?: if (fadeColor != Color.Unspecified) {
+          { fadeColor }
+        } else {
+          { colorScheme.backdrop }
+        }
+    }
+
+  return this.graphicsLayer {
       val topAlpha = topAlphaProvider().coerceIn(0f, 1f)
-      val bottomAlpha = bottomAlphaProvider().coerceIn(0f, 1f)
+      val useAlphaTop =
+        useAlphaCutoutTopProvider != null &&
+          useAlphaCutoutTopProvider() &&
+          topAlpha > 0.001f &&
+          (topFadeSolidPx + topFadeDistancePx) > 0f
       compositingStrategy =
-        if (topAlpha > 0.001f || bottomAlpha > 0.001f) {
+        if (useAlphaTop) {
           CompositingStrategy.Offscreen
         } else {
           CompositingStrategy.Auto
         }
     }
-    .drawWithContent {
-      drawContent()
-      if (size.width <= 0f || size.height <= 0f) return@drawWithContent
+    .then(
+      VerticalEdgeFadeElement(
+        topFadeSolidPx = topFadeSolidPx,
+        topFadeDistancePx = topFadeDistancePx,
+        topAlphaProvider = topAlphaProvider,
+        bottomFadeHeightPx = bottomFadeHeightPx,
+        bottomAlphaProvider = bottomAlphaProvider,
+        fadeColorProvider = resolvedFadeColorProvider,
+        useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
+      )
+    )
+}
 
-      val topAlpha = topAlphaProvider().coerceIn(0f, 1f)
-      val bottomAlpha = bottomAlphaProvider().coerceIn(0f, 1f)
+private class VerticalEdgeFadeElement(
+  private val topFadeSolidPx: Float,
+  private val topFadeDistancePx: Float,
+  private val topAlphaProvider: () -> Float,
+  private val bottomFadeHeightPx: Float,
+  private val bottomAlphaProvider: () -> Float,
+  private val fadeColorProvider: () -> Color,
+  private val useAlphaCutoutTopProvider: (() -> Boolean)?,
+) : ModifierNodeElement<VerticalEdgeFadeNode>() {
+  override fun create(): VerticalEdgeFadeNode =
+    VerticalEdgeFadeNode(
+      topFadeSolidPx = topFadeSolidPx,
+      topFadeDistancePx = topFadeDistancePx,
+      topAlphaProvider = topAlphaProvider,
+      bottomFadeHeightPx = bottomFadeHeightPx,
+      bottomAlphaProvider = bottomAlphaProvider,
+      fadeColorProvider = fadeColorProvider,
+      useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
+    )
 
-      val topTotal = (topFadeSolidPx + topFadeDistancePx).coerceAtLeast(0f)
-      if (topAlpha > 0.001f && topTotal > 0f) {
-        val topBrush =
-          cache.getOrCreateTop(
+  override fun update(node: VerticalEdgeFadeNode) {
+    node.topFadeSolidPx = topFadeSolidPx
+    node.topFadeDistancePx = topFadeDistancePx
+    node.topAlphaProvider = topAlphaProvider
+    node.bottomFadeHeightPx = bottomFadeHeightPx
+    node.bottomAlphaProvider = bottomAlphaProvider
+    node.fadeColorProvider = fadeColorProvider
+    node.useAlphaCutoutTopProvider = useAlphaCutoutTopProvider
+  }
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "verticalAlphaEdgeFade"
+  }
+
+  override fun equals(other: Any?): Boolean {
+    if (this === other) return true
+    if (other !is VerticalEdgeFadeElement) return false
+    return topFadeSolidPx == other.topFadeSolidPx &&
+      topFadeDistancePx == other.topFadeDistancePx &&
+      topAlphaProvider == other.topAlphaProvider &&
+      bottomFadeHeightPx == other.bottomFadeHeightPx &&
+      bottomAlphaProvider == other.bottomAlphaProvider &&
+      fadeColorProvider == other.fadeColorProvider &&
+      useAlphaCutoutTopProvider == other.useAlphaCutoutTopProvider
+  }
+
+  override fun hashCode(): Int {
+    var result = topFadeSolidPx.hashCode()
+    result = 31 * result + topFadeDistancePx.hashCode()
+    result = 31 * result + topAlphaProvider.hashCode()
+    result = 31 * result + bottomFadeHeightPx.hashCode()
+    result = 31 * result + bottomAlphaProvider.hashCode()
+    result = 31 * result + fadeColorProvider.hashCode()
+    result = 31 * result + (useAlphaCutoutTopProvider?.hashCode() ?: 0)
+    return result
+  }
+}
+
+private class VerticalEdgeFadeNode(
+  var topFadeSolidPx: Float,
+  var topFadeDistancePx: Float,
+  var topAlphaProvider: () -> Float,
+  var bottomFadeHeightPx: Float,
+  var bottomAlphaProvider: () -> Float,
+  var fadeColorProvider: () -> Color,
+  var useAlphaCutoutTopProvider: (() -> Boolean)?,
+) : Modifier.Node(), DrawModifierNode {
+  private val cache = EdgeFadeBrushCache()
+
+  override fun ContentDrawScope.draw() {
+    drawContent()
+    if (size.width <= 0f || size.height <= 0f) return
+
+    val topAlpha = topAlphaProvider().coerceIn(0f, 1f)
+    val bottomAlpha = bottomAlphaProvider().coerceIn(0f, 1f)
+    val surfaceColor = fadeColorProvider()
+
+    val topTotal = (topFadeSolidPx + topFadeDistancePx).coerceAtLeast(0f)
+    if (topAlpha > 0.001f && topTotal > 0f) {
+      val useAlphaTop = useAlphaCutoutTopProvider?.invoke() == true
+      if (useAlphaTop) {
+        val topMaskBrush =
+          cache.getOrCreateTopMask(
             solidPx = topFadeSolidPx,
             fadePx = topFadeDistancePx,
             fadeAlpha = topAlpha,
           )
         drawRect(
-          brush = topBrush,
+          brush = topMaskBrush,
           topLeft = Offset.Zero,
           size = Size(size.width, topTotal.coerceAtMost(size.height)),
           blendMode = BlendMode.DstIn,
         )
-      }
-
-      if (bottomAlpha > 0.001f && bottomFadeHeightPx > 0f) {
-        val clampedBottomHeight = bottomFadeHeightPx.coerceAtMost(size.height)
-        val bottomStartY = size.height - clampedBottomHeight
-        val bottomBrush =
-          cache.getOrCreateBottom(
-            startY = bottomStartY,
-            endY = size.height,
-            fadeAlpha = bottomAlpha,
+      } else if (surfaceColor != Color.Unspecified && surfaceColor.alpha > 0f) {
+        val topScrimBrush =
+          cache.getOrCreateTopScrim(
+            solidPx = topFadeSolidPx,
+            fadePx = topFadeDistancePx,
+            fadeAlpha = topAlpha,
+            surfaceColor = surfaceColor,
           )
         drawRect(
-          brush = bottomBrush,
-          topLeft = Offset(0f, bottomStartY),
-          size = Size(size.width, clampedBottomHeight),
-          blendMode = BlendMode.DstIn,
+          brush = topScrimBrush,
+          topLeft = Offset.Zero,
+          size = Size(size.width, topTotal.coerceAtMost(size.height)),
         )
       }
     }
+
+    if (
+      bottomAlpha > 0.001f &&
+        bottomFadeHeightPx > 0f &&
+        surfaceColor != Color.Unspecified &&
+        surfaceColor.alpha > 0f
+    ) {
+      val clampedBottomHeight = bottomFadeHeightPx.coerceAtMost(size.height)
+      val bottomStartY = size.height - clampedBottomHeight
+      val bottomScrimBrush =
+        cache.getOrCreateBottomScrim(
+          startY = bottomStartY,
+          endY = size.height,
+          fadeAlpha = bottomAlpha,
+          surfaceColor = surfaceColor,
+        )
+      drawRect(
+        brush = bottomScrimBrush,
+        topLeft = Offset(0f, bottomStartY),
+        size = Size(size.width, clampedBottomHeight),
+      )
+    }
+  }
 }
 
 @Composable
@@ -693,6 +821,7 @@ internal fun Modifier.edgeToEdgeBottomFade(
   scrollableState: ScrollableState,
   includeNavigationBarInset: Boolean = true,
   extraFadeHeight: Dp = DEFAULT_BOTTOM_EDGE_FADE_EXTRA,
+  fadeColor: Color = LocalEdgeFadeSurfaceColor.current,
 ): Modifier {
   val density = LocalDensity.current
   val navBarBottomPx =
@@ -705,6 +834,7 @@ internal fun Modifier.edgeToEdgeBottomFade(
   return verticalAlphaEdgeFade(
     bottomFadeHeightPx = bottomFadeHeightPx,
     bottomAlphaProvider = bottomAlphaProvider,
+    fadeColor = fadeColor,
   )
 }
 
@@ -715,6 +845,7 @@ internal fun Modifier.edgeToEdgeVerticalFade(
   includeNavigationBarInset: Boolean = true,
   topFadeDistance: Dp = DEFAULT_TOP_EDGE_FADE_DISTANCE,
   bottomExtraFadeHeight: Dp = DEFAULT_BOTTOM_EDGE_FADE_EXTRA,
+  fadeColor: Color = LocalEdgeFadeSurfaceColor.current,
 ): Modifier {
   val density = LocalDensity.current
   val statusBarTopPx =
@@ -747,6 +878,7 @@ internal fun Modifier.edgeToEdgeVerticalFade(
     topAlphaProvider = topAlphaProvider,
     bottomFadeHeightPx = bottomFadeHeightPx,
     bottomAlphaProvider = bottomAlphaProvider,
+    fadeColor = fadeColor,
   )
 }
 
@@ -945,24 +1077,31 @@ private class WashDimBrushCache {
 }
 
 private class EdgeFadeBrushCache {
-  private var lastTopSolidPx = Float.NaN
-  private var lastTopFadePx = Float.NaN
-  private var lastTopStep = -1
-  private var cachedTopBrush: Brush? = null
+  private var lastTopMaskSolidPx = Float.NaN
+  private var lastTopMaskFadePx = Float.NaN
+  private var lastTopMaskStep = -1
+  private var cachedTopMaskBrush: Brush? = null
+
+  private var lastTopScrimSolidPx = Float.NaN
+  private var lastTopScrimFadePx = Float.NaN
+  private var lastTopScrimStep = -1
+  private var lastTopScrimColor = Color.Unspecified
+  private var cachedTopScrimBrush: Brush? = null
 
   private var lastBottomStartY = Float.NaN
   private var lastBottomEndY = Float.NaN
   private var lastBottomStep = -1
+  private var lastBottomColor = Color.Unspecified
   private var cachedBottomBrush: Brush? = null
 
-  fun getOrCreateTop(solidPx: Float, fadePx: Float, fadeAlpha: Float): Brush {
+  fun getOrCreateTopMask(solidPx: Float, fadePx: Float, fadeAlpha: Float): Brush {
     val step = (fadeAlpha.coerceIn(0f, 1f) * WASH_QUANTIZATION_STEPS).roundToInt()
-    val existing = cachedTopBrush
+    val existing = cachedTopMaskBrush
     if (
       existing != null &&
-        lastTopSolidPx == solidPx &&
-        lastTopFadePx == fadePx &&
-        lastTopStep == step
+        lastTopMaskSolidPx == solidPx &&
+        lastTopMaskFadePx == fadePx &&
+        lastTopMaskStep == step
     ) {
       return existing
     }
@@ -988,38 +1127,92 @@ private class EdgeFadeBrushCache {
         endY = totalHeight,
       )
       .also {
-        lastTopSolidPx = solidPx
-        lastTopFadePx = fadePx
-        lastTopStep = step
-        cachedTopBrush = it
+        lastTopMaskSolidPx = solidPx
+        lastTopMaskFadePx = fadePx
+        lastTopMaskStep = step
+        cachedTopMaskBrush = it
       }
   }
 
-  fun getOrCreateBottom(startY: Float, endY: Float, fadeAlpha: Float): Brush {
+  fun getOrCreateTopScrim(
+    solidPx: Float,
+    fadePx: Float,
+    fadeAlpha: Float,
+    surfaceColor: Color,
+  ): Brush {
+    val step = (fadeAlpha.coerceIn(0f, 1f) * WASH_QUANTIZATION_STEPS).roundToInt()
+    val existing = cachedTopScrimBrush
+    if (
+      existing != null &&
+        lastTopScrimSolidPx == solidPx &&
+        lastTopScrimFadePx == fadePx &&
+        lastTopScrimStep == step &&
+        lastTopScrimColor == surfaceColor
+    ) {
+      return existing
+    }
+
+    val quantizedFade = step / WASH_QUANTIZATION_STEPS.toFloat()
+    val totalHeight = (solidPx + fadePx).coerceAtLeast(1f)
+    val solidFraction = (solidPx / totalHeight).coerceIn(0f, 1f)
+    val fadeSpan = 1f - solidFraction
+    val baseAlpha = surfaceColor.alpha
+    val stops = ArrayList<Pair<Float, Color>>(EDGE_FADE_STOPS + 2)
+    if (solidFraction > 0f) {
+      stops.add(0f to surfaceColor.copy(alpha = baseAlpha * quantizedFade))
+    }
+    for (i in 0..EDGE_FADE_STOPS) {
+      val t = i / EDGE_FADE_STOPS.toFloat()
+      val scrimAlpha = baseAlpha * quantizedFade * (1f - quinticSmootherStep(t))
+      stops.add((solidFraction + t * fadeSpan) to surfaceColor.copy(alpha = scrimAlpha))
+    }
+
+    return Brush.verticalGradient(
+        colorStops = stops.toTypedArray(),
+        startY = 0f,
+        endY = totalHeight,
+      )
+      .also {
+        lastTopScrimSolidPx = solidPx
+        lastTopScrimFadePx = fadePx
+        lastTopScrimStep = step
+        lastTopScrimColor = surfaceColor
+        cachedTopScrimBrush = it
+      }
+  }
+
+  fun getOrCreateBottomScrim(
+    startY: Float,
+    endY: Float,
+    fadeAlpha: Float,
+    surfaceColor: Color,
+  ): Brush {
     val step = (fadeAlpha.coerceIn(0f, 1f) * WASH_QUANTIZATION_STEPS).roundToInt()
     val existing = cachedBottomBrush
     if (
       existing != null &&
         lastBottomStartY == startY &&
         lastBottomEndY == endY &&
-        lastBottomStep == step
+        lastBottomStep == step &&
+        lastBottomColor == surfaceColor
     ) {
       return existing
     }
 
     val quantizedFade = step / WASH_QUANTIZATION_STEPS.toFloat()
-    val minMaskAlpha = 1f - quantizedFade
+    val baseAlpha = surfaceColor.alpha
     val stops =
       Array(EDGE_FADE_STOPS + 1) { i ->
         val t = i / EDGE_FADE_STOPS.toFloat()
-        val maskAlpha = 1f - (1f - minMaskAlpha) * quinticSmootherStep(t)
-        t to Color.Black.copy(alpha = maskAlpha)
+        val scrimAlpha = baseAlpha * quantizedFade * quinticSmootherStep(t)
+        t to surfaceColor.copy(alpha = scrimAlpha)
       }
 
     return Brush.verticalGradient(colorStops = stops, startY = startY, endY = endY).also {
       lastBottomStartY = startY
       lastBottomEndY = endY
       lastBottomStep = step
+      lastBottomColor = surfaceColor
       cachedBottomBrush = it
     }
   }

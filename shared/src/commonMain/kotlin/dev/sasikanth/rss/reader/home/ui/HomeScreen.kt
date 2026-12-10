@@ -1030,6 +1030,14 @@ private fun HomeContent(
                       }
                     }
                   }
+                val isFloatingPane = LocalIsFloatingPane.current
+                val hasFeaturedPosts = featuredPosts.isNotEmpty()
+                val useAlphaCutoutTopProvider =
+                  remember(isFloatingPane, hasFeaturedPosts, homeScrollVisibilityProvider) {
+                    {
+                      !isFloatingPane && hasFeaturedPosts && homeScrollVisibilityProvider() > 0.001f
+                    }
+                  }
                 val listScrimModifier =
                   Modifier.fillMaxSize()
                     .verticalAlphaEdgeFade(
@@ -1038,6 +1046,7 @@ private fun HomeContent(
                       topAlphaProvider = topAlphaProvider,
                       bottomFadeHeightPx = bottomFadeHeightPx,
                       bottomAlphaProvider = { 1f },
+                      useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
                     )
                 PostsList(
                   paddingValues = paddingValues,
