@@ -91,6 +91,8 @@ import dev.sasikanth.rss.reader.app.twineWashPredictivePopTransitionSpec
 import dev.sasikanth.rss.reader.app.twineWashTransitionSpec
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
+import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
@@ -511,12 +513,13 @@ internal fun MainScreen(
     }
   }
 
+  val isBackHandlingDrawer = isDrawerOpen && (hasFloatingDrawerDeck || platform !is Platform.Apple)
   NavigationEventHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
-    isBackEnabled = !isModalOpen && (isDrawerOpen || !canHandleBack || canResetActiveSource),
+    isBackEnabled = !isModalOpen && (isBackHandlingDrawer || !canHandleBack || canResetActiveSource),
   ) {
     when {
-      isDrawerOpen -> {
+      isBackHandlingDrawer -> {
         if (hasFloatingDrawerDeck) {
           foldablePaneHostState.isDrawerOpen = false
         } else {
