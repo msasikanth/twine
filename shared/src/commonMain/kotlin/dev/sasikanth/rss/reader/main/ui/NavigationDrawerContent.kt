@@ -161,6 +161,7 @@ internal fun NavigationDrawerContent(
   selectedDestination: MainDestination,
   onDestinationSelected: (MainDestination) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
+  openFeedHealth: () -> Unit,
   openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   openAddFeedScreen: () -> Unit,
@@ -201,6 +202,7 @@ internal fun NavigationDrawerContent(
     onDestinationSelected = onDestinationSelected,
     dispatch = feedsViewModel::dispatch,
     openFeedInfoSheet = openFeedInfoSheet,
+    openFeedHealth = openFeedHealth,
     openGroupScreen = openGroupScreen,
     openGroupSelectionSheet = openGroupSelectionSheet,
     closeDrawer = closeDrawerWithFocusClear,
@@ -226,6 +228,7 @@ internal fun NavigationDrawerContent(
   onDestinationSelected: (MainDestination) -> Unit,
   dispatch: (FeedsEvent) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
+  openFeedHealth: () -> Unit,
   openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   closeDrawer: () -> Unit,
@@ -249,6 +252,7 @@ internal fun NavigationDrawerContent(
             onDestinationSelected = onDestinationSelected,
             dispatch = dispatch,
             openFeedInfoSheet = openFeedInfoSheet,
+            openFeedHealth = openFeedHealth,
             openGroupScreen = openGroupScreen,
             openGroupSelectionSheet = openGroupSelectionSheet,
             closeDrawer = closeDrawer,
@@ -299,6 +303,7 @@ private fun ExpandedDrawerContent(
   onDestinationSelected: (MainDestination) -> Unit,
   dispatch: (FeedsEvent) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
+  openFeedHealth: () -> Unit,
   openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   closeDrawer: () -> Unit,
@@ -565,6 +570,13 @@ private fun ExpandedDrawerContent(
               dispatch(FeedsEvent.OnHideFeedsWithoutUnreadPostsChanged(it))
             },
             onHideGroupedFeedsChanged = { dispatch(FeedsEvent.OnHideGroupedFeedsChanged(it)) },
+            issueFeedsCount = state.issueFeedsCount,
+            onFeedHealthClick = {
+              if (dismissOnSelection) {
+                closeDrawer()
+              }
+              openFeedHealth()
+            },
             onAddNewFeedClick = { dispatch(FeedsEvent.OnNewFeedClicked) },
           )
         }
@@ -1287,6 +1299,7 @@ private fun NavigationDrawerPreview() {
       onDestinationSelected = {},
       dispatch = {},
       openFeedInfoSheet = {},
+      openFeedHealth = {},
       openGroupScreen = {},
       openGroupSelectionSheet = {},
       closeDrawer = {},

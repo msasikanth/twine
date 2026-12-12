@@ -169,7 +169,8 @@ internal fun FeedListItem(
 
       Spacer(Modifier.requiredWidth(12.dp))
 
-      if (feed.syncError != null && onSyncErrorClick != null && !isInMultiSelectMode) {
+      val hasError = feed.syncError != null || (feed.consecutiveFetchErrors > 0 && !feed.isPaused)
+      if (hasError && onSyncErrorClick != null && !isInMultiSelectMode) {
         IconButton(
           icon = TwineIcons.SyncError,
           contentDescription = stringResource(Res.string.feedSyncErrorTitle),

@@ -467,16 +467,19 @@ class FeedsViewModel(
       .onEach { source -> _state.update { it.copy(activeSource = source) } }
       .launchIn(viewModelScope)
 
-    combine(rssRepository.numberOfFeeds(), rssRepository.numberOfFeedGroups()) {
-        numberOfFeeds,
-        numberOfFeedGroups ->
-        numberOfFeeds to numberOfFeedGroups
+    combine(
+        rssRepository.numberOfFeeds(),
+        rssRepository.numberOfFeedGroups(),
+        rssRepository.issueFeedsCount(),
+      ) { numberOfFeeds, numberOfFeedGroups, issueFeedsCount ->
+        Triple(numberOfFeeds, numberOfFeedGroups, issueFeedsCount)
       }
-      .onEach { (numberOfFeeds, numberOfFeedGroups) ->
+      .onEach { (numberOfFeeds, numberOfFeedGroups, issueFeedsCount) ->
         _state.update {
           it.copy(
             numberOfFeeds = numberOfFeeds.toInt(),
             numberOfFeedGroups = numberOfFeedGroups.toInt(),
+            issueFeedsCount = issueFeedsCount.toInt(),
           )
         }
       }

@@ -81,6 +81,8 @@ sealed interface Screen : NavKey {
 
   @Serializable data class FeedGroup(val groupId: String) : Screen
 
+  @Serializable data object FeedHealth : Screen
+
   @Serializable data object BlockedWords : Screen
 
   @Serializable data object FreshRssLogin : Screen
