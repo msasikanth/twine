@@ -94,6 +94,7 @@
   <string name="savedSearchRename">Rename</string>
   <string name="savedSearchDelete">Delete</string>
   <string name="savedSearchMissingSource">The saved source is no longer available. Searching all sources.</string>
+  <string name="savedSearchMissingSourceOnly">The saved source is no longer available.</string>
   <string name="bookmark">Yer işaretlerine ekle</string>
   <string name="unBookmark">Yer işaretini kaldır</string>
   <string name="bookmarks">Yer İşaretleri</string>
