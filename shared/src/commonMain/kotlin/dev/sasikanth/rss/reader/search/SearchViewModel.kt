@@ -35,7 +35,6 @@ import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.RssRepository
-import dev.sasikanth.rss.reader.utils.Constants
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,7 +70,7 @@ class SearchViewModel(
   var searchQuery by mutableStateOf(TextFieldValue())
     private set
 
-  var searchSortOrder by mutableStateOf(SearchSortOrder.Newest)
+  var searchSortOrder by mutableStateOf(SearchSortOrder.Relevance)
     private set
 
   var selectedSource by mutableStateOf<Source?>(null)
@@ -114,13 +113,7 @@ class SearchViewModel(
       snapshotFlow { searchQuery.text }
         .map { it.trim() }
         .distinctUntilChanged()
-        .debounce { text ->
-          if (text.length < Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS) 0L else 500L
-        }
-        .map { text ->
-          if (text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS) text else ""
-        }
-        .distinctUntilChanged()
+        .debounce { text -> if (text.isEmpty()) 0L else 300L }
     val searchSortOrderFlow = snapshotFlow { searchSortOrder }
     val selectedSourceFlow = snapshotFlow { selectedSource }
     val onlyBookmarkedFlow = snapshotFlow { onlyBookmarked }
@@ -145,10 +138,16 @@ class SearchViewModel(
               is FeedGroup -> selectedSource.feedIds
               else -> emptyList()
             }
+          val effectiveSortOrder =
+            if (query.isEmpty() && sortOrder == SearchSortOrder.Relevance) {
+              SearchSortOrder.Newest
+            } else {
+              sortOrder
+            }
           dispatch(
             SearchEvent.SearchPosts(
               query = query,
-              searchSortOrder = sortOrder,
+              searchSortOrder = effectiveSortOrder,
               sourceIds = sourceIds,
               onlyBookmarked = onlyBookmarked,
               onlyUnread = onlyUnread,
@@ -169,8 +168,7 @@ class SearchViewModel(
         searchQuery = event.query
         if (event.query.text != previousText) {
           val trimmed = event.query.text.trim()
-          val hasValidQuery = trimmed.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS
-          val isPendingQueryChange = hasValidQuery && trimmed != activeSearch.value?.query
+          val isPendingQueryChange = trimmed.isNotEmpty() && trimmed != activeSearch.value?.query
           _state.update { it.copy(searchInProgress = isPendingQueryChange) }
         }
       }

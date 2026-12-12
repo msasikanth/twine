@@ -17,7 +17,12 @@
 
 package dev.sasikanth.rss.reader.search
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
+import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_END
+import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_START
+import dev.sasikanth.rss.reader.home.ui.buildSearchSnippetAnnotatedString
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,7 +40,7 @@ class SearchStateTest {
     val filtered =
       FromScreen.Search(
         searchQuery = "kotlin compose",
-        sortOrder = SearchSortOrder.Oldest,
+        sortOrder = SearchSortOrder.Relevance,
         sourceIds = listOf("feed-1", "feed-2"),
         onlyBookmarked = true,
         onlyUnread = true,
@@ -60,6 +65,7 @@ class SearchStateTest {
   @Test
   fun searchStateTracksActiveSearchAndFiltersAndResetsCleanly() {
     val defaultState = SearchState.DEFAULT
+    assertEquals(SearchSortOrder.Relevance, defaultState.searchSortOrder)
     assertFalse(defaultState.hasActiveSearch)
     assertFalse(defaultState.hasActiveFilters)
 
@@ -79,8 +85,24 @@ class SearchStateTest {
     assertTrue(filterOnly.hasActiveFilters)
 
     val reset = filterOnly.reset()
+    assertEquals(SearchSortOrder.Relevance, reset.searchSortOrder)
     assertFalse(reset.hasActiveSearch)
     assertFalse(reset.hasActiveFilters)
     assertNull(reset.activeSearch)
+  }
+
+  @Test
+  fun buildSearchSnippetAnnotatedStringStripsDelimitersAndStylesMatches() {
+    val raw =
+      "…aged ${SEARCH_SNIPPET_HIGHLIGHT_START}camembert${SEARCH_SNIPPET_HIGHLIGHT_END} cheese…"
+    val annotated = buildSearchSnippetAnnotatedString(raw, highlightColor = Color.Red)
+
+    assertEquals("…aged camembert cheese…", annotated.text)
+    assertEquals(1, annotated.spanStyles.size)
+    val span = annotated.spanStyles.single()
+    assertEquals(6, span.start)
+    assertEquals(15, span.end)
+    assertEquals(FontWeight.SemiBold, span.item.fontWeight)
+    assertEquals(Color.Red, span.item.color)
   }
 }

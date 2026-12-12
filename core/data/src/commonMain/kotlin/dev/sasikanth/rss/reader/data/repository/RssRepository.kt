@@ -784,6 +784,8 @@ class RssRepository(
         },
       )
     } else {
+      val effectiveSortOrder =
+        if (sortOrder == SearchSortOrder.Relevance) SearchSortOrder.Newest else sortOrder
       QueryPagingSource(
         countQuery =
           postSearchFTSQueries.countFilteredPosts(
@@ -797,7 +799,7 @@ class RssRepository(
         context = dispatchersProvider.databaseRead,
         queryProvider = { limit, offset ->
           postSearchFTSQueries.filteredPosts(
-            sortOrder = sortOrder.value,
+            sortOrder = effectiveSortOrder.value,
             isSourceIdsEmpty = sourceIds.isEmpty(),
             sourceIds = sourceIds,
             onlyBookmarked = onlyBookmarkedFlag,

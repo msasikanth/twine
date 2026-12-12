@@ -53,6 +53,8 @@
   <string name="postsSearchHint">Search</string>
   <string name="searchNoResults">No results found</string>
   <string name="searchClearFilters">Clear filters</string>
+  <string name="searchSortRelevance">Relevance</string>
+  <string name="searchSortMostRelevant">Most relevant</string>
   <string name="searchSortNewest">Newest</string>
   <string name="searchSortNewestFirst">Newest first</string>
   <string name="searchSortOldest">Oldest</string>

@@ -17,6 +17,7 @@
 package dev.sasikanth.rss.reader.core.model.local
 
 enum class SearchSortOrder(val value: String) {
+  Relevance("relevance"),
   Newest("newest"),
   Oldest("oldest"),
 }

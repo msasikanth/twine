@@ -109,6 +109,7 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder.Newest
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder.Oldest
+import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder.Relevance
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.home.ui.PostListItem
@@ -157,10 +158,12 @@ import twine.shared.generated.resources.postsUnread
 import twine.shared.generated.resources.searchClearFilters
 import twine.shared.generated.resources.searchNoResults
 import twine.shared.generated.resources.searchResultsCount
+import twine.shared.generated.resources.searchSortMostRelevant
 import twine.shared.generated.resources.searchSortNewest
 import twine.shared.generated.resources.searchSortNewestFirst
 import twine.shared.generated.resources.searchSortOldest
 import twine.shared.generated.resources.searchSortOldestFirst
+import twine.shared.generated.resources.searchSortRelevance
 
 private val SearchPostMetadataConfig = PostMetadataConfig.DEFAULT.copy(enablePostSource = false)
 private val SourceChipShape = SmoothRoundedCornerShape(12.dp)
@@ -758,7 +761,11 @@ private fun SearchBar(
                     }
                   }
                   SearchBarTrailingAction.Sort -> {
-                    SearchSortButton(sortOrder, onSortOrderChanged)
+                    SearchSortButton(
+                      sortOrder = sortOrder,
+                      hasSearchQuery = query.text.isNotBlank(),
+                      onSortOrderChanged = onSortOrderChanged,
+                    )
                   }
                   SearchBarTrailingAction.None -> Unit
                 }
@@ -790,9 +797,16 @@ private fun SearchBar(
 @Composable
 private fun SearchSortButton(
   sortOrder: SearchSortOrder,
+  hasSearchQuery: Boolean,
   onSortOrderChanged: (SearchSortOrder) -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val displayedSortOrder =
+    if (!hasSearchQuery && sortOrder == Relevance) {
+      Newest
+    } else {
+      sortOrder
+    }
   Box {
     var isDropdownExpanded by remember { mutableStateOf(false) }
 
@@ -804,7 +818,8 @@ private fun SearchSortButton(
       Spacer(Modifier.requiredWidth(4.dp))
       Text(
         text =
-          when (sortOrder) {
+          when (displayedSortOrder) {
+            Relevance -> stringResource(Res.string.searchSortRelevance)
             Newest -> stringResource(Res.string.searchSortNewest)
             Oldest -> stringResource(Res.string.searchSortOldest)
           },
@@ -818,6 +833,7 @@ private fun SearchSortButton(
 
     SortDropdownMenu(
       isDropdownExpanded = isDropdownExpanded,
+      showRelevanceOption = hasSearchQuery,
       onDismiss = { isDropdownExpanded = false },
       onSortOrderChanged = {
         onSortOrderChanged(it)
@@ -830,10 +846,18 @@ private fun SearchSortButton(
 @Composable
 private fun SortDropdownMenu(
   isDropdownExpanded: Boolean,
+  showRelevanceOption: Boolean,
   onDismiss: () -> Unit,
   onSortOrderChanged: (SearchSortOrder) -> Unit,
 ) {
   DropdownMenu(expanded = isDropdownExpanded, onDismissRequest = onDismiss) {
+    if (showRelevanceOption) {
+      DropdownMenuItem(
+        text = stringResource(Res.string.searchSortMostRelevant),
+        onClick = { onSortOrderChanged(Relevance) },
+      )
+    }
+
     DropdownMenuItem(
       text = stringResource(Res.string.searchSortNewestFirst),
       onClick = { onSortOrderChanged(Newest) },

@@ -56,7 +56,7 @@ data class SearchState(
       SearchState(
         searchResults = emptyFlow(),
         searchInProgress = false,
-        searchSortOrder = SearchSortOrder.Newest,
+        searchSortOrder = SearchSortOrder.Relevance,
         selectedSource = null,
         onlyBookmarked = false,
         onlyUnread = false,
@@ -68,7 +68,7 @@ data class SearchState(
     copy(
       searchResults = emptyFlow(),
       searchInProgress = false,
-      searchSortOrder = SearchSortOrder.Newest,
+      searchSortOrder = SearchSortOrder.Relevance,
       selectedSource = null,
       onlyBookmarked = false,
       onlyUnread = false,
