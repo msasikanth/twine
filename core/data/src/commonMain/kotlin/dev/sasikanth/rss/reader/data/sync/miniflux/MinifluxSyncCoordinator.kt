@@ -19,16 +19,19 @@ package dev.sasikanth.rss.reader.data.sync.miniflux
 
 import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
+import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxCategory
+import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxFeed
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.RemoteFeedHealthUpdate
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
@@ -173,7 +176,14 @@ class MinifluxSyncCoordinator(
 
       val feed = withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId) }
       if (feed?.remoteId != null) {
-        syncArticles(feedId = feed.remoteId!!.toLong())
+        val remoteFeedId = feed.remoteId!!.toLong()
+        runCatching { minifluxSource.refreshFeed(remoteFeedId) }
+          .onFailure { Logger.w(it) { "Miniflux server refresh reported error for feed: $feedId" } }
+        runCatching { minifluxSource.feed(remoteFeedId) }
+          .onSuccess { remoteFeed ->
+            rssRepository.applyRemoteFeedsHealth(listOf(remoteFeed.toHealthUpdate(feed.id)))
+          }
+        syncArticles(feedId = remoteFeedId)
         if (!hasLastRefreshedAt) {
           refreshPolicy.updateLastRefreshedAt()
         }
@@ -262,19 +272,30 @@ class MinifluxSyncCoordinator(
       }
     }
 
-    // 3. Handle renamed feeds
-    val renamedFeeds =
+    // 3. Handle renamed, URL-edited, or paused feeds
+    val updatedFeeds =
       localFeeds.filter {
         !it.isDeleted &&
           it.remoteId != null &&
           (it.lastUpdatedAt ?: Instant.DISTANT_PAST) > lastSyncedAt
       }
-    if (renamedFeeds.isNotEmpty()) {
+    if (updatedFeeds.isNotEmpty()) {
       val remoteFeeds = minifluxSource.feeds()
-      renamedFeeds.forEach { feed ->
+      updatedFeeds.forEach { feed ->
         val remoteFeed = remoteFeeds.find { it.id == feed.remoteId!!.toLong() }
-        if (remoteFeed != null && remoteFeed.title != feed.name) {
-          minifluxSource.updateFeed(remoteFeed.id, feed.name, remoteFeed.category.id)
+        if (
+          remoteFeed != null &&
+            (remoteFeed.title != feed.name ||
+              remoteFeed.feedUrl != feed.link ||
+              remoteFeed.disabled != feed.isPaused)
+        ) {
+          minifluxSource.updateFeed(
+            feedId = remoteFeed.id,
+            title = feed.name,
+            categoryId = remoteFeed.category.id,
+            feedUrl = feed.link,
+            disabled = feed.isPaused,
+          )
           rssRepository.updateFeedLastUpdatedAt(feed.id, syncStartTime)
         }
       }
@@ -407,6 +428,7 @@ class MinifluxSyncCoordinator(
     val localGroupsByName = localGroups.associateBy { it.name }
 
     val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
+    val remoteHealthUpdates = mutableListOf<RemoteFeedHealthUpdate>()
 
     remoteFeeds.forEach { remoteFeed ->
       val localFeed =
@@ -432,18 +454,22 @@ class MinifluxSyncCoordinator(
           if (
             localFeed.remoteId != remoteFeed.id.toString() ||
               localFeed.name != remoteFeed.title ||
+              localFeed.link != remoteFeed.feedUrl ||
               localFeed.homepageLink != remoteFeed.siteUrl ||
-              localFeed.icon != resolvedIcon
+              localFeed.icon != resolvedIcon ||
+              localFeed.isPaused != remoteFeed.disabled
           ) {
             rssRepository.upsertFeeds(
               listOf(
                 localFeed.copy(
                   name = remoteFeed.title,
+                  link = remoteFeed.feedUrl,
                   homepageLink = remoteFeed.siteUrl,
                   remoteId = remoteFeed.id.toString(),
                   lastUpdatedAt = syncStartTime,
                   isDeleted = false,
                   icon = resolvedIcon,
+                  isPaused = remoteFeed.disabled,
                 )
               )
             )
@@ -469,12 +495,15 @@ class MinifluxSyncCoordinator(
               alwaysFetchSourceArticle = alwaysFetchSourceArticle,
               updateFeed = true,
               updateWidgets = false,
+              fetchedAt = null,
             )
             .also {
               hasNewSubscriptions = true
               rssRepository.updateFeedRemoteId(remoteFeed.id.toString(), it, syncStartTime)
             }
         }
+
+      remoteHealthUpdates.add(remoteFeed.toHealthUpdate(feedId))
 
       // Sync category
       val category = remoteFeed.category
@@ -528,6 +557,7 @@ class MinifluxSyncCoordinator(
       }
     }
 
+    rssRepository.applyRemoteFeedsHealth(remoteHealthUpdates)
     purgeDeletedSources()
 
     return hasNewSubscriptions
@@ -831,5 +861,27 @@ class MinifluxSyncCoordinator(
     )
 
     return category
+  }
+
+  private fun MinifluxFeed.toHealthUpdate(feedId: String): RemoteFeedHealthUpdate {
+    val errorCount = parsingErrorCount.toLong().coerceAtLeast(0L)
+    val errorMessage = parsingErrorMessage.trim().takeIf { it.isNotBlank() }
+    val errorType =
+      if (errorCount > 0L || errorMessage != null) {
+        FeedFetchErrorType.SERVER_PARSING_ERROR
+      } else {
+        null
+      }
+    val parsedCheckedAt =
+      checkedAt?.dateStringToEpochMillis()?.takeIf { it > 0L }?.let(Instant::fromEpochMilliseconds)
+
+    return RemoteFeedHealthUpdate(
+      feedId = feedId,
+      consecutiveFetchErrors = errorCount,
+      checkedAt = parsedCheckedAt,
+      errorType = errorType,
+      errorMessage = errorMessage,
+      isPaused = disabled,
+    )
   }
 }

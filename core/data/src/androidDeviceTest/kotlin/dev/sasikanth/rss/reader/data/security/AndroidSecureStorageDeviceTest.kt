@@ -124,6 +124,8 @@ class AndroidSecureStorageDeviceTest {
             pinnedAtAdapter = dateAdapter,
             lastCleanUpAtAdapter = dateAdapter,
             lastUpdatedAtAdapter = dateAdapter,
+            lastFetchAttemptAtAdapter = dateAdapter,
+            lastSuccessfulFetchAtAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(

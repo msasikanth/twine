@@ -124,6 +124,7 @@ data class FeedSyncEntity(
   val lastUpdatedAt: Long? = null,
   val isDeleted: Boolean = false,
   val coverArtUrl: String? = null,
+  val isPaused: Boolean = false,
 )
 
 @Serializable

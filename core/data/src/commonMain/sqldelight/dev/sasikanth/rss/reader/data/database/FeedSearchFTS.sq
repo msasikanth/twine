@@ -13,9 +13,9 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS
 feed_search_fts_AFTER_UPDATE
-AFTER UPDATE OF name ON feed
-WHEN old.name != new.name
-BEGIN UPDATE OR IGNORE feed_search SET name = new.name WHERE id = new.id;
+AFTER UPDATE OF name, link ON feed
+WHEN old.name != new.name OR old.link != new.link
+BEGIN UPDATE OR IGNORE feed_search SET name = new.name, link = new.link WHERE id = new.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS

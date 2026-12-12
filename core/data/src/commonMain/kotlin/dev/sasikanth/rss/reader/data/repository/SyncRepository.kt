@@ -18,6 +18,7 @@ package dev.sasikanth.rss.reader.data.repository
 
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
@@ -214,6 +215,7 @@ class SyncRepository(
             enableNotifications = feed.enableNotifications,
             remoteId = feed.remoteId,
             coverArtUrl = feed.coverArtUrl,
+            isPaused = feed.isPaused,
           )
         }
       }
@@ -243,6 +245,11 @@ class SyncRepository(
     consecutiveFetchErrors: Long,
     syncError: String?,
     coverArtUrl: String?,
+    lastFetchAttemptAt: Instant?,
+    lastSuccessfulFetchAt: Instant?,
+    lastFetchErrorType: String?,
+    lastFetchErrorMessage: String?,
+    isPaused: Boolean,
   ): Feed {
     return Feed(
       id = id,
@@ -266,6 +273,11 @@ class SyncRepository(
       consecutiveFetchErrors = consecutiveFetchErrors,
       syncError = syncError,
       coverArtUrl = coverArtUrl,
+      lastFetchAttemptAt = lastFetchAttemptAt,
+      lastSuccessfulFetchAt = lastSuccessfulFetchAt,
+      lastFetchErrorType = FeedFetchErrorType.fromCode(lastFetchErrorType),
+      lastFetchErrorMessage = lastFetchErrorMessage,
+      isPaused = isPaused,
     )
   }
 }
