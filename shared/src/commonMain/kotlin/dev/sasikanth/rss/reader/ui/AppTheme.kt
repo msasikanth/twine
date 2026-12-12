@@ -52,6 +52,7 @@ internal fun AppTheme(
     MaterialTheme(
       colorScheme = if (useDarkTheme) DarkMaterialColorScheme else LightMaterialColorScheme,
       motionScheme = TwineMotionScheme,
+      shapes = TwineShapes,
       typography = typography,
     ) {
       val dynamicColorState = LocalDynamicColorState.current

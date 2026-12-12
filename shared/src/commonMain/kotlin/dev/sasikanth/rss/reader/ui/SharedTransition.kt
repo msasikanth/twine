@@ -31,7 +31,6 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -296,24 +295,35 @@ private const val READER_CHROME_OVERLAY_Z_INDEX = 1f
 private val PostSharedContentEnter: EnterTransition =
   fadeIn(animationSpec = SharedElementCrossfadeEnterSpec)
 
-internal class AnimatedRoundedRectShape(private val cornerRadius: () -> Dp) : Shape {
+internal class AnimatedRoundedRectShape(
+  private val cornerRadius: () -> Dp,
+  private val smoothing: Float = DefaultCornerSmoothing,
+) : Shape {
   override fun createOutline(
     size: Size,
     layoutDirection: LayoutDirection,
     density: Density,
   ): Outline {
+    if (
+      size.width <= 0f || size.height <= 0f || !size.width.isFinite() || !size.height.isFinite()
+    ) {
+      return Outline.Rectangle(Rect(Offset.Zero, size))
+    }
     val radiusPx =
       with(density) { cornerRadius().toPx() }.coerceIn(0f, minOf(size.width, size.height) / 2f)
     if (radiusPx <= 0f) return Outline.Rectangle(Rect(Offset.Zero, size))
-    return Outline.Rounded(
-      RoundRect(
-        left = 0f,
-        top = 0f,
-        right = size.width,
-        bottom = size.height,
-        cornerRadius = CornerRadius(radiusPx, radiusPx),
+    if (smoothing <= 0f) {
+      return Outline.Rounded(
+        RoundRect(
+          left = 0f,
+          top = 0f,
+          right = size.width,
+          bottom = size.height,
+          cornerRadius = CornerRadius(radiusPx, radiusPx),
+        )
       )
-    )
+    }
+    return Outline.Generic(buildSmoothRectPolygon(size, radiusPx, smoothing).toComposePath())
   }
 }
 
@@ -355,7 +365,7 @@ internal fun rememberPostSharedImageTransition(
   val sharedTransitionScope = LocalSharedTransitionScope.current
   val animatedVisibilityScope = LocalPostSharedAnimatedVisibilityScope.current
   if (scope == null || sharedTransitionScope == null || animatedVisibilityScope == null) {
-    val staticShape = remember(ownCornerRadius) { RoundedCornerShape(ownCornerRadius) }
+    val staticShape = remember(ownCornerRadius) { SmoothRoundedCornerShape(ownCornerRadius) }
     val staticRadiusProvider = remember(ownCornerRadius) { { ownCornerRadius } }
     return PostSharedImageTransition(
       modifier = Modifier,
