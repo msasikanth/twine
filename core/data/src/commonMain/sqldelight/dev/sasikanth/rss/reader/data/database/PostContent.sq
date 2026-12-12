@@ -14,7 +14,7 @@ CREATE TABLE postContent (
   searchIndexVersion INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE INDEX post_content_search_index_pending ON postContent(createdAt DESC) WHERE searchIndexVersion < 1;
+CREATE INDEX post_content_search_index_pending ON postContent(createdAt DESC) WHERE searchIndexVersion < 2;
 
 upsert:
 INSERT INTO postContent (id, feedContent, feedContentLen, articleContent, createdAt, feedContentReadingTime, articleContentReadingTime, chaptersUrl, chaptersJson, authors, searchIndexVersion)
@@ -52,7 +52,7 @@ updateArticleContent:
 UPDATE postContent
 SET articleContent = :articleContent,
   articleContentReadingTime = :articleContentReadingTime,
-  searchIndexVersion = :searchIndexVersion
+  searchIndexVersion = CASE WHEN :resetSearchIndex = 1 THEN 0 ELSE searchIndexVersion END
 WHERE id = :id;
 
 deleteAll:

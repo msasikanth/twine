@@ -17,9 +17,12 @@
 
 package dev.sasikanth.rss.reader.data.utils
 
+import dev.sasikanth.rss.reader.core.model.local.SearchContentType
 import dev.sasikanth.rss.reader.core.model.local.decodePostAuthors
+import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
+import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 
-const val CURRENT_SEARCH_INDEX_VERSION = 1L
+const val CURRENT_SEARCH_INDEX_VERSION = 2L
 const val SEARCH_SNIPPET_HIGHLIGHT_START = '\uE000'
 const val SEARCH_SNIPPET_HIGHLIGHT_END = '\uE001'
 
@@ -75,6 +78,32 @@ fun sanitizeSearchQuery(rawQuery: String): String {
 
 fun formatAuthorsForSearchIndex(encodedAuthors: String?): String {
   return decodePostAuthors(encodedAuthors).joinToString(separator = " ")
+}
+
+fun resolvePostContentType(audioUrl: String?, link: String?): Long {
+  return when {
+    !audioUrl.isNullOrBlank() -> SearchContentType.Podcasts.sqlValue
+    UrlUtils.videoProviderName(link) != null -> SearchContentType.Videos.sqlValue
+    else -> SearchContentType.Articles.sqlValue
+  }
+}
+
+fun syncPostAuthors(
+  postSearchFTSQueries: PostSearchFTSQueries,
+  postId: String,
+  encodedAuthors: String?,
+) {
+  postSearchFTSQueries.deletePostAuthors(postId = postId)
+  decodePostAuthors(encodedAuthors).forEach { author ->
+    val normalized = author.lowercase()
+    if (normalized.isNotEmpty()) {
+      postSearchFTSQueries.insertPostAuthor(
+        postId = postId,
+        name = author,
+        normalizedName = normalized,
+      )
+    }
+  }
 }
 
 fun resolveSearchSnippet(

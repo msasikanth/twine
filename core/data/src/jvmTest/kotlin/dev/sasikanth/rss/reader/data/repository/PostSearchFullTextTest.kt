@@ -22,6 +22,10 @@ import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SearchContentType
+import dev.sasikanth.rss.reader.core.model.local.SearchDateRange
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
+import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
@@ -41,6 +45,7 @@ import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_END
 import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_START
+import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -450,7 +455,7 @@ class PostSearchFullTextTest {
       0,
     )
 
-    ReaderDatabase.Schema.migrate(migDriver, 73, 74)
+    ReaderDatabase.Schema.migrate(migDriver, 73, 75)
 
     val migratedDb = createDatabase(migDriver)
     val tx = TransactionRunner(migratedDb)
@@ -506,12 +511,500 @@ class PostSearchFullTextTest {
     migDriver.close()
   }
 
+  @Test
+  fun filtersByReadStatusContentTypeDateRangeAndAuthorInBothFtsAndFilterOnlyModes() = runTest {
+    val tz = kotlinx.datetime.TimeZone.UTC
+    val now = Instant.parse("2026-12-12T12:00:00Z")
+    insertFeed(id = "feed-1", createdAt = now)
+    insertFeed(id = "feed-2", createdAt = now)
+
+    insertPost(
+      id = "article-today",
+      sourceId = "feed-1",
+      title = "Kotlin Architecture Guide",
+      description = "Deep dive",
+      postDate = Instant.parse("2026-12-12T08:00:00Z"),
+      link = "https://example.com/kotlin-guide",
+    )
+    postContentRepository.upsert(
+      postId = "article-today",
+      feedContent = "<p>Kotlin coroutines and structured concurrency</p>",
+      articleContent = null,
+      createdAt = now,
+      authors = encodePostAuthors(listOf("Li", "Ada Lovelace")),
+    )
+
+    insertPost(
+      id = "podcast-week",
+      sourceId = "feed-1",
+      title = "Kotlin Podcast Episode",
+      description = "Audio chat",
+      postDate = Instant.parse("2026-12-08T10:00:00Z"),
+      link = "https://youtube.com/watch?v=dQw4w9WgXcQ",
+      audioUrl = "https://cdn.example.com/ep1.mp3",
+    )
+    postContentRepository.upsert(
+      postId = "podcast-week",
+      feedContent = "<p>Kotlin audio discussion</p>",
+      articleContent = null,
+      createdAt = now,
+      authors = encodePostAuthors(listOf("Lisa Simpson")),
+    )
+    repository.updatePostReadStatus(read = true, id = "podcast-week")
+    repository.updateBookmarkStatus(bookmarked = true, id = "podcast-week")
+
+    insertPost(
+      id = "video-month",
+      sourceId = "feed-2",
+      title = "Kotlin Conf Keynote",
+      description = "Video talk",
+      postDate = Instant.parse("2026-11-25T23:59:59Z"),
+      link = "https://youtu.be/dQw4w9WgXcQ",
+    )
+    postContentRepository.upsert(
+      postId = "video-month",
+      feedContent = "<p>Kotlin video walkthrough</p>",
+      articleContent = null,
+      createdAt = now,
+      authors = encodePostAuthors(listOf("Ada Lovelace")),
+    )
+
+    insertPost(
+      id = "old-article",
+      sourceId = "feed-1",
+      title = "Kotlin Early Days",
+      description = "History",
+      postDate = Instant.parse("2026-10-01T12:00:00Z"),
+      link = "https://example.com/kotlin-old",
+    )
+    postContentRepository.upsert(
+      postId = "old-article",
+      feedContent = "<p>Kotlin legacy overview</p>",
+      articleContent = null,
+      createdAt = now,
+      authors = encodePostAuthors(listOf("Ada Lovelace")),
+    )
+
+    // 3-state read status (including unread session post pinning)
+    assertEquals(
+      listOf("podcast-week"),
+      search(
+          query = "kotlin",
+          filters = SearchFilters(readStatus = SearchReadStatus.Read),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+    assertEquals(
+      listOf("article-today", "video-month", "old-article"),
+      search(
+          query = "",
+          sortOrder = SearchSortOrder.Newest,
+          filters = SearchFilters(readStatus = SearchReadStatus.Unread),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+    assertEquals(
+      listOf("article-today", "podcast-week", "video-month", "old-article"),
+      search(
+          query = "",
+          sortOrder = SearchSortOrder.Newest,
+          filters = SearchFilters(readStatus = SearchReadStatus.Unread),
+          sessionPostIds = listOf("podcast-week"),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+
+    // Content type: audioUrl takes precedence over YouTube link -> Podcast
+    assertEquals(
+      listOf("podcast-week"),
+      search(
+          query = "kotlin",
+          filters = SearchFilters(contentType = SearchContentType.Podcasts),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+    assertEquals(
+      listOf("video-month"),
+      search(
+          query = "",
+          sortOrder = SearchSortOrder.Newest,
+          filters = SearchFilters(contentType = SearchContentType.Videos),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+    assertEquals(
+      listOf("article-today", "old-article"),
+      search(
+          query = "",
+          sortOrder = SearchSortOrder.Newest,
+          filters = SearchFilters(contentType = SearchContentType.Articles),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+
+    // Date presets and exact inclusive Custom bounds
+    assertEquals(
+      listOf("article-today"),
+      search(
+          query = "",
+          sortOrder = SearchSortOrder.Newest,
+          filters = SearchFilters(dateRange = SearchDateRange.Today),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+    assertEquals(
+      listOf("article-today", "podcast-week"),
+      search(
+          query = "",
+          sortOrder = SearchSortOrder.Newest,
+          filters = SearchFilters(dateRange = SearchDateRange.Last7Days),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+    assertEquals(
+      listOf("podcast-week", "video-month"),
+      search(
+          query = "kotlin",
+          sortOrder = SearchSortOrder.Newest,
+          filters =
+            SearchFilters(
+              dateRange =
+                SearchDateRange.Custom(startDateIso = "2026-11-25", endDateIso = "2026-12-08")
+            ),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+
+    // Exact author matching: "li" must NOT match "Lisa Simpson", case-insensitive for "ada
+    // lovelace"
+    assertEquals(
+      listOf("article-today"),
+      search(
+          query = "",
+          sortOrder = SearchSortOrder.Newest,
+          filters = SearchFilters(author = "li"),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+    assertEquals(
+      listOf("article-today", "video-month", "old-article"),
+      search(
+          query = "",
+          sortOrder = SearchSortOrder.Newest,
+          filters = SearchFilters(author = "ADA LOVELACE"),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+
+    // Combined multi-filter FTS query
+    assertEquals(
+      listOf("video-month"),
+      search(
+          query = "kotlin",
+          sourceIds = listOf("feed-2"),
+          filters =
+            SearchFilters(
+              readStatus = SearchReadStatus.Unread,
+              contentType = SearchContentType.Videos,
+              dateRange = SearchDateRange.Last30Days,
+              author = "Ada Lovelace",
+            ),
+          now = now,
+          timeZone = tz,
+        )
+        .map { it.id },
+    )
+
+    // searchAuthors ranks by distinct post count and supports live filtering
+    val allAuthors = repository.searchAuthors()
+    assertEquals(listOf("Ada Lovelace", "Li", "Lisa Simpson"), allAuthors.map { it.name })
+    assertEquals(listOf(3L, 1L, 1L), allAuthors.map { it.postCount })
+    assertEquals(listOf("Lisa Simpson"), repository.searchAuthors("simps").map { it.name })
+
+    // searchAuthors scopes counts to the active query and non-author filters, ignoring
+    // filters.author
+    val coroutinesAuthors =
+      repository.searchAuthors(searchQuery = "coroutines", now = now, timeZone = tz)
+    assertEquals(listOf("Ada Lovelace", "Li"), coroutinesAuthors.map { it.name })
+    assertEquals(listOf(1L, 1L), coroutinesAuthors.map { it.postCount })
+    for (author in coroutinesAuthors) {
+      val matchingResults =
+        search(
+          query = "coroutines",
+          filters = SearchFilters(author = author.name),
+          now = now,
+          timeZone = tz,
+        )
+      assertEquals(matchingResults.size.toLong(), author.postCount)
+    }
+
+    val scopedAuthors =
+      repository.searchAuthors(
+        searchQuery = "kotlin",
+        sourceIds = listOf("feed-1"),
+        filters = SearchFilters(dateRange = SearchDateRange.Last30Days, author = "Lisa Simpson"),
+        now = now,
+        timeZone = tz,
+      )
+    assertEquals(listOf("Ada Lovelace", "Li", "Lisa Simpson"), scopedAuthors.map { it.name })
+    assertEquals(listOf(1L, 1L, 1L), scopedAuthors.map { it.postCount })
+
+    // Deleting a feed's posts cleans up postAuthor via BEFORE DELETE trigger
+    driver.execute(null, "DELETE FROM post WHERE id = 'podcast-week'", 0)
+    assertEquals(listOf("Ada Lovelace", "Li"), repository.searchAuthors().map { it.name })
+  }
+
+  @Test
+  fun migration74To75SeedsContentTypeAndBackfillsPostAuthorsAndPeerTubeVideos() = runTest {
+    val migDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    val nowMs = 1_700_000_000_000L
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE feed (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        description TEXT NOT NULL,
+        link TEXT NOT NULL,
+        homepageLink TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        pinnedAt INTEGER,
+        lastCleanUpAt INTEGER,
+        alwaysFetchSourceArticle INTEGER NOT NULL DEFAULT 0,
+        pinnedPosition REAL NOT NULL DEFAULT 0.0,
+        showFeedFavIcon INTEGER NOT NULL DEFAULT 1,
+        lastUpdatedAt INTEGER,
+        refreshInterval TEXT NOT NULL DEFAULT '1h',
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        hideFromAllFeeds INTEGER NOT NULL DEFAULT 0,
+        remoteId TEXT,
+        enableNotifications INTEGER NOT NULL DEFAULT 1,
+        consecutiveFetchErrors INTEGER NOT NULL DEFAULT 0,
+        syncError TEXT,
+        coverArtUrl TEXT,
+        lastFetchAttemptAt INTEGER,
+        lastSuccessfulFetchAt INTEGER,
+        lastFetchErrorType TEXT,
+        lastFetchErrorMessage TEXT,
+        isPaused INTEGER NOT NULL DEFAULT 0
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE post (
+        id TEXT NOT NULL,
+        sourceId TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        imageUrl TEXT,
+        postDate INTEGER NOT NULL,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        syncedAt INTEGER NOT NULL,
+        link TEXT NOT NULL,
+        commentsLink TEXT DEFAULT NULL,
+        flags INTEGER NOT NULL DEFAULT 0,
+        remoteId TEXT,
+        audioUrl TEXT,
+        seedColor INTEGER,
+        audioProgress INTEGER NOT NULL DEFAULT 0,
+        audioDuration INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (id, sourceId)
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE postContent (
+        id TEXT NOT NULL PRIMARY KEY,
+        feedContent TEXT,
+        articleContent TEXT,
+        feedContentLen INTEGER,
+        createdAt INTEGER NOT NULL,
+        feedContentReadingTime INTEGER DEFAULT NULL,
+        articleContentReadingTime INTEGER DEFAULT NULL,
+        chaptersUrl TEXT,
+        chaptersJson TEXT,
+        authors TEXT,
+        searchIndexVersion INTEGER NOT NULL DEFAULT 0
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE VIRTUAL TABLE post_search USING FTS5(
+        id UNINDEXED,
+        title,
+        description,
+        authors,
+        body,
+        link,
+        tokenize="unicode61 remove_diacritics 2",
+        prefix='2 3'
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO feed(id, name, icon, description, link, homepageLink, createdAt) VALUES ('f1', 'Feed 1', '', '', 'https://example.com/rss', 'https://example.com', $nowMs)",
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO post(id, sourceId, title, description, postDate, createdAt, updatedAt, syncedAt, link, audioUrl) VALUES ('pod-1', 'f1', 'Pod', 'Desc', $nowMs, $nowMs, $nowMs, $nowMs, 'https://example.com/pod', 'https://cdn.example.com/1.mp3')",
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO post(id, sourceId, title, description, postDate, createdAt, updatedAt, syncedAt, link, audioUrl) VALUES ('yt-1', 'f1', 'YT', 'Desc', $nowMs, $nowMs, $nowMs, $nowMs, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', NULL)",
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO post(id, sourceId, title, description, postDate, createdAt, updatedAt, syncedAt, link, audioUrl) VALUES ('pt-1', 'f1', 'PeerTube', 'Desc', $nowMs, $nowMs, $nowMs, $nowMs, 'https://peertube.example/videos/watch/123456', NULL)",
+      0,
+    )
+    migDriver.execute(
+      null,
+      """INSERT INTO postContent(id, feedContent, articleContent, feedContentLen, createdAt, authors, searchIndexVersion) VALUES ('pod-1', '<p>Audio</p>', NULL, 12, $nowMs, '["Host One"]', 1)""",
+      0,
+    )
+    migDriver.execute(
+      null,
+      """INSERT INTO postContent(id, feedContent, articleContent, feedContentLen, createdAt, authors, searchIndexVersion) VALUES ('yt-1', '<p>Video</p>', NULL, 12, $nowMs, '["Creator Two"]', 1)""",
+      0,
+    )
+    migDriver.execute(
+      null,
+      """INSERT INTO postContent(id, feedContent, articleContent, feedContentLen, createdAt, authors, searchIndexVersion) VALUES ('pt-1', '<p>PeerTube</p>', NULL, 15, $nowMs, '["Host One"]', 1)""",
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO post_search(id, title, description, authors, body, link) SELECT id, title, description, '', '', link FROM post",
+      0,
+    )
+
+    ReaderDatabase.Schema.migrate(migDriver, 74, 75)
+
+    val migratedDb = createDatabase(migDriver)
+    val tx = TransactionRunner(migratedDb)
+    val calc = ReadingTimeCalculator(testDispatchersProvider)
+    val migratedRepo = createRepository(migratedDb, tx, calc)
+    val migratedBackfill =
+      SearchIndexBackfillCoordinator(
+        postContentQueries = migratedDb.postContentQueries,
+        postSearchFTSQueries = migratedDb.postSearchFTSQueries,
+        transactionRunner = tx,
+        sqlDriver = migDriver,
+        readingTimeCalculator = calc,
+        dispatchersProvider = testDispatchersProvider,
+      )
+
+    // Immediately after 74->75 migration, podcasts and YouTube videos are already classified.
+    val immediatePodcasts =
+      (migratedRepo
+          .search(
+            searchQuery = "",
+            sortOrder = SearchSortOrder.Newest,
+            filters = SearchFilters(contentType = SearchContentType.Podcasts),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("pod-1"), immediatePodcasts.map { it.id })
+
+    val immediateVideos =
+      (migratedRepo
+          .search(
+            searchQuery = "",
+            sortOrder = SearchSortOrder.Newest,
+            filters = SearchFilters(contentType = SearchContentType.Videos),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("yt-1"), immediateVideos.map { it.id })
+
+    // Backfill v1 -> v2 populates postAuthor AND classifies PeerTube link as Video.
+    assertEquals(3, migratedBackfill.backfillAll(batchSize = 50L, interBatchDelayMs = 0L))
+
+    val postBackfillVideos =
+      (migratedRepo
+          .search(
+            searchQuery = "",
+            sortOrder = SearchSortOrder.Newest,
+            filters = SearchFilters(contentType = SearchContentType.Videos),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(setOf("yt-1", "pt-1"), postBackfillVideos.map { it.id }.toSet())
+
+    val authors = migratedRepo.searchAuthors()
+    assertEquals(listOf("Host One", "Creator Two"), authors.map { it.name })
+    assertEquals(listOf(2L, 1L), authors.map { it.postCount })
+
+    migDriver.close()
+  }
+
   private suspend fun search(
     query: String,
     sortOrder: SearchSortOrder = SearchSortOrder.Relevance,
+    sourceIds: List<String> = emptyList(),
+    filters: SearchFilters = SearchFilters.DEFAULT,
+    sessionPostIds: List<String> = emptyList(),
+    now: Instant = Instant.fromEpochSeconds(1_700_000_000),
+    timeZone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.UTC,
   ): List<ResolvedPost> {
     return (repository
-        .search(searchQuery = query, sortOrder = sortOrder)
+        .search(
+          searchQuery = query,
+          sortOrder = sortOrder,
+          sourceIds = sourceIds,
+          filters = filters,
+          sessionPostIds = sessionPostIds,
+          now = now,
+          timeZone = timeZone,
+        )
         .load(
           PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
         ) as PagingSource.LoadResult.Page)
@@ -636,6 +1129,7 @@ class PostSearchFullTextTest {
     description: String,
     postDate: Instant,
     link: String = "https://example.com/article",
+    audioUrl: String? = null,
   ) {
     database.postQueries.upsert(
       id = id,
@@ -649,9 +1143,10 @@ class PostSearchFullTextTest {
       syncedAt = postDate,
       link = link,
       commentsLink = null,
-      audioUrl = null,
+      audioUrl = audioUrl,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = resolvePostContentType(audioUrl = audioUrl, link = link),
     )
   }
 }

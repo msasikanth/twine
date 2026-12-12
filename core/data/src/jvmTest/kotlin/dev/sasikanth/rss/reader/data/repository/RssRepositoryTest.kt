@@ -703,6 +703,7 @@ class RssRepositoryTest {
       audioUrl = null,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = 0L,
     )
 
     // when
@@ -752,6 +753,7 @@ class RssRepositoryTest {
       audioUrl = null,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = 0L,
     )
 
     blockedWordsRepository.addWord("spam")
@@ -2332,6 +2334,7 @@ class RssRepositoryTest {
       audioUrl = null,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = 0L,
     )
   }
 
@@ -2358,6 +2361,7 @@ class RssRepositoryTest {
       audioUrl = null,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = 0L,
     )
   }
 }

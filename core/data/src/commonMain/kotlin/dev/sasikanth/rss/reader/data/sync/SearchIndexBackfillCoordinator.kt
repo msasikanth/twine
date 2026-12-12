@@ -25,6 +25,8 @@ import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
+import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
+import dev.sasikanth.rss.reader.data.utils.syncPostAuthors
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlinx.coroutines.CancellationException
@@ -114,13 +116,30 @@ class SearchIndexBackfillCoordinator(
         }
       if (batch.isEmpty()) break
 
+      val batchIds = batch.map { it.id }
+      val mediaMetadataById =
+        withContext(dispatchersProvider.databaseRead) {
+          postSearchFTSQueries.postMediaMetadataByIds(batchIds).executeAsList().associateBy {
+            it.id
+          }
+        }
+
       val prepared =
         withContext(dispatchersProvider.default) {
           batch.map { row ->
             val bodySource = row.articleContent?.takeUnless { it.isBlank() } ?: row.feedContent
             val body = readingTimeCalculator.extract(bodySource).plainText
             val authors = formatAuthorsForSearchIndex(row.authors)
-            IndexedPostContent(id = row.id, authors = authors, body = body)
+            val media = mediaMetadataById[row.id]
+            val contentType =
+              media?.let { resolvePostContentType(audioUrl = it.audioUrl, link = it.link) }
+            IndexedPostContent(
+              id = row.id,
+              encodedAuthors = row.authors,
+              authors = authors,
+              body = body,
+              contentType = contentType,
+            )
           }
         }
 
@@ -132,10 +151,21 @@ class SearchIndexBackfillCoordinator(
               body = item.body,
               id = item.id,
             )
+            syncPostAuthors(
+              postSearchFTSQueries = postSearchFTSQueries,
+              postId = item.id,
+              encodedAuthors = item.encodedAuthors,
+            )
+            if (item.contentType != null) {
+              postSearchFTSQueries.updatePostContentType(
+                contentType = item.contentType,
+                id = item.id,
+              )
+            }
           }
           postContentQueries.markSearchIndexed(
             version = CURRENT_SEARCH_INDEX_VERSION,
-            ids = prepared.map { it.id },
+            ids = batchIds,
           )
         }
       }
@@ -158,7 +188,13 @@ class SearchIndexBackfillCoordinator(
     return totalIndexed
   }
 
-  private data class IndexedPostContent(val id: String, val authors: String, val body: String)
+  private data class IndexedPostContent(
+    val id: String,
+    val encodedAuthors: String?,
+    val authors: String,
+    val body: String,
+    val contentType: Long?,
+  )
 
   companion object {
     const val DEFAULT_BATCH_SIZE = 50L

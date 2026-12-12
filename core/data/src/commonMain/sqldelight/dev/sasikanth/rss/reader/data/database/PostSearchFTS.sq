@@ -9,11 +9,28 @@ CREATE VIRTUAL TABLE IF NOT EXISTS post_search USING FTS5(
   prefix='2 3'
 );
 
+CREATE TABLE IF NOT EXISTS postAuthor (
+  postId TEXT NOT NULL,
+  name TEXT NOT NULL,
+  normalizedName TEXT NOT NULL,
+  PRIMARY KEY (postId, normalizedName)
+);
+
+CREATE INDEX IF NOT EXISTS post_author_name_index
+ON postAuthor(normalizedName, postId);
+
 CREATE TRIGGER IF NOT EXISTS
 post_search_fts_BEFORE_DELETE
 BEFORE DELETE ON post
 WHEN (SELECT COUNT(*) FROM post WHERE id = old.id) = 1
 BEGIN DELETE FROM post_search WHERE id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS
+post_author_BEFORE_DELETE
+BEFORE DELETE ON post
+WHEN (SELECT COUNT(*) FROM post WHERE id = old.id) = 1
+BEGIN DELETE FROM postAuthor WHERE postId = old.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS
@@ -47,6 +64,76 @@ UPDATE post_search
 SET authors = :authors
 WHERE id = :id;
 
+deletePostAuthors:
+DELETE FROM postAuthor
+WHERE postId = :postId;
+
+insertPostAuthor:
+INSERT OR REPLACE INTO postAuthor(postId, name, normalizedName)
+VALUES (:postId, :name, :normalizedName);
+
+postMediaMetadataByIds:
+SELECT DISTINCT id, audioUrl, link
+FROM post
+WHERE id IN :ids;
+
+updatePostContentType:
+UPDATE post
+SET contentType = :contentType
+WHERE id = :id AND contentType != :contentType;
+
+searchAuthors:
+SELECT
+  MIN(pa.name) AS name,
+  pa.normalizedName,
+  COUNT(*) AS postCount
+FROM postAuthor pa
+INNER JOIN post p ON p.id = pa.postId
+INNER JOIN feed f ON p.sourceId = f.id
+WHERE f.isDeleted = 0
+  AND (p.flags & 4) == 0
+  AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
+  AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
+  AND (
+    :readStatus = 0
+    OR (:readStatus = 1 AND ((p.flags & 2) == 0 OR p.id IN :sessionPostIds))
+    OR (:readStatus = 2 AND (p.flags & 2) != 0)
+  )
+  AND (:contentType = -1 OR p.contentType = :contentType)
+  AND (:dateAfter IS NULL OR p.postDate >= :dateAfter)
+  AND (:dateBefore IS NULL OR p.postDate <= :dateBefore)
+  AND (:query = '' OR instr(pa.normalizedName, :query) > 0)
+GROUP BY pa.normalizedName
+ORDER BY postCount DESC, pa.normalizedName ASC
+LIMIT :limit;
+
+searchAuthorsForQuery:
+SELECT
+  MIN(pa.name) AS name,
+  pa.normalizedName,
+  COUNT(*) AS postCount
+FROM post_search ps
+INNER JOIN post p ON p.id = ps.id
+INNER JOIN feed f ON p.sourceId = f.id
+INNER JOIN postAuthor pa ON pa.postId = p.id
+WHERE ps.post_search MATCH :searchQuery
+  AND f.isDeleted = 0
+  AND (p.flags & 4) == 0
+  AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
+  AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
+  AND (
+    :readStatus = 0
+    OR (:readStatus = 1 AND ((p.flags & 2) == 0 OR p.id IN :sessionPostIds))
+    OR (:readStatus = 2 AND (p.flags & 2) != 0)
+  )
+  AND (:contentType = -1 OR p.contentType = :contentType)
+  AND (:dateAfter IS NULL OR p.postDate >= :dateAfter)
+  AND (:dateBefore IS NULL OR p.postDate <= :dateBefore)
+  AND (:query = '' OR instr(pa.normalizedName, :query) > 0)
+GROUP BY pa.normalizedName
+ORDER BY postCount DESC, pa.normalizedName ASC
+LIMIT :limit;
+
 countSearchResults:
 SELECT COUNT(*)
 FROM post_search ps
@@ -58,9 +145,19 @@ WHERE ps.post_search MATCH :searchQuery
   AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
   AND (
-    :onlyUnread = 0
-    OR (p.flags & 2) == 0
-    OR p.id IN :sessionPostIds
+    :readStatus = 0
+    OR (:readStatus = 1 AND ((p.flags & 2) == 0 OR p.id IN :sessionPostIds))
+    OR (:readStatus = 2 AND (p.flags & 2) != 0)
+  )
+  AND (:contentType = -1 OR p.contentType = :contentType)
+  AND (:dateAfter IS NULL OR p.postDate >= :dateAfter)
+  AND (:dateBefore IS NULL OR p.postDate <= :dateBefore)
+  AND (
+    :authorNormalized = ''
+    OR EXISTS (
+      SELECT 1 FROM postAuthor pa
+      WHERE pa.postId = p.id AND pa.normalizedName = :authorNormalized
+    )
   );
 
 search:
@@ -100,9 +197,19 @@ WHERE post_search MATCH :searchQuery
   AND (:isSourceIdsEmpty OR post.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0)
   AND (
-    :onlyUnread = 0
-    OR (post.flags & 2) == 0
-    OR post.id IN :sessionPostIds
+    :readStatus = 0
+    OR (:readStatus = 1 AND ((post.flags & 2) == 0 OR post.id IN :sessionPostIds))
+    OR (:readStatus = 2 AND (post.flags & 2) != 0)
+  )
+  AND (:contentType = -1 OR post.contentType = :contentType)
+  AND (:dateAfter IS NULL OR post.postDate >= :dateAfter)
+  AND (:dateBefore IS NULL OR post.postDate <= :dateBefore)
+  AND (
+    :authorNormalized = ''
+    OR EXISTS (
+      SELECT 1 FROM postAuthor pa
+      WHERE pa.postId = post.id AND pa.normalizedName = :authorNormalized
+    )
   )
 ORDER BY
   CASE WHEN :sortOrder = 'relevance' THEN bm25(post_search, 0.0, 10.0, 5.0, 6.0, 1.0, 2.0) END ASC,
@@ -120,9 +227,19 @@ SELECT COUNT(*) FROM (
     AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
     AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
     AND (
-      :onlyUnread = 0
-      OR (p.flags & 2) == 0
-      OR p.id IN :sessionPostIds
+      :readStatus = 0
+      OR (:readStatus = 1 AND ((p.flags & 2) == 0 OR p.id IN :sessionPostIds))
+      OR (:readStatus = 2 AND (p.flags & 2) != 0)
+    )
+    AND (:contentType = -1 OR p.contentType = :contentType)
+    AND (:dateAfter IS NULL OR p.postDate >= :dateAfter)
+    AND (:dateBefore IS NULL OR p.postDate <= :dateBefore)
+    AND (
+      :authorNormalized = ''
+      OR EXISTS (
+        SELECT 1 FROM postAuthor pa
+        WHERE pa.postId = p.id AND pa.normalizedName = :authorNormalized
+      )
     )
 );
 
@@ -159,9 +276,19 @@ WHERE feed.isDeleted = 0
   AND (:isSourceIdsEmpty OR post.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0)
   AND (
-    :onlyUnread = 0
-    OR (post.flags & 2) == 0
-    OR post.id IN :sessionPostIds
+    :readStatus = 0
+    OR (:readStatus = 1 AND ((post.flags & 2) == 0 OR post.id IN :sessionPostIds))
+    OR (:readStatus = 2 AND (post.flags & 2) != 0)
+  )
+  AND (:contentType = -1 OR post.contentType = :contentType)
+  AND (:dateAfter IS NULL OR post.postDate >= :dateAfter)
+  AND (:dateBefore IS NULL OR post.postDate <= :dateBefore)
+  AND (
+    :authorNormalized = ''
+    OR EXISTS (
+      SELECT 1 FROM postAuthor pa
+      WHERE pa.postId = post.id AND pa.normalizedName = :authorNormalized
+    )
   )
 GROUP BY post.id, post.sourceId
 ORDER BY

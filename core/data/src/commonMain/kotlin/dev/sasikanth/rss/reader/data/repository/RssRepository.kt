@@ -31,6 +31,9 @@ import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SearchAuthor
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
+import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.SourceType
@@ -38,6 +41,7 @@ import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSyncPerFeed
 import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
+import dev.sasikanth.rss.reader.core.model.local.resolveBounds
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.data.database.AppConfigQueries
@@ -56,8 +60,10 @@ import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
 import dev.sasikanth.rss.reader.data.utils.mapToFeedShowFavIconSettings
+import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
 import dev.sasikanth.rss.reader.data.utils.resolveSearchSnippet
 import dev.sasikanth.rss.reader.data.utils.sanitizeSearchQuery
+import dev.sasikanth.rss.reader.data.utils.syncPostAuthors
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
@@ -288,6 +294,8 @@ class RssRepository(
             flags = flags,
             isDateParsedCorrectly = if (postPayload.isDateParsedCorrectly) 1 else 0,
             remoteId = postPayload.remoteId,
+            contentType =
+              resolvePostContentType(audioUrl = postPayload.audioUrl, link = postPayload.link),
           )
 
           val encodedChaptersJson =
@@ -332,6 +340,13 @@ class RssRepository(
             postSearchFTSQueries.updateSearchAuthors(
               authors = formatAuthorsForSearchIndex(effectiveEncodedAuthors),
               id = prepared.postId,
+            )
+          }
+          if (existing == null || (encodedAuthors != null && encodedAuthors != existing.authors)) {
+            syncPostAuthors(
+              postSearchFTSQueries = postSearchFTSQueries,
+              postId = prepared.postId,
+              encodedAuthors = effectiveEncodedAuthors,
             )
           }
         }
@@ -685,17 +700,84 @@ class RssRepository(
     feedRepository.applyRemoteFeedsHealth(updates)
   }
 
+  suspend fun searchAuthors(
+    query: String = "",
+    searchQuery: String = "",
+    sourceIds: List<String> = emptyList(),
+    filters: SearchFilters = SearchFilters.DEFAULT,
+    sessionPostIds: List<String> = emptyList(),
+    now: Instant = Clock.System.now(),
+    timeZone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault(),
+    limit: Long = 50L,
+  ): List<SearchAuthor> {
+    val normalizedQuery = query.trim().lowercase()
+    val sanitizedSearchQuery = sanitizeSearchQuery(searchQuery)
+    val onlyBookmarkedFlag = if (filters.onlyBookmarked) 1L else 0L
+    val readStatusFlag = filters.readStatus.sqlValue
+    val contentTypeFlag = filters.contentType.sqlValue
+    val dateBounds = filters.dateRange.resolveBounds(now = now, timeZone = timeZone)
+
+    return withContext(dispatchersProvider.databaseRead) {
+      if (sanitizedSearchQuery.isNotEmpty()) {
+        postSearchFTSQueries
+          .searchAuthorsForQuery(
+            searchQuery = sanitizedSearchQuery,
+            isSourceIdsEmpty = sourceIds.isEmpty(),
+            sourceIds = sourceIds,
+            onlyBookmarked = onlyBookmarkedFlag,
+            readStatus = readStatusFlag,
+            sessionPostIds = sessionPostIds,
+            contentType = contentTypeFlag,
+            dateAfter = dateBounds.after,
+            dateBefore = dateBounds.before,
+            query = normalizedQuery,
+            limit = limit,
+          ) { name, normalizedName, postCount ->
+            SearchAuthor(name = name, normalizedName = normalizedName, postCount = postCount)
+          }
+          .executeAsList()
+      } else {
+        postSearchFTSQueries
+          .searchAuthors(
+            isSourceIdsEmpty = sourceIds.isEmpty(),
+            sourceIds = sourceIds,
+            onlyBookmarked = onlyBookmarkedFlag,
+            readStatus = readStatusFlag,
+            sessionPostIds = sessionPostIds,
+            contentType = contentTypeFlag,
+            dateAfter = dateBounds.after,
+            dateBefore = dateBounds.before,
+            query = normalizedQuery,
+            limit = limit,
+          ) { name, normalizedName, postCount ->
+            SearchAuthor(name = name, normalizedName = normalizedName, postCount = postCount)
+          }
+          .executeAsList()
+      }
+    }
+  }
+
   fun search(
     searchQuery: String,
     sortOrder: SearchSortOrder,
     sourceIds: List<String> = emptyList(),
     onlyBookmarked: Boolean = false,
     onlyUnread: Boolean = false,
+    filters: SearchFilters =
+      SearchFilters(
+        readStatus = if (onlyUnread) SearchReadStatus.Unread else SearchReadStatus.All,
+        onlyBookmarked = onlyBookmarked,
+      ),
     sessionPostIds: List<String> = emptyList(),
+    now: Instant = Clock.System.now(),
+    timeZone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault(),
   ): PagingSource<Int, ResolvedPost> {
     val sanitizedSearchQuery = sanitizeSearchQuery(searchQuery)
-    val onlyBookmarkedFlag = if (onlyBookmarked) 1L else 0L
-    val onlyUnreadFlag = if (onlyUnread) 1L else 0L
+    val onlyBookmarkedFlag = if (filters.onlyBookmarked) 1L else 0L
+    val readStatusFlag = filters.readStatus.sqlValue
+    val contentTypeFlag = filters.contentType.sqlValue
+    val dateBounds = filters.dateRange.resolveBounds(now = now, timeZone = timeZone)
+    val authorNormalized = filters.author?.trim()?.lowercase().orEmpty()
 
     return if (sanitizedSearchQuery.isNotEmpty()) {
       QueryPagingSource(
@@ -705,8 +787,12 @@ class RssRepository(
             isSourceIdsEmpty = sourceIds.isEmpty(),
             sourceIds = sourceIds,
             onlyBookmarked = onlyBookmarkedFlag,
-            onlyUnread = onlyUnreadFlag,
+            readStatus = readStatusFlag,
             sessionPostIds = sessionPostIds,
+            contentType = contentTypeFlag,
+            dateAfter = dateBounds.after,
+            dateBefore = dateBounds.before,
+            authorNormalized = authorNormalized,
           ),
         transacter = postSearchFTSQueries,
         context = dispatchersProvider.databaseRead,
@@ -717,10 +803,14 @@ class RssRepository(
             isSourceIdsEmpty = sourceIds.isEmpty(),
             sourceIds = sourceIds,
             onlyBookmarked = onlyBookmarkedFlag,
-            onlyUnread = onlyUnreadFlag,
+            readStatus = readStatusFlag,
+            sessionPostIds = sessionPostIds,
+            contentType = contentTypeFlag,
+            dateAfter = dateBounds.after,
+            dateBefore = dateBounds.before,
+            authorNormalized = authorNormalized,
             limit = limit,
             offset = offset,
-            sessionPostIds = sessionPostIds,
             mapper = {
               id,
               sourceId,
@@ -792,8 +882,12 @@ class RssRepository(
             isSourceIdsEmpty = sourceIds.isEmpty(),
             sourceIds = sourceIds,
             onlyBookmarked = onlyBookmarkedFlag,
-            onlyUnread = onlyUnreadFlag,
+            readStatus = readStatusFlag,
             sessionPostIds = sessionPostIds,
+            contentType = contentTypeFlag,
+            dateAfter = dateBounds.after,
+            dateBefore = dateBounds.before,
+            authorNormalized = authorNormalized,
           ),
         transacter = postSearchFTSQueries,
         context = dispatchersProvider.databaseRead,
@@ -803,10 +897,14 @@ class RssRepository(
             isSourceIdsEmpty = sourceIds.isEmpty(),
             sourceIds = sourceIds,
             onlyBookmarked = onlyBookmarkedFlag,
-            onlyUnread = onlyUnreadFlag,
+            readStatus = readStatusFlag,
+            sessionPostIds = sessionPostIds,
+            contentType = contentTypeFlag,
+            dateAfter = dateBounds.after,
+            dateBefore = dateBounds.before,
+            authorNormalized = authorNormalized,
             limit = limit,
             offset = offset,
-            sessionPostIds = sessionPostIds,
             mapper = {
               id,
               sourceId,

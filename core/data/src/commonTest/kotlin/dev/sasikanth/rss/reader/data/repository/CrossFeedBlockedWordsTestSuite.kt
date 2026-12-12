@@ -231,6 +231,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flags = emptySet(),
       isDateParsedCorrectly = 1L,
       remoteId = null,
+      contentType = 0L,
     )
 
     assertEquals(
@@ -415,6 +416,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       commentsLink = null,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = 0L,
     )
 
     assertEquals(

@@ -28,6 +28,7 @@ import dev.sasikanth.rss.reader.data.sync.SearchIndexBackfillCoordinator
 import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
+import dev.sasikanth.rss.reader.data.utils.syncPostAuthors
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -88,7 +89,7 @@ class PostContentRepository(
         postContentQueries.updateArticleContent(
           articleContent = articleContent,
           articleContentReadingTime = extracted.readingTimeMinutes.toLong(),
-          searchIndexVersion = if (shouldBackfill) 0L else CURRENT_SEARCH_INDEX_VERSION,
+          resetSearchIndex = if (shouldBackfill) 1L else 0L,
           id = postId,
         )
         if (!shouldBackfill) {
@@ -156,6 +157,13 @@ class PostContentRepository(
           postSearchFTSQueries.updateSearchAuthors(
             authors = formatAuthorsForSearchIndex(effectiveEncodedAuthors),
             id = postId,
+          )
+        }
+        if (existing == null || (authors != null && authors != existing.authors)) {
+          syncPostAuthors(
+            postSearchFTSQueries = postSearchFTSQueries,
+            postId = postId,
+            encodedAuthors = effectiveEncodedAuthors,
           )
         }
       }

@@ -37,6 +37,7 @@ import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
+import dev.sasikanth.rss.reader.data.utils.syncPostAuthors
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
@@ -440,6 +441,16 @@ class FileCloudSyncService(
               postSearchFTSQueries.updateSearchAuthors(
                 authors = formatAuthorsForSearchIndex(effectiveEncodedAuthors),
                 id = remotePost.id,
+              )
+            }
+            if (
+              existing == null ||
+                (remotePost.authors != null && remotePost.authors != existing.authors)
+            ) {
+              syncPostAuthors(
+                postSearchFTSQueries = postSearchFTSQueries,
+                postId = remotePost.id,
+                encodedAuthors = effectiveEncodedAuthors,
               )
             }
           }
