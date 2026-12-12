@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,9 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -64,11 +60,13 @@ import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.resources.icons.Remove
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-private val SelectedPinnedSourceShape = RoundedCornerShape(16.dp)
-private val PinnedSourceIconShape = RoundedCornerShape(25)
+private val SelectedPinnedSourceShape = SmoothRoundedCornerShape(16.dp)
+private val PinnedSourceIconShape = SmoothRoundedCornerShape(25)
 
 internal fun LazyListScope.pinnedSources(
   pinnedSources: List<Source>,
@@ -169,18 +167,18 @@ private fun PinnedSourceItem(
               val strokeWidth = 1.dp.toPx()
               val halfStroke = strokeWidth / 2f
               val borderStroke = Stroke(width = strokeWidth)
-              val borderTopLeft = Offset(halfStroke, halfStroke)
-              val borderSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-              val radius = (minOf(size.width, size.height) * 0.25f - halfStroke).coerceAtLeast(0f)
-              val borderCornerRadius = CornerRadius(radius, radius)
+              val borderPath =
+                buildSmoothRectPath(
+                  size = size,
+                  radiusPx = size.minDimension * 0.25f,
+                  inset = halfStroke,
+                )
               onDrawWithContent {
                 drawOutline(outline, colorScheme.backdrop)
                 drawContent()
-                drawRoundRect(
+                drawPath(
+                  path = borderPath,
                   color = colorScheme.outlineVariant,
-                  topLeft = borderTopLeft,
-                  size = borderSize,
-                  cornerRadius = borderCornerRadius,
                   style = borderStroke,
                 )
               }

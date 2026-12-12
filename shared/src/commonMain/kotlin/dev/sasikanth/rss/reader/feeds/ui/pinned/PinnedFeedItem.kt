@@ -20,23 +20,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.UnreadBadge
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 
-private val PinnedFeedIconShape = RoundedCornerShape(25)
+private val PinnedFeedIconShape = SmoothRoundedCornerShape(25)
 
 @Composable
 internal fun PinnedFeedItem(
@@ -72,19 +70,15 @@ internal fun PinnedFeedItem(
             val strokeWidth = 1.dp.toPx()
             val halfStroke = strokeWidth / 2f
             val borderStroke = Stroke(width = strokeWidth)
-            val borderTopLeft = Offset(halfStroke, halfStroke)
-            val borderSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-            val radius = (minOf(size.width, size.height) * 0.25f - halfStroke).coerceAtLeast(0f)
-            val borderCornerRadius = CornerRadius(radius, radius)
+            val borderPath =
+              buildSmoothRectPath(
+                size = size,
+                radiusPx = size.minDimension * 0.25f,
+                inset = halfStroke,
+              )
             onDrawWithContent {
               drawContent()
-              drawRoundRect(
-                color = colorScheme.outlineVariant,
-                topLeft = borderTopLeft,
-                size = borderSize,
-                cornerRadius = borderCornerRadius,
-                style = borderStroke,
-              )
+              drawPath(path = borderPath, color = colorScheme.outlineVariant, style = borderStroke)
             }
           },
     )
