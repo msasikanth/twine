@@ -131,6 +131,7 @@ import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeVerticalFade
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
@@ -151,8 +152,8 @@ import twine.shared.generated.resources.feedsLetsStart
 import twine.shared.generated.resources.feedsSearchHint
 
 private val NavigationItemShape = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
-private val SelectedSourceColorShape = RoundedCornerShape(12.dp)
-private val SourceIconShape = RoundedCornerShape(8.dp)
+private val SelectedSourceColorShape = SmoothRoundedCornerShape(12.dp)
+private val SourceIconShape = SmoothRoundedCornerShape(8.dp)
 private val SearchBarShape = RoundedCornerShape(50)
 
 @Composable

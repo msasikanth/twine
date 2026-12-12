@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,12 +49,15 @@ import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
 import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.premiumPaywallYouArePro
 import twine.shared.generated.resources.twinePremium
 import twine.shared.generated.resources.twinePremiumDesc
 import twine.shared.generated.resources.twinePremiumSubscribedDesc
+
+private val BannerCardShape = SmoothRoundedCornerShape(24.dp)
 
 @Composable
 internal fun TwinePremiumBanner(
@@ -65,7 +67,7 @@ internal fun TwinePremiumBanner(
 ) {
   val colorScheme = AppTheme.colorScheme
   val isSubscribed = subscriptionResult == SubscriptionResult.Subscribed
-  val cardShape = RoundedCornerShape(24.dp)
+  val cardShape = BannerCardShape
   val cardSurface = colorScheme.surfaceContainerLow
   val borderColor =
     if (isSubscribed) {
@@ -93,7 +95,7 @@ internal fun TwinePremiumBanner(
       modifier = Modifier.fillMaxWidth().padding(20.dp).padding(end = 56.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      val badgeShape = RoundedCornerShape(12.dp)
+      val badgeShape = MaterialTheme.shapes.medium
       if (isSubscribed) {
         val badgeBrush =
           Brush.linearGradient(

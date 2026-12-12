@@ -108,6 +108,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
@@ -433,7 +434,7 @@ private fun EditFeedUrlStep(
     Column(
       modifier =
         Modifier.fillMaxWidth()
-          .clip(RoundedCornerShape(20.dp))
+          .clip(MaterialTheme.shapes.largeIncreased)
           .background(AppTheme.colorScheme.surfaceContainerLow)
           .padding(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -558,7 +559,7 @@ private fun FeedHealthErrorBanner(
   Column(
     modifier =
       modifier
-        .clip(RoundedCornerShape(16.dp))
+        .clip(MaterialTheme.shapes.large)
         .background(AppTheme.colorScheme.surfaceContainerHigh)
         .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = if (hasActions) 4.dp else 12.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -709,7 +710,7 @@ private fun FeedLabelInput(
 ) {
   Row(
     Modifier.then(modifier)
-      .clip(RoundedCornerShape(24.dp))
+      .clip(SmoothRoundedCornerShape(24.dp))
       .background(AppTheme.colorScheme.surfaceContainerLow)
       .padding(12.dp)
       .fillMaxWidth()
@@ -771,7 +772,7 @@ private fun FeedLabelInput(
           Modifier.fillMaxWidth()
             .then(
               if (canEditUrl) {
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onEditUrlClick)
+                Modifier.clip(SmoothRoundedCornerShape(10.dp)).clickable(onClick = onEditUrlClick)
               } else {
                 Modifier
               }

@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +68,7 @@ import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
 import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -175,8 +175,8 @@ internal fun ChangelogSheet(
 @Composable
 private fun RegionalPricingBanner(onClick: () -> Unit, modifier: Modifier = Modifier) {
   val colorScheme = AppTheme.colorScheme
-  val cardShape = RoundedCornerShape(20.dp)
-  val badgeShape = RoundedCornerShape(10.dp)
+  val cardShape = MaterialTheme.shapes.largeIncreased
+  val badgeShape = SmoothRoundedCornerShape(10.dp)
 
   Box(
     modifier =

@@ -132,6 +132,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
@@ -446,12 +447,14 @@ private fun FeedHealthSummaryCard(
       state.pausedCount,
     )
 
+  val cardShape = SmoothRoundedCornerShape(24.dp)
+
   Column(
     modifier =
       modifier
-        .clip(RoundedCornerShape(24.dp))
+        .clip(cardShape)
         .background(colorScheme.surfaceContainerLow)
-        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(24.dp))
+        .border(1.dp, colorScheme.outlineVariant, cardShape)
         .padding(20.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
@@ -509,7 +512,7 @@ private fun ServerManagedNoticeCard(modifier: Modifier = Modifier) {
   Text(
     modifier =
       modifier
-        .clip(RoundedCornerShape(16.dp))
+        .clip(MaterialTheme.shapes.large)
         .background(colorScheme.surfaceContainerLow)
         .padding(horizontal = 16.dp, vertical = 12.dp),
     text = stringResource(Res.string.feedHealthServerManagedNotice),
@@ -633,12 +636,14 @@ private fun FeedHealthCard(
       FeedHealthStatus.Healthy -> FeedHealthStatusDetail.None
     }
 
+  val cardShape = MaterialTheme.shapes.largeIncreased
+
   Column(
     modifier =
       modifier
-        .clip(RoundedCornerShape(20.dp))
+        .clip(cardShape)
         .background(colorScheme.surfaceContainerLow)
-        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+        .border(1.dp, colorScheme.outlineVariant, cardShape)
         .clickable(onClick = onClick)
         .padding(top = 16.dp, bottom = bottomPadding)
   ) {
@@ -697,7 +702,7 @@ private fun FeedHealthCard(
               Modifier.fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(top = 10.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(colorScheme.surfaceContainerHigh)
                 .then(
                   if (!detailState.detail.isNullOrBlank()) {

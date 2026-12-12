@@ -68,6 +68,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.Constants
@@ -186,7 +187,7 @@ internal fun ServiceLoginScreen(
             .padding(horizontal = 24.dp)
             .padding(top = 8.dp, bottom = 32.dp)
       ) {
-        val badgeShape = RoundedCornerShape(14.dp)
+        val badgeShape = SmoothRoundedCornerShape(14.dp)
         Box(
           modifier =
             Modifier.size(48.dp)
@@ -243,7 +244,7 @@ internal fun ServiceLoginScreen(
           Column {
             Spacer(Modifier.height(16.dp))
 
-            val errorShape = RoundedCornerShape(14.dp)
+            val errorShape = SmoothRoundedCornerShape(14.dp)
             Row(
               modifier =
                 Modifier.fillMaxWidth()

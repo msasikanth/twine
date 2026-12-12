@@ -81,6 +81,7 @@ import dev.sasikanth.rss.reader.resources.icons.HomeFilled
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
 import kotlinx.coroutines.flow.Flow
@@ -329,7 +330,7 @@ private fun AllFeedsOptionItem(
       Box(
         modifier =
           Modifier.requiredSize(36.dp)
-            .background(translucentStyle.default.background, RoundedCornerShape(25)),
+            .background(translucentStyle.default.background, SmoothRoundedCornerShape(25)),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
