@@ -76,50 +76,53 @@ class SavedSearchRepositoryTest {
   fun setup() {
     driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     ReaderDatabase.Schema.create(driver)
-    database =
-      ReaderDatabase(
-        driver = driver,
-        postAdapter =
-          Post.Adapter(
-            postDateAdapter = dateAdapter,
-            createdAtAdapter = dateAdapter,
-            updatedAtAdapter = dateAdapter,
-            syncedAtAdapter = dateAdapter,
-            flagsAdapter = PostFlagsAdapter,
-          ),
-        feedAdapter =
-          Feed.Adapter(
-            createdAtAdapter = dateAdapter,
-            pinnedAtAdapter = dateAdapter,
-            lastCleanUpAtAdapter = dateAdapter,
-            lastUpdatedAtAdapter = dateAdapter,
-            lastFetchAttemptAtAdapter = dateAdapter,
-            lastSuccessfulFetchAtAdapter = dateAdapter,
-          ),
-        feedGroupAdapter =
-          FeedGroup.Adapter(
-            createdAtAdapter = dateAdapter,
-            updatedAtAdapter = dateAdapter,
-            pinnedAtAdapter = dateAdapter,
-          ),
-        postContentAdapter = PostContent.Adapter(createdAtAdapter = dateAdapter),
-        blockedWordAdapter = BlockedWord.Adapter(updatedAtAdapter = dateAdapter),
-        userAdapter = User.Adapter(serviceTypeAdapter = app.cash.sqldelight.EnumColumnAdapter()),
-        readingHistoryAdapter =
-          ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
-        savedSearchAdapter =
-          SavedSearch.Adapter(
-            createdAtAdapter = dateAdapter,
-            updatedAtAdapter = dateAdapter,
-            lastUsedAtAdapter = dateAdapter,
-          ),
-      )
+    database = createDatabase(driver)
     repository =
       SavedSearchRepository(
         transactionRunner = TransactionRunner(database),
         savedSearchQueries = database.savedSearchQueries,
         dispatchersProvider = dispatchersProvider,
       )
+  }
+
+  private fun createDatabase(sqlDriver: JdbcSqliteDriver): ReaderDatabase {
+    return ReaderDatabase(
+      driver = sqlDriver,
+      postAdapter =
+        Post.Adapter(
+          postDateAdapter = dateAdapter,
+          createdAtAdapter = dateAdapter,
+          updatedAtAdapter = dateAdapter,
+          syncedAtAdapter = dateAdapter,
+          flagsAdapter = PostFlagsAdapter,
+        ),
+      feedAdapter =
+        Feed.Adapter(
+          createdAtAdapter = dateAdapter,
+          pinnedAtAdapter = dateAdapter,
+          lastCleanUpAtAdapter = dateAdapter,
+          lastUpdatedAtAdapter = dateAdapter,
+          lastFetchAttemptAtAdapter = dateAdapter,
+          lastSuccessfulFetchAtAdapter = dateAdapter,
+        ),
+      feedGroupAdapter =
+        FeedGroup.Adapter(
+          createdAtAdapter = dateAdapter,
+          updatedAtAdapter = dateAdapter,
+          pinnedAtAdapter = dateAdapter,
+        ),
+      postContentAdapter = PostContent.Adapter(createdAtAdapter = dateAdapter),
+      blockedWordAdapter = BlockedWord.Adapter(updatedAtAdapter = dateAdapter),
+      userAdapter = User.Adapter(serviceTypeAdapter = app.cash.sqldelight.EnumColumnAdapter()),
+      readingHistoryAdapter =
+        ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
+      savedSearchAdapter =
+        SavedSearch.Adapter(
+          createdAtAdapter = dateAdapter,
+          updatedAtAdapter = dateAdapter,
+          lastUsedAtAdapter = dateAdapter,
+        ),
+    )
   }
 
   @AfterTest
@@ -232,23 +235,45 @@ class SavedSearchRepositoryTest {
   }
 
   @Test
-  fun migration75CreatesSavedSearchTable() {
+  fun migration75To76CreatesSavedSearchTableAndSupportsRoundTrip() = runTest {
     val migrationDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-    val sql = java.io.File("src/commonMain/sqldelight/migrations/75.sqm").readText()
-    sql
-      .split(";")
-      .map { it.trim() }
-      .filter { it.isNotEmpty() }
-      .forEach { statement -> migrationDriver.execute(null, statement, 0) }
+    ReaderDatabase.Schema.migrate(migrationDriver, 75, 76)
 
-    val cursor =
-      migrationDriver.executeQuery(
-        null,
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='savedSearch'",
-        { cursor -> app.cash.sqldelight.db.QueryResult.Value(cursor.next().value) },
-        0,
+    val migratedDb = createDatabase(migrationDriver)
+    val migratedRepo =
+      SavedSearchRepository(
+        transactionRunner = TransactionRunner(migratedDb),
+        savedSearchQueries = migratedDb.savedSearchQueries,
+        dispatchersProvider = dispatchersProvider,
       )
-    assertTrue(cursor.value)
+
+    val filters =
+      SearchFilters(
+        readStatus = SearchReadStatus.Unread,
+        onlyBookmarked = true,
+        contentType = SearchContentType.Articles,
+      )
+    val saved =
+      migratedRepo.save(
+        name = "Migrated search",
+        query = "kotlin",
+        sortOrder = SearchSortOrder.Newest,
+        sourceId = "feed-1",
+        filters = filters,
+      )
+
+    val active = migratedRepo.savedSearches().first()
+    assertEquals(1, active.size)
+    assertEquals("Migrated search", active[0].name)
+    assertEquals("kotlin", active[0].query)
+    assertEquals(filters, active[0].filters)
+
+    migratedRepo.rename(saved.id, "Renamed migrated")
+    assertEquals("Renamed migrated", migratedRepo.savedSearches().first()[0].name)
+
+    migratedRepo.delete(saved.id)
+    assertTrue(migratedRepo.savedSearches().first().isEmpty())
+
     migrationDriver.close()
   }
 }
