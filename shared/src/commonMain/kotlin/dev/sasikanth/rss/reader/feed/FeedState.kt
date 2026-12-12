@@ -19,13 +19,47 @@ package dev.sasikanth.rss.reader.feed
 
 import androidx.compose.runtime.Immutable
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
+import dev.sasikanth.rss.reader.core.model.local.ServiceType
+
+@Immutable
+sealed interface FeedUrlUpdateError {
+  data object InvalidUrl : FeedUrlUpdateError
+
+  data object DuplicateUrl : FeedUrlUpdateError
+
+  data class FetchFailed(val errorType: FeedFetchErrorType?, val detail: String?) :
+    FeedUrlUpdateError
+}
 
 @Immutable
 data class FeedState(
   val feed: Feed?,
   val dismissSheet: Boolean,
   val globalNotificationsEnabled: Boolean,
+  val serviceType: ServiceType? = null,
+  val isRetrying: Boolean = false,
+  val isUpdatingUrl: Boolean = false,
+  val urlUpdateError: FeedUrlUpdateError? = null,
+  val urlUpdatedEventId: Int = 0,
 ) {
+
+  val canEditFeedUrl: Boolean
+    get() =
+      serviceType == null ||
+        serviceType == ServiceType.DROPBOX ||
+        serviceType == ServiceType.GOOGLE_DRIVE ||
+        (serviceType == ServiceType.MINIFLUX && feed?.remoteId?.toLongOrNull() != null)
+
+  val canPauseFeed: Boolean
+    get() =
+      serviceType == null ||
+        serviceType == ServiceType.DROPBOX ||
+        serviceType == ServiceType.GOOGLE_DRIVE ||
+        serviceType == ServiceType.MINIFLUX
+
+  val isServerManagedWithoutHealth: Boolean
+    get() = serviceType == ServiceType.FRESH_RSS || serviceType == ServiceType.BAZQUX
 
   companion object {
     internal val DEFAULT =

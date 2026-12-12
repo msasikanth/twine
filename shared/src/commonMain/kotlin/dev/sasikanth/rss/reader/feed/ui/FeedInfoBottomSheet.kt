@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -71,6 +72,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -80,20 +82,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.ContextActionItem
 import dev.sasikanth.rss.reader.components.FeedIconPicker
+import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.feed.FeedEvent
+import dev.sasikanth.rss.reader.feed.FeedState
+import dev.sasikanth.rss.reader.feed.FeedUrlUpdateError
 import dev.sasikanth.rss.reader.feed.FeedViewModel
+import dev.sasikanth.rss.reader.feedhealth.toDisplayMessage
 import dev.sasikanth.rss.reader.notifications.isNotificationsSupported
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.CopyLink
 import dev.sasikanth.rss.reader.resources.icons.DeleteOutline
+import dev.sasikanth.rss.reader.resources.icons.Edit
+import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -105,6 +115,7 @@ import dev.sasikanth.rss.reader.utils.toClipEntry
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -114,6 +125,16 @@ import twine.shared.generated.resources.alwaysFetchSourceArticle
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.delete
 import twine.shared.generated.resources.enableNotifications
+import twine.shared.generated.resources.feedEditUrlAction
+import twine.shared.generated.resources.feedEditUrlDuplicate
+import twine.shared.generated.resources.feedEditUrlHint
+import twine.shared.generated.resources.feedEditUrlInvalid
+import twine.shared.generated.resources.feedEditUrlSave
+import twine.shared.generated.resources.feedEditUrlTitle
+import twine.shared.generated.resources.feedFetchErrorTitle
+import twine.shared.generated.resources.feedHealthOpenDashboard
+import twine.shared.generated.resources.feedHealthPauseUpdates
+import twine.shared.generated.resources.feedHealthRetry
 import twine.shared.generated.resources.feedOptionCopyLink
 import twine.shared.generated.resources.feedOptionWebsite
 import twine.shared.generated.resources.feedSyncErrorDescription
@@ -128,8 +149,9 @@ import twine.shared.generated.resources.removeFeedDesc
 
 private val HORIZONTAL_PADDING = 24.dp
 
-private enum class FeedInfoStep {
+internal enum class FeedInfoStep {
   Details,
+  EditUrl,
   ConfirmDelete,
 }
 
@@ -138,6 +160,7 @@ fun FeedInfoBottomSheet(
   feedViewModel: FeedViewModel,
   dismiss: () -> Unit,
   modifier: Modifier = Modifier,
+  openFeedHealth: (() -> Unit)? = null,
 ) {
   val state by feedViewModel.state.collectAsStateWithLifecycle()
 
@@ -161,165 +184,213 @@ fun FeedInfoBottomSheet(
           .union(WindowInsets.ime.only(WindowInsetsSides.Bottom))
       },
     ) {
-      val feed = state.feed
-      var step by remember(feed?.id) { mutableStateOf(FeedInfoStep.Details) }
-      val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+      FeedInfoSheetContent(
+        state = state,
+        dispatch = feedViewModel::dispatch,
+        openFeedHealth = openFeedHealth,
+      )
+    }
+  }
+}
 
-      NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = step == FeedInfoStep.ConfirmDelete,
-      ) {
-        step = FeedInfoStep.Details
-      }
+@Composable
+internal fun FeedInfoSheetContent(
+  state: FeedState,
+  dispatch: (FeedEvent) -> Unit,
+  openFeedHealth: (() -> Unit)? = null,
+  initialStep: FeedInfoStep = FeedInfoStep.Details,
+) {
+  val feed = state.feed
+  var step by remember(feed?.id, initialStep) { mutableStateOf(initialStep) }
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
-      AnimatedContent(
-        targetState = step,
-        transitionSpec = {
-          horizontalStepTransform(
-            forward = targetState == FeedInfoStep.ConfirmDelete,
-            isRtl = isRtl,
-          )
-        },
-        label = "FeedInfoBottomSheetStep",
-      ) { currentStep ->
-        when (currentStep) {
-          FeedInfoStep.Details -> {
-            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-              if (feed != null) {
-                FeedIconPicker(
-                  modifier = Modifier.align(Alignment.CenterHorizontally),
-                  icon = feed.icon,
-                  homepageLink = feed.homepageLink,
-                  showFeedFavIcon = feed.showFeedFavIcon,
-                  onShowFeedFavIconChanged = { newValue ->
-                    feedViewModel.dispatch(FeedEvent.OnShowFeedFavIconChanged(newValue, feed.id))
-                  },
-                )
+  LaunchedEffect(state.urlUpdatedEventId) {
+    if (state.urlUpdatedEventId > 0) {
+      step = FeedInfoStep.Details
+    }
+  }
 
-                Spacer(Modifier.requiredHeight(16.dp))
+  NavigationBackHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled = step != FeedInfoStep.Details,
+  ) {
+    if (step == FeedInfoStep.EditUrl) {
+      dispatch(FeedEvent.ClearUrlUpdateError)
+    }
+    step = FeedInfoStep.Details
+  }
 
-                FeedLabelInput(
-                  modifier = Modifier.padding(horizontal = HORIZONTAL_PADDING),
-                  feed = feed,
-                  onFeedNameChange = { newFeedName ->
-                    feedViewModel.dispatch(
-                      FeedEvent.OnFeedNameChanged(newFeedName = newFeedName, feedId = feed.id)
-                    )
-                  },
-                )
+  AnimatedContent(
+    targetState = step,
+    transitionSpec = {
+      horizontalStepTransform(forward = targetState != FeedInfoStep.Details, isRtl = isRtl)
+    },
+    label = "FeedInfoBottomSheetStep",
+  ) { currentStep ->
+    when (currentStep) {
+      FeedInfoStep.Details -> {
+        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+          if (feed != null) {
+            FeedIconPicker(
+              modifier = Modifier.align(Alignment.CenterHorizontally),
+              icon = feed.icon,
+              homepageLink = feed.homepageLink,
+              showFeedFavIcon = feed.showFeedFavIcon,
+              onShowFeedFavIconChanged = { newValue ->
+                dispatch(FeedEvent.OnShowFeedFavIconChanged(newValue, feed.id))
+              },
+            )
 
-                val syncError = feed.syncError
-                if (syncError != null) {
-                  Spacer(Modifier.requiredHeight(16.dp))
+            Spacer(Modifier.requiredHeight(16.dp))
 
-                  FeedSyncError(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = HORIZONTAL_PADDING),
-                    syncError = syncError,
-                  )
-                }
+            FeedLabelInput(
+              modifier = Modifier.padding(horizontal = HORIZONTAL_PADDING),
+              feed = feed,
+              canEditUrl = state.canEditFeedUrl,
+              onFeedNameChange = { newFeedName ->
+                dispatch(FeedEvent.OnFeedNameChanged(newFeedName = newFeedName, feedId = feed.id))
+              },
+              onEditUrlClick = {
+                dispatch(FeedEvent.ClearUrlUpdateError)
+                step = FeedInfoStep.EditUrl
+              },
+            )
 
-                Spacer(Modifier.requiredHeight(8.dp))
+            val hasHealthError =
+              feed.syncError != null || (feed.consecutiveFetchErrors > 0 && !feed.isPaused)
+            if (hasHealthError) {
+              Spacer(Modifier.requiredHeight(16.dp))
 
-                FeedUnreadCount(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = HORIZONTAL_PADDING),
-                  numberOfUnreadPosts = feed.numberOfUnreadPosts,
-                  onMarkPostsAsRead = {
-                    feedViewModel.dispatch(FeedEvent.OnMarkPostsAsRead(feed.id))
-                  },
-                )
-
-                Divider()
-
-                AlwaysFetchSourceArticleSwitch(
-                  feed = feed,
-                  onValueChanged = { newValue, feedId ->
-                    feedViewModel.dispatch(
-                      FeedEvent.OnAlwaysFetchSourceArticleChanged(newValue, feedId)
-                    )
-                  },
-                )
-
-                Divider(horizontalInsets = HORIZONTAL_PADDING)
-
-                HidePostsFromAllFeedsSwitch(
-                  feed = feed,
-                  onValueChanged = { newValue, feedId ->
-                    feedViewModel.dispatch(FeedEvent.OnHideFromAllFeedsChanged(newValue, feedId))
-                  },
-                )
-
-                if (isNotificationsSupported) {
-                  Divider(horizontalInsets = HORIZONTAL_PADDING)
-
-                  EnableNotificationsSwitch(
-                    feed = feed,
-                    globalNotificationsEnabled = state.globalNotificationsEnabled,
-                    onValueChanged = { newValue, feedId ->
-                      feedViewModel.dispatch(
-                        FeedEvent.OnEnableNotificationsChanged(newValue, feedId)
-                      )
-                    },
-                  )
-                }
-
-                Divider()
-
-                FeedOptions(
-                  modifier = Modifier.padding(horizontal = HORIZONTAL_PADDING),
-                  feed = feed,
-                  onRequestDelete = { step = FeedInfoStep.ConfirmDelete },
-                )
-
-                Spacer(Modifier.requiredHeight(8.dp))
-              } else {
-                CircularProgressIndicator(
-                  modifier = Modifier.align(Alignment.CenterHorizontally),
-                  color = AppTheme.colorScheme.primary,
-                )
-              }
+              FeedHealthErrorBanner(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = HORIZONTAL_PADDING),
+                feed = feed,
+                isRetrying = state.isRetrying,
+                canRetry = !state.isServerManagedWithoutHealth || feed.syncError != null,
+                onRetryClick = { dispatch(FeedEvent.OnRetryFeed(feed.id)) },
+                onOpenFeedHealth = openFeedHealth,
+              )
             }
+
+            Spacer(Modifier.requiredHeight(8.dp))
+
+            FeedUnreadCount(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = HORIZONTAL_PADDING),
+              numberOfUnreadPosts = feed.numberOfUnreadPosts,
+              onMarkPostsAsRead = { dispatch(FeedEvent.OnMarkPostsAsRead(feed.id)) },
+            )
+
+            Divider()
+
+            AlwaysFetchSourceArticleSwitch(
+              feed = feed,
+              onValueChanged = { newValue, feedId ->
+                dispatch(FeedEvent.OnAlwaysFetchSourceArticleChanged(newValue, feedId))
+              },
+            )
+
+            Divider(horizontalInsets = HORIZONTAL_PADDING)
+
+            HidePostsFromAllFeedsSwitch(
+              feed = feed,
+              onValueChanged = { newValue, feedId ->
+                dispatch(FeedEvent.OnHideFromAllFeedsChanged(newValue, feedId))
+              },
+            )
+
+            if (state.canPauseFeed) {
+              Divider(horizontalInsets = HORIZONTAL_PADDING)
+
+              PauseFeedUpdatesSwitch(
+                feed = feed,
+                onValueChanged = { isPaused, feedId ->
+                  dispatch(FeedEvent.OnPauseFeedChanged(isPaused, feedId))
+                },
+              )
+            }
+
+            if (isNotificationsSupported) {
+              Divider(horizontalInsets = HORIZONTAL_PADDING)
+
+              EnableNotificationsSwitch(
+                feed = feed,
+                globalNotificationsEnabled = state.globalNotificationsEnabled,
+                onValueChanged = { newValue, feedId ->
+                  dispatch(FeedEvent.OnEnableNotificationsChanged(newValue, feedId))
+                },
+              )
+            }
+
+            Divider()
+
+            FeedOptions(
+              modifier = Modifier.padding(horizontal = HORIZONTAL_PADDING),
+              feed = feed,
+              onRequestDelete = { step = FeedInfoStep.ConfirmDelete },
+            )
+
+            Spacer(Modifier.requiredHeight(8.dp))
+          } else {
+            CircularProgressIndicator(
+              modifier = Modifier.align(Alignment.CenterHorizontally),
+              color = AppTheme.colorScheme.primary,
+            )
           }
-          FeedInfoStep.ConfirmDelete -> {
-            Column(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .padding(horizontal = HORIZONTAL_PADDING)
-                  .padding(bottom = 24.dp),
-              verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-              Text(
-                text = stringResource(Res.string.removeFeed),
-                style = MaterialTheme.typography.titleLarge,
-                color = AppTheme.colorScheme.onSurface,
-              )
+        }
+      }
+      FeedInfoStep.EditUrl -> {
+        if (feed != null) {
+          EditFeedUrlStep(
+            feed = feed,
+            isUpdatingUrl = state.isUpdatingUrl,
+            urlUpdateError = state.urlUpdateError,
+            onClearError = { dispatch(FeedEvent.ClearUrlUpdateError) },
+            onCancel = {
+              dispatch(FeedEvent.ClearUrlUpdateError)
+              step = FeedInfoStep.Details
+            },
+            onSave = { newUrl -> dispatch(FeedEvent.OnUpdateFeedUrl(newUrl, feed.id)) },
+          )
+        }
+      }
+      FeedInfoStep.ConfirmDelete -> {
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(horizontal = HORIZONTAL_PADDING)
+              .padding(bottom = 24.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Text(
+            text = stringResource(Res.string.removeFeed),
+            style = MaterialTheme.typography.titleLarge,
+            color = AppTheme.colorScheme.onSurface,
+          )
 
-              Text(
-                text = stringResource(Res.string.removeFeedDesc, feed?.name.orEmpty()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = AppTheme.colorScheme.onSurfaceVariant,
-              )
+          Text(
+            text = stringResource(Res.string.removeFeedDesc, feed?.name.orEmpty()),
+            style = MaterialTheme.typography.bodyMedium,
+            color = AppTheme.colorScheme.onSurfaceVariant,
+          )
 
-              Spacer(Modifier.requiredHeight(8.dp))
+          Spacer(Modifier.requiredHeight(8.dp))
 
-              Row(modifier = Modifier.fillMaxWidth()) {
-                InverseButton(
-                  modifier = Modifier.weight(1f),
-                  text = stringResource(Res.string.buttonCancel),
-                  onClick = { step = FeedInfoStep.Details },
-                )
+          Row(modifier = Modifier.fillMaxWidth()) {
+            InverseButton(
+              modifier = Modifier.weight(1f),
+              text = stringResource(Res.string.buttonCancel),
+              onClick = { step = FeedInfoStep.Details },
+            )
 
-                Spacer(Modifier.requiredWidth(16.dp))
+            Spacer(Modifier.requiredWidth(16.dp))
 
-                TranslucentButton(
-                  modifier = Modifier.weight(1f),
-                  text = stringResource(Res.string.delete),
-                  onClick = {
-                    feedViewModel.dispatch(FeedEvent.RemoveFeedClicked)
-                    step = FeedInfoStep.Details
-                  },
-                )
-              }
-            }
+            TranslucentButton(
+              modifier = Modifier.weight(1f),
+              text = stringResource(Res.string.delete),
+              onClick = {
+                dispatch(FeedEvent.RemoveFeedClicked)
+                step = FeedInfoStep.Details
+              },
+            )
           }
         }
       }
@@ -328,32 +399,244 @@ fun FeedInfoBottomSheet(
 }
 
 @Composable
-private fun FeedSyncError(syncError: String, modifier: Modifier = Modifier) {
+private fun EditFeedUrlStep(
+  feed: Feed,
+  isUpdatingUrl: Boolean,
+  urlUpdateError: FeedUrlUpdateError?,
+  onClearError: () -> Unit,
+  onCancel: () -> Unit,
+  onSave: (String) -> Unit,
+) {
+  val urlInput = remember(feed.id, feed.link) { TextFieldState(feed.link) }
+  val focusManager = LocalFocusManager.current
+  val textSelectionColors =
+    TextSelectionColors(
+      handleColor = AppTheme.colorScheme.primary,
+      backgroundColor = AppTheme.colorScheme.primary.copy(0.4f),
+    )
+
+  LaunchedEffect(urlInput) {
+    snapshotFlow { urlInput.text.toString() }.drop(1).collectLatest { onClearError() }
+  }
+
+  Column(
+    modifier =
+      Modifier.fillMaxWidth().padding(horizontal = HORIZONTAL_PADDING).padding(bottom = 24.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Text(
+      text = stringResource(Res.string.feedEditUrlTitle),
+      style = MaterialTheme.typography.titleLarge,
+      color = AppTheme.colorScheme.onSurface,
+    )
+
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .clip(RoundedCornerShape(20.dp))
+          .background(AppTheme.colorScheme.surfaceContainerLow)
+          .padding(horizontal = 16.dp, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Text(
+        text = stringResource(Res.string.feedEditUrlHint),
+        style = MaterialTheme.typography.labelSmall,
+        color = AppTheme.colorScheme.onSurfaceVariant,
+      )
+
+      CompositionLocalProvider(LocalTextSelectionColors provides textSelectionColors) {
+        BasicTextField(
+          modifier = Modifier.fillMaxWidth(),
+          state = urlInput,
+          enabled = !isUpdatingUrl,
+          keyboardOptions =
+            KeyboardOptions(
+              autoCorrectEnabled = false,
+              keyboardType = KeyboardType.Uri,
+              imeAction = ImeAction.Done,
+            ),
+          onKeyboardAction = {
+            focusManager.clearFocus()
+            onSave(urlInput.text.toString())
+          },
+          lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 3),
+          textStyle =
+            MaterialTheme.typography.bodyMedium.copy(color = AppTheme.colorScheme.onSurface),
+          cursorBrush = SolidColor(AppTheme.colorScheme.onSurface),
+        )
+      }
+    }
+
+    if (urlUpdateError != null) {
+      val errorMessage =
+        when (urlUpdateError) {
+          FeedUrlUpdateError.InvalidUrl -> stringResource(Res.string.feedEditUrlInvalid)
+          FeedUrlUpdateError.DuplicateUrl -> stringResource(Res.string.feedEditUrlDuplicate)
+          is FeedUrlUpdateError.FetchFailed -> {
+            val base = urlUpdateError.errorType.toDisplayMessage()
+            if (!urlUpdateError.detail.isNullOrBlank()) "$base (${urlUpdateError.detail})" else base
+          }
+        }
+      Text(
+        text = errorMessage,
+        style = MaterialTheme.typography.bodySmall,
+        color = AppTheme.colorScheme.error,
+      )
+    }
+
+    Spacer(Modifier.requiredHeight(4.dp))
+
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      TranslucentButton(
+        modifier = Modifier.weight(1f),
+        text = stringResource(Res.string.buttonCancel),
+        enabled = !isUpdatingUrl,
+        onClick = onCancel,
+      )
+
+      Spacer(Modifier.requiredWidth(16.dp))
+
+      Button(
+        modifier = Modifier.weight(1f),
+        enabled = !isUpdatingUrl && urlInput.text.isNotBlank(),
+        shape = RoundedCornerShape(50),
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = AppTheme.colorScheme.inverseSurface,
+            contentColor = AppTheme.colorScheme.inverseOnSurface,
+            disabledContainerColor = AppTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+            disabledContentColor = AppTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+          ),
+        onClick = {
+          focusManager.clearFocus()
+          onSave(urlInput.text.toString())
+        },
+      ) {
+        if (isUpdatingUrl) {
+          CircularProgressIndicator(
+            modifier = Modifier.requiredSize(18.dp),
+            strokeWidth = 2.dp,
+            color = AppTheme.colorScheme.inverseOnSurface,
+          )
+        } else {
+          Text(
+            text = stringResource(Res.string.feedEditUrlSave),
+            style = MaterialTheme.typography.labelLarge,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun FeedHealthErrorBanner(
+  feed: Feed,
+  isRetrying: Boolean,
+  canRetry: Boolean,
+  onRetryClick: () -> Unit,
+  onOpenFeedHealth: (() -> Unit)?,
+  modifier: Modifier = Modifier,
+) {
+  val isSyncError = feed.syncError != null
+  val title =
+    if (isSyncError) {
+      stringResource(Res.string.feedSyncErrorTitle)
+    } else {
+      stringResource(Res.string.feedFetchErrorTitle)
+    }
+  val summary =
+    if (isSyncError) {
+      stringResource(Res.string.feedSyncErrorDescription)
+    } else {
+      feed.lastFetchErrorType.toDisplayMessage()
+    }
+  val detail = feed.syncError ?: feed.lastFetchErrorMessage
+
+  val hasActions = canRetry || onOpenFeedHealth != null
+
   Column(
     modifier =
       modifier
         .clip(RoundedCornerShape(16.dp))
         .background(AppTheme.colorScheme.surfaceContainerHigh)
-        .padding(horizontal = 16.dp, vertical = 12.dp),
+        .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = if (hasActions) 4.dp else 12.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Text(
-      text = stringResource(Res.string.feedSyncErrorTitle),
+      text = title,
       color = AppTheme.colorScheme.error,
       style = MaterialTheme.typography.labelLarge,
     )
 
     Text(
-      text = stringResource(Res.string.feedSyncErrorDescription),
+      text = summary,
       color = AppTheme.colorScheme.onSurface,
       style = MaterialTheme.typography.bodySmall,
     )
 
-    Text(
-      text = syncError,
-      color = AppTheme.colorScheme.onSurfaceVariant,
-      style = MaterialTheme.typography.bodySmall,
-    )
+    if (!detail.isNullOrBlank()) {
+      Text(
+        text = detail,
+        color = AppTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+
+    if (hasActions) {
+      Row(
+        modifier = Modifier.offset(x = (-12).dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (canRetry) {
+          TextButton(
+            enabled = !isRetrying,
+            onClick = onRetryClick,
+            shape = MaterialTheme.shapes.medium,
+            colors =
+              ButtonDefaults.textButtonColors(
+                contentColor = AppTheme.colorScheme.primary,
+                disabledContentColor = AppTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+              ),
+          ) {
+            if (isRetrying) {
+              CircularProgressIndicator(
+                modifier = Modifier.requiredSize(16.dp),
+                strokeWidth = 2.dp,
+                color = AppTheme.colorScheme.primary,
+              )
+            } else {
+              Icon(
+                modifier = Modifier.requiredSize(16.dp),
+                imageVector = TwineIcons.Refresh,
+                contentDescription = null,
+              )
+            }
+            Spacer(Modifier.requiredWidth(6.dp))
+            Text(
+              text = stringResource(Res.string.feedHealthRetry),
+              style = MaterialTheme.typography.labelLarge,
+            )
+          }
+        }
+
+        if (onOpenFeedHealth != null) {
+          TextButton(
+            onClick = onOpenFeedHealth,
+            shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.textButtonColors(contentColor = AppTheme.colorScheme.onSurface),
+          ) {
+            Text(
+              text = stringResource(Res.string.feedHealthOpenDashboard),
+              style = MaterialTheme.typography.labelLarge,
+            )
+          }
+        }
+      }
+    }
   }
 }
 
@@ -419,8 +702,10 @@ private fun FeedUnreadCount(
 @Composable
 private fun FeedLabelInput(
   feed: Feed,
+  canEditUrl: Boolean,
   modifier: Modifier = Modifier,
   onFeedNameChange: (String) -> Unit,
+  onEditUrlClick: () -> Unit,
 ) {
   Row(
     Modifier.then(modifier)
@@ -478,17 +763,40 @@ private fun FeedLabelInput(
 
       HorizontalDivider(
         color = AppTheme.colorScheme.outline,
-        modifier = Modifier.padding(end = 32.dp),
+        modifier = Modifier.padding(end = if (canEditUrl) 0.dp else 32.dp),
       )
 
-      Text(
-        modifier = Modifier.padding(end = 8.dp),
-        text = feed.link,
-        maxLines = 2,
-        overflow = TextOverflow.MiddleEllipsis,
-        style = MaterialTheme.typography.labelSmall,
-        color = AppTheme.colorScheme.onSurfaceVariant,
-      )
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .then(
+              if (canEditUrl) {
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onEditUrlClick)
+              } else {
+                Modifier
+              }
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          modifier = Modifier.weight(1f).padding(end = 8.dp),
+          text = feed.link,
+          maxLines = 2,
+          overflow = TextOverflow.MiddleEllipsis,
+          style = MaterialTheme.typography.labelSmall,
+          color = AppTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (canEditUrl) {
+          IconButton(
+            icon = TwineIcons.Edit,
+            contentDescription = stringResource(Res.string.feedEditUrlAction),
+            size = IconButtonSize.Small,
+            tint = AppTheme.colorScheme.onSurfaceVariant,
+            onClick = onEditUrlClick,
+          )
+        }
+      }
     }
   }
 }
@@ -534,6 +842,20 @@ private fun AlwaysFetchSourceArticleSwitch(
     checked = feed.alwaysFetchSourceArticle,
     modifier = modifier,
     onValueChanged = { newValue -> onValueChanged(newValue, feed.id) },
+  )
+}
+
+@Composable
+private fun PauseFeedUpdatesSwitch(
+  feed: Feed,
+  modifier: Modifier = Modifier,
+  onValueChanged: (isPaused: Boolean, feedId: String) -> Unit,
+) {
+  FeedOptionSwitch(
+    title = stringResource(Res.string.feedHealthPauseUpdates),
+    checked = feed.isPaused,
+    modifier = modifier,
+    onValueChanged = { isPaused -> onValueChanged(isPaused, feed.id) },
   )
 }
 

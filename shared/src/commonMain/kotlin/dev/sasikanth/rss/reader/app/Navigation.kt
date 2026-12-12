@@ -1057,7 +1057,21 @@ fun EntryProviderScope<NavKey>.feedInfoDialog(
     val viewModel = viewModel {
       feedViewModel(SavedStateHandle(mapOf("feedId" to modalRoute.feedId)))
     }
-    FeedInfoBottomSheet(feedViewModel = viewModel, dismiss = { navigator.goBack() })
+    val isFromFeedHealth =
+      navigator.backStack.lastOrNull { !it.isBottomSheetOverlay() } is Screen.FeedHealth
+    FeedInfoBottomSheet(
+      feedViewModel = viewModel,
+      dismiss = { navigator.goBack() },
+      openFeedHealth =
+        if (!isFromFeedHealth) {
+          {
+            navigator.goBack()
+            navigator.navigate(Screen.FeedHealth)
+          }
+        } else {
+          null
+        },
+    )
   }
 }
 
