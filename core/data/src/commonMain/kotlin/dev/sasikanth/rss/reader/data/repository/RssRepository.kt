@@ -17,6 +17,7 @@
 package dev.sasikanth.rss.reader.data.repository
 
 import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
@@ -53,6 +54,7 @@ import dev.sasikanth.rss.reader.data.database.PostContentQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
+import dev.sasikanth.rss.reader.data.database.SavedSearchQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.sync.ReadPostSyncEntity
 import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
@@ -95,6 +97,7 @@ class RssRepository(
   private val blockedWordsQueries: BlockedWordsQueries,
   private val appConfigQueries: AppConfigQueries,
   private val readingHistoryQueries: ReadingHistoryQueries,
+  private val savedSearchQueries: SavedSearchQueries,
   private val readingTimeCalculator: ReadingTimeCalculator,
   private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
@@ -125,6 +128,7 @@ class RssRepository(
         feedGroupQueries.deleteAll()
         blockedWordsQueries.deleteAll()
         readingHistoryQueries.deleteAll()
+        savedSearchQueries.deleteAll()
         appConfigQueries.deleteAll()
       }
     }
@@ -712,6 +716,9 @@ class RssRepository(
   ): List<SearchAuthor> {
     val normalizedQuery = query.trim().lowercase()
     val sanitizedSearchQuery = sanitizeSearchQuery(searchQuery)
+    if (searchQuery.isNotBlank() && sanitizedSearchQuery.isEmpty()) {
+      return emptyList()
+    }
     val onlyBookmarkedFlag = if (filters.onlyBookmarked) 1L else 0L
     val readStatusFlag = filters.readStatus.sqlValue
     val contentTypeFlag = filters.contentType.sqlValue
@@ -773,6 +780,9 @@ class RssRepository(
     timeZone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault(),
   ): PagingSource<Int, ResolvedPost> {
     val sanitizedSearchQuery = sanitizeSearchQuery(searchQuery)
+    if (searchQuery.isNotBlank() && sanitizedSearchQuery.isEmpty()) {
+      return EmptyPagingSource()
+    }
     val onlyBookmarkedFlag = if (filters.onlyBookmarked) 1L else 0L
     val readStatusFlag = filters.readStatus.sqlValue
     val contentTypeFlag = filters.contentType.sqlValue
@@ -1888,3 +1898,11 @@ private data class PreparedPostUpsert(
   val rawContentReadingTime: Int,
   val htmlContentReadingTime: Int?,
 )
+
+private class EmptyPagingSource<Value : Any> : PagingSource<Int, Value>() {
+  override fun getRefreshKey(state: PagingState<Int, Value>): Int? = null
+
+  override suspend fun load(params: LoadParams<Int>): LoadResult<Int, Value> {
+    return LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
+  }
+}

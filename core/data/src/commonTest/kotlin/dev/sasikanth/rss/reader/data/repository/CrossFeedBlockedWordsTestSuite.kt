@@ -123,6 +123,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       blockedWordsQueries = database.blockedWordsQueries,
       appConfigQueries = database.appConfigQueries,
       readingHistoryQueries = database.readingHistoryQueries,
+      savedSearchQueries = database.savedSearchQueries,
       readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
       widgetUpdater = noopWidgetUpdater,
       dispatchersProvider = dispatchersProvider,

@@ -137,6 +137,7 @@ class RssRepositoryTest {
         blockedWordsQueries = database.blockedWordsQueries,
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
+        savedSearchQueries = database.savedSearchQueries,
         readingTimeCalculator = ReadingTimeCalculator(testDispatchersProvider),
         widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = testDispatchersProvider,
@@ -2330,6 +2331,45 @@ class RssRepositoryTest {
           ) as PagingSource.LoadResult.Page)
         .data
     assertEquals(listOf("f1-unread-bookmarked"), feedOneUnreadOnly.map { it.id })
+
+    val operatorOnly =
+      (repository
+          .search(searchQuery = "AND OR NOT", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertTrue(operatorOnly.isEmpty())
+
+    val quotesOnly =
+      (repository
+          .search(searchQuery = "\"\"\"\"", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertTrue(quotesOnly.isEmpty())
+  }
+
+  @Test
+  fun deleteAllLocalDataClearsSavedSearches() = runTest {
+    val now = Instant.fromEpochSeconds(1_700_000_000)
+    database.savedSearchQueries.insert(
+      id = "saved-1",
+      name = "Kotlin",
+      query = "kotlin",
+      sortOrder = SearchSortOrder.Relevance.value,
+      sourceId = null,
+      filtersJson = "{}",
+      createdAt = now,
+      updatedAt = now,
+      lastUsedAt = now,
+    )
+    assertEquals(1, database.savedSearchQueries.allSavedSearches().executeAsList().size)
+
+    repository.deleteAllLocalData()
+
+    assertTrue(database.savedSearchQueries.allSavedSearches().executeAsList().isEmpty())
   }
 
   private fun markPostAsRead(id: String) {

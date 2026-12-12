@@ -775,6 +775,12 @@ class PostSearchFullTextTest {
     // Deleting a feed's posts cleans up postAuthor via BEFORE DELETE trigger
     driver.execute(null, "DELETE FROM post WHERE id = 'podcast-week'", 0)
     assertEquals(listOf("Ada Lovelace", "Li"), repository.searchAuthors().map { it.name })
+
+    // Operator-only queries must return empty results for both search and searchAuthors
+    assertTrue(search("AND OR NOT").isEmpty())
+    assertTrue(search("\"\"\"\"").isEmpty())
+    assertTrue(repository.searchAuthors(searchQuery = "AND OR NOT").isEmpty())
+    assertTrue(repository.searchAuthors(searchQuery = "\"\"\"\"").isEmpty())
   }
 
   @Test
@@ -1068,6 +1074,7 @@ class PostSearchFullTextTest {
       blockedWordsQueries = db.blockedWordsQueries,
       appConfigQueries = db.appConfigQueries,
       readingHistoryQueries = db.readingHistoryQueries,
+      savedSearchQueries = db.savedSearchQueries,
       readingTimeCalculator = readingTimeCalculator,
       widgetUpdater = NoopWidgetUpdater,
       dispatchersProvider = testDispatchersProvider,

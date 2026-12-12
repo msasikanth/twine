@@ -175,6 +175,7 @@ class PodcastChaptersCoordinatorTest {
         blockedWordsQueries = database.blockedWordsQueries,
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
+        savedSearchQueries = database.savedSearchQueries,
         readingTimeCalculator = readingTimeCalculator,
         widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = testDispatchersProvider,

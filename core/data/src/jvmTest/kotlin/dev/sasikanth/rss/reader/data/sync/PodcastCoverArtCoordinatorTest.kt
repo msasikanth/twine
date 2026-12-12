@@ -153,6 +153,7 @@ class PodcastCoverArtCoordinatorTest {
         blockedWordsQueries = database.blockedWordsQueries,
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
+        savedSearchQueries = database.savedSearchQueries,
         readingTimeCalculator = ReadingTimeCalculator(testDispatchersProvider),
         widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = testDispatchersProvider,
