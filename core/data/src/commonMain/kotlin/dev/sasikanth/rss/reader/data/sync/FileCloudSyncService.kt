@@ -25,6 +25,7 @@ import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.data.database.AppConfigQueries
 import dev.sasikanth.rss.reader.data.database.PostContentQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
+import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
@@ -33,7 +34,9 @@ import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
+import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
+import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
@@ -55,6 +58,7 @@ class FileCloudSyncService(
   private val appConfigQueries: AppConfigQueries,
   private val postQueries: PostQueries,
   private val postContentQueries: PostContentQueries,
+  private val postSearchFTSQueries: PostSearchFTSQueries,
   private val readingHistoryQueries: ReadingHistoryQueries,
   private val transactionRunner: TransactionRunner,
   private val readingTimeCalculator: ReadingTimeCalculator,
@@ -339,15 +343,23 @@ class FileCloudSyncService(
     rssRepository.upsertPosts(remotePosts)
 
     val remotePostsWithContent =
-      filteredRemotePosts.filter { it.feedContent != null || it.articleContent != null }
+      filteredRemotePosts.filter {
+        it.feedContent != null || it.articleContent != null || it.authors != null
+      }
     val contentUpserts =
       if (remotePostsWithContent.isNotEmpty()) {
         withContext(dispatchersProvider.default) {
           remotePostsWithContent.map { remotePost ->
-            val feedReadingTime = readingTimeCalculator.calculate(remotePost.feedContent).toLong()
-            val articleReadingTime =
-              remotePost.articleContent?.let { readingTimeCalculator.calculate(it).toLong() }
-            Triple(remotePost, feedReadingTime, articleReadingTime)
+            val extractedFeed = readingTimeCalculator.extract(remotePost.feedContent)
+            val extractedArticle =
+              remotePost.articleContent?.let { readingTimeCalculator.extract(it) }
+            PreparedCloudContentUpsert(
+              remotePost = remotePost,
+              feedPlainText = extractedFeed.plainText,
+              articlePlainText = extractedArticle?.plainText,
+              feedReadingTime = extractedFeed.readingTimeMinutes.toLong(),
+              articleReadingTime = extractedArticle?.readingTimeMinutes?.toLong(),
+            )
           }
         }
       } else {
@@ -381,19 +393,55 @@ class FileCloudSyncService(
             readingHistoryQueries.insertReadingHistoryForPosts(readAt = now, postIds = chunk)
           }
 
-          contentUpserts.forEach { (remotePost, feedReadingTime, articleReadingTime) ->
+          val existingMetadata =
+            contentUpserts
+              .map { it.remotePost.id }
+              .distinct()
+              .chunked(SQLITE_BATCH_SIZE)
+              .flatMap { chunk ->
+                postContentQueries.searchIndexMetadataByIds(chunk).executeAsList()
+              }
+              .associateBy { it.id }
+
+          contentUpserts.forEach { prepared ->
+            val remotePost = prepared.remotePost
+            val existing = existingMetadata[remotePost.id]
+            val newFeedLen = remotePost.feedContent?.length?.toLong() ?: 0L
+            val existingFeedLen = existing?.feedContentLen ?: 0L
+            val effectiveEncodedAuthors = remotePost.authors ?: existing?.authors
+            val shouldUpdateBody =
+              prepared.articlePlainText != null ||
+                existing == null ||
+                (!existing.hasArticleContent && newFeedLen > existingFeedLen)
+            val indexedBody =
+              prepared.articlePlainText?.takeIf { it.isNotBlank() } ?: prepared.feedPlainText
+
             postContentQueries.upsert(
               id = remotePost.id,
               feedContent = remotePost.feedContent,
-              feedContentLen = remotePost.feedContent?.length?.toLong() ?: 0L,
+              feedContentLen = newFeedLen,
               articleContent = remotePost.articleContent,
               createdAt = Instant.fromEpochMilliseconds(remotePost.createdAt),
-              feedContentReadingTime = feedReadingTime,
-              articleContentReadingTime = articleReadingTime,
+              feedContentReadingTime = prepared.feedReadingTime,
+              articleContentReadingTime = prepared.articleReadingTime,
               chaptersUrl = null,
               chaptersJson = null,
               authors = remotePost.authors,
+              searchIndexVersion = CURRENT_SEARCH_INDEX_VERSION,
             )
+
+            if (shouldUpdateBody) {
+              postSearchFTSQueries.updateSearchContent(
+                authors = formatAuthorsForSearchIndex(effectiveEncodedAuthors),
+                body = indexedBody,
+                id = remotePost.id,
+              )
+            } else if (remotePost.authors != null && remotePost.authors != existing.authors) {
+              postSearchFTSQueries.updateSearchAuthors(
+                authors = formatAuthorsForSearchIndex(effectiveEncodedAuthors),
+                id = remotePost.id,
+              )
+            }
           }
         }
       }
@@ -422,3 +470,11 @@ class FileCloudSyncService(
     }
   }
 }
+
+private data class PreparedCloudContentUpsert(
+  val remotePost: PostSyncEntity,
+  val feedPlainText: String,
+  val articlePlainText: String?,
+  val feedReadingTime: Long,
+  val articleReadingTime: Long?,
+)

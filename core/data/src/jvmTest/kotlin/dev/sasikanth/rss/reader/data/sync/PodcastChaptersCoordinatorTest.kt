@@ -137,11 +137,24 @@ class PodcastChaptersCoordinatorTest {
           ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
       )
     val readingTimeCalculator = ReadingTimeCalculator(testDispatchersProvider)
+    val transactionRunner = TransactionRunner(database)
+    val backfillCoordinator =
+      SearchIndexBackfillCoordinator(
+        postContentQueries = database.postContentQueries,
+        postSearchFTSQueries = database.postSearchFTSQueries,
+        transactionRunner = transactionRunner,
+        sqlDriver = driver,
+        readingTimeCalculator = readingTimeCalculator,
+        dispatchersProvider = testDispatchersProvider,
+      )
     postContentRepository =
       PostContentRepository(
-        database.postContentQueries,
-        testDispatchersProvider,
-        readingTimeCalculator,
+        postContentQueries = database.postContentQueries,
+        postSearchFTSQueries = database.postSearchFTSQueries,
+        transactionRunner = transactionRunner,
+        searchIndexBackfillCoordinator = backfillCoordinator,
+        dispatcherProvider = testDispatchersProvider,
+        readingTimeCalculator = readingTimeCalculator,
       )
     rssRepository =
       RssRepository(

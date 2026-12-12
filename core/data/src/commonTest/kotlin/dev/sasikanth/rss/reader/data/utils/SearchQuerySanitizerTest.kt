@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.data.utils
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class SearchQuerySanitizerTest {
 
@@ -32,41 +33,84 @@ class SearchQuerySanitizerTest {
   }
 
   @Test
-  fun singleWordIsQuoted() {
-    assertEquals("\"kotlin\"", sanitizeSearchQuery("kotlin"))
-    assertEquals("\"kotlin\"", sanitizeSearchQuery("  kotlin  "))
+  fun singleWordUsesPrefixWildcardWhenAtLeastTwoChars() {
+    assertEquals("\"kotlin\"*", sanitizeSearchQuery("kotlin"))
+    assertEquals("\"kotlin\"*", sanitizeSearchQuery("  kotlin  "))
+    assertEquals("\"ai\"*", sanitizeSearchQuery("ai"))
+    assertEquals("\"c\"", sanitizeSearchQuery("c"))
   }
 
   @Test
-  fun multipleWordsBecomeImplicitAndTerms() {
-    assertEquals("\"kotlin\" \"compose\"", sanitizeSearchQuery("kotlin compose"))
+  fun multipleWordsBecomeImplicitAndTermsWithPrefixWildcards() {
+    assertEquals("\"kotlin\"* \"compose\"*", sanitizeSearchQuery("kotlin compose"))
+    assertEquals("\"c\" \"programming\"*", sanitizeSearchQuery("c programming"))
     assertEquals(
-      "\"kotlin\" \"compose\" \"multiplatform\"",
+      "\"kotlin\"* \"compose\"* \"multiplatform\"*",
       sanitizeSearchQuery("  kotlin   compose\tmultiplatform  "),
     )
   }
 
   @Test
-  fun quotedPhrasesArePreservedAlongsideStandaloneTerms() {
+  fun quotedPhrasesStayExactAlongsidePrefixTerms() {
     assertEquals(
-      "\"jetpack compose\" \"kotlin\"",
+      "\"jetpack compose\" \"kotlin\"*",
       sanitizeSearchQuery("\"jetpack compose\" kotlin"),
     )
-    assertEquals("\"say\" \"hello world\" \"now\"", sanitizeSearchQuery("say \"hello world\" now"))
+    assertEquals(
+      "\"say\"* \"hello world\" \"now\"*",
+      sanitizeSearchQuery("say \"hello world\" now"),
+    )
   }
 
   @Test
   fun unclosedAndEmbeddedQuotesAreEscapedSafely() {
     assertEquals("\"jetpack compose\"", sanitizeSearchQuery("\"jetpack compose"))
-    assertEquals("\"5\"\"\" \"screen\"", sanitizeSearchQuery("5\" screen"))
-    assertEquals("\"kotlin\" \"compose\"", sanitizeSearchQuery("kotlin \"\" compose"))
+    assertEquals("\"5\"\"\"* \"screen\"*", sanitizeSearchQuery("5\" screen"))
+    assertEquals("\"kotlin\"* \"compose\"*", sanitizeSearchQuery("kotlin \"\" compose"))
   }
 
   @Test
   fun ftsOperatorsAndSpecialCharactersAreQuotedAsLiterals() {
     assertEquals(
-      "\"kotlin\" \"OR\" \"(compose)*\" \"-draft\" \"title:test\"",
+      "\"kotlin\"* \"OR\"* \"(compose)*\"* \"-draft\"* \"title:test\"*",
       sanitizeSearchQuery("kotlin OR (compose)* -draft title:test"),
+    )
+  }
+
+  @Test
+  fun resolveSearchSnippetReturnsBodyOrAuthorSnippetOnlyWhenNotVisibleInTitleOrDescription() {
+    val start = SEARCH_SNIPPET_HIGHLIGHT_START
+    val end = SEARCH_SNIPPET_HIGHLIGHT_END
+
+    val bodyHit = "…aged ${start}camembert${end} cheese…"
+    assertEquals(
+      bodyHit,
+      resolveSearchSnippet(
+        title = "French Cooking Notes",
+        description = "Weekend recipes",
+        authorSnippet = null,
+        bodySnippet = bodyHit,
+      ),
+    )
+
+    assertNull(
+      resolveSearchSnippet(
+        title = "Best Camembert Guide",
+        description = "Weekend recipes",
+        authorSnippet = null,
+        bodySnippet = bodyHit,
+      )
+    )
+
+    val authorHit = "${start}Alice${end} Smith"
+    assertEquals(
+      authorHit,
+      resolveSearchSnippet(
+        title = "Distributed Systems",
+        description = "Consensus overview",
+        authorSnippet = authorHit,
+        bodySnippet = "Consensus overview",
+      ),
     )
   }
 }

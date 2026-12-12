@@ -1,0 +1,49 @@
+DROP TRIGGER IF EXISTS post_search_fts_BEFORE_DELETE;
+DROP TRIGGER IF EXISTS post_search_fts_AFTER_UPDATE;
+DROP TRIGGER IF EXISTS post_search_fts_AFTER_INSERT;
+DROP TABLE IF EXISTS post_search;
+
+CREATE VIRTUAL TABLE IF NOT EXISTS post_search USING FTS5(
+  id TEXT NOT NULL UNINDEXED,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  authors TEXT NOT NULL,
+  body TEXT NOT NULL,
+  link TEXT NOT NULL,
+  tokenize="unicode61 remove_diacritics 2",
+  prefix='2 3'
+);
+
+INSERT INTO post_search(id, title, description, authors, body, link)
+SELECT id, title, description, '', '', link
+FROM post
+GROUP BY id;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_fts_BEFORE_DELETE
+BEFORE DELETE ON post
+WHEN (SELECT COUNT(*) FROM post WHERE id = old.id) = 1
+BEGIN DELETE FROM post_search WHERE id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_fts_AFTER_UPDATE
+AFTER UPDATE OF title, description, link ON post
+WHEN old.title != new.title OR old.description != new.description OR old.link != new.link
+BEGIN UPDATE OR IGNORE post_search SET title = new.title, description = new.description, link = new.link WHERE id = new.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_fts_AFTER_INSERT
+AFTER INSERT ON post
+BEGIN
+  INSERT INTO post_search(id, title, description, authors, body, link)
+  SELECT new.id, new.title, new.description, '', '', new.link
+  WHERE NOT EXISTS (SELECT 1 FROM post_search WHERE id = new.id);
+END;
+
+ALTER TABLE postContent ADD COLUMN searchIndexVersion INTEGER NOT NULL DEFAULT 0;
+
+CREATE INDEX IF NOT EXISTS post_content_search_index_pending
+ON postContent(createdAt DESC)
+WHERE searchIndexVersion < 1;

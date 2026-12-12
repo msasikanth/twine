@@ -28,4 +28,10 @@ interface PostsComponent {
   @AppScope
   @IntoSet
   fun providesPostSyncProcessorInitializer(bind: PostSyncProcessorInitializer): Initializer = bind
+
+  @Provides
+  @AppScope
+  @IntoSet
+  fun providesSearchIndexBackfillInitializer(bind: SearchIndexBackfillInitializer): Initializer =
+    bind
 }

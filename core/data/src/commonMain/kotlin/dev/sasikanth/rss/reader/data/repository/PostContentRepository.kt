@@ -22,7 +22,12 @@ import app.cash.sqldelight.coroutines.mapToOneOrNull
 import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.model.local.PostContent
 import dev.sasikanth.rss.reader.data.database.PostContentQueries
+import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
+import dev.sasikanth.rss.reader.data.database.TransactionRunner
+import dev.sasikanth.rss.reader.data.sync.SearchIndexBackfillCoordinator
+import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
+import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +38,9 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class PostContentRepository(
   private val postContentQueries: PostContentQueries,
+  private val postSearchFTSQueries: PostSearchFTSQueries,
+  private val transactionRunner: TransactionRunner,
+  private val searchIndexBackfillCoordinator: SearchIndexBackfillCoordinator,
   private val dispatcherProvider: DispatchersProvider,
   private val readingTimeCalculator: ReadingTimeCalculator,
 ) {
@@ -49,7 +57,8 @@ class PostContentRepository(
         articleContentReadingTime,
         chaptersUrl,
         chaptersJson,
-        authors ->
+        authors,
+        _ ->
         PostContent(
           id = id,
           feedContent = feedContent,
@@ -72,13 +81,23 @@ class PostContentRepository(
   }
 
   suspend fun updateFullArticleContent(postId: String, articleContent: String?) {
-    val readingTime = readingTimeCalculator.calculate(articleContent)
+    val extracted = readingTimeCalculator.extract(articleContent)
+    val shouldBackfill = articleContent.isNullOrBlank()
     withContext(dispatcherProvider.databaseWrite) {
-      postContentQueries.updateArticleContent(
-        articleContent = articleContent,
-        articleContentReadingTime = readingTime.toLong(),
-        id = postId,
-      )
+      transactionRunner.invoke {
+        postContentQueries.updateArticleContent(
+          articleContent = articleContent,
+          articleContentReadingTime = extracted.readingTimeMinutes.toLong(),
+          searchIndexVersion = if (shouldBackfill) 0L else CURRENT_SEARCH_INDEX_VERSION,
+          id = postId,
+        )
+        if (!shouldBackfill) {
+          postSearchFTSQueries.updateSearchBody(body = extracted.plainText, id = postId)
+        }
+      }
+    }
+    if (shouldBackfill) {
+      searchIndexBackfillCoordinator.start()
     }
   }
 
@@ -91,27 +110,55 @@ class PostContentRepository(
     chaptersJson: String? = null,
     authors: String? = null,
   ) {
-    val feedReadingTime = readingTimeCalculator.calculate(feedContent)
-    val articleReadingTime =
+    val extractedFeed = readingTimeCalculator.extract(feedContent)
+    val extractedArticle =
       if (articleContent != null) {
-        readingTimeCalculator.calculate(articleContent)
+        readingTimeCalculator.extract(articleContent)
       } else {
         null
       }
+    val indexedBody =
+      extractedArticle?.plainText?.takeIf { it.isNotBlank() } ?: extractedFeed.plainText
 
     withContext(dispatcherProvider.databaseWrite) {
-      postContentQueries.upsert(
-        id = postId,
-        feedContent = feedContent,
-        feedContentLen = feedContent?.length?.toLong() ?: 0L,
-        articleContent = articleContent,
-        createdAt = createdAt,
-        feedContentReadingTime = feedReadingTime.toLong(),
-        articleContentReadingTime = articleReadingTime?.toLong(),
-        chaptersUrl = chaptersUrl,
-        chaptersJson = chaptersJson,
-        authors = authors,
-      )
+      transactionRunner.invoke {
+        val existing =
+          postContentQueries.searchIndexMetadataByIds(listOf(postId)).executeAsOneOrNull()
+        val effectiveEncodedAuthors = authors ?: existing?.authors
+        val newFeedLen = feedContent?.length?.toLong() ?: 0L
+        val existingFeedLen = existing?.feedContentLen ?: 0L
+        val shouldUpdateBody =
+          extractedArticle != null ||
+            existing == null ||
+            (!existing.hasArticleContent && newFeedLen > existingFeedLen)
+
+        postContentQueries.upsert(
+          id = postId,
+          feedContent = feedContent,
+          feedContentLen = newFeedLen,
+          articleContent = articleContent,
+          createdAt = createdAt,
+          feedContentReadingTime = extractedFeed.readingTimeMinutes.toLong(),
+          articleContentReadingTime = extractedArticle?.readingTimeMinutes?.toLong(),
+          chaptersUrl = chaptersUrl,
+          chaptersJson = chaptersJson,
+          authors = authors,
+          searchIndexVersion = CURRENT_SEARCH_INDEX_VERSION,
+        )
+
+        if (shouldUpdateBody) {
+          postSearchFTSQueries.updateSearchContent(
+            authors = formatAuthorsForSearchIndex(effectiveEncodedAuthors),
+            body = indexedBody,
+            id = postId,
+          )
+        } else if (authors != null && authors != existing.authors) {
+          postSearchFTSQueries.updateSearchAuthors(
+            authors = formatAuthorsForSearchIndex(effectiveEncodedAuthors),
+            id = postId,
+          )
+        }
+      }
     }
   }
 
@@ -133,5 +180,6 @@ class PostContentRepository(
 
   suspend fun clearAllArticleContent() {
     withContext(dispatcherProvider.databaseWrite) { postContentQueries.clearArticleContent() }
+    searchIndexBackfillCoordinator.start()
   }
 }

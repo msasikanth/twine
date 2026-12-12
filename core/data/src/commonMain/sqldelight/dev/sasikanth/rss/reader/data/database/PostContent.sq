@@ -10,12 +10,15 @@ CREATE TABLE postContent (
   articleContentReadingTime INTEGER DEFAULT NULL,
   chaptersUrl TEXT,
   chaptersJson TEXT,
-  authors TEXT
+  authors TEXT,
+  searchIndexVersion INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE INDEX post_content_search_index_pending ON postContent(createdAt DESC) WHERE searchIndexVersion < 1;
+
 upsert:
-INSERT INTO postContent (id, feedContent, feedContentLen, articleContent, createdAt, feedContentReadingTime, articleContentReadingTime, chaptersUrl, chaptersJson, authors)
-VALUES (:id, :feedContent, :feedContentLen, :articleContent, :createdAt, :feedContentReadingTime, :articleContentReadingTime, :chaptersUrl, :chaptersJson, :authors)
+INSERT INTO postContent (id, feedContent, feedContentLen, articleContent, createdAt, feedContentReadingTime, articleContentReadingTime, chaptersUrl, chaptersJson, authors, searchIndexVersion)
+VALUES (:id, :feedContent, :feedContentLen, :articleContent, :createdAt, :feedContentReadingTime, :articleContentReadingTime, :chaptersUrl, :chaptersJson, :authors, :searchIndexVersion)
 ON CONFLICT (id) DO UPDATE SET
   feedContent = CASE WHEN COALESCE(postContent.feedContentLen, 0) < COALESCE(length(excluded.feedContent), 0) THEN excluded.feedContent ELSE postContent.feedContent END,
   feedContentLen = CASE WHEN COALESCE(postContent.feedContentLen, 0) < COALESCE(length(excluded.feedContent), 0) THEN excluded.feedContentLen ELSE postContent.feedContentLen END,
@@ -24,14 +27,16 @@ ON CONFLICT (id) DO UPDATE SET
   articleContentReadingTime = COALESCE(excluded.articleContentReadingTime, postContent.articleContentReadingTime),
   chaptersUrl = COALESCE(excluded.chaptersUrl, postContent.chaptersUrl),
   chaptersJson = COALESCE(excluded.chaptersJson, postContent.chaptersJson),
-  authors = COALESCE(excluded.authors, postContent.authors)
+  authors = COALESCE(excluded.authors, postContent.authors),
+  searchIndexVersion = MAX(postContent.searchIndexVersion, excluded.searchIndexVersion)
 WHERE
   COALESCE(postContent.feedContentLen, 0) < COALESCE(length(excluded.feedContent), 0) OR
   (excluded.articleContent IS NOT NULL AND excluded.articleContent IS NOT postContent.articleContent) OR
   (excluded.articleContentReadingTime IS NOT NULL AND excluded.articleContentReadingTime IS NOT postContent.articleContentReadingTime) OR
   (excluded.chaptersUrl IS NOT NULL AND excluded.chaptersUrl IS NOT postContent.chaptersUrl) OR
   (excluded.chaptersJson IS NOT NULL AND excluded.chaptersJson IS NOT postContent.chaptersJson) OR
-  (excluded.authors IS NOT NULL AND excluded.authors IS NOT postContent.authors);
+  (excluded.authors IS NOT NULL AND excluded.authors IS NOT postContent.authors) OR
+  excluded.searchIndexVersion > postContent.searchIndexVersion;
 
 upsertChapters:
 INSERT INTO postContent (id, createdAt, chaptersJson)
@@ -44,7 +49,10 @@ SELECT * FROM postContent
 WHERE id = :id;
 
 updateArticleContent:
-UPDATE postContent SET articleContent = :articleContent, articleContentReadingTime = :articleContentReadingTime
+UPDATE postContent
+SET articleContent = :articleContent,
+  articleContentReadingTime = :articleContentReadingTime,
+  searchIndexVersion = :searchIndexVersion
 WHERE id = :id;
 
 deleteAll:
@@ -56,5 +64,29 @@ WHERE articleContent IS NOT NULL;
 
 clearArticleContent:
 UPDATE postContent
-SET articleContent = NULL, articleContentReadingTime = NULL
+SET articleContent = NULL,
+  articleContentReadingTime = NULL,
+  searchIndexVersion = 0
 WHERE articleContent IS NOT NULL;
+
+pendingSearchIndexBatch:
+SELECT id, feedContent, articleContent, authors
+FROM postContent
+WHERE searchIndexVersion < :targetVersion
+ORDER BY createdAt DESC
+LIMIT :limit;
+
+markSearchIndexed:
+UPDATE postContent
+SET searchIndexVersion = :version
+WHERE id IN :ids;
+
+countPendingSearchIndex:
+SELECT COUNT(*)
+FROM postContent
+WHERE searchIndexVersion < :targetVersion;
+
+searchIndexMetadataByIds:
+SELECT id, feedContentLen, articleContent IS NOT NULL AS hasArticleContent, authors
+FROM postContent
+WHERE id IN :ids;

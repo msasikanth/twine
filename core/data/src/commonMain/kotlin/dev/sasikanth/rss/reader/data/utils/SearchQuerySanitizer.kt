@@ -17,11 +17,18 @@
 
 package dev.sasikanth.rss.reader.data.utils
 
+import dev.sasikanth.rss.reader.core.model.local.decodePostAuthors
+
+const val CURRENT_SEARCH_INDEX_VERSION = 1L
+const val SEARCH_SNIPPET_HIGHLIGHT_START = '\uE000'
+const val SEARCH_SNIPPET_HIGHLIGHT_END = '\uE001'
+
 /**
- * Converts user search input into an FTS5-safe query string.
+ * Converts user search input into an FTS5-safe query string for the `unicode61` tokenizer.
  *
- * Space-separated words become individual quoted FTS5 terms (implicit AND), while user-quoted
- * phrases are preserved as single exact phrases. All FTS5 syntax characters are safely escaped.
+ * Space-separated words become individual quoted FTS5 terms (implicit AND), with trailing prefix
+ * wildcards on unquoted terms of length >= 2. User-quoted phrases remain exact phrases. All FTS5
+ * syntax characters are safely escaped.
  */
 fun sanitizeSearchQuery(rawQuery: String): String {
   val trimmed = rawQuery.trim()
@@ -57,10 +64,58 @@ fun sanitizeSearchQuery(rawQuery: String): String {
       }
       val token = trimmed.substring(start, index)
       if (token.isNotEmpty()) {
-        terms += "\"${token.replace("\"", "\"\"")}\""
+        val escaped = token.replace("\"", "\"\"")
+        terms += if (token.length >= 2) "\"$escaped\"*" else "\"$escaped\""
       }
     }
   }
 
   return terms.joinToString(separator = " ")
+}
+
+fun formatAuthorsForSearchIndex(encodedAuthors: String?): String {
+  return decodePostAuthors(encodedAuthors).joinToString(separator = " ")
+}
+
+fun resolveSearchSnippet(
+  title: String,
+  description: String,
+  authorSnippet: String?,
+  bodySnippet: String?,
+): String? {
+  val bodyHighlights = extractHighlightedTerms(bodySnippet)
+  if (bodyHighlights.isNotEmpty() && hasUnshownTerm(bodyHighlights, title, description)) {
+    return bodySnippet?.trim()?.takeIf { it.isNotEmpty() }
+  }
+
+  val authorHighlights = extractHighlightedTerms(authorSnippet)
+  if (authorHighlights.isNotEmpty() && hasUnshownTerm(authorHighlights, title, description)) {
+    return authorSnippet?.trim()?.takeIf { it.isNotEmpty() }
+  }
+
+  return null
+}
+
+private fun extractHighlightedTerms(snippet: String?): List<String> {
+  if (snippet.isNullOrEmpty()) return emptyList()
+  val terms = mutableListOf<String>()
+  var cursor = 0
+  while (cursor < snippet.length) {
+    val start = snippet.indexOf(SEARCH_SNIPPET_HIGHLIGHT_START, cursor)
+    if (start == -1) break
+    val end = snippet.indexOf(SEARCH_SNIPPET_HIGHLIGHT_END, start + 1)
+    if (end == -1) break
+    val term = snippet.substring(start + 1, end).trim()
+    if (term.isNotEmpty()) {
+      terms += term
+    }
+    cursor = end + 1
+  }
+  return terms
+}
+
+private fun hasUnshownTerm(terms: List<String>, title: String, description: String): Boolean {
+  return terms.any { term ->
+    !title.contains(term, ignoreCase = true) && !description.contains(term, ignoreCase = true)
+  }
 }

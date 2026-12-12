@@ -1,9 +1,12 @@
 CREATE VIRTUAL TABLE IF NOT EXISTS post_search USING FTS5(
-  id TEXT NOT NULL PRIMARY KEY,
+  id TEXT NOT NULL UNINDEXED,
   title TEXT NOT NULL,
   description TEXT NOT NULL,
+  authors TEXT NOT NULL,
+  body TEXT NOT NULL,
   link TEXT NOT NULL,
-  tokenize="trigram"
+  tokenize="unicode61 remove_diacritics 2",
+  prefix='2 3'
 );
 
 CREATE TRIGGER IF NOT EXISTS
@@ -15,37 +18,50 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS
 post_search_fts_AFTER_UPDATE
-AFTER UPDATE OF title, description ON post
-WHEN old.title != new.title OR old.description != new.description
-BEGIN UPDATE OR IGNORE post_search SET title = new.title, description = new.description WHERE id = new.id;
+AFTER UPDATE OF title, description, link ON post
+WHEN old.title != new.title OR old.description != new.description OR old.link != new.link
+BEGIN UPDATE OR IGNORE post_search SET title = new.title, description = new.description, link = new.link WHERE id = new.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS
 post_search_fts_AFTER_INSERT
 AFTER INSERT ON post
 BEGIN
-  INSERT INTO post_search(id, title, description, link)
-  SELECT new.id, new.title, new.description, new.link
+  INSERT INTO post_search(id, title, description, authors, body, link)
+  SELECT new.id, new.title, new.description, '', '', new.link
   WHERE NOT EXISTS (SELECT 1 FROM post_search WHERE id = new.id);
 END;
 
+updateSearchContent:
+UPDATE post_search
+SET authors = :authors, body = :body
+WHERE id = :id;
+
+updateSearchBody:
+UPDATE post_search
+SET body = :body
+WHERE id = :id;
+
+updateSearchAuthors:
+UPDATE post_search
+SET authors = :authors
+WHERE id = :id;
+
 countSearchResults:
-SELECT COUNT(*) FROM (
-  SELECT DISTINCT p.id, p.sourceId
-  FROM post_search ps
-  INNER JOIN post p ON p.id = ps.id
-  INNER JOIN feed f ON p.sourceId = f.id
-  WHERE ps.post_search MATCH :searchQuery 
-    AND f.isDeleted = 0 
-    AND (p.flags & 4) == 0
-    AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
-    AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
-    AND (
-      :onlyUnread = 0 
-      OR (p.flags & 2) == 0 
-      OR p.id IN :sessionPostIds
-    )
-);
+SELECT COUNT(*)
+FROM post_search ps
+INNER JOIN post p ON p.id = ps.id
+INNER JOIN feed f ON p.sourceId = f.id
+WHERE ps.post_search MATCH :searchQuery
+  AND f.isDeleted = 0
+  AND (p.flags & 4) == 0
+  AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
+  AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
+  AND (
+    :onlyUnread = 0
+    OR (p.flags & 2) == 0
+    OR p.id IN :sessionPostIds
+  );
 
 search:
 SELECT
@@ -71,25 +87,27 @@ SELECT
   post.audioProgress AS audioProgress,
   post.audioDuration AS audioDuration,
   feed.coverArtUrl AS feedCoverArtUrl,
-  feed.link AS feedLink
+  feed.link AS feedLink,
+  snippet(post_search, 3, char(57344), char(57345), '…', 10) AS authorSnippet,
+  snippet(post_search, 4, char(57344), char(57345), '…', 20) AS bodySnippet
 FROM post_search
 INNER JOIN post ON post.id == post_search.id
 INNER JOIN feed ON post.sourceId == feed.id
 LEFT JOIN postContent pc ON post.id == pc.id
-WHERE post_search MATCH :searchQuery 
-  AND feed.isDeleted = 0 
+WHERE post_search MATCH :searchQuery
+  AND feed.isDeleted = 0
   AND (post.flags & 4) == 0
   AND (:isSourceIdsEmpty OR post.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0)
   AND (
-    :onlyUnread = 0 
-    OR (post.flags & 2) == 0 
+    :onlyUnread = 0
+    OR (post.flags & 2) == 0
     OR post.id IN :sessionPostIds
   )
-GROUP BY post.id, post.sourceId
 ORDER BY
+  CASE WHEN :sortOrder = 'relevance' THEN bm25(post_search, 0.0, 10.0, 5.0, 6.0, 1.0, 2.0) END ASC,
   CASE WHEN :sortOrder = 'oldest' THEN post.postDate END ASC,
-  CASE WHEN :sortOrder = 'newest' THEN post.postDate END DESC
+  post.postDate DESC
 LIMIT :limit OFFSET :offset;
 
 countFilteredPosts:
