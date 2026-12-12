@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -72,7 +73,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -91,6 +97,8 @@ import dev.sasikanth.rss.reader.components.image.asyncImageMemoryCacheKey
 import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_END
+import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_START
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
@@ -569,9 +577,29 @@ internal fun PostListItem(
             overflow = TextOverflow.Ellipsis,
           )
 
+          val displaySnippet =
+            remember(item.searchSnippet, colorScheme.onSurface) {
+              item.searchSnippet?.let {
+                buildSearchSnippetAnnotatedString(
+                  snippet = it,
+                  highlightColor = colorScheme.onSurface,
+                )
+              }
+            }
           val displayDescription =
             remember(item.description) { item.description.truncateForDisplay() }
-          if (displayDescription.isNotBlank()) {
+          if (displaySnippet != null && displaySnippet.isNotBlank()) {
+            Spacer(Modifier.requiredHeight(4.dp))
+
+            Text(
+              modifier = Modifier.padding(end = if (showImage) 16.dp else 0.dp),
+              style = MaterialTheme.typography.bodyMedium,
+              text = displaySnippet,
+              color = colorScheme.onSurfaceVariant,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          } else if (displayDescription.isNotBlank()) {
             Spacer(Modifier.requiredHeight(4.dp))
 
             Text(
@@ -1123,5 +1151,31 @@ private fun ExpandedPostListPreviewContent(useDarkTheme: Boolean) {
         }
       }
     }
+  }
+}
+
+internal fun buildSearchSnippetAnnotatedString(
+  snippet: String,
+  highlightColor: Color,
+): AnnotatedString = buildAnnotatedString {
+  var cursor = 0
+  while (cursor < snippet.length) {
+    val start = snippet.indexOf(SEARCH_SNIPPET_HIGHLIGHT_START, cursor)
+    if (start == -1) {
+      append(snippet.substring(cursor))
+      break
+    }
+    if (start > cursor) {
+      append(snippet.substring(cursor, start))
+    }
+    val end = snippet.indexOf(SEARCH_SNIPPET_HIGHLIGHT_END, start + 1)
+    if (end == -1) {
+      append(snippet.substring(start + 1))
+      break
+    }
+    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = highlightColor)) {
+      append(snippet.substring(start + 1, end))
+    }
+    cursor = end + 1
   }
 }
