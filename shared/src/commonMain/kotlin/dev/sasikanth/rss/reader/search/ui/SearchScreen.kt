@@ -21,7 +21,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +37,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -46,21 +44,16 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -71,13 +64,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -86,6 +76,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
@@ -95,6 +86,10 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.components.CircularIconButton
+import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
+import dev.sasikanth.rss.reader.components.ConnectedIconButton
+import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
+import dev.sasikanth.rss.reader.components.ConnectedLabelButton
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
@@ -106,6 +101,8 @@ import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SearchDateRange
+import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder.Newest
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder.Oldest
@@ -117,14 +114,12 @@ import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
-import dev.sasikanth.rss.reader.resources.icons.All
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
-import dev.sasikanth.rss.reader.resources.icons.Bookmarked
+import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.FilterList
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
-import dev.sasikanth.rss.reader.resources.icons.RadioUnselected
 import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.Sort
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -147,15 +142,12 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
-import twine.shared.generated.resources.bookmarks
-import twine.shared.generated.resources.buttonAll
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.feeds
-import twine.shared.generated.resources.filter
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.postsSearchHint
-import twine.shared.generated.resources.postsUnread
 import twine.shared.generated.resources.searchClearFilters
+import twine.shared.generated.resources.searchFiltersTitle
 import twine.shared.generated.resources.searchNoResults
 import twine.shared.generated.resources.searchResultsCount
 import twine.shared.generated.resources.searchSortMostRelevant
@@ -166,9 +158,7 @@ import twine.shared.generated.resources.searchSortOldestFirst
 import twine.shared.generated.resources.searchSortRelevance
 
 private val SearchPostMetadataConfig = PostMetadataConfig.DEFAULT.copy(enablePostSource = false)
-private val SourceChipShape = SmoothRoundedCornerShape(12.dp)
 private val SearchFieldShape = SmoothRoundedCornerShape(16.dp)
-private val SortButtonShape = SmoothRoundedCornerShape(12.dp)
 
 @Composable
 internal fun SearchScreen(
@@ -250,8 +240,20 @@ private fun SearchContent(
     }
   }
 
+  var showFiltersSheet by remember { mutableStateOf(false) }
   var showSourcePicker by remember { mutableStateOf(false) }
+  var showAuthorPicker by remember { mutableStateOf(false) }
+  var showCustomDatePicker by remember { mutableStateOf(false) }
+  var returnToFiltersSheet by remember { mutableStateOf(false) }
   val blockImages = LocalBlockImage.current
+
+  fun closeSubPickerAndReturnIfNeeded(closePicker: () -> Unit) {
+    closePicker()
+    if (returnToFiltersSheet) {
+      returnToFiltersSheet = false
+      showFiltersSheet = true
+    }
+  }
 
   Scaffold(
     modifier = modifier,
@@ -267,25 +269,44 @@ private fun SearchContent(
           query = searchQuery,
           sortOrder = searchSortOrder,
           hasActiveFilters = state.hasActiveFilters,
+          activeFilterCount = state.activeFilterCount,
+          isFiltersSheetOpen = showFiltersSheet,
           onQueryChange = { dispatch(SearchEvent.SearchQueryChanged(it)) },
           onBackClick = goBack,
           onClearClick = { dispatch(SearchEvent.ClearSearchQuery) },
           onSortOrderChanged = { dispatch(SearchEvent.SearchSortOrderChanged(it)) },
+          onFiltersClick = { showFiltersSheet = true },
           useMenuIcon = useMenuIcon,
           isDrawerOpen = isDrawerOpen,
         )
 
-        SourceFilterChips(
-          selectedSource = state.selectedSource,
-          onlyBookmarked = state.onlyBookmarked,
-          onlyUnread = state.onlyUnread,
-          onSourceClick = { showSourcePicker = true },
-          onClearSourceClick = { dispatch(SearchEvent.OnSourceChanged(null)) },
-          onOnlyBookmarkedChanged = { dispatch(SearchEvent.OnOnlyBookmarkedChanged(it)) },
-          onOnlyUnreadChanged = { dispatch(SearchEvent.OnOnlyUnreadChanged(it)) },
-        )
+        if (state.hasActiveFilters) {
+          ActiveSearchFilterChips(
+            selectedSource = state.selectedSource,
+            filters = state.filters,
+            onSourceClick = {
+              returnToFiltersSheet = false
+              showSourcePicker = true
+            },
+            onClearSourceClick = { dispatch(SearchEvent.OnSourceChanged(null)) },
+            onReadStatusChanged = { dispatch(SearchEvent.OnReadStatusChanged(it)) },
+            onOnlyBookmarkedChanged = { dispatch(SearchEvent.OnOnlyBookmarkedChanged(it)) },
+            onContentTypeChanged = { dispatch(SearchEvent.OnContentTypeChanged(it)) },
+            onDateRangeChanged = { dispatch(SearchEvent.OnDateRangeChanged(it)) },
+            onOpenCustomDateRange = {
+              returnToFiltersSheet = false
+              showCustomDatePicker = true
+            },
+            onAuthorClick = {
+              returnToFiltersSheet = false
+              dispatch(SearchEvent.LoadAuthors)
+              showAuthorPicker = true
+            },
+            onClearAuthorClick = { dispatch(SearchEvent.OnAuthorChanged(null)) },
+          )
+        }
 
-        Spacer(Modifier.requiredHeight(12.dp))
+        Spacer(Modifier.requiredHeight(8.dp))
       }
     },
     content = { padding ->
@@ -345,13 +366,15 @@ private fun SearchContent(
                     highlighted = isExpandedWidth && post.id == activeReaderPostId,
                     onClick = {
                       val activeSearch = state.activeSearch
+                      val activeFilters = activeSearch?.filters ?: state.filters
                       openPost(
                         ReaderScreenArgs.FromScreen.Search(
                           searchQuery = activeSearch?.query ?: searchQuery.text,
                           sortOrder = activeSearch?.sortOrder ?: searchSortOrder,
                           sourceIds = activeSearch?.sourceIds.orEmpty(),
-                          onlyBookmarked = activeSearch?.onlyBookmarked ?: state.onlyBookmarked,
-                          onlyUnread = activeSearch?.onlyUnread ?: state.onlyUnread,
+                          onlyBookmarked = activeFilters.onlyBookmarked,
+                          onlyUnread = activeFilters.readStatus == SearchReadStatus.Unread,
+                          filters = activeFilters,
                         ),
                         index,
                         post,
@@ -394,154 +417,75 @@ private fun SearchContent(
     contentColor = Color.Unspecified,
   )
 
+  if (showFiltersSheet) {
+    SearchFiltersSheet(
+      selectedSource = state.selectedSource,
+      filters = state.filters,
+      hasActiveFilters = state.hasActiveFilters,
+      onDismiss = { showFiltersSheet = false },
+      onResetAll = { dispatch(SearchEvent.ClearAllFilters) },
+      onOpenSourcePicker = {
+        showFiltersSheet = false
+        returnToFiltersSheet = true
+        showSourcePicker = true
+      },
+      onClearSource = { dispatch(SearchEvent.OnSourceChanged(null)) },
+      onReadStatusChanged = { dispatch(SearchEvent.OnReadStatusChanged(it)) },
+      onOnlyBookmarkedChanged = { dispatch(SearchEvent.OnOnlyBookmarkedChanged(it)) },
+      onContentTypeChanged = { dispatch(SearchEvent.OnContentTypeChanged(it)) },
+      onDateRangeChanged = { dispatch(SearchEvent.OnDateRangeChanged(it)) },
+      onOpenCustomDateRange = {
+        showFiltersSheet = false
+        returnToFiltersSheet = true
+        showCustomDatePicker = true
+      },
+      onOpenAuthorPicker = {
+        showFiltersSheet = false
+        returnToFiltersSheet = true
+        dispatch(SearchEvent.LoadAuthors)
+        showAuthorPicker = true
+      },
+      onClearAuthor = { dispatch(SearchEvent.OnAuthorChanged(null)) },
+    )
+  }
+
   if (showSourcePicker) {
     val sources = remember(sourcesProvider) { sourcesProvider() }.collectAsLazyPagingItems()
     SourcePicker(
       sources = sources,
+      selectedSourceId = state.selectedSource?.id,
       listState = sourcePickerListState,
       onSourceSelected = { source ->
         dispatch(SearchEvent.OnSourceChanged(source))
-        showSourcePicker = false
+        closeSubPickerAndReturnIfNeeded { showSourcePicker = false }
       },
-      onDismiss = { showSourcePicker = false },
+      onDismiss = { closeSubPickerAndReturnIfNeeded { showSourcePicker = false } },
     )
   }
-}
 
-@Composable
-private fun SourceFilterChips(
-  selectedSource: Source?,
-  onlyBookmarked: Boolean,
-  onlyUnread: Boolean,
-  onSourceClick: () -> Unit,
-  onClearSourceClick: () -> Unit,
-  onOnlyBookmarkedChanged: (Boolean) -> Unit,
-  onOnlyUnreadChanged: (Boolean) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
-  Row(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .horizontalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    SourceChip(
-      selected = selectedSource == null,
-      onClick = onClearSourceClick,
-      label = stringResource(Res.string.buttonAll),
-      icon = {
-        Icon(
-          imageVector = TwineIcons.All,
-          contentDescription = null,
-          modifier = Modifier.requiredSize(16.dp),
-        )
+  if (showAuthorPicker) {
+    AuthorPickerSheet(
+      authors = state.availableAuthors,
+      selectedAuthor = state.filters.author,
+      query = state.authorSearchQuery,
+      onQueryChanged = { dispatch(SearchEvent.AuthorSearchQueryChanged(it)) },
+      onAuthorSelected = { author ->
+        dispatch(SearchEvent.OnAuthorChanged(author))
+        closeSubPickerAndReturnIfNeeded { showAuthorPicker = false }
       },
-    )
-
-    if (selectedSource != null) {
-      SourceChip(
-        selected = true,
-        onClick = onSourceClick,
-        label =
-          when (selectedSource) {
-            is Feed -> selectedSource.name
-            is FeedGroup -> selectedSource.name
-            else -> ""
-          },
-        onTrailingIconClick = onClearSourceClick,
-      )
-    } else {
-      SourceChip(
-        selected = false,
-        onClick = onSourceClick,
-        label = stringResource(Res.string.filter),
-        icon = {
-          Icon(
-            imageVector = TwineIcons.FilterList,
-            contentDescription = null,
-            modifier = Modifier.requiredSize(16.dp),
-          )
-        },
-      )
-    }
-
-    SourceChip(
-      selected = onlyBookmarked,
-      onClick = { onOnlyBookmarkedChanged(!onlyBookmarked) },
-      label = stringResource(Res.string.bookmarks),
-      icon = {
-        Icon(
-          imageVector = TwineIcons.Bookmarked,
-          contentDescription = null,
-          modifier = Modifier.requiredSize(16.dp),
-        )
-      },
-    )
-
-    SourceChip(
-      selected = onlyUnread,
-      onClick = { onOnlyUnreadChanged(!onlyUnread) },
-      label = stringResource(Res.string.postsUnread),
-      icon = {
-        Icon(
-          imageVector = TwineIcons.RadioUnselected,
-          contentDescription = null,
-          modifier = Modifier.requiredSize(16.dp),
-        )
-      },
+      onDismiss = { closeSubPickerAndReturnIfNeeded { showAuthorPicker = false } },
     )
   }
-}
 
-@Composable
-private fun SourceChip(
-  selected: Boolean,
-  onClick: () -> Unit,
-  label: String,
-  modifier: Modifier = Modifier,
-  icon: @Composable (() -> Unit)? = null,
-  onTrailingIconClick: (() -> Unit)? = null,
-) {
-  val colorScheme = AppTheme.colorScheme
-  val contentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurface
-
-  Row(
-    modifier =
-      modifier
-        .clip(SourceChipShape)
-        .drawWithCache {
-          val outline = SourceChipShape.createOutline(size, layoutDirection, this)
-          onDrawBehind {
-            drawOutline(
-              outline = outline,
-              color = if (selected) colorScheme.primary else colorScheme.surfaceContainer,
-            )
-          }
-        }
-        .clickable(onClick = onClick)
-        .padding(horizontal = 12.dp, vertical = 6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    if (icon != null) {
-      CompositionLocalProvider(LocalContentColor provides contentColor) { icon() }
-    }
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelLarge,
-      color = contentColor,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
+  if (showCustomDatePicker) {
+    SearchDateRangePickerSheet(
+      initialRange = state.filters.dateRange as? SearchDateRange.Custom,
+      onConfirm = { customRange ->
+        dispatch(SearchEvent.OnDateRangeChanged(customRange))
+        closeSubPickerAndReturnIfNeeded { showCustomDatePicker = false }
+      },
+      onDismiss = { closeSubPickerAndReturnIfNeeded { showCustomDatePicker = false } },
     )
-    if (onTrailingIconClick != null) {
-      IconButton(onClick = onTrailingIconClick, modifier = Modifier.requiredSize(18.dp)) {
-        Icon(imageVector = TwineIcons.Close, contentDescription = null, tint = contentColor)
-      }
-    }
   }
 }
 
@@ -572,6 +516,7 @@ private fun SourceIcon(source: Source, modifier: Modifier = Modifier) {
 @Composable
 private fun SourcePicker(
   sources: LazyPagingItems<Source>,
+  selectedSourceId: String?,
   onSourceSelected: (Source) -> Unit,
   onDismiss: () -> Unit,
   listState: LazyListState = rememberLazyListState(),
@@ -594,7 +539,11 @@ private fun SourcePicker(
         ) { index ->
           val source = sources[index]
           if (source != null) {
-            SourcePickerItem(source = source, onClick = { onSourceSelected(source) })
+            SourcePickerItem(
+              source = source,
+              selected = source.id == selectedSourceId,
+              onClick = { onSourceSelected(source) },
+            )
           }
         }
       }
@@ -603,7 +552,12 @@ private fun SourcePicker(
 }
 
 @Composable
-private fun SourcePickerItem(source: Source, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SourcePickerItem(
+  source: Source,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
   val colorScheme = AppTheme.colorScheme
   Row(
     modifier =
@@ -622,18 +576,27 @@ private fun SourcePickerItem(source: Source, onClick: () -> Unit, modifier: Modi
           is FeedGroup -> source.name
           else -> ""
         },
+      modifier = Modifier.weight(1f),
       style = MaterialTheme.typography.bodyLarge,
-      color = colorScheme.onSurface,
+      color = if (selected) colorScheme.primary else colorScheme.onSurface,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
+    if (selected) {
+      Icon(
+        imageVector = TwineIcons.Check,
+        contentDescription = null,
+        tint = colorScheme.primary,
+        modifier = Modifier.requiredSize(20.dp),
+      )
+    }
   }
 }
 
 private enum class SearchBarTrailingAction {
-  None,
   Clear,
-  Sort,
+  SortAndFilter,
+  FilterOnly,
 }
 
 @Composable
@@ -678,10 +641,13 @@ private fun SearchBar(
   query: TextFieldValue,
   sortOrder: SearchSortOrder,
   hasActiveFilters: Boolean,
+  activeFilterCount: Int,
+  isFiltersSheetOpen: Boolean,
   onQueryChange: (TextFieldValue) -> Unit,
   onBackClick: () -> Unit,
   onClearClick: () -> Unit,
   onSortOrderChanged: (SearchSortOrder) -> Unit,
+  onFiltersClick: () -> Unit,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
 ) {
@@ -697,8 +663,8 @@ private fun SearchBar(
   val trailingAction =
     when {
       isSearchBarFocused && query.text.isNotBlank() -> SearchBarTrailingAction.Clear
-      query.text.isNotBlank() || hasActiveFilters -> SearchBarTrailingAction.Sort
-      else -> SearchBarTrailingAction.None
+      query.text.isNotBlank() || hasActiveFilters -> SearchBarTrailingAction.SortAndFilter
+      else -> SearchBarTrailingAction.FilterOnly
     }
 
   LaunchedEffect(keyboardState) {
@@ -742,38 +708,6 @@ private fun SearchBar(
             style = MaterialTheme.typography.bodyLarge,
           )
         },
-        trailingIcon =
-          if (trailingAction != SearchBarTrailingAction.None) {
-            {
-              AnimatedContent(
-                targetState = trailingAction,
-                transitionSpec = {
-                  fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
-                    fadeOut(animationSpec = FloatingExitEffectSpec)
-                },
-                label = "SearchBarTrailingAction",
-              ) { action ->
-                when (action) {
-                  SearchBarTrailingAction.Clear -> {
-                    ClearSearchQueryButton {
-                      focusRequester.requestFocus()
-                      onClearClick()
-                    }
-                  }
-                  SearchBarTrailingAction.Sort -> {
-                    SearchSortButton(
-                      sortOrder = sortOrder,
-                      hasSearchQuery = query.text.isNotBlank(),
-                      onSortOrderChanged = onSortOrderChanged,
-                    )
-                  }
-                  SearchBarTrailingAction.None -> Unit
-                }
-              }
-            }
-          } else {
-            null
-          },
         shape = SearchFieldShape,
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -790,54 +724,112 @@ private fun SearchBar(
             errorIndicatorColor = Color.Transparent,
           ),
       )
+
+      Spacer(modifier = Modifier.width(4.dp))
+
+      AnimatedContent(
+        targetState = trailingAction,
+        transitionSpec = {
+          fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
+            fadeOut(animationSpec = FloatingExitEffectSpec)
+        },
+        label = "SearchBarTrailingAction",
+      ) { action ->
+        when (action) {
+          SearchBarTrailingAction.Clear -> {
+            ClearSearchQueryButton {
+              focusRequester.requestFocus()
+              onClearClick()
+            }
+          }
+          SearchBarTrailingAction.SortAndFilter -> {
+            SearchSortAndFilterGroup(
+              sortOrder = sortOrder,
+              hasSearchQuery = query.text.isNotBlank(),
+              activeFilterCount = activeFilterCount,
+              isFiltersSheetOpen = isFiltersSheetOpen,
+              onSortOrderChanged = onSortOrderChanged,
+              onFiltersClick = onFiltersClick,
+            )
+          }
+          SearchBarTrailingAction.FilterOnly -> {
+            ConnectedIconButton(
+              icon = TwineIcons.FilterList,
+              label = stringResource(Res.string.searchFiltersTitle),
+              position = ConnectedButtonPosition.Single,
+              selected = isFiltersSheetOpen || activeFilterCount > 0,
+              showBadge = activeFilterCount > 0,
+              badgeColor = colorScheme.primary,
+              onClick = {
+                focusManager.clearFocus()
+                onFiltersClick()
+              },
+            )
+          }
+        }
+      }
     }
   }
 }
 
 @Composable
-private fun SearchSortButton(
+private fun SearchSortAndFilterGroup(
   sortOrder: SearchSortOrder,
   hasSearchQuery: Boolean,
+  activeFilterCount: Int,
+  isFiltersSheetOpen: Boolean,
   onSortOrderChanged: (SearchSortOrder) -> Unit,
+  onFiltersClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val focusManager = LocalFocusManager.current
   val displayedSortOrder =
     if (!hasSearchQuery && sortOrder == Relevance) {
       Newest
     } else {
       sortOrder
     }
-  Box {
-    var isDropdownExpanded by remember { mutableStateOf(false) }
+  var isDropdownExpanded by remember { mutableStateOf(false) }
 
-    TextButton(
-      modifier = Modifier.requiredHeight(48.dp),
-      onClick = { isDropdownExpanded = true },
-      shape = SortButtonShape,
-    ) {
-      Spacer(Modifier.requiredWidth(4.dp))
-      Text(
-        text =
-          when (displayedSortOrder) {
-            Relevance -> stringResource(Res.string.searchSortRelevance)
-            Newest -> stringResource(Res.string.searchSortNewest)
-            Oldest -> stringResource(Res.string.searchSortOldest)
+  ConnectedIconButtonGroup {
+    ConnectedLabelButton(
+      text =
+        when (displayedSortOrder) {
+          Relevance -> stringResource(Res.string.searchSortRelevance)
+          Newest -> stringResource(Res.string.searchSortNewest)
+          Oldest -> stringResource(Res.string.searchSortOldest)
+        },
+      trailingIcon = TwineIcons.Sort,
+      position = ConnectedButtonPosition.Leading,
+      selected = isDropdownExpanded,
+      onClick = {
+        focusManager.clearFocus()
+        isDropdownExpanded = true
+      },
+      overlay = {
+        SortDropdownMenu(
+          isDropdownExpanded = isDropdownExpanded,
+          selectedSortOrder = displayedSortOrder,
+          showRelevanceOption = hasSearchQuery,
+          onDismiss = { isDropdownExpanded = false },
+          onSortOrderChanged = {
+            onSortOrderChanged(it)
+            isDropdownExpanded = false
           },
-        style = MaterialTheme.typography.labelLarge,
-        color = colorScheme.onSurface,
-      )
-      Spacer(Modifier.requiredWidth(8.dp))
-      Icon(imageVector = TwineIcons.Sort, contentDescription = null, tint = colorScheme.onSurface)
-      Spacer(Modifier.requiredWidth(4.dp))
-    }
+        )
+      },
+    )
 
-    SortDropdownMenu(
-      isDropdownExpanded = isDropdownExpanded,
-      showRelevanceOption = hasSearchQuery,
-      onDismiss = { isDropdownExpanded = false },
-      onSortOrderChanged = {
-        onSortOrderChanged(it)
-        isDropdownExpanded = false
+    ConnectedIconButton(
+      icon = TwineIcons.FilterList,
+      label = stringResource(Res.string.searchFiltersTitle),
+      position = ConnectedButtonPosition.Trailing,
+      selected = isFiltersSheetOpen || activeFilterCount > 0,
+      showBadge = activeFilterCount > 0,
+      badgeColor = colorScheme.primary,
+      onClick = {
+        focusManager.clearFocus()
+        onFiltersClick()
       },
     )
   }
@@ -846,25 +838,36 @@ private fun SearchSortButton(
 @Composable
 private fun SortDropdownMenu(
   isDropdownExpanded: Boolean,
+  selectedSortOrder: SearchSortOrder,
   showRelevanceOption: Boolean,
   onDismiss: () -> Unit,
   onSortOrderChanged: (SearchSortOrder) -> Unit,
 ) {
-  DropdownMenu(expanded = isDropdownExpanded, onDismissRequest = onDismiss) {
+  DropdownMenu(
+    expanded = isDropdownExpanded,
+    onDismissRequest = onDismiss,
+    offset = DpOffset(x = 0.dp, y = 8.dp),
+  ) {
     if (showRelevanceOption) {
       DropdownMenuItem(
         text = stringResource(Res.string.searchSortMostRelevant),
+        selected = selectedSortOrder == Relevance,
+        trailingIcon = if (selectedSortOrder == Relevance) TwineIcons.Check else null,
         onClick = { onSortOrderChanged(Relevance) },
       )
     }
 
     DropdownMenuItem(
       text = stringResource(Res.string.searchSortNewestFirst),
+      selected = selectedSortOrder == Newest,
+      trailingIcon = if (selectedSortOrder == Newest) TwineIcons.Check else null,
       onClick = { onSortOrderChanged(Newest) },
     )
 
     DropdownMenuItem(
       text = stringResource(Res.string.searchSortOldestFirst),
+      selected = selectedSortOrder == Oldest,
+      trailingIcon = if (selectedSortOrder == Oldest) TwineIcons.Check else null,
       onClick = { onSortOrderChanged(Oldest) },
     )
   }

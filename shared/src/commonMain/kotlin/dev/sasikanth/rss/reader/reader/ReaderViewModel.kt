@@ -325,8 +325,7 @@ class ReaderViewModel(
                     searchQuery = readerScreenArgs.fromScreen.searchQuery,
                     sortOrder = readerScreenArgs.fromScreen.sortOrder,
                     sourceIds = readerScreenArgs.fromScreen.sourceIds,
-                    onlyBookmarked = readerScreenArgs.fromScreen.onlyBookmarked,
-                    onlyUnread = readerScreenArgs.fromScreen.onlyUnread,
+                    filters = readerScreenArgs.fromScreen.effectiveFilters,
                     sessionPostIds = sessionPostIds,
                   )
                 }

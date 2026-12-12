@@ -19,11 +19,16 @@ package dev.sasikanth.rss.reader.search
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import dev.sasikanth.rss.reader.core.model.local.SearchContentType
+import dev.sasikanth.rss.reader.core.model.local.SearchDateRange
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
+import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_END
 import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_START
 import dev.sasikanth.rss.reader.home.ui.buildSearchSnippetAnnotatedString
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
+import dev.sasikanth.rss.reader.search.ui.formatCustomDateRangeLabel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -36,59 +41,91 @@ class SearchStateTest {
   private val json = Json { ignoreUnknownKeys = true }
 
   @Test
-  fun fromScreenSearchRoundTripsFiltersAndDecodesLegacyPayloads() {
+  fun fromScreenSearchRoundTripsRichFiltersAndDecodesLegacyPayloads() {
+    val richFilters =
+      SearchFilters(
+        readStatus = SearchReadStatus.Read,
+        onlyBookmarked = true,
+        contentType = SearchContentType.Videos,
+        dateRange = SearchDateRange.Custom(startDateIso = "2026-12-01", endDateIso = "2026-12-10"),
+        author = "Cameron Faulkner",
+      )
     val filtered =
       FromScreen.Search(
         searchQuery = "kotlin compose",
         sortOrder = SearchSortOrder.Relevance,
         sourceIds = listOf("feed-1", "feed-2"),
         onlyBookmarked = true,
-        onlyUnread = true,
+        onlyUnread = false,
+        filters = richFilters,
       )
     val encoded = json.encodeToString(FromScreen.Search.serializer(), filtered)
-    assertEquals(filtered, json.decodeFromString(FromScreen.Search.serializer(), encoded))
+    val decoded = json.decodeFromString(FromScreen.Search.serializer(), encoded)
+    assertEquals(filtered, decoded)
+    assertEquals(richFilters, decoded.effectiveFilters)
 
-    val legacyPayload = """{"searchQuery":"kotlin","sortOrder":"Newest"}"""
-    val decodedLegacy = json.decodeFromString(FromScreen.Search.serializer(), legacyPayload)
+    val phase1Payload =
+      """{"searchQuery":"kotlin","sortOrder":"Newest","onlyBookmarked":true,"onlyUnread":true}"""
+    val decodedPhase1 = json.decodeFromString(FromScreen.Search.serializer(), phase1Payload)
     assertEquals(
-      FromScreen.Search(
-        searchQuery = "kotlin",
-        sortOrder = SearchSortOrder.Newest,
-        sourceIds = emptyList(),
-        onlyBookmarked = false,
-        onlyUnread = false,
-      ),
-      decodedLegacy,
+      SearchFilters(readStatus = SearchReadStatus.Unread, onlyBookmarked = true),
+      decodedPhase1.effectiveFilters,
     )
   }
 
   @Test
-  fun searchStateTracksActiveSearchAndFiltersAndResetsCleanly() {
+  fun searchStateTracksActiveFilterCountAndResetsCleanly() {
     val defaultState = SearchState.DEFAULT
     assertEquals(SearchSortOrder.Relevance, defaultState.searchSortOrder)
     assertFalse(defaultState.hasActiveSearch)
     assertFalse(defaultState.hasActiveFilters)
+    assertEquals(0, defaultState.activeFilterCount)
 
+    val filters =
+      SearchFilters(
+        readStatus = SearchReadStatus.Read,
+        onlyBookmarked = true,
+        contentType = SearchContentType.Podcasts,
+        dateRange = SearchDateRange.Last7Days,
+        author = "Ada Lovelace",
+      )
     val filterOnly =
       defaultState.copy(
-        onlyBookmarked = true,
+        filters = filters,
         activeSearch =
           ActiveSearch(
             query = "",
             sortOrder = SearchSortOrder.Newest,
             sourceIds = emptyList(),
-            onlyBookmarked = true,
-            onlyUnread = false,
+            filters = filters,
           ),
       )
     assertTrue(filterOnly.hasActiveSearch)
     assertTrue(filterOnly.hasActiveFilters)
+    assertEquals(5, filterOnly.activeFilterCount)
 
     val reset = filterOnly.reset()
     assertEquals(SearchSortOrder.Relevance, reset.searchSortOrder)
     assertFalse(reset.hasActiveSearch)
     assertFalse(reset.hasActiveFilters)
+    assertEquals(0, reset.activeFilterCount)
     assertNull(reset.activeSearch)
+  }
+
+  @Test
+  fun formatCustomDateRangeLabelHandlesSingleDaySameYearAndCrossYear() {
+    assertEquals(
+      "Dec 5, 2026",
+      formatCustomDateRangeLabel(SearchDateRange.Custom("2026-12-05", "2026-12-05")),
+    )
+    assertEquals(
+      "Dec 1 – Dec 10",
+      formatCustomDateRangeLabel(SearchDateRange.Custom("2026-12-01", "2026-12-10")),
+    )
+    assertEquals(
+      "Dec 28, 2025 – Jan 4, 2026",
+      formatCustomDateRangeLabel(SearchDateRange.Custom("2025-12-28", "2026-01-04")),
+    )
   }
 
   @Test

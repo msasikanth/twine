@@ -19,8 +19,12 @@ package dev.sasikanth.rss.reader.search
 import androidx.compose.runtime.Immutable
 import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SearchAuthor
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -29,8 +33,7 @@ data class ActiveSearch(
   val query: String,
   val sortOrder: SearchSortOrder,
   val sourceIds: List<String>,
-  val onlyBookmarked: Boolean,
-  val onlyUnread: Boolean,
+  val filters: SearchFilters = SearchFilters.DEFAULT,
   val hasSourceFilter: Boolean = sourceIds.isNotEmpty(),
 )
 
@@ -40,8 +43,9 @@ data class SearchState(
   val searchInProgress: Boolean,
   val searchSortOrder: SearchSortOrder,
   val selectedSource: Source?,
-  val onlyBookmarked: Boolean,
-  val onlyUnread: Boolean,
+  val filters: SearchFilters = SearchFilters.DEFAULT,
+  val availableAuthors: ImmutableList<SearchAuthor> = persistentListOf(),
+  val authorSearchQuery: String = "",
   val activeSearch: ActiveSearch? = null,
 ) {
 
@@ -49,7 +53,10 @@ data class SearchState(
     get() = activeSearch != null
 
   val hasActiveFilters: Boolean
-    get() = selectedSource != null || onlyBookmarked || onlyUnread
+    get() = selectedSource != null || filters.hasActiveFilters
+
+  val activeFilterCount: Int
+    get() = (if (selectedSource != null) 1 else 0) + filters.activeFilterCount
 
   companion object {
     val DEFAULT =
@@ -58,8 +65,9 @@ data class SearchState(
         searchInProgress = false,
         searchSortOrder = SearchSortOrder.Relevance,
         selectedSource = null,
-        onlyBookmarked = false,
-        onlyUnread = false,
+        filters = SearchFilters.DEFAULT,
+        availableAuthors = persistentListOf(),
+        authorSearchQuery = "",
         activeSearch = null,
       )
   }
@@ -70,8 +78,8 @@ data class SearchState(
       searchInProgress = false,
       searchSortOrder = SearchSortOrder.Relevance,
       selectedSource = null,
-      onlyBookmarked = false,
-      onlyUnread = false,
+      filters = SearchFilters.DEFAULT,
+      authorSearchQuery = "",
       activeSearch = null,
     )
 }

@@ -17,6 +17,8 @@
 
 package dev.sasikanth.rss.reader.reader
 
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
+import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import kotlinx.serialization.Serializable
 
@@ -40,7 +42,16 @@ data class ReaderScreenArgs(
       val sourceIds: List<String> = emptyList(),
       val onlyBookmarked: Boolean = false,
       val onlyUnread: Boolean = false,
-    ) : FromScreen
+      val filters: SearchFilters? = null,
+    ) : FromScreen {
+      val effectiveFilters: SearchFilters
+        get() =
+          filters
+            ?: SearchFilters(
+              readStatus = if (onlyUnread) SearchReadStatus.Unread else SearchReadStatus.All,
+              onlyBookmarked = onlyBookmarked,
+            )
+    }
 
     @Serializable data object Bookmarks : FromScreen
 
