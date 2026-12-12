@@ -46,4 +46,9 @@ data class Feed(
   val consecutiveFetchErrors: Long = 0L,
   val syncError: String? = null,
   val coverArtUrl: String? = null,
+  val lastFetchAttemptAt: Instant? = null,
+  val lastSuccessfulFetchAt: Instant? = null,
+  val lastFetchErrorType: FeedFetchErrorType? = null,
+  val lastFetchErrorMessage: String? = null,
+  val isPaused: Boolean = false,
 ) : Source

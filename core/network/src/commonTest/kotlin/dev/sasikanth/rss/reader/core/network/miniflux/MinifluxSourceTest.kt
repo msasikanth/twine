@@ -27,7 +27,9 @@ import io.ktor.client.plugins.resources.Resources
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
@@ -35,7 +37,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class MinifluxSourceTest {
 
@@ -234,5 +241,105 @@ class MinifluxSourceTest {
 
     assertEquals(basicToken, recordedHeaders[1][HttpHeaders.Authorization])
     assertNull(recordedHeaders[1]["X-Auth-Token"])
+  }
+
+  @Test
+  fun feedsDeserializesHealthFields() = runTest {
+    val user =
+      User(
+        id = "1",
+        name = "alice",
+        email = "",
+        avatarUrl = null,
+        token = "api-key",
+        refreshToken = "",
+        serverUrl = "https://miniflux.example.com",
+        lastSyncStatus = "IDLE",
+        serviceType = ServiceType.MINIFLUX,
+      )
+    val source =
+      createSource(
+        userProvider = { user },
+        responseBody = {
+          """
+          [
+            {
+              "id": 10,
+              "title": "Broken Feed",
+              "site_url": "https://broken.example.com",
+              "feed_url": "https://broken.example.com/rss",
+              "category": { "id": 1, "title": "Tech" },
+              "checked_at": "2026-05-01T10:00:00Z",
+              "parsing_error_count": 3,
+              "parsing_error_message": "HTTP 404 Not Found",
+              "disabled": true
+            }
+          ]
+          """
+            .trimIndent()
+        },
+      )
+
+    val feeds = source.feeds()
+
+    assertEquals(1, feeds.size)
+    val feed = feeds.single()
+    assertEquals("2026-05-01T10:00:00Z", feed.checkedAt)
+    assertEquals(3, feed.parsingErrorCount)
+    assertEquals("HTTP 404 Not Found", feed.parsingErrorMessage)
+    assertTrue(feed.disabled)
+  }
+
+  @Test
+  fun refreshFeedAndUpdateFeedSendExpectedRequests() = runTest {
+    val user =
+      User(
+        id = "1",
+        name = "alice",
+        email = "",
+        avatarUrl = null,
+        token = "api-key",
+        refreshToken = "",
+        serverUrl = "https://miniflux.example.com",
+        lastSyncStatus = "IDLE",
+        serviceType = ServiceType.MINIFLUX,
+      )
+    val requests = mutableListOf<Triple<HttpMethod, String, String?>>()
+    val dispatchersProvider = TestDispatchersProvider()
+    val httpClient =
+      HttpClient(MockEngine) {
+        install(Resources)
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            val bodyText = (request.body as? TextContent)?.text
+            requests += Triple(request.method, request.url.toString(), bodyText)
+            respond(
+              content = "",
+              status = HttpStatusCode.NoContent,
+              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+          }
+        }
+      }
+    val source =
+      MinifluxSource(
+        appHttpClient = httpClient,
+        user = { user },
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    source.refreshFeed(feedId = 77L)
+    source.updateFeed(feedId = 77L, feedUrl = "https://new.example.com/feed.xml", disabled = true)
+
+    assertEquals(2, requests.size)
+    assertEquals(HttpMethod.Put, requests[0].first)
+    assertEquals("https://miniflux.example.com/v1/feeds/77/refresh", requests[0].second)
+
+    assertEquals(HttpMethod.Put, requests[1].first)
+    assertEquals("https://miniflux.example.com/v1/feeds/77", requests[1].second)
+    val payload = Json.parseToJsonElement(requests[1].third!!).jsonObject
+    assertEquals("https://new.example.com/feed.xml", payload["feed_url"]?.jsonPrimitive?.content)
+    assertEquals(true, payload["disabled"]?.jsonPrimitive?.boolean)
   }
 }

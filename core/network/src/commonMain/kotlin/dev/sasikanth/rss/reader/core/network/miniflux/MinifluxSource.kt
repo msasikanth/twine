@@ -237,21 +237,43 @@ class MinifluxSource(
     }
   }
 
-  suspend fun updateFeed(feedId: Long, title: String, categoryId: Long) {
+  suspend fun updateFeed(
+    feedId: Long,
+    title: String? = null,
+    categoryId: Long? = null,
+    feedUrl: String? = null,
+    disabled: Boolean? = null,
+  ) {
     withContext(dispatchersProvider.io) {
       val response =
         authenticatedHttpClient().put(MinifluxApi.Feed(feedId = feedId)) {
           contentType(ContentType.Application.Json)
           setBody(
             buildJsonObject {
-              put("title", title)
-              put("category_id", categoryId)
+              if (title != null) put("title", title)
+              if (categoryId != null) put("category_id", categoryId)
+              if (feedUrl != null) put("feed_url", feedUrl)
+              if (disabled != null) put("disabled", disabled)
             }
           )
         }
 
       if (!response.status.isSuccess()) {
-        throw Exception("Failed to update feed: ${response.status}")
+        val errorMessage = runCatching { response.body<MinifluxError>().errorMessage }.getOrNull()
+        throw Exception(errorMessage ?: "Failed to update feed: ${response.status}")
+      }
+    }
+  }
+
+  suspend fun refreshFeed(feedId: Long) {
+    withContext(dispatchersProvider.io) {
+      val response =
+        authenticatedHttpClient()
+          .put(MinifluxApi.Feed.Refresh(parent = MinifluxApi.Feed(feedId = feedId)))
+
+      if (!response.status.isSuccess()) {
+        val errorMessage = runCatching { response.body<MinifluxError>().errorMessage }.getOrNull()
+        throw Exception(errorMessage ?: "Failed to refresh feed: ${response.status}")
       }
     }
   }
