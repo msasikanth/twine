@@ -25,15 +25,20 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -48,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
@@ -180,6 +186,113 @@ fun ConnectedIconButton(
                 .drawBehind { drawCircle(color = badgeColor) }
           )
         }
+      }
+    }
+
+    overlay?.invoke()
+  }
+}
+
+@Composable
+fun ConnectedLabelButton(
+  text: String,
+  position: ConnectedButtonPosition,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  trailingIcon: ImageVector? = null,
+  enabled: Boolean = true,
+  selected: Boolean = false,
+  overlay: (@Composable () -> Unit)? = null,
+) {
+  val translucentStyle = LocalTranslucentStyles.current
+  val colorScheme = AppTheme.colorScheme
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+
+  val innerCornerRadius by
+    animateDpAsState(
+      targetValue =
+        when {
+          isPressed -> 4.dp
+          selected -> 20.dp
+          else -> 8.dp
+        }
+    )
+
+  val shape: Shape =
+    when (position) {
+      ConnectedButtonPosition.Single -> CircleShape
+      ConnectedButtonPosition.Leading ->
+        RoundedCornerShape(
+          topStart = CornerSize(50),
+          bottomStart = CornerSize(50),
+          topEnd = CornerSize(innerCornerRadius),
+          bottomEnd = CornerSize(innerCornerRadius),
+        )
+      ConnectedButtonPosition.Middle -> RoundedCornerShape(innerCornerRadius)
+      ConnectedButtonPosition.Trailing ->
+        RoundedCornerShape(
+          topStart = CornerSize(innerCornerRadius),
+          bottomStart = CornerSize(innerCornerRadius),
+          topEnd = CornerSize(50),
+          bottomEnd = CornerSize(50),
+        )
+    }
+
+  val containerColor by
+    animateColorAsState(
+      targetValue =
+        if (selected) {
+          colorScheme.primaryContainer
+        } else {
+          translucentStyle.default.background
+        }
+    )
+  val contentColor by
+    animateColorAsState(
+      targetValue =
+        if (selected) {
+          colorScheme.onPrimaryContainer
+        } else {
+          colorScheme.onSurface
+        }
+    )
+  val indication = remember(contentColor) { twineSoftPressIndication(color = { contentColor }) }
+
+  val startPadding = if (position == ConnectedButtonPosition.Leading) 14.dp else 12.dp
+  val endPadding = if (position == ConnectedButtonPosition.Trailing) 14.dp else 10.dp
+
+  Box(modifier = modifier) {
+    Row(
+      modifier =
+        Modifier.height(40.dp)
+          .clip(shape)
+          .drawBehind { drawRect(containerColor) }
+          .clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = indication,
+            onClick = onClick,
+          )
+          .semantics { role = Role.Button }
+          .padding(start = startPadding, end = endPadding),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = contentColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (trailingIcon != null) {
+        Spacer(Modifier.width(6.dp))
+        Icon(
+          modifier = Modifier.requiredSize(18.dp),
+          imageVector = trailingIcon,
+          contentDescription = null,
+          tint = contentColor,
+        )
       }
     }
 
