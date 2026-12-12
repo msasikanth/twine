@@ -51,8 +51,12 @@ private object ThreadLocalDateParsers {
 actual fun String?.dateStringToEpochMillis(clock: Clock): Long? {
   if (this.isNullOrBlank()) return null
 
+  val dateString = this.trim()
+  parseIso8601ToEpochMillis(dateString)?.let {
+    return it
+  }
+
   try {
-    val dateString = this.trim()
     val parsers = ThreadLocalDateParsers
     val date = parsers.formatters.firstNotNullOfOrNull { it.dateFromString(dateString) }
 
