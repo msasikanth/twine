@@ -16,7 +16,6 @@
  */
 package dev.sasikanth.rss.reader.search
 
-import androidx.compose.ui.text.input.TextFieldValue
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.SearchContentType
@@ -27,8 +26,6 @@ import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 
 sealed interface SearchEvent {
-
-  data class SearchQueryChanged(val query: TextFieldValue) : SearchEvent
 
   data class SearchPosts(
     val query: String,

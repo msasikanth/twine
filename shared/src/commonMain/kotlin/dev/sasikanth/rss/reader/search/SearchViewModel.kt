@@ -16,13 +16,14 @@
  */
 package dev.sasikanth.rss.reader.search
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
@@ -40,9 +41,13 @@ import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SavedSearchRepository
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -75,8 +80,7 @@ class SearchViewModel(
       .cachedIn(viewModelScope)
   }
 
-  var searchQuery by mutableStateOf(TextFieldValue())
-    private set
+  val searchQueryState = TextFieldState()
 
   var searchSortOrder by mutableStateOf(SearchSortOrder.Relevance)
     private set
@@ -117,9 +121,15 @@ class SearchViewModel(
 
   init {
     val searchQueryFlow =
-      snapshotFlow { searchQuery.text }
+      snapshotFlow { searchQueryState.text.toString() }
         .map { it.trim() }
         .distinctUntilChanged()
+        .onEach { trimmed ->
+          if (!skipNextQueryDebounce) {
+            val isPendingQueryChange = trimmed.isNotEmpty() && trimmed != activeSearch.value?.query
+            _state.update { it.copy(searchInProgress = isPendingQueryChange) }
+          }
+        }
         .debounce { text ->
           if (text.isEmpty() || skipNextQueryDebounce) {
             skipNextQueryDebounce = false
@@ -181,22 +191,37 @@ class SearchViewModel(
             activeSavedSearchId = activeId,
           )
         }
+        val sourceIds = searches.mapNotNull { it.sourceId }.distinct()
+        val sourceNames =
+          if (sourceIds.isEmpty()) {
+            emptyMap()
+          } else {
+            coroutineScope {
+              sourceIds
+                .map { sourceId ->
+                  async {
+                    val source = rssRepository.source(sourceId).firstOrNull()
+                    val name =
+                      when (source) {
+                        is Feed -> source.name
+                        is FeedGroup -> source.name
+                        else -> null
+                      }
+                    name?.let { sourceId to it }
+                  }
+                }
+                .awaitAll()
+                .filterNotNull()
+                .toMap()
+            }
+          }
+        _state.update { it.copy(savedSearchSourceNames = sourceNames.toImmutableMap()) }
       }
       .launchIn(viewModelScope)
   }
 
   fun dispatch(event: SearchEvent) {
     when (event) {
-      is SearchEvent.SearchQueryChanged -> {
-        skipNextQueryDebounce = false
-        val previousText = searchQuery.text
-        searchQuery = event.query
-        if (event.query.text != previousText) {
-          val trimmed = event.query.text.trim()
-          val isPendingQueryChange = trimmed.isNotEmpty() && trimmed != activeSearch.value?.query
-          _state.update { it.copy(searchInProgress = isPendingQueryChange) }
-        }
-      }
       is SearchEvent.SearchPosts ->
         searchPosts(
           query = event.query,
@@ -211,7 +236,7 @@ class SearchViewModel(
         _state.update { it.copy(searchSortOrder = event.searchSortOrder) }
       }
       SearchEvent.ClearSearchQuery -> {
-        searchQuery = TextFieldValue()
+        searchQueryState.clearText()
         _state.update { it.copy(searchInProgress = false) }
       }
       SearchEvent.ClearAllFilters -> {
@@ -258,7 +283,9 @@ class SearchViewModel(
       is SearchEvent.RenameSavedSearch -> renameSavedSearch(event.id, event.name)
       is SearchEvent.DeleteSavedSearch -> deleteSavedSearch(event.id)
       SearchEvent.DismissMissingSavedSourceWarning -> {
-        _state.update { it.copy(missingSavedSourceWarning = false) }
+        _state.update {
+          it.copy(missingSavedSourceWarning = false, missingSavedSourceFallbackToAll = false)
+        }
       }
     }
   }
@@ -271,7 +298,7 @@ class SearchViewModel(
 
   private fun loadAuthors(query: String) {
     loadAuthorsJob?.cancel()
-    val currentSearchQuery = searchQuery.text.trim()
+    val currentSearchQuery = searchQueryState.text.toString().trim()
     val currentSource = selectedSource
     val currentFilters = filters
     val sourceIds =
@@ -314,12 +341,13 @@ class SearchViewModel(
       val resolvedSource =
         savedSearch.sourceId?.let { sourceId -> rssRepository.source(sourceId).firstOrNull() }
       val isSourceMissing = savedSearch.sourceId != null && resolvedSource == null
+      val hasFallbackSearch = savedSearch.query.isNotBlank() || savedSearch.filters.hasActiveFilters
+      val isMissingSourceOnly = isSourceMissing && !hasFallbackSearch
 
-      if (savedSearch.query.trim() != searchQuery.text.trim()) {
+      if (savedSearch.query.trim() != searchQueryState.text.toString().trim()) {
         skipNextQueryDebounce = true
       }
-      searchQuery =
-        TextFieldValue(text = savedSearch.query, selection = TextRange(savedSearch.query.length))
+      searchQueryState.setTextAndPlaceCursorAtEnd(savedSearch.query)
       searchSortOrder = savedSearch.sortOrder
       selectedSource = resolvedSource
       filters = savedSearch.filters
@@ -329,8 +357,9 @@ class SearchViewModel(
           searchSortOrder = savedSearch.sortOrder,
           selectedSource = resolvedSource,
           filters = savedSearch.filters,
-          activeSavedSearchId = savedSearch.id,
+          activeSavedSearchId = if (isMissingSourceOnly) null else savedSearch.id,
           missingSavedSourceWarning = isSourceMissing,
+          missingSavedSourceFallbackToAll = isSourceMissing && hasFallbackSearch,
           searchInProgress = false,
         )
       }
@@ -343,7 +372,7 @@ class SearchViewModel(
     val trimmedName = name.trim()
     if (trimmedName.isEmpty()) return
 
-    val trimmedQuery = searchQuery.text.trim()
+    val trimmedQuery = searchQueryState.text.toString().trim()
     val currentSortOrder = searchSortOrder
     val currentSourceId = selectedSource?.id
     val currentFilters = filters

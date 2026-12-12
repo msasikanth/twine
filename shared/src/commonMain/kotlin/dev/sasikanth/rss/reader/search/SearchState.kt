@@ -25,7 +25,9 @@ import dev.sasikanth.rss.reader.core.model.local.SearchFilters
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -49,9 +51,11 @@ data class SearchState(
   val authorSearchQuery: String = "",
   val activeSearch: ActiveSearch? = null,
   val savedSearches: ImmutableList<SavedSearch> = persistentListOf(),
+  val savedSearchSourceNames: ImmutableMap<String, String> = persistentMapOf(),
   val hasLoadedSavedSearches: Boolean = false,
   val activeSavedSearchId: String? = null,
   val missingSavedSourceWarning: Boolean = false,
+  val missingSavedSourceFallbackToAll: Boolean = false,
 ) {
 
   val hasActiveSearch: Boolean
@@ -107,5 +111,6 @@ data class SearchState(
       activeSearch = null,
       activeSavedSearchId = null,
       missingSavedSourceWarning = false,
+      missingSavedSourceFallbackToAll = false,
     )
 }

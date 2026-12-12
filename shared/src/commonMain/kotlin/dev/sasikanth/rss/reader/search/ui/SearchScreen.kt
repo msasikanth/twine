@@ -44,8 +44,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +76,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -151,6 +152,7 @@ import twine.shared.generated.resources.feeds
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.postsSearchHint
 import twine.shared.generated.resources.savedSearchMissingSource
+import twine.shared.generated.resources.savedSearchMissingSourceOnly
 import twine.shared.generated.resources.searchClearFilters
 import twine.shared.generated.resources.searchFiltersTitle
 import twine.shared.generated.resources.searchNoResults
@@ -184,7 +186,7 @@ internal fun SearchScreen(
     state = state,
     searchResults = searchResults,
     sourcesProvider = { searchViewModel.sources },
-    searchQuery = searchViewModel.searchQuery,
+    searchQueryState = searchViewModel.searchQueryState,
     searchSortOrder = searchViewModel.searchSortOrder,
     dispatch = searchViewModel::dispatch,
     goBack = goBack,
@@ -202,7 +204,7 @@ private fun SearchContent(
   state: SearchState,
   searchResults: LazyPagingItems<ResolvedPost>,
   sourcesProvider: () -> Flow<PagingData<Source>>,
-  searchQuery: TextFieldValue,
+  searchQueryState: TextFieldState,
   searchSortOrder: SearchSortOrder,
   dispatch: (SearchEvent) -> Unit,
   goBack: () -> Unit,
@@ -215,6 +217,7 @@ private fun SearchContent(
   onSearchResultsEmpty: () -> Unit = {},
 ) {
   val listState = rememberLazyListState()
+  val savedSearchesListState = rememberLazyListState()
   val sourcePickerListState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
   val showScrollToTop by
@@ -226,15 +229,22 @@ private fun SearchContent(
   val focusManager = LocalFocusManager.current
   val snackbarHostState = LocalSnackbarHostState.current
   val missingSavedSourceMessage = stringResource(Res.string.savedSearchMissingSource)
+  val missingSavedSourceOnlyMessage = stringResource(Res.string.savedSearchMissingSourceOnly)
   val isExpandedWidth =
     LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
       WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
   val currentOnSearchResultsEmpty by rememberUpdatedState(onSearchResultsEmpty)
 
-  LaunchedEffect(state.missingSavedSourceWarning) {
+  LaunchedEffect(state.missingSavedSourceWarning, state.missingSavedSourceFallbackToAll) {
     if (state.missingSavedSourceWarning) {
-      snackbarHostState.showSnackbar(missingSavedSourceMessage)
+      snackbarHostState.showSnackbar(
+        if (state.missingSavedSourceFallbackToAll) {
+          missingSavedSourceMessage
+        } else {
+          missingSavedSourceOnlyMessage
+        }
+      )
       dispatch(SearchEvent.DismissMissingSavedSourceWarning)
     }
   }
@@ -284,14 +294,13 @@ private fun SearchContent(
         Spacer(Modifier.requiredHeight(12.dp))
 
         SearchBar(
-          query = searchQuery,
+          queryState = searchQueryState,
           sortOrder = searchSortOrder,
           hasActiveFilters = state.hasActiveFilters,
           activeFilterCount = state.activeFilterCount,
           isFiltersSheetOpen = showFiltersSheet,
           hasLoadedSavedSearches = state.hasLoadedSavedSearches,
           hasSavedSearches = state.savedSearches.isNotEmpty(),
-          onQueryChange = { dispatch(SearchEvent.SearchQueryChanged(it)) },
           onBackClick = goBack,
           onClearClick = { dispatch(SearchEvent.ClearSearchQuery) },
           onSortOrderChanged = { dispatch(SearchEvent.SearchSortOrderChanged(it)) },
@@ -358,6 +367,8 @@ private fun SearchContent(
           !state.hasActiveSearch && !state.searchInProgress && state.savedSearches.isNotEmpty() -> {
             SavedSearchesList(
               savedSearches = state.savedSearches,
+              savedSearchSourceNames = state.savedSearchSourceNames,
+              listState = savedSearchesListState,
               contentPadding =
                 PaddingValues(
                   top = padding.calculateTopPadding(),
@@ -371,7 +382,9 @@ private fun SearchContent(
               onDeleteClick = { savedSearch ->
                 dispatch(SearchEvent.DeleteSavedSearch(savedSearch.id))
               },
-              modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
+              modifier =
+                Modifier.fillMaxSize()
+                  .edgeToEdgeBottomFade(scrollableState = savedSearchesListState),
             )
           }
           else -> {
@@ -420,7 +433,7 @@ private fun SearchContent(
                       val activeFilters = activeSearch?.filters ?: state.filters
                       openPost(
                         ReaderScreenArgs.FromScreen.Search(
-                          searchQuery = activeSearch?.query ?: searchQuery.text,
+                          searchQuery = activeSearch?.query ?: searchQueryState.text.toString(),
                           sortOrder = activeSearch?.sortOrder ?: searchSortOrder,
                           sourceIds = activeSearch?.sourceIds.orEmpty(),
                           onlyBookmarked = activeFilters.onlyBookmarked,
@@ -542,12 +555,13 @@ private fun SearchContent(
   if (showSaveSearchSheet) {
     val activeSavedSearch = state.activeSavedSearch
     val isModifyingExisting = activeSavedSearch != null && state.isActiveSavedSearchModified
+    val isManagingSynced = activeSavedSearch != null && !state.isActiveSavedSearchModified
     val initialName =
-      if (isModifyingExisting) {
+      if (activeSavedSearch != null) {
         activeSavedSearch.name
       } else {
         suggestSavedSearchName(
-          query = searchQuery.text,
+          query = searchQueryState.text.toString(),
           filters = state.filters,
           selectedSource = state.selectedSource,
         )
@@ -557,12 +571,21 @@ private fun SearchContent(
       initialName = initialName,
       existingSavedSearchName = activeSavedSearch?.name,
       isModifyingExisting = isModifyingExisting,
+      isManagingSynced = isManagingSynced,
       onSaveNew = { name ->
         dispatch(SearchEvent.SaveSearch(name = name, updateExisting = false))
         showSaveSearchSheet = false
       },
       onUpdateExisting = { name ->
         dispatch(SearchEvent.SaveSearch(name = name, updateExisting = true))
+        showSaveSearchSheet = false
+      },
+      onRenameExisting = { name ->
+        activeSavedSearch?.let { dispatch(SearchEvent.RenameSavedSearch(id = it.id, name = name)) }
+        showSaveSearchSheet = false
+      },
+      onDeleteExisting = {
+        activeSavedSearch?.let { dispatch(SearchEvent.DeleteSavedSearch(it.id)) }
         showSaveSearchSheet = false
       },
       onDismiss = { showSaveSearchSheet = false },
@@ -740,14 +763,13 @@ private fun SearchEmptyState(
 
 @Composable
 private fun SearchBar(
-  query: TextFieldValue,
+  queryState: TextFieldState,
   sortOrder: SearchSortOrder,
   hasActiveFilters: Boolean,
   activeFilterCount: Int,
   isFiltersSheetOpen: Boolean,
   hasLoadedSavedSearches: Boolean,
   hasSavedSearches: Boolean,
-  onQueryChange: (TextFieldValue) -> Unit,
   onBackClick: () -> Unit,
   onClearClick: () -> Unit,
   onSortOrderChanged: (SearchSortOrder) -> Unit,
@@ -765,9 +787,9 @@ private fun SearchBar(
   val primaryColor = colorScheme.primary
   val secondaryColor = colorScheme.secondary
   val errorColor = colorScheme.error
-  val searchQueryVisualTransformation =
+  val searchQueryOutputTransformation =
     remember(primaryColor, secondaryColor, errorColor) {
-      SearchQueryVisualTransformation(
+      SearchQueryOutputTransformation(
         operatorStyle = SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold),
         notOperatorStyle = SpanStyle(color = errorColor, fontWeight = FontWeight.SemiBold),
         quotedPhraseStyle = SpanStyle(color = secondaryColor, fontWeight = FontWeight.Medium),
@@ -775,10 +797,12 @@ private fun SearchBar(
     }
   val searchBarColorScheme =
     remember(materialColorScheme, primaryColor) { materialColorScheme.copy(primary = primaryColor) }
+  val queryText = queryState.text
+  val hasQueryText = queryText.isNotBlank()
   val trailingAction =
     when {
-      isSearchBarFocused && query.text.isNotBlank() -> SearchBarTrailingAction.Clear
-      query.text.isNotBlank() || hasActiveFilters -> SearchBarTrailingAction.SortAndFilter
+      isSearchBarFocused && hasQueryText -> SearchBarTrailingAction.Clear
+      hasQueryText || hasActiveFilters -> SearchBarTrailingAction.SortAndFilter
       else -> SearchBarTrailingAction.FilterOnly
     }
 
@@ -821,9 +845,8 @@ private fun SearchBar(
           Modifier.weight(1f).focusRequester(focusRequester).onFocusChanged {
             isSearchBarFocused = it.isFocused
           },
-        value = query,
-        onValueChange = onQueryChange,
-        visualTransformation = searchQueryVisualTransformation,
+        state = queryState,
+        outputTransformation = searchQueryOutputTransformation,
         placeholder = {
           Text(
             text = stringResource(Res.string.postsSearchHint),
@@ -832,9 +855,9 @@ private fun SearchBar(
           )
         },
         shape = SearchFieldShape,
-        singleLine = true,
+        lineLimits = TextFieldLineLimits.SingleLine,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        onKeyboardAction = { focusManager.clearFocus() },
         textStyle = MaterialTheme.typography.bodyLarge,
         colors =
           TextFieldDefaults.colors(
@@ -868,7 +891,7 @@ private fun SearchBar(
           SearchBarTrailingAction.SortAndFilter -> {
             SearchSortAndFilterGroup(
               sortOrder = sortOrder,
-              hasSearchQuery = query.text.isNotBlank(),
+              hasSearchQuery = hasQueryText,
               activeFilterCount = activeFilterCount,
               isFiltersSheetOpen = isFiltersSheetOpen,
               onSortOrderChanged = onSortOrderChanged,
@@ -1009,7 +1032,7 @@ private fun SearchPreview() {
       state = SearchState.DEFAULT,
       searchResults = SearchState.DEFAULT.searchResults.collectAsLazyPagingItems(),
       sourcesProvider = { emptyFlow() },
-      searchQuery = TextFieldValue(text = "Google"),
+      searchQueryState = rememberTextFieldState(initialText = "Google"),
       searchSortOrder = Newest,
       dispatch = {},
       goBack = {},

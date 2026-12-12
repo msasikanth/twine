@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -78,6 +80,8 @@ import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentMapOf
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
@@ -113,10 +117,16 @@ internal fun SavedSearchesList(
   onRenameClick: (SavedSearch) -> Unit,
   onDeleteClick: (SavedSearch) -> Unit,
   modifier: Modifier = Modifier,
+  listState: LazyListState = rememberLazyListState(),
+  savedSearchSourceNames: ImmutableMap<String, String> = persistentMapOf(),
 ) {
   val colorScheme = AppTheme.colorScheme
 
-  LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
+  LazyColumn(
+    modifier = modifier.fillMaxSize(),
+    state = listState,
+    contentPadding = contentPadding,
+  ) {
     item(key = "SavedSearchesHeader", contentType = "SubHeader") {
       SubHeader(
         text = stringResource(Res.string.savedSearchesTitle),
@@ -128,6 +138,7 @@ internal fun SavedSearchesList(
       ->
       SavedSearchRow(
         savedSearch = savedSearch,
+        sourceName = savedSearch.sourceId?.let { savedSearchSourceNames[it] },
         onClick = { onSavedSearchClick(savedSearch) },
         onRenameClick = { onRenameClick(savedSearch) },
         onDeleteClick = { onDeleteClick(savedSearch) },
@@ -143,12 +154,13 @@ internal fun SavedSearchesList(
 @Composable
 private fun SavedSearchRow(
   savedSearch: SavedSearch,
+  sourceName: String?,
   onClick: () -> Unit,
   onRenameClick: () -> Unit,
   onDeleteClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val summary = buildSavedSearchSummary(savedSearch)
+  val summary = buildSavedSearchSummary(savedSearch = savedSearch, sourceName = sourceName)
   var menuExpanded by remember { mutableStateOf(false) }
 
   Row(
@@ -254,8 +266,11 @@ internal fun SaveSearchSheet(
   initialName: String,
   existingSavedSearchName: String?,
   isModifyingExisting: Boolean,
+  isManagingSynced: Boolean = false,
   onSaveNew: (String) -> Unit,
   onUpdateExisting: (String) -> Unit,
+  onRenameExisting: (String) -> Unit = {},
+  onDeleteExisting: () -> Unit = {},
   onDismiss: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -277,10 +292,10 @@ internal fun SaveSearchSheet(
       Text(
         text =
           stringResource(
-            if (isModifyingExisting) {
-              Res.string.savedSearchUpdateTitle
-            } else {
-              Res.string.savedSearchSaveTitle
+            when {
+              isModifyingExisting -> Res.string.savedSearchUpdateTitle
+              isManagingSynced -> Res.string.savedSearchSaved
+              else -> Res.string.savedSearchSaveTitle
             }
           ),
         style = MaterialTheme.typography.titleLarge,
@@ -303,39 +318,73 @@ internal fun SaveSearchSheet(
           ),
       )
 
-      if (isModifyingExisting && existingSavedSearchName != null) {
-        Column(
-          modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          InverseButton(
-            text = stringResource(Res.string.savedSearchUpdateExisting, existingSavedSearchName),
-            enabled = trimmedName.isNotEmpty(),
+      when {
+        isModifyingExisting && existingSavedSearchName != null -> {
+          Column(
             modifier = Modifier.fillMaxWidth(),
-            onClick = { onUpdateExisting(trimmedName) },
-          )
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            InverseButton(
+              text = stringResource(Res.string.savedSearchUpdateExisting, existingSavedSearchName),
+              enabled = trimmedName.isNotEmpty(),
+              modifier = Modifier.fillMaxWidth(),
+              onClick = { onUpdateExisting(trimmedName) },
+            )
 
-          TranslucentButton(
-            text = stringResource(Res.string.savedSearchSaveAsNew),
-            enabled = trimmedName.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { onSaveNew(trimmedName) },
-          )
+            TranslucentButton(
+              text = stringResource(Res.string.savedSearchSaveAsNew),
+              enabled = trimmedName.isNotEmpty(),
+              modifier = Modifier.fillMaxWidth(),
+              onClick = { onSaveNew(trimmedName) },
+            )
+          }
         }
-      } else {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          TranslucentButton(
-            text = stringResource(Res.string.buttonCancel),
-            modifier = Modifier.weight(1f),
-            onClick = onDismiss,
-          )
-          Spacer(Modifier.requiredWidth(16.dp))
-          InverseButton(
-            text = stringResource(Res.string.savedSearchSave),
-            enabled = trimmedName.isNotEmpty(),
-            modifier = Modifier.weight(1f),
-            onClick = { onSaveNew(trimmedName) },
-          )
+        isManagingSynced && existingSavedSearchName != null -> {
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            InverseButton(
+              text = stringResource(Res.string.savedSearchRename),
+              enabled = trimmedName.isNotEmpty() && trimmedName != existingSavedSearchName,
+              modifier = Modifier.fillMaxWidth(),
+              onClick = { onRenameExisting(trimmedName) },
+            )
+
+            TranslucentButton(
+              text = stringResource(Res.string.savedSearchSaveAsNew),
+              enabled = trimmedName.isNotEmpty(),
+              modifier = Modifier.fillMaxWidth(),
+              onClick = { onSaveNew(trimmedName) },
+            )
+
+            TextButton(
+              onClick = onDeleteExisting,
+              modifier = Modifier.fillMaxWidth(),
+              colors = ButtonDefaults.textButtonColors(contentColor = colorScheme.error),
+            ) {
+              Text(
+                text = stringResource(Res.string.savedSearchDelete),
+                style = MaterialTheme.typography.labelLarge,
+              )
+            }
+          }
+        }
+        else -> {
+          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TranslucentButton(
+              text = stringResource(Res.string.buttonCancel),
+              modifier = Modifier.weight(1f),
+              onClick = onDismiss,
+            )
+            Spacer(Modifier.requiredWidth(16.dp))
+            InverseButton(
+              text = stringResource(Res.string.savedSearchSave),
+              enabled = trimmedName.isNotEmpty(),
+              modifier = Modifier.weight(1f),
+              onClick = { onSaveNew(trimmedName) },
+            )
+          }
         }
       }
     }
@@ -429,8 +478,11 @@ internal fun suggestSavedSearchName(
 }
 
 @Composable
-private fun buildSavedSearchSummary(savedSearch: SavedSearch): String {
+private fun buildSavedSearchSummary(savedSearch: SavedSearch, sourceName: String? = null): String {
   val parts = buildList {
+    if (!sourceName.isNullOrBlank()) {
+      add(sourceName)
+    }
     if (savedSearch.query.isNotBlank()) {
       add("“${savedSearch.query}”")
     }

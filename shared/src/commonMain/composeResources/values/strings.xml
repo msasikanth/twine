@@ -95,6 +95,7 @@
   <string name="savedSearchRename">Rename</string>
   <string name="savedSearchDelete">Delete</string>
   <string name="savedSearchMissingSource">The saved source is no longer available. Searching all sources.</string>
+  <string name="savedSearchMissingSourceOnly">The saved source is no longer available.</string>
   <string name="bookmark">Bookmark</string>
   <string name="unBookmark">Un-bookmark</string>
   <string name="bookmarks">Bookmarks</string>

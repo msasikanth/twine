@@ -16,39 +16,37 @@
  */
 package dev.sasikanth.rss.reader.search.ui
 
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 
-internal class SearchQueryVisualTransformation(
+internal class SearchQueryOutputTransformation(
   private val operatorStyle: SpanStyle,
   private val notOperatorStyle: SpanStyle,
   private val quotedPhraseStyle: SpanStyle,
-) : VisualTransformation {
-  override fun filter(text: AnnotatedString): TransformedText {
-    return TransformedText(
-      text =
-        buildStyledSearchQuery(
-          query = text.text,
-          operatorStyle = operatorStyle,
-          notOperatorStyle = notOperatorStyle,
-          quotedPhraseStyle = quotedPhraseStyle,
-        ),
-      offsetMapping = OffsetMapping.Identity,
-    )
+) : OutputTransformation {
+  override fun TextFieldBuffer.transformOutput() {
+    val highlights =
+      findSearchQueryHighlights(
+        query = asCharSequence(),
+        operatorStyle = operatorStyle,
+        notOperatorStyle = notOperatorStyle,
+        quotedPhraseStyle = quotedPhraseStyle,
+      )
+    highlights.forEach { (start, end, style) ->
+      addStyle(spanStyle = style, start = start, end = end)
+    }
   }
 }
 
-internal fun buildStyledSearchQuery(
-  query: String,
+internal data class SearchQueryHighlight(val start: Int, val end: Int, val style: SpanStyle)
+
+internal fun findSearchQueryHighlights(
+  query: CharSequence,
   operatorStyle: SpanStyle,
   notOperatorStyle: SpanStyle,
   quotedPhraseStyle: SpanStyle,
-): AnnotatedString = buildAnnotatedString {
-  append(query)
+): List<SearchQueryHighlight> = buildList {
   var index = 0
   val length = query.length
 
@@ -67,16 +65,16 @@ internal fun buildStyledSearchQuery(
       if (index < length && query[index] == '"') {
         index++
       }
-      addStyle(style = quotedPhraseStyle, start = start, end = index)
+      add(SearchQueryHighlight(start = start, end = index, style = quotedPhraseStyle))
     } else {
       val start = index
       while (index < length && !query[index].isWhitespace()) {
         index++
       }
-      when (query.substring(start, index)) {
+      when (query.subSequence(start, index).toString()) {
         "AND",
-        "OR" -> addStyle(style = operatorStyle, start = start, end = index)
-        "NOT" -> addStyle(style = notOperatorStyle, start = start, end = index)
+        "OR" -> add(SearchQueryHighlight(start = start, end = index, style = operatorStyle))
+        "NOT" -> add(SearchQueryHighlight(start = start, end = index, style = notOperatorStyle))
       }
     }
   }

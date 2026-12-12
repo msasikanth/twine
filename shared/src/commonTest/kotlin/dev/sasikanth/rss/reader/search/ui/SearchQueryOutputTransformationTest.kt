@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class SearchQueryVisualTransformationTest {
+class SearchQueryOutputTransformationTest {
 
   private val operatorStyle = SpanStyle(color = Color.Blue, fontWeight = FontWeight.SemiBold)
   private val notOperatorStyle = SpanStyle(color = Color.Red, fontWeight = FontWeight.SemiBold)
@@ -31,67 +31,62 @@ class SearchQueryVisualTransformationTest {
   @Test
   fun stylesOperatorsAndQuotedPhrasesWithoutChangingText() {
     val query = "\"jetpack compose\" AND kotlin OR kmp NOT java"
-    val styled =
-      buildStyledSearchQuery(
+    val highlights =
+      findSearchQueryHighlights(
         query = query,
         operatorStyle = operatorStyle,
         notOperatorStyle = notOperatorStyle,
         quotedPhraseStyle = quotedPhraseStyle,
       )
 
-    assertEquals(query, styled.text)
-    assertEquals(4, styled.spanStyles.size)
+    assertEquals(4, highlights.size)
 
-    val phraseSpan = styled.spanStyles[0]
-    assertEquals(quotedPhraseStyle, phraseSpan.item)
+    val phraseSpan = highlights[0]
+    assertEquals(quotedPhraseStyle, phraseSpan.style)
     assertEquals("\"jetpack compose\"", query.substring(phraseSpan.start, phraseSpan.end))
 
-    val andSpan = styled.spanStyles[1]
-    assertEquals(operatorStyle, andSpan.item)
+    val andSpan = highlights[1]
+    assertEquals(operatorStyle, andSpan.style)
     assertEquals("AND", query.substring(andSpan.start, andSpan.end))
 
-    val orSpan = styled.spanStyles[2]
-    assertEquals(operatorStyle, orSpan.item)
+    val orSpan = highlights[2]
+    assertEquals(operatorStyle, orSpan.style)
     assertEquals("OR", query.substring(orSpan.start, orSpan.end))
 
-    val notSpan = styled.spanStyles[3]
-    assertEquals(notOperatorStyle, notSpan.item)
+    val notSpan = highlights[3]
+    assertEquals(notOperatorStyle, notSpan.style)
     assertEquals("NOT", query.substring(notSpan.start, notSpan.end))
   }
 
   @Test
   fun doesNotStyleLowercaseOrQuotedOperators() {
     val query = "kotlin and \"OR\" or \"NOT\" not"
-    val styled =
-      buildStyledSearchQuery(
+    val highlights =
+      findSearchQueryHighlights(
         query = query,
         operatorStyle = operatorStyle,
         notOperatorStyle = notOperatorStyle,
         quotedPhraseStyle = quotedPhraseStyle,
       )
 
-    assertEquals(query, styled.text)
-    assertEquals(2, styled.spanStyles.size)
-    assertEquals("\"OR\"", query.substring(styled.spanStyles[0].start, styled.spanStyles[0].end))
-    assertEquals("\"NOT\"", query.substring(styled.spanStyles[1].start, styled.spanStyles[1].end))
+    assertEquals(2, highlights.size)
+    assertEquals("\"OR\"", query.substring(highlights[0].start, highlights[0].end))
+    assertEquals("\"NOT\"", query.substring(highlights[1].start, highlights[1].end))
   }
 
   @Test
   fun stylesUnclosedQuotedPhraseToEndOfQuery() {
     val query = "kotlin AND \"compose multiplatform"
-    val styled =
-      buildStyledSearchQuery(
+    val highlights =
+      findSearchQueryHighlights(
         query = query,
         operatorStyle = operatorStyle,
         notOperatorStyle = notOperatorStyle,
         quotedPhraseStyle = quotedPhraseStyle,
       )
 
-    assertEquals(2, styled.spanStyles.size)
-    assertEquals("AND", query.substring(styled.spanStyles[0].start, styled.spanStyles[0].end))
-    assertEquals(
-      "\"compose multiplatform",
-      query.substring(styled.spanStyles[1].start, styled.spanStyles[1].end),
-    )
+    assertEquals(2, highlights.size)
+    assertEquals("AND", query.substring(highlights[0].start, highlights[0].end))
+    assertEquals("\"compose multiplatform", query.substring(highlights[1].start, highlights[1].end))
   }
 }
