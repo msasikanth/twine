@@ -30,50 +30,100 @@ const val SEARCH_SNIPPET_HIGHLIGHT_END = '\uE001'
  * Converts user search input into an FTS5-safe query string for the `unicode61` tokenizer.
  *
  * Space-separated words become individual quoted FTS5 terms (implicit AND), with trailing prefix
- * wildcards on unquoted terms of length >= 2. User-quoted phrases remain exact phrases. All FTS5
- * syntax characters are safely escaped.
+ * wildcards on unquoted terms of length >= 2. Uppercase `AND`, `OR`, and `NOT` outside quotes are
+ * preserved as FTS5 boolean operators when placed between valid operands. User-quoted phrases
+ * remain exact phrases. All FTS5 syntax characters are safely escaped.
  */
 fun sanitizeSearchQuery(rawQuery: String): String {
   val trimmed = rawQuery.trim()
   if (trimmed.isEmpty()) return ""
 
-  val terms = mutableListOf<String>()
-  var index = 0
-  val length = trimmed.length
+  val tokens = tokenizeSearchQuery(trimmed)
+  if (tokens.isEmpty()) return ""
 
-  while (index < length) {
-    while (index < length && trimmed[index].isWhitespace()) {
-      index++
-    }
-    if (index >= length) break
+  val output = mutableListOf<String>()
+  var pendingOperator: SearchToken.Operator? = null
+  var hasOperand = false
 
-    if (trimmed[index] == '"') {
-      index++
-      val start = index
-      while (index < length && trimmed[index] != '"') {
-        index++
+  for (token in tokens) {
+    when (token) {
+      is SearchToken.Operator -> {
+        if (!hasOperand) continue
+        pendingOperator =
+          when {
+            pendingOperator == SearchToken.Operator.AND && token == SearchToken.Operator.NOT ->
+              SearchToken.Operator.NOT
+            else -> token
+          }
       }
-      val phrase = trimmed.substring(start, index).trim()
-      if (index < length && trimmed[index] == '"') {
-        index++
-      }
-      if (phrase.isNotEmpty()) {
-        terms += "\"${phrase.replace("\"", "\"\"")}\""
-      }
-    } else {
-      val start = index
-      while (index < length && !trimmed[index].isWhitespace()) {
-        index++
-      }
-      val token = trimmed.substring(start, index)
-      if (token.isNotEmpty()) {
-        val escaped = token.replace("\"", "\"\"")
-        terms += if (token.length >= 2) "\"$escaped\"*" else "\"$escaped\""
+      is SearchToken.Operand -> {
+        if (pendingOperator != null) {
+          output += pendingOperator.ftsKeyword
+          pendingOperator = null
+        }
+        output += token.ftsExpression
+        hasOperand = true
       }
     }
   }
 
-  return terms.joinToString(separator = " ")
+  return output.joinToString(separator = " ")
+}
+
+private sealed interface SearchToken {
+  enum class Operator(val ftsKeyword: String) : SearchToken {
+    AND("AND"),
+    OR("OR"),
+    NOT("NOT"),
+  }
+
+  data class Operand(val ftsExpression: String) : SearchToken
+}
+
+private fun tokenizeSearchQuery(input: String): List<SearchToken> {
+  val tokens = mutableListOf<SearchToken>()
+  var index = 0
+  val length = input.length
+
+  while (index < length) {
+    while (index < length && input[index].isWhitespace()) {
+      index++
+    }
+    if (index >= length) break
+
+    if (input[index] == '"') {
+      index++
+      val start = index
+      while (index < length && input[index] != '"') {
+        index++
+      }
+      val phrase = input.substring(start, index).trim()
+      if (index < length && input[index] == '"') {
+        index++
+      }
+      if (phrase.isNotEmpty()) {
+        tokens += SearchToken.Operand("\"${phrase.replace("\"", "\"\"")}\"")
+      }
+    } else {
+      val start = index
+      while (index < length && !input[index].isWhitespace()) {
+        index++
+      }
+      val rawToken = input.substring(start, index)
+      when (rawToken) {
+        "AND" -> tokens += SearchToken.Operator.AND
+        "OR" -> tokens += SearchToken.Operator.OR
+        "NOT" -> tokens += SearchToken.Operator.NOT
+        else -> {
+          val escaped = rawToken.replace("\"", "\"\"")
+          val expression = if (rawToken.length >= 2) "\"$escaped\"*" else "\"$escaped\""
+          tokens += SearchToken.Operand(expression)
+        }
+      }
+    }
+  }
+
+  return tokens
 }
 
 fun formatAuthorsForSearchIndex(encodedAuthors: String?): String {

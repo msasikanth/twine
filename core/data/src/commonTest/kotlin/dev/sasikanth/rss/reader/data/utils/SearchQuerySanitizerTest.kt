@@ -70,9 +70,38 @@ class SearchQuerySanitizerTest {
   }
 
   @Test
-  fun ftsOperatorsAndSpecialCharactersAreQuotedAsLiterals() {
+  fun uppercaseBooleanOperatorsArePreservedBetweenOperands() {
+    assertEquals("\"gemini\"* OR \"neon\"*", sanitizeSearchQuery("gemini OR neon"))
+    assertEquals("\"gemini\"* AND \"neon\"*", sanitizeSearchQuery("gemini AND neon"))
+    assertEquals("\"gemini\"* NOT \"neon\"*", sanitizeSearchQuery("gemini NOT neon"))
+    assertEquals("\"gemini\"* NOT \"neon\"*", sanitizeSearchQuery("gemini AND NOT neon"))
     assertEquals(
-      "\"kotlin\"* \"OR\"* \"(compose)*\"* \"-draft\"* \"title:test\"*",
+      "\"jetpack compose\" OR \"compose multiplatform\"",
+      sanitizeSearchQuery("\"jetpack compose\" OR \"compose multiplatform\""),
+    )
+  }
+
+  @Test
+  fun lowercaseOrQuotedOperatorsAreTreatedAsLiterals() {
+    assertEquals("\"gemini\"* \"or\"* \"neon\"*", sanitizeSearchQuery("gemini or neon"))
+    assertEquals("\"gemini\"* \"and\"* \"neon\"*", sanitizeSearchQuery("gemini and neon"))
+    assertEquals("\"gemini\"* \"not\"* \"neon\"*", sanitizeSearchQuery("gemini not neon"))
+    assertEquals("\"AND\" OR \"OR\"", sanitizeSearchQuery("\"AND\" OR \"OR\""))
+  }
+
+  @Test
+  fun danglingAndConsecutiveOperatorsProduceValidFtsQueries() {
+    assertEquals("\"gemini\"*", sanitizeSearchQuery("gemini OR"))
+    assertEquals("\"gemini\"*", sanitizeSearchQuery("OR gemini"))
+    assertEquals("\"gemini\"*", sanitizeSearchQuery("NOT gemini"))
+    assertEquals("", sanitizeSearchQuery("AND OR NOT"))
+    assertEquals("\"gemini\"* OR \"neon\"*", sanitizeSearchQuery("gemini AND OR neon"))
+  }
+
+  @Test
+  fun ftsSpecialCharactersAndPrefixOperatorsAreQuotedAsLiterals() {
+    assertEquals(
+      "\"kotlin\"* OR \"(compose)*\"* \"-draft\"* \"title:test\"*",
       sanitizeSearchQuery("kotlin OR (compose)* -draft title:test"),
     )
   }

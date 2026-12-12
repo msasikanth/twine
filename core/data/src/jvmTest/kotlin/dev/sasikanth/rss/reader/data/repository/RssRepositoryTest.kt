@@ -2219,14 +2219,35 @@ class RssRepositoryTest {
         .data
     assertEquals(listOf("post-exact-phrase"), quotedPhraseResults.map { it.id })
 
-    val operatorSafeResults =
+    val orOperatorResults =
       (repository
-          .search(searchQuery = "kotlin OR (compose)*", sortOrder = SearchSortOrder.Newest)
+          .search(searchQuery = "coroutines OR beginners", sortOrder = SearchSortOrder.Newest)
           .load(
             PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
           ) as PagingSource.LoadResult.Page)
         .data
-    assertTrue(operatorSafeResults.isEmpty())
+    assertEquals(listOf("post-exact-phrase", "post-single-word"), orOperatorResults.map { it.id })
+
+    val notOperatorResults =
+      (repository
+          .search(searchQuery = "kotlin NOT compose", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-single-word"), notOperatorResults.map { it.id })
+
+    val specialCharsSafeResults =
+      (repository
+          .search(searchQuery = "kotlin (compose)*", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(
+      listOf("post-non-adjacent", "post-exact-phrase"),
+      specialCharsSafeResults.map { it.id },
+    )
 
     val embeddedQuoteResults =
       (repository
