@@ -71,6 +71,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -761,6 +763,16 @@ private fun SearchBar(
   val colorScheme = AppTheme.colorScheme
   val materialColorScheme = MaterialTheme.colorScheme
   val primaryColor = colorScheme.primary
+  val secondaryColor = colorScheme.secondary
+  val errorColor = colorScheme.error
+  val searchQueryVisualTransformation =
+    remember(primaryColor, secondaryColor, errorColor) {
+      SearchQueryVisualTransformation(
+        operatorStyle = SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold),
+        notOperatorStyle = SpanStyle(color = errorColor, fontWeight = FontWeight.SemiBold),
+        quotedPhraseStyle = SpanStyle(color = secondaryColor, fontWeight = FontWeight.Medium),
+      )
+    }
   val searchBarColorScheme =
     remember(materialColorScheme, primaryColor) { materialColorScheme.copy(primary = primaryColor) }
   val trailingAction =
@@ -811,6 +823,7 @@ private fun SearchBar(
           },
         value = query,
         onValueChange = onQueryChange,
+        visualTransformation = searchQueryVisualTransformation,
         placeholder = {
           Text(
             text = stringResource(Res.string.postsSearchHint),
