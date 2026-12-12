@@ -17,11 +17,8 @@
 package dev.sasikanth.rss.reader.search.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -42,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -49,6 +47,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -80,8 +81,9 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -99,6 +101,7 @@ import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SubHeader
+import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -112,6 +115,7 @@ import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.resources.icons.All
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Bookmarked
@@ -120,6 +124,7 @@ import dev.sasikanth.rss.reader.resources.icons.FilterList
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.RadioUnselected
+import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.Sort
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.search.SearchEvent
@@ -131,8 +136,6 @@ import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
-import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
-import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
@@ -151,6 +154,8 @@ import twine.shared.generated.resources.filter
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.postsSearchHint
 import twine.shared.generated.resources.postsUnread
+import twine.shared.generated.resources.searchClearFilters
+import twine.shared.generated.resources.searchNoResults
 import twine.shared.generated.resources.searchResultsCount
 import twine.shared.generated.resources.searchSortNewest
 import twine.shared.generated.resources.searchSortNewestFirst
@@ -167,7 +172,7 @@ internal fun SearchScreen(
   searchViewModel: SearchViewModel,
   goBack: () -> Unit,
   openPost:
-    (searchQuery: String, sortOrder: SearchSortOrder, postIndex: Int, post: ResolvedPost) -> Unit,
+    (fromScreen: ReaderScreenArgs.FromScreen.Search, postIndex: Int, post: ResolvedPost) -> Unit,
   modifier: Modifier = Modifier,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
@@ -204,7 +209,7 @@ private fun SearchContent(
   dispatch: (SearchEvent) -> Unit,
   goBack: () -> Unit,
   openPost:
-    (searchQuery: String, sortOrder: SearchSortOrder, postIndex: Int, post: ResolvedPost) -> Unit,
+    (fromScreen: ReaderScreenArgs.FromScreen.Search, postIndex: Int, post: ResolvedPost) -> Unit,
   modifier: Modifier = Modifier,
   activeReaderPostId: String? = null,
   useMenuIcon: Boolean = false,
@@ -226,10 +231,16 @@ private fun SearchContent(
     )
   val currentOnSearchResultsEmpty by rememberUpdatedState(onSearchResultsEmpty)
 
-  val hasQuery = searchQuery.text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS
-  val isSearchEmpty =
-    !hasQuery ||
-      (searchResults.itemCount == 0 && searchResults.loadState.refresh is LoadState.NotLoading)
+  val isLoading =
+    searchResults.itemCount == 0 &&
+      (state.searchInProgress ||
+        (state.hasActiveSearch && searchResults.loadState.refresh is LoadState.Loading))
+  val isNoResults =
+    state.hasActiveSearch &&
+      !state.searchInProgress &&
+      searchResults.itemCount == 0 &&
+      searchResults.loadState.refresh is LoadState.NotLoading
+  val isSearchEmpty = !state.hasActiveSearch || isNoResults
   LaunchedEffect(isSearchEmpty) {
     if (isSearchEmpty) {
       currentOnSearchResultsEmpty()
@@ -252,6 +263,7 @@ private fun SearchContent(
         SearchBar(
           query = searchQuery,
           sortOrder = searchSortOrder,
+          hasActiveFilters = state.hasActiveFilters,
           onQueryChange = { dispatch(SearchEvent.SearchQueryChanged(it)) },
           onBackClick = goBack,
           onClearClick = { dispatch(SearchEvent.ClearSearchQuery) },
@@ -260,91 +272,118 @@ private fun SearchContent(
           isDrawerOpen = isDrawerOpen,
         )
 
-        AnimatedVisibility(
-          visible = searchQuery.text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS,
-          enter =
-            fadeIn(animationSpec = FloatingEnterEffectSpec) +
-              expandVertically(animationSpec = floatingSpatialSpring()),
-          exit =
-            shrinkVertically(animationSpec = floatingSpatialSpring()) +
-              fadeOut(animationSpec = FloatingExitEffectSpec),
-        ) {
-          SourceFilterChips(
-            selectedSource = state.selectedSource,
-            onlyBookmarked = state.onlyBookmarked,
-            onlyUnread = state.onlyUnread,
-            onSourceClick = { showSourcePicker = true },
-            onClearSourceClick = { dispatch(SearchEvent.OnSourceChanged(null)) },
-            onOnlyBookmarkedChanged = { dispatch(SearchEvent.OnOnlyBookmarkedChanged(it)) },
-            onOnlyUnreadChanged = { dispatch(SearchEvent.OnOnlyUnreadChanged(it)) },
-          )
-        }
+        SourceFilterChips(
+          selectedSource = state.selectedSource,
+          onlyBookmarked = state.onlyBookmarked,
+          onlyUnread = state.onlyUnread,
+          onSourceClick = { showSourcePicker = true },
+          onClearSourceClick = { dispatch(SearchEvent.OnSourceChanged(null)) },
+          onOnlyBookmarkedChanged = { dispatch(SearchEvent.OnOnlyBookmarkedChanged(it)) },
+          onOnlyUnreadChanged = { dispatch(SearchEvent.OnOnlyUnreadChanged(it)) },
+        )
 
         Spacer(Modifier.requiredHeight(12.dp))
       }
     },
     content = { padding ->
       Box(modifier = Modifier.fillMaxSize()) {
-        LaunchedEffect(searchSortOrder, state.selectedSource) { listState.animateScrollToItem(0) }
-
-        LazyColumn(
-          modifier =
-            Modifier.fillMaxSize()
-              .padding(top = padding.calculateTopPadding())
-              .edgeToEdgeBottomFade(scrollableState = listState),
-          contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 80.dp),
-          state = listState,
-        ) {
-          val itemCount = searchResults.itemCount
-          if (itemCount > 0) {
-            item(key = "SearchResultsHeader", contentType = "SubHeader") {
-              SubHeader(
-                text = pluralStringResource(Res.plurals.searchResultsCount, itemCount, itemCount),
-                modifier = Modifier.padding(top = 8.dp),
-              )
-            }
-          }
-
-          items(
-            count = itemCount,
-            key = searchResults.itemKey { PostListKey.encode(it) },
-            contentType = { "PostListItem" },
-          ) { index ->
-            val post = searchResults[index]
-            if (post != null) {
-              PostListItem(
-                modifier = Modifier.animateItem(),
-                item = post,
-                highlighted = isExpandedWidth && post.id == activeReaderPostId,
-                onClick = { openPost(searchQuery.text, searchSortOrder, index, post) },
-                onPostBookmarkClick = { dispatch(SearchEvent.OnPostBookmarkClick(post)) },
-                onPostCommentsClick = {
-                  post.commentsLink?.let { coroutineScope.launch { linkHandler.openLink(it) } }
-                },
-                onPostSourceClick = {},
-                updatePostReadStatus = { updatedReadStatus ->
-                  dispatch(SearchEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
-                },
-                reduceReadItemAlpha = true,
-                postMetadataConfig = SearchPostMetadataConfig,
-                blockImages = blockImages,
-                sharedElementScope = PostSharedElementScope.Search,
-              )
-            }
+        LaunchedEffect(state.activeSearch) {
+          if (listState.firstVisibleItemIndex > 0) {
+            listState.animateScrollToItem(0)
           }
         }
 
-        NewArticlesScrollToTopButton(
-          unreadSinceLastSync = null,
-          canShowScrollToTop = showScrollToTop,
-          modifier =
-            Modifier.padding(
-              end = padding.calculateEndPadding(layoutDirection) + 16.dp,
-              bottom = padding.calculateBottomPadding() + 16.dp,
-            ),
-          onLoadNewArticlesClick = {},
-        ) {
-          listState.animateScrollToItem(0)
+        when {
+          isLoading -> {
+            Box(
+              modifier = Modifier.fillMaxSize().padding(padding),
+              contentAlignment = Alignment.Center,
+            ) {
+              CircularProgressIndicator(color = AppTheme.colorScheme.primary)
+            }
+          }
+          isNoResults -> {
+            SearchEmptyState(
+              hasActiveFilters = state.hasActiveFilters,
+              onClearFilters = { dispatch(SearchEvent.ClearAllFilters) },
+              modifier = Modifier.fillMaxSize().padding(padding),
+            )
+          }
+          else -> {
+            LazyColumn(
+              modifier =
+                Modifier.fillMaxSize()
+                  .padding(top = padding.calculateTopPadding())
+                  .edgeToEdgeBottomFade(scrollableState = listState),
+              contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 80.dp),
+              state = listState,
+            ) {
+              val itemCount = searchResults.itemCount
+              if (itemCount > 0) {
+                item(key = "SearchResultsHeader", contentType = "SubHeader") {
+                  SubHeader(
+                    text =
+                      pluralStringResource(Res.plurals.searchResultsCount, itemCount, itemCount),
+                    modifier = Modifier.padding(top = 8.dp),
+                  )
+                }
+              }
+
+              items(
+                count = itemCount,
+                key = searchResults.itemKey { PostListKey.encode(it) },
+                contentType = { "PostListItem" },
+              ) { index ->
+                val post = searchResults[index]
+                if (post != null) {
+                  PostListItem(
+                    modifier = Modifier.animateItem(),
+                    item = post,
+                    highlighted = isExpandedWidth && post.id == activeReaderPostId,
+                    onClick = {
+                      val activeSearch = state.activeSearch
+                      openPost(
+                        ReaderScreenArgs.FromScreen.Search(
+                          searchQuery = activeSearch?.query ?: searchQuery.text,
+                          sortOrder = activeSearch?.sortOrder ?: searchSortOrder,
+                          sourceIds = activeSearch?.sourceIds.orEmpty(),
+                          onlyBookmarked = activeSearch?.onlyBookmarked ?: state.onlyBookmarked,
+                          onlyUnread = activeSearch?.onlyUnread ?: state.onlyUnread,
+                        ),
+                        index,
+                        post,
+                      )
+                    },
+                    onPostBookmarkClick = { dispatch(SearchEvent.OnPostBookmarkClick(post)) },
+                    onPostCommentsClick = {
+                      post.commentsLink?.let { coroutineScope.launch { linkHandler.openLink(it) } }
+                    },
+                    onPostSourceClick = {},
+                    updatePostReadStatus = { updatedReadStatus ->
+                      dispatch(SearchEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
+                    },
+                    reduceReadItemAlpha = true,
+                    postMetadataConfig = SearchPostMetadataConfig,
+                    blockImages = blockImages,
+                    sharedElementScope = PostSharedElementScope.Search,
+                  )
+                }
+              }
+            }
+
+            NewArticlesScrollToTopButton(
+              unreadSinceLastSync = null,
+              canShowScrollToTop = showScrollToTop,
+              modifier =
+                Modifier.padding(
+                  end = padding.calculateEndPadding(layoutDirection) + 16.dp,
+                  bottom = padding.calculateBottomPadding() + 16.dp,
+                ),
+              onLoadNewArticlesClick = {},
+            ) {
+              listState.animateScrollToItem(0)
+            }
+          }
         }
       }
     },
@@ -588,10 +627,54 @@ private fun SourcePickerItem(source: Source, onClick: () -> Unit, modifier: Modi
   }
 }
 
+private enum class SearchBarTrailingAction {
+  None,
+  Clear,
+  Sort,
+}
+
+@Composable
+private fun SearchEmptyState(
+  hasActiveFilters: Boolean,
+  onClearFilters: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    Column(
+      modifier = Modifier.padding(horizontal = 24.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Icon(
+        imageVector = TwineIcons.Search,
+        contentDescription = null,
+        modifier = Modifier.size(48.dp),
+        tint = colorScheme.onSurfaceVariant,
+      )
+
+      Text(
+        text = stringResource(Res.string.searchNoResults),
+        style = MaterialTheme.typography.titleMedium,
+        color = colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+      )
+
+      if (hasActiveFilters) {
+        TranslucentButton(
+          text = stringResource(Res.string.searchClearFilters),
+          onClick = onClearFilters,
+        )
+      }
+    }
+  }
+}
+
 @Composable
 private fun SearchBar(
   query: TextFieldValue,
   sortOrder: SearchSortOrder,
+  hasActiveFilters: Boolean,
   onQueryChange: (TextFieldValue) -> Unit,
   onBackClick: () -> Unit,
   onClearClick: () -> Unit,
@@ -608,6 +691,12 @@ private fun SearchBar(
   val primaryColor = colorScheme.primary
   val searchBarColorScheme =
     remember(materialColorScheme, primaryColor) { materialColorScheme.copy(primary = primaryColor) }
+  val trailingAction =
+    when {
+      isSearchBarFocused && query.text.isNotBlank() -> SearchBarTrailingAction.Clear
+      query.text.isNotBlank() || hasActiveFilters -> SearchBarTrailingAction.Sort
+      else -> SearchBarTrailingAction.None
+    }
 
   LaunchedEffect(keyboardState) {
     if (keyboardState == KeyboardState.Closed) {
@@ -641,7 +730,7 @@ private fun SearchBar(
           Modifier.weight(1f).focusRequester(focusRequester).onFocusChanged {
             isSearchBarFocused = it.isFocused
           },
-        value = query.copy(selection = TextRange(query.text.length)),
+        value = query,
         onValueChange = onQueryChange,
         placeholder = {
           Text(
@@ -650,29 +739,38 @@ private fun SearchBar(
             style = MaterialTheme.typography.bodyLarge,
           )
         },
-        trailingIcon = {
-          if (query.text.isNotBlank()) {
-            AnimatedContent(
-              targetState = isSearchBarFocused,
-              transitionSpec = {
-                fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
-                  fadeOut(animationSpec = FloatingExitEffectSpec)
-              },
-              label = "SearchBarTrailingAction",
-            ) {
-              if (it) {
-                ClearSearchQueryButton {
-                  focusRequester.requestFocus()
-                  onClearClick()
+        trailingIcon =
+          if (trailingAction != SearchBarTrailingAction.None) {
+            {
+              AnimatedContent(
+                targetState = trailingAction,
+                transitionSpec = {
+                  fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
+                    fadeOut(animationSpec = FloatingExitEffectSpec)
+                },
+                label = "SearchBarTrailingAction",
+              ) { action ->
+                when (action) {
+                  SearchBarTrailingAction.Clear -> {
+                    ClearSearchQueryButton {
+                      focusRequester.requestFocus()
+                      onClearClick()
+                    }
+                  }
+                  SearchBarTrailingAction.Sort -> {
+                    SearchSortButton(sortOrder, onSortOrderChanged)
+                  }
+                  SearchBarTrailingAction.None -> Unit
                 }
-              } else {
-                SearchSortButton(sortOrder, onSortOrderChanged)
               }
             }
-          }
-        },
+          } else {
+            null
+          },
         shape = SearchFieldShape,
         singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
         textStyle = MaterialTheme.typography.bodyLarge,
         colors =
           TextFieldDefaults.colors(
@@ -765,7 +863,7 @@ private fun SearchPreview() {
       searchSortOrder = Newest,
       dispatch = {},
       goBack = {},
-      openPost = { _, _, _, _ -> },
+      openPost = { _, _, _ -> },
     )
   }
 }

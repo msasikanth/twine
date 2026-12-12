@@ -25,6 +25,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 @Immutable
+data class ActiveSearch(
+  val query: String,
+  val sortOrder: SearchSortOrder,
+  val sourceIds: List<String>,
+  val onlyBookmarked: Boolean,
+  val onlyUnread: Boolean,
+  val hasSourceFilter: Boolean = sourceIds.isNotEmpty(),
+)
+
+@Immutable
 data class SearchState(
   val searchResults: Flow<PagingData<ResolvedPost>>,
   val searchInProgress: Boolean,
@@ -32,7 +42,14 @@ data class SearchState(
   val selectedSource: Source?,
   val onlyBookmarked: Boolean,
   val onlyUnread: Boolean,
+  val activeSearch: ActiveSearch? = null,
 ) {
+
+  val hasActiveSearch: Boolean
+    get() = activeSearch != null
+
+  val hasActiveFilters: Boolean
+    get() = selectedSource != null || onlyBookmarked || onlyUnread
 
   companion object {
     val DEFAULT =
@@ -43,6 +60,7 @@ data class SearchState(
         selectedSource = null,
         onlyBookmarked = false,
         onlyUnread = false,
+        activeSearch = null,
       )
   }
 
@@ -54,5 +72,6 @@ data class SearchState(
       selectedSource = null,
       onlyBookmarked = false,
       onlyUnread = false,
+      activeSearch = null,
     )
 }

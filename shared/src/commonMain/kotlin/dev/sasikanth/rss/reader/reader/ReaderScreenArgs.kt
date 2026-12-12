@@ -34,7 +34,13 @@ data class ReaderScreenArgs(
     @Serializable data object Home : FromScreen
 
     @Serializable
-    data class Search(val searchQuery: String, val sortOrder: SearchSortOrder) : FromScreen
+    data class Search(
+      val searchQuery: String,
+      val sortOrder: SearchSortOrder,
+      val sourceIds: List<String> = emptyList(),
+      val onlyBookmarked: Boolean = false,
+      val onlyUnread: Boolean = false,
+    ) : FromScreen
 
     @Serializable data object Bookmarks : FromScreen
 

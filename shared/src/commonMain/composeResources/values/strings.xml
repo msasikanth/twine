@@ -51,6 +51,8 @@
   <string name="errorUnknownHttpStatus">Failed to load content with HTTP code: (%1$s)</string>
   <string name="errorUnknown">Failed to add the feed. Please try again later.</string>
   <string name="postsSearchHint">Search</string>
+  <string name="searchNoResults">No results found</string>
+  <string name="searchClearFilters">Clear filters</string>
   <string name="searchSortNewest">Newest</string>
   <string name="searchSortNewestFirst">Newest first</string>
   <string name="searchSortOldest">Oldest</string>

@@ -324,6 +324,9 @@ class ReaderViewModel(
                   rssRepository.search(
                     searchQuery = readerScreenArgs.fromScreen.searchQuery,
                     sortOrder = readerScreenArgs.fromScreen.sortOrder,
+                    sourceIds = readerScreenArgs.fromScreen.sourceIds,
+                    onlyBookmarked = readerScreenArgs.fromScreen.onlyBookmarked,
+                    onlyUnread = readerScreenArgs.fromScreen.onlyUnread,
                     sessionPostIds = sessionPostIds,
                   )
                 }

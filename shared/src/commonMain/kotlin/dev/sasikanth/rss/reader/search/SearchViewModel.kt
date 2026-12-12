@@ -35,7 +35,7 @@ import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.RssRepository
-import kotlin.time.Duration.Companion.milliseconds
+import dev.sasikanth.rss.reader.utils.Constants
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -87,7 +88,7 @@ class SearchViewModel(
   private val searchResultsFlow =
     activeSearch
       .flatMapLatest { search ->
-        if (search == null) {
+        if (search == null || (search.hasSourceFilter && search.sourceIds.isEmpty())) {
           flowOf(PagingData.empty())
         } else {
           Pager(config = PagingConfig(pageSize = 20)) {
@@ -109,7 +110,17 @@ class SearchViewModel(
     get() = _state
 
   init {
-    val searchQueryFlow = snapshotFlow { searchQuery }.debounce(500.milliseconds)
+    val searchQueryFlow =
+      snapshotFlow { searchQuery.text }
+        .map { it.trim() }
+        .distinctUntilChanged()
+        .debounce { text ->
+          if (text.length < Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS) 0L else 500L
+        }
+        .map { text ->
+          if (text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS) text else ""
+        }
+        .distinctUntilChanged()
     val searchSortOrderFlow = snapshotFlow { searchSortOrder }
     val selectedSourceFlow = snapshotFlow { selectedSource }
     val onlyBookmarkedFlow = snapshotFlow { onlyBookmarked }
@@ -121,12 +132,13 @@ class SearchViewModel(
         selectedSourceFlow,
         onlyBookmarkedFlow,
         onlyUnreadFlow,
-      ) { searchQuery, sortOrder, selectedSource, onlyBookmarked, onlyUnread ->
-        SearchParameters(searchQuery, sortOrder, selectedSource, onlyBookmarked, onlyUnread)
+      ) { query, sortOrder, selectedSource, onlyBookmarked, onlyUnread ->
+        SearchParameters(query, sortOrder, selectedSource, onlyBookmarked, onlyUnread)
       }
       .distinctUntilChanged()
-      .onEach { (searchQuery, sortOrder, selectedSource, onlyBookmarked, onlyUnread) ->
-        if (searchQuery.text.isNotBlank()) {
+      .onEach { (query, sortOrder, selectedSource, onlyBookmarked, onlyUnread) ->
+        val hasActiveFilters = selectedSource != null || onlyBookmarked || onlyUnread
+        if (query.isNotEmpty() || hasActiveFilters) {
           val sourceIds =
             when (selectedSource) {
               is Feed -> listOf(selectedSource.id)
@@ -135,11 +147,12 @@ class SearchViewModel(
             }
           dispatch(
             SearchEvent.SearchPosts(
-              query = searchQuery.text,
+              query = query,
               searchSortOrder = sortOrder,
               sourceIds = sourceIds,
               onlyBookmarked = onlyBookmarked,
               onlyUnread = onlyUnread,
+              hasSourceFilter = selectedSource != null,
             )
           )
         } else {
@@ -152,22 +165,38 @@ class SearchViewModel(
   fun dispatch(event: SearchEvent) {
     when (event) {
       is SearchEvent.SearchQueryChanged -> {
+        val previousText = searchQuery.text
         searchQuery = event.query
+        if (event.query.text != previousText) {
+          val trimmed = event.query.text.trim()
+          val hasValidQuery = trimmed.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS
+          val isPendingQueryChange = hasValidQuery && trimmed != activeSearch.value?.query
+          _state.update { it.copy(searchInProgress = isPendingQueryChange) }
+        }
       }
       is SearchEvent.SearchPosts ->
         searchPosts(
-          event.query,
-          event.searchSortOrder,
-          event.sourceIds,
-          event.onlyBookmarked,
-          event.onlyUnread,
+          query = event.query,
+          sortOrder = event.searchSortOrder,
+          sourceIds = event.sourceIds,
+          onlyBookmarked = event.onlyBookmarked,
+          onlyUnread = event.onlyUnread,
+          hasSourceFilter = event.hasSourceFilter,
         )
       SearchEvent.ClearSearchResults -> clearSearchResults()
       is SearchEvent.SearchSortOrderChanged -> {
         searchSortOrder = event.searchSortOrder
+        _state.update { it.copy(searchSortOrder = event.searchSortOrder) }
       }
       SearchEvent.ClearSearchQuery -> {
         searchQuery = TextFieldValue()
+        _state.update { it.copy(searchInProgress = false) }
+      }
+      SearchEvent.ClearAllFilters -> {
+        selectedSource = null
+        onlyBookmarked = false
+        onlyUnread = false
+        _state.update { it.copy(selectedSource = null, onlyBookmarked = false, onlyUnread = false) }
       }
       is SearchEvent.OnPostBookmarkClick -> onPostBookmarkClick(event.post)
       is SearchEvent.UpdatePostReadStatus ->
@@ -201,6 +230,7 @@ class SearchViewModel(
 
   private fun clearSearchResults() {
     activeSearch.value = null
+    _state.update { it.copy(searchInProgress = false, activeSearch = null) }
   }
 
   private fun searchPosts(
@@ -209,27 +239,23 @@ class SearchViewModel(
     sourceIds: List<String>,
     onlyBookmarked: Boolean,
     onlyUnread: Boolean,
+    hasSourceFilter: Boolean,
   ) {
-    activeSearch.value =
+    val nextSearch =
       ActiveSearch(
         query = query,
         sortOrder = sortOrder,
         sourceIds = sourceIds,
         onlyBookmarked = onlyBookmarked,
         onlyUnread = onlyUnread,
+        hasSourceFilter = hasSourceFilter,
       )
+    activeSearch.value = nextSearch
+    _state.update { it.copy(searchInProgress = false, activeSearch = nextSearch) }
   }
 
-  private data class ActiveSearch(
-    val query: String,
-    val sortOrder: SearchSortOrder,
-    val sourceIds: List<String>,
-    val onlyBookmarked: Boolean,
-    val onlyUnread: Boolean,
-  )
-
   private data class SearchParameters(
-    val searchQuery: TextFieldValue,
+    val query: String,
     val sortOrder: SearchSortOrder,
     val selectedSource: Source?,
     val onlyBookmarked: Boolean,

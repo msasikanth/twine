@@ -31,6 +31,7 @@ sealed interface SearchEvent {
     val sourceIds: List<String> = emptyList(),
     val onlyBookmarked: Boolean = false,
     val onlyUnread: Boolean = false,
+    val hasSourceFilter: Boolean = sourceIds.isNotEmpty(),
   ) : SearchEvent
 
   data object ClearSearchResults : SearchEvent
@@ -42,6 +43,8 @@ sealed interface SearchEvent {
   data class OnOnlyUnreadChanged(val onlyUnread: Boolean) : SearchEvent
 
   data object ClearSearchQuery : SearchEvent
+
+  data object ClearAllFilters : SearchEvent
 
   data class OnPostBookmarkClick(val post: ResolvedPost) : SearchEvent
 
