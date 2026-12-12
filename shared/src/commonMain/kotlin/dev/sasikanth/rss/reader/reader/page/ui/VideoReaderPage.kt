@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +85,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.ui.rememberReaderHeroChromeTransitionModifier
@@ -98,8 +98,8 @@ import twine.shared.generated.resources.cdWatchVideo
 import twine.shared.generated.resources.readLess
 import twine.shared.generated.resources.readMore
 
-private val VideoHeroShape = RoundedCornerShape(20.dp)
-private val DescriptionCardShape = RoundedCornerShape(20.dp)
+private val VideoHeroShape = SmoothRoundedCornerShape(20.dp)
+private val DescriptionCardShape = SmoothRoundedCornerShape(20.dp)
 private val VideoHeroScrim = Color.Black.copy(alpha = 0.18f)
 private val VideoPlayButtonBackground = Color.Black.copy(alpha = 0.62f)
 private val VideoPlayButtonBorder = Color.White.copy(alpha = 0.24f)

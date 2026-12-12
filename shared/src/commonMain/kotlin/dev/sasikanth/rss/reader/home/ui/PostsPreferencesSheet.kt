@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +66,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -81,8 +81,8 @@ import twine.shared.generated.resources.postsSortOldest
 import twine.shared.generated.resources.postsToday
 import twine.shared.generated.resources.postsUnread
 
-private val FilterTileShape = RoundedCornerShape(16.dp)
-private val PopoverShape = RoundedCornerShape(24.dp)
+private val FilterTileShape = SmoothRoundedCornerShape(16.dp)
+private val PopoverShape = SmoothRoundedCornerShape(24.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

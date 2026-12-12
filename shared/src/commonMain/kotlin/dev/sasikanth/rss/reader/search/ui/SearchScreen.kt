@@ -49,7 +49,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -130,6 +129,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.Constants
@@ -158,9 +158,9 @@ import twine.shared.generated.resources.searchSortOldest
 import twine.shared.generated.resources.searchSortOldestFirst
 
 private val SearchPostMetadataConfig = PostMetadataConfig.DEFAULT.copy(enablePostSource = false)
-private val SourceChipShape = RoundedCornerShape(12.dp)
-private val SearchFieldShape = RoundedCornerShape(16.dp)
-private val SortButtonShape = RoundedCornerShape(12.dp)
+private val SourceChipShape = SmoothRoundedCornerShape(12.dp)
+private val SearchFieldShape = SmoothRoundedCornerShape(16.dp)
+private val SortButtonShape = SmoothRoundedCornerShape(12.dp)
 
 @Composable
 internal fun SearchScreen(

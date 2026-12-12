@@ -47,7 +47,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,9 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -97,6 +94,8 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.utils.Constants
@@ -118,9 +117,9 @@ private val CompactPostListExpandedPadding = PaddingValues(horizontal = 128.dp, 
 private val CompactPostListDefaultPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
 private val PostItemCornerRadius = 24.dp
 private val PostItemHighlightHorizontalPadding = 8.dp
-private val PostItemShape = RoundedCornerShape(PostItemCornerRadius)
+private val PostItemShape = SmoothRoundedCornerShape(PostItemCornerRadius)
 private val ExpandedPostItemCornerRadius = 32.dp
-private val ExpandedPostItemShape = RoundedCornerShape(ExpandedPostItemCornerRadius)
+private val ExpandedPostItemShape = SmoothRoundedCornerShape(ExpandedPostItemCornerRadius)
 private val ExpandedPostImageCornerRadius = 20.dp
 private val PostListImageSize = Size(256, 256)
 
@@ -308,16 +307,12 @@ internal fun ExpandedPostListItem(
             contextMenuOffset = offset
             showDropdown = true
           }
-          .drawWithCache {
-            val cornerRadius = CornerRadius(ExpandedPostItemCornerRadius.toPx())
-            onDrawBehind {
-              val currentHighlightAlpha = highlightAlpha.value
-              if (currentHighlightAlpha > 0f) {
-                drawRoundRect(
-                  color = colorScheme.surfaceContainerHighest.copy(alpha = currentHighlightAlpha),
-                  cornerRadius = cornerRadius,
-                )
-              }
+          .drawBehind {
+            val currentHighlightAlpha = highlightAlpha.value
+            if (currentHighlightAlpha > 0f) {
+              drawRect(
+                color = colorScheme.surfaceContainerHighest.copy(alpha = currentHighlightAlpha)
+              )
             }
           }
           .then(
@@ -542,16 +537,12 @@ internal fun PostListItem(
             contextMenuOffset = offset
             showDropdown = true
           }
-          .drawWithCache {
-            val cornerRadius = CornerRadius(PostItemCornerRadius.toPx())
-            onDrawBehind {
-              val currentHighlightAlpha = highlightAlpha.value
-              if (currentHighlightAlpha > 0f) {
-                drawRoundRect(
-                  color = colorScheme.surfaceContainerHighest.copy(alpha = currentHighlightAlpha),
-                  cornerRadius = cornerRadius,
-                )
-              }
+          .drawBehind {
+            val currentHighlightAlpha = highlightAlpha.value
+            if (currentHighlightAlpha > 0f) {
+              drawRect(
+                color = colorScheme.surfaceContainerHighest.copy(alpha = currentHighlightAlpha)
+              )
             }
           }
           .then(
@@ -746,16 +737,12 @@ internal fun SimplePostListItem(
             contextMenuOffset = offset
             showDropdown = true
           }
-          .drawWithCache {
-            val cornerRadius = CornerRadius(PostItemCornerRadius.toPx())
-            onDrawBehind {
-              val currentHighlightAlpha = highlightAlpha.value
-              if (currentHighlightAlpha > 0f) {
-                drawRoundRect(
-                  color = colorScheme.surfaceContainerHighest.copy(alpha = currentHighlightAlpha),
-                  cornerRadius = cornerRadius,
-                )
-              }
+          .drawBehind {
+            val currentHighlightAlpha = highlightAlpha.value
+            if (currentHighlightAlpha > 0f) {
+              drawRect(
+                color = colorScheme.surfaceContainerHighest.copy(alpha = currentHighlightAlpha)
+              )
             }
           }
           .then(
@@ -932,16 +919,12 @@ internal fun CompactPostListItem(
             contextMenuOffset = offset
             showDropdown = true
           }
-          .drawWithCache {
-            val cornerRadius = CornerRadius(PostItemCornerRadius.toPx())
-            onDrawBehind {
-              val currentHighlightAlpha = highlightAlpha.value
-              if (currentHighlightAlpha > 0f) {
-                drawRoundRect(
-                  color = colorScheme.surfaceContainerHighest.copy(alpha = currentHighlightAlpha),
-                  cornerRadius = cornerRadius,
-                )
-              }
+          .drawBehind {
+            val currentHighlightAlpha = highlightAlpha.value
+            if (currentHighlightAlpha > 0f) {
+              drawRect(
+                color = colorScheme.surfaceContainerHighest.copy(alpha = currentHighlightAlpha)
+              )
             }
           }
           .padding(innerContentPadding)
@@ -984,18 +967,18 @@ internal fun CompactPostListItem(
               .drawWithCache {
                 val strokeWidth = 1.dp.toPx()
                 val halfStroke = strokeWidth / 2f
-                val borderTopLeft = Offset(halfStroke, halfStroke)
-                val borderSize = ComposeSize(size.width - strokeWidth, size.height - strokeWidth)
-                val borderCornerRadius =
-                  CornerRadius((size.minDimension * 0.25f - halfStroke).coerceAtLeast(0f))
+                val borderPath =
+                  buildSmoothRectPath(
+                    size = size,
+                    radiusPx = size.minDimension * 0.25f,
+                    inset = halfStroke,
+                  )
                 val borderStyle = Stroke(width = strokeWidth)
                 onDrawWithContent {
                   drawContent()
-                  drawRoundRect(
+                  drawPath(
+                    path = borderPath,
                     color = colorScheme.outlineVariant,
-                    topLeft = borderTopLeft,
-                    size = borderSize,
-                    cornerRadius = borderCornerRadius,
                     style = borderStyle,
                   )
                 }

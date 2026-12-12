@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -68,6 +67,7 @@ import com.mikepenz.markdown.compose.LocalMarkdownDimens
 import com.mikepenz.markdown.compose.LocalMarkdownInlineContent
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.compose.elements.MarkdownDivider
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.ast.getTextInNode
@@ -122,7 +122,8 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
     if (cellWidth < CompactTableCellWidth) CompactTableCellPadding else dimens.tableCellPadding
   val tableWidth = columnCount * cellWidth
   val scrollable = maxWidth <= tableWidth
-  val tableShape = remember(dimens.tableCornerSize) { RoundedCornerShape(dimens.tableCornerSize) }
+  val tableShape =
+    remember(dimens.tableCornerSize) { SmoothRoundedCornerShape(dimens.tableCornerSize) }
 
   Box(
     modifier =

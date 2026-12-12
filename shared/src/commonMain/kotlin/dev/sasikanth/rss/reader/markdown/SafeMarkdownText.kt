@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -91,6 +90,7 @@ import com.mikepenz.markdown.utils.MARKDOWN_TAG_IMAGE_URL
 import com.mikepenz.markdown.utils.codeSpanStyle
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.BoldHighlight
 import dev.snipme.highlights.model.ColorHighlight
@@ -617,7 +617,7 @@ private fun SafeMarkdownHighlightedCode(
 
   val codeChunks = remember(codeHighlights) { chunkCodeAnnotatedString(codeHighlights) }
   val codeShape =
-    remember(codeBackgroundCornerSize) { RoundedCornerShape(codeBackgroundCornerSize) }
+    remember(codeBackgroundCornerSize) { SmoothRoundedCornerShape(codeBackgroundCornerSize) }
   MarkdownCodeBackground(
     color = backgroundCodeColor,
     shape = codeShape,

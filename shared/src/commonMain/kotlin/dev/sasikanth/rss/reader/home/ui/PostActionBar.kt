@@ -39,10 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -79,6 +77,7 @@ import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.utils.Constants
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
@@ -287,10 +286,12 @@ private fun SourceInfo(
             .drawWithCache {
               val strokeWidth = 1.dp.toPx()
               val halfStroke = strokeWidth / 2f
-              val borderTopLeft = Offset(halfStroke, halfStroke)
-              val borderSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-              val borderCornerRadius =
-                CornerRadius((size.minDimension * 0.25f - halfStroke).coerceAtLeast(0f))
+              val borderPath =
+                buildSmoothRectPath(
+                  size = size,
+                  radiusPx = size.minDimension * 0.25f,
+                  inset = halfStroke,
+                )
               val borderStyle = Stroke(width = strokeWidth)
               val cutoutPath =
                 if (usePathCutout) {
@@ -310,21 +311,17 @@ private fun SourceInfo(
                 if (showUnreadIndicator && cutoutPath != null) {
                   clipPath(cutoutPath, clipOp = ClipOp.Difference) {
                     this@onDrawWithContent.drawContent()
-                    drawRoundRect(
+                    drawPath(
+                      path = borderPath,
                       color = colorScheme.outlineVariant,
-                      topLeft = borderTopLeft,
-                      size = borderSize,
-                      cornerRadius = borderCornerRadius,
                       style = borderStyle,
                     )
                   }
                 } else {
                   drawContent()
-                  drawRoundRect(
+                  drawPath(
+                    path = borderPath,
                     color = colorScheme.outlineVariant,
-                    topLeft = borderTopLeft,
-                    size = borderSize,
-                    cornerRadius = borderCornerRadius,
                     style = borderStyle,
                   )
                 }

@@ -52,7 +52,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -110,6 +109,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.toClipEntry
@@ -139,9 +139,9 @@ internal val ExtendedControlsAnimationSpec = floatingSpatialSpring(IntSize.Visib
 private val PlayButtonScaleAnimationSpec = floatingQuickSpring<Float>()
 private val ScrubberThumbAnimationSpec = floatingQuickSpring(Dp.VisibilityThreshold)
 private val SleepTimerMinutes = listOf(15, 30, 45, 60)
-private val SleepTimerItemShape = RoundedCornerShape(12.dp)
-private val MediaBannerShape = RoundedCornerShape(16.dp)
-private val MediaHintShape = RoundedCornerShape(8.dp)
+private val SleepTimerItemShape = SmoothRoundedCornerShape(12.dp)
+private val MediaBannerShape = SmoothRoundedCornerShape(16.dp)
+private val MediaHintShape = SmoothRoundedCornerShape(8.dp)
 private const val PLAY_BUTTON_IDLE_SCALE = 56f / 64f
 
 @Immutable

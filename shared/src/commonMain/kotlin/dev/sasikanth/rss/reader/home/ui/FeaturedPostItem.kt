@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +52,7 @@ import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.utils.Constants
@@ -66,7 +66,7 @@ private val FeaturedItemExpandedPadding = PaddingValues(horizontal = 64.dp)
 private val FeaturedItemCompactPadding = PaddingValues(0.dp)
 internal val FeaturedItemHighlightPadding = 14.dp
 private val FeaturedItemCornerRadius = 36.dp
-private val FeaturedItemShape = RoundedCornerShape(FeaturedItemCornerRadius)
+private val FeaturedItemShape = SmoothRoundedCornerShape(FeaturedItemCornerRadius)
 
 private val featuredItemPadding: PaddingValues
   @Composable

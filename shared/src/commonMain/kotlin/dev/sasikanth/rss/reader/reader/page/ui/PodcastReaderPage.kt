@@ -43,7 +43,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +95,7 @@ import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.utils.Constants
@@ -114,9 +114,9 @@ import twine.shared.generated.resources.readerShowNotes
 
 private const val HERO_ARTWORK_KEY = "podcast-hero-artwork"
 private const val HERO_CONTROLS_KEY = "podcast-hero-controls"
-private val ChapterTimestampShape = RoundedCornerShape(8.dp)
+private val ChapterTimestampShape = SmoothRoundedCornerShape(8.dp)
 private val ChapterTimestampHorizontalPadding = 10.dp
-private val ChapterRowShape = RoundedCornerShape(14.dp)
+private val ChapterRowShape = SmoothRoundedCornerShape(14.dp)
 
 private enum class PodcastContentTab {
   ShowNotes,
