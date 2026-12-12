@@ -54,6 +54,7 @@ import dev.sasikanth.rss.reader.data.sync.ReadPostSyncEntity
 import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.mapToFeedShowFavIconSettings
+import dev.sasikanth.rss.reader.data.utils.sanitizeSearchQuery
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
@@ -651,82 +652,115 @@ class RssRepository(
     sessionPostIds: List<String> = emptyList(),
   ): PagingSource<Int, ResolvedPost> {
     val sanitizedSearchQuery = sanitizeSearchQuery(searchQuery)
+    val onlyBookmarkedFlag = if (onlyBookmarked) 1L else 0L
+    val onlyUnreadFlag = if (onlyUnread) 1L else 0L
 
-    return QueryPagingSource(
-      countQuery =
-        postSearchFTSQueries.countSearchResults(
-          searchQuery = sanitizedSearchQuery,
-          isSourceIdsEmpty = sourceIds.isEmpty(),
-          sourceIds = sourceIds,
-          onlyBookmarked = if (onlyBookmarked) 1L else 0L,
-          onlyUnread = if (onlyUnread) 1L else 0L,
-          sessionPostIds = sessionPostIds,
-        ),
-      transacter = postSearchFTSQueries,
-      context = dispatchersProvider.databaseRead,
-      queryProvider = { limit, offset ->
-        postSearchFTSQueries.search(
-          searchQuery = sanitizedSearchQuery,
-          sortOrder = sortOrder.value,
-          isSourceIdsEmpty = sourceIds.isEmpty(),
-          sourceIds = sourceIds,
-          onlyBookmarked = if (onlyBookmarked) 1L else 0L,
-          onlyUnread = if (onlyUnread) 1L else 0L,
-          limit = limit,
-          offset = offset,
-          sessionPostIds = sessionPostIds,
-          mapper = {
-            id: String,
-            sourceId: String,
-            title: String,
-            description: String,
-            imageUrl: String?,
-            audioUrl: String?,
-            date: Instant,
-            createdAt: Instant,
-            link: String,
-            commentsLink: String?,
-            flags: Set<PostFlag>,
-            feedName: String,
-            feedIcon: String,
-            feedHomepageLink: String,
-            alwaysFetchSourceArticle: Boolean,
-            showFeedFavIcon: Boolean,
-            feedContentReadingTime: Long?,
-            articleContentReadingTime: Long?,
-            seedColor: Long?,
-            audioProgress: Long,
-            audioDuration: Long,
-            feedCoverArtUrl: String?,
-            feedLink: String ->
-            ResolvedPost(
-              id = id,
-              sourceId = sourceId,
-              title = title,
-              description = description,
-              imageUrl = imageUrl,
-              audioUrl = audioUrl,
-              date = date,
-              createdAt = createdAt,
-              link = link,
-              commentsLink = commentsLink,
-              flags = flags,
-              feedName = feedName,
-              feedIcon = feedIcon,
-              feedHomepageLink = feedHomepageLink,
-              alwaysFetchFullArticle = alwaysFetchSourceArticle,
-              showFeedFavIcon = showFeedFavIcon,
-              feedContentReadingTime = feedContentReadingTime?.toInt(),
-              articleContentReadingTime = articleContentReadingTime?.toInt(),
-              seedColor = seedColor?.toInt(),
-              audioProgress = audioProgress,
-              audioDuration = audioDuration,
-              feedCoverArtUrl = feedCoverArtUrl,
-              feedLink = feedLink,
-            )
-          },
-        )
-      },
+    return if (sanitizedSearchQuery.isNotEmpty()) {
+      QueryPagingSource(
+        countQuery =
+          postSearchFTSQueries.countSearchResults(
+            searchQuery = sanitizedSearchQuery,
+            isSourceIdsEmpty = sourceIds.isEmpty(),
+            sourceIds = sourceIds,
+            onlyBookmarked = onlyBookmarkedFlag,
+            onlyUnread = onlyUnreadFlag,
+            sessionPostIds = sessionPostIds,
+          ),
+        transacter = postSearchFTSQueries,
+        context = dispatchersProvider.databaseRead,
+        queryProvider = { limit, offset ->
+          postSearchFTSQueries.search(
+            searchQuery = sanitizedSearchQuery,
+            sortOrder = sortOrder.value,
+            isSourceIdsEmpty = sourceIds.isEmpty(),
+            sourceIds = sourceIds,
+            onlyBookmarked = onlyBookmarkedFlag,
+            onlyUnread = onlyUnreadFlag,
+            limit = limit,
+            offset = offset,
+            sessionPostIds = sessionPostIds,
+            mapper = ::mapToSearchPost,
+          )
+        },
+      )
+    } else {
+      QueryPagingSource(
+        countQuery =
+          postSearchFTSQueries.countFilteredPosts(
+            isSourceIdsEmpty = sourceIds.isEmpty(),
+            sourceIds = sourceIds,
+            onlyBookmarked = onlyBookmarkedFlag,
+            onlyUnread = onlyUnreadFlag,
+            sessionPostIds = sessionPostIds,
+          ),
+        transacter = postSearchFTSQueries,
+        context = dispatchersProvider.databaseRead,
+        queryProvider = { limit, offset ->
+          postSearchFTSQueries.filteredPosts(
+            sortOrder = sortOrder.value,
+            isSourceIdsEmpty = sourceIds.isEmpty(),
+            sourceIds = sourceIds,
+            onlyBookmarked = onlyBookmarkedFlag,
+            onlyUnread = onlyUnreadFlag,
+            limit = limit,
+            offset = offset,
+            sessionPostIds = sessionPostIds,
+            mapper = ::mapToSearchPost,
+          )
+        },
+      )
+    }
+  }
+
+  private fun mapToSearchPost(
+    id: String,
+    sourceId: String,
+    title: String,
+    description: String,
+    imageUrl: String?,
+    audioUrl: String?,
+    date: Instant,
+    createdAt: Instant,
+    link: String,
+    commentsLink: String?,
+    flags: Set<PostFlag>,
+    feedName: String,
+    feedIcon: String,
+    feedHomepageLink: String,
+    alwaysFetchSourceArticle: Boolean,
+    showFeedFavIcon: Boolean,
+    feedContentReadingTime: Long?,
+    articleContentReadingTime: Long?,
+    seedColor: Long?,
+    audioProgress: Long,
+    audioDuration: Long,
+    feedCoverArtUrl: String?,
+    feedLink: String,
+  ): ResolvedPost {
+    return ResolvedPost(
+      id = id,
+      sourceId = sourceId,
+      title = title,
+      description = description,
+      imageUrl = imageUrl,
+      audioUrl = audioUrl,
+      date = date,
+      createdAt = createdAt,
+      link = link,
+      commentsLink = commentsLink,
+      flags = flags,
+      feedName = feedName,
+      feedIcon = feedIcon,
+      feedHomepageLink = feedHomepageLink,
+      alwaysFetchFullArticle = alwaysFetchSourceArticle,
+      showFeedFavIcon = showFeedFavIcon,
+      feedContentReadingTime = feedContentReadingTime?.toInt(),
+      articleContentReadingTime = articleContentReadingTime?.toInt(),
+      seedColor = seedColor?.toInt(),
+      audioProgress = audioProgress,
+      audioDuration = audioDuration,
+      feedCoverArtUrl = feedCoverArtUrl,
+      feedLink = feedLink,
     )
   }
 
@@ -1581,10 +1615,6 @@ class RssRepository(
         cachedArticlesCount = postContentQueries.cachedArticleContentCount().executeAsOne(),
       )
     }
-  }
-
-  private fun sanitizeSearchQuery(searchQuery: String): String {
-    return searchQuery.replace("\"", "\"\"").run { "\"$this\"" }
   }
 }
 
