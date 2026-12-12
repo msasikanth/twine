@@ -142,7 +142,10 @@ class HomeViewModel(
       flushInterval = SCROLL_MARK_READ_FLUSH_INTERVAL,
       markAsReadOnProvider = { settingsRepository.markAsReadOn.first() },
       markPostsAsRead = { postIds ->
-        rssRepository.updatePostReadStatus(postIds = postIds, read = true)
+        rssRepository.markPostsAsReadOnScroll(
+          postIds = postIds,
+          pinInUnreadSession = settingsRepository.postsType.first() == PostsType.UNREAD,
+        )
       },
     )
 
@@ -497,6 +500,7 @@ class HomeViewModel(
   private fun loadNewArticles() {
     viewModelScope.launch {
       scrollReadPostsBuffer.flush()
+      rssRepository.clearUnreadSessionPosts()
       state.update { it.copy(unreadSinceLastSync = null) }
       refreshPolicy.updateLastRefreshedAt()
       _effects.send(HomeEffect.RequestInAppRating)
@@ -662,6 +666,7 @@ class HomeViewModel(
   private fun refreshContent() {
     viewModelScope.launch {
       scrollReadPostsBuffer.flush()
+      rssRepository.clearUnreadSessionPosts()
       if (state.value.unreadSinceLastSync?.hasNewArticles == true) {
         state.update { it.copy(unreadSinceLastSync = null) }
         refreshPolicy.updateLastRefreshedAt()
