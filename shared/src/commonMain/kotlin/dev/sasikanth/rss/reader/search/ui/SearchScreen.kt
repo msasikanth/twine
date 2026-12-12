@@ -85,6 +85,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.window.core.layout.WindowSizeClass
+import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
 import dev.sasikanth.rss.reader.components.ConnectedIconButton
@@ -101,6 +102,7 @@ import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.SearchDateRange
 import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
@@ -146,6 +148,7 @@ import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.feeds
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.postsSearchHint
+import twine.shared.generated.resources.savedSearchMissingSource
 import twine.shared.generated.resources.searchClearFilters
 import twine.shared.generated.resources.searchFiltersTitle
 import twine.shared.generated.resources.searchNoResults
@@ -218,11 +221,21 @@ private fun SearchContent(
     }
   val layoutDirection = LocalLayoutDirection.current
   val linkHandler = LocalLinkHandler.current
+  val focusManager = LocalFocusManager.current
+  val snackbarHostState = LocalSnackbarHostState.current
+  val missingSavedSourceMessage = stringResource(Res.string.savedSearchMissingSource)
   val isExpandedWidth =
     LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
       WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
   val currentOnSearchResultsEmpty by rememberUpdatedState(onSearchResultsEmpty)
+
+  LaunchedEffect(state.missingSavedSourceWarning) {
+    if (state.missingSavedSourceWarning) {
+      snackbarHostState.showSnackbar(missingSavedSourceMessage)
+      dispatch(SearchEvent.DismissMissingSavedSourceWarning)
+    }
+  }
 
   val isLoading =
     searchResults.itemCount == 0 &&
@@ -244,8 +257,11 @@ private fun SearchContent(
   var showSourcePicker by remember { mutableStateOf(false) }
   var showAuthorPicker by remember { mutableStateOf(false) }
   var showCustomDatePicker by remember { mutableStateOf(false) }
+  var showSaveSearchSheet by remember { mutableStateOf(false) }
+  var savedSearchToRename by remember { mutableStateOf<SavedSearch?>(null) }
   var returnToFiltersSheet by remember { mutableStateOf(false) }
   val blockImages = LocalBlockImage.current
+  val isSavedSearchSynced = state.activeSavedSearch != null && !state.isActiveSavedSearchModified
 
   fun closeSubPickerAndReturnIfNeeded(closePicker: () -> Unit) {
     closePicker()
@@ -271,6 +287,8 @@ private fun SearchContent(
           hasActiveFilters = state.hasActiveFilters,
           activeFilterCount = state.activeFilterCount,
           isFiltersSheetOpen = showFiltersSheet,
+          hasLoadedSavedSearches = state.hasLoadedSavedSearches,
+          hasSavedSearches = state.savedSearches.isNotEmpty(),
           onQueryChange = { dispatch(SearchEvent.SearchQueryChanged(it)) },
           onBackClick = goBack,
           onClearClick = { dispatch(SearchEvent.ClearSearchQuery) },
@@ -329,8 +347,29 @@ private fun SearchContent(
           isNoResults -> {
             SearchEmptyState(
               hasActiveFilters = state.hasActiveFilters,
+              isSaved = isSavedSearchSynced,
+              onSaveSearch = { showSaveSearchSheet = true },
               onClearFilters = { dispatch(SearchEvent.ClearAllFilters) },
               modifier = Modifier.fillMaxSize().padding(padding),
+            )
+          }
+          !state.hasActiveSearch && !state.searchInProgress && state.savedSearches.isNotEmpty() -> {
+            SavedSearchesList(
+              savedSearches = state.savedSearches,
+              contentPadding =
+                PaddingValues(
+                  top = padding.calculateTopPadding(),
+                  bottom = padding.calculateBottomPadding() + 80.dp,
+                ),
+              onSavedSearchClick = { savedSearch ->
+                focusManager.clearFocus()
+                dispatch(SearchEvent.ApplySavedSearch(savedSearch))
+              },
+              onRenameClick = { savedSearch -> savedSearchToRename = savedSearch },
+              onDeleteClick = { savedSearch ->
+                dispatch(SearchEvent.DeleteSavedSearch(savedSearch.id))
+              },
+              modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
             )
           }
           else -> {
@@ -345,11 +384,21 @@ private fun SearchContent(
               val itemCount = searchResults.itemCount
               if (itemCount > 0) {
                 item(key = "SearchResultsHeader", contentType = "SubHeader") {
-                  SubHeader(
-                    text =
-                      pluralStringResource(Res.plurals.searchResultsCount, itemCount, itemCount),
-                    modifier = Modifier.padding(top = 8.dp),
-                  )
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                  ) {
+                    SubHeader(
+                      text =
+                        pluralStringResource(Res.plurals.searchResultsCount, itemCount, itemCount),
+                      modifier = Modifier.weight(1f),
+                    )
+                    SaveSearchActionButton(
+                      isSaved = isSavedSearchSynced,
+                      onClick = { showSaveSearchSheet = true },
+                    )
+                  }
                 }
               }
 
@@ -487,6 +536,48 @@ private fun SearchContent(
       onDismiss = { closeSubPickerAndReturnIfNeeded { showCustomDatePicker = false } },
     )
   }
+
+  if (showSaveSearchSheet) {
+    val activeSavedSearch = state.activeSavedSearch
+    val isModifyingExisting = activeSavedSearch != null && state.isActiveSavedSearchModified
+    val initialName =
+      if (isModifyingExisting) {
+        activeSavedSearch.name
+      } else {
+        suggestSavedSearchName(
+          query = searchQuery.text,
+          filters = state.filters,
+          selectedSource = state.selectedSource,
+        )
+      }
+
+    SaveSearchSheet(
+      initialName = initialName,
+      existingSavedSearchName = activeSavedSearch?.name,
+      isModifyingExisting = isModifyingExisting,
+      onSaveNew = { name ->
+        dispatch(SearchEvent.SaveSearch(name = name, updateExisting = false))
+        showSaveSearchSheet = false
+      },
+      onUpdateExisting = { name ->
+        dispatch(SearchEvent.SaveSearch(name = name, updateExisting = true))
+        showSaveSearchSheet = false
+      },
+      onDismiss = { showSaveSearchSheet = false },
+    )
+  }
+
+  val renameTarget = savedSearchToRename
+  if (renameTarget != null) {
+    RenameSavedSearchSheet(
+      savedSearch = renameTarget,
+      onRename = { name ->
+        dispatch(SearchEvent.RenameSavedSearch(id = renameTarget.id, name = name))
+        savedSearchToRename = null
+      },
+      onDismiss = { savedSearchToRename = null },
+    )
+  }
 }
 
 @Composable
@@ -602,6 +693,8 @@ private enum class SearchBarTrailingAction {
 @Composable
 private fun SearchEmptyState(
   hasActiveFilters: Boolean,
+  isSaved: Boolean,
+  onSaveSearch: () -> Unit,
   onClearFilters: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -626,11 +719,18 @@ private fun SearchEmptyState(
         textAlign = TextAlign.Center,
       )
 
-      if (hasActiveFilters) {
-        TranslucentButton(
-          text = stringResource(Res.string.searchClearFilters),
-          onClick = onClearFilters,
-        )
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        SaveSearchActionButton(isSaved = isSaved, onClick = onSaveSearch)
+
+        if (hasActiveFilters) {
+          TranslucentButton(
+            text = stringResource(Res.string.searchClearFilters),
+            onClick = onClearFilters,
+          )
+        }
       }
     }
   }
@@ -643,6 +743,8 @@ private fun SearchBar(
   hasActiveFilters: Boolean,
   activeFilterCount: Int,
   isFiltersSheetOpen: Boolean,
+  hasLoadedSavedSearches: Boolean,
+  hasSavedSearches: Boolean,
   onQueryChange: (TextFieldValue) -> Unit,
   onBackClick: () -> Unit,
   onClearClick: () -> Unit,
@@ -655,6 +757,7 @@ private fun SearchBar(
   val keyboardState by keyboardVisibilityAsState()
   val focusManager = LocalFocusManager.current
   var isSearchBarFocused by remember { mutableStateOf(false) }
+  var didCheckInitialAutoFocus by remember { mutableStateOf(false) }
   val colorScheme = AppTheme.colorScheme
   val materialColorScheme = MaterialTheme.colorScheme
   val primaryColor = colorScheme.primary
@@ -673,7 +776,14 @@ private fun SearchBar(
     }
   }
 
-  LaunchedEffect(Unit) { focusRequester.requestFocus() }
+  LaunchedEffect(hasLoadedSavedSearches) {
+    if (hasLoadedSavedSearches && !didCheckInitialAutoFocus) {
+      didCheckInitialAutoFocus = true
+      if (!hasSavedSearches) {
+        focusRequester.requestFocus()
+      }
+    }
+  }
 
   MaterialTheme(colorScheme = searchBarColorScheme) {
     Row(

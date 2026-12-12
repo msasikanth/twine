@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.search
 import androidx.compose.runtime.Immutable
 import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.SearchAuthor
 import dev.sasikanth.rss.reader.core.model.local.SearchFilters
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
@@ -47,10 +48,33 @@ data class SearchState(
   val availableAuthors: ImmutableList<SearchAuthor> = persistentListOf(),
   val authorSearchQuery: String = "",
   val activeSearch: ActiveSearch? = null,
+  val savedSearches: ImmutableList<SavedSearch> = persistentListOf(),
+  val hasLoadedSavedSearches: Boolean = false,
+  val activeSavedSearchId: String? = null,
+  val missingSavedSourceWarning: Boolean = false,
 ) {
 
   val hasActiveSearch: Boolean
     get() = activeSearch != null
+
+  val activeSavedSearch: SavedSearch?
+    get() = activeSavedSearchId?.let { id -> savedSearches.firstOrNull { it.id == id } }
+
+  val isActiveSavedSearchModified: Boolean
+    get() {
+      val saved = activeSavedSearch ?: return false
+      val current = activeSearch ?: return false
+      val effectiveSavedSortOrder =
+        if (saved.query.isEmpty() && saved.sortOrder == SearchSortOrder.Relevance) {
+          SearchSortOrder.Newest
+        } else {
+          saved.sortOrder
+        }
+      return current.query != saved.query ||
+        current.sortOrder != effectiveSavedSortOrder ||
+        selectedSource?.id != saved.sourceId ||
+        current.filters != saved.filters
+    }
 
   val hasActiveFilters: Boolean
     get() = selectedSource != null || filters.hasActiveFilters
@@ -81,5 +105,7 @@ data class SearchState(
       filters = SearchFilters.DEFAULT,
       authorSearchQuery = "",
       activeSearch = null,
+      activeSavedSearchId = null,
+      missingSavedSourceWarning = false,
     )
 }

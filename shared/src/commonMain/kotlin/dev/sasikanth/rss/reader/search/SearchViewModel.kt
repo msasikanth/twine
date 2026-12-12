@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,11 +32,13 @@ import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.SearchFilters
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.SavedSearchRepository
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -45,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
@@ -59,6 +63,7 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class SearchViewModel(
   private val rssRepository: RssRepository,
+  private val savedSearchRepository: SavedSearchRepository,
   private val observableActiveReaderPost: ObservableActiveReaderPost,
 ) : ViewModel() {
 
@@ -83,6 +88,7 @@ class SearchViewModel(
     private set
 
   private var loadAuthorsJob: Job? = null
+  private var skipNextQueryDebounce: Boolean = false
 
   private val activeSearch = MutableStateFlow<ActiveSearch?>(null)
 
@@ -114,7 +120,14 @@ class SearchViewModel(
       snapshotFlow { searchQuery.text }
         .map { it.trim() }
         .distinctUntilChanged()
-        .debounce { text -> if (text.isEmpty()) 0L else 300L }
+        .debounce { text ->
+          if (text.isEmpty() || skipNextQueryDebounce) {
+            skipNextQueryDebounce = false
+            0L
+          } else {
+            300L
+          }
+        }
     val searchSortOrderFlow = snapshotFlow { searchSortOrder }
     val selectedSourceFlow = snapshotFlow { selectedSource }
     val filtersFlow = snapshotFlow { filters }
@@ -156,11 +169,26 @@ class SearchViewModel(
         }
       }
       .launchIn(viewModelScope)
+
+    savedSearchRepository
+      .savedSearches()
+      .onEach { searches ->
+        _state.update { current ->
+          val activeId = current.activeSavedSearchId?.takeIf { id -> searches.any { it.id == id } }
+          current.copy(
+            savedSearches = searches.toImmutableList(),
+            hasLoadedSavedSearches = true,
+            activeSavedSearchId = activeId,
+          )
+        }
+      }
+      .launchIn(viewModelScope)
   }
 
   fun dispatch(event: SearchEvent) {
     when (event) {
       is SearchEvent.SearchQueryChanged -> {
+        skipNextQueryDebounce = false
         val previousText = searchQuery.text
         searchQuery = event.query
         if (event.query.text != previousText) {
@@ -225,6 +253,13 @@ class SearchViewModel(
         _state.update { it.copy(authorSearchQuery = "") }
         loadAuthors("")
       }
+      is SearchEvent.ApplySavedSearch -> applySavedSearch(event.savedSearch)
+      is SearchEvent.SaveSearch -> saveSearch(event.name, event.updateExisting)
+      is SearchEvent.RenameSavedSearch -> renameSavedSearch(event.id, event.name)
+      is SearchEvent.DeleteSavedSearch -> deleteSavedSearch(event.id)
+      SearchEvent.DismissMissingSavedSourceWarning -> {
+        _state.update { it.copy(missingSavedSourceWarning = false) }
+      }
     }
   }
 
@@ -274,9 +309,82 @@ class SearchViewModel(
     }
   }
 
+  private fun applySavedSearch(savedSearch: SavedSearch) {
+    viewModelScope.launch {
+      val resolvedSource =
+        savedSearch.sourceId?.let { sourceId -> rssRepository.source(sourceId).firstOrNull() }
+      val isSourceMissing = savedSearch.sourceId != null && resolvedSource == null
+
+      if (savedSearch.query.trim() != searchQuery.text.trim()) {
+        skipNextQueryDebounce = true
+      }
+      searchQuery =
+        TextFieldValue(text = savedSearch.query, selection = TextRange(savedSearch.query.length))
+      searchSortOrder = savedSearch.sortOrder
+      selectedSource = resolvedSource
+      filters = savedSearch.filters
+
+      _state.update {
+        it.copy(
+          searchSortOrder = savedSearch.sortOrder,
+          selectedSource = resolvedSource,
+          filters = savedSearch.filters,
+          activeSavedSearchId = savedSearch.id,
+          missingSavedSourceWarning = isSourceMissing,
+          searchInProgress = false,
+        )
+      }
+
+      savedSearchRepository.markUsed(savedSearch.id)
+    }
+  }
+
+  private fun saveSearch(name: String, updateExisting: Boolean) {
+    val trimmedName = name.trim()
+    if (trimmedName.isEmpty()) return
+
+    val trimmedQuery = searchQuery.text.trim()
+    val currentSortOrder = searchSortOrder
+    val currentSourceId = selectedSource?.id
+    val currentFilters = filters
+    val existingId = if (updateExisting) _state.value.activeSavedSearchId else null
+
+    viewModelScope.launch {
+      val saved =
+        savedSearchRepository.save(
+          name = trimmedName,
+          query = trimmedQuery,
+          sortOrder = currentSortOrder,
+          sourceId = currentSourceId,
+          filters = currentFilters,
+          existingId = existingId,
+        )
+      _state.update { it.copy(activeSavedSearchId = saved.id) }
+    }
+  }
+
+  private fun renameSavedSearch(id: String, name: String) {
+    viewModelScope.launch { savedSearchRepository.rename(id = id, name = name) }
+  }
+
+  private fun deleteSavedSearch(id: String) {
+    viewModelScope.launch {
+      savedSearchRepository.delete(id = id)
+      _state.update { current ->
+        if (current.activeSavedSearchId == id) {
+          current.copy(activeSavedSearchId = null)
+        } else {
+          current
+        }
+      }
+    }
+  }
+
   private fun clearSearchResults() {
     activeSearch.value = null
-    _state.update { it.copy(searchInProgress = false, activeSearch = null) }
+    _state.update {
+      it.copy(searchInProgress = false, activeSearch = null, activeSavedSearchId = null)
+    }
   }
 
   private fun searchPosts(

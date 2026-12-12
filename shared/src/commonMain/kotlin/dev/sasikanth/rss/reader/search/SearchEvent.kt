@@ -18,6 +18,7 @@ package dev.sasikanth.rss.reader.search
 
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.SearchContentType
 import dev.sasikanth.rss.reader.core.model.local.SearchDateRange
 import dev.sasikanth.rss.reader.core.model.local.SearchFilters
@@ -64,4 +65,14 @@ sealed interface SearchEvent {
   data class UpdatePostReadStatus(val postId: String, val updatedReadStatus: Boolean) : SearchEvent
 
   data class OnSourceChanged(val source: Source?) : SearchEvent
+
+  data class ApplySavedSearch(val savedSearch: SavedSearch) : SearchEvent
+
+  data class SaveSearch(val name: String, val updateExisting: Boolean = false) : SearchEvent
+
+  data class RenameSavedSearch(val id: String, val name: String) : SearchEvent
+
+  data class DeleteSavedSearch(val id: String) : SearchEvent
+
+  data object DismissMissingSavedSourceWarning : SearchEvent
 }
