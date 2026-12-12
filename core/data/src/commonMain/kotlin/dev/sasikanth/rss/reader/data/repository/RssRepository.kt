@@ -473,6 +473,7 @@ class RssRepository(
       transactionRunner.invoke {
         val now = Clock.System.now()
         postQueries.updateReadStatus(read = if (read) 1L else 0L, id = id, updatedAt = now)
+        postQueries.deleteUnreadSessionPost(postId = id)
 
         if (recordHistory) {
           if (read) {
@@ -801,9 +802,46 @@ class RssRepository(
       transactionRunner.invoke {
         val now = Clock.System.now()
         postQueries.markAllPostsAsRead(after = postsAfter, updatedAt = now)
+        postQueries.clearUnreadSessionPosts()
       }
     }
     widgetUpdater.updateUnreadWidget()
+  }
+
+  suspend fun markPostsAsReadOnScroll(postIds: Set<String>, pinInUnreadSession: Boolean) {
+    val postIdsSnapshot = postIds.toList()
+    if (postIdsSnapshot.isEmpty()) return
+
+    val unreadIds =
+      withContext(dispatchersProvider.databaseRead) {
+        postIdsSnapshot
+          .chunked(SQLITE_BATCH_SIZE)
+          .flatMap { chunk -> postQueries.unreadPostIds(ids = chunk).executeAsList() }
+          .distinct()
+      }
+    if (unreadIds.isEmpty()) return
+
+    val now = Clock.System.now()
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        unreadIds.chunked(SQLITE_BATCH_SIZE).forEach { chunk ->
+          if (pinInUnreadSession) {
+            postQueries.insertUnreadSessionPosts(ids = chunk)
+          }
+          postQueries.updatePostsReadStatus(read = 1L, updatedAt = now, ids = chunk)
+          readingHistoryQueries.insertReadingHistoryForPosts(readAt = now, postIds = chunk)
+        }
+      }
+    }
+    widgetUpdater.updateUnreadWidget()
+  }
+
+  suspend fun clearUnreadSessionPosts() {
+    withContext(dispatchersProvider.databaseWrite) {
+      if (postQueries.hasUnreadSessionPosts().executeAsOne()) {
+        postQueries.clearUnreadSessionPosts()
+      }
+    }
   }
 
   suspend fun updatePostReadStatus(
@@ -850,6 +888,7 @@ class RssRepository(
         feedIdsSnapshot.forEach { feedId ->
           postQueries.markPostsAsReadForFeed(sourceId = feedId, after = postsAfter, updatedAt = now)
         }
+        postQueries.clearUnreadSessionPosts()
       }
     }
     widgetUpdater.updateUnreadWidget()

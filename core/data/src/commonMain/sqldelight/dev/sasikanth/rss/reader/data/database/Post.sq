@@ -24,6 +24,10 @@ CREATE TABLE post(
   FOREIGN KEY(sourceId) REFERENCES feed(id)
 );
 
+CREATE TABLE unreadSessionPost(
+  postId TEXT NOT NULL PRIMARY KEY
+);
+
 CREATE TRIGGER IF NOT EXISTS delete_post_content_AFTER_DELETE
 AFTER DELETE ON post
 BEGIN
@@ -210,6 +214,7 @@ WITH paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
   LIMIT :limit
@@ -261,6 +266,7 @@ WITH paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY post.postDate ASC, post.createdAt ASC, post.id ASC
   LIMIT :limit
@@ -312,6 +318,7 @@ WITH paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY post.createdAt DESC, post.postDate DESC, post.id DESC
   LIMIT :limit
@@ -363,6 +370,7 @@ WITH paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC
   LIMIT :limit
@@ -408,6 +416,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound;
@@ -426,6 +435,7 @@ WITH paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY
     post.postDate DESC,
@@ -481,6 +491,7 @@ WITH paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY
     post.postDate ASC,
@@ -536,6 +547,7 @@ WITH paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY
     post.createdAt DESC,
@@ -591,6 +603,7 @@ WITH paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY
     post.createdAt ASC,
@@ -648,6 +661,7 @@ WITH featured AS (
     (
       (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
       OR p2.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
     )
   ORDER BY p2.postDate DESC, p2.createdAt DESC, p2.id DESC
   LIMIT :numberOfFeaturedPosts
@@ -666,6 +680,7 @@ paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY
     post.postDate DESC,
@@ -723,6 +738,7 @@ WITH featured AS (
     (
       (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
       OR p2.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
     )
   ORDER BY p2.postDate ASC, p2.createdAt ASC, p2.id ASC
   LIMIT :numberOfFeaturedPosts
@@ -741,6 +757,7 @@ paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY
     post.postDate ASC,
@@ -798,6 +815,7 @@ WITH featured AS (
     (
       (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
       OR p2.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
     )
   ORDER BY p2.createdAt DESC, p2.postDate DESC, p2.id DESC
   LIMIT :numberOfFeaturedPosts
@@ -816,6 +834,7 @@ paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY
     post.createdAt DESC,
@@ -873,6 +892,7 @@ WITH featured AS (
     (
       (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
       OR p2.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
     )
   ORDER BY p2.createdAt ASC, p2.postDate ASC, p2.id ASC
   LIMIT :numberOfFeaturedPosts
@@ -891,6 +911,7 @@ paged AS (
     (
       (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
       OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
     )
   ORDER BY
     post.createdAt ASC,
@@ -950,6 +971,7 @@ WHERE
       (
         (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
         OR p2.id IN :sessionPostIds
+        OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
       )
     ORDER BY
       CASE WHEN :postsSortOrder = 'Latest' THEN p2.postDate END DESC,
@@ -968,6 +990,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound;
@@ -983,6 +1006,22 @@ UPDATE post SET flags = CASE WHEN :read = 1 THEN flags | 2 ELSE flags & ~2 END, 
 
 updatePostsReadStatus:
 UPDATE post SET flags = CASE WHEN :read = 1 THEN flags | 2 ELSE flags & ~2 END, updatedAt = :updatedAt WHERE id IN :ids;
+
+unreadPostIds:
+SELECT DISTINCT id FROM post WHERE id IN :ids AND (flags & 2) = 0;
+
+insertUnreadSessionPosts:
+INSERT OR IGNORE INTO unreadSessionPost(postId)
+SELECT DISTINCT id FROM post WHERE id IN :ids;
+
+deleteUnreadSessionPost:
+DELETE FROM unreadSessionPost WHERE postId = :postId;
+
+clearUnreadSessionPosts:
+DELETE FROM unreadSessionPost;
+
+hasUnreadSessionPosts:
+SELECT EXISTS (SELECT 1 FROM unreadSessionPost);
 
 updateSeedColor:
 UPDATE post SET seedColor = :seedColor WHERE id = :id;
@@ -1203,6 +1242,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND
@@ -1218,6 +1258,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND
@@ -1233,6 +1274,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND
@@ -1248,6 +1290,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND
@@ -1271,6 +1314,7 @@ WHERE
       (
         (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
         OR p2.id IN :sessionPostIds
+        OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
       )
     ORDER BY p2.postDate DESC, p2.createdAt DESC, p2.id DESC
     LIMIT :numberOfFeaturedPosts
@@ -1281,6 +1325,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND
@@ -1304,6 +1349,7 @@ WHERE
       (
         (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
         OR p2.id IN :sessionPostIds
+        OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
       )
     ORDER BY p2.postDate ASC, p2.createdAt ASC, p2.id ASC
     LIMIT :numberOfFeaturedPosts
@@ -1314,6 +1360,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND
@@ -1337,6 +1384,7 @@ WHERE
       (
         (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
         OR p2.id IN :sessionPostIds
+        OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
       )
     ORDER BY p2.createdAt DESC, p2.postDate DESC, p2.id DESC
     LIMIT :numberOfFeaturedPosts
@@ -1347,6 +1395,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND
@@ -1370,6 +1419,7 @@ WHERE
       (
         (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
         OR p2.id IN :sessionPostIds
+        OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
       )
     ORDER BY p2.createdAt ASC, p2.postDate ASC, p2.id ASC
     LIMIT :numberOfFeaturedPosts
@@ -1380,6 +1430,7 @@ WHERE
   (
     (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
     OR post.id IN :sessionPostIds
+    OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
   ) AND
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND

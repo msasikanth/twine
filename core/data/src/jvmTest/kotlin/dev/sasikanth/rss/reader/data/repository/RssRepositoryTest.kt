@@ -1973,6 +1973,190 @@ class RssRepositoryTest {
     assertNull(updated.lastFetchErrorMessage)
   }
 
+  @Test
+  fun markPostsAsReadOnScrollPinsInUnreadSessionUntilCleared() = runTest {
+    val now = Instant.fromEpochSeconds(1_700_000_000)
+    insertFeed(id = "feed-1", name = "Feed 1", createdAt = now - 10.days)
+    (1..8).forEach { i ->
+      insertPost(
+        id = "post-$i",
+        sourceId = "feed-1",
+        postDate = now - i.hours,
+        imageUrl = "https://example.com/img-$i.jpg",
+        createdAt = now - i.hours,
+      )
+    }
+
+    val featuredAfter = now - 24.hours
+    val upperBound = now + 1.hours
+
+    val initialFeatured =
+      repository
+        .featuredPosts(
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Latest,
+          unreadOnly = true,
+          after = Instant.DISTANT_PAST,
+          featuredPostsAfter = featuredAfter,
+          postsUpperBound = upperBound,
+        )
+        .first()
+    assertEquals((1..6).map { "post-$it" }, initialFeatured.map { it.id })
+
+    val initialNonFeatured =
+      (repository
+          .nonFeaturedPosts(
+            activeSourceIds = emptyList(),
+            postsSortOrder = PostsSortOrder.Latest,
+            unreadOnly = true,
+            after = Instant.DISTANT_PAST,
+            featuredPostsAfter = featuredAfter,
+            postsUpperBound = upperBound,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = true)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-7", "post-8"), initialNonFeatured.map { it.id })
+
+    repository.markPostsAsReadOnScroll(
+      postIds = setOf("post-1", "post-7"),
+      pinInUnreadSession = true,
+    )
+
+    // Unread counts and widget queries immediately reflect the read state.
+    assertEquals(6L, database.postQueries.totalUnreadPostsCount().executeAsOne())
+    assertEquals(
+      6L,
+      database.postQueries.widgetUnreadPostsCount(sessionPostIds = emptyList()).executeAsOne(),
+    )
+
+    // Home unread queries keep scroll-read posts pinned at their original positions (no promotion).
+    val pinnedFeatured =
+      repository
+        .featuredPosts(
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Latest,
+          unreadOnly = true,
+          after = Instant.DISTANT_PAST,
+          featuredPostsAfter = featuredAfter,
+          postsUpperBound = upperBound,
+        )
+        .first()
+    assertEquals((1..6).map { "post-$it" }, pinnedFeatured.map { it.id })
+    assertTrue(pinnedFeatured.first().read)
+
+    val pinnedNonFeatured =
+      (repository
+          .nonFeaturedPosts(
+            activeSourceIds = emptyList(),
+            postsSortOrder = PostsSortOrder.Latest,
+            unreadOnly = true,
+            after = Instant.DISTANT_PAST,
+            featuredPostsAfter = featuredAfter,
+            postsUpperBound = upperBound,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = true)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-7", "post-8"), pinnedNonFeatured.map { it.id })
+    assertTrue(pinnedNonFeatured.first().read)
+    assertEquals(
+      7,
+      repository.postPosition(
+        postId = "post-8",
+        activeSourceIds = emptyList(),
+        postsSortOrder = PostsSortOrder.Latest,
+        unreadOnly = true,
+        after = Instant.DISTANT_PAST,
+        postsUpperBound = upperBound,
+      ),
+    )
+
+    // Re-marking already-read posts on scroll is a no-op and preserves updatedAt.
+    val updatedAtAfterFirstScroll = repository.postOrNull("post-1")!!.updatedAt
+    repository.markPostsAsReadOnScroll(postIds = setOf("post-1"), pinInUnreadSession = true)
+    assertEquals(updatedAtAfterFirstScroll, repository.postOrNull("post-1")!!.updatedAt)
+
+    // Clearing the unread session removes pinned scroll-read posts and updates positions.
+    repository.clearUnreadSessionPosts()
+    val afterClearFeatured =
+      repository
+        .featuredPosts(
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Latest,
+          unreadOnly = true,
+          after = Instant.DISTANT_PAST,
+          featuredPostsAfter = featuredAfter,
+          postsUpperBound = upperBound,
+        )
+        .first()
+    assertEquals(
+      listOf("post-2", "post-3", "post-4", "post-5", "post-6", "post-8"),
+      afterClearFeatured.map { it.id },
+    )
+  }
+
+  @Test
+  fun markPostsAsReadOnScrollDoesNotPinWhenPinDisabledAndManualToggleUnpins() = runTest {
+    val now = Instant.fromEpochSeconds(1_700_000_000)
+    insertFeed(id = "feed-1", name = "Feed 1", createdAt = now - 10.days)
+    insertPost(
+      id = "post-1",
+      sourceId = "feed-1",
+      postDate = now - 1.hours,
+      createdAt = now - 1.hours,
+    )
+    insertPost(
+      id = "post-2",
+      sourceId = "feed-1",
+      postDate = now - 2.hours,
+      createdAt = now - 2.hours,
+    )
+    insertPost(
+      id = "post-3",
+      sourceId = "feed-1",
+      postDate = now - 3.hours,
+      createdAt = now - 3.hours,
+    )
+
+    repository.markPostsAsReadOnScroll(postIds = setOf("post-1"), pinInUnreadSession = false)
+    repository.markPostsAsReadOnScroll(postIds = setOf("post-2"), pinInUnreadSession = true)
+
+    val unreadAfterScroll =
+      (repository
+          .allPosts(
+            activeSourceIds = emptyList(),
+            postsSortOrder = PostsSortOrder.Latest,
+            unreadOnly = true,
+            after = Instant.DISTANT_PAST,
+            postsUpperBound = now + 1.hours,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = true)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-2", "post-3"), unreadAfterScroll.map { it.id })
+
+    // Explicit single-post read toggle unpins post-2.
+    repository.updatePostReadStatus(read = true, id = "post-2")
+    val unreadAfterManualToggle =
+      (repository
+          .allPosts(
+            activeSourceIds = emptyList(),
+            postsSortOrder = PostsSortOrder.Latest,
+            unreadOnly = true,
+            after = Instant.DISTANT_PAST,
+            postsUpperBound = now + 1.hours,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = true)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-3"), unreadAfterManualToggle.map { it.id })
+  }
+
   private fun markPostAsRead(id: String) {
     database.postQueries.updateReadStatus(
       read = 1L,
