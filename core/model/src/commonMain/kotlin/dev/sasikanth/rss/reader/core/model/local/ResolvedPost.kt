@@ -47,6 +47,7 @@ data class ResolvedPost(
   val audioDuration: Long = 0L,
   val feedCoverArtUrl: String? = null,
   val feedLink: String = "",
+  val searchSnippet: String? = null,
 ) {
   val bookmarked: Boolean
     get() = PostFlag.Bookmarked in flags

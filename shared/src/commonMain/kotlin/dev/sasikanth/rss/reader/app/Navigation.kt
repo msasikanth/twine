@@ -402,9 +402,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
             SearchScreen(
               searchViewModel = viewModel,
               goBack = goBack,
-              openPost = { searchQuery, sortOrder, index, post ->
-                openPost(index, post, FromScreen.Search(searchQuery, sortOrder))
-              },
+              openPost = { fromSearch, index, post -> openPost(index, post, fromSearch) },
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,

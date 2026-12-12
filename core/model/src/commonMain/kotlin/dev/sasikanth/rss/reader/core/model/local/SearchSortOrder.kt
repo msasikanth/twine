@@ -16,7 +16,17 @@
  */
 package dev.sasikanth.rss.reader.core.model.local
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class SearchSortOrder(val value: String) {
+  Relevance("relevance"),
   Newest("newest"),
-  Oldest("oldest"),
+  Oldest("oldest");
+
+  companion object {
+    fun fromValue(value: String): SearchSortOrder {
+      return entries.firstOrNull { it.value == value } ?: Relevance
+    }
+  }
 }

@@ -25,6 +25,7 @@ import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
 import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
+import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
@@ -174,6 +175,7 @@ class SyncRepository(
             commentsLink = post.commentsLink,
             flags = finalFlags,
             remoteId = post.remoteId,
+            contentType = resolvePostContentType(audioUrl = post.audioUrl, link = post.link),
           )
         }
       }

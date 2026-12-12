@@ -16,12 +16,14 @@
  */
 package dev.sasikanth.rss.reader.search
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
@@ -31,21 +33,31 @@ import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SavedSearch
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.RssRepository
-import kotlin.time.Duration.Companion.milliseconds
+import dev.sasikanth.rss.reader.data.repository.SavedSearchRepository
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -56,6 +68,7 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class SearchViewModel(
   private val rssRepository: RssRepository,
+  private val savedSearchRepository: SavedSearchRepository,
   private val observableActiveReaderPost: ObservableActiveReaderPost,
 ) : ViewModel() {
 
@@ -67,27 +80,26 @@ class SearchViewModel(
       .cachedIn(viewModelScope)
   }
 
-  var searchQuery by mutableStateOf(TextFieldValue())
-    private set
+  val searchQueryState = TextFieldState()
 
-  var searchSortOrder by mutableStateOf(SearchSortOrder.Newest)
+  var searchSortOrder by mutableStateOf(SearchSortOrder.Relevance)
     private set
 
   var selectedSource by mutableStateOf<Source?>(null)
     private set
 
-  var onlyBookmarked by mutableStateOf(false)
+  var filters by mutableStateOf(SearchFilters.DEFAULT)
     private set
 
-  var onlyUnread by mutableStateOf(false)
-    private set
+  private var loadAuthorsJob: Job? = null
+  private var skipNextQueryDebounce: Boolean = false
 
   private val activeSearch = MutableStateFlow<ActiveSearch?>(null)
 
   private val searchResultsFlow =
     activeSearch
       .flatMapLatest { search ->
-        if (search == null) {
+        if (search == null || (search.hasSourceFilter && search.sourceIds.isEmpty())) {
           flowOf(PagingData.empty())
         } else {
           Pager(config = PagingConfig(pageSize = 20)) {
@@ -95,8 +107,7 @@ class SearchViewModel(
                 searchQuery = search.query,
                 sortOrder = search.sortOrder,
                 sourceIds = search.sourceIds,
-                onlyBookmarked = search.onlyBookmarked,
-                onlyUnread = search.onlyUnread,
+                filters = search.filters,
               )
             }
             .flow
@@ -109,37 +120,58 @@ class SearchViewModel(
     get() = _state
 
   init {
-    val searchQueryFlow = snapshotFlow { searchQuery }.debounce(500.milliseconds)
+    val searchQueryFlow =
+      snapshotFlow { searchQueryState.text.toString() }
+        .map { it.trim() }
+        .distinctUntilChanged()
+        .onEach { trimmed ->
+          if (!skipNextQueryDebounce) {
+            val isPendingQueryChange = trimmed.isNotEmpty() && trimmed != activeSearch.value?.query
+            _state.update { it.copy(searchInProgress = isPendingQueryChange) }
+          }
+        }
+        .debounce { text ->
+          if (text.isEmpty() || skipNextQueryDebounce) {
+            skipNextQueryDebounce = false
+            0L
+          } else {
+            300L
+          }
+        }
     val searchSortOrderFlow = snapshotFlow { searchSortOrder }
     val selectedSourceFlow = snapshotFlow { selectedSource }
-    val onlyBookmarkedFlow = snapshotFlow { onlyBookmarked }
-    val onlyUnreadFlow = snapshotFlow { onlyUnread }
+    val filtersFlow = snapshotFlow { filters }
 
-    combine(
-        searchQueryFlow,
-        searchSortOrderFlow,
-        selectedSourceFlow,
-        onlyBookmarkedFlow,
-        onlyUnreadFlow,
-      ) { searchQuery, sortOrder, selectedSource, onlyBookmarked, onlyUnread ->
-        SearchParameters(searchQuery, sortOrder, selectedSource, onlyBookmarked, onlyUnread)
+    combine(searchQueryFlow, searchSortOrderFlow, selectedSourceFlow, filtersFlow) {
+        query,
+        sortOrder,
+        selectedSource,
+        currentFilters ->
+        SearchParameters(query, sortOrder, selectedSource, currentFilters)
       }
       .distinctUntilChanged()
-      .onEach { (searchQuery, sortOrder, selectedSource, onlyBookmarked, onlyUnread) ->
-        if (searchQuery.text.isNotBlank()) {
+      .onEach { (query, sortOrder, selectedSource, currentFilters) ->
+        val hasActiveFilters = selectedSource != null || currentFilters.hasActiveFilters
+        if (query.isNotEmpty() || hasActiveFilters) {
           val sourceIds =
             when (selectedSource) {
               is Feed -> listOf(selectedSource.id)
               is FeedGroup -> selectedSource.feedIds
               else -> emptyList()
             }
+          val effectiveSortOrder =
+            if (query.isEmpty() && sortOrder == SearchSortOrder.Relevance) {
+              SearchSortOrder.Newest
+            } else {
+              sortOrder
+            }
           dispatch(
             SearchEvent.SearchPosts(
-              query = searchQuery.text,
-              searchSortOrder = sortOrder,
+              query = query,
+              searchSortOrder = effectiveSortOrder,
               sourceIds = sourceIds,
-              onlyBookmarked = onlyBookmarked,
-              onlyUnread = onlyUnread,
+              filters = currentFilters,
+              hasSourceFilter = selectedSource != null,
             )
           )
         } else {
@@ -147,27 +179,72 @@ class SearchViewModel(
         }
       }
       .launchIn(viewModelScope)
+
+    savedSearchRepository
+      .savedSearches()
+      .onEach { searches ->
+        _state.update { current ->
+          val activeId = current.activeSavedSearchId?.takeIf { id -> searches.any { it.id == id } }
+          current.copy(
+            savedSearches = searches.toImmutableList(),
+            hasLoadedSavedSearches = true,
+            activeSavedSearchId = activeId,
+          )
+        }
+        val sourceIds = searches.mapNotNull { it.sourceId }.distinct()
+        val sourceNames =
+          if (sourceIds.isEmpty()) {
+            emptyMap()
+          } else {
+            coroutineScope {
+              sourceIds
+                .map { sourceId ->
+                  async {
+                    val source = rssRepository.source(sourceId).firstOrNull()
+                    val name =
+                      when (source) {
+                        is Feed -> source.name
+                        is FeedGroup -> source.name
+                        else -> null
+                      }
+                    name?.let { sourceId to it }
+                  }
+                }
+                .awaitAll()
+                .filterNotNull()
+                .toMap()
+            }
+          }
+        _state.update { it.copy(savedSearchSourceNames = sourceNames.toImmutableMap()) }
+      }
+      .launchIn(viewModelScope)
   }
 
   fun dispatch(event: SearchEvent) {
     when (event) {
-      is SearchEvent.SearchQueryChanged -> {
-        searchQuery = event.query
-      }
       is SearchEvent.SearchPosts ->
         searchPosts(
-          event.query,
-          event.searchSortOrder,
-          event.sourceIds,
-          event.onlyBookmarked,
-          event.onlyUnread,
+          query = event.query,
+          sortOrder = event.searchSortOrder,
+          sourceIds = event.sourceIds,
+          filters = event.filters,
+          hasSourceFilter = event.hasSourceFilter,
         )
       SearchEvent.ClearSearchResults -> clearSearchResults()
       is SearchEvent.SearchSortOrderChanged -> {
         searchSortOrder = event.searchSortOrder
+        _state.update { it.copy(searchSortOrder = event.searchSortOrder) }
       }
       SearchEvent.ClearSearchQuery -> {
-        searchQuery = TextFieldValue()
+        searchQueryState.clearText()
+        _state.update { it.copy(searchInProgress = false) }
+      }
+      SearchEvent.ClearAllFilters -> {
+        selectedSource = null
+        filters = SearchFilters.DEFAULT
+        _state.update {
+          it.copy(selectedSource = null, filters = SearchFilters.DEFAULT, authorSearchQuery = "")
+        }
       }
       is SearchEvent.OnPostBookmarkClick -> onPostBookmarkClick(event.post)
       is SearchEvent.UpdatePostReadStatus ->
@@ -176,15 +253,75 @@ class SearchViewModel(
         selectedSource = event.source
         _state.update { it.copy(selectedSource = event.source) }
       }
-      is SearchEvent.OnOnlyBookmarkedChanged -> {
-        onlyBookmarked = event.onlyBookmarked
-        _state.update { it.copy(onlyBookmarked = event.onlyBookmarked) }
+      is SearchEvent.OnReadStatusChanged -> {
+        updateFilters { it.copy(readStatus = event.readStatus) }
       }
-      is SearchEvent.OnOnlyUnreadChanged -> {
-        onlyUnread = event.onlyUnread
-        _state.update { it.copy(onlyUnread = event.onlyUnread) }
+      is SearchEvent.OnOnlyBookmarkedChanged -> {
+        updateFilters { it.copy(onlyBookmarked = event.onlyBookmarked) }
+      }
+      is SearchEvent.OnContentTypeChanged -> {
+        updateFilters { it.copy(contentType = event.contentType) }
+      }
+      is SearchEvent.OnDateRangeChanged -> {
+        updateFilters { it.copy(dateRange = event.dateRange) }
+      }
+      is SearchEvent.OnAuthorChanged -> {
+        updateFilters {
+          it.copy(author = event.author?.trim()?.takeIf { name -> name.isNotEmpty() })
+        }
+      }
+      is SearchEvent.AuthorSearchQueryChanged -> {
+        _state.update { it.copy(authorSearchQuery = event.query) }
+        loadAuthors(event.query)
+      }
+      SearchEvent.LoadAuthors -> {
+        _state.update { it.copy(authorSearchQuery = "") }
+        loadAuthors("")
+      }
+      is SearchEvent.ApplySavedSearch -> applySavedSearch(event.savedSearch)
+      is SearchEvent.SaveSearch -> saveSearch(event.name, event.updateExisting)
+      is SearchEvent.RenameSavedSearch -> renameSavedSearch(event.id, event.name)
+      is SearchEvent.DeleteSavedSearch -> deleteSavedSearch(event.id)
+      SearchEvent.DismissMissingSavedSourceWarning -> {
+        _state.update {
+          it.copy(missingSavedSourceWarning = false, missingSavedSourceFallbackToAll = false)
+        }
       }
     }
+  }
+
+  private fun updateFilters(transform: (SearchFilters) -> SearchFilters) {
+    val updated = transform(filters)
+    filters = updated
+    _state.update { it.copy(filters = updated) }
+  }
+
+  private fun loadAuthors(query: String) {
+    loadAuthorsJob?.cancel()
+    val currentSearchQuery = searchQueryState.text.toString().trim()
+    val currentSource = selectedSource
+    val currentFilters = filters
+    val sourceIds =
+      when (currentSource) {
+        is Feed -> listOf(currentSource.id)
+        is FeedGroup -> currentSource.feedIds
+        else -> emptyList()
+      }
+    loadAuthorsJob =
+      viewModelScope.launch {
+        val authors =
+          if (currentSource != null && sourceIds.isEmpty()) {
+            emptyList()
+          } else {
+            rssRepository.searchAuthors(
+              query = query,
+              searchQuery = currentSearchQuery,
+              sourceIds = sourceIds,
+              filters = currentFilters,
+            )
+          }
+        _state.update { it.copy(availableAuthors = authors.toImmutableList()) }
+      }
   }
 
   private fun updatePostReadStatus(postId: String, updatedReadStatus: Boolean) {
@@ -199,40 +336,109 @@ class SearchViewModel(
     }
   }
 
+  private fun applySavedSearch(savedSearch: SavedSearch) {
+    viewModelScope.launch {
+      val resolvedSource =
+        savedSearch.sourceId?.let { sourceId -> rssRepository.source(sourceId).firstOrNull() }
+      val isSourceMissing = savedSearch.sourceId != null && resolvedSource == null
+      val hasFallbackSearch = savedSearch.query.isNotBlank() || savedSearch.filters.hasActiveFilters
+      val isMissingSourceOnly = isSourceMissing && !hasFallbackSearch
+
+      if (savedSearch.query.trim() != searchQueryState.text.toString().trim()) {
+        skipNextQueryDebounce = true
+      }
+      searchQueryState.setTextAndPlaceCursorAtEnd(savedSearch.query)
+      searchSortOrder = savedSearch.sortOrder
+      selectedSource = resolvedSource
+      filters = savedSearch.filters
+
+      _state.update {
+        it.copy(
+          searchSortOrder = savedSearch.sortOrder,
+          selectedSource = resolvedSource,
+          filters = savedSearch.filters,
+          activeSavedSearchId = if (isMissingSourceOnly) null else savedSearch.id,
+          missingSavedSourceWarning = isSourceMissing,
+          missingSavedSourceFallbackToAll = isSourceMissing && hasFallbackSearch,
+          searchInProgress = false,
+        )
+      }
+
+      savedSearchRepository.markUsed(savedSearch.id)
+    }
+  }
+
+  private fun saveSearch(name: String, updateExisting: Boolean) {
+    val trimmedName = name.trim()
+    if (trimmedName.isEmpty()) return
+
+    val trimmedQuery = searchQueryState.text.toString().trim()
+    val currentSortOrder = searchSortOrder
+    val currentSourceId = selectedSource?.id
+    val currentFilters = filters
+    val existingId = if (updateExisting) _state.value.activeSavedSearchId else null
+
+    viewModelScope.launch {
+      val saved =
+        savedSearchRepository.save(
+          name = trimmedName,
+          query = trimmedQuery,
+          sortOrder = currentSortOrder,
+          sourceId = currentSourceId,
+          filters = currentFilters,
+          existingId = existingId,
+        )
+      _state.update { it.copy(activeSavedSearchId = saved.id) }
+    }
+  }
+
+  private fun renameSavedSearch(id: String, name: String) {
+    viewModelScope.launch { savedSearchRepository.rename(id = id, name = name) }
+  }
+
+  private fun deleteSavedSearch(id: String) {
+    viewModelScope.launch {
+      savedSearchRepository.delete(id = id)
+      _state.update { current ->
+        if (current.activeSavedSearchId == id) {
+          current.copy(activeSavedSearchId = null)
+        } else {
+          current
+        }
+      }
+    }
+  }
+
   private fun clearSearchResults() {
     activeSearch.value = null
+    _state.update {
+      it.copy(searchInProgress = false, activeSearch = null, activeSavedSearchId = null)
+    }
   }
 
   private fun searchPosts(
     query: String,
     sortOrder: SearchSortOrder,
     sourceIds: List<String>,
-    onlyBookmarked: Boolean,
-    onlyUnread: Boolean,
+    filters: SearchFilters,
+    hasSourceFilter: Boolean,
   ) {
-    activeSearch.value =
+    val nextSearch =
       ActiveSearch(
         query = query,
         sortOrder = sortOrder,
         sourceIds = sourceIds,
-        onlyBookmarked = onlyBookmarked,
-        onlyUnread = onlyUnread,
+        filters = filters,
+        hasSourceFilter = hasSourceFilter,
       )
+    activeSearch.value = nextSearch
+    _state.update { it.copy(searchInProgress = false, activeSearch = nextSearch) }
   }
 
-  private data class ActiveSearch(
+  private data class SearchParameters(
     val query: String,
     val sortOrder: SearchSortOrder,
-    val sourceIds: List<String>,
-    val onlyBookmarked: Boolean,
-    val onlyUnread: Boolean,
-  )
-
-  private data class SearchParameters(
-    val searchQuery: TextFieldValue,
-    val sortOrder: SearchSortOrder,
     val selectedSource: Source?,
-    val onlyBookmarked: Boolean,
-    val onlyUnread: Boolean,
+    val filters: SearchFilters,
   )
 }

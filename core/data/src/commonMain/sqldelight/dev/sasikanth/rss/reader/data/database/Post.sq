@@ -20,6 +20,7 @@ CREATE TABLE post(
   seedColor INTEGER,
   audioProgress INTEGER NOT NULL DEFAULT 0,
   audioDuration INTEGER NOT NULL DEFAULT 0,
+  contentType INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (id, sourceId),
   FOREIGN KEY(sourceId) REFERENCES feed(id)
 );
@@ -62,6 +63,7 @@ CREATE INDEX post_unblocked_added_latest_index ON post(createdAt DESC, postDate 
 CREATE INDEX post_unblocked_added_oldest_index ON post(createdAt ASC, postDate ASC, id ASC) WHERE (flags & 4) = 0;
 CREATE INDEX post_dirty_sync_index ON post(sourceId, id) WHERE remoteId IS NOT NULL AND updatedAt > syncedAt;
 CREATE INDEX post_missing_seed_color_index ON post(postDate DESC) WHERE imageUrl IS NOT NULL AND seedColor IS NULL;
+CREATE INDEX post_content_type_date_index ON post(contentType, postDate DESC) WHERE contentType != 0 AND (flags & 4) = 0;
 
 markPostAsBlocked:
 UPDATE post SET flags = flags | 4 WHERE id = :id;
@@ -131,14 +133,15 @@ BEGIN
 END;
 
 upsert:
-INSERT INTO post(id, sourceId, title, description, imageUrl, audioUrl, postDate, createdAt, updatedAt, syncedAt, link, commentsLink, remoteId)
-VALUES (:id,  :sourceId, :title, :description, :imageUrl, :audioUrl, :postDate,  :createdAt, :updatedAt, :syncedAt, :link, :commentsLink, :remoteId)
+INSERT INTO post(id, sourceId, title, description, imageUrl, audioUrl, postDate, createdAt, updatedAt, syncedAt, link, commentsLink, remoteId, contentType)
+VALUES (:id,  :sourceId, :title, :description, :imageUrl, :audioUrl, :postDate,  :createdAt, :updatedAt, :syncedAt, :link, :commentsLink, :remoteId, :contentType)
 ON CONFLICT(id, sourceId) DO
 UPDATE SET
     title = excluded.title,
     description = excluded.description,
     imageUrl = excluded.imageUrl,
     audioUrl = excluded.audioUrl,
+    contentType = excluded.contentType,
     postDate = CASE WHEN :isDateParsedCorrectly == 1 AND postDate < excluded.postDate THEN excluded.postDate ELSE postDate END,
     remoteId = COALESCE(post.remoteId, excluded.remoteId)
 WHERE
@@ -146,18 +149,20 @@ WHERE
     post.description != excluded.description OR
     post.imageUrl IS NOT excluded.imageUrl OR
     post.audioUrl IS NOT excluded.audioUrl OR
+    post.contentType != excluded.contentType OR
     (:isDateParsedCorrectly == 1 AND post.postDate < excluded.postDate) OR
     (post.remoteId IS NULL AND excluded.remoteId IS NOT NULL);
 
 upsertFeedPost:
-INSERT INTO post(id, sourceId, title, description, imageUrl, audioUrl, postDate, createdAt, updatedAt, syncedAt, link, commentsLink, flags, remoteId)
-VALUES (:id, :sourceId, :title, :description, :imageUrl, :audioUrl, :postDate, :createdAt, :updatedAt, :syncedAt, :link, :commentsLink, :flags, :remoteId)
+INSERT INTO post(id, sourceId, title, description, imageUrl, audioUrl, postDate, createdAt, updatedAt, syncedAt, link, commentsLink, flags, remoteId, contentType)
+VALUES (:id, :sourceId, :title, :description, :imageUrl, :audioUrl, :postDate, :createdAt, :updatedAt, :syncedAt, :link, :commentsLink, :flags, :remoteId, :contentType)
 ON CONFLICT(id, sourceId) DO
 UPDATE SET
     title = excluded.title,
     description = excluded.description,
     imageUrl = excluded.imageUrl,
     audioUrl = excluded.audioUrl,
+    contentType = excluded.contentType,
     postDate = CASE WHEN :isDateParsedCorrectly == 1 AND postDate < excluded.postDate THEN excluded.postDate ELSE postDate END,
     flags = (post.flags & ~4) | (excluded.flags & 4) | CASE
       WHEN (excluded.flags & 4) == 0 AND EXISTS (
@@ -179,6 +184,7 @@ WHERE
     post.description != excluded.description OR
     post.imageUrl IS NOT excluded.imageUrl OR
     post.audioUrl IS NOT excluded.audioUrl OR
+    post.contentType != excluded.contentType OR
     (:isDateParsedCorrectly == 1 AND post.postDate < excluded.postDate) OR
     ((post.flags & 4) != (
       (excluded.flags & 4) | CASE
@@ -1561,14 +1567,15 @@ deleteAll:
 DELETE FROM post;
 
 upsertSyncPost:
-INSERT INTO post(id, sourceId, title, description, imageUrl, audioUrl, postDate, createdAt, updatedAt, syncedAt, link, commentsLink, flags, remoteId)
-VALUES (:id, :sourceId, :title, :description, :imageUrl, :audioUrl, :postDate, :createdAt, :updatedAt, :syncedAt, :link, :commentsLink, :flags, :remoteId)
+INSERT INTO post(id, sourceId, title, description, imageUrl, audioUrl, postDate, createdAt, updatedAt, syncedAt, link, commentsLink, flags, remoteId, contentType)
+VALUES (:id, :sourceId, :title, :description, :imageUrl, :audioUrl, :postDate, :createdAt, :updatedAt, :syncedAt, :link, :commentsLink, :flags, :remoteId, :contentType)
 ON CONFLICT(id, sourceId) DO
 UPDATE SET
     title = excluded.title,
     description = excluded.description,
     imageUrl = excluded.imageUrl,
     audioUrl = excluded.audioUrl,
+    contentType = excluded.contentType,
     postDate = excluded.postDate,
     updatedAt = excluded.updatedAt,
     syncedAt = excluded.syncedAt,

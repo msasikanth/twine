@@ -16,36 +16,60 @@
  */
 package dev.sasikanth.rss.reader.search
 
-import androidx.compose.ui.text.input.TextFieldValue
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SavedSearch
+import dev.sasikanth.rss.reader.core.model.local.SearchContentType
+import dev.sasikanth.rss.reader.core.model.local.SearchDateRange
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
+import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
 
 sealed interface SearchEvent {
 
-  data class SearchQueryChanged(val query: TextFieldValue) : SearchEvent
-
   data class SearchPosts(
     val query: String,
     val searchSortOrder: SearchSortOrder,
     val sourceIds: List<String> = emptyList(),
-    val onlyBookmarked: Boolean = false,
-    val onlyUnread: Boolean = false,
+    val filters: SearchFilters = SearchFilters.DEFAULT,
+    val hasSourceFilter: Boolean = sourceIds.isNotEmpty(),
   ) : SearchEvent
 
   data object ClearSearchResults : SearchEvent
 
   data class SearchSortOrderChanged(val searchSortOrder: SearchSortOrder) : SearchEvent
 
+  data class OnReadStatusChanged(val readStatus: SearchReadStatus) : SearchEvent
+
   data class OnOnlyBookmarkedChanged(val onlyBookmarked: Boolean) : SearchEvent
 
-  data class OnOnlyUnreadChanged(val onlyUnread: Boolean) : SearchEvent
+  data class OnContentTypeChanged(val contentType: SearchContentType) : SearchEvent
+
+  data class OnDateRangeChanged(val dateRange: SearchDateRange) : SearchEvent
+
+  data class OnAuthorChanged(val author: String?) : SearchEvent
+
+  data class AuthorSearchQueryChanged(val query: String) : SearchEvent
+
+  data object LoadAuthors : SearchEvent
 
   data object ClearSearchQuery : SearchEvent
+
+  data object ClearAllFilters : SearchEvent
 
   data class OnPostBookmarkClick(val post: ResolvedPost) : SearchEvent
 
   data class UpdatePostReadStatus(val postId: String, val updatedReadStatus: Boolean) : SearchEvent
 
   data class OnSourceChanged(val source: Source?) : SearchEvent
+
+  data class ApplySavedSearch(val savedSearch: SavedSearch) : SearchEvent
+
+  data class SaveSearch(val name: String, val updateExisting: Boolean = false) : SearchEvent
+
+  data class RenameSavedSearch(val id: String, val name: String) : SearchEvent
+
+  data class DeleteSavedSearch(val id: String) : SearchEvent
+
+  data object DismissMissingSavedSourceWarning : SearchEvent
 }

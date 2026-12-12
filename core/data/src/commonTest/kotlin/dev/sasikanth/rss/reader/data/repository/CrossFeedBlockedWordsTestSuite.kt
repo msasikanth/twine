@@ -32,6 +32,7 @@ import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
+import dev.sasikanth.rss.reader.data.database.SavedSearch
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.database.User
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
@@ -102,6 +103,12 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       userAdapter = User.Adapter(serviceTypeAdapter = EnumColumnAdapter()),
       readingHistoryAdapter =
         ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
+      savedSearchAdapter =
+        SavedSearch.Adapter(
+          createdAtAdapter = dateAdapter,
+          updatedAtAdapter = dateAdapter,
+          lastUsedAtAdapter = dateAdapter,
+        ),
     )
 
   val rssRepository: RssRepository =
@@ -116,6 +123,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       blockedWordsQueries = database.blockedWordsQueries,
       appConfigQueries = database.appConfigQueries,
       readingHistoryQueries = database.readingHistoryQueries,
+      savedSearchQueries = database.savedSearchQueries,
       readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
       widgetUpdater = noopWidgetUpdater,
       dispatchersProvider = dispatchersProvider,
@@ -231,6 +239,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flags = emptySet(),
       isDateParsedCorrectly = 1L,
       remoteId = null,
+      contentType = 0L,
     )
 
     assertEquals(
@@ -415,6 +424,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       commentsLink = null,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = 0L,
     )
 
     assertEquals(

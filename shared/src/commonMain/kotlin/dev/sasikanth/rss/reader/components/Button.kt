@@ -202,10 +202,12 @@ fun TranslucentButton(
 fun InverseButton(
   text: String,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   icon: ImageVector? = null,
   onClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val endPadding = if (icon == null) 20.dp else 16.dp
 
   Box(
     modifier =
@@ -213,11 +215,12 @@ fun InverseButton(
         .requiredHeightIn(min = 40.dp)
         .clip(CircleShape)
         .drawBehind { drawRect(colorScheme.inverseSurface) }
-        .clickable { onClick() },
+        .clickable(enabled = enabled) { onClick() }
+        .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
     contentAlignment = Alignment.Center,
   ) {
     Row(
-      modifier = Modifier.padding(start = 20.dp, end = 16.dp),
+      modifier = Modifier.padding(start = 20.dp, end = endPadding),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(

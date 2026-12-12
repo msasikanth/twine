@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup as FeedGroupModel
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
+import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source as SourceModel
 import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 import dev.sasikanth.rss.reader.core.model.local.decodePostAuthors
@@ -37,6 +38,7 @@ import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
+import dev.sasikanth.rss.reader.data.database.SavedSearch
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.database.User
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
@@ -116,6 +118,12 @@ class RssRepositoryTest {
         userAdapter = User.Adapter(serviceTypeAdapter = EnumColumnAdapter()),
         readingHistoryAdapter =
           ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
+        savedSearchAdapter =
+          SavedSearch.Adapter(
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+            lastUsedAtAdapter = dateAdapter,
+          ),
       )
     repository =
       RssRepository(
@@ -129,6 +137,7 @@ class RssRepositoryTest {
         blockedWordsQueries = database.blockedWordsQueries,
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
+        savedSearchQueries = database.savedSearchQueries,
         readingTimeCalculator = ReadingTimeCalculator(testDispatchersProvider),
         widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = testDispatchersProvider,
@@ -702,6 +711,7 @@ class RssRepositoryTest {
       audioUrl = null,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = 0L,
     )
 
     // when
@@ -751,6 +761,7 @@ class RssRepositoryTest {
       audioUrl = null,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = 0L,
     )
 
     blockedWordsRepository.addWord("spam")
@@ -2157,6 +2168,210 @@ class RssRepositoryTest {
     assertEquals(listOf("post-3"), unreadAfterManualToggle.map { it.id })
   }
 
+  @Test
+  fun searchMatchesMultiWordNonAdjacentTermsAndExactQuotedPhrases() = runTest {
+    val now = Clock.System.now()
+    insertFeed(id = "feed-1", name = "Tech Feed", createdAt = now)
+
+    insertPostWithText(
+      id = "post-non-adjacent",
+      sourceId = "feed-1",
+      title = "Compose Multiplatform with Kotlin",
+      description = "Cross-platform UI framework",
+      postDate = now - 1.hours,
+    )
+    insertPostWithText(
+      id = "post-exact-phrase",
+      sourceId = "feed-1",
+      title = "Getting started with Kotlin Compose",
+      description = "Guide for beginners",
+      postDate = now - 2.hours,
+    )
+    insertPostWithText(
+      id = "post-single-word",
+      sourceId = "feed-1",
+      title = "Kotlin Coroutines deep dive",
+      description = "Structured concurrency",
+      postDate = now - 3.hours,
+    )
+    insertPostWithText(
+      id = "post-embedded-quote",
+      sourceId = "feed-1",
+      title = "New 5\" display review",
+      description = "Compact hardware",
+      postDate = now - 4.hours,
+    )
+
+    val multiWordResults =
+      (repository
+          .search(searchQuery = "kotlin compose", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-non-adjacent", "post-exact-phrase"), multiWordResults.map { it.id })
+
+    val quotedPhraseResults =
+      (repository
+          .search(searchQuery = "\"kotlin compose\"", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-exact-phrase"), quotedPhraseResults.map { it.id })
+
+    val orOperatorResults =
+      (repository
+          .search(searchQuery = "coroutines OR beginners", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-exact-phrase", "post-single-word"), orOperatorResults.map { it.id })
+
+    val notOperatorResults =
+      (repository
+          .search(searchQuery = "kotlin NOT compose", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-single-word"), notOperatorResults.map { it.id })
+
+    val specialCharsSafeResults =
+      (repository
+          .search(searchQuery = "kotlin (compose)*", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(
+      listOf("post-non-adjacent", "post-exact-phrase"),
+      specialCharsSafeResults.map { it.id },
+    )
+
+    val embeddedQuoteResults =
+      (repository
+          .search(searchQuery = "5\" display", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-embedded-quote"), embeddedQuoteResults.map { it.id })
+  }
+
+  @Test
+  fun searchWithBlankQuerySupportsFilterOnlyBrowsingAndSortOrder() = runTest {
+    val now = Clock.System.now()
+    insertFeed(id = "feed-1", name = "Feed One", createdAt = now)
+    insertFeed(id = "feed-2", name = "Feed Two", createdAt = now)
+
+    insertPost(id = "f1-unread-bookmarked", sourceId = "feed-1", postDate = now - 1.hours)
+    insertPost(id = "f1-read-bookmarked", sourceId = "feed-1", postDate = now - 2.hours)
+    insertPost(id = "f1-hidden", sourceId = "feed-1", postDate = now - 3.hours)
+    insertPost(id = "f2-unread", sourceId = "feed-2", postDate = now - 4.hours)
+
+    repository.updateBookmarkStatus(bookmarked = true, id = "f1-unread-bookmarked")
+    repository.updateBookmarkStatus(bookmarked = true, id = "f1-read-bookmarked")
+    markPostAsRead("f1-read-bookmarked")
+    database.postQueries.markPostAsBlocked(id = "f1-hidden")
+
+    val bookmarkedNewest =
+      (repository
+          .search(searchQuery = "", sortOrder = SearchSortOrder.Newest, onlyBookmarked = true)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(
+      listOf("f1-unread-bookmarked", "f1-read-bookmarked"),
+      bookmarkedNewest.map { it.id },
+    )
+
+    val bookmarkedOldest =
+      (repository
+          .search(searchQuery = "   ", sortOrder = SearchSortOrder.Oldest, onlyBookmarked = true)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(
+      listOf("f1-read-bookmarked", "f1-unread-bookmarked"),
+      bookmarkedOldest.map { it.id },
+    )
+
+    val feedOneUnreadWithSessionPin =
+      (repository
+          .search(
+            searchQuery = "",
+            sortOrder = SearchSortOrder.Newest,
+            sourceIds = listOf("feed-1"),
+            onlyUnread = true,
+            sessionPostIds = listOf("f1-read-bookmarked"),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(
+      listOf("f1-unread-bookmarked", "f1-read-bookmarked"),
+      feedOneUnreadWithSessionPin.map { it.id },
+    )
+
+    val feedOneUnreadOnly =
+      (repository
+          .search(
+            searchQuery = "",
+            sortOrder = SearchSortOrder.Newest,
+            sourceIds = listOf("feed-1"),
+            onlyUnread = true,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("f1-unread-bookmarked"), feedOneUnreadOnly.map { it.id })
+
+    val operatorOnly =
+      (repository
+          .search(searchQuery = "AND OR NOT", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertTrue(operatorOnly.isEmpty())
+
+    val quotesOnly =
+      (repository
+          .search(searchQuery = "\"\"\"\"", sortOrder = SearchSortOrder.Newest)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertTrue(quotesOnly.isEmpty())
+  }
+
+  @Test
+  fun deleteAllLocalDataClearsSavedSearches() = runTest {
+    val now = Instant.fromEpochSeconds(1_700_000_000)
+    database.savedSearchQueries.insert(
+      id = "saved-1",
+      name = "Kotlin",
+      query = "kotlin",
+      sortOrder = SearchSortOrder.Relevance.value,
+      sourceId = null,
+      filtersJson = "{}",
+      createdAt = now,
+      updatedAt = now,
+      lastUsedAt = now,
+    )
+    assertEquals(1, database.savedSearchQueries.allSavedSearches().executeAsList().size)
+
+    repository.deleteAllLocalData()
+
+    assertTrue(database.savedSearchQueries.allSavedSearches().executeAsList().isEmpty())
+  }
+
   private fun markPostAsRead(id: String) {
     database.postQueries.updateReadStatus(
       read = 1L,
@@ -2187,6 +2402,34 @@ class RssRepositoryTest {
       audioUrl = null,
       remoteId = null,
       isDateParsedCorrectly = 1L,
+      contentType = 0L,
+    )
+  }
+
+  private fun insertPostWithText(
+    id: String,
+    sourceId: String,
+    title: String,
+    description: String,
+    postDate: Instant,
+    createdAt: Instant = Instant.fromEpochMilliseconds(0),
+  ) {
+    database.postQueries.upsert(
+      id = id,
+      sourceId = sourceId,
+      title = title,
+      description = description,
+      imageUrl = null,
+      postDate = postDate,
+      createdAt = createdAt,
+      updatedAt = Instant.fromEpochMilliseconds(0),
+      syncedAt = Instant.fromEpochMilliseconds(0),
+      link = "link-$id",
+      commentsLink = null,
+      audioUrl = null,
+      remoteId = null,
+      isDateParsedCorrectly = 1L,
+      contentType = 0L,
     )
   }
 }
