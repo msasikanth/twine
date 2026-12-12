@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS savedSearch (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  query TEXT NOT NULL,
+  sortOrder TEXT NOT NULL DEFAULT 'relevance',
+  sourceId TEXT,
+  filtersJson TEXT NOT NULL,
+  createdAt INTEGER NOT NULL,
+  updatedAt INTEGER NOT NULL,
+  lastUsedAt INTEGER NOT NULL,
+  isDeleted INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS saved_search_active_last_used_index
+  ON savedSearch(isDeleted, lastUsedAt DESC, createdAt DESC);

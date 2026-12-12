@@ -38,6 +38,7 @@ import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
+import dev.sasikanth.rss.reader.data.database.SavedSearch
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.database.User
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
@@ -117,6 +118,12 @@ class RssRepositoryTest {
         userAdapter = User.Adapter(serviceTypeAdapter = EnumColumnAdapter()),
         readingHistoryAdapter =
           ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
+        savedSearchAdapter =
+          SavedSearch.Adapter(
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+            lastUsedAtAdapter = dateAdapter,
+          ),
       )
     repository =
       RssRepository(

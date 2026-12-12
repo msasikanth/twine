@@ -32,6 +32,7 @@ import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.SavedSearchRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
@@ -54,6 +55,7 @@ class FileCloudSyncService(
   private val rssRepository: RssRepository,
   private val postContentRepository: PostContentRepository,
   private val blockedWordsRepository: BlockedWordsRepository,
+  private val savedSearchRepository: SavedSearchRepository,
   private val userRepository: UserRepository,
   private val settingsRepository: SettingsRepository,
   private val appConfigQueries: AppConfigQueries,
@@ -159,6 +161,22 @@ class FileCloudSyncService(
 
         val readPosts = rssRepository.allReadPostsBlocking()
 
+        val savedSearches =
+          savedSearchRepository.allSavedSearchesBlocking().map {
+            SavedSearchSyncEntity(
+              id = it.id,
+              name = it.name,
+              query = it.query,
+              sortOrder = it.sortOrder,
+              sourceId = it.sourceId,
+              filters = it.filters,
+              createdAt = it.createdAt.toEpochMilliseconds(),
+              updatedAt = it.updatedAt.toEpochMilliseconds(),
+              lastUsedAt = it.lastUsedAt.toEpochMilliseconds(),
+              isDeleted = it.isDeleted,
+            )
+          }
+
         val bookmarkedPosts =
           bookmarks
             .chunked(SQLITE_BATCH_SIZE)
@@ -207,6 +225,7 @@ class FileCloudSyncService(
             blockedWords = blockedWords,
             postChunks = postChunks,
             readPosts = readPosts,
+            savedSearches = savedSearches,
           )
 
         val serializedData =
@@ -318,6 +337,7 @@ class FileCloudSyncService(
     }
 
     blockedWordsRepository.upsertBlockedWords(remoteData.blockedWords)
+    savedSearchRepository.upsertSyncSavedSearches(remoteData.savedSearches)
 
     val allFeeds = rssRepository.allFeedsBlocking()
     val cleanUpAtByFeed = allFeeds.associate { it.id to (it.lastCleanUpAt ?: Instant.DISTANT_PAST) }

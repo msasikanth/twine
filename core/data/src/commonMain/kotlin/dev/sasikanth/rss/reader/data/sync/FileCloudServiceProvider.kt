@@ -18,6 +18,8 @@
 package dev.sasikanth.rss.reader.data.sync
 
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
+import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlin.time.Instant
@@ -82,6 +84,21 @@ data class SyncData(
   val posts: List<PostSyncEntity> = emptyList(),
   val postChunks: List<String> = emptyList(),
   val readPosts: List<ReadPostSyncEntity> = emptyList(),
+  val savedSearches: List<SavedSearchSyncEntity> = emptyList(),
+)
+
+@Serializable
+data class SavedSearchSyncEntity(
+  val id: String,
+  val name: String,
+  val query: String,
+  val sortOrder: SearchSortOrder = SearchSortOrder.Relevance,
+  val sourceId: String? = null,
+  val filters: SearchFilters = SearchFilters.DEFAULT,
+  val createdAt: Long,
+  val updatedAt: Long,
+  val lastUsedAt: Long,
+  val isDeleted: Boolean = false,
 )
 
 @Serializable data class ReadPostSyncEntity(val id: String, val updatedAt: Long)

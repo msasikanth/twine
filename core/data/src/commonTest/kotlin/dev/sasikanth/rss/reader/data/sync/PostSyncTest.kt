@@ -18,6 +18,9 @@
 package dev.sasikanth.rss.reader.data.sync
 
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
+import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
+import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -348,5 +351,41 @@ class PostSyncTest {
 
     assertEquals(syncData, deserialized)
     assertEquals(listOf("feed-1", "feed-2"), deserialized.groups[0].feedIds)
+  }
+
+  @Test
+  fun syncDataSerializationWithSavedSearches() {
+    val syncData =
+      SyncData(
+        version = 2,
+        feeds = emptyList(),
+        groups = emptyList(),
+        bookmarks = emptyList(),
+        blockedWords = emptyList(),
+        posts = emptyList(),
+        savedSearches =
+          listOf(
+            SavedSearchSyncEntity(
+              id = "saved-1",
+              name = "Unread Kotlin",
+              query = "kotlin",
+              sortOrder = SearchSortOrder.Newest,
+              sourceId = "feed-1",
+              filters = SearchFilters(readStatus = SearchReadStatus.Unread),
+              createdAt = 1000L,
+              updatedAt = 2000L,
+              lastUsedAt = 2500L,
+              isDeleted = false,
+            )
+          ),
+      )
+
+    val serialized = json.encodeToString(syncData)
+    val deserialized = json.decodeFromString<SyncData>(serialized)
+
+    assertEquals(syncData, deserialized)
+    assertEquals(1, deserialized.savedSearches.size)
+    assertEquals("Unread Kotlin", deserialized.savedSearches[0].name)
+    assertEquals(SearchReadStatus.Unread, deserialized.savedSearches[0].filters.readStatus)
   }
 }
