@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +71,7 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import kotlin.math.roundToInt
@@ -90,7 +90,7 @@ internal val FoldableDrawerGap = 12.dp
 internal val InlineNavRailWidth = 80.dp
 internal val InlineNavRailContentGap = 4.dp
 internal val FoldablePaneCornerRadius = 24.dp
-internal val FoldablePaneShape = RoundedCornerShape(FoldablePaneCornerRadius)
+internal val FoldablePaneShape = SmoothRoundedCornerShape(FoldablePaneCornerRadius)
 
 internal val floatingPaneOuterTopPadding: Dp
   get() = if (platform is Platform.Desktop) 8.dp else FoldablePaneOuterTopPadding

@@ -24,6 +24,7 @@ import app.cash.sqldelight.paging3.QueryPagingSource
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.core.model.local.FeedHealthItem
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
@@ -130,11 +131,13 @@ class RssRepository(
     enableNotifications: Boolean = true,
     updateFeed: Boolean = true,
     updateWidgets: Boolean = true,
+    fetchedAt: Instant? = Clock.System.now(),
   ): String {
     val finalFeedId = feedId ?: nameBasedUuidOf(feedPayload.link).toString()
 
     if (updateFeed) {
       val name = if (title.isNullOrBlank()) feedPayload.name else title
+      val now = Clock.System.now()
       withContext(dispatchersProvider.databaseWrite) {
         feedQueries.upsert(
           id = finalFeedId,
@@ -145,10 +148,12 @@ class RssRepository(
           link = feedPayload.link,
           showFeedFavIcon = showWebsiteFavIcon,
           alwaysFetchSourceArticle = alwaysFetchSourceArticle,
-          createdAt = Clock.System.now(),
-          lastUpdatedAt = Clock.System.now(),
+          createdAt = now,
+          lastUpdatedAt = now,
           enableNotifications = enableNotifications,
           coverArtUrl = feedPayload.coverArtUrl,
+          lastFetchAttemptAt = fetchedAt,
+          lastSuccessfulFetchAt = fetchedAt,
         )
       }
     }
@@ -468,6 +473,7 @@ class RssRepository(
       transactionRunner.invoke {
         val now = Clock.System.now()
         postQueries.updateReadStatus(read = if (read) 1L else 0L, id = id, updatedAt = now)
+        postQueries.deleteUnreadSessionPost(postId = id)
 
         if (recordHistory) {
           if (read) {
@@ -588,6 +594,38 @@ class RssRepository(
     feedRepository.updateFeedName(newFeedName, feedId)
   }
 
+  suspend fun feedByLink(link: String): Feed? {
+    return feedRepository.feedByLink(link)
+  }
+
+  suspend fun updateFeedLink(
+    feedId: String,
+    newLink: String,
+    homepageLink: String,
+    icon: String,
+    fetchedAt: Instant? = Clock.System.now(),
+  ) {
+    feedRepository.updateFeedLink(
+      feedId = feedId,
+      newLink = newLink,
+      homepageLink = homepageLink,
+      icon = icon,
+      fetchedAt = fetchedAt,
+    )
+  }
+
+  suspend fun updateFeedPaused(feedId: String, isPaused: Boolean) {
+    feedRepository.updateFeedPaused(feedId, isPaused)
+  }
+
+  fun feedsWithHealthMetrics(): Flow<List<FeedHealthItem>> {
+    return feedRepository.feedsWithHealthMetrics()
+  }
+
+  fun issueFeedsCount(): Flow<Long> {
+    return feedRepository.issueFeedsCount()
+  }
+
   suspend fun updateFeedLastUpdatedAt(feedId: String, lastUpdatedAt: Instant) {
     feedRepository.updateFeedLastUpdatedAt(feedId, lastUpdatedAt)
   }
@@ -598,6 +636,10 @@ class RssRepository(
 
   suspend fun applyFeedsSyncMetadata(updates: List<FeedSyncMetadataUpdate>) {
     feedRepository.applyFeedsSyncMetadata(updates)
+  }
+
+  suspend fun applyRemoteFeedsHealth(updates: List<RemoteFeedHealthUpdate>) {
+    feedRepository.applyRemoteFeedsHealth(updates)
   }
 
   fun search(
@@ -760,9 +802,46 @@ class RssRepository(
       transactionRunner.invoke {
         val now = Clock.System.now()
         postQueries.markAllPostsAsRead(after = postsAfter, updatedAt = now)
+        postQueries.clearUnreadSessionPosts()
       }
     }
     widgetUpdater.updateUnreadWidget()
+  }
+
+  suspend fun markPostsAsReadOnScroll(postIds: Set<String>, pinInUnreadSession: Boolean) {
+    val postIdsSnapshot = postIds.toList()
+    if (postIdsSnapshot.isEmpty()) return
+
+    val unreadIds =
+      withContext(dispatchersProvider.databaseRead) {
+        postIdsSnapshot
+          .chunked(SQLITE_BATCH_SIZE)
+          .flatMap { chunk -> postQueries.unreadPostIds(ids = chunk).executeAsList() }
+          .distinct()
+      }
+    if (unreadIds.isEmpty()) return
+
+    val now = Clock.System.now()
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        unreadIds.chunked(SQLITE_BATCH_SIZE).forEach { chunk ->
+          if (pinInUnreadSession) {
+            postQueries.insertUnreadSessionPosts(ids = chunk)
+          }
+          postQueries.updatePostsReadStatus(read = 1L, updatedAt = now, ids = chunk)
+          readingHistoryQueries.insertReadingHistoryForPosts(readAt = now, postIds = chunk)
+        }
+      }
+    }
+    widgetUpdater.updateUnreadWidget()
+  }
+
+  suspend fun clearUnreadSessionPosts() {
+    withContext(dispatchersProvider.databaseWrite) {
+      if (postQueries.hasUnreadSessionPosts().executeAsOne()) {
+        postQueries.clearUnreadSessionPosts()
+      }
+    }
   }
 
   suspend fun updatePostReadStatus(
@@ -809,6 +888,7 @@ class RssRepository(
         feedIdsSnapshot.forEach { feedId ->
           postQueries.markPostsAsReadForFeed(sourceId = feedId, after = postsAfter, updatedAt = now)
         }
+        postQueries.clearUnreadSessionPosts()
       }
     }
     widgetUpdater.updateUnreadWidget()

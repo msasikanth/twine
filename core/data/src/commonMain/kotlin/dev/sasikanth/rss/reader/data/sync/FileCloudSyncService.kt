@@ -123,6 +123,7 @@ class FileCloudSyncService(
               lastUpdatedAt = it.lastUpdatedAt?.toEpochMilliseconds(),
               isDeleted = it.isDeleted,
               coverArtUrl = it.coverArtUrl,
+              isPaused = it.isPaused,
             )
           }
 
@@ -267,6 +268,7 @@ class FileCloudSyncService(
             alwaysFetchSourceArticle = it.alwaysFetchSourceArticle,
             hideFromAllFeeds = localFeed?.hideFromAllFeeds ?: false,
             coverArtUrl = it.coverArtUrl ?: localFeed?.coverArtUrl,
+            isPaused = it.isPaused,
           )
         } else {
           null

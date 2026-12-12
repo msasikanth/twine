@@ -35,6 +35,7 @@ import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -145,7 +146,9 @@ internal fun PostsList(
 
   val hasNonFeaturedPosts by remember(posts) { computedStateOf { posts().itemCount > 0 } }
 
-  LaunchedEffect(listState, featuredPosts, featuredPostsPagerState, markAsReadOn) {
+  val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
+
+  LaunchedEffect(listState, featuredPostsPagerState, markAsReadOn) {
     if (markAsReadOn != MarkAsReadOn.Scroll) {
       onScrollStateChanged(false)
       return@LaunchedEffect
@@ -162,12 +165,15 @@ internal fun PostsList(
           val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
           val firstItem = visibleItemsInfo.firstOrNull()
           val lastItem = visibleItemsInfo.lastOrNull()
+          val activeFeaturedPostId =
+            currentFeaturedPosts.getOrNull(featuredPostsPagerState.currentPage)?.resolvedPost?.id
           var hash = WINDOW_HASH_OFFSET
           hash = (hash xor (firstItem?.index ?: -1).toLong()) * WINDOW_HASH_PRIME
           hash = (hash xor (lastItem?.index ?: -1).toLong()) * WINDOW_HASH_PRIME
           hash = (hash xor listState.firstVisibleItemIndex.toLong()) * WINDOW_HASH_PRIME
           hash = (hash xor (firstItem?.key?.hashCode() ?: 0).toLong()) * WINDOW_HASH_PRIME
           hash = (hash xor (lastItem?.key?.hashCode() ?: 0).toLong()) * WINDOW_HASH_PRIME
+          hash = (hash xor (activeFeaturedPostId?.hashCode() ?: 0).toLong()) * WINDOW_HASH_PRIME
           hash
         }
         .distinctUntilChanged()
@@ -182,7 +188,7 @@ internal fun PostsList(
                 when {
                   keyString.isNullOrBlank() -> Unit
                   keyString == FEATURED_ITEMS_KEY -> {
-                    val post = featuredPosts.getOrNull(currentPage)
+                    val post = currentFeaturedPosts.getOrNull(currentPage)
                     post?.resolvedPost?.id?.let { put(it, itemInfo.index) }
                   }
                   else -> PostListKey.decodePostId(keyString)?.let { put(it, itemInfo.index) }

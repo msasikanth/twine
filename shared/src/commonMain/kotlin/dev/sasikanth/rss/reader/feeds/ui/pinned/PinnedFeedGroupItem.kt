@@ -20,16 +20,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -39,8 +35,10 @@ import dev.sasikanth.rss.reader.components.UnreadBadge
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 
-private val PinnedFeedGroupShape = RoundedCornerShape(16.dp)
+private val PinnedFeedGroupShape = SmoothRoundedCornerShape(16.dp)
 
 @Composable
 internal fun PinnedFeedGroupItem(
@@ -71,18 +69,14 @@ internal fun PinnedFeedGroupItem(
               val strokeWidth = 1.dp.toPx()
               val halfStroke = strokeWidth / 2f
               val borderStroke = Stroke(width = strokeWidth)
-              val borderTopLeft = Offset(halfStroke, halfStroke)
-              val borderSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-              val radius = (16.dp.toPx() - halfStroke).coerceAtLeast(0f)
-              val borderCornerRadius = CornerRadius(radius, radius)
+              val borderPath =
+                buildSmoothRectPath(size = size, radiusPx = 16.dp.toPx(), inset = halfStroke)
               onDrawWithContent {
                 drawOutline(outline, colorScheme.secondary.copy(alpha = 0.16f))
                 drawContent()
-                drawRoundRect(
+                drawPath(
+                  path = borderPath,
                   color = colorScheme.outlineVariant,
-                  topLeft = borderTopLeft,
-                  size = borderSize,
-                  cornerRadius = borderCornerRadius,
                   style = borderStroke,
                 )
               }

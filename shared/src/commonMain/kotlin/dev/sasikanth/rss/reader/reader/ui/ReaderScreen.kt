@@ -51,7 +51,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.LocalRippleConfiguration
@@ -166,6 +165,7 @@ import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.TranslucentStyles
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
@@ -204,7 +204,7 @@ import twine.shared.generated.resources.readerCollapseScreen
 import twine.shared.generated.resources.readerExpandScreen
 import twine.shared.generated.resources.readerPageCount
 
-private val ReaderActionsPanelShape = RoundedCornerShape(36.dp)
+private val ReaderActionsPanelShape = SmoothRoundedCornerShape(36.dp)
 private val PanelDarkMaterialColorScheme = darkColorScheme()
 private val PanelSizeTransformSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
 

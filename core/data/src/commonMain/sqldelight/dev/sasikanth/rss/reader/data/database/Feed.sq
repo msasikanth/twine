@@ -23,7 +23,12 @@ CREATE TABLE feed(
   enableNotifications INTEGER AS Boolean NOT NULL DEFAULT 1,
   consecutiveFetchErrors INTEGER NOT NULL DEFAULT 0,
   syncError TEXT,
-  coverArtUrl TEXT
+  coverArtUrl TEXT,
+  lastFetchAttemptAt INTEGER AS Instant,
+  lastSuccessfulFetchAt INTEGER AS Instant,
+  lastFetchErrorType TEXT,
+  lastFetchErrorMessage TEXT,
+  isPaused INTEGER AS Boolean NOT NULL DEFAULT 0
 );
 
 CREATE INDEX feed_link_index ON feed(link);
@@ -34,8 +39,8 @@ CREATE INDEX feed_isDeleted_hideFromAllFeeds_index ON feed(isDeleted, hideFromAl
 CREATE INDEX feed_remoteId_index ON feed(remoteId) WHERE remoteId IS NOT NULL;
 
 upsert:
-INSERT INTO feed(id, name, icon, description, homepageLink, createdAt, link, alwaysFetchSourceArticle, showFeedFavIcon, lastUpdatedAt, enableNotifications, coverArtUrl)
-VALUES (:id, :name, :icon, :description, :homepageLink, :createdAt, :link, :alwaysFetchSourceArticle, :showFeedFavIcon, :lastUpdatedAt, :enableNotifications, :coverArtUrl)
+INSERT INTO feed(id, name, icon, description, homepageLink, createdAt, link, alwaysFetchSourceArticle, showFeedFavIcon, lastUpdatedAt, enableNotifications, coverArtUrl, lastFetchAttemptAt, lastSuccessfulFetchAt)
+VALUES (:id, :name, :icon, :description, :homepageLink, :createdAt, :link, :alwaysFetchSourceArticle, :showFeedFavIcon, :lastUpdatedAt, :enableNotifications, :coverArtUrl, :lastFetchAttemptAt, :lastSuccessfulFetchAt)
 ON CONFLICT(id) DO
 UPDATE SET
 icon = excluded.icon,
@@ -47,7 +52,12 @@ showFeedFavIcon = excluded.showFeedFavIcon,
 enableNotifications = excluded.enableNotifications,
 isDeleted = 0,
 lastUpdatedAt = :lastUpdatedAt,
-coverArtUrl = COALESCE(excluded.coverArtUrl, feed.coverArtUrl);
+coverArtUrl = COALESCE(excluded.coverArtUrl, feed.coverArtUrl),
+lastFetchAttemptAt = COALESCE(excluded.lastFetchAttemptAt, feed.lastFetchAttemptAt),
+lastSuccessfulFetchAt = COALESCE(excluded.lastSuccessfulFetchAt, feed.lastSuccessfulFetchAt),
+consecutiveFetchErrors = CASE WHEN excluded.lastSuccessfulFetchAt IS NOT NULL THEN 0 ELSE feed.consecutiveFetchErrors END,
+lastFetchErrorType = CASE WHEN excluded.lastSuccessfulFetchAt IS NOT NULL THEN NULL ELSE feed.lastFetchErrorType END,
+lastFetchErrorMessage = CASE WHEN excluded.lastSuccessfulFetchAt IS NOT NULL THEN NULL ELSE feed.lastFetchErrorMessage END;
 
 markAsDeleted:
 UPDATE feed SET isDeleted = 1, pinnedAt = NULL, pinnedPosition = 0.0, lastUpdatedAt = :lastUpdatedAt WHERE id = :id;
@@ -85,7 +95,13 @@ SELECT
   f.enableNotifications,
   f.remoteId,
   f.syncError,
-  f.coverArtUrl
+  f.coverArtUrl,
+  f.consecutiveFetchErrors,
+  f.lastFetchAttemptAt,
+  f.lastSuccessfulFetchAt,
+  f.lastFetchErrorType,
+  f.lastFetchErrorMessage,
+  f.isPaused
 FROM feed f
 LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
 WHERE f.id = :id AND f.isDeleted = 0
@@ -164,7 +180,13 @@ SELECT
   f.enableNotifications,
   f.remoteId,
   f.syncError,
-  f.coverArtUrl
+  f.coverArtUrl,
+  f.consecutiveFetchErrors,
+  f.lastFetchAttemptAt,
+  f.lastSuccessfulFetchAt,
+  f.lastFetchErrorType,
+  f.lastFetchErrorMessage,
+  f.isPaused
 FROM feed f
 WHERE f.id IN :feedIds AND f.isDeleted = 0
 ORDER BY
@@ -199,13 +221,14 @@ deleteAll:
 DELETE FROM feed;
 
 upsertSyncFeed:
-INSERT INTO feed(id, name, icon, description, link, homepageLink, createdAt, pinnedAt, lastCleanUpAt, alwaysFetchSourceArticle, lastUpdatedAt, isDeleted, hideFromAllFeeds, enableNotifications, remoteId, coverArtUrl)
-VALUES (:id, :name, :icon, :description, :link, :homepageLink, :createdAt, :pinnedAt, :lastCleanUpAt, :alwaysFetchSourceArticle, :lastUpdatedAt, :isDeleted, :hideFromAllFeeds, :enableNotifications, :remoteId, :coverArtUrl)
+INSERT INTO feed(id, name, icon, description, link, homepageLink, createdAt, pinnedAt, lastCleanUpAt, alwaysFetchSourceArticle, lastUpdatedAt, isDeleted, hideFromAllFeeds, enableNotifications, remoteId, coverArtUrl, isPaused)
+VALUES (:id, :name, :icon, :description, :link, :homepageLink, :createdAt, :pinnedAt, :lastCleanUpAt, :alwaysFetchSourceArticle, :lastUpdatedAt, :isDeleted, :hideFromAllFeeds, :enableNotifications, :remoteId, :coverArtUrl, :isPaused)
 ON CONFLICT(id) DO
 UPDATE SET
     name = excluded.name,
     icon = excluded.icon,
     description = excluded.description,
+    link = excluded.link,
     homepageLink = excluded.homepageLink,
     pinnedAt = excluded.pinnedAt,
     lastCleanUpAt = excluded.lastCleanUpAt,
@@ -215,7 +238,8 @@ UPDATE SET
     hideFromAllFeeds = excluded.hideFromAllFeeds,
     enableNotifications = excluded.enableNotifications,
     remoteId = excluded.remoteId,
-    coverArtUrl = COALESCE(excluded.coverArtUrl, feed.coverArtUrl)
+    coverArtUrl = COALESCE(excluded.coverArtUrl, feed.coverArtUrl),
+    isPaused = excluded.isPaused
 WHERE excluded.lastUpdatedAt > feed.lastUpdatedAt OR feed.lastUpdatedAt IS NULL OR feed.remoteId IS NULL;
 
 updateCoverArtUrl:
@@ -231,6 +255,101 @@ WHERE f.isDeleted = 0
   AND p.audioUrl != ''
 LIMIT :limit;
 
+feedByLink:
+SELECT * FROM feed
+WHERE link = :link AND isDeleted = 0
+LIMIT 1;
+
+updateFeedLink:
+UPDATE feed
+SET link = :newLink,
+    homepageLink = :homepageLink,
+    icon = CASE WHEN :icon != '' THEN :icon ELSE icon END,
+    lastUpdatedAt = :lastUpdatedAt,
+    lastFetchAttemptAt = :lastFetchAttemptAt,
+    lastSuccessfulFetchAt = :lastSuccessfulFetchAt,
+    consecutiveFetchErrors = 0,
+    lastFetchErrorType = NULL,
+    lastFetchErrorMessage = NULL,
+    syncError = NULL
+WHERE id = :id;
+
+updateFeedPaused:
+UPDATE feed
+SET isPaused = :isPaused, lastUpdatedAt = :lastUpdatedAt
+WHERE id = :id;
+
+recordFeedFetchSuccess:
+UPDATE feed
+SET consecutiveFetchErrors = 0,
+    lastFetchAttemptAt = :fetchedAt,
+    lastSuccessfulFetchAt = :fetchedAt,
+    lastFetchErrorType = NULL,
+    lastFetchErrorMessage = NULL
+WHERE id = :id;
+
+recordFeedFetchFailure:
+UPDATE feed
+SET consecutiveFetchErrors = consecutiveFetchErrors + 1,
+    lastFetchAttemptAt = :attemptedAt,
+    lastFetchErrorType = :errorType,
+    lastFetchErrorMessage = :errorMessage
+WHERE id = :id;
+
+updateFeedRemoteHealth:
+UPDATE feed
+SET consecutiveFetchErrors = :consecutiveFetchErrors,
+    lastFetchAttemptAt = COALESCE(:checkedAt, lastFetchAttemptAt),
+    lastSuccessfulFetchAt = CASE
+      WHEN :consecutiveFetchErrors = 0 AND :checkedAt IS NOT NULL THEN :checkedAt
+      ELSE lastSuccessfulFetchAt
+    END,
+    lastFetchErrorType = :errorType,
+    lastFetchErrorMessage = :errorMessage,
+    isPaused = :isPaused
+WHERE id = :id;
+
+feedsWithHealthMetrics:
+SELECT
+  f.id,
+  f.name,
+  f.icon,
+  f.link,
+  f.homepageLink,
+  f.showFeedFavIcon,
+  f.createdAt,
+  f.lastFetchAttemptAt,
+  f.lastSuccessfulFetchAt,
+  f.consecutiveFetchErrors,
+  f.lastFetchErrorType,
+  f.lastFetchErrorMessage,
+  f.syncError,
+  f.isPaused,
+  f.refreshInterval,
+  MAX(p.postDate) AS lastPostDate,
+  COUNT(p.id) AS totalPostsCount,
+  COUNT(
+    CASE
+      WHEN p.postDate >= :recentPostsAfter AND p.postDate <= :recentPostsUpperBound THEN 1
+    END
+  ) AS recentPostsCount
+FROM feed f
+LEFT JOIN post p ON f.id = p.sourceId
+WHERE f.isDeleted = 0
+GROUP BY f.id
+ORDER BY f.name COLLATE NOCASE ASC;
+
+issueFeedsCount:
+SELECT COUNT(*)
+FROM feed
+WHERE isDeleted = 0
+  AND isPaused = 0
+  AND (
+    consecutiveFetchErrors > 0
+    OR (syncError IS NOT NULL AND syncError != '')
+    OR lastFetchErrorType IS NOT NULL
+  );
+
 incrementFetchErrors:
 UPDATE feed SET consecutiveFetchErrors = consecutiveFetchErrors + 1 WHERE id = :id;
 
@@ -242,5 +361,12 @@ UPDATE feed SET syncError = :syncError WHERE id = :id AND syncError IS NOT :sync
 
 resetFeedsRefreshMetadata:
 UPDATE feed
-SET lastUpdatedAt = NULL, refreshInterval = '1h', consecutiveFetchErrors = 0, syncError = NULL
+SET lastUpdatedAt = NULL,
+    refreshInterval = '1h',
+    consecutiveFetchErrors = 0,
+    syncError = NULL,
+    lastFetchAttemptAt = NULL,
+    lastSuccessfulFetchAt = NULL,
+    lastFetchErrorType = NULL,
+    lastFetchErrorMessage = NULL
 WHERE isDeleted = 0;

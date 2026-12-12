@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -203,7 +202,7 @@ internal fun OpmlFeedSelectionSheet(
                   Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 12.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(AppTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
                     .clickable(onClick = onUpgradeClick)
                     .padding(horizontal = 12.dp, vertical = 10.dp),

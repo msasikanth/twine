@@ -84,6 +84,7 @@ import dev.sasikanth.rss.reader.resources.icons.Sync
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.Constants
 import org.jetbrains.compose.resources.stringResource
@@ -166,7 +167,7 @@ fun PremiumPaywallScreen(
                   .padding(top = 72.dp, bottom = 32.dp, start = 24.dp, end = 24.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-              val iconShape = RoundedCornerShape(22.dp)
+              val iconShape = SmoothRoundedCornerShape(22.dp)
               val iconHighlight = colorScheme.primary.copy(alpha = 0.80f).compositeOver(Color.White)
               val iconBrush =
                 Brush.linearGradient(
@@ -321,7 +322,7 @@ fun PremiumPaywallScreen(
       Button(
         onClick = { selectedPackageId?.let { onPurchase(it) } },
         modifier = Modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         colors =
           ButtonDefaults.buttonColors(
             containerColor = AppTheme.colorScheme.primary,
@@ -389,7 +390,7 @@ private fun FeatureItem(icon: ImageVector, title: String, description: String) {
     Box(
       modifier =
         Modifier.size(40.dp)
-          .background(AppTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)),
+          .background(AppTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium),
       contentAlignment = Alignment.Center,
     ) {
       Icon(
@@ -428,14 +429,15 @@ private fun PackageCard(
   val backgroundColor =
     if (isSelected) AppTheme.colorScheme.surfaceContainerHigh else Color.Transparent
   val isLifetime = twinePackage.packageType == PackageType.LIFETIME
+  val cardShape = MaterialTheme.shapes.large
 
   Box(modifier = modifier.padding(top = 12.dp)) {
     Box(
       modifier =
         Modifier.fillMaxWidth()
-          .clip(RoundedCornerShape(16.dp))
+          .clip(cardShape)
           .background(backgroundColor)
-          .border(BorderStroke(2.dp, borderColor), RoundedCornerShape(16.dp))
+          .border(BorderStroke(2.dp, borderColor), cardShape)
           .clickable(onClick = onClick)
           .padding(vertical = 16.dp, horizontal = 4.dp)
     ) {

@@ -121,6 +121,7 @@ internal fun MainScreen(
   discoveryContent: @Composable (openDrawer: () -> Unit) -> Unit,
   insightsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
+  openFeedHealth: () -> Unit,
   openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   openAddFeedScreen: () -> Unit,
@@ -357,6 +358,7 @@ internal fun MainScreen(
           }
         },
         openFeedInfoSheet = openFeedInfoSheet,
+        openFeedHealth = openFeedHealth,
         openGroupScreen = openGroupScreen,
         openGroupSelectionSheet = openGroupSelectionSheet,
         openAddFeedScreen = openAddFeedScreen,

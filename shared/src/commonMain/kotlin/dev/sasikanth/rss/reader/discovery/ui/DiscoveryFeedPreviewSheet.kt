@@ -93,6 +93,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
@@ -134,8 +135,8 @@ import twine.shared.generated.resources.feedOptionWebsite
 import twine.shared.generated.resources.removeFeed
 import twine.shared.generated.resources.removeFeedDesc
 
-private val PreviewFeedIconShape = RoundedCornerShape(25)
-private val PreviewThumbnailShape = RoundedCornerShape(12.dp)
+private val PreviewFeedIconShape = SmoothRoundedCornerShape(25)
+private val PreviewThumbnailShape = SmoothRoundedCornerShape(12.dp)
 private val PreviewThumbnailSize = Size(256, 256)
 
 private enum class DiscoveryPreviewStep {
@@ -342,7 +343,7 @@ internal fun DiscoveryFeedPreviewSheetBody(
                 style = MaterialTheme.typography.labelSmall,
                 color = colorScheme.onSurfaceVariant,
                 modifier =
-                  Modifier.clip(RoundedCornerShape(8.dp))
+                  Modifier.clip(MaterialTheme.shapes.small)
                     .background(colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 8.dp, vertical = 2.dp),
               )
@@ -523,7 +524,7 @@ private fun PreviewActionChip(
 ) {
   val colorScheme = AppTheme.colorScheme
   val translucentStyle = LocalTranslucentStyles.current
-  val shape = RoundedCornerShape(12.dp)
+  val shape = MaterialTheme.shapes.medium
 
   Row(
     modifier =
@@ -564,7 +565,7 @@ private fun PreviewPostRow(
       modifier
         .fillMaxWidth()
         .padding(horizontal = 8.dp)
-        .clip(RoundedCornerShape(16.dp))
+        .clip(MaterialTheme.shapes.large)
         .clickable(enabled = post.link.isNotBlank(), onClick = onClick)
         .padding(horizontal = 16.dp, vertical = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -709,7 +710,7 @@ private fun PreviewErrorCard(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val shape = RoundedCornerShape(16.dp)
+  val shape = MaterialTheme.shapes.large
 
   Row(
     modifier =

@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,13 +64,14 @@ import dev.sasikanth.rss.reader.resources.icons.SyncError
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.feedSyncErrorTitle
 
-private val FeedListItemShape = RoundedCornerShape(16.dp)
+private val FeedListItemShape = SmoothRoundedCornerShape(16.dp)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -169,7 +169,8 @@ internal fun FeedListItem(
 
       Spacer(Modifier.requiredWidth(12.dp))
 
-      if (feed.syncError != null && onSyncErrorClick != null && !isInMultiSelectMode) {
+      val hasError = feed.syncError != null || (feed.consecutiveFetchErrors > 0 && !feed.isPaused)
+      if (hasError && onSyncErrorClick != null && !isInMultiSelectMode) {
         IconButton(
           icon = TwineIcons.SyncError,
           contentDescription = stringResource(Res.string.feedSyncErrorTitle),

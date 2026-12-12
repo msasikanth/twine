@@ -22,7 +22,9 @@ import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
+import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup as FeedGroupModel
+import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source as SourceModel
@@ -43,6 +45,10 @@ import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
@@ -96,6 +102,8 @@ class RssRepositoryTest {
             pinnedAtAdapter = dateAdapter,
             lastCleanUpAtAdapter = dateAdapter,
             lastUpdatedAtAdapter = dateAdapter,
+            lastFetchAttemptAtAdapter = dateAdapter,
+            lastSuccessfulFetchAtAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -187,6 +195,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     val now = Instant.fromEpochMilliseconds(1000000000)
@@ -236,6 +246,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     val now = Instant.fromEpochMilliseconds(1000000000)
@@ -315,6 +327,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     val now = Instant.fromEpochMilliseconds(1000000000)
@@ -393,6 +407,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     insertPost(id = "post-1", sourceId = feedId, postDate = Instant.fromEpochMilliseconds(0))
@@ -427,6 +443,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
     database.feedQueries.upsert(
       id = "feed-2",
@@ -441,6 +459,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     // when
@@ -470,6 +490,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
     database.feedQueries.upsert(
       id = "feed-2",
@@ -484,6 +506,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     // when - enable for all
@@ -526,6 +550,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     val now = Instant.fromEpochMilliseconds(1000000000)
@@ -594,6 +620,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     val now = Instant.fromEpochMilliseconds(1000000000)
@@ -654,6 +682,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     insertPost(id = "post-1", sourceId = feedId, postDate = Instant.fromEpochMilliseconds(0))
@@ -702,6 +732,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     database.postQueries.upsert(
@@ -766,6 +798,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
 
     blockedWordsRepository.addWord("spam")
@@ -1085,6 +1119,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
   }
 
@@ -1745,6 +1781,8 @@ class RssRepositoryTest {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
     insertPost(id = "post-1", sourceId = feedId, postDate = postDate)
     insertPost(id = "post-2", sourceId = feedId, postDate = postDate)
@@ -1798,20 +1836,26 @@ class RssRepositoryTest {
     return (result as PagingSource.LoadResult.Page).data
   }
 
-  private fun insertFeed(id: String, name: String) {
+  private fun insertFeed(
+    id: String,
+    name: String,
+    createdAt: Instant = Instant.fromEpochMilliseconds(0),
+  ) {
     database.feedQueries.upsert(
       id = id,
       name = name,
       icon = "icon",
       description = "description",
       homepageLink = "homepage-$id",
-      createdAt = Instant.fromEpochMilliseconds(0),
+      createdAt = createdAt,
       link = "link-$id",
       alwaysFetchSourceArticle = false,
       showFeedFavIcon = false,
-      lastUpdatedAt = Instant.fromEpochMilliseconds(0),
+      lastUpdatedAt = createdAt,
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
   }
 
@@ -1825,6 +1869,292 @@ class RssRepositoryTest {
     feedIds.forEach { feedId ->
       database.feedGroupFeedQueries.addFeedToGroup(feedGroupId = id, feedId = feedId)
     }
+  }
+
+  @Test
+  fun feedsWithHealthMetricsClassifiesSortsAndCountsIssuesCorrectly() = runTest {
+    val now = Clock.System.now()
+
+    insertFeed(id = "healthy", name = "Healthy Feed", createdAt = now - 30.days)
+    database.feedQueries.recordFeedFetchSuccess(fetchedAt = now - 1.hours, id = "healthy")
+    insertPost(id = "p-healthy", sourceId = "healthy", postDate = now - 1.days)
+
+    insertFeed(id = "broken", name = "Broken Feed", createdAt = now - 30.days)
+    database.feedQueries.recordFeedFetchFailure(
+      attemptedAt = now - 1.hours,
+      errorType = FeedFetchErrorType.HTTP_NOT_FOUND.code,
+      errorMessage = "HTTP 404 Not Found",
+      id = "broken",
+    )
+
+    insertFeed(id = "paused-broken", name = "Paused Broken", createdAt = now - 30.days)
+    database.feedQueries.recordFeedFetchFailure(
+      attemptedAt = now - 1.hours,
+      errorType = FeedFetchErrorType.TIMEOUT.code,
+      errorMessage = "Timed out",
+      id = "paused-broken",
+    )
+    repository.updateFeedPaused(feedId = "paused-broken", isPaused = true)
+
+    insertFeed(id = "inactive", name = "Inactive Feed", createdAt = now - 220.days)
+    database.feedQueries.recordFeedFetchSuccess(fetchedAt = now - 1.hours, id = "inactive")
+    insertPost(id = "p-inactive", sourceId = "inactive", postDate = now - 200.days)
+
+    insertFeed(id = "never", name = "Never Updated", createdAt = now - 1.days)
+
+    val items = repository.feedsWithHealthMetrics().first()
+    val issueCount = repository.issueFeedsCount().first()
+
+    assertEquals(1L, issueCount)
+    assertEquals(
+      listOf("broken", "never", "inactive", "paused-broken", "healthy"),
+      items.map { it.id },
+    )
+    assertEquals(
+      listOf(
+        FeedHealthStatus.Issues,
+        FeedHealthStatus.NeverUpdated,
+        FeedHealthStatus.Inactive,
+        FeedHealthStatus.Paused,
+        FeedHealthStatus.Healthy,
+      ),
+      items.map { it.status },
+    )
+    assertEquals(1L, items.first { it.id == "healthy" }.recentPostsCount)
+    assertEquals(0L, items.first { it.id == "inactive" }.recentPostsCount)
+    assertEquals(0L, items.first { it.id == "never" }.recentPostsCount)
+  }
+
+  @Test
+  fun feedsWithHealthMetricsCountsOnlyPostsWithinRecentWindow() = runTest {
+    val now = Clock.System.now()
+
+    insertFeed(id = "active", name = "Active Feed", createdAt = now - 30.days)
+    database.feedQueries.recordFeedFetchSuccess(fetchedAt = now - 1.hours, id = "active")
+    insertPost(id = "p-recent-1", sourceId = "active", postDate = now - 1.hours)
+    insertPost(id = "p-recent-2", sourceId = "active", postDate = now - 6.days)
+    insertPost(id = "p-skew", sourceId = "active", postDate = now + 2.hours)
+    insertPost(id = "p-old", sourceId = "active", postDate = now - 8.days)
+    insertPost(id = "p-far-future", sourceId = "active", postDate = now + 10.days)
+
+    val item = repository.feedsWithHealthMetrics().first().single { it.id == "active" }
+
+    assertEquals(5L, item.totalPostsCount)
+    assertEquals(3L, item.recentPostsCount)
+  }
+
+  @Test
+  fun updateFeedLinkClearsErrorsAndUpdatesLookup() = runTest {
+    val now = Clock.System.now()
+    insertFeed(id = "f1", name = "Old Feed", createdAt = now - 10.days)
+    database.feedQueries.recordFeedFetchFailure(
+      attemptedAt = now - 1.hours,
+      errorType = FeedFetchErrorType.HTTP_NOT_FOUND.code,
+      errorMessage = "HTTP 404 Not Found",
+      id = "f1",
+    )
+    assertEquals(1L, repository.issueFeedsCount().first())
+
+    repository.updateFeedLink(
+      feedId = "f1",
+      newLink = "https://moved.example.com/feed.xml",
+      homepageLink = "https://moved.example.com",
+      icon = "https://moved.example.com/icon.png",
+      fetchedAt = now,
+    )
+
+    assertEquals(0L, repository.issueFeedsCount().first())
+    assertNull(repository.feedByLink("link-f1"))
+    val updated = repository.feedByLink("https://moved.example.com/feed.xml")
+    assertTrue(updated != null)
+    assertEquals("f1", updated.id)
+    assertEquals(0L, updated.consecutiveFetchErrors)
+    assertNull(updated.lastFetchErrorType)
+    assertNull(updated.lastFetchErrorMessage)
+  }
+
+  @Test
+  fun markPostsAsReadOnScrollPinsInUnreadSessionUntilCleared() = runTest {
+    val now = Instant.fromEpochSeconds(1_700_000_000)
+    insertFeed(id = "feed-1", name = "Feed 1", createdAt = now - 10.days)
+    (1..8).forEach { i ->
+      insertPost(
+        id = "post-$i",
+        sourceId = "feed-1",
+        postDate = now - i.hours,
+        imageUrl = "https://example.com/img-$i.jpg",
+        createdAt = now - i.hours,
+      )
+    }
+
+    val featuredAfter = now - 24.hours
+    val upperBound = now + 1.hours
+
+    val initialFeatured =
+      repository
+        .featuredPosts(
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Latest,
+          unreadOnly = true,
+          after = Instant.DISTANT_PAST,
+          featuredPostsAfter = featuredAfter,
+          postsUpperBound = upperBound,
+        )
+        .first()
+    assertEquals((1..6).map { "post-$it" }, initialFeatured.map { it.id })
+
+    val initialNonFeatured =
+      (repository
+          .nonFeaturedPosts(
+            activeSourceIds = emptyList(),
+            postsSortOrder = PostsSortOrder.Latest,
+            unreadOnly = true,
+            after = Instant.DISTANT_PAST,
+            featuredPostsAfter = featuredAfter,
+            postsUpperBound = upperBound,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = true)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-7", "post-8"), initialNonFeatured.map { it.id })
+
+    repository.markPostsAsReadOnScroll(
+      postIds = setOf("post-1", "post-7"),
+      pinInUnreadSession = true,
+    )
+
+    // Unread counts and widget queries immediately reflect the read state.
+    assertEquals(6L, database.postQueries.totalUnreadPostsCount().executeAsOne())
+    assertEquals(
+      6L,
+      database.postQueries.widgetUnreadPostsCount(sessionPostIds = emptyList()).executeAsOne(),
+    )
+
+    // Home unread queries keep scroll-read posts pinned at their original positions (no promotion).
+    val pinnedFeatured =
+      repository
+        .featuredPosts(
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Latest,
+          unreadOnly = true,
+          after = Instant.DISTANT_PAST,
+          featuredPostsAfter = featuredAfter,
+          postsUpperBound = upperBound,
+        )
+        .first()
+    assertEquals((1..6).map { "post-$it" }, pinnedFeatured.map { it.id })
+    assertTrue(pinnedFeatured.first().read)
+
+    val pinnedNonFeatured =
+      (repository
+          .nonFeaturedPosts(
+            activeSourceIds = emptyList(),
+            postsSortOrder = PostsSortOrder.Latest,
+            unreadOnly = true,
+            after = Instant.DISTANT_PAST,
+            featuredPostsAfter = featuredAfter,
+            postsUpperBound = upperBound,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = true)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-7", "post-8"), pinnedNonFeatured.map { it.id })
+    assertTrue(pinnedNonFeatured.first().read)
+    assertEquals(
+      7,
+      repository.postPosition(
+        postId = "post-8",
+        activeSourceIds = emptyList(),
+        postsSortOrder = PostsSortOrder.Latest,
+        unreadOnly = true,
+        after = Instant.DISTANT_PAST,
+        postsUpperBound = upperBound,
+      ),
+    )
+
+    // Re-marking already-read posts on scroll is a no-op and preserves updatedAt.
+    val updatedAtAfterFirstScroll = repository.postOrNull("post-1")!!.updatedAt
+    repository.markPostsAsReadOnScroll(postIds = setOf("post-1"), pinInUnreadSession = true)
+    assertEquals(updatedAtAfterFirstScroll, repository.postOrNull("post-1")!!.updatedAt)
+
+    // Clearing the unread session removes pinned scroll-read posts and updates positions.
+    repository.clearUnreadSessionPosts()
+    val afterClearFeatured =
+      repository
+        .featuredPosts(
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Latest,
+          unreadOnly = true,
+          after = Instant.DISTANT_PAST,
+          featuredPostsAfter = featuredAfter,
+          postsUpperBound = upperBound,
+        )
+        .first()
+    assertEquals(
+      listOf("post-2", "post-3", "post-4", "post-5", "post-6", "post-8"),
+      afterClearFeatured.map { it.id },
+    )
+  }
+
+  @Test
+  fun markPostsAsReadOnScrollDoesNotPinWhenPinDisabledAndManualToggleUnpins() = runTest {
+    val now = Instant.fromEpochSeconds(1_700_000_000)
+    insertFeed(id = "feed-1", name = "Feed 1", createdAt = now - 10.days)
+    insertPost(
+      id = "post-1",
+      sourceId = "feed-1",
+      postDate = now - 1.hours,
+      createdAt = now - 1.hours,
+    )
+    insertPost(
+      id = "post-2",
+      sourceId = "feed-1",
+      postDate = now - 2.hours,
+      createdAt = now - 2.hours,
+    )
+    insertPost(
+      id = "post-3",
+      sourceId = "feed-1",
+      postDate = now - 3.hours,
+      createdAt = now - 3.hours,
+    )
+
+    repository.markPostsAsReadOnScroll(postIds = setOf("post-1"), pinInUnreadSession = false)
+    repository.markPostsAsReadOnScroll(postIds = setOf("post-2"), pinInUnreadSession = true)
+
+    val unreadAfterScroll =
+      (repository
+          .allPosts(
+            activeSourceIds = emptyList(),
+            postsSortOrder = PostsSortOrder.Latest,
+            unreadOnly = true,
+            after = Instant.DISTANT_PAST,
+            postsUpperBound = now + 1.hours,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = true)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-2", "post-3"), unreadAfterScroll.map { it.id })
+
+    // Explicit single-post read toggle unpins post-2.
+    repository.updatePostReadStatus(read = true, id = "post-2")
+    val unreadAfterManualToggle =
+      (repository
+          .allPosts(
+            activeSourceIds = emptyList(),
+            postsSortOrder = PostsSortOrder.Latest,
+            unreadOnly = true,
+            after = Instant.DISTANT_PAST,
+            postsUpperBound = now + 1.hours,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = true)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("post-3"), unreadAfterManualToggle.map { it.id })
   }
 
   private fun markPostAsRead(id: String) {

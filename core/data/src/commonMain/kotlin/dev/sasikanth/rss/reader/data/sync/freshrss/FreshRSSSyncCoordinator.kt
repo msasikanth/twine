@@ -429,6 +429,7 @@ class FreshRSSSyncCoordinator(
               alwaysFetchSourceArticle = alwaysFetchSourceArticle,
               updateFeed = true,
               updateWidgets = false,
+              fetchedAt = null,
             )
             .also {
               hasNewSubscriptions = true

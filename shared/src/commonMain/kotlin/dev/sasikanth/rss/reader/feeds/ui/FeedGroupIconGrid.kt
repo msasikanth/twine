@@ -19,13 +19,9 @@ package dev.sasikanth.rss.reader.feeds.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
@@ -39,9 +35,11 @@ import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 
-private val FeedGroupIconShape = RoundedCornerShape(25)
+private val FeedGroupIconShape = SmoothRoundedCornerShape(25)
 
 @Composable
 internal fun FeedGroupIconGrid(
@@ -111,18 +109,11 @@ private fun Modifier.drawSiblingHalo(
   cutoutColor: (() -> Color)?,
 ): Modifier = drawWithCache {
   val spread = 1.dp.toPx()
-  val haloTopLeft = Offset(-spread, -spread)
-  val haloSize = Size(size.width + spread * 2f, size.height + spread * 2f)
-  val radius = minOf(size.width, size.height) * 0.25f + spread
-  val haloCornerRadius = CornerRadius(radius, radius)
+  val haloPath =
+    buildSmoothRectPath(size = size, radiusPx = size.minDimension * 0.25f, inset = -spread)
   onDrawBehind {
     val color = cutoutColor?.invoke() ?: colorScheme.backdrop
-    drawRoundRect(
-      color = color,
-      topLeft = haloTopLeft,
-      size = haloSize,
-      cornerRadius = haloCornerRadius,
-    )
+    drawPath(path = haloPath, color = color)
   }
 }
 

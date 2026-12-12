@@ -22,6 +22,10 @@ import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.paging3.QueryPagingSource
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
+import dev.sasikanth.rss.reader.core.model.local.FeedHealthClassifier
+import dev.sasikanth.rss.reader.core.model.local.FeedHealthItem
+import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
 import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
@@ -46,6 +50,97 @@ class FeedRepository(
 
   fun feed(feedId: String): Feed? {
     return feedQueries.feed(feedId, mapper = ::mapToFeed).executeAsOneOrNull()
+  }
+
+  suspend fun feedByLink(link: String): Feed? {
+    return withContext(dispatchersProvider.databaseRead) {
+      feedQueries.feedByLink(link, mapper = ::mapToFeed).executeAsOneOrNull()
+    }
+  }
+
+  fun feedsWithHealthMetrics(): Flow<List<FeedHealthItem>> {
+    val queryNow = Clock.System.now()
+    return feedQueries
+      .feedsWithHealthMetrics(
+        recentPostsAfter = queryNow - FeedHealthClassifier.RECENT_ACTIVITY_WINDOW,
+        recentPostsUpperBound = queryNow + FeedHealthClassifier.RECENT_ACTIVITY_UPPER_SKEW,
+      ) {
+        id,
+        name,
+        icon,
+        link,
+        homepageLink,
+        showFeedFavIcon,
+        createdAt,
+        lastFetchAttemptAt,
+        lastSuccessfulFetchAt,
+        consecutiveFetchErrors,
+        lastFetchErrorType,
+        lastFetchErrorMessage,
+        syncError,
+        isPaused,
+        refreshInterval,
+        lastPostDate,
+        totalPostsCount,
+        recentPostsCount ->
+        val errorType = FeedFetchErrorType.fromCode(lastFetchErrorType)
+        val status =
+          FeedHealthClassifier.classify(
+            now = Clock.System.now(),
+            createdAt = createdAt,
+            lastSuccessfulFetchAt = lastSuccessfulFetchAt,
+            lastPostDate = lastPostDate,
+            totalPostsCount = totalPostsCount,
+            consecutiveFetchErrors = consecutiveFetchErrors,
+            lastFetchErrorType = errorType,
+            syncError = syncError,
+            isPaused = isPaused,
+          )
+        FeedHealthItem(
+          id = id,
+          name = name,
+          icon = icon,
+          link = link,
+          homepageLink = homepageLink,
+          showFeedFavIcon = showFeedFavIcon,
+          createdAt = createdAt,
+          lastFetchAttemptAt = lastFetchAttemptAt,
+          lastSuccessfulFetchAt = lastSuccessfulFetchAt,
+          lastPostDate = lastPostDate,
+          totalPostsCount = totalPostsCount,
+          recentPostsCount = recentPostsCount,
+          consecutiveFetchErrors = consecutiveFetchErrors,
+          lastFetchErrorType = errorType,
+          lastFetchErrorMessage = lastFetchErrorMessage,
+          syncError = syncError,
+          isPaused = isPaused,
+          refreshInterval = Duration.parse(refreshInterval),
+          status = status,
+        )
+      }
+      .asFlow()
+      .mapToList(dispatchersProvider.databaseRead)
+      .map { items ->
+        items.sortedWith(
+          compareBy<FeedHealthItem> {
+              when (it.status) {
+                FeedHealthStatus.Issues -> 0
+                FeedHealthStatus.NeverUpdated -> 1
+                FeedHealthStatus.Inactive -> 2
+                FeedHealthStatus.Paused -> 3
+                FeedHealthStatus.Healthy -> 4
+              }
+            }
+            .thenByDescending {
+              if (it.status == FeedHealthStatus.Issues) it.consecutiveFetchErrors else 0L
+            }
+            .thenBy { it.name.lowercase() }
+        )
+      }
+  }
+
+  fun issueFeedsCount(): Flow<Long> {
+    return feedQueries.issueFeedsCount().asFlow().mapToOne(dispatchersProvider.databaseRead)
   }
 
   fun allFeeds(): Flow<List<Feed>> {
@@ -151,6 +246,37 @@ class FeedRepository(
     }
   }
 
+  suspend fun updateFeedLink(
+    feedId: String,
+    newLink: String,
+    homepageLink: String,
+    icon: String,
+    fetchedAt: Instant? = Clock.System.now(),
+  ) {
+    val now = Clock.System.now()
+    withContext(dispatchersProvider.databaseWrite) {
+      feedQueries.updateFeedLink(
+        newLink = newLink,
+        homepageLink = homepageLink,
+        icon = icon,
+        lastUpdatedAt = now,
+        lastFetchAttemptAt = fetchedAt,
+        lastSuccessfulFetchAt = fetchedAt,
+        id = feedId,
+      )
+    }
+  }
+
+  suspend fun updateFeedPaused(feedId: String, isPaused: Boolean) {
+    withContext(dispatchersProvider.databaseWrite) {
+      feedQueries.updateFeedPaused(
+        isPaused = isPaused,
+        lastUpdatedAt = Clock.System.now(),
+        id = feedId,
+      )
+    }
+  }
+
   suspend fun updateFeedLastUpdatedAt(feedId: String, lastUpdatedAt: Instant) {
     withContext(dispatchersProvider.databaseWrite) {
       feedQueries.updateLastUpdatedAt(lastUpdatedAt = lastUpdatedAt, id = feedId)
@@ -250,6 +376,11 @@ class FeedRepository(
     consecutiveFetchErrors: Long,
     syncError: String?,
     coverArtUrl: String?,
+    lastFetchAttemptAt: Instant?,
+    lastSuccessfulFetchAt: Instant?,
+    lastFetchErrorType: String?,
+    lastFetchErrorMessage: String?,
+    isPaused: Boolean,
   ): Feed {
     return Feed(
       id = id,
@@ -273,6 +404,11 @@ class FeedRepository(
       consecutiveFetchErrors = consecutiveFetchErrors,
       syncError = syncError,
       coverArtUrl = coverArtUrl,
+      lastFetchAttemptAt = lastFetchAttemptAt,
+      lastSuccessfulFetchAt = lastSuccessfulFetchAt,
+      lastFetchErrorType = FeedFetchErrorType.fromCode(lastFetchErrorType),
+      lastFetchErrorMessage = lastFetchErrorMessage,
+      isPaused = isPaused,
     )
   }
 
@@ -296,6 +432,12 @@ class FeedRepository(
     remoteId: String?,
     syncError: String?,
     coverArtUrl: String?,
+    consecutiveFetchErrors: Long,
+    lastFetchAttemptAt: Instant?,
+    lastSuccessfulFetchAt: Instant?,
+    lastFetchErrorType: String?,
+    lastFetchErrorMessage: String?,
+    isPaused: Boolean,
   ): Feed {
     return Feed(
       id = id,
@@ -315,8 +457,14 @@ class FeedRepository(
       enableNotifications = enableNotifications,
       isDeleted = isDeleted,
       remoteId = remoteId,
+      consecutiveFetchErrors = consecutiveFetchErrors,
       syncError = syncError,
       coverArtUrl = coverArtUrl,
+      lastFetchAttemptAt = lastFetchAttemptAt,
+      lastSuccessfulFetchAt = lastSuccessfulFetchAt,
+      lastFetchErrorType = FeedFetchErrorType.fromCode(lastFetchErrorType),
+      lastFetchErrorMessage = lastFetchErrorMessage,
+      isPaused = isPaused,
     )
   }
 
@@ -385,9 +533,17 @@ class FeedRepository(
       transactionRunner.invoke {
         updates.forEach { update ->
           if (update.fetchSucceeded) {
-            feedQueries.resetFetchErrors(id = update.feedId)
+            feedQueries.recordFeedFetchSuccess(
+              fetchedAt = update.fetchAttemptedAt,
+              id = update.feedId,
+            )
           } else {
-            feedQueries.incrementFetchErrors(id = update.feedId)
+            feedQueries.recordFeedFetchFailure(
+              attemptedAt = update.fetchAttemptedAt,
+              errorType = update.fetchErrorType?.code,
+              errorMessage = update.fetchErrorMessage,
+              id = update.feedId,
+            )
           }
 
           update.lastUpdatedAt?.let {
@@ -406,6 +562,25 @@ class FeedRepository(
     }
   }
 
+  suspend fun applyRemoteFeedsHealth(updates: List<RemoteFeedHealthUpdate>) {
+    if (updates.isEmpty()) return
+
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        updates.forEach { update ->
+          feedQueries.updateFeedRemoteHealth(
+            consecutiveFetchErrors = update.consecutiveFetchErrors,
+            checkedAt = update.checkedAt,
+            errorType = update.errorType?.code,
+            errorMessage = update.errorMessage,
+            isPaused = update.isPaused,
+            id = update.feedId,
+          )
+        }
+      }
+    }
+  }
+
   suspend fun resetFeedsRefreshMetadata() {
     withContext(dispatchersProvider.databaseWrite) { feedQueries.resetFeedsRefreshMetadata() }
   }
@@ -414,7 +589,19 @@ class FeedRepository(
 data class FeedSyncMetadataUpdate(
   val feedId: String,
   val fetchSucceeded: Boolean,
+  val fetchAttemptedAt: Instant = Clock.System.now(),
+  val fetchErrorType: FeedFetchErrorType? = null,
+  val fetchErrorMessage: String? = null,
   val lastUpdatedAt: Instant? = null,
   val refreshInterval: Duration? = null,
   val coverArtUrl: String? = null,
+)
+
+data class RemoteFeedHealthUpdate(
+  val feedId: String,
+  val consecutiveFetchErrors: Long,
+  val checkedAt: Instant?,
+  val errorType: FeedFetchErrorType?,
+  val errorMessage: String?,
+  val isPaused: Boolean,
 )

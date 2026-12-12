@@ -104,6 +104,7 @@ import dev.sasikanth.rss.reader.debug.DebugSettingsViewModel
 import dev.sasikanth.rss.reader.debug.ui.DebugPerformanceOverlay
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
 import dev.sasikanth.rss.reader.feed.FeedViewModel
+import dev.sasikanth.rss.reader.feedhealth.FeedHealthViewModel
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
@@ -233,6 +234,7 @@ fun App(
   readerPageViewModel: (ResolvedPost) -> ReaderPageViewModel,
   addFeedViewModel: () -> AddFeedViewModel,
   feedViewModel: (SavedStateHandle) -> FeedViewModel,
+  feedHealthViewModel: () -> FeedHealthViewModel,
   groupSelectionViewModel: (SavedStateHandle) -> GroupSelectionViewModel,
   searchViewModel: () -> SearchViewModel,
   bookmarksViewModel: () -> BookmarksViewModel,
@@ -894,6 +896,12 @@ fun App(
 
             feedGroupScreen(groupViewModel = groupViewModel, navigator = navigator)
 
+            feedHealthScreen(
+              feedHealthViewModel = feedHealthViewModel,
+              navigator = navigator,
+              modifier = screenModifier,
+            )
+
             blockedWordsScreen(
               modifier = screenModifier,
               blockedWordsViewModel = blockedWordsViewModel,
@@ -1236,6 +1244,10 @@ fun App(
                       foldablePaneHostState.isDrawerOpen = false
                     },
                     openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
+                    openFeedHealth = {
+                      foldablePaneHostState.isDrawerOpen = false
+                      navigator.navigate(Screen.FeedHealth)
+                    },
                     openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
                     openGroupSelectionSheet = { feedsVm.dispatch(FeedsEvent.OnAddToGroupClicked) },
                     openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },

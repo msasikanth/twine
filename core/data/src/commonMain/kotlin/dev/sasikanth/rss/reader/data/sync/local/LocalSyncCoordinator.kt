@@ -115,19 +115,22 @@ class LocalSyncCoordinator(
       try {
         updateSyncState(SyncState.InProgress(0f))
 
-        val now = Clock.System.now()
-        feedIds.forEachIndexed { index, feedId ->
-          val feed =
-            withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId = feedId) }
-
-          if (feed != null) {
-            checkAndRefreshLastRefreshTime {
-              val metadataUpdate = pullFeed(feed, now)
-              rssRepository.applyFeedsSyncMetadata(listOf(metadataUpdate))
+        checkAndRefreshLastRefreshTime {
+          val feeds =
+            withContext(dispatchersProvider.databaseRead) {
+              feedIds.mapNotNull { feedId -> rssRepository.feed(feedId = feedId) }
             }
-          }
+          val now = Clock.System.now()
+          val feedsChunks = feeds.chunked(SYNC_CHUNK_SIZE)
 
-          updateSyncState(SyncState.InProgress((index + 1).toFloat() / feedIds.size))
+          feedsChunks.forEachIndexed { index, chunk ->
+            val metadataUpdates = coroutineScope {
+              chunk.map { feed -> async { pullFeed(feed, now) } }.awaitAll()
+            }
+            rssRepository.applyFeedsSyncMetadata(metadataUpdates)
+
+            updateSyncState(SyncState.InProgress((index + 1).toFloat() / feedsChunks.size))
+          }
         }
 
         refreshPolicy.updateLastSyncedAt()
@@ -184,7 +187,14 @@ class LocalSyncCoordinator(
     val feedFetchResult = feedFetcher.fetch(url = feed.link, fetchFullContent = fetchFullContent)
 
     if (feedFetchResult !is FeedFetchResult.Success) {
-      return FeedSyncMetadataUpdate(feedId = feed.id, fetchSucceeded = false)
+      val (errorType, errorMessage) = feedFetchResult.classifyError() ?: (null to null)
+      return FeedSyncMetadataUpdate(
+        feedId = feed.id,
+        fetchSucceeded = false,
+        fetchAttemptedAt = now,
+        fetchErrorType = errorType,
+        fetchErrorMessage = errorMessage,
+      )
     }
 
     rssRepository.upsertFeedWithPosts(
@@ -204,6 +214,7 @@ class LocalSyncCoordinator(
     return FeedSyncMetadataUpdate(
       feedId = feed.id,
       fetchSucceeded = true,
+      fetchAttemptedAt = now,
       lastUpdatedAt = now,
       refreshInterval = adjustedRefreshInterval(feed, hasNewContent),
       coverArtUrl = updatedCoverArtUrl,
@@ -252,8 +263,9 @@ class LocalSyncCoordinator(
   }
 
   private fun shouldRefreshFeed(feed: Feed, now: Instant): Boolean {
-    val lastUpdatedAt = feed.lastUpdatedAt ?: return true
-    val timeSinceLastUpdate = (now - lastUpdatedAt)
+    if (feed.isPaused) return false
+    val lastFetchedAt = feed.lastSuccessfulFetchAt ?: feed.lastUpdatedAt ?: return true
+    val timeSinceLastUpdate = (now - lastFetchedAt)
     return timeSinceLastUpdate >= feed.refreshInterval
   }
 

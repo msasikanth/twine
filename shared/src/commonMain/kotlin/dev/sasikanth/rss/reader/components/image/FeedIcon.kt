@@ -18,7 +18,6 @@ package dev.sasikanth.rss.reader.components.image
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -47,9 +46,10 @@ import dev.sasikanth.rss.reader.favicons.FavIconImageLoader
 import dev.sasikanth.rss.reader.resources.icons.RSS
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 
-private val FeedIconShape = RoundedCornerShape(25)
+private val FeedIconShape = SmoothRoundedCornerShape(25)
 private val DefaultFavIconSize = Size(DEFAULT_FAVICON_SIZE_PX, DEFAULT_FAVICON_SIZE_PX)
 private val PlaceholderMaxIconSize = 24.dp
 

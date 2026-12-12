@@ -126,6 +126,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
@@ -163,9 +164,9 @@ import twine.shared.generated.resources.discoveryUnlockUnlimited
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.scrollToTop
 
-private val CategoryChipShape = RoundedCornerShape(12.dp)
-private val FeedItemShape = RoundedCornerShape(20.dp)
-private val FeedIconShape = RoundedCornerShape(25)
+private val CategoryChipShape = SmoothRoundedCornerShape(12.dp)
+private val FeedItemShape = SmoothRoundedCornerShape(20.dp)
+private val FeedIconShape = SmoothRoundedCornerShape(25)
 private val SearchBarShape = RoundedCornerShape(50)
 
 @Composable
@@ -594,7 +595,7 @@ private fun FreeLimitBanner(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val shape = RoundedCornerShape(12.dp)
+  val shape = MaterialTheme.shapes.medium
 
   Row(
     modifier =
@@ -951,7 +952,7 @@ private fun DirectFeedLookupCard(
     Box(
       modifier =
         Modifier.requiredSize(40.dp)
-          .clip(RoundedCornerShape(12.dp))
+          .clip(MaterialTheme.shapes.medium)
           .background(colorScheme.surfaceContainerHigh),
       contentAlignment = Alignment.Center,
     ) {
@@ -1285,7 +1286,7 @@ private fun DiscoveryFeedPreviewSheetPreview() {
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(top = 56.dp),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = SmoothRoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = colorScheme.surfaceContainerLow,
         contentColor = colorScheme.onSurface,
       ) {

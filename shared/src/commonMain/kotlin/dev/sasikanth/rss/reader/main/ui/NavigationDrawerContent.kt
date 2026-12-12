@@ -131,6 +131,7 @@ import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeVerticalFade
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
@@ -151,8 +152,8 @@ import twine.shared.generated.resources.feedsLetsStart
 import twine.shared.generated.resources.feedsSearchHint
 
 private val NavigationItemShape = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
-private val SelectedSourceColorShape = RoundedCornerShape(12.dp)
-private val SourceIconShape = RoundedCornerShape(8.dp)
+private val SelectedSourceColorShape = SmoothRoundedCornerShape(12.dp)
+private val SourceIconShape = SmoothRoundedCornerShape(8.dp)
 private val SearchBarShape = RoundedCornerShape(50)
 
 @Composable
@@ -161,6 +162,7 @@ internal fun NavigationDrawerContent(
   selectedDestination: MainDestination,
   onDestinationSelected: (MainDestination) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
+  openFeedHealth: () -> Unit,
   openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   openAddFeedScreen: () -> Unit,
@@ -201,6 +203,7 @@ internal fun NavigationDrawerContent(
     onDestinationSelected = onDestinationSelected,
     dispatch = feedsViewModel::dispatch,
     openFeedInfoSheet = openFeedInfoSheet,
+    openFeedHealth = openFeedHealth,
     openGroupScreen = openGroupScreen,
     openGroupSelectionSheet = openGroupSelectionSheet,
     closeDrawer = closeDrawerWithFocusClear,
@@ -226,6 +229,7 @@ internal fun NavigationDrawerContent(
   onDestinationSelected: (MainDestination) -> Unit,
   dispatch: (FeedsEvent) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
+  openFeedHealth: () -> Unit,
   openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   closeDrawer: () -> Unit,
@@ -249,6 +253,7 @@ internal fun NavigationDrawerContent(
             onDestinationSelected = onDestinationSelected,
             dispatch = dispatch,
             openFeedInfoSheet = openFeedInfoSheet,
+            openFeedHealth = openFeedHealth,
             openGroupScreen = openGroupScreen,
             openGroupSelectionSheet = openGroupSelectionSheet,
             closeDrawer = closeDrawer,
@@ -299,6 +304,7 @@ private fun ExpandedDrawerContent(
   onDestinationSelected: (MainDestination) -> Unit,
   dispatch: (FeedsEvent) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
+  openFeedHealth: () -> Unit,
   openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   closeDrawer: () -> Unit,
@@ -565,6 +571,13 @@ private fun ExpandedDrawerContent(
               dispatch(FeedsEvent.OnHideFeedsWithoutUnreadPostsChanged(it))
             },
             onHideGroupedFeedsChanged = { dispatch(FeedsEvent.OnHideGroupedFeedsChanged(it)) },
+            issueFeedsCount = state.issueFeedsCount,
+            onFeedHealthClick = {
+              if (dismissOnSelection) {
+                closeDrawer()
+              }
+              openFeedHealth()
+            },
             onAddNewFeedClick = { dispatch(FeedsEvent.OnNewFeedClicked) },
           )
         }
@@ -1287,6 +1300,7 @@ private fun NavigationDrawerPreview() {
       onDestinationSelected = {},
       dispatch = {},
       openFeedInfoSheet = {},
+      openFeedHealth = {},
       openGroupScreen = {},
       openGroupSelectionSheet = {},
       closeDrawer = {},

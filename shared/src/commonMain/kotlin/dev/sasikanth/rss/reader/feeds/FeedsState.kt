@@ -42,6 +42,7 @@ data class FeedsState(
   val numberOfFeeds: Int,
   val numberOfFeedsWithUnreadPosts: Int,
   val numberOfFeedGroups: Int,
+  val issueFeedsCount: Int = 0,
   val sourceToDelete: Source? = null,
   val sourceToAddToGroup: Source? = null,
   val showDeleteConfirmation: Boolean,

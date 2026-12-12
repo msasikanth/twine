@@ -88,6 +88,8 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
           pinnedAtAdapter = dateAdapter,
           lastCleanUpAtAdapter = dateAdapter,
           lastUpdatedAtAdapter = dateAdapter,
+          lastFetchAttemptAtAdapter = dateAdapter,
+          lastSuccessfulFetchAtAdapter = dateAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(
@@ -487,6 +489,8 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       lastUpdatedAt = Instant.fromEpochMilliseconds(0L),
       enableNotifications = true,
       coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
     )
   }
 

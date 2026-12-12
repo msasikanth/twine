@@ -70,6 +70,8 @@ import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
 import dev.sasikanth.rss.reader.discovery.ui.DiscoveryScreen
 import dev.sasikanth.rss.reader.feed.FeedViewModel
 import dev.sasikanth.rss.reader.feed.ui.FeedInfoBottomSheet
+import dev.sasikanth.rss.reader.feedhealth.FeedHealthViewModel
+import dev.sasikanth.rss.reader.feedhealth.ui.FeedHealthScreen
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
@@ -528,6 +530,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
             )
           },
           openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
+          openFeedHealth = { navigator.navigate(Screen.FeedHealth) },
           openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
           openGroupSelectionSheet = { feedsViewModel.dispatch(FeedsEvent.OnAddToGroupClicked) },
           openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
@@ -959,6 +962,23 @@ fun EntryProviderScope<NavKey>.feedGroupScreen(
   }
 }
 
+fun EntryProviderScope<NavKey>.feedHealthScreen(
+  feedHealthViewModel: () -> FeedHealthViewModel,
+  navigator: AppNavigator,
+  modifier: Modifier = Modifier,
+) {
+  entry<Screen.FeedHealth> {
+    val viewModel = viewModel { feedHealthViewModel() }
+
+    FeedHealthScreen(
+      viewModel = viewModel,
+      openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
+      goBack = { navigator.goBack() },
+      modifier = modifier,
+    )
+  }
+}
+
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.blockedWordsScreen(
   modifier: Modifier = Modifier,
@@ -1057,7 +1077,21 @@ fun EntryProviderScope<NavKey>.feedInfoDialog(
     val viewModel = viewModel {
       feedViewModel(SavedStateHandle(mapOf("feedId" to modalRoute.feedId)))
     }
-    FeedInfoBottomSheet(feedViewModel = viewModel, dismiss = { navigator.goBack() })
+    val isFromFeedHealth =
+      navigator.backStack.lastOrNull { !it.isBottomSheetOverlay() } is Screen.FeedHealth
+    FeedInfoBottomSheet(
+      feedViewModel = viewModel,
+      dismiss = { navigator.goBack() },
+      openFeedHealth =
+        if (!isFromFeedHealth) {
+          {
+            navigator.goBack()
+            navigator.navigate(Screen.FeedHealth)
+          }
+        } else {
+          null
+        },
+    )
   }
 }
 

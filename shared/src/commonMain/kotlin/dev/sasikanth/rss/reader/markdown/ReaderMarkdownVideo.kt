@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +54,7 @@ import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -65,7 +65,7 @@ import twine.shared.generated.resources.cdWatchVideo
 internal const val TWINE_VIDEO_FENCE_LANGUAGE = "twine-video"
 
 private val VideoCardJson = Json { ignoreUnknownKeys = true }
-private val VideoCardShape = RoundedCornerShape(16.dp)
+private val VideoCardShape = SmoothRoundedCornerShape(16.dp)
 private val VideoCardScrim = Color.Black.copy(alpha = 0.18f)
 private val VideoCardBottomScrim =
   Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))

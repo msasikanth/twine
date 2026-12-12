@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
@@ -34,13 +33,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+
+private val BottomBarShape = SmoothRoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
 @Composable
 internal fun BottomBarWithGradientShadow(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
-  val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+  val shape = BottomBarShape
 
   Box(
     modifier =

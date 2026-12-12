@@ -83,6 +83,8 @@ interface DataComponent :
           pinnedAtAdapter = DateAdapter,
           lastCleanUpAtAdapter = DateAdapter,
           lastUpdatedAtAdapter = DateAdapter,
+          lastFetchAttemptAtAdapter = DateAdapter,
+          lastSuccessfulFetchAtAdapter = DateAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(

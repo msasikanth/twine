@@ -72,6 +72,7 @@ import dev.sasikanth.rss.reader.resources.icons.ModeHeat
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.utils.formatReadingTrendDate
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.math.roundToInt
@@ -121,8 +122,8 @@ import twine.shared.generated.resources.statisticsStreakStartToday
 import twine.shared.generated.resources.statisticsTapToInspect
 import twine.shared.generated.resources.statisticsYourTopFeeds
 
-private val CardShape = RoundedCornerShape(24.dp)
-private val BentoCardShape = RoundedCornerShape(20.dp)
+private val CardShape = SmoothRoundedCornerShape(24.dp)
+private val BentoCardShape = SmoothRoundedCornerShape(20.dp)
 
 @Composable
 internal fun StatisticsCard(

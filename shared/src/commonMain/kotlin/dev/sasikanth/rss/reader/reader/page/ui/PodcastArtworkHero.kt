@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,11 +64,12 @@ import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.animatedRoundedCornerClip
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 
 private val HeroCornerRadius = 24.dp
-private val FallbackIconShape = RoundedCornerShape(16.dp)
+private val FallbackIconShape = SmoothRoundedCornerShape(16.dp)
 private val HeroRequestSize = CoilSize(800, 800)
 private const val MIN_HIGH_RES_ARTWORK_PX = 128
 
