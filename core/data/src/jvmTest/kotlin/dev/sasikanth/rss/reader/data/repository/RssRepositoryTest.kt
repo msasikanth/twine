@@ -599,7 +599,8 @@ class RssRepositoryTest {
       // then
       when (sortOrder) {
         PostsSortOrder.Latest,
-        PostsSortOrder.AddedLatest -> {
+        PostsSortOrder.AddedLatest,
+        PostsSortOrder.Balanced -> {
           assertEquals(0, position0, "Failed for $sortOrder")
           assertEquals(5, position5, "Failed for $sortOrder")
           assertEquals(9, position9, "Failed for $sortOrder")
@@ -665,7 +666,8 @@ class RssRepositoryTest {
       val expected =
         when (sortOrder) {
           PostsSortOrder.Latest,
-          PostsSortOrder.AddedLatest ->
+          PostsSortOrder.AddedLatest,
+          PostsSortOrder.Balanced ->
             mapOf("post-4" to 0, "post-3" to 1, "post-2" to 2, "post-1" to 3)
           PostsSortOrder.Oldest,
           PostsSortOrder.AddedOldest ->
