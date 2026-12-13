@@ -4,19 +4,12 @@
   },
   "groups": [
     {
-      "blur-material": 0.5,
+      "blur-material": 0.55,
       "layers": [
         {
           "glass": true,
-          "image-name": "rss_feed_24dp_1F1F1F_FILL0_wght700_GRAD200_opsz24.svg",
-          "name": "rss_feed_24dp_1F1F1F_FILL0_wght700_GRAD200_opsz24",
-          "position": {
-            "scale": 30,
-            "translation-in-points": [
-              -5.236866090613603,
-              -1.5157354820877345
-            ]
-          },
+          "image-name": "weave_warp.svg",
+          "name": "weave_warp",
           "fill-specializations": [
             {
               "value": {
@@ -28,7 +21,7 @@
                   },
                   "stop": {
                     "x": 0.5,
-                    "y": 0.3
+                    "y": 0.35
                   }
                 }
               }
@@ -36,15 +29,15 @@
             {
               "appearance": "dark",
               "value": {
-                "automatic-gradient": "extended-gray:1.00000,1.00000",
+                "automatic-gradient": "extended-gray:1.00000,0.96000",
                 "orientation": {
                   "start": {
                     "x": 0.5,
-                    "y": 1
+                    "y": 0.45
                   },
                   "stop": {
                     "x": 0.5,
-                    "y": 0.3
+                    "y": 1.0
                   }
                 }
               }
@@ -52,15 +45,15 @@
             {
               "appearance": "tinted",
               "value": {
-                "automatic-gradient": "extended-gray:1.00000,1.00000",
+                "automatic-gradient": "extended-gray:1.00000,0.96000",
                 "orientation": {
                   "start": {
                     "x": 0.5,
-                    "y": 1
+                    "y": 0.45
                   },
                   "stop": {
                     "x": 0.5,
-                    "y": 0.3
+                    "y": 1.0
                   }
                 }
               }
@@ -71,11 +64,79 @@
       "lighting": "individual",
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.5
+        "opacity": 0.34
       },
       "translucency": {
         "enabled": true,
-        "value": 0.35
+        "value": 0.28
+      }
+    },
+    {
+      "blur-material": 0.55,
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "weave_weft.svg",
+          "name": "weave_weft",
+          "fill-specializations": [
+            {
+              "value": {
+                "automatic-gradient": "display-p3:0.12000,0.45000,0.34000,0.78000",
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 1
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 0.35
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "automatic-gradient": "extended-gray:0.86000,0.72000",
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.45
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1.0
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "automatic-gradient": "extended-gray:0.86000,0.70000",
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.45
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1.0
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.24
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.52
       }
     },
     {

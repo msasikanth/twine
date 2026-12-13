@@ -1,0 +1,36 @@
+<!--
+  - Copyright 2026 Sasikanth Miriyampalli
+  -
+  - Licensed under the GPL, Version 3.0 (the "License");
+  - you may not use this file except in compliance with the License.
+  - You may obtain a copy of the License at
+  -
+  -     https://www.gnu.org/licenses/gpl-3.0.en.html
+  -
+  - Unless required by applicable law or agreed to in writing, software
+  - distributed under the License is distributed on an "AS IS" BASIS,
+  - WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  - See the License for the specific language governing permissions and
+  - limitations under the License.
+  -
+  -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <path d="M-1081.32,704.61L-1325.39,948.68L-1254.68,1019.39L-1010.61,775.32Z" fill="#FFFFFF"/>
+  <path d="M-1417.32,1040.61L-1585.36,1208.64L-1514.64,1279.36L-1346.61,1111.32Z" fill="#FFFFFF"/>
+  <path d="M-745.32,704.61L-989.39,948.68L-918.68,1019.39L-674.61,775.32Z" fill="#FFFFFF"/>
+  <path d="M-1081.32,1040.61L-1249.36,1208.64L-1178.64,1279.36L-1010.61,1111.32Z" fill="#FFFFFF"/>
+  <path d="M-409.32,704.61L-653.39,948.68L-582.68,1019.39L-338.61,775.32Z" fill="#FFFFFF"/>
+  <path d="M-745.32,1040.61L-913.36,1208.64L-842.64,1279.36L-674.61,1111.32Z" fill="#FFFFFF"/>
+  <path d="M-73.32,704.61L-317.39,948.68L-246.68,1019.39L-2.61,775.32Z" fill="#FFFFFF"/>
+  <path d="M-409.32,1040.61L-577.36,1208.64L-506.64,1279.36L-338.61,1111.32Z" fill="#FFFFFF"/>
+  <path d="M262.68,704.61L18.61,948.68L89.32,1019.39L333.39,775.32Z" fill="#FFFFFF"/>
+  <path d="M-73.32,1040.61L-241.36,1208.64L-170.64,1279.36L-2.61,1111.32Z" fill="#FFFFFF"/>
+  <path d="M598.68,704.61L354.61,948.68L425.32,1019.39L669.39,775.32Z" fill="#FFFFFF"/>
+  <path d="M262.68,1040.61L94.64,1208.64L165.36,1279.36L333.39,1111.32Z" fill="#FFFFFF"/>
+  <path d="M934.68,704.61L690.61,948.68L761.32,1019.39L1005.39,775.32Z" fill="#FFFFFF"/>
+  <path d="M598.68,1040.61L430.64,1208.64L501.36,1279.36L669.39,1111.32Z" fill="#FFFFFF"/>
+  <path d="M1270.68,704.61L1026.61,948.68L1097.32,1019.39L1341.39,775.32Z" fill="#FFFFFF"/>
+  <path d="M934.68,1040.61L766.64,1208.64L837.36,1279.36L1005.39,1111.32Z" fill="#FFFFFF"/>
+  <path d="M1606.68,704.61L1362.61,948.68L1433.32,1019.39L1677.39,775.32Z" fill="#FFFFFF"/>
+  <path d="M1270.68,1040.61L1102.64,1208.64L1173.36,1279.36L1341.39,1111.32Z" fill="#FFFFFF"/>
+</svg>
