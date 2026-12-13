@@ -22,21 +22,19 @@
     android:height="108dp"
     android:viewportWidth="512"
     android:viewportHeight="512">
-  <path
-      android:fillColor="#ffffff"
-      android:pathData="M0,0h512v512h-512z" />
   <path android:pathData="M0,0h512v512h-512z">
     <aapt:attr name="android:fillColor">
       <gradient
-          android:centerX="38"
-          android:centerY="53"
-          android:gradientRadius="425.96"
-          android:type="radial">
+          android:startX="256"
+          android:startY="86"
+          android:endX="256"
+          android:endY="426"
+          android:type="linear">
         <item
-            android:color="#8CEE802F"
-            android:offset="0.17" />
+            android:color="#DF621A"
+            android:offset="0" />
         <item
-            android:color="#FFEE802F"
+            android:color="#F7A652"
             android:offset="1" />
       </gradient>
     </aapt:attr>

@@ -49,12 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.style.TextAlign
@@ -68,12 +66,8 @@ import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.aquaColorScheme
-import kotlin.math.PI
 import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.pow
-import kotlin.math.sin
 import kotlin.math.sqrt
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -203,38 +197,34 @@ internal fun AppIconPreview(
         painter = resolvedForegroundPainter,
         contentDescription = null,
         tint = halftoneSpec.glyphTint,
-        modifier = Modifier.scale(1.6f).fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
       )
     }
     return
   }
 
-  val backgroundColor =
+  val backgroundColors =
     when (appIcon) {
-      AppIcon.Default -> Color(0xFF006C53)
-      AppIcon.Solarized -> Color(0xFFA85232)
-      AppIcon.Amber -> Color(0xFFD59C20)
-      AppIcon.Coral -> Color(0xFFF8875C)
-      AppIcon.Classic -> Color(0xFFEE802F)
-      AppIcon.Raspberry -> Color(0xFFC55FA8)
-      AppIcon.Aqua -> Color(0xFF269EA3)
-      AppIcon.Skyline -> Color(0xFF048BD0)
-      AppIcon.Lavender -> Color(0xFF8976D3)
-      AppIcon.Parchment -> Color(0xFF212121)
-      AppIcon.Slate -> Color(0xFF546E7D)
-      AppIcon.Sepia -> Color(0xFF8A6246)
+      AppIcon.Default -> Color(0xFF005A45) to Color(0xFF1FA37E)
+      AppIcon.Solarized -> Color(0xFF8F3D22) to Color(0xFFD47952)
+      AppIcon.Amber -> Color(0xFFB87D0E) to Color(0xFFEDC14E)
+      AppIcon.Coral -> Color(0xFFEC5C3D) to Color(0xFFFAAC89)
+      AppIcon.Classic -> Color(0xFFDF621A) to Color(0xFFF7A652)
+      AppIcon.Raspberry -> Color(0xFFA8428B) to Color(0xFFDF89C5)
+      AppIcon.Aqua -> Color(0xFF177F84) to Color(0xFF54C6C9)
+      AppIcon.Skyline -> Color(0xFF036DB0) to Color(0xFF45B6EB)
+      AppIcon.Lavender -> Color(0xFF6B58B8) to Color(0xFFAE9EE8)
+      AppIcon.Parchment -> Color(0xFF171717) to Color(0xFF474747)
+      AppIcon.Slate -> Color(0xFF3D5563) to Color(0xFF7D99A8)
+      AppIcon.Sepia -> Color(0xFF6E4B32) to Color(0xFFB3886A)
       AppIcon.HalftoneLight,
       AppIcon.HalftoneDark,
       AppIcon.HalftoneEmerald,
-      AppIcon.HalftoneSolarized -> Color.Transparent
+      AppIcon.HalftoneSolarized -> Color.Transparent to Color.Transparent
     }
   val backgroundBrush =
-    remember(backgroundColor) {
-      Brush.radialGradient(
-        0.17f to backgroundColor.copy(alpha = 0.55f).compositeOver(Color.White),
-        1f to backgroundColor,
-        center = Offset(20f, 24f),
-      )
+    remember(backgroundColors) {
+      Brush.verticalGradient(colors = listOf(backgroundColors.first, backgroundColors.second))
     }
 
   Box(
@@ -245,7 +235,7 @@ internal fun AppIconPreview(
       painter = resolvedForegroundPainter,
       contentDescription = null,
       tint = Color.Unspecified,
-      modifier = Modifier.scale(1.6f).fillMaxSize(),
+      modifier = Modifier.fillMaxSize(),
     )
   }
 }
@@ -258,8 +248,6 @@ private data class HalftoneIconSpec(
   val rampStart: Float,
   val rampEnd: Float,
   val peakTone: Float,
-  val slopeX: Float,
-  val slopeY: Float,
   val glyphTint: Color = Color.Unspecified,
 )
 
@@ -271,11 +259,9 @@ private fun AppIcon.halftoneSpec(): HalftoneIconSpec? =
         dotHigh = Color(0xFF006C53),
         dotMid = Color(0xFF2D9B73),
         dotLow = Color(0xFF8AD9B0),
-        rampStart = -0.10f,
-        rampEnd = 0.92f,
-        peakTone = 0.78f,
-        slopeX = 0.52f,
-        slopeY = 0.85f,
+        rampStart = -0.04f,
+        rampEnd = 0.58f,
+        peakTone = 0.72f,
         glyphTint = Color(0xFF0B3A2C),
       )
     AppIcon.HalftoneDark ->
@@ -284,11 +270,9 @@ private fun AppIcon.halftoneSpec(): HalftoneIconSpec? =
         dotHigh = Color(0xFF5BD28E),
         dotMid = Color(0xFF1E8D62),
         dotLow = Color(0xFF0D533C),
-        rampStart = -0.08f,
-        rampEnd = 0.90f,
-        peakTone = 0.82f,
-        slopeX = 0.52f,
-        slopeY = 0.85f,
+        rampStart = -0.04f,
+        rampEnd = 0.58f,
+        peakTone = 0.78f,
       )
     AppIcon.HalftoneEmerald ->
       HalftoneIconSpec(
@@ -296,11 +280,9 @@ private fun AppIcon.halftoneSpec(): HalftoneIconSpec? =
         dotHigh = Color(0xFF47C98A),
         dotMid = Color(0xFF1FA36E),
         dotLow = Color(0xFF0A7A5B),
-        rampStart = -0.08f,
-        rampEnd = 0.94f,
-        peakTone = 0.84f,
-        slopeX = 0.55f,
-        slopeY = 0.85f,
+        rampStart = -0.04f,
+        rampEnd = 0.58f,
+        peakTone = 0.80f,
       )
     AppIcon.HalftoneSolarized ->
       HalftoneIconSpec(
@@ -308,11 +290,9 @@ private fun AppIcon.halftoneSpec(): HalftoneIconSpec? =
         dotHigh = Color(0xFFF8916A),
         dotMid = Color(0xFFC66341),
         dotLow = Color(0xFF6E372A),
-        rampStart = -0.10f,
-        rampEnd = 0.92f,
-        peakTone = 0.84f,
-        slopeX = 0.55f,
-        slopeY = 0.85f,
+        rampStart = -0.04f,
+        rampEnd = 0.58f,
+        peakTone = 0.80f,
       )
     else -> null
   }
@@ -330,42 +310,35 @@ private fun HalftoneIconBackdrop(spec: HalftoneIconSpec, modifier: Modifier = Mo
           if (width <= 0f || height <= 0f) {
             emptyList()
           } else {
-            val cell = minOf(width, height) / HalftoneIconPitch
-            val cos30 = 0.8660254f
-            val sin30 = 0.5f
-            val maxRadius = cell * 0.54f
-            val minCol = floor((-height * sin30) / cell).toInt() - 1
-            val maxCol = ceil((width * cos30 + height * sin30) / cell).toInt() + 1
-            val minRow = floor((-width * sin30) / cell).toInt() - 1
-            val maxRow = ceil((width * sin30 + height * cos30) / cell).toInt() + 1
+            val dx = minOf(width, height) / HalftoneIconPitch
+            val dy = dx * 0.5f
+            val maxRadius = dx * 0.305f
+            val cx = width * 0.5f
+            val maxRow = ceil((height * (spec.rampEnd + 0.08f)) / dy).toInt()
+            val colSpan = ceil(cx / dx).toInt() + 1
 
             buildList {
-              for (row in minRow..maxRow) {
-                for (col in minCol..maxCol) {
-                  val rx = col * cell
-                  val ry = row * cell
-                  val x = rx * cos30 + ry * sin30
-                  val y = -rx * sin30 + ry * cos30
-                  if (x < -cell || x > width + cell || y < -cell || y > height + cell) continue
+              for (row in -1..maxRow) {
+                val y = (row + 0.5f) * dy
+                if (y < -maxRadius || y > height + maxRadius) continue
 
-                  val uvX = (x / width).coerceIn(0f, 1f)
-                  val uvY = (y / height).coerceIn(0f, 1f)
-                  val curve =
-                    0.05f * sin(uvX * PI.toFloat()) + 0.025f * cos((uvX * 1.4f - uvY) * 4.2f)
-                  val sweep = uvY * spec.slopeY + (1f - uvX) * spec.slopeX + curve
-                  val t =
-                    ((sweep - spec.rampStart) / (spec.rampEnd - spec.rampStart)).coerceIn(0f, 1f)
-                  val smooth = t * t * (3f - 2f * t)
-                  val tone = (1f - smooth).coerceIn(0f, 1f).pow(1.06f) * spec.peakTone
-                  if (tone < 0.03f) continue
+                val uvY = y / height
+                val t = ((uvY - spec.rampStart) / (spec.rampEnd - spec.rampStart)).coerceIn(0f, 1f)
+                val smooth = t * t * (3f - 2f * t)
+                val tone = (1f - smooth).coerceIn(0f, 1f).pow(1.08f) * spec.peakTone
+                if (tone < 0.025f) continue
 
-                  val radius = sqrt(tone) * maxRadius
-                  val dotColor =
-                    if (tone > 0.52f) {
-                      lerp(spec.dotMid, spec.dotHigh, ((tone - 0.52f) / 0.48f).coerceIn(0f, 1f))
-                    } else {
-                      lerp(spec.dotLow, spec.dotMid, (tone / 0.52f).coerceIn(0f, 1f))
-                    }
+                val radius = sqrt(tone) * maxRadius
+                val dotColor =
+                  if (tone > 0.52f) {
+                    lerp(spec.dotMid, spec.dotHigh, ((tone - 0.52f) / 0.48f).coerceIn(0f, 1f))
+                  } else {
+                    lerp(spec.dotLow, spec.dotMid, (tone / 0.52f).coerceIn(0f, 1f))
+                  }
+                val xShift = if (row % 2 != 0) dx * 0.5f else 0f
+                for (col in -colSpan..colSpan) {
+                  val x = cx + col * dx + xShift
+                  if (x < -radius || x > width + radius) continue
                   add(HalftoneDot(center = Offset(x, y), radius = radius, color = dotColor))
                 }
               }
@@ -422,7 +395,7 @@ private fun squircleShape(cornerFraction: Float): Shape {
 private const val SquircleSmoothing = 0.6f
 private const val IconCornerFraction = 0.25f
 private const val RingCornerFraction = 0.28f
-private const val HalftoneIconPitch = 10f
+private const val HalftoneIconPitch = 7.5f
 
 @Preview(locale = "en", device = "spec:width=412dp,height=440dp,dpi=420")
 @Composable
