@@ -44,6 +44,8 @@ import dev.sasikanth.rss.reader.data.database.User
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -1233,6 +1235,115 @@ class RssRepositoryTest {
       }
     }
   }
+
+  @Test
+  fun balancedSortInterleavesFeedsWithinEachDay() = runTest {
+    upsertTestFeed(id = "news", name = "News")
+    upsertTestFeed(id = "blogA", name = "Blog A")
+    upsertTestFeed(id = "blogB", name = "Blog B")
+
+    for (i in 0 until 4) {
+      insertPost(
+        id = "news-today-$i",
+        sourceId = "news",
+        postDate = localTime(day = 11, hour = 20 - i),
+      )
+    }
+    insertPost(id = "blogA-today", sourceId = "blogA", postDate = localTime(day = 11, hour = 11))
+    insertPost(id = "blogB-today-0", sourceId = "blogB", postDate = localTime(day = 11, hour = 12))
+    insertPost(id = "blogB-today-1", sourceId = "blogB", postDate = localTime(day = 11, hour = 9))
+    insertPost(
+      id = "news-yesterday-0",
+      sourceId = "news",
+      postDate = localTime(day = 10, hour = 18),
+    )
+    insertPost(
+      id = "news-yesterday-1",
+      sourceId = "news",
+      postDate = localTime(day = 10, hour = 17),
+    )
+    insertPost(id = "blogA-yesterday", sourceId = "blogA", postDate = localTime(day = 10, hour = 8))
+
+    val expected =
+      listOf(
+        "news-today-0",
+        "blogB-today-0",
+        "blogA-today",
+        "news-today-1",
+        "blogB-today-1",
+        "news-today-2",
+        "news-today-3",
+        "news-yesterday-0",
+        "blogA-yesterday",
+        "news-yesterday-1",
+      )
+
+    val posts =
+      (repository
+          .allPosts(activeSourceIds = emptyList(), postsSortOrder = PostsSortOrder.Balanced)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(expected, posts.map { it.id })
+
+    expected.forEachIndexed { index, id ->
+      val position =
+        repository.postPosition(
+          postId = id,
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Balanced,
+        )
+      assertEquals(index, position, "Position mismatch for $id")
+    }
+  }
+
+  @Test
+  fun markPostsAboveAndBelowAsReadFollowsBalancedOrder() = runTest {
+    upsertTestFeed(id = "news", name = "News")
+    upsertTestFeed(id = "blog", name = "Blog")
+
+    for (i in 0 until 3) {
+      insertPost(id = "news-$i", sourceId = "news", postDate = localTime(day = 11, hour = 20 - i))
+    }
+    insertPost(id = "blog-0", sourceId = "blog", postDate = localTime(day = 11, hour = 8))
+    insertPost(id = "blog-1", sourceId = "blog", postDate = localTime(day = 11, hour = 7))
+
+    // Balanced order: news-0, blog-0, news-1, blog-1, news-2
+    val anchor = repository.postOrNull("news-1")!!
+    val markedAbove =
+      repository.markPostsAboveAsRead(
+        postId = anchor.id,
+        postSourceId = anchor.sourceId,
+        postDate = anchor.postDate,
+        postCreatedAt = anchor.createdAt,
+        activeSourceIds = emptyList(),
+        postsSortOrder = PostsSortOrder.Balanced,
+      )
+    assertEquals(setOf(PostKey("news-0", "news"), PostKey("blog-0", "blog")), markedAbove)
+
+    repository.updatePostReadStatusByKeys(posts = markedAbove, read = false)
+
+    val markedBelow =
+      repository.markPostsBelowAsRead(
+        postId = anchor.id,
+        postSourceId = anchor.sourceId,
+        postDate = anchor.postDate,
+        postCreatedAt = anchor.createdAt,
+        activeSourceIds = emptyList(),
+        postsSortOrder = PostsSortOrder.Balanced,
+      )
+    assertEquals(setOf(PostKey("blog-1", "blog"), PostKey("news-2", "news")), markedBelow)
+  }
+
+  private fun localTime(day: Int, hour: Int): Instant =
+    Instant.fromEpochMilliseconds(
+      LocalDate.of(2026, 12, day)
+        .atTime(hour, 0)
+        .atZone(ZoneId.systemDefault())
+        .toInstant()
+        .toEpochMilli()
+    )
 
   @Test
   fun markPostsAboveAndBelowAsReadTreatsFeaturedAndListAsUnifiedSequence() = runTest {

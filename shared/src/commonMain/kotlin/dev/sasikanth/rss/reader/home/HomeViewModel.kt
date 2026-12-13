@@ -569,6 +569,8 @@ class HomeViewModel(
               postsAfter = postsAfter,
               postsUpperBound = postsUpperBound,
               featuredPosts = featuredPosts,
+              unreadOnly = PostsFilterUtils.shouldGetUnreadPostsOnly(currentState.postsType),
+              sessionPostIds = observableActiveReaderPost.openedPostIds.value.toList(),
             )
           } else {
             rssRepository.markPostsBelowAsRead(
@@ -581,6 +583,8 @@ class HomeViewModel(
               postsAfter = postsAfter,
               postsUpperBound = postsUpperBound,
               featuredPosts = featuredPosts,
+              unreadOnly = PostsFilterUtils.shouldGetUnreadPostsOnly(currentState.postsType),
+              sessionPostIds = observableActiveReaderPost.openedPostIds.value.toList(),
             )
           }
 

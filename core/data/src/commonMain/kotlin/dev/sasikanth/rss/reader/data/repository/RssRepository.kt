@@ -1219,6 +1219,8 @@ class RssRepository(
     postsAfter: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     featuredPosts: List<PostKey> = emptyList(),
+    unreadOnly: Boolean? = null,
+    sessionPostIds: List<String> = emptyList(),
   ): Set<PostKey> {
     return markRelativePostsAsRead(
       postId = postId,
@@ -1230,6 +1232,8 @@ class RssRepository(
       postsAfter = postsAfter,
       postsUpperBound = postsUpperBound,
       featuredPosts = featuredPosts,
+      unreadOnly = unreadOnly,
+      sessionPostIds = sessionPostIds,
       markAbove = true,
     )
   }
@@ -1244,6 +1248,8 @@ class RssRepository(
     postsAfter: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     featuredPosts: List<PostKey> = emptyList(),
+    unreadOnly: Boolean? = null,
+    sessionPostIds: List<String> = emptyList(),
   ): Set<PostKey> {
     return markRelativePostsAsRead(
       postId = postId,
@@ -1255,6 +1261,8 @@ class RssRepository(
       postsAfter = postsAfter,
       postsUpperBound = postsUpperBound,
       featuredPosts = featuredPosts,
+      unreadOnly = unreadOnly,
+      sessionPostIds = sessionPostIds,
       markAbove = false,
     )
   }
@@ -1269,6 +1277,8 @@ class RssRepository(
     postsAfter: Instant,
     postsUpperBound: Instant,
     featuredPosts: List<PostKey>,
+    unreadOnly: Boolean?,
+    sessionPostIds: List<String>,
     markAbove: Boolean,
   ): Set<PostKey> {
     val activeSourceIdsSnapshot = activeSourceIds.toList()
@@ -1314,7 +1324,39 @@ class RssRepository(
           }
 
           val nonFeaturedRows =
-            if (featuredIndex != -1) {
+            if (featuredIndex == -1 && postsSortOrder == PostsSortOrder.Balanced) {
+              val query =
+                if (markAbove) {
+                  postQueries.unreadPostRowsAboveBalancedOrder(
+                    isSourceIdsEmpty = isSourceIdsEmpty,
+                    sourceIds = activeSourceIdsSnapshot,
+                    unreadOnly = unreadOnly,
+                    sessionPostIds = sessionPostIds,
+                    postsAfter = postsAfter,
+                    postsUpperBound = postsUpperBound,
+                    isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                    excludedPostIds = excludedPostIds,
+                    postId = postId,
+                    postSourceId = postSourceId,
+                    mapper = mapper,
+                  )
+                } else {
+                  postQueries.unreadPostRowsBelowBalancedOrder(
+                    isSourceIdsEmpty = isSourceIdsEmpty,
+                    sourceIds = activeSourceIdsSnapshot,
+                    unreadOnly = unreadOnly,
+                    sessionPostIds = sessionPostIds,
+                    postsAfter = postsAfter,
+                    postsUpperBound = postsUpperBound,
+                    isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                    excludedPostIds = excludedPostIds,
+                    postId = postId,
+                    postSourceId = postSourceId,
+                    mapper = mapper,
+                  )
+                }
+              query.executeAsList()
+            } else if (featuredIndex != -1) {
               postQueries
                 .unreadPostRowsInWindow(
                   isSourceIdsEmpty = isSourceIdsEmpty,

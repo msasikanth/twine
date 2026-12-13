@@ -137,6 +137,18 @@ class PostRepository(
               sessionPostIds = sessionPostIds,
               mapper = ::mapToResolvedPost,
             )
+          PostsSortOrder.Balanced ->
+            postQueries.allPostsBalanced(
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
+              limit = limit,
+              offset = offset,
+              sessionPostIds = sessionPostIds,
+              mapper = ::mapToResolvedPost,
+            )
         }
       },
     )
@@ -192,6 +204,18 @@ class PostRepository(
           )
         PostsSortOrder.AddedOldest ->
           postQueries.featuredPostsAddedOldest(
+            featuredPostsAfter = featuredPostsAfter,
+            postsAfter = after,
+            postsUpperBound = postsUpperBound,
+            isSourceIdsEmpty = activeSourceIds.isEmpty(),
+            sourceIds = activeSourceIds,
+            unreadOnly = unreadOnly,
+            limit = limit,
+            sessionPostIds = sessionPostIds,
+            mapper = ::mapToResolvedPost,
+          )
+        PostsSortOrder.Balanced ->
+          postQueries.featuredPostsBalanced(
             featuredPostsAfter = featuredPostsAfter,
             postsAfter = after,
             postsUpperBound = postsUpperBound,
@@ -258,6 +282,18 @@ class PostRepository(
             )
           PostsSortOrder.AddedOldest ->
             postQueries.featuredPostsAddedOldest(
+              featuredPostsAfter = featuredPostsAfter,
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
+              limit = limit,
+              sessionPostIds = sessionPostIds,
+              mapper = ::mapToResolvedPost,
+            )
+          PostsSortOrder.Balanced ->
+            postQueries.featuredPostsBalanced(
               featuredPostsAfter = featuredPostsAfter,
               postsAfter = after,
               postsUpperBound = postsUpperBound,
@@ -357,6 +393,20 @@ class PostRepository(
               sessionPostIds = sessionPostIds,
               mapper = ::mapToResolvedPost,
             )
+          PostsSortOrder.Balanced ->
+            postQueries.nonFeaturedPostsBalanced(
+              featuredPostsAfter = featuredPostsAfter,
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
+              numberOfFeaturedPosts = numberOfFeaturedPosts,
+              limit = limit,
+              offset = offset,
+              sessionPostIds = sessionPostIds,
+              mapper = ::mapToResolvedPost,
+            )
         }
       },
     )
@@ -428,6 +478,17 @@ class PostRepository(
               postsUpperBound = postsUpperBound,
               postDate = post.postDate,
               postCreatedAt = post.createdAt,
+              sessionPostIds = sessionPostIds,
+            )
+          PostsSortOrder.Balanced ->
+            postQueries.postPositionBalanced(
+              postId = postId,
+              postSourceId = post.sourceId,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
               sessionPostIds = sessionPostIds,
             )
         }
@@ -512,6 +573,19 @@ class PostRepository(
               unreadOnly = unreadOnly,
               postDate = post.postDate,
               postCreatedAt = post.createdAt,
+              sessionPostIds = sessionPostIds,
+            )
+          PostsSortOrder.Balanced ->
+            postQueries.nonFeaturedPostPositionBalanced(
+              postId = postId,
+              postSourceId = post.sourceId,
+              featuredPostsAfter = featuredPostsAfter,
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
+              numberOfFeaturedPosts = numberOfFeaturedPosts,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
               sessionPostIds = sessionPostIds,
             )
         }

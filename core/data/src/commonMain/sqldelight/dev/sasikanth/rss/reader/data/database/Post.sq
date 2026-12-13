@@ -412,6 +412,75 @@ INNER JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC;
 
+featuredPostsBalanced:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    post.imageUrl IS NOT NULL AND
+    post.postDate > :featuredPostsAfter AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    (
+      (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
+    )
+),
+paged AS (
+  SELECT
+    postRowId,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+  ORDER BY ordinal
+  LIMIT :limit
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY paged.ordinal;
+
 allPostsCount:
 SELECT COUNT(post.id) FROM post
 INNER JOIN feed ON post.sourceId == feed.id
@@ -650,6 +719,73 @@ ORDER BY
   post.createdAt ASC,
   post.postDate ASC,
   post.id ASC;
+
+allPostsBalanced:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    (
+      (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
+    )
+),
+paged AS (
+  SELECT
+    postRowId,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+  ORDER BY ordinal
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY paged.ordinal;
 
 nonFeaturedPostsLatest:
 WITH featured AS (
@@ -959,6 +1095,109 @@ ORDER BY
   post.postDate ASC,
   post.id ASC;
 
+nonFeaturedPostsBalanced:
+WITH featuredRanked AS (
+  SELECT
+    p2.rowid AS postRowId,
+    p2.id AS postId,
+    p2.sourceId AS postSourceId,
+    p2.flags AS postFlags,
+    p2.postDate AS postDate,
+    p2.createdAt AS postCreatedAt,
+    date(p2.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY date(p2.postDate / 1000, 'unixepoch', 'localtime'), p2.sourceId
+      ORDER BY p2.postDate DESC, p2.createdAt DESC, p2.id DESC
+    ) AS sourceRank
+  FROM post p2
+  INNER JOIN feed f2 ON p2.sourceId = f2.id
+  WHERE
+    p2.imageUrl IS NOT NULL AND
+    p2.postDate > :featuredPostsAfter AND
+    p2.postDate > :postsAfter AND
+    p2.createdAt < :postsUpperBound AND
+    (p2.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND f2.hideFromAllFeeds = 0) OR p2.sourceId IN :sourceIds) AND
+    f2.isDeleted = 0 AND
+    (
+      (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
+      OR p2.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
+    )
+),
+featured AS (
+  SELECT postId AS id
+  FROM featuredRanked
+  ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC
+  LIMIT :numberOfFeaturedPosts
+),
+ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    post.id NOT IN (SELECT id FROM featured) AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    (
+      (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
+    )
+),
+paged AS (
+  SELECT
+    postRowId,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+  ORDER BY ordinal
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY paged.ordinal;
+
 nonFeaturedPostsCount:
 SELECT COUNT(post.id) FROM post
 INNER JOIN feed ON post.sourceId == feed.id
@@ -1136,6 +1375,98 @@ WHERE
   (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
   (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
 
+unreadPostRowsAboveBalancedOrder:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    (
+      (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
+    )
+),
+ordered AS (
+  SELECT
+    postRowId,
+    postId,
+    postSourceId,
+    postFlags,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+)
+SELECT postRowId AS rowId, postId AS id, postSourceId AS sourceId
+FROM ordered
+WHERE
+  (postFlags & 2) = 0 AND
+  ordinal < (
+    SELECT ordinal FROM ordered WHERE postId = :postId AND postSourceId = :postSourceId
+  );
+
+unreadPostRowsBelowBalancedOrder:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    (
+      (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
+    )
+),
+ordered AS (
+  SELECT
+    postRowId,
+    postId,
+    postSourceId,
+    postFlags,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+)
+SELECT postRowId AS rowId, postId AS id, postSourceId AS sourceId
+FROM ordered
+WHERE
+  (postFlags & 2) = 0 AND
+  ordinal > (
+    SELECT ordinal FROM ordered WHERE postId = :postId AND postSourceId = :postSourceId
+  );
+
 markPostsAsReadByRowIds:
 UPDATE post
 SET flags = flags | 2, updatedAt = :updatedAt
@@ -1302,6 +1633,48 @@ WHERE
   post.createdAt < :postsUpperBound AND
   (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
 
+postPositionBalanced:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    (
+      (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
+    )
+),
+ordered AS (
+  SELECT
+    postRowId,
+    postId,
+    postSourceId,
+    postFlags,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+)
+SELECT COUNT(*) FROM ordered
+WHERE ordinal < (
+  SELECT ordinal FROM ordered WHERE postId = :postId AND postSourceId = :postSourceId
+);
+
 nonFeaturedPostPositionLatest:
 SELECT COUNT(*) FROM post
 INNER JOIN feed ON post.sourceId = feed.id
@@ -1441,6 +1814,84 @@ WHERE
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND
   (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
+
+nonFeaturedPostPositionBalanced:
+WITH featuredRanked AS (
+  SELECT
+    p2.rowid AS postRowId,
+    p2.id AS postId,
+    p2.sourceId AS postSourceId,
+    p2.flags AS postFlags,
+    p2.postDate AS postDate,
+    p2.createdAt AS postCreatedAt,
+    date(p2.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY date(p2.postDate / 1000, 'unixepoch', 'localtime'), p2.sourceId
+      ORDER BY p2.postDate DESC, p2.createdAt DESC, p2.id DESC
+    ) AS sourceRank
+  FROM post p2
+  INNER JOIN feed f2 ON p2.sourceId = f2.id
+  WHERE
+    p2.imageUrl IS NOT NULL AND
+    p2.postDate > :featuredPostsAfter AND
+    p2.postDate > :postsAfter AND
+    p2.createdAt < :postsUpperBound AND
+    (p2.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND f2.hideFromAllFeeds = 0) OR p2.sourceId IN :sourceIds) AND
+    f2.isDeleted = 0 AND
+    (
+      (:unreadOnly IS NULL OR ((p2.flags & 2) != 0) != :unreadOnly)
+      OR p2.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = p2.id)
+    )
+),
+featured AS (
+  SELECT postId AS id
+  FROM featuredRanked
+  ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC
+  LIMIT :numberOfFeaturedPosts
+),
+ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    post.id NOT IN (SELECT id FROM featured) AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    (
+      (:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost WHERE postId = post.id)
+    )
+),
+ordered AS (
+  SELECT
+    postRowId,
+    postId,
+    postSourceId,
+    postFlags,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+)
+SELECT COUNT(*) FROM ordered
+WHERE ordinal < (
+  SELECT ordinal FROM ordered WHERE postId = :postId AND postSourceId = :postSourceId
+);
 
 updatePostRemoteId:
 UPDATE post SET remoteId = :remoteId WHERE id = :id;

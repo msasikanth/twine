@@ -73,7 +73,9 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.filter
 import twine.shared.generated.resources.postsAll
 import twine.shared.generated.resources.postsLast24Hours
+import twine.shared.generated.resources.postsSortBalancedDescription
 import twine.shared.generated.resources.postsSortBy
+import twine.shared.generated.resources.postsSortByBalanced
 import twine.shared.generated.resources.postsSortByPostAdded
 import twine.shared.generated.resources.postsSortByPostDate
 import twine.shared.generated.resources.postsSortLatest
@@ -160,6 +162,7 @@ private fun PostsPreferencesContent(
           PostsSortOrder.Oldest -> SortBy.Date
           PostsSortOrder.AddedLatest,
           PostsSortOrder.AddedOldest -> SortBy.Added
+          PostsSortOrder.Balanced -> SortBy.Balanced
         }
       )
     }
@@ -168,7 +171,8 @@ private fun PostsPreferencesContent(
       mutableStateOf(
         when (postsSortOrder) {
           PostsSortOrder.Latest,
-          PostsSortOrder.AddedLatest -> SortDirection.Newest
+          PostsSortOrder.AddedLatest,
+          PostsSortOrder.Balanced -> SortDirection.Newest
           PostsSortOrder.Oldest,
           PostsSortOrder.AddedOldest -> SortDirection.Oldest
         }
@@ -267,25 +271,47 @@ private fun PostsPreferencesContent(
         )
       }
 
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SortOptionTile(
-          label = stringResource(Res.string.postsSortLatest),
-          isSelected = selectedSortDirection == SortDirection.Newest,
-          onClick = {
-            selectedSortDirection = SortDirection.Newest
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
-          },
-          modifier = Modifier.weight(1f),
+      SortOptionTile(
+        label = stringResource(Res.string.postsSortByBalanced),
+        isSelected = selectedSortBy == SortBy.Balanced,
+        onClick = {
+          selectedSortBy = SortBy.Balanced
+          onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+        },
+        modifier = Modifier.fillMaxWidth(),
+      )
+
+      if (selectedSortBy == SortBy.Balanced) {
+        Text(
+          text = stringResource(Res.string.postsSortBalancedDescription),
+          style = MaterialTheme.typography.bodySmall,
+          color = AppTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 4.dp),
         )
-        SortOptionTile(
-          label = stringResource(Res.string.postsSortOldest),
-          isSelected = selectedSortDirection == SortDirection.Oldest,
-          onClick = {
-            selectedSortDirection = SortDirection.Oldest
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
-          },
-          modifier = Modifier.weight(1f),
-        )
+      } else {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          SortOptionTile(
+            label = stringResource(Res.string.postsSortLatest),
+            isSelected = selectedSortDirection == SortDirection.Newest,
+            onClick = {
+              selectedSortDirection = SortDirection.Newest
+              onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            },
+            modifier = Modifier.weight(1f),
+          )
+          SortOptionTile(
+            label = stringResource(Res.string.postsSortOldest),
+            isSelected = selectedSortDirection == SortDirection.Oldest,
+            onClick = {
+              selectedSortDirection = SortDirection.Oldest
+              onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            },
+            modifier = Modifier.weight(1f),
+          )
+        }
       }
     }
   }
@@ -399,12 +425,15 @@ private fun getSortedPostsOrder(
     SortBy.Added ->
       if (selectedSortDirection == SortDirection.Newest) PostsSortOrder.AddedLatest
       else PostsSortOrder.AddedOldest
+
+    SortBy.Balanced -> PostsSortOrder.Balanced
   }
 }
 
 private enum class SortBy {
   Date,
   Added,
+  Balanced,
 }
 
 private enum class SortDirection {
