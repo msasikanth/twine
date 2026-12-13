@@ -1,0 +1,41 @@
+CREATE TABLE IF NOT EXISTS post_search_doc (
+  docid INTEGER PRIMARY KEY,
+  postId TEXT NOT NULL UNIQUE
+);
+
+INSERT OR IGNORE INTO post_search_doc(docid, postId)
+SELECT rowid, id FROM post_search;
+
+DROP TRIGGER IF EXISTS post_search_fts_BEFORE_DELETE;
+DROP TRIGGER IF EXISTS post_search_fts_AFTER_UPDATE;
+DROP TRIGGER IF EXISTS post_search_fts_AFTER_INSERT;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_fts_BEFORE_DELETE
+BEFORE DELETE ON post
+WHEN (SELECT COUNT(*) FROM post WHERE id = old.id) = 1
+BEGIN
+  DELETE FROM post_search
+  WHERE rowid = (SELECT docid FROM post_search_doc WHERE postId = old.id);
+  DELETE FROM post_search_doc WHERE postId = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_fts_AFTER_UPDATE
+AFTER UPDATE OF title, description, link ON post
+WHEN old.title != new.title OR old.description != new.description OR old.link != new.link
+BEGIN
+  UPDATE OR IGNORE post_search
+  SET title = new.title, description = new.description, link = new.link
+  WHERE rowid = (SELECT docid FROM post_search_doc WHERE postId = new.id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_fts_AFTER_INSERT
+AFTER INSERT ON post
+WHEN NOT EXISTS (SELECT 1 FROM post_search_doc WHERE postId = new.id)
+BEGIN
+  INSERT INTO post_search_doc(postId) VALUES (new.id);
+  INSERT INTO post_search(rowid, id, title, description, authors, body, link)
+  VALUES ((SELECT docid FROM post_search_doc WHERE postId = new.id), new.id, new.title, new.description, '', '', new.link);
+END;
