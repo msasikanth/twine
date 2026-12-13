@@ -336,10 +336,9 @@ private fun BalanceFeedsSwitch(checked: Boolean, onCheckedChange: (Boolean) -> U
 
   Row(
     modifier =
-      Modifier.fillMaxWidth()
-        .clickable(indication = null, interactionSource = interactionSource) {
-          onCheckedChange(!checked)
-        },
+      Modifier.fillMaxWidth().clickable(indication = null, interactionSource = interactionSource) {
+        onCheckedChange(!checked)
+      },
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(modifier = Modifier.weight(1f)) {
@@ -479,7 +478,6 @@ private fun getSortedPostsOrder(
     SortBy.Added ->
       if (selectedSortDirection == SortDirection.Newest) PostsSortOrder.AddedLatest
       else PostsSortOrder.AddedOldest
-
   }
 }
 

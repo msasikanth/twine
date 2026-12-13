@@ -1339,10 +1339,7 @@ class RssRepositoryTest {
           ) as PagingSource.LoadResult.Page)
         .data
 
-    assertEquals(
-      listOf("taz-0", "oeko-0", "yt1-0", "yt2-0", "taz-1"),
-      perFeedPosts.map { it.id },
-    )
+    assertEquals(listOf("taz-0", "oeko-0", "yt1-0", "yt2-0", "taz-1"), perFeedPosts.map { it.id })
   }
 
   @Test
