@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.core.network.fetcher
 import com.fleeksoft.ksoup.Ksoup
 import com.fleeksoft.ksoup.parseSource
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
+import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
 import dev.sasikanth.rss.reader.core.network.parser.json.JsonFeedParser
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser
@@ -52,7 +53,6 @@ import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlinx.io.Buffer
-import kotlinx.io.Source
 import kotlinx.io.readByteArray
 import me.tatarka.inject.annotations.Inject
 
@@ -80,17 +80,24 @@ class FeedFetcher(
 
   private fun ContentType.isXml() = contentSubtype.endsWith("xml", ignoreCase = true)
 
-  suspend fun fetch(url: String, fetchFullContent: Boolean = false): FeedFetchResult {
+  suspend fun fetch(
+    url: String,
+    fetchFullContent: Boolean = false,
+    shouldFetchFullContent: suspend (PostPayload) -> Boolean = { true },
+  ): FeedFetchResult {
     return withContext(networkDispatcher) {
-      fetch(feedUrlResolver.resolve(url), fetchFullContent, redirectCount = 0)
+      val result = fetch(feedUrlResolver.resolve(url), redirectCount = 0)
+      if (fetchFullContent && result is FeedFetchResult.Success) {
+        FeedFetchResult.Success(
+          fetchFullContentForPosts(result.feedPayload, shouldFetchFullContent)
+        )
+      } else {
+        result
+      }
     }
   }
 
-  private suspend fun fetch(
-    url: String,
-    fetchFullContent: Boolean,
-    redirectCount: Int,
-  ): FeedFetchResult {
+  private suspend fun fetch(url: String, redirectCount: Int): FeedFetchResult {
     if (redirectCount >= MAX_REDIRECTS_ALLOWED) {
       return FeedFetchResult.TooManyRedirects
     }
@@ -108,16 +115,14 @@ class FeedFetcher(
         }
 
       when (response.status) {
-        HttpStatusCode.OK -> {
-          parseContent(response, transformedUrl.toString(), fetchFullContent, redirectCount)
-        }
+        HttpStatusCode.OK -> parseContent(response, transformedUrl.toString(), redirectCount)
         HttpStatusCode.MultipleChoices,
         HttpStatusCode.MovedPermanently,
         HttpStatusCode.Found,
         HttpStatusCode.SeeOther,
         HttpStatusCode.TemporaryRedirect,
         HttpStatusCode.PermanentRedirect -> {
-          handleHttpRedirect(response, transformedUrl, fetchFullContent, redirectCount)
+          handleHttpRedirect(response, transformedUrl, redirectCount)
         }
         else -> {
           FeedFetchResult.HttpStatusError(statusCode = response.status)
@@ -146,7 +151,6 @@ class FeedFetcher(
   private suspend fun parseContent(
     response: HttpResponse,
     url: String,
-    fetchFullContent: Boolean,
     redirectCount: Int,
   ): FeedFetchResult {
     val contentType =
@@ -164,11 +168,7 @@ class FeedFetcher(
         val feedUrl = fetchFeedLinkFromHtmlIfExists(responseChannel, url)
 
         if (feedUrl != url && !feedUrl.isNullOrBlank()) {
-          return fetch(
-            url = feedUrl,
-            fetchFullContent = fetchFullContent,
-            redirectCount = redirectCount + 1,
-          )
+          return fetch(url = feedUrl, redirectCount = redirectCount + 1)
         }
       }
 
@@ -176,18 +176,11 @@ class FeedFetcher(
       // and there are rare scenarios where a feed doesn't have any content-type at all. In both
       // cases we default to trying to parse them as XML and if it fails, it fails.
       contentType == null || contentType.isXml() -> {
-        return parseXmlFeed(
-          response = response,
-          content = responseChannel,
-          url = url,
-          fetchFullContent = fetchFullContent,
-        )
+        return parseXmlFeed(response = response, content = responseChannel, url = url)
       }
       contentType == ContentType.Application.Json -> {
-        return parseJsonFeed(
-          content = responseChannel.readBuffer(),
-          url = url,
-          fetchFullContent = fetchFullContent,
+        return FeedFetchResult.Success(
+          jsonFeedParser.parse(content = responseChannel.readBuffer(), feedUrl = url)
         )
       }
       contentType == ContentType.Text.Plain -> {
@@ -197,16 +190,11 @@ class FeedFetcher(
 
         when {
           XML_SNIFF_PREFIXES.any { prefix.startsWith(it, ignoreCase = true) } -> {
-            return parseXmlFeed(
-              response = response,
-              content = ByteReadChannel(bytes),
-              url = url,
-              fetchFullContent = fetchFullContent,
-            )
+            return parseXmlFeed(response = response, content = ByteReadChannel(bytes), url = url)
           }
           prefix.startsWith("{") -> {
             val buffer = Buffer().apply { write(bytes) }
-            return parseJsonFeed(content = buffer, url = url, fetchFullContent = fetchFullContent)
+            return FeedFetchResult.Success(jsonFeedParser.parse(content = buffer, feedUrl = url))
           }
         }
       }
@@ -234,37 +222,29 @@ class FeedFetcher(
     response: HttpResponse,
     content: ByteReadChannel,
     url: String,
-    fetchFullContent: Boolean,
   ): FeedFetchResult {
     val charset = resolveCharset(response)
-    var feedPayload = xmlFeedParser.parse(feedUrl = url, content = content, charset = charset)
-
-    if (fetchFullContent) {
-      feedPayload = fetchFullContentForPosts(feedPayload)
-    }
-
+    val feedPayload = xmlFeedParser.parse(feedUrl = url, content = content, charset = charset)
     return FeedFetchResult.Success(feedPayload)
   }
 
-  private suspend fun parseJsonFeed(
-    content: Source,
-    url: String,
-    fetchFullContent: Boolean,
-  ): FeedFetchResult {
-    var feedPayload = jsonFeedParser.parse(content = content, feedUrl = url)
-
-    if (fetchFullContent) {
-      feedPayload = fetchFullContentForPosts(feedPayload)
-    }
-
-    return FeedFetchResult.Success(feedPayload)
-  }
-
-  private fun fetchFullContentForPosts(feedPayload: FeedPayload): FeedPayload {
+  private fun fetchFullContentForPosts(
+    feedPayload: FeedPayload,
+    shouldFetchFullContent: suspend (PostPayload) -> Boolean,
+  ): FeedPayload {
     val postsWithFullContent =
       feedPayload.posts.flatMapMerge(concurrency = FULL_CONTENT_CONCURRENCY) { post ->
         flow {
-          val fullContent = fullArticleFetcher.fetch(post.link).getOrNull()
+          val fullContent =
+            if (
+              post.link.isNotBlank() &&
+                UrlUtils.youTubeVideoId(post.link) == null &&
+                shouldFetchFullContent(post)
+            ) {
+              fullArticleFetcher.fetch(post.link).getOrNull()
+            } else {
+              null
+            }
           emit(post.copy(fullContent = fullContent))
         }
       }
@@ -275,7 +255,6 @@ class FeedFetcher(
   private suspend fun handleHttpRedirect(
     response: HttpResponse,
     url: Url,
-    fetchFullContent: Boolean,
     redirectCount: Int,
   ): FeedFetchResult {
     val headerLocation = response.headers["Location"]
@@ -291,11 +270,7 @@ class FeedFetcher(
       return FeedFetchResult.Error(Exception("Failed to fetch the feed"))
     }
 
-    return fetch(
-      url = redirectToUrl,
-      fetchFullContent = fetchFullContent,
-      redirectCount = redirectCount + 1,
-    )
+    return fetch(url = redirectToUrl, redirectCount = redirectCount + 1)
   }
 
   private fun fetchFeedLinkFromHtmlIfExists(

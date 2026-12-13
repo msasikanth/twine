@@ -46,6 +46,12 @@ class PostRepository(
     }
   }
 
+  suspend fun postIdsForFeed(feedId: String): Set<String> {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries.postIdsForFeed(feedId).executeAsList().toHashSet()
+    }
+  }
+
   suspend fun allPostsCount(
     activeSourceIds: List<String>,
     unreadOnly: Boolean? = null,
