@@ -64,6 +64,8 @@
   <string name="settingsAppInfoAndFeedback">App info &amp; feedback</string>
   <string name="moreMenuOptions">More menu options</string>
   <string name="settingsHeaderBehaviour">Behavior</string>
+  <string name="settingsBalanceFeedsByWebsiteTitle">Équilibrer les flux par site web</string>
+  <string name="settingsBalanceFeedsByWebsiteSubtitle">Lors de l'équilibrage, les flux d'un même site web comptent comme une seule source</string>
   <string name="settingsHeaderReadingAndBrowsing">Reading &amp; browsing</string>
   <string name="settingsHeaderFeedback">Feedback &amp; bug reports</string>
   <string name="settingsHeaderTheme">Theme</string>
@@ -218,6 +220,8 @@
   <string name="postsSortBy">Trier par</string>
   <string name="postsSortByPostDate">Date de publication</string>
   <string name="postsSortByPostAdded">Poste ajouté</string>
+  <string name="postsBalanceFeeds">Équilibrer les flux</string>
+  <string name="postsBalanceFeedsDescription">Alterne entre vos flux au sein de chaque journée</string>
   <string name="postsSortLatest">Le plus récent</string>
   <string name="postsSortOldest">Le plus ancien</string>
   <string name="buttonApply">Appliquer</string>

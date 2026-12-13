@@ -64,6 +64,8 @@
   <string name="settingsAppInfoAndFeedback">App info &amp; feedback</string>
   <string name="moreMenuOptions">More menu options</string>
   <string name="settingsHeaderBehaviour">Behavior</string>
+  <string name="settingsBalanceFeedsByWebsiteTitle">वेबसाइट के अनुसार फीड्स संतुलित करें</string>
+  <string name="settingsBalanceFeedsByWebsiteSubtitle">संतुलित करते समय, एक ही वेबसाइट के फीड्स को एक स्रोत माना जाएगा</string>
   <string name="settingsHeaderReadingAndBrowsing">Reading &amp; browsing</string>
   <string name="settingsHeaderFeedback">Feedback &amp; bug reports</string>
   <string name="settingsHeaderTheme">Theme</string>
@@ -218,6 +220,8 @@
   <string name="postsSortBy">क्रमबद्ध करें</string>
   <string name="postsSortByPostDate">पोस्ट की तारीख</string>
   <string name="postsSortByPostAdded">पोस्ट जोड़ी गई</string>
+  <string name="postsBalanceFeeds">फीड्स संतुलित करें</string>
+  <string name="postsBalanceFeedsDescription">हर दिन के भीतर आपके फीड्स को बारी-बारी से दिखाएँ</string>
   <string name="postsSortLatest">नवीनतम</string>
   <string name="postsSortOldest">सबसे पुराना</string>
   <string name="buttonApply">लागू करें</string>

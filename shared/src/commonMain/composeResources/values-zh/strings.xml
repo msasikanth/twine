@@ -64,6 +64,8 @@
   <string name="settingsAppInfoAndFeedback">应用信息 &amp; 反馈</string>
   <string name="moreMenuOptions">更多菜单选项</string>
   <string name="settingsHeaderBehaviour">行为</string>
+  <string name="settingsBalanceFeedsByWebsiteTitle">按网站平衡订阅源</string>
+  <string name="settingsBalanceFeedsByWebsiteSubtitle">平衡时，将同一网站的订阅源视为同一来源</string>
   <string name="settingsHeaderReadingAndBrowsing">阅读 &amp; 浏览</string>
   <string name="settingsHeaderFeedback">反馈 &amp; 问题报告</string>
   <string name="settingsHeaderTheme">主题</string>
@@ -218,6 +220,8 @@
   <string name="postsSortBy">排序方式</string>
   <string name="postsSortByPostDate">发布日期</string>
   <string name="postsSortByPostAdded">添加日期</string>
+  <string name="postsBalanceFeeds">平衡订阅源</string>
+  <string name="postsBalanceFeedsDescription">在每一天内轮流显示各订阅源的文章</string>
   <string name="postsSortLatest">最新</string>
   <string name="postsSortOldest">最早</string>
   <string name="buttonApply">应用</string>
