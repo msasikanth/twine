@@ -198,7 +198,7 @@ private fun OnboardingContent(onEvent: (OnboardingEvent) -> Unit, modifier: Modi
             painter = painterResource(Res.drawable.ic_launcher_foreground),
             contentDescription = null,
             tint = colorScheme.onPrimary,
-            modifier = Modifier.requiredSize(112.dp),
+            modifier = Modifier.fillMaxSize(),
           )
         }
 
