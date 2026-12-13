@@ -413,7 +413,75 @@ LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC;
 
 featuredPostsBalanced:
-WITH ranked AS (
+WITH feedKeys AS (
+  SELECT
+    feedId,
+    CASE
+      WHEN :groupFeedsByWebsite AND host != '' AND host NOT IN (
+        'youtube.com',
+        'm.youtube.com',
+        'music.youtube.com',
+        'youtu.be',
+        'github.com',
+        'gist.github.com',
+        'gitlab.com',
+        'codeberg.org',
+        'reddit.com',
+        'old.reddit.com',
+        'medium.com',
+        'substack.com',
+        'mastodon.social',
+        'mastodon.online',
+        'bsky.app',
+        'x.com',
+        'twitter.com',
+        'nitter.net',
+        'tumblr.com',
+        'wordpress.com',
+        'blogger.com',
+        'vimeo.com',
+        'twitch.tv',
+        'soundcloud.com',
+        'open.spotify.com',
+        'podcasts.apple.com',
+        'news.google.com',
+        'rsshub.app',
+        't.me',
+        'instagram.com',
+        'facebook.com',
+        'threads.net',
+        'letterboxd.com',
+        'goodreads.com'
+      ) THEN host
+      ELSE feedId
+    END AS sourceKey
+  FROM (
+    SELECT
+      feedId,
+      CASE WHEN rawHost LIKE 'www.%' THEN substr(rawHost, 5) ELSE rawHost END AS host
+    FROM (
+      SELECT
+        id AS feedId,
+        lower(
+          CASE
+            WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1)
+            ELSE rest
+          END
+        ) AS rawHost
+      FROM (
+        SELECT
+          id,
+          CASE
+            WHEN instr(homepageLink, '://') > 0
+              THEN substr(homepageLink, instr(homepageLink, '://') + 3)
+            ELSE homepageLink
+          END AS rest
+        FROM feed
+      )
+    )
+  )
+),
+ranked AS (
   SELECT
     post.rowid AS postRowId,
     post.id AS postId,
@@ -423,11 +491,12 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), fk.sourceKey
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank
   FROM post
   INNER JOIN feed ON post.sourceId = feed.id
+  INNER JOIN feedKeys fk ON fk.feedId = post.sourceId
   WHERE
     post.imageUrl IS NOT NULL AND
     post.postDate > :featuredPostsAfter AND
@@ -721,7 +790,75 @@ ORDER BY
   post.id ASC;
 
 allPostsBalanced:
-WITH ranked AS (
+WITH feedKeys AS (
+  SELECT
+    feedId,
+    CASE
+      WHEN :groupFeedsByWebsite AND host != '' AND host NOT IN (
+        'youtube.com',
+        'm.youtube.com',
+        'music.youtube.com',
+        'youtu.be',
+        'github.com',
+        'gist.github.com',
+        'gitlab.com',
+        'codeberg.org',
+        'reddit.com',
+        'old.reddit.com',
+        'medium.com',
+        'substack.com',
+        'mastodon.social',
+        'mastodon.online',
+        'bsky.app',
+        'x.com',
+        'twitter.com',
+        'nitter.net',
+        'tumblr.com',
+        'wordpress.com',
+        'blogger.com',
+        'vimeo.com',
+        'twitch.tv',
+        'soundcloud.com',
+        'open.spotify.com',
+        'podcasts.apple.com',
+        'news.google.com',
+        'rsshub.app',
+        't.me',
+        'instagram.com',
+        'facebook.com',
+        'threads.net',
+        'letterboxd.com',
+        'goodreads.com'
+      ) THEN host
+      ELSE feedId
+    END AS sourceKey
+  FROM (
+    SELECT
+      feedId,
+      CASE WHEN rawHost LIKE 'www.%' THEN substr(rawHost, 5) ELSE rawHost END AS host
+    FROM (
+      SELECT
+        id AS feedId,
+        lower(
+          CASE
+            WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1)
+            ELSE rest
+          END
+        ) AS rawHost
+      FROM (
+        SELECT
+          id,
+          CASE
+            WHEN instr(homepageLink, '://') > 0
+              THEN substr(homepageLink, instr(homepageLink, '://') + 3)
+            ELSE homepageLink
+          END AS rest
+        FROM feed
+      )
+    )
+  )
+),
+ranked AS (
   SELECT
     post.rowid AS postRowId,
     post.id AS postId,
@@ -731,11 +868,12 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), fk.sourceKey
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank
   FROM post
   INNER JOIN feed ON post.sourceId = feed.id
+  INNER JOIN feedKeys fk ON fk.feedId = post.sourceId
   WHERE
     post.postDate > :postsAfter AND
     post.createdAt < :postsUpperBound AND
@@ -1096,7 +1234,75 @@ ORDER BY
   post.id ASC;
 
 nonFeaturedPostsBalanced:
-WITH featuredRanked AS (
+WITH feedKeys AS (
+  SELECT
+    feedId,
+    CASE
+      WHEN :groupFeedsByWebsite AND host != '' AND host NOT IN (
+        'youtube.com',
+        'm.youtube.com',
+        'music.youtube.com',
+        'youtu.be',
+        'github.com',
+        'gist.github.com',
+        'gitlab.com',
+        'codeberg.org',
+        'reddit.com',
+        'old.reddit.com',
+        'medium.com',
+        'substack.com',
+        'mastodon.social',
+        'mastodon.online',
+        'bsky.app',
+        'x.com',
+        'twitter.com',
+        'nitter.net',
+        'tumblr.com',
+        'wordpress.com',
+        'blogger.com',
+        'vimeo.com',
+        'twitch.tv',
+        'soundcloud.com',
+        'open.spotify.com',
+        'podcasts.apple.com',
+        'news.google.com',
+        'rsshub.app',
+        't.me',
+        'instagram.com',
+        'facebook.com',
+        'threads.net',
+        'letterboxd.com',
+        'goodreads.com'
+      ) THEN host
+      ELSE feedId
+    END AS sourceKey
+  FROM (
+    SELECT
+      feedId,
+      CASE WHEN rawHost LIKE 'www.%' THEN substr(rawHost, 5) ELSE rawHost END AS host
+    FROM (
+      SELECT
+        id AS feedId,
+        lower(
+          CASE
+            WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1)
+            ELSE rest
+          END
+        ) AS rawHost
+      FROM (
+        SELECT
+          id,
+          CASE
+            WHEN instr(homepageLink, '://') > 0
+              THEN substr(homepageLink, instr(homepageLink, '://') + 3)
+            ELSE homepageLink
+          END AS rest
+        FROM feed
+      )
+    )
+  )
+),
+featuredRanked AS (
   SELECT
     p2.rowid AS postRowId,
     p2.id AS postId,
@@ -1106,11 +1312,12 @@ WITH featuredRanked AS (
     p2.createdAt AS postCreatedAt,
     date(p2.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY date(p2.postDate / 1000, 'unixepoch', 'localtime'), p2.sourceId
+      PARTITION BY date(p2.postDate / 1000, 'unixepoch', 'localtime'), fk2.sourceKey
       ORDER BY p2.postDate DESC, p2.createdAt DESC, p2.id DESC
     ) AS sourceRank
   FROM post p2
   INNER JOIN feed f2 ON p2.sourceId = f2.id
+  INNER JOIN feedKeys fk2 ON fk2.feedId = p2.sourceId
   WHERE
     p2.imageUrl IS NOT NULL AND
     p2.postDate > :featuredPostsAfter AND
@@ -1141,11 +1348,12 @@ ranked AS (
     post.createdAt AS postCreatedAt,
     date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), fk.sourceKey
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank
   FROM post
   INNER JOIN feed ON post.sourceId = feed.id
+  INNER JOIN feedKeys fk ON fk.feedId = post.sourceId
   WHERE
     post.id NOT IN (SELECT id FROM featured) AND
     post.postDate > :postsAfter AND
@@ -1376,7 +1584,75 @@ WHERE
   (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
 
 unreadPostRowsAboveBalancedOrder:
-WITH ranked AS (
+WITH feedKeys AS (
+  SELECT
+    feedId,
+    CASE
+      WHEN :groupFeedsByWebsite AND host != '' AND host NOT IN (
+        'youtube.com',
+        'm.youtube.com',
+        'music.youtube.com',
+        'youtu.be',
+        'github.com',
+        'gist.github.com',
+        'gitlab.com',
+        'codeberg.org',
+        'reddit.com',
+        'old.reddit.com',
+        'medium.com',
+        'substack.com',
+        'mastodon.social',
+        'mastodon.online',
+        'bsky.app',
+        'x.com',
+        'twitter.com',
+        'nitter.net',
+        'tumblr.com',
+        'wordpress.com',
+        'blogger.com',
+        'vimeo.com',
+        'twitch.tv',
+        'soundcloud.com',
+        'open.spotify.com',
+        'podcasts.apple.com',
+        'news.google.com',
+        'rsshub.app',
+        't.me',
+        'instagram.com',
+        'facebook.com',
+        'threads.net',
+        'letterboxd.com',
+        'goodreads.com'
+      ) THEN host
+      ELSE feedId
+    END AS sourceKey
+  FROM (
+    SELECT
+      feedId,
+      CASE WHEN rawHost LIKE 'www.%' THEN substr(rawHost, 5) ELSE rawHost END AS host
+    FROM (
+      SELECT
+        id AS feedId,
+        lower(
+          CASE
+            WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1)
+            ELSE rest
+          END
+        ) AS rawHost
+      FROM (
+        SELECT
+          id,
+          CASE
+            WHEN instr(homepageLink, '://') > 0
+              THEN substr(homepageLink, instr(homepageLink, '://') + 3)
+            ELSE homepageLink
+          END AS rest
+        FROM feed
+      )
+    )
+  )
+),
+ranked AS (
   SELECT
     post.rowid AS postRowId,
     post.id AS postId,
@@ -1386,11 +1662,12 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), fk.sourceKey
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank
   FROM post
   INNER JOIN feed ON post.sourceId = feed.id
+  INNER JOIN feedKeys fk ON fk.feedId = post.sourceId
   WHERE
     (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
     post.postDate > :postsAfter AND
@@ -1422,7 +1699,75 @@ WHERE
   );
 
 unreadPostRowsBelowBalancedOrder:
-WITH ranked AS (
+WITH feedKeys AS (
+  SELECT
+    feedId,
+    CASE
+      WHEN :groupFeedsByWebsite AND host != '' AND host NOT IN (
+        'youtube.com',
+        'm.youtube.com',
+        'music.youtube.com',
+        'youtu.be',
+        'github.com',
+        'gist.github.com',
+        'gitlab.com',
+        'codeberg.org',
+        'reddit.com',
+        'old.reddit.com',
+        'medium.com',
+        'substack.com',
+        'mastodon.social',
+        'mastodon.online',
+        'bsky.app',
+        'x.com',
+        'twitter.com',
+        'nitter.net',
+        'tumblr.com',
+        'wordpress.com',
+        'blogger.com',
+        'vimeo.com',
+        'twitch.tv',
+        'soundcloud.com',
+        'open.spotify.com',
+        'podcasts.apple.com',
+        'news.google.com',
+        'rsshub.app',
+        't.me',
+        'instagram.com',
+        'facebook.com',
+        'threads.net',
+        'letterboxd.com',
+        'goodreads.com'
+      ) THEN host
+      ELSE feedId
+    END AS sourceKey
+  FROM (
+    SELECT
+      feedId,
+      CASE WHEN rawHost LIKE 'www.%' THEN substr(rawHost, 5) ELSE rawHost END AS host
+    FROM (
+      SELECT
+        id AS feedId,
+        lower(
+          CASE
+            WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1)
+            ELSE rest
+          END
+        ) AS rawHost
+      FROM (
+        SELECT
+          id,
+          CASE
+            WHEN instr(homepageLink, '://') > 0
+              THEN substr(homepageLink, instr(homepageLink, '://') + 3)
+            ELSE homepageLink
+          END AS rest
+        FROM feed
+      )
+    )
+  )
+),
+ranked AS (
   SELECT
     post.rowid AS postRowId,
     post.id AS postId,
@@ -1432,11 +1777,12 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), fk.sourceKey
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank
   FROM post
   INNER JOIN feed ON post.sourceId = feed.id
+  INNER JOIN feedKeys fk ON fk.feedId = post.sourceId
   WHERE
     (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
     post.postDate > :postsAfter AND
@@ -1634,7 +1980,75 @@ WHERE
   (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
 
 postPositionBalanced:
-WITH ranked AS (
+WITH feedKeys AS (
+  SELECT
+    feedId,
+    CASE
+      WHEN :groupFeedsByWebsite AND host != '' AND host NOT IN (
+        'youtube.com',
+        'm.youtube.com',
+        'music.youtube.com',
+        'youtu.be',
+        'github.com',
+        'gist.github.com',
+        'gitlab.com',
+        'codeberg.org',
+        'reddit.com',
+        'old.reddit.com',
+        'medium.com',
+        'substack.com',
+        'mastodon.social',
+        'mastodon.online',
+        'bsky.app',
+        'x.com',
+        'twitter.com',
+        'nitter.net',
+        'tumblr.com',
+        'wordpress.com',
+        'blogger.com',
+        'vimeo.com',
+        'twitch.tv',
+        'soundcloud.com',
+        'open.spotify.com',
+        'podcasts.apple.com',
+        'news.google.com',
+        'rsshub.app',
+        't.me',
+        'instagram.com',
+        'facebook.com',
+        'threads.net',
+        'letterboxd.com',
+        'goodreads.com'
+      ) THEN host
+      ELSE feedId
+    END AS sourceKey
+  FROM (
+    SELECT
+      feedId,
+      CASE WHEN rawHost LIKE 'www.%' THEN substr(rawHost, 5) ELSE rawHost END AS host
+    FROM (
+      SELECT
+        id AS feedId,
+        lower(
+          CASE
+            WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1)
+            ELSE rest
+          END
+        ) AS rawHost
+      FROM (
+        SELECT
+          id,
+          CASE
+            WHEN instr(homepageLink, '://') > 0
+              THEN substr(homepageLink, instr(homepageLink, '://') + 3)
+            ELSE homepageLink
+          END AS rest
+        FROM feed
+      )
+    )
+  )
+),
+ranked AS (
   SELECT
     post.rowid AS postRowId,
     post.id AS postId,
@@ -1644,11 +2058,12 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), fk.sourceKey
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank
   FROM post
   INNER JOIN feed ON post.sourceId = feed.id
+  INNER JOIN feedKeys fk ON fk.feedId = post.sourceId
   WHERE
     post.postDate > :postsAfter AND
     post.createdAt < :postsUpperBound AND
@@ -1816,7 +2231,75 @@ WHERE
   (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
 
 nonFeaturedPostPositionBalanced:
-WITH featuredRanked AS (
+WITH feedKeys AS (
+  SELECT
+    feedId,
+    CASE
+      WHEN :groupFeedsByWebsite AND host != '' AND host NOT IN (
+        'youtube.com',
+        'm.youtube.com',
+        'music.youtube.com',
+        'youtu.be',
+        'github.com',
+        'gist.github.com',
+        'gitlab.com',
+        'codeberg.org',
+        'reddit.com',
+        'old.reddit.com',
+        'medium.com',
+        'substack.com',
+        'mastodon.social',
+        'mastodon.online',
+        'bsky.app',
+        'x.com',
+        'twitter.com',
+        'nitter.net',
+        'tumblr.com',
+        'wordpress.com',
+        'blogger.com',
+        'vimeo.com',
+        'twitch.tv',
+        'soundcloud.com',
+        'open.spotify.com',
+        'podcasts.apple.com',
+        'news.google.com',
+        'rsshub.app',
+        't.me',
+        'instagram.com',
+        'facebook.com',
+        'threads.net',
+        'letterboxd.com',
+        'goodreads.com'
+      ) THEN host
+      ELSE feedId
+    END AS sourceKey
+  FROM (
+    SELECT
+      feedId,
+      CASE WHEN rawHost LIKE 'www.%' THEN substr(rawHost, 5) ELSE rawHost END AS host
+    FROM (
+      SELECT
+        id AS feedId,
+        lower(
+          CASE
+            WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1)
+            ELSE rest
+          END
+        ) AS rawHost
+      FROM (
+        SELECT
+          id,
+          CASE
+            WHEN instr(homepageLink, '://') > 0
+              THEN substr(homepageLink, instr(homepageLink, '://') + 3)
+            ELSE homepageLink
+          END AS rest
+        FROM feed
+      )
+    )
+  )
+),
+featuredRanked AS (
   SELECT
     p2.rowid AS postRowId,
     p2.id AS postId,
@@ -1826,11 +2309,12 @@ WITH featuredRanked AS (
     p2.createdAt AS postCreatedAt,
     date(p2.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY date(p2.postDate / 1000, 'unixepoch', 'localtime'), p2.sourceId
+      PARTITION BY date(p2.postDate / 1000, 'unixepoch', 'localtime'), fk2.sourceKey
       ORDER BY p2.postDate DESC, p2.createdAt DESC, p2.id DESC
     ) AS sourceRank
   FROM post p2
   INNER JOIN feed f2 ON p2.sourceId = f2.id
+  INNER JOIN feedKeys fk2 ON fk2.feedId = p2.sourceId
   WHERE
     p2.imageUrl IS NOT NULL AND
     p2.postDate > :featuredPostsAfter AND
@@ -1861,11 +2345,12 @@ ranked AS (
     post.createdAt AS postCreatedAt,
     date(post.postDate / 1000, 'unixepoch', 'localtime') AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), post.sourceId
+      PARTITION BY date(post.postDate / 1000, 'unixepoch', 'localtime'), fk.sourceKey
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank
   FROM post
   INNER JOIN feed ON post.sourceId = feed.id
+  INNER JOIN feedKeys fk ON fk.feedId = post.sourceId
   WHERE
     post.id NOT IN (SELECT id FROM featured) AND
     post.postDate > :postsAfter AND

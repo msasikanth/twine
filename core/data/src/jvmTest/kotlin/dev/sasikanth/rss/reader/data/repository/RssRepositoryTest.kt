@@ -1120,13 +1120,17 @@ class RssRepositoryTest {
       assertEquals(emptyList(), repository.audioFeedsMissingCoverArt())
     }
 
-  private fun upsertTestFeed(id: String, name: String) {
+  private fun upsertTestFeed(
+    id: String,
+    name: String,
+    homepageLink: String = "https://$id.example.com",
+  ) {
     database.feedQueries.upsert(
       id = id,
       name = name,
       icon = "icon",
       description = "description",
-      homepageLink = "https://$id.example.com",
+      homepageLink = homepageLink,
       createdAt = Instant.fromEpochMilliseconds(0),
       link = "https://$id.example.com/rss",
       alwaysFetchSourceArticle = false,
@@ -1298,6 +1302,47 @@ class RssRepositoryTest {
         )
       assertEquals(index, position, "Position mismatch for $id")
     }
+  }
+
+  @Test
+  fun balancedSortTreatsFeedsFromTheSameWebsiteAsOneSource() = runTest {
+    upsertTestFeed(id = "tazMain", name = "taz", homepageLink = "https://www.taz.de/")
+    upsertTestFeed(id = "tazOeko", name = "taz Öko", homepageLink = "https://taz.de/Oeko/!p4610/")
+    upsertTestFeed(id = "ytOne", name = "Channel one", homepageLink = "https://youtube.com/c/one")
+    upsertTestFeed(id = "ytTwo", name = "Channel two", homepageLink = "https://youtube.com/c/two")
+
+    insertPost(id = "taz-0", sourceId = "tazMain", postDate = localTime(day = 11, hour = 20))
+    insertPost(id = "oeko-0", sourceId = "tazOeko", postDate = localTime(day = 11, hour = 19))
+    insertPost(id = "taz-1", sourceId = "tazMain", postDate = localTime(day = 11, hour = 18))
+    insertPost(id = "yt1-0", sourceId = "ytOne", postDate = localTime(day = 11, hour = 17))
+    insertPost(id = "yt2-0", sourceId = "ytTwo", postDate = localTime(day = 11, hour = 16))
+
+    val posts =
+      (repository
+          .allPosts(activeSourceIds = emptyList(), postsSortOrder = PostsSortOrder.Balanced)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+
+    assertEquals(listOf("taz-0", "yt1-0", "yt2-0", "oeko-0", "taz-1"), posts.map { it.id })
+
+    val perFeedPosts =
+      (repository
+          .allPosts(
+            activeSourceIds = emptyList(),
+            postsSortOrder = PostsSortOrder.Balanced,
+            groupFeedsByWebsite = false,
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+
+    assertEquals(
+      listOf("taz-0", "oeko-0", "yt1-0", "yt2-0", "taz-1"),
+      perFeedPosts.map { it.id },
+    )
   }
 
   @Test

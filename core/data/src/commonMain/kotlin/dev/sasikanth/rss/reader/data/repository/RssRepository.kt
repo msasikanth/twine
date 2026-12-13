@@ -401,6 +401,7 @@ class RssRepository(
     after: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): PagingSource<Int, ResolvedPost> {
     return postRepository.allPosts(
       activeSourceIds,
@@ -409,6 +410,7 @@ class RssRepository(
       after,
       postsUpperBound,
       sessionPostIds,
+      groupFeedsByWebsite = groupFeedsByWebsite,
     )
   }
 
@@ -421,6 +423,7 @@ class RssRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     limit: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): Flow<List<ResolvedPost>> {
     return postRepository.featuredPosts(
       activeSourceIds,
@@ -431,6 +434,7 @@ class RssRepository(
       postsUpperBound,
       limit,
       sessionPostIds,
+      groupFeedsByWebsite = groupFeedsByWebsite,
     )
   }
 
@@ -443,6 +447,7 @@ class RssRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     limit: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): List<ResolvedPost> {
     return postRepository.featuredPostsBlocking(
       activeSourceIds,
@@ -453,6 +458,7 @@ class RssRepository(
       postsUpperBound,
       limit,
       sessionPostIds,
+      groupFeedsByWebsite = groupFeedsByWebsite,
     )
   }
 
@@ -465,6 +471,7 @@ class RssRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     numberOfFeaturedPosts: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): PagingSource<Int, ResolvedPost> {
     return postRepository.nonFeaturedPosts(
       activeSourceIds,
@@ -475,6 +482,7 @@ class RssRepository(
       postsUpperBound,
       numberOfFeaturedPosts,
       sessionPostIds,
+      groupFeedsByWebsite = groupFeedsByWebsite,
     )
   }
 
@@ -487,6 +495,7 @@ class RssRepository(
     after: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): Int? {
     return postRepository.postPosition(
       postId,
@@ -497,6 +506,7 @@ class RssRepository(
       after,
       postsUpperBound,
       sessionPostIds,
+      groupFeedsByWebsite = groupFeedsByWebsite,
     )
   }
 
@@ -511,6 +521,7 @@ class RssRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     numberOfFeaturedPosts: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): Int? {
     return postRepository.nonFeaturedPostPosition(
       postId,
@@ -523,6 +534,7 @@ class RssRepository(
       postsUpperBound,
       numberOfFeaturedPosts,
       sessionPostIds,
+      groupFeedsByWebsite = groupFeedsByWebsite,
     )
   }
 
@@ -1221,6 +1233,7 @@ class RssRepository(
     featuredPosts: List<PostKey> = emptyList(),
     unreadOnly: Boolean? = null,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): Set<PostKey> {
     return markRelativePostsAsRead(
       postId = postId,
@@ -1234,6 +1247,7 @@ class RssRepository(
       featuredPosts = featuredPosts,
       unreadOnly = unreadOnly,
       sessionPostIds = sessionPostIds,
+      groupFeedsByWebsite = groupFeedsByWebsite,
       markAbove = true,
     )
   }
@@ -1250,6 +1264,7 @@ class RssRepository(
     featuredPosts: List<PostKey> = emptyList(),
     unreadOnly: Boolean? = null,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): Set<PostKey> {
     return markRelativePostsAsRead(
       postId = postId,
@@ -1263,6 +1278,7 @@ class RssRepository(
       featuredPosts = featuredPosts,
       unreadOnly = unreadOnly,
       sessionPostIds = sessionPostIds,
+      groupFeedsByWebsite = groupFeedsByWebsite,
       markAbove = false,
     )
   }
@@ -1280,6 +1296,7 @@ class RssRepository(
     unreadOnly: Boolean?,
     sessionPostIds: List<String>,
     markAbove: Boolean,
+    groupFeedsByWebsite: Boolean,
   ): Set<PostKey> {
     val activeSourceIdsSnapshot = activeSourceIds.toList()
     val featuredPostsSnapshot = featuredPosts.toList()
@@ -1328,6 +1345,7 @@ class RssRepository(
               val query =
                 if (markAbove) {
                   postQueries.unreadPostRowsAboveBalancedOrder(
+                    groupFeedsByWebsite = groupFeedsByWebsite,
                     isSourceIdsEmpty = isSourceIdsEmpty,
                     sourceIds = activeSourceIdsSnapshot,
                     unreadOnly = unreadOnly,
@@ -1342,6 +1360,7 @@ class RssRepository(
                   )
                 } else {
                   postQueries.unreadPostRowsBelowBalancedOrder(
+                    groupFeedsByWebsite = groupFeedsByWebsite,
                     isSourceIdsEmpty = isSourceIdsEmpty,
                     sourceIds = activeSourceIdsSnapshot,
                     unreadOnly = unreadOnly,

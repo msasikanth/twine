@@ -158,6 +158,8 @@
   <string name="settingsAlwaysFetchSourceArticleSubtitle">Updates all existing and newly added feeds. You can still change it per feed at any time.</string>
   <string name="settingsConfirmMarkAllAsReadTitle">Confirm mark all as read</string>
   <string name="settingsConfirmMarkAllAsReadSubtitle">Ask for confirmation before marking all articles as read</string>
+  <string name="settingsBalanceFeedsByWebsiteTitle">Balance feeds by website</string>
+  <string name="settingsBalanceFeedsByWebsiteSubtitle">When balancing feeds, count feeds from the same website as one source</string>
   <string name="settingsThemeAuto">Auto</string>
   <string name="settingsThemeLight">Light</string>
   <string name="settingsThemeDark">Dark</string>
@@ -315,8 +317,8 @@
   <string name="postsSortBy">Sort by</string>
   <string name="postsSortByPostDate">Post date</string>
   <string name="postsSortByPostAdded">Post added</string>
-  <string name="postsSortByBalanced">Balanced</string>
-  <string name="postsSortBalancedDescription">Newest days first. Within each day, posts rotate through your feeds so busy feeds don't crowd out the rest.</string>
+  <string name="postsBalanceFeeds">Balance feeds</string>
+  <string name="postsBalanceFeedsDescription">Rotate through feeds within each day</string>
   <string name="postsSortLatest">Newest</string>
   <string name="postsSortOldest">Oldest</string>
   <string name="buttonApply">Apply</string>

@@ -83,6 +83,8 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.settingsAlwaysFetchSourceArticleSubtitle
 import twine.shared.generated.resources.settingsAlwaysFetchSourceArticleTitle
+import twine.shared.generated.resources.settingsBalanceFeedsByWebsiteSubtitle
+import twine.shared.generated.resources.settingsBalanceFeedsByWebsiteTitle
 import twine.shared.generated.resources.settingsBrowserTypeSubtitle
 import twine.shared.generated.resources.settingsBrowserTypeTitle
 import twine.shared.generated.resources.settingsConfirmMarkAllAsReadSubtitle
@@ -293,6 +295,17 @@ private fun SettingsBehaviorContent(
             checked = state.confirmMarkAllAsRead,
             onValueChanged = { newValue ->
               dispatch(SettingsEvent.ToggleConfirmMarkAllAsRead(newValue))
+            },
+          )
+        }
+
+        item {
+          SettingsSwitchItem(
+            title = stringResource(Res.string.settingsBalanceFeedsByWebsiteTitle),
+            subtitle = stringResource(Res.string.settingsBalanceFeedsByWebsiteSubtitle),
+            checked = state.balanceFeedsByWebsite,
+            onValueChanged = { newValue ->
+              dispatch(SettingsEvent.ToggleBalanceFeedsByWebsite(newValue))
             },
           )
         }

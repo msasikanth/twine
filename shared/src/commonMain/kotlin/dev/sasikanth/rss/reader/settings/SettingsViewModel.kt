@@ -172,11 +172,28 @@ class SettingsViewModel(
         combine(
           settingsRepository.enableNotifications,
           settingsRepository.groupByFeedNotifications,
-          settingsRepository.confirmMarkAllAsRead,
+          combine(
+            settingsRepository.confirmMarkAllAsRead,
+            settingsRepository.balanceFeedsByWebsite,
+            ::Pair,
+          ),
           refreshPolicy.lastSyncedAtFlow,
           userRepository.user(),
-          ::SettingsGroup4,
-        ),
+        ) {
+          enableNotifications,
+          groupByFeedNotifications,
+          (confirmMarkAllAsRead, balanceFeedsByWebsite),
+          lastSyncedAt,
+          user ->
+          SettingsGroup4(
+            enableNotifications = enableNotifications,
+            groupByFeedNotifications = groupByFeedNotifications,
+            confirmMarkAllAsRead = confirmMarkAllAsRead,
+            balanceFeedsByWebsite = balanceFeedsByWebsite,
+            lastSyncedAt = lastSyncedAt,
+            user = user,
+          )
+        },
       ) { group1, combinedGroup, group3, group4 ->
         Settings(
           browserType = group1.browserType,
@@ -196,6 +213,7 @@ class SettingsViewModel(
           markAsReadOn = group1.markAsReadOn,
           audioMarkAsReadThreshold = group3.audioMarkAsReadThreshold,
           confirmMarkAllAsRead = group4.confirmMarkAllAsRead,
+          balanceFeedsByWebsite = group4.balanceFeedsByWebsite,
           homeViewMode = group3.homeViewMode,
           blockImages = group3.blockImages,
           enableNotifications = group4.enableNotifications,
@@ -227,6 +245,7 @@ class SettingsViewModel(
             markAsReadOn = settings.markAsReadOn,
             audioMarkAsReadThreshold = settings.audioMarkAsReadThreshold,
             confirmMarkAllAsRead = settings.confirmMarkAllAsRead,
+            balanceFeedsByWebsite = settings.balanceFeedsByWebsite,
             homeViewMode = settings.homeViewMode,
             blockImages = settings.blockImages,
             enableNotifications = settings.enableNotifications,
@@ -311,6 +330,7 @@ class SettingsViewModel(
       is SettingsEvent.ToggleAmoled -> toggleAmoled(event.value)
       is SettingsEvent.MarkAsReadOnChanged -> markAsReadOnChanged(event.newMarkAsReadOn)
       is SettingsEvent.ToggleConfirmMarkAllAsRead -> toggleConfirmMarkAllAsRead(event.value)
+      is SettingsEvent.ToggleBalanceFeedsByWebsite -> toggleBalanceFeedsByWebsite(event.value)
       is SettingsEvent.AudioMarkAsReadThresholdChanged ->
         audioMarkAsReadThresholdChanged(event.threshold)
       is SettingsEvent.LoadSubscriptionStatus -> loadSubscriptionStatus()
@@ -448,6 +468,10 @@ class SettingsViewModel(
 
   private fun toggleConfirmMarkAllAsRead(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleConfirmMarkAllAsRead(value) }
+  }
+
+  private fun toggleBalanceFeedsByWebsite(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleBalanceFeedsByWebsite(value) }
   }
 
   private fun audioMarkAsReadThresholdChanged(threshold: AudioMarkAsReadThreshold) {
@@ -589,6 +613,7 @@ private data class Settings(
   val markAsReadOn: MarkAsReadOn,
   val audioMarkAsReadThreshold: AudioMarkAsReadThreshold,
   val confirmMarkAllAsRead: Boolean,
+  val balanceFeedsByWebsite: Boolean,
   val homeViewMode: HomeViewMode,
   val blockImages: Boolean,
   val enableNotifications: Boolean,
@@ -648,6 +673,7 @@ private data class SettingsGroup4(
   val enableNotifications: Boolean,
   val groupByFeedNotifications: Boolean,
   val confirmMarkAllAsRead: Boolean,
+  val balanceFeedsByWebsite: Boolean,
   val lastSyncedAt: Instant?,
   val user: User?,
 )

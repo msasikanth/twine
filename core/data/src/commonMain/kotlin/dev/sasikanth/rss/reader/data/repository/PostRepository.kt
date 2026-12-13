@@ -74,6 +74,7 @@ class PostRepository(
     after: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): PagingSource<Int, ResolvedPost> {
     return QueryPagingSource(
       countQuery =
@@ -139,6 +140,7 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.allPostsBalanced(
+              groupFeedsByWebsite = groupFeedsByWebsite,
               postsAfter = after,
               postsUpperBound = postsUpperBound,
               isSourceIdsEmpty = activeSourceIds.isEmpty(),
@@ -163,6 +165,7 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     limit: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): Flow<List<ResolvedPost>> {
     val query =
       when (postsSortOrder) {
@@ -216,6 +219,7 @@ class PostRepository(
           )
         PostsSortOrder.Balanced ->
           postQueries.featuredPostsBalanced(
+            groupFeedsByWebsite = groupFeedsByWebsite,
             featuredPostsAfter = featuredPostsAfter,
             postsAfter = after,
             postsUpperBound = postsUpperBound,
@@ -240,6 +244,7 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     limit: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): List<ResolvedPost> {
     return withContext(dispatchersProvider.databaseRead) {
       val query =
@@ -294,6 +299,7 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.featuredPostsBalanced(
+              groupFeedsByWebsite = groupFeedsByWebsite,
               featuredPostsAfter = featuredPostsAfter,
               postsAfter = after,
               postsUpperBound = postsUpperBound,
@@ -319,6 +325,7 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     numberOfFeaturedPosts: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): PagingSource<Int, ResolvedPost> {
     return QueryPagingSource(
       countQuery =
@@ -395,6 +402,7 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.nonFeaturedPostsBalanced(
+              groupFeedsByWebsite = groupFeedsByWebsite,
               featuredPostsAfter = featuredPostsAfter,
               postsAfter = after,
               postsUpperBound = postsUpperBound,
@@ -421,6 +429,7 @@ class PostRepository(
     after: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): Int? {
     return withContext(dispatchersProvider.databaseRead) {
       val post =
@@ -482,6 +491,7 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.postPositionBalanced(
+              groupFeedsByWebsite = groupFeedsByWebsite,
               postId = postId,
               postSourceId = post.sourceId,
               isSourceIdsEmpty = activeSourceIds.isEmpty(),
@@ -508,6 +518,7 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     numberOfFeaturedPosts: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = true,
   ): Int? {
     return withContext(dispatchersProvider.databaseRead) {
       val post =
@@ -577,6 +588,7 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.nonFeaturedPostPositionBalanced(
+              groupFeedsByWebsite = groupFeedsByWebsite,
               postId = postId,
               postSourceId = post.sourceId,
               featuredPostsAfter = featuredPostsAfter,
