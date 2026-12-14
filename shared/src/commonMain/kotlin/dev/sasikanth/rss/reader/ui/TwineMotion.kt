@@ -50,12 +50,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -669,7 +669,7 @@ private val DEFAULT_BOTTOM_EDGE_FADE_EXTRA = 32.dp
 private val DEFAULT_TOP_EDGE_FADE_DISTANCE = 36.dp
 private const val TOP_EDGE_FADE_SCROLL_THRESHOLD_PX = 200f
 
-internal val LocalEdgeFadeSurfaceColor = staticCompositionLocalOf { Color.Unspecified }
+internal val LocalEdgeFadeSurfaceColor = compositionLocalOf { Color.Unspecified }
 
 @Composable
 internal fun Modifier.verticalAlphaEdgeFade(

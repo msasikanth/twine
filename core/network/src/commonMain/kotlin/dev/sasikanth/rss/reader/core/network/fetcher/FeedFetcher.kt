@@ -47,6 +47,7 @@ import io.ktor.utils.io.asSource
 import io.ktor.utils.io.readBuffer
 import korlibs.io.lang.Charset
 import korlibs.io.lang.Charsets
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
@@ -123,6 +124,8 @@ class FeedFetcher(
           FeedFetchResult.HttpStatusError(statusCode = response.status)
         }
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       FeedFetchResult.Error(e)
     }
