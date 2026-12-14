@@ -171,6 +171,7 @@ internal fun VideoReaderPage(
           topPadding = topPadding,
           onContentWidthChanged = onContentWidthChanged,
           horizontalPadding = 64.dp,
+          backdropVisibilityProvider = backdropVisibilityProvider,
         ),
     state = listState,
     overscrollEffect = null,
