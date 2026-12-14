@@ -426,7 +426,7 @@ class PostRepository(
           PostsSortOrder.Balanced ->
             postQueries.nonFeaturedPostsBalanced(
               dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-              featuredDayStart = balancedDayStart(featuredPostsAfter),
+              featuredDayStart = balancedDayStart(featuredPostsAfter).toEpochMilliseconds(),
               groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
               featuredPostsAfter = featuredPostsAfter,
               postsAfter = after,
@@ -616,8 +616,8 @@ class PostRepository(
           PostsSortOrder.Balanced ->
             postQueries.nonFeaturedPostPositionBalanced(
               dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-              featuredDayStart = balancedDayStart(featuredPostsAfter),
-              anchorDayStart = balancedDayStart(post.postDate),
+              featuredDayStart = balancedDayStart(featuredPostsAfter).toEpochMilliseconds(),
+              anchorDayStart = balancedDayStart(post.postDate).toEpochMilliseconds(),
               groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
               postId = postId,
               postSourceId = sourceId,
