@@ -143,7 +143,7 @@ class PostRepository(
           PostsSortOrder.Balanced ->
             postQueries.allPostsBalanced(
               dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-              groupFeedsByWebsite = groupFeedsByWebsite,
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
               postsAfter = after,
               postsUpperBound = postsUpperBound,
               isSourceIdsEmpty = activeSourceIds.isEmpty(),
@@ -224,7 +224,7 @@ class PostRepository(
           postQueries.featuredPostsBalanced(
             dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
             featuredDayStart = balancedDayStart(featuredPostsAfter),
-            groupFeedsByWebsite = groupFeedsByWebsite,
+            groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
             featuredPostsAfter = featuredPostsAfter,
             postsAfter = after,
             postsUpperBound = postsUpperBound,
@@ -306,7 +306,7 @@ class PostRepository(
             postQueries.featuredPostsBalanced(
               dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
               featuredDayStart = balancedDayStart(featuredPostsAfter),
-              groupFeedsByWebsite = groupFeedsByWebsite,
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
               featuredPostsAfter = featuredPostsAfter,
               postsAfter = after,
               postsUpperBound = postsUpperBound,
@@ -340,7 +340,7 @@ class PostRepository(
           postQueries.nonFeaturedPostsCountBalanced(
             dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
             featuredDayStart = balancedDayStart(featuredPostsAfter),
-            groupFeedsByWebsite = groupFeedsByWebsite,
+            groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
             featuredPostsAfter = featuredPostsAfter,
             postsAfter = after,
             postsUpperBound = postsUpperBound,
@@ -427,7 +427,7 @@ class PostRepository(
             postQueries.nonFeaturedPostsBalanced(
               dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
               featuredDayStart = balancedDayStart(featuredPostsAfter),
-              groupFeedsByWebsite = groupFeedsByWebsite,
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
               featuredPostsAfter = featuredPostsAfter,
               postsAfter = after,
               postsUpperBound = postsUpperBound,
@@ -518,7 +518,7 @@ class PostRepository(
             postQueries.postPositionBalanced(
               dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
               anchorDayStart = balancedDayStart(post.postDate),
-              groupFeedsByWebsite = groupFeedsByWebsite,
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
               postId = postId,
               postSourceId = sourceId,
               isSourceIdsEmpty = activeSourceIds.isEmpty(),
@@ -618,7 +618,7 @@ class PostRepository(
               dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
               featuredDayStart = balancedDayStart(featuredPostsAfter),
               anchorDayStart = balancedDayStart(post.postDate),
-              groupFeedsByWebsite = groupFeedsByWebsite,
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
               postId = postId,
               postSourceId = sourceId,
               featuredPostsAfter = featuredPostsAfter,

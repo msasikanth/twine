@@ -61,7 +61,7 @@ class BalancedDayAnchorTest {
 
     val start = balancedDayStart(Instant.parse("2026-12-12T21:15:00Z"), anchor)
 
-    assertEquals(Instant.parse("2026-12-11T23:00:00Z").toEpochMilliseconds(), start)
+    assertEquals(Instant.parse("2026-12-11T23:00:00Z"), start)
   }
 
   @Test
@@ -72,7 +72,7 @@ class BalancedDayAnchorTest {
     val past = balancedDayStart(Instant.DISTANT_PAST, anchor)
     val future = balancedDayStart(Instant.DISTANT_FUTURE, anchor)
 
-    assertTrue(past < Instant.parse("1900-01-01T00:00:00Z").toEpochMilliseconds())
-    assertTrue(future > Instant.parse("3000-01-01T00:00:00Z").toEpochMilliseconds())
+    assertTrue(past < Instant.parse("1900-01-01T00:00:00Z"))
+    assertTrue(future > Instant.parse("3000-01-01T00:00:00Z"))
   }
 }

@@ -424,7 +424,7 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN :groupFeedsByWebsite AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank,
     ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
@@ -734,7 +734,7 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN :groupFeedsByWebsite AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank,
     ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
@@ -1131,7 +1131,7 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN :groupFeedsByWebsite AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank,
     ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
@@ -1227,7 +1227,7 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN :groupFeedsByWebsite AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank,
     ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
@@ -1453,7 +1453,7 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN :groupFeedsByWebsite AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank,
     ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
@@ -1501,7 +1501,7 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN :groupFeedsByWebsite AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank,
     ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
@@ -1731,7 +1731,7 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN :groupFeedsByWebsite AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank,
     ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
@@ -1924,7 +1924,7 @@ WITH ranked AS (
     post.createdAt AS postCreatedAt,
     (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
     ROW_NUMBER() OVER (
-      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN :groupFeedsByWebsite AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
       ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
     ) AS sourceRank,
     ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)

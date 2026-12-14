@@ -1355,7 +1355,7 @@ class RssRepository(
                   postQueries.unreadPostRowsAboveBalancedOrder(
                     dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
                     anchorDayStart = balancedDayStart(postDate),
-groupFeedsByWebsite = groupFeedsByWebsite,
+                    groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
                     isSourceIdsEmpty = isSourceIdsEmpty,
                     sourceIds = activeSourceIdsSnapshot,
                     unreadOnly = unreadOnly,
@@ -1372,7 +1372,7 @@ groupFeedsByWebsite = groupFeedsByWebsite,
                   postQueries.unreadPostRowsBelowBalancedOrder(
                     dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
                     anchorDayStart = balancedDayStart(postDate),
-groupFeedsByWebsite = groupFeedsByWebsite,
+                    groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
                     isSourceIdsEmpty = isSourceIdsEmpty,
                     sourceIds = activeSourceIdsSnapshot,
                     unreadOnly = unreadOnly,
