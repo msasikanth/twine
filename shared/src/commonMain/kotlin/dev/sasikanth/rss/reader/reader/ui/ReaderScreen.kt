@@ -159,6 +159,7 @@ import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppColorScheme
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.LocalIsDarkTheme
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
@@ -880,350 +881,381 @@ internal fun ReaderScreen(
           Modifier
         }
 
-      Scaffold(
-        modifier = modifier.fillMaxSize().then(interactionModifier),
-        topBar = {
-          CenterAlignedTopAppBar(
-            modifier = rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled),
-            expandedHeight = 72.dp,
-            colors =
-              TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent,
-              ),
-            navigationIcon = {
-              when (navIcon) {
-                ReaderNavIcon.None -> Unit
-                ReaderNavIcon.Back -> {
-                  CircularIconButton(
-                    modifier = Modifier.padding(start = 12.dp),
-                    icon = TwineIcons.ArrowBack,
-                    label = stringResource(Res.string.buttonGoBack),
-                    onClick = onBack,
-                  )
-                }
-                ReaderNavIcon.Close -> {
-                  CircularIconButton(
-                    modifier = Modifier.padding(start = 12.dp),
-                    icon = TwineIcons.Close,
-                    label = stringResource(Res.string.buttonClose),
-                    onClick = onClose,
-                  )
-                }
-              }
-            },
-            title = {
-              ReaderTopBarTitle(pagerState = pagerState, totalPageCount = posts.itemCount)
-            },
-            actions = {
-              if (toggleReaderPaneExpanded != null) {
-                CircularIconButton(
-                  modifier = Modifier.padding(end = 12.dp),
-                  icon =
-                    if (isReaderPaneExpanded) {
-                      TwineIcons.CollapseContent
-                    } else {
-                      TwineIcons.ExpandContent
-                    },
-                  label =
-                    stringResource(
-                      if (isReaderPaneExpanded) {
-                        Res.string.readerCollapseScreen
-                      } else {
-                        Res.string.readerExpandScreen
-                      }
-                    ),
-                  onClick = toggleReaderPaneExpanded,
-                )
-              }
-            },
-          )
-        },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = readerContainerColor,
-        contentColor = Color.Unspecified,
-      ) { paddingValues ->
-        Box(modifier = Modifier.fillMaxSize()) {
-          val layoutDirection = LocalLayoutDirection.current
-          val sizeClass = LocalWindowSizeClass.current
-          val readerContentMaxWidth =
-            if (sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
-              960.dp
-            } else {
-              700.dp
-            }
+      val edgeFadeSurfaceColor = if (isFloatingPane) readerContainerColor else Color.Unspecified
 
-          val topInset = paddingValues.calculateTopPadding()
-          val panelBottomInset = readerActionsPanelBottomInset()
-          val readerContentPadding =
-            remember(topInset, panelBottomInset) {
-              PaddingValues(
-                top = topInset,
-                bottom = panelBottomInset + READER_ACTIONS_PANEL_COLLAPSED_HEIGHT,
-              )
-            }
-          val startInset = paddingValues.calculateStartPadding(layoutDirection)
-          val endInset = paddingValues.calculateEndPadding(layoutDirection)
-
-          val markdownComponents =
-            remember(isDarkTheme) {
-              markdownComponents(
-                text = { cm ->
-                  SafeMarkdownText(
-                    content = cm.node.safeUnescapedTextInNode(cm.content),
-                    node = cm.node,
-                    style = cm.typography.text,
-                  )
-                },
-                heading1 = { cm ->
-                  SafeMarkdownHeader(content = cm.content, node = cm.node, style = cm.typography.h1)
-                },
-                heading2 = { cm ->
-                  SafeMarkdownHeader(content = cm.content, node = cm.node, style = cm.typography.h2)
-                },
-                heading3 = { cm ->
-                  SafeMarkdownHeader(content = cm.content, node = cm.node, style = cm.typography.h3)
-                },
-                heading4 = { cm ->
-                  SafeMarkdownHeader(content = cm.content, node = cm.node, style = cm.typography.h4)
-                },
-                heading5 = { cm ->
-                  SafeMarkdownHeader(content = cm.content, node = cm.node, style = cm.typography.h5)
-                },
-                heading6 = { cm ->
-                  SafeMarkdownHeader(content = cm.content, node = cm.node, style = cm.typography.h6)
-                },
-                setextHeading1 = { cm ->
-                  SafeMarkdownHeader(
-                    content = cm.content,
-                    node = cm.node,
-                    style = cm.typography.h1,
-                    contentChildType = MarkdownTokenTypes.SETEXT_CONTENT,
-                  )
-                },
-                setextHeading2 = { cm ->
-                  SafeMarkdownHeader(
-                    content = cm.content,
-                    node = cm.node,
-                    style = cm.typography.h2,
-                    contentChildType = MarkdownTokenTypes.SETEXT_CONTENT,
-                  )
-                },
-                paragraph = { cm ->
-                  SafeMarkdownParagraph(
-                    content = cm.content,
-                    node = cm.node,
-                    style = cm.typography.paragraph,
-                  )
-                },
-                checkbox = { cm ->
-                  SafeMarkdownCheckBox(
-                    content = cm.content,
-                    node = cm.node,
-                    style = cm.typography.text,
-                  )
-                },
-                table = { cm -> ReaderMarkdownTable(cm) },
-                codeBlock = { cm ->
-                  SafeMarkdownHighlightedCodeBlock(
-                    content = cm.content,
-                    node = cm.node,
-                    isDarkTheme = isDarkTheme,
-                    showHeader = true,
-                  )
-                },
-                codeFence = { cm ->
-                  SafeMarkdownHighlightedCodeFence(
-                    content = cm.content,
-                    node = cm.node,
-                    isDarkTheme = isDarkTheme,
-                    showHeader = true,
-                  )
-                },
-              )
-            }
-
-          Box(modifier = Modifier.fillMaxSize()) {
-            if (effectivePageCount > 0) {
-              if (!useRootAmbientLayer) {
-                val backdropHeight =
-                  topInset +
-                    if (
-                      sizeClass.isWidthAtLeastBreakpoint(
-                        WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
-                      )
-                    ) {
-                      360.dp
-                    } else {
-                      320.dp
-                    }
-
-                ReaderAmbientBackdrop(
-                  posts = posts,
-                  pagerState = pagerState,
-                  isDarkTheme = isDarkTheme,
-                  enrichedPodcastArtworkUrls = enrichedPodcastArtworkUrls,
-                  scrollVisibilityProviders = pageBackdropVisibilityProviders,
-                  modifier =
-                    Modifier.fillMaxWidth().height(backdropHeight).align(Alignment.TopCenter),
-                  initialPost = initialPost,
-                  initialPostPage = targetInitialPage,
-                  scrimColor = if (isFloatingPane) readerContainerColor else null,
-                )
-              }
-
-              Box(modifier = Modifier.fillMaxSize().padding(start = startInset, end = endInset)) {
-                HorizontalPager(
-                  modifier =
-                    Modifier.widthIn(max = readerContentMaxWidth)
-                      .fillMaxSize()
-                      .align(Alignment.Center),
-                  state = pagerState,
-                  overscrollEffect = null,
-                  beyondViewportPageCount = if (hasInitialTransitionSettled) 1 else 0,
-                  key = { page ->
-                    resolveReaderPagePost(
-                        page = page,
-                        pagedItemCount = posts.itemCount,
-                        getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
-                        initialPost = initialPost,
-                        targetInitialPage = targetInitialPage,
-                      )
-                      ?.let { it.id + it.sourceId } ?: page
-                  },
-                ) { page ->
-                  val readerPost =
-                    if (page in 0 until posts.itemCount) {
-                      posts[page] ?: initialPost?.takeIf { page == targetInitialPage }
-                    } else {
-                      initialPost?.takeIf { page == targetInitialPage }
-                    }
-
-                  if (readerPost != null) {
-                    val pageViewModel = pageViewModelFactory.invoke(readerPost)
-                    val showFullArticle by
-                      pageViewModel.showFullArticle.collectAsStateWithLifecycle()
-
-                    DisposableEffect(readerPost.id) {
-                      onDispose {
-                        podcastHeroVisibility.remove(readerPost.id)
-                        pageBackdropVisibilityProviders.remove(readerPost.id)
-                        enrichedPodcastArtworkUrls.remove(readerPost.id)
-                      }
-                    }
-
-                    ReaderPage(
-                      modifier = Modifier.fillMaxSize(),
-                      contentPaddingValues = readerContentPadding,
-                      pageViewModel = pageViewModel,
-                      readerPost = readerPost,
-                      showFullArticle = showFullArticle,
-                      page = page,
-                      pagerState = pagerState,
-                      markdownComponents = markdownComponents,
-                      playbackStateFlow = viewModel.playbackState,
-                      isDarkTheme = isDarkTheme,
-                      themeVariant = effectiveThemeVariant,
-                      fromScreen = state.fromScreen,
-                      sharedElementScope =
-                        if (page == pagerState.currentPage) readerSharedScope else null,
-                      onBookmarkClick = {
-                        viewModel.dispatch(
-                          ReaderEvent.TogglePostBookmark(
-                            postId = readerPost.id,
-                            currentBookmarkStatus = readerPost.bookmarked,
-                          )
-                        )
-                      },
-                      onMarkAsUnread = {
-                        viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = readerPost.id))
-                      },
-                      onTogglePostRead = {
-                        viewModel.dispatch(
-                          ReaderEvent.TogglePostReadStatus(
-                            postId = readerPost.id,
-                            currentReadStatus = readerPost.read,
-                          )
-                        )
-                      },
-                      onImageClick = onImageClick,
-                      onWatchVideo = { url -> handleWatchVideo(url, false) },
-                      onVideoClick = { video -> handleWatchVideo(video.src, video.isDirect) },
-                      onOpenWebsite = {
-                        coroutineScope.launch { linkHandler.openLink(readerPost.link) }
-                      },
-                      onPauseAudio = viewModel::pauseAudio,
-                      onResumeAudio = viewModel::resumeAudio,
-                      onSeekAudio = viewModel::seekAudio,
-                      onSeekForward = viewModel::seekForward,
-                      onSeekBackward = viewModel::seekBackward,
-                      onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
-                      onOpenSleepTimer = {
-                        viewModel.dispatch(
-                          ReaderEvent.ShowPanelContent(
-                            ReaderPanelContent.SleepTimer(
-                              targetPostId = readerPost.id,
-                              openedFromPlayer = false,
-                            )
-                          )
-                        )
-                      },
-                      onHeroVisibilityChanged = { visible ->
-                        podcastHeroVisibility[readerPost.id] = visible
-                      },
-                      onBackdropVisibilityProviderChanged = { provider ->
-                        if (provider != null) {
-                          pageBackdropVisibilityProviders[readerPost.id] = provider
-                        } else {
-                          pageBackdropVisibilityProviders.remove(readerPost.id)
-                        }
-                      },
-                      onResolvedCoverArtUrlChanged = { url ->
-                        if (!url.isNullOrBlank()) {
-                          enrichedPodcastArtworkUrls[readerPost.id] = url
-                        } else {
-                          enrichedPodcastArtworkUrls.remove(readerPost.id)
-                        }
-                      },
+      CompositionLocalProvider(LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor) {
+        Scaffold(
+          modifier = modifier.fillMaxSize().then(interactionModifier),
+          topBar = {
+            CenterAlignedTopAppBar(
+              modifier = rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled),
+              expandedHeight = 72.dp,
+              colors =
+                TopAppBarDefaults.topAppBarColors(
+                  containerColor = Color.Transparent,
+                  scrolledContainerColor = Color.Transparent,
+                ),
+              navigationIcon = {
+                when (navIcon) {
+                  ReaderNavIcon.None -> Unit
+                  ReaderNavIcon.Back -> {
+                    CircularIconButton(
+                      modifier = Modifier.padding(start = 12.dp),
+                      icon = TwineIcons.ArrowBack,
+                      label = stringResource(Res.string.buttonGoBack),
+                      onClick = onBack,
+                    )
+                  }
+                  ReaderNavIcon.Close -> {
+                    CircularIconButton(
+                      modifier = Modifier.padding(start = 12.dp),
+                      icon = TwineIcons.Close,
+                      label = stringResource(Res.string.buttonClose),
+                      onClick = onClose,
                     )
                   }
                 }
+              },
+              title = {
+                ReaderTopBarTitle(pagerState = pagerState, totalPageCount = posts.itemCount)
+              },
+              actions = {
+                if (toggleReaderPaneExpanded != null) {
+                  CircularIconButton(
+                    modifier = Modifier.padding(end = 12.dp),
+                    icon =
+                      if (isReaderPaneExpanded) {
+                        TwineIcons.CollapseContent
+                      } else {
+                        TwineIcons.ExpandContent
+                      },
+                    label =
+                      stringResource(
+                        if (isReaderPaneExpanded) {
+                          Res.string.readerCollapseScreen
+                        } else {
+                          Res.string.readerExpandScreen
+                        }
+                      ),
+                    onClick = toggleReaderPaneExpanded,
+                  )
+                }
+              },
+            )
+          },
+          snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+          containerColor = readerContainerColor,
+          contentColor = Color.Unspecified,
+        ) { paddingValues ->
+          Box(modifier = Modifier.fillMaxSize()) {
+            val layoutDirection = LocalLayoutDirection.current
+            val sizeClass = LocalWindowSizeClass.current
+            val readerContentMaxWidth =
+              if (
+                sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+              ) {
+                960.dp
+              } else {
+                700.dp
+              }
+
+            val topInset = paddingValues.calculateTopPadding()
+            val panelBottomInset = readerActionsPanelBottomInset()
+            val readerContentPadding =
+              remember(topInset, panelBottomInset) {
+                PaddingValues(
+                  top = topInset,
+                  bottom = panelBottomInset + READER_ACTIONS_PANEL_COLLAPSED_HEIGHT,
+                )
+              }
+            val startInset = paddingValues.calculateStartPadding(layoutDirection)
+            val endInset = paddingValues.calculateEndPadding(layoutDirection)
+
+            val markdownComponents =
+              remember(isDarkTheme) {
+                markdownComponents(
+                  text = { cm ->
+                    SafeMarkdownText(
+                      content = cm.node.safeUnescapedTextInNode(cm.content),
+                      node = cm.node,
+                      style = cm.typography.text,
+                    )
+                  },
+                  heading1 = { cm ->
+                    SafeMarkdownHeader(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.h1,
+                    )
+                  },
+                  heading2 = { cm ->
+                    SafeMarkdownHeader(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.h2,
+                    )
+                  },
+                  heading3 = { cm ->
+                    SafeMarkdownHeader(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.h3,
+                    )
+                  },
+                  heading4 = { cm ->
+                    SafeMarkdownHeader(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.h4,
+                    )
+                  },
+                  heading5 = { cm ->
+                    SafeMarkdownHeader(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.h5,
+                    )
+                  },
+                  heading6 = { cm ->
+                    SafeMarkdownHeader(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.h6,
+                    )
+                  },
+                  setextHeading1 = { cm ->
+                    SafeMarkdownHeader(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.h1,
+                      contentChildType = MarkdownTokenTypes.SETEXT_CONTENT,
+                    )
+                  },
+                  setextHeading2 = { cm ->
+                    SafeMarkdownHeader(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.h2,
+                      contentChildType = MarkdownTokenTypes.SETEXT_CONTENT,
+                    )
+                  },
+                  paragraph = { cm ->
+                    SafeMarkdownParagraph(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.paragraph,
+                    )
+                  },
+                  checkbox = { cm ->
+                    SafeMarkdownCheckBox(
+                      content = cm.content,
+                      node = cm.node,
+                      style = cm.typography.text,
+                    )
+                  },
+                  table = { cm -> ReaderMarkdownTable(cm) },
+                  codeBlock = { cm ->
+                    SafeMarkdownHighlightedCodeBlock(
+                      content = cm.content,
+                      node = cm.node,
+                      isDarkTheme = isDarkTheme,
+                      showHeader = true,
+                    )
+                  },
+                  codeFence = { cm ->
+                    SafeMarkdownHighlightedCodeFence(
+                      content = cm.content,
+                      node = cm.node,
+                      isDarkTheme = isDarkTheme,
+                      showHeader = true,
+                    )
+                  },
+                )
+              }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+              if (effectivePageCount > 0) {
+                if (!useRootAmbientLayer) {
+                  val backdropHeight =
+                    topInset +
+                      if (
+                        sizeClass.isWidthAtLeastBreakpoint(
+                          WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
+                        )
+                      ) {
+                        360.dp
+                      } else {
+                        320.dp
+                      }
+
+                  ReaderAmbientBackdrop(
+                    posts = posts,
+                    pagerState = pagerState,
+                    isDarkTheme = isDarkTheme,
+                    enrichedPodcastArtworkUrls = enrichedPodcastArtworkUrls,
+                    scrollVisibilityProviders = pageBackdropVisibilityProviders,
+                    modifier =
+                      Modifier.fillMaxWidth().height(backdropHeight).align(Alignment.TopCenter),
+                    initialPost = initialPost,
+                    initialPostPage = targetInitialPage,
+                    scrimColor = if (isFloatingPane) readerContainerColor else null,
+                  )
+                }
+
+                Box(modifier = Modifier.fillMaxSize().padding(start = startInset, end = endInset)) {
+                  HorizontalPager(
+                    modifier =
+                      Modifier.widthIn(max = readerContentMaxWidth)
+                        .fillMaxSize()
+                        .align(Alignment.Center),
+                    state = pagerState,
+                    overscrollEffect = null,
+                    beyondViewportPageCount = if (hasInitialTransitionSettled) 1 else 0,
+                    key = { page ->
+                      resolveReaderPagePost(
+                          page = page,
+                          pagedItemCount = posts.itemCount,
+                          getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+                          initialPost = initialPost,
+                          targetInitialPage = targetInitialPage,
+                        )
+                        ?.let { it.id + it.sourceId } ?: page
+                    },
+                  ) { page ->
+                    val readerPost =
+                      if (page in 0 until posts.itemCount) {
+                        posts[page] ?: initialPost?.takeIf { page == targetInitialPage }
+                      } else {
+                        initialPost?.takeIf { page == targetInitialPage }
+                      }
+
+                    if (readerPost != null) {
+                      val pageViewModel = pageViewModelFactory.invoke(readerPost)
+                      val showFullArticle by
+                        pageViewModel.showFullArticle.collectAsStateWithLifecycle()
+
+                      DisposableEffect(readerPost.id) {
+                        onDispose {
+                          podcastHeroVisibility.remove(readerPost.id)
+                          pageBackdropVisibilityProviders.remove(readerPost.id)
+                          enrichedPodcastArtworkUrls.remove(readerPost.id)
+                        }
+                      }
+
+                      ReaderPage(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPaddingValues = readerContentPadding,
+                        pageViewModel = pageViewModel,
+                        readerPost = readerPost,
+                        showFullArticle = showFullArticle,
+                        page = page,
+                        pagerState = pagerState,
+                        markdownComponents = markdownComponents,
+                        playbackStateFlow = viewModel.playbackState,
+                        isDarkTheme = isDarkTheme,
+                        themeVariant = effectiveThemeVariant,
+                        fromScreen = state.fromScreen,
+                        sharedElementScope =
+                          if (page == pagerState.currentPage) readerSharedScope else null,
+                        onBookmarkClick = {
+                          viewModel.dispatch(
+                            ReaderEvent.TogglePostBookmark(
+                              postId = readerPost.id,
+                              currentBookmarkStatus = readerPost.bookmarked,
+                            )
+                          )
+                        },
+                        onMarkAsUnread = {
+                          viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = readerPost.id))
+                        },
+                        onTogglePostRead = {
+                          viewModel.dispatch(
+                            ReaderEvent.TogglePostReadStatus(
+                              postId = readerPost.id,
+                              currentReadStatus = readerPost.read,
+                            )
+                          )
+                        },
+                        onImageClick = onImageClick,
+                        onWatchVideo = { url -> handleWatchVideo(url, false) },
+                        onVideoClick = { video -> handleWatchVideo(video.src, video.isDirect) },
+                        onOpenWebsite = {
+                          coroutineScope.launch { linkHandler.openLink(readerPost.link) }
+                        },
+                        onPauseAudio = viewModel::pauseAudio,
+                        onResumeAudio = viewModel::resumeAudio,
+                        onSeekAudio = viewModel::seekAudio,
+                        onSeekForward = viewModel::seekForward,
+                        onSeekBackward = viewModel::seekBackward,
+                        onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
+                        onOpenSleepTimer = {
+                          viewModel.dispatch(
+                            ReaderEvent.ShowPanelContent(
+                              ReaderPanelContent.SleepTimer(
+                                targetPostId = readerPost.id,
+                                openedFromPlayer = false,
+                              )
+                            )
+                          )
+                        },
+                        onHeroVisibilityChanged = { visible ->
+                          podcastHeroVisibility[readerPost.id] = visible
+                        },
+                        onBackdropVisibilityProviderChanged = { provider ->
+                          if (provider != null) {
+                            pageBackdropVisibilityProviders[readerPost.id] = provider
+                          } else {
+                            pageBackdropVisibilityProviders.remove(readerPost.id)
+                          }
+                        },
+                        onResolvedCoverArtUrlChanged = { url ->
+                          if (!url.isNullOrBlank()) {
+                            enrichedPodcastArtworkUrls[readerPost.id] = url
+                          } else {
+                            enrichedPodcastArtworkUrls.remove(readerPost.id)
+                          }
+                        },
+                      )
+                    }
+                  }
+                }
               }
             }
-          }
 
-          if (state.isPanelExpanded) {
-            Box(
-              modifier =
-                Modifier.fillMaxSize()
-                  .pointerInput(Unit) {
-                    detectTapGestures { viewModel.dispatch(ReaderEvent.CollapsePanel) }
-                  }
-                  .align(Alignment.BottomCenter)
-            )
-          }
+            if (state.isPanelExpanded) {
+              Box(
+                modifier =
+                  Modifier.fillMaxSize()
+                    .pointerInput(Unit) {
+                      detectTapGestures { viewModel.dispatch(ReaderEvent.CollapsePanel) }
+                    }
+                    .align(Alignment.BottomCenter)
+              )
+            }
 
-          if (settledPost != null && settledPageViewModel != null) {
-            ReaderSettledActionsPanel(
-              modifier =
-                Modifier.align(Alignment.BottomCenter).padding(start = startInset, end = endInset),
-              sharedPillTransition =
-                rememberFloatingBottomBarSharedTransition(enabled = isReaderSharedChromeEnabled),
-              settledPost = settledPost,
-              settledPageViewModel = settledPageViewModel,
-              viewModel = viewModel,
-              isHeroVisible = podcastHeroVisibility[settledPost.id] ?: true,
-              isParentThemeDark = isParentThemeDark,
-              isDarkTheme = isDarkTheme,
-              panelContent = state.panelContent,
-              selectedFont = effectiveReaderFont,
-              appFont = effectiveAppFont,
-              selectedThemeVariant = effectiveThemeVariant,
-              fontScaleFactor = effectiveFontScaleFactor,
-              fontLineHeightFactor = effectiveLineHeightScaleFactor,
-              isSubscribed = state.isSubscribed,
-              overriddenDarkColorScheme = overriddenDarkColorScheme,
-            )
+            if (settledPost != null && settledPageViewModel != null) {
+              ReaderSettledActionsPanel(
+                modifier =
+                  Modifier.align(Alignment.BottomCenter)
+                    .padding(start = startInset, end = endInset),
+                sharedPillTransition =
+                  rememberFloatingBottomBarSharedTransition(enabled = isReaderSharedChromeEnabled),
+                settledPost = settledPost,
+                settledPageViewModel = settledPageViewModel,
+                viewModel = viewModel,
+                isHeroVisible = podcastHeroVisibility[settledPost.id] ?: true,
+                isParentThemeDark = isParentThemeDark,
+                isDarkTheme = isDarkTheme,
+                panelContent = state.panelContent,
+                selectedFont = effectiveReaderFont,
+                appFont = effectiveAppFont,
+                selectedThemeVariant = effectiveThemeVariant,
+                fontScaleFactor = effectiveFontScaleFactor,
+                fontLineHeightFactor = effectiveLineHeightScaleFactor,
+                isSubscribed = state.isSubscribed,
+                overriddenDarkColorScheme = overriddenDarkColorScheme,
+              )
+            }
           }
         }
       }
