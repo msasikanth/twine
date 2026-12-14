@@ -116,6 +116,7 @@ internal fun ArticleReaderPage(
           listState = listState,
           topPadding = topPadding,
           onContentWidthChanged = onContentWidthChanged,
+          backdropVisibilityProvider = backdropVisibilityProvider,
         ),
     state = listState,
     overscrollEffect = null,
