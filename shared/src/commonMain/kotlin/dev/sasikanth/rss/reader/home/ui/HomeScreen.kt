@@ -572,8 +572,12 @@ private fun HomeContent(
     PostsPreferencesSheet(
       postsType = state.postsType,
       postsSortOrder = state.postsSortOrder,
+      balanceFeedsByWebsite = state.balanceFeedsByWebsite,
       onApply = { postsType, postsSortOrder ->
         dispatch(HomeEvent.OnPostsSortFilterApplied(postsType, postsSortOrder))
+      },
+      onBalanceFeedsByWebsiteChange = { value ->
+        dispatch(HomeEvent.OnBalanceFeedsByWebsiteChanged(value))
       },
       onDismiss = { dispatch(HomeEvent.ShowPostsSortFilter(show = false)) },
     )
@@ -710,6 +714,7 @@ private fun HomeContent(
             source = latestState.activeSource,
             postsType = latestState.postsType,
             postsSortOrder = latestState.postsSortOrder,
+            balanceFeedsByWebsite = latestState.balanceFeedsByWebsite,
             showPostsSortFilter = latestState.showPostsSortFilter,
             listState = postsListState,
             hasUnreadPosts = latestState.hasUnreadPosts,
@@ -722,6 +727,9 @@ private fun HomeContent(
             onShowPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(true)) },
             onApplyPostsSortFilter = { postsType, postsSortOrder ->
               dispatch(HomeEvent.OnPostsSortFilterApplied(postsType, postsSortOrder))
+            },
+            onBalanceFeedsByWebsiteChange = { value ->
+              dispatch(HomeEvent.OnBalanceFeedsByWebsiteChanged(value))
             },
             onDismissPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(show = false)) },
             onMarkPostsAsRead = { dispatch(HomeEvent.MarkPostsAsRead(it)) },

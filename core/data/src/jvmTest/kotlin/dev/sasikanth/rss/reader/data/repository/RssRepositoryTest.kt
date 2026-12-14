@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup as FeedGroupModel
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
+import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source as SourceModel
 import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
@@ -43,6 +44,7 @@ import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.database.User
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
+import dev.sasikanth.rss.reader.data.utils.websiteHostOf
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import java.time.LocalDate
 import java.time.ZoneId
@@ -1141,6 +1143,11 @@ class RssRepositoryTest {
       lastFetchAttemptAt = null,
       lastSuccessfulFetchAt = null,
     )
+    database.feedQueries.updateWebsiteHost(
+      websiteHost = websiteHostOf(homepageLink),
+      id = id,
+      homepageLink = homepageLink,
+    )
   }
 
   private fun isPostRead(id: String, sourceId: String): Boolean {
@@ -1244,56 +1251,15 @@ class RssRepositoryTest {
 
   @Test
   fun balancedSortInterleavesFeedsWithinEachDay() = runTest {
-    upsertTestFeed(id = "news", name = "News")
-    upsertTestFeed(id = "blogA", name = "Blog A")
-    upsertTestFeed(id = "blogB", name = "Blog B")
-
-    for (i in 0 until 4) {
-      insertPost(
-        id = "news-today-$i",
-        sourceId = "news",
-        postDate = localTime(day = 11, hour = 20 - i),
-      )
-    }
-    insertPost(id = "blogA-today", sourceId = "blogA", postDate = localTime(day = 11, hour = 11))
-    insertPost(id = "blogB-today-0", sourceId = "blogB", postDate = localTime(day = 11, hour = 12))
-    insertPost(id = "blogB-today-1", sourceId = "blogB", postDate = localTime(day = 11, hour = 9))
-    insertPost(
-      id = "news-yesterday-0",
-      sourceId = "news",
-      postDate = localTime(day = 10, hour = 18),
-    )
-    insertPost(
-      id = "news-yesterday-1",
-      sourceId = "news",
-      postDate = localTime(day = 10, hour = 17),
-    )
-    insertPost(id = "blogA-yesterday", sourceId = "blogA", postDate = localTime(day = 10, hour = 8))
-
-    val expected =
-      listOf(
-        "news-today-0",
-        "blogB-today-0",
-        "blogA-today",
-        "news-today-1",
-        "blogB-today-1",
-        "news-today-2",
-        "news-today-3",
-        "news-yesterday-0",
-        "blogA-yesterday",
-        "news-yesterday-1",
-      )
+    insertBalancedFixture()
 
     val posts =
-      (repository
-          .allPosts(activeSourceIds = emptyList(), postsSortOrder = PostsSortOrder.Balanced)
-          .load(
-            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
-          ) as PagingSource.LoadResult.Page)
-        .data
-    assertEquals(expected, posts.map { it.id })
+      repository
+        .allPosts(activeSourceIds = emptyList(), postsSortOrder = PostsSortOrder.Balanced)
+        .loadIds()
+    assertEquals(balancedFixtureOrder, posts)
 
-    expected.forEachIndexed { index, id ->
+    balancedFixtureOrder.forEachIndexed { index, id ->
       val position =
         repository.postPosition(
           postId = id,
@@ -1305,7 +1271,80 @@ class RssRepositoryTest {
   }
 
   @Test
-  fun balancedSortTreatsFeedsFromTheSameWebsiteAsOneSource() = runTest {
+  fun balancedFeaturedPostsComeFromTheBalancedOrder() = runTest {
+    insertBalancedFixture()
+
+    val featured =
+      repository.featuredPostsBlocking(
+        activeSourceIds = emptyList(),
+        postsSortOrder = PostsSortOrder.Balanced,
+        limit = 2,
+      )
+    assertEquals(listOf("news-today-0", "blogA-today"), featured.map { it.id })
+
+    val nonFeatured =
+      repository
+        .nonFeaturedPosts(
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Balanced,
+          numberOfFeaturedPosts = 2,
+        )
+        .loadIds()
+    assertEquals(balancedFixtureOrder - featured.map { it.id }.toSet(), nonFeatured)
+
+    nonFeatured.forEachIndexed { index, id ->
+      val position =
+        repository.nonFeaturedPostPosition(
+          postId = id,
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Balanced,
+          numberOfFeaturedPosts = 2,
+        )
+      assertEquals(index, position, "Non-featured position mismatch for $id")
+    }
+  }
+
+  @Test
+  fun balancedUnreadOrderStaysStableAsPostsAreRead() = runTest {
+    insertBalancedFixture()
+    repository.updatePostReadStatus(read = true, id = "news-today-0", recordHistory = false)
+
+    val unread =
+      repository
+        .allPosts(
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Balanced,
+          unreadOnly = true,
+        )
+        .loadIds()
+    assertEquals(balancedFixtureOrder - "news-today-0", unread)
+
+    val readPostPosition =
+      repository.postPosition(
+        postId = "news-today-0",
+        sourceId = "news",
+        activeSourceIds = emptyList(),
+        postsSortOrder = PostsSortOrder.Balanced,
+        unreadOnly = true,
+      )
+    assertEquals(0, readPostPosition)
+  }
+
+  @Test
+  fun balancedPostPositionIsNullForUnknownPost() = runTest {
+    insertBalancedFixture()
+
+    val position =
+      repository.postPosition(
+        postId = "missing",
+        activeSourceIds = emptyList(),
+        postsSortOrder = PostsSortOrder.Balanced,
+      )
+    assertNull(position)
+  }
+
+  @Test
+  fun balancedSortGroupsFeedsFromTheSameWebsiteWhenEnabled() = runTest {
     upsertTestFeed(id = "tazMain", name = "taz", homepageLink = "https://www.taz.de/")
     upsertTestFeed(id = "tazOeko", name = "taz Öko", homepageLink = "https://taz.de/Oeko/!p4610/")
     upsertTestFeed(id = "ytOne", name = "Channel one", homepageLink = "https://youtube.com/c/one")
@@ -1317,29 +1356,21 @@ class RssRepositoryTest {
     insertPost(id = "yt1-0", sourceId = "ytOne", postDate = localTime(day = 11, hour = 17))
     insertPost(id = "yt2-0", sourceId = "ytTwo", postDate = localTime(day = 11, hour = 16))
 
-    val posts =
-      (repository
-          .allPosts(activeSourceIds = emptyList(), postsSortOrder = PostsSortOrder.Balanced)
-          .load(
-            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
-          ) as PagingSource.LoadResult.Page)
-        .data
+    val grouped =
+      repository
+        .allPosts(
+          activeSourceIds = emptyList(),
+          postsSortOrder = PostsSortOrder.Balanced,
+          groupFeedsByWebsite = true,
+        )
+        .loadIds()
+    assertEquals(listOf("taz-0", "yt1-0", "yt2-0", "oeko-0", "taz-1"), grouped)
 
-    assertEquals(listOf("taz-0", "yt1-0", "yt2-0", "oeko-0", "taz-1"), posts.map { it.id })
-
-    val perFeedPosts =
-      (repository
-          .allPosts(
-            activeSourceIds = emptyList(),
-            postsSortOrder = PostsSortOrder.Balanced,
-            groupFeedsByWebsite = false,
-          )
-          .load(
-            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
-          ) as PagingSource.LoadResult.Page)
-        .data
-
-    assertEquals(listOf("taz-0", "oeko-0", "yt1-0", "yt2-0", "taz-1"), perFeedPosts.map { it.id })
+    val perFeed =
+      repository
+        .allPosts(activeSourceIds = emptyList(), postsSortOrder = PostsSortOrder.Balanced)
+        .loadIds()
+    assertEquals(listOf("taz-0", "oeko-0", "yt1-0", "yt2-0", "taz-1"), perFeed)
   }
 
   @Test
@@ -1351,9 +1382,8 @@ class RssRepositoryTest {
       insertPost(id = "news-$i", sourceId = "news", postDate = localTime(day = 11, hour = 20 - i))
     }
     insertPost(id = "blog-0", sourceId = "blog", postDate = localTime(day = 11, hour = 8))
-    insertPost(id = "blog-1", sourceId = "blog", postDate = localTime(day = 11, hour = 7))
+    insertPost(id = "blog-1", sourceId = "blog", postDate = localTime(day = 10, hour = 7))
 
-    // Balanced order: news-0, blog-0, news-1, blog-1, news-2
     val anchor = repository.postOrNull("news-1")!!
     val markedAbove =
       repository.markPostsAboveAsRead(
@@ -1377,8 +1407,62 @@ class RssRepositoryTest {
         activeSourceIds = emptyList(),
         postsSortOrder = PostsSortOrder.Balanced,
       )
-    assertEquals(setOf(PostKey("blog-1", "blog"), PostKey("news-2", "news")), markedBelow)
+    assertEquals(setOf(PostKey("news-2", "news"), PostKey("blog-1", "blog")), markedBelow)
   }
+
+  private val balancedFixtureOrder =
+    listOf(
+      "news-today-0",
+      "blogB-today-0",
+      "blogA-today",
+      "news-today-1",
+      "blogB-today-1",
+      "news-today-2",
+      "news-today-3",
+      "news-yesterday-0",
+      "blogA-yesterday",
+      "news-yesterday-1",
+    )
+
+  private fun insertBalancedFixture() {
+    upsertTestFeed(id = "news", name = "News")
+    upsertTestFeed(id = "blogA", name = "Blog A")
+    upsertTestFeed(id = "blogB", name = "Blog B")
+
+    for (i in 0 until 4) {
+      insertPost(
+        id = "news-today-$i",
+        sourceId = "news",
+        postDate = localTime(day = 11, hour = 20 - i),
+        imageUrl = "https://example.com/news-$i.jpg",
+      )
+    }
+    insertPost(
+      id = "blogA-today",
+      sourceId = "blogA",
+      postDate = localTime(day = 11, hour = 11),
+      imageUrl = "https://example.com/blog-a.jpg",
+    )
+    insertPost(id = "blogB-today-0", sourceId = "blogB", postDate = localTime(day = 11, hour = 12))
+    insertPost(id = "blogB-today-1", sourceId = "blogB", postDate = localTime(day = 11, hour = 9))
+    insertPost(
+      id = "news-yesterday-0",
+      sourceId = "news",
+      postDate = localTime(day = 10, hour = 18),
+    )
+    insertPost(
+      id = "news-yesterday-1",
+      sourceId = "news",
+      postDate = localTime(day = 10, hour = 17),
+    )
+    insertPost(id = "blogA-yesterday", sourceId = "blogA", postDate = localTime(day = 10, hour = 8))
+  }
+
+  private suspend fun PagingSource<Int, ResolvedPost>.loadIds(): List<String> =
+    (load(PagingSource.LoadParams.Refresh(key = null, loadSize = 50, placeholdersEnabled = false))
+        as PagingSource.LoadResult.Page)
+      .data
+      .map { it.id }
 
   private fun localTime(day: Int, hour: Int): Instant =
     Instant.fromEpochMilliseconds(

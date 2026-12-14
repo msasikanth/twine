@@ -193,7 +193,7 @@ class SettingsRepository(
 
   val balanceFeedsByWebsite: Flow<Boolean> =
     dataStore.data
-      .map { preferences -> preferences[balanceFeedsByWebsiteKey] ?: true }
+      .map { preferences -> preferences[balanceFeedsByWebsiteKey] ?: false }
       .distinctUntilChanged()
 
   val audioMarkAsReadThreshold: Flow<AudioMarkAsReadThreshold> =

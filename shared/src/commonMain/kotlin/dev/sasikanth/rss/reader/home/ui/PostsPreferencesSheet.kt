@@ -77,6 +77,8 @@ import twine.shared.generated.resources.filter
 import twine.shared.generated.resources.postsAll
 import twine.shared.generated.resources.postsBalanceFeeds
 import twine.shared.generated.resources.postsBalanceFeedsDescription
+import twine.shared.generated.resources.postsGroupByWebsite
+import twine.shared.generated.resources.postsGroupByWebsiteDescription
 import twine.shared.generated.resources.postsLast24Hours
 import twine.shared.generated.resources.postsSortBy
 import twine.shared.generated.resources.postsSortByPostAdded
@@ -94,7 +96,9 @@ private val PopoverShape = SmoothRoundedCornerShape(24.dp)
 internal fun PostsPreferencesSheet(
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
+  balanceFeedsByWebsite: Boolean,
   onApply: (PostsType, PostsSortOrder) -> Unit,
+  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -115,7 +119,9 @@ internal fun PostsPreferencesSheet(
       PostsPreferencesContent(
         postsType = postsType,
         postsSortOrder = postsSortOrder,
+        balanceFeedsByWebsite = balanceFeedsByWebsite,
         onApply = onApply,
+        onBalanceFeedsByWebsiteChange = onBalanceFeedsByWebsiteChange,
       )
     }
   }
@@ -126,7 +132,9 @@ internal fun PostsPreferencesPopover(
   expanded: Boolean,
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
+  balanceFeedsByWebsite: Boolean,
   onApply: (PostsType, PostsSortOrder) -> Unit,
+  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -143,7 +151,9 @@ internal fun PostsPreferencesPopover(
       PostsPreferencesContent(
         postsType = postsType,
         postsSortOrder = postsSortOrder,
+        balanceFeedsByWebsite = balanceFeedsByWebsite,
         onApply = onApply,
+        onBalanceFeedsByWebsiteChange = onBalanceFeedsByWebsiteChange,
       )
     }
   }
@@ -153,7 +163,9 @@ internal fun PostsPreferencesPopover(
 private fun PostsPreferencesContent(
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
+  balanceFeedsByWebsite: Boolean,
   onApply: (PostsType, PostsSortOrder) -> Unit,
+  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var selectedPostsType by remember(postsType) { mutableStateOf(postsType) }
@@ -208,7 +220,7 @@ private fun PostsPreferencesContent(
           isSelected = selectedPostsType == PostsType.ALL,
           onClick = {
             selectedPostsType = PostsType.ALL
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
@@ -218,7 +230,7 @@ private fun PostsPreferencesContent(
           isSelected = selectedPostsType == PostsType.UNREAD,
           onClick = {
             selectedPostsType = PostsType.UNREAD
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
@@ -231,7 +243,7 @@ private fun PostsPreferencesContent(
           isSelected = selectedPostsType == PostsType.TODAY,
           onClick = {
             selectedPostsType = PostsType.TODAY
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
@@ -241,7 +253,7 @@ private fun PostsPreferencesContent(
           isSelected = selectedPostsType == PostsType.LAST_24_HOURS,
           onClick = {
             selectedPostsType = PostsType.LAST_24_HOURS
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
@@ -266,7 +278,6 @@ private fun PostsPreferencesContent(
         SortOptionTile(
           label = stringResource(Res.string.postsSortByPostDate),
           isSelected = selectedSortBy == SortBy.Date,
-          isDimmed = false,
           onClick = {
             selectedSortBy = SortBy.Date
             applySort()
@@ -276,7 +287,6 @@ private fun PostsPreferencesContent(
         SortOptionTile(
           label = stringResource(Res.string.postsSortByPostAdded),
           isSelected = !isBalanced && selectedSortBy == SortBy.Added,
-          isDimmed = isBalanced,
           onClick = {
             isBalanced = false
             selectedSortBy = SortBy.Added
@@ -290,7 +300,6 @@ private fun PostsPreferencesContent(
         SortOptionTile(
           label = stringResource(Res.string.postsSortLatest),
           isSelected = selectedSortDirection == SortDirection.Newest,
-          isDimmed = false,
           onClick = {
             selectedSortDirection = SortDirection.Newest
             applySort()
@@ -300,7 +309,6 @@ private fun PostsPreferencesContent(
         SortOptionTile(
           label = stringResource(Res.string.postsSortOldest),
           isSelected = !isBalanced && selectedSortDirection == SortDirection.Oldest,
-          isDimmed = isBalanced,
           onClick = {
             isBalanced = false
             selectedSortDirection = SortDirection.Oldest
@@ -316,7 +324,9 @@ private fun PostsPreferencesContent(
       color = AppTheme.colorScheme.outlineVariant,
     )
 
-    BalanceFeedsSwitch(
+    PreferenceSwitch(
+      title = stringResource(Res.string.postsBalanceFeeds),
+      subtitle = stringResource(Res.string.postsBalanceFeedsDescription),
       checked = isBalanced,
       onCheckedChange = { checked ->
         isBalanced = checked
@@ -327,11 +337,27 @@ private fun PostsPreferencesContent(
         applySort()
       },
     )
+
+    if (isBalanced) {
+      Spacer(Modifier.height(16.dp))
+
+      PreferenceSwitch(
+        title = stringResource(Res.string.postsGroupByWebsite),
+        subtitle = stringResource(Res.string.postsGroupByWebsiteDescription),
+        checked = balanceFeedsByWebsite,
+        onCheckedChange = onBalanceFeedsByWebsiteChange,
+      )
+    }
   }
 }
 
 @Composable
-private fun BalanceFeedsSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun PreferenceSwitch(
+  title: String,
+  subtitle: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+) {
   val interactionSource = remember { MutableInteractionSource() }
 
   Row(
@@ -343,12 +369,12 @@ private fun BalanceFeedsSwitch(checked: Boolean, onCheckedChange: (Boolean) -> U
   ) {
     Column(modifier = Modifier.weight(1f)) {
       Text(
-        text = stringResource(Res.string.postsBalanceFeeds),
+        text = title,
         style = MaterialTheme.typography.bodyLarge,
         color = AppTheme.colorScheme.onSurface,
       )
       Text(
-        text = stringResource(Res.string.postsBalanceFeedsDescription),
+        text = subtitle,
         style = MaterialTheme.typography.bodySmall,
         color = AppTheme.colorScheme.onSurfaceVariant,
       )
@@ -423,7 +449,6 @@ private fun FilterOptionTile(
 private fun SortOptionTile(
   label: String,
   isSelected: Boolean,
-  isDimmed: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -437,12 +462,7 @@ private fun SortOptionTile(
     )
   val textColor by
     animateColorAsState(
-      targetValue =
-        when {
-          isSelected -> colorScheme.inverseOnSurface
-          isDimmed -> colorScheme.onSurface.copy(alpha = 0.38f)
-          else -> colorScheme.onSurface
-        },
+      targetValue = if (isSelected) colorScheme.inverseOnSurface else colorScheme.onSurface,
       animationSpec = floatingQuickSpring(),
     )
 

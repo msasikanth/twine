@@ -64,8 +64,6 @@
   <string name="settingsAppInfoAndFeedback">App info &amp; feedback</string>
   <string name="moreMenuOptions">Дополнительные опции меню</string>
   <string name="settingsHeaderBehaviour">Настройки приложения</string>
-  <string name="settingsBalanceFeedsByWebsiteTitle">Объединять каналы одного сайта</string>
-  <string name="settingsBalanceFeedsByWebsiteSubtitle">При чередовании каналы одного сайта считаются одним источником</string>
   <string name="settingsHeaderReadingAndBrowsing">Reading &amp; browsing</string>
   <string name="settingsHeaderFeedback">Обратная связь и сообщения об ошибках</string>
   <string name="settingsHeaderTheme">Тема</string>
@@ -220,8 +218,6 @@
   <string name="postsSortBy">Сортировать по</string>
   <string name="postsSortByPostDate">Дата публикации</string>
   <string name="postsSortByPostAdded">Дата добавления</string>
-  <string name="postsBalanceFeeds">Чередовать каналы</string>
-  <string name="postsBalanceFeedsDescription">Показывать публикации разных каналов поочерёдно в пределах дня</string>
   <string name="postsSortLatest">Сначала новые</string>
   <string name="postsSortOldest">Сначала старые</string>
   <string name="buttonApply">Применить</string>

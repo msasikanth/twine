@@ -64,8 +64,6 @@
   <string name="settingsAppInfoAndFeedback">Uygulama ve geri bildirim</string>
   <string name="moreMenuOptions">Daha fazla seçenek</string>
   <string name="settingsHeaderBehaviour">İşleyiş</string>
-  <string name="settingsBalanceFeedsByWebsiteTitle">Akışları web sitesine göre dengele</string>
-  <string name="settingsBalanceFeedsByWebsiteSubtitle">Dengelerken aynı web sitesindeki akışlar tek kaynak sayılır</string>
   <string name="settingsHeaderReadingAndBrowsing">Okuma ve gezinme</string>
   <string name="settingsHeaderFeedback">Geri bildirim ve hata bildirimi</string>
   <string name="settingsHeaderTheme">Tema</string>
@@ -220,8 +218,6 @@
   <string name="postsSortBy">Sıralama ölçütü</string>
   <string name="postsSortByPostDate">Yayınlanma tarihi</string>
   <string name="postsSortByPostAdded">Eklenme tarihi</string>
-  <string name="postsBalanceFeeds">Akışları dengele</string>
-  <string name="postsBalanceFeedsDescription">Her gün içinde akışların arasında sırayla geçiş yap</string>
   <string name="postsSortLatest">En yeni</string>
   <string name="postsSortOldest">En eski</string>
   <string name="buttonApply">Uygula</string>

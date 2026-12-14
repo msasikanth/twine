@@ -28,7 +28,8 @@ CREATE TABLE feed(
   lastSuccessfulFetchAt INTEGER AS Instant,
   lastFetchErrorType TEXT,
   lastFetchErrorMessage TEXT,
-  isPaused INTEGER AS Boolean NOT NULL DEFAULT 0
+  isPaused INTEGER AS Boolean NOT NULL DEFAULT 0,
+  websiteHost TEXT
 );
 
 CREATE INDEX feed_link_index ON feed(link);
@@ -259,6 +260,9 @@ feedByLink:
 SELECT * FROM feed
 WHERE link = :link AND isDeleted = 0
 LIMIT 1;
+
+updateWebsiteHost:
+UPDATE feed SET websiteHost = :websiteHost WHERE id = :id AND homepageLink = :homepageLink;
 
 updateFeedLink:
 UPDATE feed

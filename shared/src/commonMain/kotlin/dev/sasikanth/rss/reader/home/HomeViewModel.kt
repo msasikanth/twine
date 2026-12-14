@@ -183,6 +183,8 @@ class HomeViewModel(
       is HomeEvent.UpdatePrevActiveSource -> updatePrevActiveSource(event)
       is HomeEvent.OnPostsSortFilterApplied -> onPostsSortFilterApplied(event)
       is HomeEvent.ShowPostsSortFilter -> showPostsSortFilter(event.show)
+      is HomeEvent.OnBalanceFeedsByWebsiteChanged ->
+        viewModelScope.launch { settingsRepository.toggleBalanceFeedsByWebsite(event.value) }
       is HomeEvent.OnPostClicked -> onPostClicked(event.post)
     }
   }
@@ -446,6 +448,10 @@ class HomeViewModel(
     settingsRepository.confirmMarkAllAsRead
       .distinctUntilChanged()
       .onEach { confirm -> state.update { it.copy(confirmMarkAllAsRead = confirm) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.balanceFeedsByWebsite
+      .onEach { value -> state.update { it.copy(balanceFeedsByWebsite = value) } }
       .launchIn(viewModelScope)
 
     combine(

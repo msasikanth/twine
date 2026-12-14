@@ -92,6 +92,7 @@ internal fun HomeTopAppBar(
   source: Source?,
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
+  balanceFeedsByWebsite: Boolean,
   showPostsSortFilter: Boolean,
   listState: LazyListState,
   hasUnreadPosts: Boolean,
@@ -103,6 +104,7 @@ internal fun HomeTopAppBar(
   onBackClicked: () -> Unit = {},
   onShowPostsSortFilter: () -> Unit,
   onApplyPostsSortFilter: (PostsType, PostsSortOrder) -> Unit,
+  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   onDismissPostsSortFilter: () -> Unit,
   onMarkPostsAsRead: (Source?) -> Unit,
 ) {
@@ -162,7 +164,9 @@ internal fun HomeTopAppBar(
               expanded = showPostsSortFilter,
               postsType = postsType,
               postsSortOrder = postsSortOrder,
+              balanceFeedsByWebsite = balanceFeedsByWebsite,
               onApply = onApplyPostsSortFilter,
+              onBalanceFeedsByWebsiteChange = onBalanceFeedsByWebsiteChange,
               onDismiss = onDismissPostsSortFilter,
             )
           }

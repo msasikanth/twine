@@ -64,8 +64,6 @@
   <string name="settingsAppInfoAndFeedback">App-Info &amp; Feedback</string>
   <string name="moreMenuOptions">Weitere Menüoptionen</string>
   <string name="settingsHeaderBehaviour">Verhalten</string>
-  <string name="settingsBalanceFeedsByWebsiteTitle">Feeds nach Website ausgleichen</string>
-  <string name="settingsBalanceFeedsByWebsiteSubtitle">Beim Ausgleichen zählen Feeds derselben Website als eine Quelle</string>
   <string name="settingsHeaderReadingAndBrowsing">Lesen &amp; Schmökern</string>
   <string name="settingsHeaderFeedback">Feedback &amp; Fehlerberichte</string>
   <string name="settingsHeaderTheme">Thema</string>
@@ -220,8 +218,6 @@
   <string name="postsSortBy">Sortieren nach</string>
   <string name="postsSortByPostDate">Beitragsdatum</string>
   <string name="postsSortByPostAdded">Beitrag hinzugefügt</string>
-  <string name="postsBalanceFeeds">Feeds ausgleichen</string>
-  <string name="postsBalanceFeedsDescription">Wechselt innerhalb jedes Tages zwischen deinen Feeds ab</string>
   <string name="postsSortLatest">Neueste</string>
   <string name="postsSortOldest">Älteste</string>
   <string name="buttonApply">Anwenden</string>

@@ -68,8 +68,6 @@ sealed interface SettingsEvent {
 
   data class ToggleConfirmMarkAllAsRead(val value: Boolean) : SettingsEvent
 
-  data class ToggleBalanceFeedsByWebsite(val value: Boolean) : SettingsEvent
-
   data class AudioMarkAsReadThresholdChanged(val threshold: AudioMarkAsReadThreshold) :
     SettingsEvent
 
