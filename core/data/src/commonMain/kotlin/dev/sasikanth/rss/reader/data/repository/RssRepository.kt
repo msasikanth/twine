@@ -61,6 +61,7 @@ import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.balancedDayAnchor
+import dev.sasikanth.rss.reader.data.utils.balancedDayStart
 import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
 import dev.sasikanth.rss.reader.data.utils.mapToFeedShowFavIconSettings
 import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
@@ -1352,8 +1353,8 @@ class RssRepository(
               val query =
                 if (markAbove) {
                   postQueries.unreadPostRowsAboveBalancedOrder(
-                    dayAnchor = balancedDayAnchor(),
-                    anchorPostDate = postDate,
+                    dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+                    anchorDayStart = balancedDayStart(postDate),
 groupFeedsByWebsite = groupFeedsByWebsite,
                     isSourceIdsEmpty = isSourceIdsEmpty,
                     sourceIds = activeSourceIdsSnapshot,
@@ -1369,8 +1370,8 @@ groupFeedsByWebsite = groupFeedsByWebsite,
                   )
                 } else {
                   postQueries.unreadPostRowsBelowBalancedOrder(
-                    dayAnchor = balancedDayAnchor(),
-                    anchorPostDate = postDate,
+                    dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+                    anchorDayStart = balancedDayStart(postDate),
 groupFeedsByWebsite = groupFeedsByWebsite,
                     isSourceIdsEmpty = isSourceIdsEmpty,
                     sourceIds = activeSourceIdsSnapshot,

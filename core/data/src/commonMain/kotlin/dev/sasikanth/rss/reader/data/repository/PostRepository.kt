@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.data.utils.balancedDayAnchor
+import dev.sasikanth.rss.reader.data.utils.balancedDayStart
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Instant
@@ -141,7 +142,7 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.allPostsBalanced(
-              dayAnchor = balancedDayAnchor(),
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
               groupFeedsByWebsite = groupFeedsByWebsite,
               postsAfter = after,
               postsUpperBound = postsUpperBound,
@@ -221,7 +222,8 @@ class PostRepository(
           )
         PostsSortOrder.Balanced ->
           postQueries.featuredPostsBalanced(
-            dayAnchor = balancedDayAnchor(),
+            dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+            featuredDayStart = balancedDayStart(featuredPostsAfter),
             groupFeedsByWebsite = groupFeedsByWebsite,
             featuredPostsAfter = featuredPostsAfter,
             postsAfter = after,
@@ -302,7 +304,8 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.featuredPostsBalanced(
-              dayAnchor = balancedDayAnchor(),
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+              featuredDayStart = balancedDayStart(featuredPostsAfter),
               groupFeedsByWebsite = groupFeedsByWebsite,
               featuredPostsAfter = featuredPostsAfter,
               postsAfter = after,
@@ -335,7 +338,8 @@ class PostRepository(
       countQuery =
         if (postsSortOrder == PostsSortOrder.Balanced) {
           postQueries.nonFeaturedPostsCountBalanced(
-            dayAnchor = balancedDayAnchor(),
+            dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+            featuredDayStart = balancedDayStart(featuredPostsAfter),
             groupFeedsByWebsite = groupFeedsByWebsite,
             featuredPostsAfter = featuredPostsAfter,
             postsAfter = after,
@@ -421,7 +425,8 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.nonFeaturedPostsBalanced(
-              dayAnchor = balancedDayAnchor(),
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+              featuredDayStart = balancedDayStart(featuredPostsAfter),
               groupFeedsByWebsite = groupFeedsByWebsite,
               featuredPostsAfter = featuredPostsAfter,
               postsAfter = after,
@@ -511,8 +516,8 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.postPositionBalanced(
-              dayAnchor = balancedDayAnchor(),
-              anchorPostDate = post.postDate,
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+              anchorDayStart = balancedDayStart(post.postDate),
               groupFeedsByWebsite = groupFeedsByWebsite,
               postId = postId,
               postSourceId = sourceId,
@@ -610,8 +615,9 @@ class PostRepository(
             )
           PostsSortOrder.Balanced ->
             postQueries.nonFeaturedPostPositionBalanced(
-              dayAnchor = balancedDayAnchor(),
-              anchorPostDate = post.postDate,
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+              featuredDayStart = balancedDayStart(featuredPostsAfter),
+              anchorDayStart = balancedDayStart(post.postDate),
               groupFeedsByWebsite = groupFeedsByWebsite,
               postId = postId,
               postSourceId = sourceId,

@@ -36,3 +36,14 @@ fun balancedDayAnchor(
   val todayStart = now.toLocalDateTime(timeZone).date.atStartOfDayIn(timeZone)
   return todayStart - 10_000.days
 }
+
+/** Start of the balanced day that [instant] falls in, in epoch milliseconds. */
+fun balancedDayStart(instant: Instant, dayAnchor: Instant = balancedDayAnchor()): Long {
+  val anchor = dayAnchor.toEpochMilliseconds()
+  val millis =
+    instant.toEpochMilliseconds().coerceIn(anchor - MAX_SPAN_MILLIS, anchor + MAX_SPAN_MILLIS)
+  return anchor + (millis - anchor).floorDiv(DAY_MILLIS) * DAY_MILLIS
+}
+
+private const val DAY_MILLIS = 86_400_000L
+private const val MAX_SPAN_MILLIS = 1_000_000L * DAY_MILLIS
