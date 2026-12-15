@@ -38,18 +38,17 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapMerge
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -158,40 +157,26 @@ class LocalSyncCoordinator(
     return false
   }
 
+  @OptIn(ExperimentalCoroutinesApi::class)
   private suspend fun pullFeeds(feeds: List<Feed>, now: Instant) {
     if (feeds.isEmpty()) return
 
-    val semaphore = Semaphore(SYNC_CHUNK_SIZE)
-    val metadataMutex = Mutex()
     val pendingMetadata = mutableListOf<FeedSyncMetadataUpdate>()
     var completedCount = 0
 
-    coroutineScope {
-      feeds
-        .map { feed ->
-          async {
-            val update = semaphore.withPermit { pullFeed(feed, now) }
-            val (batch, progress) =
-              metadataMutex.withLock {
-                pendingMetadata.add(update)
-                val ready =
-                  if (pendingMetadata.size >= SYNC_CHUNK_SIZE) {
-                    pendingMetadata.toList().also { pendingMetadata.clear() }
-                  } else {
-                    null
-                  }
-                ready to (++completedCount).toFloat() / feeds.size
-              }
-            // Feed metadata commits invalidate every UI query that joins the feed
-            // table; batching them keeps the pagers from re-querying per feed.
-            if (batch != null) {
-              rssRepository.applyFeedsSyncMetadata(batch)
-            }
-            updateSyncState(SyncState.InProgress(progress))
-          }
+    feeds
+      .asFlow()
+      .flatMapMerge(concurrency = SYNC_CHUNK_SIZE) { feed -> flow { emit(pullFeed(feed, now)) } }
+      .collect { update ->
+        pendingMetadata.add(update)
+        if (pendingMetadata.size >= SYNC_CHUNK_SIZE) {
+          // Feed metadata commits invalidate every UI query that joins the feed
+          // table; batching them keeps the pagers from re-querying per feed.
+          rssRepository.applyFeedsSyncMetadata(pendingMetadata.toList())
+          pendingMetadata.clear()
         }
-        .awaitAll()
-    }
+        updateSyncState(SyncState.InProgress((++completedCount).toFloat() / feeds.size))
+      }
 
     if (pendingMetadata.isNotEmpty()) {
       rssRepository.applyFeedsSyncMetadata(pendingMetadata)

@@ -20,7 +20,6 @@ package dev.sasikanth.rss.reader.data.sync
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
-import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
@@ -34,18 +33,9 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.AtomContentParser
 import dev.sasikanth.rss.reader.core.network.parser.xml.RDFContentParser
 import dev.sasikanth.rss.reader.core.network.parser.xml.RSSContentParser
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser
-import dev.sasikanth.rss.reader.data.database.BlockedWord
-import dev.sasikanth.rss.reader.data.database.Feed
-import dev.sasikanth.rss.reader.data.database.FeedGroup
-import dev.sasikanth.rss.reader.data.database.Post
-import dev.sasikanth.rss.reader.data.database.PostContent
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
-import dev.sasikanth.rss.reader.data.database.ReadingHistory
-import dev.sasikanth.rss.reader.data.database.SavedSearch
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
-import dev.sasikanth.rss.reader.data.database.User
-import dev.sasikanth.rss.reader.data.database.adapter.DateAdapter
-import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
+import dev.sasikanth.rss.reader.data.di.DataComponent
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
 import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
@@ -78,6 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
@@ -91,71 +82,46 @@ class LocalSyncCoordinatorTest {
       override val databaseRead = Dispatchers.IO.limitedParallelism(4)
       override val databaseWrite = Dispatchers.IO.limitedParallelism(1)
     }
-
   private val driver =
     JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { ReaderDatabase.Schema.create(it) }
-  private val database =
-    ReaderDatabase(
-      driver = driver,
-      postAdapter =
-        Post.Adapter(DateAdapter, DateAdapter, DateAdapter, DateAdapter, PostFlagsAdapter),
-      feedAdapter =
-        Feed.Adapter(DateAdapter, DateAdapter, DateAdapter, DateAdapter, DateAdapter, DateAdapter),
-      feedGroupAdapter = FeedGroup.Adapter(DateAdapter, DateAdapter, DateAdapter),
-      postContentAdapter = PostContent.Adapter(DateAdapter),
-      blockedWordAdapter = BlockedWord.Adapter(DateAdapter),
-      userAdapter = User.Adapter(EnumColumnAdapter()),
-      readingHistoryAdapter = ReadingHistory.Adapter(DateAdapter, DateAdapter),
-      savedSearchAdapter = SavedSearch.Adapter(DateAdapter, DateAdapter, DateAdapter),
-    )
-  private val tx = TransactionRunner(database)
+  private val db = object : DataComponent {}.providesDatabase(driver)
+  private val tx = TransactionRunner(db)
   private val rssRepository =
     RssRepository(
-      transactionRunner = tx,
-      feedQueries = database.feedQueries,
-      postQueries = database.postQueries,
-      postContentQueries = database.postContentQueries,
-      postSearchFTSQueries = database.postSearchFTSQueries,
-      feedGroupQueries = database.feedGroupQueries,
-      feedGroupFeedQueries = database.feedGroupFeedQueries,
-      blockedWordsQueries = database.blockedWordsQueries,
-      appConfigQueries = database.appConfigQueries,
-      readingHistoryQueries = database.readingHistoryQueries,
-      savedSearchQueries = database.savedSearchQueries,
-      readingTimeCalculator = ReadingTimeCalculator(dispatchers),
-      widgetUpdater = NoopWidgetUpdater,
-      dispatchersProvider = dispatchers,
-      bookmarkRepository =
-        BookmarkRepository(
-          database.bookmarkQueries,
-          database.postQueries,
-          tx,
-          NoopWidgetUpdater,
-          dispatchers,
-        ),
-      readingHistoryRepository =
-        ReadingHistoryRepository(database.readingHistoryQueries, dispatchers),
-      feedGroupRepository =
-        FeedGroupRepository(
-          database.feedGroupQueries,
-          database.feedGroupFeedQueries,
-          tx,
-          NoopWidgetUpdater,
-          dispatchers,
-        ),
-      sourceRepository = SourceRepository(database.sourceQueries, dispatchers),
-      feedRepository =
-        FeedRepository(database.feedQueries, database.feedSearchFTSQueries, tx, dispatchers),
-      postRepository = PostRepository(database.postQueries, dispatchers),
-      syncRepository =
-        SyncRepository(
-          database.feedQueries,
-          database.postQueries,
-          database.blockedWordsQueries,
-          tx,
-          NoopWidgetUpdater,
-          dispatchers,
-        ),
+      tx,
+      db.feedQueries,
+      db.postQueries,
+      db.postContentQueries,
+      db.postSearchFTSQueries,
+      db.feedGroupQueries,
+      db.feedGroupFeedQueries,
+      db.blockedWordsQueries,
+      db.appConfigQueries,
+      db.readingHistoryQueries,
+      db.savedSearchQueries,
+      ReadingTimeCalculator(dispatchers),
+      NoopWidgetUpdater,
+      dispatchers,
+      BookmarkRepository(db.bookmarkQueries, db.postQueries, tx, NoopWidgetUpdater, dispatchers),
+      ReadingHistoryRepository(db.readingHistoryQueries, dispatchers),
+      FeedGroupRepository(
+        db.feedGroupQueries,
+        db.feedGroupFeedQueries,
+        tx,
+        NoopWidgetUpdater,
+        dispatchers,
+      ),
+      SourceRepository(db.sourceQueries, dispatchers),
+      PostRepository(db.postQueries, dispatchers),
+      FeedRepository(db.feedQueries, db.feedSearchFTSQueries, tx, dispatchers),
+      SyncRepository(
+        db.feedQueries,
+        db.postQueries,
+        db.blockedWordsQueries,
+        tx,
+        NoopWidgetUpdater,
+        dispatchers,
+      ),
     )
 
   @AfterTest fun tearDown() = driver.close()
@@ -186,11 +152,9 @@ class LocalSyncCoordinatorTest {
             maxInFlight.accumulateAndGet(active, ::maxOf)
             try {
               val url = request.url.toString()
-              if (url.endsWith("feed-0.xml")) {
-                releaseSlowFeed.await()
-              } else if (fastCompleted.incrementAndGet() == totalFeeds - 1) {
+              if (url.endsWith("feed-0.xml")) releaseSlowFeed.await()
+              else if (fastCompleted.incrementAndGet() == totalFeeds - 1)
                 allFastFeedsFetched.complete(Unit)
-              }
               val i = url.substringAfter("feed-").substringBefore(".xml").toInt()
               val rss =
                 """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>F$i</title><link>https://example.com</link><description>D</description><item><title>P$i</title><link>https://example.com/p-$i</link><pubDate>Sat, 12 Dec 2026 12:00:00 GMT</pubDate><description>&lt;p&gt;Body&lt;/p&gt;</description></item></channel></rss>"""
@@ -217,37 +181,43 @@ class LocalSyncCoordinatorTest {
     val user: suspend () -> Nothing? = { null }
     val coordinator =
       LocalSyncCoordinator(
-        feedFetcher =
-          FeedFetcher(
+        FeedFetcher(
+          httpClient,
+          XmlFeedParser(
+            dispatchers,
+            RSSContentParser(htmlParser),
+            AtomContentParser(httpClient, htmlParser),
+            RDFContentParser(htmlParser),
+            4096L,
+          ),
+          JsonFeedParser(dispatchers, htmlParser),
+          FullArticleFetcher(
+            user,
             httpClient,
-            XmlFeedParser(
-              dispatchers,
-              RSSContentParser(htmlParser),
-              AtomContentParser(httpClient, htmlParser),
-              RDFContentParser(htmlParser),
-              4096L,
-            ),
-            JsonFeedParser(dispatchers, htmlParser),
-            FullArticleFetcher(
-              user,
-              httpClient,
-              MinifluxSource(httpClient, user, dispatchers),
-              dispatchers,
-            ),
-            FeedUrlResolver(httpClient),
+            MinifluxSource(httpClient, user, dispatchers),
             dispatchers,
           ),
-        rssRepository = rssRepository,
-        widgetUpdater = NoopWidgetUpdater,
-        dispatchersProvider = dispatchers,
-        observableActiveSource = ObservableActiveSource(),
-        settingsRepository =
-          SettingsRepository(
-            dataStore,
-            AppInfo(1, "1.0.0", true, true, false, { "/tmp" }, AppPlatform.Desktop),
-          ),
-        refreshPolicy = RefreshPolicy(dataStore),
+          FeedUrlResolver(httpClient),
+          dispatchers,
+        ),
+        rssRepository,
+        NoopWidgetUpdater,
+        dispatchers,
+        ObservableActiveSource(),
+        SettingsRepository(
+          dataStore,
+          AppInfo(1, "1.0.0", true, true, false, { "/tmp" }, AppPlatform.Desktop),
+        ),
+        RefreshPolicy(dataStore),
       )
+
+    val observedProgress = mutableListOf<Float>()
+    val collectJob =
+      launch(Dispatchers.Unconfined) {
+        coordinator.syncState.collect {
+          if (it is SyncState.InProgress) observedProgress.add(it.progress)
+        }
+      }
 
     val pullJob = async { coordinator.pull() }
     withTimeout(5_000) { allFastFeedsFetched.await() }
@@ -255,11 +225,16 @@ class LocalSyncCoordinatorTest {
 
     releaseSlowFeed.complete(Unit)
     withTimeout(5_000) { pullJob.await() }
-    assertTrue(
-      maxInFlight.get() <= 3,
-      "Expected at most 3 concurrent feeds, got ${maxInFlight.get()}",
+    collectJob.cancel()
+
+    assertTrue(observedProgress.isNotEmpty())
+    assertEquals(
+      observedProgress.sorted(),
+      observedProgress,
+      "Progress jumped backwards: $observedProgress",
     )
+    assertTrue(maxInFlight.get() <= 3, "Expected <= 3 concurrent feeds, got ${maxInFlight.get()}")
     assertEquals(SyncState.Complete, coordinator.syncState.value)
-    assertEquals(totalFeeds.toLong(), database.postQueries.totalPostsCount().executeAsOne())
+    assertEquals(totalFeeds.toLong(), db.postQueries.totalPostsCount().executeAsOne())
   }
 }
