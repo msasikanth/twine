@@ -42,8 +42,10 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.core.toByteArray
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 
@@ -192,6 +194,53 @@ class FeedFetcherTest {
     // then
     assertTrue(result is FeedFetchResult.Error)
     assertTrue(result.exception is UnsupportedOperationException)
+  }
+
+  @Test
+  fun fetchShouldPropagateCancellationException() = runTest {
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { throw CancellationException("Cancelled") }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    assertFailsWith<CancellationException> { fetcher.fetch(feedUrl) }
   }
 
   @Test

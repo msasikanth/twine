@@ -25,6 +25,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import me.tatarka.inject.annotations.Inject
@@ -95,6 +96,8 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
 
         if (response.status != HttpStatusCode.OK) return null
         channelIdInPageRegex.find(response.bodyAsText())?.groupValues?.getOrNull(1)
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         null
       } ?: return null
@@ -115,6 +118,8 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
 
         if (response.status != HttpStatusCode.OK) return null
         response.body<YouTubeOEmbed>().authorUrl
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         null
       } ?: return null

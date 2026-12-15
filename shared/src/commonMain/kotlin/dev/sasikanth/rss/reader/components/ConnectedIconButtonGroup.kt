@@ -25,8 +25,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +69,10 @@ enum class ConnectedButtonPosition {
 }
 
 @Composable
-fun ConnectedIconButtonGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun ConnectedIconButtonGroup(
+  modifier: Modifier = Modifier,
+  content: @Composable RowScope.() -> Unit,
+) {
   Row(
     modifier = modifier,
     verticalAlignment = Alignment.CenterVertically,
@@ -260,12 +265,17 @@ fun ConnectedLabelButton(
   val indication = remember(contentColor) { twineSoftPressIndication(color = { contentColor }) }
 
   val startPadding = if (position == ConnectedButtonPosition.Leading) 14.dp else 12.dp
-  val endPadding = if (position == ConnectedButtonPosition.Trailing) 14.dp else 10.dp
+  val endPadding =
+    when {
+      position == ConnectedButtonPosition.Trailing -> 14.dp
+      trailingIcon != null -> 10.dp
+      else -> 12.dp
+    }
 
-  Box(modifier = modifier) {
+  Box(modifier = modifier, propagateMinConstraints = true) {
     Row(
       modifier =
-        Modifier.height(40.dp)
+        Modifier.heightIn(min = 40.dp)
           .clip(shape)
           .drawBehind { drawRect(containerColor) }
           .clickable(
@@ -274,9 +284,13 @@ fun ConnectedLabelButton(
             indication = indication,
             onClick = onClick,
           )
-          .semantics { role = Role.Button }
+          .semantics {
+            role = Role.Button
+            this.selected = selected
+          }
           .padding(start = startPadding, end = endPadding),
       verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
     ) {
       Text(
         text = text,
