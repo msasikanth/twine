@@ -187,15 +187,13 @@ class LocalSyncCoordinator(
     val fetchFullContent = settingsRepository.downloadFullContent.first()
     val feedLastCleanUpAtEpochMilli =
       feed.lastCleanUpAt?.toEpochMilliseconds() ?: Instant.DISTANT_PAST.toEpochMilliseconds()
-    val existingPostIds =
-      if (fetchFullContent) rssRepository.postIdsForFeed(feed.id) else emptySet()
     val feedFetchResult =
       feedFetcher.fetch(
         url = feed.link,
         fetchFullContent = fetchFullContent,
         shouldFetchFullContent = { post ->
           post.date >= feedLastCleanUpAtEpochMilli &&
-            nameBasedUuidOf(post.link).toString() !in existingPostIds
+            !rssRepository.postExists(id = nameBasedUuidOf(post.link).toString(), feedId = feed.id)
         },
       )
 

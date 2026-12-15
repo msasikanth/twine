@@ -241,7 +241,7 @@ class FeedFetcher(
           val fullContent =
             if (
               post.link.isNotBlank() &&
-                UrlUtils.youTubeVideoId(post.link) == null &&
+                UrlUtils.videoProviderName(post.link) == null &&
                 shouldFetchFullContent(post)
             ) {
               fullArticleFetcher.fetch(post.link).getOrNull()

@@ -248,7 +248,7 @@ class FeedFetcherTest {
     val testFeedUrl = "https://example.com/feed.xml"
     val requestedUrls = mutableListOf<String>()
     val rss =
-      """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>F</title><link>https://example.com</link><description>D</description><item><title>Old</title><link>https://example.com/existing</link><description>S</description></item><item><title>New</title><link>https://example.com/new</link><description>S</description></item><item><title>YT</title><link>https://www.youtube.com/watch?v=dQw4w9WgXcQ</link><description>S</description></item></channel></rss>"""
+      """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>F</title><link>https://example.com</link><description>D</description><item><title>Old</title><link>https://example.com/existing</link><description>S</description></item><item><title>New</title><link>https://example.com/new</link><description>S</description></item><item><title>YT</title><link>https://www.youtube.com/watch?v=dQw4w9WgXcQ</link><description>S</description></item><item><title>Vimeo</title><link>https://vimeo.com/123456789</link><description>S</description></item><item><title>MP4</title><link>https://example.com/clip.mp4</link><description>S</description></item></channel></rss>"""
     val fetcher = fetcherWithHandler { request ->
       val url = request.url.toString().also(requestedUrls::add)
       val body =
@@ -266,6 +266,8 @@ class FeedFetcherTest {
     val posts = result.feedPayload.posts.toList().associateBy { it.link }
     assertNull(posts.getValue("https://example.com/existing").fullContent)
     assertNull(posts.getValue("https://www.youtube.com/watch?v=dQw4w9WgXcQ").fullContent)
+    assertNull(posts.getValue("https://vimeo.com/123456789").fullContent)
+    assertNull(posts.getValue("https://example.com/clip.mp4").fullContent)
     assertTrue(
       posts.getValue("https://example.com/new").fullContent!!.contains("Full article body")
     )

@@ -46,9 +46,9 @@ class PostRepository(
     }
   }
 
-  suspend fun postIdsForFeed(feedId: String): Set<String> {
+  suspend fun postExists(id: String, feedId: String): Boolean {
     return withContext(dispatchersProvider.databaseRead) {
-      postQueries.postIdsForFeed(feedId).executeAsList().toHashSet()
+      postQueries.postExists(id = id, feedId = feedId).executeAsOne()
     }
   }
 
