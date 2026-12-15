@@ -39,14 +39,15 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapMerge
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -86,18 +87,7 @@ class LocalSyncCoordinator(
             }
           val now = Clock.System.now()
           val feedsToRefresh = allFeeds.filter { feed -> shouldRefreshFeed(feed, now) }
-          val feedsChunks = feedsToRefresh.chunked(SYNC_CHUNK_SIZE)
-
-          feedsChunks.forEachIndexed { index, feeds ->
-            val metadataUpdates = coroutineScope {
-              feeds.map { feed -> async { pullFeed(feed, now) } }.awaitAll()
-            }
-            // Feed metadata commits invalidate every UI query that joins the feed
-            // table; batching them keeps the pagers from re-querying per feed.
-            rssRepository.applyFeedsSyncMetadata(metadataUpdates)
-
-            updateSyncState(SyncState.InProgress((index + 1).toFloat() / feedsChunks.size))
-          }
+          pullFeeds(feedsToRefresh, now)
         }
 
         refreshPolicy.updateLastSyncedAt()
@@ -122,16 +112,7 @@ class LocalSyncCoordinator(
               feedIds.mapNotNull { feedId -> rssRepository.feed(feedId = feedId) }
             }
           val now = Clock.System.now()
-          val feedsChunks = feeds.chunked(SYNC_CHUNK_SIZE)
-
-          feedsChunks.forEachIndexed { index, chunk ->
-            val metadataUpdates = coroutineScope {
-              chunk.map { feed -> async { pullFeed(feed, now) } }.awaitAll()
-            }
-            rssRepository.applyFeedsSyncMetadata(metadataUpdates)
-
-            updateSyncState(SyncState.InProgress((index + 1).toFloat() / feedsChunks.size))
-          }
+          pullFeeds(feeds, now)
         }
 
         refreshPolicy.updateLastSyncedAt()
@@ -175,6 +156,32 @@ class LocalSyncCoordinator(
 
   override suspend fun push(): Boolean {
     return false
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  private suspend fun pullFeeds(feeds: List<Feed>, now: Instant) {
+    if (feeds.isEmpty()) return
+
+    val pendingMetadata = mutableListOf<FeedSyncMetadataUpdate>()
+    var completedCount = 0
+
+    feeds
+      .asFlow()
+      .flatMapMerge(concurrency = SYNC_CHUNK_SIZE) { feed -> flow { emit(pullFeed(feed, now)) } }
+      .collect { update ->
+        pendingMetadata.add(update)
+        if (pendingMetadata.size >= SYNC_CHUNK_SIZE) {
+          // Feed metadata commits invalidate every UI query that joins the feed
+          // table; batching them keeps the pagers from re-querying per feed.
+          rssRepository.applyFeedsSyncMetadata(pendingMetadata.toList())
+          pendingMetadata.clear()
+        }
+        updateSyncState(SyncState.InProgress((++completedCount).toFloat() / feeds.size))
+      }
+
+    if (pendingMetadata.isNotEmpty()) {
+      rssRepository.applyFeedsSyncMetadata(pendingMetadata)
+    }
   }
 
   /**
