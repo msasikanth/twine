@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS post_search_doc (
 INSERT OR IGNORE INTO post_search_doc(docid, postId)
 SELECT rowid, id FROM post_search;
 
+DELETE FROM post_search WHERE rowid NOT IN (SELECT docid FROM post_search_doc);
+
 DROP TRIGGER IF EXISTS post_search_fts_BEFORE_DELETE;
 DROP TRIGGER IF EXISTS post_search_fts_AFTER_UPDATE;
 DROP TRIGGER IF EXISTS post_search_fts_AFTER_INSERT;
