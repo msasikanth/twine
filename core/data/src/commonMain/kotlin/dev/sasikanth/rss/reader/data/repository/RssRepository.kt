@@ -74,7 +74,6 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.chunked
 import kotlinx.coroutines.flow.filter
@@ -187,46 +186,67 @@ class RssRepository(
     return finalFeedId
   }
 
+  private fun loadSearchIndexMetadata(postIds: List<String>) =
+    postIds
+      .distinct()
+      .chunked(SQLITE_BATCH_SIZE)
+      .flatMap { idsChunk -> postContentQueries.searchIndexMetadataByIds(idsChunk).executeAsList() }
+      .associateBy { it.id }
+
   private suspend fun upsertPostsBatch(posts: List<PostPayload>, feedId: String) {
     val now = Clock.System.now()
-    val preparedPosts =
-      withContext(dispatchersProvider.default) {
-        posts
-          .map { postPayload ->
-            async {
-              val postId = nameBasedUuidOf(postPayload.link).toString()
-              val extractedFeed = readingTimeCalculator.extract(postPayload.rawContent)
-              val extractedArticle =
-                if (postPayload.fullContent != null) {
-                  readingTimeCalculator.extract(postPayload.fullContent)
-                } else {
-                  null
-                }
+    val postIds = posts.map { nameBasedUuidOf(it.link).toString() }
+    val preExistingContentMetadata =
+      withContext(dispatchersProvider.databaseRead) { loadSearchIndexMetadata(postIds) }
+    val needsExtraction =
+      BooleanArray(posts.size) { index ->
+        val payload = posts[index]
+        val existing = preExistingContentMetadata[postIds[index]]
+        existing == null ||
+          payload.fullContent != null ||
+          payload.rawContent.orEmpty().length.toLong() > (existing.feedContentLen ?: 0L)
+      }
 
-              PreparedPostUpsert(
-                postId = postId,
-                postPayload = postPayload,
-                rawContentPlainText = extractedFeed.plainText,
-                htmlContentPlainText = extractedArticle?.plainText,
-                rawContentReadingTime = extractedFeed.readingTimeMinutes,
-                htmlContentReadingTime = extractedArticle?.readingTimeMinutes,
-              )
+    val preparedPosts =
+      if (needsExtraction.none { it }) {
+        posts.mapIndexed { i, payload -> PreparedPostUpsert(postIds[i], payload) }
+      } else {
+        withContext(dispatchersProvider.default) {
+          posts
+            .mapIndexed { i, payload ->
+              if (!needsExtraction[i]) null
+              else
+                async {
+                  val fullContent = payload.fullContent
+                  val existing = preExistingContentMetadata[postIds[i]]
+                  val extractedArticle =
+                    if (fullContent != null) readingTimeCalculator.extract(fullContent) else null
+                  val needsFeed =
+                    existing == null ||
+                      payload.rawContent.orEmpty().length.toLong() >
+                        (existing.feedContentLen ?: 0L) ||
+                      (extractedArticle != null && extractedArticle.plainText.isBlank())
+                  val extractedFeed =
+                    if (needsFeed) readingTimeCalculator.extract(payload.rawContent) else null
+                  PreparedPostUpsert(
+                    postIds[i],
+                    payload,
+                    extractedFeed?.plainText,
+                    extractedArticle?.plainText,
+                    extractedFeed?.readingTimeMinutes,
+                    extractedArticle?.readingTimeMinutes,
+                  )
+                }
             }
-          }
-          .awaitAll()
+            .mapIndexed { i, deferred ->
+              deferred?.await() ?: PreparedPostUpsert(postIds[i], posts[i])
+            }
+        }
       }
 
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
-        val existingContentMetadata =
-          preparedPosts
-            .map { it.postId }
-            .distinct()
-            .chunked(SQLITE_BATCH_SIZE)
-            .flatMap { idsChunk ->
-              postContentQueries.searchIndexMetadataByIds(idsChunk).executeAsList()
-            }
-            .associateBy { it.id }
+        val existingContentMetadata = loadSearchIndexMetadata(postIds)
 
         val activeBlockedWords =
           blockedWordsQueries.words { _, content, _, _ -> content.lowercase() }.executeAsList()
@@ -312,13 +332,23 @@ class RssRepository(
           val existing = existingContentMetadata[prepared.postId]
           val effectiveEncodedAuthors = encodedAuthors ?: existing?.authors
           val existingFeedLen = existing?.feedContentLen ?: 0L
-          val shouldUpdateBody =
-            prepared.htmlContentPlainText != null ||
-              existing == null ||
-              (!existing.hasArticleContent && newFeedLen > existingFeedLen)
+          val shouldUpsertContent =
+            existing == null ||
+              newFeedLen > existingFeedLen ||
+              postPayload.fullContent != null ||
+              postPayload.chaptersUrl != null ||
+              encodedChaptersJson != null ||
+              (encodedAuthors != null && encodedAuthors != existing.authors)
+          if (!shouldUpsertContent) return@forEachIndexed
+
           val indexedBody =
             prepared.htmlContentPlainText?.takeIf { it.isNotBlank() }
               ?: prepared.rawContentPlainText
+          val shouldUpdateBody =
+            indexedBody != null &&
+              (prepared.htmlContentPlainText != null ||
+                existing == null ||
+                (!existing.hasArticleContent && newFeedLen > existingFeedLen))
 
           postContentQueries.upsert(
             id = prepared.postId,
@@ -326,12 +356,12 @@ class RssRepository(
             feedContentLen = newFeedLen,
             articleContent = postPayload.fullContent,
             createdAt = now,
-            feedContentReadingTime = prepared.rawContentReadingTime.toLong(),
+            feedContentReadingTime = prepared.rawContentReadingTime?.toLong(),
             articleContentReadingTime = prepared.htmlContentReadingTime?.toLong(),
             chaptersUrl = postPayload.chaptersUrl,
             chaptersJson = encodedChaptersJson,
             authors = encodedAuthors,
-            searchIndexVersion = CURRENT_SEARCH_INDEX_VERSION,
+            searchIndexVersion = if (shouldUpdateBody) CURRENT_SEARCH_INDEX_VERSION else 0L,
           )
 
           if (shouldUpdateBody) {
@@ -340,7 +370,7 @@ class RssRepository(
               body = indexedBody,
               id = prepared.postId,
             )
-          } else if (encodedAuthors != null && encodedAuthors != existing.authors) {
+          } else if (encodedAuthors != null && encodedAuthors != existing?.authors) {
             postSearchFTSQueries.updateSearchAuthors(
               authors = formatAuthorsForSearchIndex(effectiveEncodedAuthors),
               id = prepared.postId,
@@ -1897,10 +1927,10 @@ data class DatabaseStats(
 private data class PreparedPostUpsert(
   val postId: String,
   val postPayload: PostPayload,
-  val rawContentPlainText: String,
-  val htmlContentPlainText: String?,
-  val rawContentReadingTime: Int,
-  val htmlContentReadingTime: Int?,
+  val rawContentPlainText: String? = null,
+  val htmlContentPlainText: String? = null,
+  val rawContentReadingTime: Int? = null,
+  val htmlContentReadingTime: Int? = null,
 )
 
 private class EmptyPagingSource<Value : Any> : PagingSource<Int, Value>() {

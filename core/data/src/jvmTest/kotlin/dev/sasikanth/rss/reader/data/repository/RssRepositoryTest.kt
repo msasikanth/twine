@@ -1777,6 +1777,70 @@ class RssRepositoryTest {
   }
 
   @Test
+  fun upsertFeedWithPostsSkipsUnchangedPostContentUpsertAndUpdatesWhenContentGrows() = runTest {
+    val feedLink = "https://unchanged.example.com/feed.xml"
+    val postLink = "https://unchanged.example.com/post-1"
+    val postId = dev.sasikanth.rss.reader.util.nameBasedUuidOf(postLink).toString()
+
+    fun payload(rawContent: String, fullContent: String? = null) =
+      dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+        name = "Feed",
+        icon = "https://unchanged.example.com/icon.png",
+        description = "Desc",
+        homepageLink = "https://unchanged.example.com",
+        link = feedLink,
+        posts =
+          kotlinx.coroutines.flow.flowOf(
+            dev.sasikanth.rss.reader.core.model.remote.PostPayload(
+              title = "Post 1",
+              link = postLink,
+              description = "Description",
+              rawContent = rawContent,
+              fullContent = fullContent,
+              imageUrl = null,
+              date = 1_000L,
+              commentsLink = null,
+              isDateParsedCorrectly = true,
+            )
+          ),
+      )
+
+    repository.upsertFeedWithPosts(payload("<p>Original body</p>"))
+    database.postContentQueries.markSearchIndexed(version = 0L, ids = listOf(postId))
+
+    repository.upsertFeedWithPosts(payload("<p>Original body</p>"))
+    assertEquals(
+      0L,
+      database.postContentQueries.getByPostId(postId).executeAsOne().searchIndexVersion,
+    )
+
+    repository.upsertFeedWithPosts(payload("<p>Original body expanded with more text</p>"))
+    val expanded = database.postContentQueries.getByPostId(postId).executeAsOne()
+    assertEquals("<p>Original body expanded with more text</p>", expanded.feedContent)
+    assertEquals(
+      dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION,
+      expanded.searchIndexVersion,
+    )
+    assertEquals(1L, expanded.feedContentReadingTime)
+
+    repository.upsertFeedWithPosts(
+      payload("<p>Original body expanded with more text</p>", fullContent = "<div></div>")
+    )
+    assertEquals(
+      "<div></div>",
+      database.postContentQueries.getByPostId(postId).executeAsOne().articleContent,
+    )
+    val hits =
+      (repository
+          .search(searchQuery = "expanded", sortOrder = SearchSortOrder.Relevance)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 10, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf(postId), hits.map { it.id })
+  }
+
+  @Test
   fun topFeedsUsesCurrentFeedIconSettingWithoutSplittingCounts() = runTest {
     val feedId = "feed-insights-icon"
     database.feedQueries.upsert(
