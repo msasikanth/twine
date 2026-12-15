@@ -46,6 +46,12 @@ class PostRepository(
     }
   }
 
+  suspend fun postExists(id: String, feedId: String): Boolean {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries.postExists(id = id, feedId = feedId).executeAsOne()
+    }
+  }
+
   suspend fun allPostsCount(
     activeSourceIds: List<String>,
     unreadOnly: Boolean? = null,

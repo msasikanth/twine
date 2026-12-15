@@ -456,7 +456,7 @@ class PostSearchFullTextTest {
       0,
     )
 
-    ReaderDatabase.Schema.migrate(migDriver, 73, 75)
+    ReaderDatabase.Schema.migrate(migDriver, 73, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)
     val tx = TransactionRunner(migratedDb)
@@ -510,6 +510,61 @@ class PostSearchFullTextTest {
     assertEquals(listOf("legacy-post"), authorHits.map { it.id })
 
     migDriver.close()
+  }
+
+  @Test
+  fun postSearchDocUsesRowidLookupAndTracksCrossFeedDeletes() = runTest {
+    val now = Instant.fromEpochSeconds(1_700_000_000)
+    insertFeed(id = "feed-1", createdAt = now)
+    insertFeed(id = "feed-2", createdAt = now)
+    insertPost(
+      id = "p1",
+      sourceId = "feed-1",
+      title = "Initial",
+      description = "Desc",
+      postDate = now,
+    )
+    postContentRepository.upsert("p1", "<p>Indexed body token</p>", null, now)
+
+    fun queryStrings(sql: String, col: Int = 0) =
+      driver
+        .executeQuery(
+          null,
+          sql,
+          { c ->
+            app.cash.sqldelight.db.QueryResult.Value(
+              buildList { while (c.next().value) add(c.getString(col).orEmpty()) }
+            )
+          },
+          0,
+        )
+        .value
+
+    val explainPlan =
+      queryStrings(
+        "EXPLAIN QUERY PLAN UPDATE post_search SET authors = 'a', body = 'b' WHERE rowid = (SELECT docid FROM post_search_doc WHERE postId = 'p1')",
+        col = 3,
+      )
+    assertTrue(
+      explainPlan.any { it.contains("VIRTUAL TABLE INDEX 0:=") },
+      "Expected rowid lookup on post_search, got plan: $explainPlan",
+    )
+
+    insertPost(
+      id = "p1",
+      sourceId = "feed-2",
+      title = "Initial",
+      description = "Desc",
+      postDate = now,
+    )
+    driver.execute(null, "DELETE FROM post WHERE id = 'p1' AND sourceId = 'feed-2'", 0)
+    assertEquals(listOf("p1"), search("token").map { it.id })
+
+    driver.execute(null, "DELETE FROM post WHERE id = 'p1' AND sourceId = 'feed-1'", 0)
+    assertEquals(
+      listOf("0"),
+      queryStrings("SELECT COUNT(*) FROM post_search_doc WHERE postId = 'p1'"),
+    )
   }
 
   @Test
@@ -927,7 +982,7 @@ class PostSearchFullTextTest {
       0,
     )
 
-    ReaderDatabase.Schema.migrate(migDriver, 74, 75)
+    ReaderDatabase.Schema.migrate(migDriver, 74, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)
     val tx = TransactionRunner(migratedDb)

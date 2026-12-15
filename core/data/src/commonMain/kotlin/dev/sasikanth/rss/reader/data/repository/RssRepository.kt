@@ -378,6 +378,10 @@ class RssRepository(
     return postRepository.postsCountForFeed(feedId)
   }
 
+  suspend fun postExists(id: String, feedId: String): Boolean {
+    return postRepository.postExists(id = id, feedId = feedId)
+  }
+
   suspend fun allPostsCount(
     activeSourceIds: List<String>,
     unreadOnly: Boolean? = null,

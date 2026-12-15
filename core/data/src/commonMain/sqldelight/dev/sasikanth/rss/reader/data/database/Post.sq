@@ -1670,3 +1670,6 @@ WHERE (flags & 2) == 0 AND (flags & 4) == 0;
 
 clearSeedColors:
 UPDATE post SET seedColor = NULL WHERE seedColor IS NOT NULL;
+
+postExists:
+SELECT EXISTS(SELECT 1 FROM post WHERE id = :id AND sourceId = :feedId);
