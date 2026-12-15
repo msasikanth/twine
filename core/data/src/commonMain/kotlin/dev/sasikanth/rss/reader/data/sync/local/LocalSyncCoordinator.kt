@@ -33,6 +33,7 @@ import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -184,7 +185,17 @@ class LocalSyncCoordinator(
   private suspend fun pullFeed(feed: Feed, now: Instant): FeedSyncMetadataUpdate {
     val initialPostCount = rssRepository.postsCountForFeed(feed.id)
     val fetchFullContent = settingsRepository.downloadFullContent.first()
-    val feedFetchResult = feedFetcher.fetch(url = feed.link, fetchFullContent = fetchFullContent)
+    val feedLastCleanUpAtEpochMilli =
+      feed.lastCleanUpAt?.toEpochMilliseconds() ?: Instant.DISTANT_PAST.toEpochMilliseconds()
+    val feedFetchResult =
+      feedFetcher.fetch(
+        url = feed.link,
+        fetchFullContent = fetchFullContent,
+        shouldFetchFullContent = { post ->
+          post.date >= feedLastCleanUpAtEpochMilli &&
+            !rssRepository.postExists(id = nameBasedUuidOf(post.link).toString(), feedId = feed.id)
+        },
+      )
 
     if (feedFetchResult !is FeedFetchResult.Success) {
       val (errorType, errorMessage) = feedFetchResult.classifyError() ?: (null to null)

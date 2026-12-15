@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +76,7 @@ import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.model.markdownPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
+import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
@@ -98,6 +100,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
+import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.StateFlow
@@ -392,6 +395,7 @@ internal fun Modifier.readerContentWidthAndScrims(
   topPadding: Dp,
   onContentWidthChanged: (Dp) -> Unit,
   horizontalPadding: Dp = ReaderHorizontalPadding,
+  backdropVisibilityProvider: (() -> Float)? = null,
 ): Modifier {
   val density = LocalDensity.current
   val topScrimSolidPx = with(density) { topPadding.toPx() }
@@ -409,13 +413,33 @@ internal fun Modifier.readerContentWidthAndScrims(
     }
 
   val isFloatingPane = LocalIsFloatingPane.current
+  val isDarkTheme = AppTheme.isDark
+  val useAmoled = LocalAmoledSetting.current
+  val colorScheme = AppTheme.colorScheme
+  val fadeColorProvider =
+    remember(isFloatingPane, colorScheme, isDarkTheme, useAmoled) {
+      {
+        if (isFloatingPane) {
+          foldablePaneSurfaceColor(
+            colorScheme = colorScheme,
+            isDarkTheme = isDarkTheme,
+            useAmoled = useAmoled,
+          )
+        } else {
+          colorScheme.backdrop
+        }
+      }
+    }
   val backdropFadeDistancePx = with(density) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
   val useAlphaCutoutTopProvider =
-    remember(isFloatingPane, listState, backdropFadeDistancePx) {
-      {
-        !isFloatingPane &&
+    remember(backdropVisibilityProvider, listState, backdropFadeDistancePx) {
+      if (backdropVisibilityProvider != null) {
+        { backdropVisibilityProvider() > 0.001f }
+      } else {
+        {
           listState.firstVisibleItemIndex == 0 &&
-          listState.firstVisibleItemScrollOffset < backdropFadeDistancePx
+            listState.firstVisibleItemScrollOffset < backdropFadeDistancePx
+        }
       }
     }
 
@@ -429,6 +453,8 @@ internal fun Modifier.readerContentWidthAndScrims(
       topAlphaProvider = topScrimAlphaProvider,
       bottomFadeHeightPx = bottomScrimHeightPx,
       bottomAlphaProvider = { 1f },
+      fadeColor = Color.Unspecified,
+      fadeColorProvider = fadeColorProvider,
       useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
     )
 }
