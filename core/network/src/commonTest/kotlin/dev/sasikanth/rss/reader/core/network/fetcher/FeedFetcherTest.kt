@@ -32,7 +32,10 @@ import dev.sasikanth.rss.reader.core.network.utils.rdfXmlContent
 import dev.sasikanth.rss.reader.core.network.utils.rssXmlContent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
@@ -40,15 +43,16 @@ import io.ktor.utils.io.core.toByteArray
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 
 class FeedFetcherTest {
 
-  private fun fetcherRespondingWith(
-    contentType: String?,
-    content: String = rssXmlContent,
+  private fun fetcherWithHandler(
+    handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData
   ): FeedFetcher {
     val dispatchersProvider = TestDispatchersProvider()
     val articleHtmlParser = ArticleHtmlParser()
@@ -56,14 +60,7 @@ class FeedFetcherTest {
       HttpClient(MockEngine) {
         engine {
           dispatcher = dispatchersProvider.io
-          addHandler {
-            respond(
-              content = ByteReadChannel(content.toByteArray()),
-              headers =
-                if (contentType == null) headersOf()
-                else headersOf(HttpHeaders.ContentType, contentType),
-            )
-          }
+          addHandler(handler)
         }
       }
     val user: suspend () -> Nothing? = { null }
@@ -97,6 +94,17 @@ class FeedFetcherTest {
         ),
       feedUrlResolver = FeedUrlResolver(httpClient),
       dispatchersProvider = dispatchersProvider,
+    )
+  }
+
+  private fun fetcherRespondingWith(
+    contentType: String?,
+    content: String = rssXmlContent,
+  ): FeedFetcher = fetcherWithHandler {
+    respond(
+      content = ByteReadChannel(content.toByteArray()),
+      headers =
+        if (contentType == null) headersOf() else headersOf(HttpHeaders.ContentType, contentType),
     )
   }
 
@@ -233,5 +241,36 @@ class FeedFetcherTest {
       )
 
     assertFailsWith<CancellationException> { fetcher.fetch(feedUrl) }
+  }
+
+  @Test
+  fun fetchFullContentShouldOnlyFetchMatchingNonVideoPosts() = runTest {
+    val testFeedUrl = "https://example.com/feed.xml"
+    val requestedUrls = mutableListOf<String>()
+    val rss =
+      """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>F</title><link>https://example.com</link><description>D</description><item><title>Old</title><link>https://example.com/existing</link><description>S</description></item><item><title>New</title><link>https://example.com/new</link><description>S</description></item><item><title>YT</title><link>https://www.youtube.com/watch?v=dQw4w9WgXcQ</link><description>S</description></item><item><title>Vimeo</title><link>https://vimeo.com/123456789</link><description>S</description></item><item><title>MP4</title><link>https://example.com/clip.mp4</link><description>S</description></item></channel></rss>"""
+    val fetcher = fetcherWithHandler { request ->
+      val url = request.url.toString().also(requestedUrls::add)
+      val body =
+        if (url == testFeedUrl) rss else "<html><body><p>Full article body</p></body></html>"
+      val ct = if (url == testFeedUrl) "application/rss+xml" else "text/html"
+      respond(ByteReadChannel(body.toByteArray()), headers = headersOf(HttpHeaders.ContentType, ct))
+    }
+
+    val result =
+      fetcher.fetch(testFeedUrl, fetchFullContent = true) {
+        it.link != "https://example.com/existing"
+      }
+
+    assertTrue(result is FeedFetchResult.Success)
+    val posts = result.feedPayload.posts.toList().associateBy { it.link }
+    assertNull(posts.getValue("https://example.com/existing").fullContent)
+    assertNull(posts.getValue("https://www.youtube.com/watch?v=dQw4w9WgXcQ").fullContent)
+    assertNull(posts.getValue("https://vimeo.com/123456789").fullContent)
+    assertNull(posts.getValue("https://example.com/clip.mp4").fullContent)
+    assertTrue(
+      posts.getValue("https://example.com/new").fullContent!!.contains("Full article body")
+    )
+    assertEquals(listOf(testFeedUrl, "https://example.com/new"), requestedUrls)
   }
 }
