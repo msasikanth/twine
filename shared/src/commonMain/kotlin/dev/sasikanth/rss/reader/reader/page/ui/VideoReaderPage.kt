@@ -92,6 +92,8 @@ import dev.sasikanth.rss.reader.ui.rememberReaderHeroChromeTransitionModifier
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
+import org.intellij.markdown.MarkdownTokenTypes
+import org.intellij.markdown.ast.ASTNode
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdWatchVideo
@@ -266,7 +268,10 @@ internal fun VideoReaderPage(
       }
     }
 
-    if (markdownContentState is State.Success && markdownContentState.node.children.isNotEmpty()) {
+    if (
+      markdownContentState is State.Success &&
+        hasNonWhitespaceMarkdownChildren(markdownContentState.node.children)
+    ) {
       item(key = "video-description-card", contentType = "video-description-card") {
         Spacer(Modifier.requiredHeight(16.dp))
         VideoDescriptionCard(
@@ -382,9 +387,11 @@ private fun VideoDescriptionCard(
 ) {
   val colorScheme = AppTheme.colorScheme
   val isLong =
-    remember(markdownContentState.content, markdownContentState.node.children.size) {
-      markdownContentState.content.length > LONG_DESCRIPTION_CHAR_THRESHOLD ||
-        markdownContentState.node.children.size > LONG_DESCRIPTION_BLOCK_THRESHOLD
+    remember(markdownContentState.content, markdownContentState.node.children) {
+      isLongVideoDescription(
+        content = markdownContentState.content,
+        children = markdownContentState.node.children,
+      )
     }
 
   Column(
@@ -435,4 +442,19 @@ private fun VideoDescriptionCard(
       }
     }
   }
+}
+
+internal fun hasNonWhitespaceMarkdownChildren(children: List<ASTNode>): Boolean {
+  return children.any {
+    it.type != MarkdownTokenTypes.EOL && it.type != MarkdownTokenTypes.WHITE_SPACE
+  }
+}
+
+internal fun isLongVideoDescription(content: String, children: List<ASTNode>): Boolean {
+  if (content.length > LONG_DESCRIPTION_CHAR_THRESHOLD) return true
+  val blockCount =
+    children.count {
+      it.type != MarkdownTokenTypes.EOL && it.type != MarkdownTokenTypes.WHITE_SPACE
+    }
+  return blockCount > LONG_DESCRIPTION_BLOCK_THRESHOLD
 }
