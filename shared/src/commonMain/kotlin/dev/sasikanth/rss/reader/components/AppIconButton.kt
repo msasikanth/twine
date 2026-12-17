@@ -17,25 +17,22 @@
 
 package dev.sasikanth.rss.reader.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -49,13 +46,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.CornerRounding
@@ -66,6 +68,7 @@ import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.aquaColorScheme
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import kotlin.math.ceil
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -73,7 +76,12 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.ic_launcher_foreground
-import twine.shared.generated.resources.settingsAppIconClassic
+import twine.shared.generated.resources.ic_launcher_foreground_classic
+import twine.shared.generated.resources.ic_launcher_foreground_classic_original
+import twine.shared.generated.resources.settingsAppIconClassicCranberry
+import twine.shared.generated.resources.settingsAppIconClassicEmerald
+import twine.shared.generated.resources.settingsAppIconClassicOrange
+import twine.shared.generated.resources.settingsAppIconClassicOriginal
 import twine.shared.generated.resources.settingsAppIconDefault
 import twine.shared.generated.resources.settingsAppIconHalftoneDark
 import twine.shared.generated.resources.settingsAppIconHalftoneEmerald
@@ -85,10 +93,7 @@ import twine.shared.generated.resources.themeVariantCoral
 import twine.shared.generated.resources.themeVariantLavender
 import twine.shared.generated.resources.themeVariantParchment
 import twine.shared.generated.resources.themeVariantRaspberry
-import twine.shared.generated.resources.themeVariantSepia
 import twine.shared.generated.resources.themeVariantSkyline
-import twine.shared.generated.resources.themeVariantSlate
-import twine.shared.generated.resources.themeVariantSolarized
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -99,39 +104,47 @@ fun AppIconButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   showLabel: Boolean = false,
+  label: String? = null,
   foregroundPainter: Painter? = null,
+  classicForegroundPainter: Painter? = null,
 ) {
   val iconShape = squircleShape(IconCornerFraction)
-  val borderWidth by animateDpAsState(if (selected) 2.dp else 1.dp)
-  val borderColor by
-    animateColorAsState(
-      if (selected) AppTheme.colorScheme.outline else AppTheme.colorScheme.outlineVariant
+  val ringAlpha by
+    animateFloatAsState(
+      targetValue = if (selected) 1f else 0f,
+      animationSpec = floatingQuickSpring(),
     )
 
-  Column(
-    modifier = Modifier.width(IntrinsicSize.Min),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
+  Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     Box(
       modifier =
-        Modifier.then(
-          if (selected) {
-            Modifier.border(borderWidth, borderColor, squircleShape(RingCornerFraction))
-          } else {
-            Modifier
-          }
-        ),
+        Modifier.requiredSize(72.dp)
+          .then(
+            if (ringAlpha > 0f) {
+              Modifier.border(
+                width = 2.dp,
+                color = AppTheme.colorScheme.onSurface.copy(alpha = ringAlpha),
+                shape = squircleShape(RingCornerFraction),
+              )
+            } else {
+              Modifier
+            }
+          ),
       contentAlignment = Alignment.Center,
     ) {
       Box(
         modifier =
-          modifier.requiredSize(72.dp).padding(4.dp).clip(iconShape).clickable { onClick() },
+          Modifier.fillMaxSize()
+            .padding(4.dp)
+            .clip(iconShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
       ) {
         AppIconPreview(
           appIcon = appIcon,
           shape = iconShape,
           foregroundPainter = foregroundPainter,
+          classicForegroundPainter = classicForegroundPainter,
           modifier = Modifier.matchParentSize(),
         )
 
@@ -142,15 +155,17 @@ fun AppIconButton(
     }
 
     if (showLabel) {
-      Spacer(Modifier.height(8.dp))
+      Spacer(Modifier.height(6.dp))
 
       Text(
-        modifier = Modifier.fillMaxWidth(),
-        text = appIcon.displayName(),
-        style = MaterialTheme.typography.bodyMedium,
-        color = AppTheme.colorScheme.onSurfaceVariant,
-        minLines = 2,
+        modifier = Modifier.widthIn(max = 80.dp),
+        text = label ?: appIcon.displayName(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+        color =
+          if (selected) AppTheme.colorScheme.onSurface else AppTheme.colorScheme.onSurfaceVariant,
         maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
       )
     }
@@ -182,13 +197,67 @@ internal fun AppIconPreview(
   modifier: Modifier = Modifier,
   shape: Shape = squircleShape(IconCornerFraction),
   foregroundPainter: Painter? = null,
+  classicForegroundPainter: Painter? = null,
 ) {
+  val hairlineColor = AppTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+  val classicSpec = appIcon.classicRssSpec()
+  if (classicSpec != null) {
+    val classicPainter =
+      if (classicSpec.isOriginal) {
+        painterResource(Res.drawable.ic_launcher_foreground_classic_original)
+      } else {
+        classicForegroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground_classic)
+      }
+
+    Box(
+      modifier =
+        modifier
+          .clip(shape)
+          .drawWithCache {
+            val brush =
+              if (classicSpec.isOriginal) {
+                Brush.radialGradient(
+                  0f to Color.White.copy(alpha = 0.40f),
+                  0.38f to Color.White.copy(alpha = 0.20f),
+                  1f to Color.Transparent,
+                  center = Offset(size.width * 0.167f, size.height * 0.167f),
+                  radius = size.maxDimension * 0.943f,
+                )
+              } else {
+                Brush.radialGradient(
+                  0.17f to classicSpec.baseColor.copy(alpha = 0.55f).compositeOver(Color.White),
+                  1f to classicSpec.baseColor,
+                  center = Offset(size.width * 0.074f, size.height * 0.104f),
+                  radius = size.maxDimension * 0.832f,
+                )
+              }
+            onDrawBehind {
+              if (classicSpec.isOriginal) {
+                drawRect(classicSpec.baseColor)
+              }
+              drawRect(brush)
+            }
+          }
+          .border(0.5.dp, hairlineColor, shape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        painter = classicPainter,
+        contentDescription = null,
+        tint = Color.Unspecified,
+        modifier = Modifier.scale(1.6f).fillMaxSize(),
+      )
+    }
+    return
+  }
+
   val resolvedForegroundPainter =
     foregroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground)
   val halftoneSpec = appIcon.halftoneSpec()
   if (halftoneSpec != null) {
     Box(
-      modifier = modifier.clip(shape).background(halftoneSpec.surface),
+      modifier =
+        modifier.clip(shape).background(halftoneSpec.surface).border(0.5.dp, hairlineColor, shape),
       contentAlignment = Alignment.Center,
     ) {
       HalftoneIconBackdrop(spec = halftoneSpec, modifier = Modifier.matchParentSize())
@@ -206,21 +275,21 @@ internal fun AppIconPreview(
   val backgroundColors =
     when (appIcon) {
       AppIcon.Default -> Color(0xFF005A45) to Color(0xFF1FA37E)
-      AppIcon.Solarized -> Color(0xFF8F3D22) to Color(0xFFD47952)
       AppIcon.Amber -> Color(0xFFB87D0E) to Color(0xFFEDC14E)
       AppIcon.Coral -> Color(0xFFEC5C3D) to Color(0xFFFAAC89)
-      AppIcon.Classic -> Color(0xFFDF621A) to Color(0xFFF7A652)
       AppIcon.Raspberry -> Color(0xFFA8428B) to Color(0xFFDF89C5)
       AppIcon.Aqua -> Color(0xFF177F84) to Color(0xFF54C6C9)
       AppIcon.Skyline -> Color(0xFF036DB0) to Color(0xFF45B6EB)
       AppIcon.Lavender -> Color(0xFF6B58B8) to Color(0xFFAE9EE8)
       AppIcon.Parchment -> Color(0xFF171717) to Color(0xFF474747)
-      AppIcon.Slate -> Color(0xFF3D5563) to Color(0xFF7D99A8)
-      AppIcon.Sepia -> Color(0xFF6E4B32) to Color(0xFFB3886A)
       AppIcon.HalftoneLight,
       AppIcon.HalftoneDark,
       AppIcon.HalftoneEmerald,
-      AppIcon.HalftoneSolarized -> Color.Transparent to Color.Transparent
+      AppIcon.HalftoneSolarized,
+      AppIcon.ClassicOriginal,
+      AppIcon.ClassicEmerald,
+      AppIcon.Classic,
+      AppIcon.ClassicCranberry -> Color.Transparent to Color.Transparent
     }
   val backgroundBrush =
     remember(backgroundColors) {
@@ -228,7 +297,8 @@ internal fun AppIconPreview(
     }
 
   Box(
-    modifier = modifier.clip(shape).background(backgroundBrush),
+    modifier =
+      modifier.clip(shape).background(backgroundBrush).border(0.5.dp, hairlineColor, shape),
     contentAlignment = Alignment.Center,
   ) {
     Icon(
@@ -239,6 +309,17 @@ internal fun AppIconPreview(
     )
   }
 }
+
+private data class ClassicRssSpec(val baseColor: Color, val isOriginal: Boolean = false)
+
+private fun AppIcon.classicRssSpec(): ClassicRssSpec? =
+  when (this) {
+    AppIcon.ClassicOriginal -> ClassicRssSpec(baseColor = Color(0xFF212121), isOriginal = true)
+    AppIcon.ClassicEmerald -> ClassicRssSpec(baseColor = Color(0xFF006C53))
+    AppIcon.Classic -> ClassicRssSpec(baseColor = Color(0xFFEE802F))
+    AppIcon.ClassicCranberry -> ClassicRssSpec(baseColor = Color(0xFFF62F27))
+    else -> null
+  }
 
 private data class HalftoneIconSpec(
   val surface: Color,
@@ -356,24 +437,24 @@ private fun HalftoneIconBackdrop(spec: HalftoneIconSpec, modifier: Modifier = Mo
 }
 
 @Composable
-private fun AppIcon.displayName(): String =
+internal fun AppIcon.displayName(): String =
   when (this) {
     AppIcon.Default -> stringResource(Res.string.settingsAppIconDefault)
-    AppIcon.Classic -> stringResource(Res.string.settingsAppIconClassic)
+    AppIcon.Amber -> stringResource(Res.string.themeVariantAmber)
+    AppIcon.Coral -> stringResource(Res.string.themeVariantCoral)
+    AppIcon.Raspberry -> stringResource(Res.string.themeVariantRaspberry)
+    AppIcon.Lavender -> stringResource(Res.string.themeVariantLavender)
+    AppIcon.Skyline -> stringResource(Res.string.themeVariantSkyline)
+    AppIcon.Aqua -> stringResource(Res.string.themeVariantAqua)
+    AppIcon.Parchment -> stringResource(Res.string.themeVariantParchment)
     AppIcon.HalftoneLight -> stringResource(Res.string.settingsAppIconHalftoneLight)
     AppIcon.HalftoneDark -> stringResource(Res.string.settingsAppIconHalftoneDark)
     AppIcon.HalftoneEmerald -> stringResource(Res.string.settingsAppIconHalftoneEmerald)
     AppIcon.HalftoneSolarized -> stringResource(Res.string.settingsAppIconHalftoneSolarized)
-    AppIcon.Solarized -> stringResource(Res.string.themeVariantSolarized)
-    AppIcon.Amber -> stringResource(Res.string.themeVariantAmber)
-    AppIcon.Coral -> stringResource(Res.string.themeVariantCoral)
-    AppIcon.Raspberry -> stringResource(Res.string.themeVariantRaspberry)
-    AppIcon.Aqua -> stringResource(Res.string.themeVariantAqua)
-    AppIcon.Skyline -> stringResource(Res.string.themeVariantSkyline)
-    AppIcon.Lavender -> stringResource(Res.string.themeVariantLavender)
-    AppIcon.Parchment -> stringResource(Res.string.themeVariantParchment)
-    AppIcon.Slate -> stringResource(Res.string.themeVariantSlate)
-    AppIcon.Sepia -> stringResource(Res.string.themeVariantSepia)
+    AppIcon.ClassicOriginal -> stringResource(Res.string.settingsAppIconClassicOriginal)
+    AppIcon.ClassicEmerald -> stringResource(Res.string.settingsAppIconClassicEmerald)
+    AppIcon.Classic -> stringResource(Res.string.settingsAppIconClassicOrange)
+    AppIcon.ClassicCranberry -> stringResource(Res.string.settingsAppIconClassicCranberry)
   }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

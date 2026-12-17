@@ -19,21 +19,21 @@ package dev.sasikanth.rss.reader.app
 
 enum class AppIcon(val isPremium: Boolean = true) {
   Default(isPremium = false),
-  Classic,
+  Amber,
+  Coral,
+  Raspberry,
+  Lavender,
+  Skyline,
+  Aqua,
+  Parchment,
   HalftoneLight,
   HalftoneDark,
   HalftoneEmerald,
   HalftoneSolarized,
-  Solarized,
-  Amber,
-  Coral,
-  Raspberry,
-  Aqua,
-  Skyline,
-  Lavender,
-  Parchment,
-  Slate,
-  Sepia,
+  ClassicOriginal(isPremium = false),
+  ClassicEmerald(isPremium = false),
+  Classic(isPremium = false),
+  ClassicCranberry(isPremium = false),
 }
 
 /**
@@ -43,13 +43,16 @@ enum class AppIcon(val isPremium: Boolean = true) {
  */
 enum class LegacyAppIcon(val replacement: AppIcon) {
   AntiqueGold(AppIcon.Amber),
-  Cranberry(AppIcon.Coral),
+  Cranberry(AppIcon.ClassicCranberry),
   DarkJade(AppIcon.Default),
   DeepIce(AppIcon.Skyline),
   DeepTeal(AppIcon.Default),
   DustyRose(AppIcon.Raspberry),
   RoyalPlum(AppIcon.Raspberry),
-  SlateBlue(AppIcon.Slate),
+  SlateBlue(AppIcon.Skyline),
   SoftSage(AppIcon.Default),
-  StormySky(AppIcon.Slate),
+  StormySky(AppIcon.Skyline),
+  Solarized(AppIcon.HalftoneSolarized),
+  Sepia(AppIcon.Amber),
+  Slate(AppIcon.Skyline),
 }

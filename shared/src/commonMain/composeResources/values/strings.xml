@@ -348,6 +348,17 @@
   <string name="settingsAppIconHalftoneDark" translatable="false">Halftone Dark</string>
   <string name="settingsAppIconHalftoneEmerald" translatable="false">Halftone Emerald</string>
   <string name="settingsAppIconHalftoneSolarized" translatable="false">Halftone Solarized</string>
+  <string name="settingsAppIconGroupHalftone" translatable="false">Halftone</string>
+  <string name="settingsAppIconVariantLight" translatable="false">Light</string>
+  <string name="settingsAppIconVariantDark" translatable="false">Dark</string>
+  <string name="settingsAppIconVariantEmerald" translatable="false">Emerald</string>
+  <string name="settingsAppIconClassicOriginal" translatable="false">Classic Original</string>
+  <string name="settingsAppIconClassicEmerald" translatable="false">Classic Emerald</string>
+  <string name="settingsAppIconClassicOrange" translatable="false">Classic Orange</string>
+  <string name="settingsAppIconClassicCranberry" translatable="false">Classic Cranberry</string>
+  <string name="settingsAppIconVariantOriginal" translatable="false">Original</string>
+  <string name="settingsAppIconVariantOrange" translatable="false">Orange</string>
+  <string name="settingsAppIconVariantCranberry" translatable="false">Cranberry</string>
   <string name="filter">Filter</string>
   <string name="showPassword">Show password</string>
   <string name="hidePassword">Hide password</string>

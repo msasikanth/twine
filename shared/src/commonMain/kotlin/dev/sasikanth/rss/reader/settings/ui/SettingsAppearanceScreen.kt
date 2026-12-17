@@ -38,8 +38,10 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,9 +49,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -101,12 +105,15 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.settings.SettingsEvent
 import dev.sasikanth.rss.reader.settings.SettingsState
 import dev.sasikanth.rss.reader.settings.SettingsViewModel
+import dev.sasikanth.rss.reader.settings.ui.items.AppIconPickerContent
+import dev.sasikanth.rss.reader.settings.ui.items.AppIconPickerSheet
 import dev.sasikanth.rss.reader.settings.ui.items.AppIconSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.ThemeVariantSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppFont
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.aquaColorScheme
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
@@ -132,7 +139,6 @@ import twine.shared.generated.resources.homeViewModeSimple
 import twine.shared.generated.resources.other
 import twine.shared.generated.resources.settingsAmoledSubtitle
 import twine.shared.generated.resources.settingsAmoledTitle
-import twine.shared.generated.resources.settingsAppIconTitle
 import twine.shared.generated.resources.settingsAppearanceAndLayout
 import twine.shared.generated.resources.settingsHeaderTheme
 import twine.shared.generated.resources.settingsHeaderTypography
@@ -210,6 +216,7 @@ private fun SettingsAppearanceContent(
     rootSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND)
   val previewAppFontScaleState =
     remember(state.appFontScaleFactor) { mutableFloatStateOf(state.appFontScaleFactor) }
+  var showAppIconPicker by remember { mutableStateOf(false) }
 
   Scaffold(
     modifier = modifier,
@@ -223,6 +230,22 @@ private fun SettingsAppearanceContent(
     containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     content = { padding ->
+      if (showAppIconPicker) {
+        AppIconPickerSheet(
+          selectedAppIcon = state.appIcon,
+          isSubscribed = state.isSubscribed,
+          onAppIconChanged = {
+            if (it.isPremium && !state.isSubscribed) {
+              showAppIconPicker = false
+              openPaywall()
+            } else {
+              dispatch(SettingsEvent.OnAppIconChanged(it))
+            }
+          },
+          onDismiss = { showAppIconPicker = false },
+        )
+      }
+
       LazyColumn(
         state = listState,
         modifier =
@@ -287,21 +310,10 @@ private fun SettingsAppearanceContent(
         }
 
         if (platform !is Platform.Desktop) {
-          item(key = "header-app-icon", contentType = "sub-header") {
-            SubHeader(text = stringResource(Res.string.settingsAppIconTitle))
-          }
-
           item(key = "app-icon", contentType = "app-icon") {
             AppIconSettingItem(
               selectedAppIcon = state.appIcon,
-              isSubscribed = state.isSubscribed,
-              onAppIconChanged = {
-                if (it.isPremium && !state.isSubscribed) {
-                  openPaywall()
-                } else {
-                  dispatch(SettingsEvent.OnAppIconChanged(it))
-                }
-              },
+              onClick = { showAppIconPicker = true },
             )
           }
         }
@@ -740,7 +752,7 @@ private fun ExpandedLayoutSettingsPreviewContent(useDarkTheme: Boolean) {
       dispatch = {},
       goBack = {},
       openPaywall = {},
-      listState = rememberLazyListState(initialFirstVisibleItemIndex = 9),
+      listState = rememberLazyListState(initialFirstVisibleItemIndex = 8),
     )
   }
 }
@@ -785,11 +797,6 @@ private fun AquaThemePreviewContent(useDarkTheme: Boolean) {
         showFeedFavIcon = false,
         feedContentReadingTime = 3,
       )
-    val appIconListState =
-      rememberLazyListState(
-        initialFirstVisibleItemIndex = (AppIcon.entries.indexOf(AppIcon.Aqua) - 1).coerceAtLeast(0)
-      )
-
     Scaffold(
       topBar = {
         SimpleTopAppBar(
@@ -821,14 +828,7 @@ private fun AquaThemePreviewContent(useDarkTheme: Boolean) {
           onThemeVariantChanged = {},
         )
 
-        SubHeader(text = stringResource(Res.string.settingsAppIconTitle))
-
-        AppIconSettingItem(
-          selectedAppIcon = AppIcon.Aqua,
-          isSubscribed = true,
-          onAppIconChanged = {},
-          appIconListState = appIconListState,
-        )
+        AppIconSettingItem(selectedAppIcon = AppIcon.Aqua, onClick = {})
 
         SubHeader(text = stringResource(Res.string.homeViewMode))
 
@@ -870,5 +870,106 @@ private fun AquaThemePreviewContent(useDarkTheme: Boolean) {
         )
       }
     }
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun AppIconPickerSheetLightPreview() {
+  AppIconPickerSheetPreviewContent(
+    useDarkTheme = false,
+    selectedAppIcon = AppIcon.Default,
+    isSubscribed = false,
+  )
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun AppIconPickerSheetDarkPreview() {
+  AppIconPickerSheetPreviewContent(
+    useDarkTheme = true,
+    selectedAppIcon = AppIcon.HalftoneEmerald,
+    isSubscribed = true,
+  )
+}
+
+@Composable
+private fun AppIconPickerSheetPreviewContent(
+  useDarkTheme: Boolean,
+  selectedAppIcon: AppIcon,
+  isSubscribed: Boolean,
+) {
+  AppTheme(useDarkTheme = useDarkTheme) {
+    val previewState =
+      SettingsState.default(
+          appInfo =
+            AppInfo(
+              versionCode = 1,
+              versionName = "1.0.0",
+              isDebugBuild = true,
+              isFoss = false,
+              isGoogleDriveSupported = true,
+              cachePath = { "" },
+              platform = AppPlatform.Android,
+            )
+        )
+        .copy(appIcon = selectedAppIcon)
+
+    Box(modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop)) {
+      SettingsAppearanceContent(state = previewState, dispatch = {}, goBack = {}, openPaywall = {})
+
+      Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+
+      Surface(
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 56.dp),
+        shape = SmoothRoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = AppTheme.colorScheme.surfaceContainerLow,
+        contentColor = AppTheme.colorScheme.onSurface,
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          BottomSheetDefaults.DragHandle()
+
+          AppIconPickerContent(
+            selectedAppIcon = selectedAppIcon,
+            isSubscribed = isSubscribed,
+            onAppIconChanged = {},
+          )
+        }
+      }
+    }
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun SettingsAppearanceAppIconRowLightPreview() {
+  AppTheme(useDarkTheme = false) {
+    SettingsAppearanceContent(
+      modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop),
+      state =
+        SettingsState.default(
+            appInfo =
+              AppInfo(
+                versionCode = 1,
+                versionName = "1.0.0",
+                isDebugBuild = true,
+                isFoss = false,
+                isGoogleDriveSupported = true,
+                cachePath = { "" },
+                platform = AppPlatform.Android,
+              )
+          )
+          .copy(appIcon = AppIcon.Aqua),
+      dispatch = {},
+      goBack = {},
+      openPaywall = {},
+    )
   }
 }
