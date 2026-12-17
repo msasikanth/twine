@@ -401,8 +401,9 @@
   <string name="nowPlayingStop">Oynatmayı durdur</string>
   <string name="play">Oynat</string>
   <string name="pause">Duraklat</string>
-  <string name="seek_forward">30 saniye ileri</string>
-  <string name="seek_backward">30 saniye geri</string>
+  <string name="seek_forward">%1$d saniye ileri</string>
+  <string name="seek_backward">%1$d saniye geri</string>
+  <string name="seek_duration_seconds">%1$ds</string>
   <string name="playback_speed">%1$dx</string>
   <string name="sleep_timer">Uyku zamanlayıcısı</string>
   <string name="sleep_timer_off">Kapalı</string>
