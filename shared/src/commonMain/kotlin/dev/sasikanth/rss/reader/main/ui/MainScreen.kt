@@ -62,10 +62,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -84,6 +86,7 @@ import dev.sasikanth.rss.reader.app.FoldablePaneHostState
 import dev.sasikanth.rss.reader.app.Screen
 import dev.sasikanth.rss.reader.app.inlineNavContentPanePadding
 import dev.sasikanth.rss.reader.app.inlineNavigationPaneWidth
+import dev.sasikanth.rss.reader.app.inlineNavigationSwipeGesture
 import dev.sasikanth.rss.reader.app.matchesNavContentKey
 import dev.sasikanth.rss.reader.app.rememberContentWashNavDecorator
 import dev.sasikanth.rss.reader.app.twineWashPopTransitionSpec
@@ -383,7 +386,9 @@ internal fun MainScreen(
   when {
     hasInlineNavigation -> {
       val hasFloatingPane = foldablePaneHostState != null
+      val density = LocalDensity.current
       val layoutDirection = LocalLayoutDirection.current
+      val isRtl = layoutDirection == LayoutDirection.Rtl
       val startSystemInset =
         if (hasFloatingPane) {
           WindowInsets.systemBars
@@ -393,7 +398,19 @@ internal fun MainScreen(
         } else {
           0.dp
         }
-      Row(modifier = modifier.fillMaxSize()) {
+      Row(
+        modifier =
+          modifier
+            .fillMaxSize()
+            .inlineNavigationSwipeGesture(
+              enabled = !isModalOpen,
+              isExpanded = isSideNavigationExpanded,
+              isRtl = isRtl,
+              distanceThresholdPx = with(density) { 48.dp.toPx() },
+              velocityThresholdPx = with(density) { 200.dp.toPx() },
+              onExpandedChange = setSideNavigationExpanded,
+            )
+      ) {
         val sideNavigationWidthState =
           animateDpAsState(
             targetValue =
