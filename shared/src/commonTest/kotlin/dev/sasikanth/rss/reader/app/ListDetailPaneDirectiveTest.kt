@@ -597,4 +597,81 @@ class ListDetailPaneDirectiveTest {
       )
     assertEquals(2, directiveAtLargeLowerBound.maxHorizontalPartitions)
   }
+
+  @Test
+  fun resolveFoldableDrawerFlingTarget_handlesVelocityThresholdsAndRestPositions() {
+    val shiftPx = 1000f
+    val velocityThreshold = 300f
+
+    // Fast flicks override positional thresholds
+    assertTrue(
+      resolveFoldableDrawerFlingTarget(
+        currentOffset = 50f,
+        shiftPx = shiftPx,
+        velocity = velocityThreshold,
+        velocityThresholdPx = velocityThreshold,
+        isCurrentlyOpen = false,
+      )
+    )
+    assertFalse(
+      resolveFoldableDrawerFlingTarget(
+        currentOffset = 950f,
+        shiftPx = shiftPx,
+        velocity = -velocityThreshold,
+        velocityThresholdPx = velocityThreshold,
+        isCurrentlyOpen = true,
+      )
+    )
+
+    // Slow release from closed opens at >= 35%
+    assertFalse(
+      resolveFoldableDrawerFlingTarget(
+        currentOffset = 349f,
+        shiftPx = shiftPx,
+        velocity = 0f,
+        velocityThresholdPx = velocityThreshold,
+        isCurrentlyOpen = false,
+      )
+    )
+    assertTrue(
+      resolveFoldableDrawerFlingTarget(
+        currentOffset = 350f,
+        shiftPx = shiftPx,
+        velocity = 0f,
+        velocityThresholdPx = velocityThreshold,
+        isCurrentlyOpen = false,
+      )
+    )
+
+    // Slow release from open closes once dragged >= 35% toward closed (<= 65% remaining)
+    assertTrue(
+      resolveFoldableDrawerFlingTarget(
+        currentOffset = 651f,
+        shiftPx = shiftPx,
+        velocity = 0f,
+        velocityThresholdPx = velocityThreshold,
+        isCurrentlyOpen = true,
+      )
+    )
+    assertFalse(
+      resolveFoldableDrawerFlingTarget(
+        currentOffset = 650f,
+        shiftPx = shiftPx,
+        velocity = 0f,
+        velocityThresholdPx = velocityThreshold,
+        isCurrentlyOpen = true,
+      )
+    )
+
+    // Non-positive shift always stays closed
+    assertFalse(
+      resolveFoldableDrawerFlingTarget(
+        currentOffset = 100f,
+        shiftPx = 0f,
+        velocity = 500f,
+        velocityThresholdPx = velocityThreshold,
+        isCurrentlyOpen = false,
+      )
+    )
+  }
 }
