@@ -50,8 +50,11 @@ import korlibs.io.lang.Charset
 import korlibs.io.lang.Charsets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withContext
 import kotlinx.io.Buffer
 import kotlinx.io.Source
@@ -84,7 +87,44 @@ class FeedFetcher(
 
   suspend fun fetch(url: String, fetchFullContent: Boolean = false): FeedFetchResult {
     return withContext(networkDispatcher) {
-      fetch(feedUrlResolver.resolve(url), fetchFullContent, redirectCount = 0)
+      val resolvedUrl = feedUrlResolver.resolve(url)
+      val result = fetch(resolvedUrl, fetchFullContent, redirectCount = 0)
+      val fallbackUrl = FeedUrlResolver.youTubeChannelFallbackUrl(resolvedUrl)
+      if (fallbackUrl != null) {
+        fallbackYouTubeUploadsFeedIfNeeded(result, fallbackUrl, fetchFullContent)
+      } else {
+        result
+      }
+    }
+  }
+
+  private suspend fun fallbackYouTubeUploadsFeedIfNeeded(
+    result: FeedFetchResult,
+    fallbackUrl: String,
+    fetchFullContent: Boolean,
+  ): FeedFetchResult {
+    return when (result) {
+      is FeedFetchResult.HttpStatusError -> {
+        if (result.statusCode == HttpStatusCode.NotFound) {
+          fetch(fallbackUrl, fetchFullContent, redirectCount = 0)
+        } else {
+          result
+        }
+      }
+      is FeedFetchResult.Success -> {
+        val posts = result.feedPayload.posts.toList()
+        if (posts.isNotEmpty()) {
+          FeedFetchResult.Success(result.feedPayload.copy(posts = posts.asFlow()))
+        } else {
+          val fallbackResult = fetch(fallbackUrl, fetchFullContent, redirectCount = 0)
+          if (fallbackResult is FeedFetchResult.Success) {
+            fallbackResult
+          } else {
+            FeedFetchResult.Success(result.feedPayload.copy(posts = emptyFlow()))
+          }
+        }
+      }
+      else -> result
     }
   }
 
