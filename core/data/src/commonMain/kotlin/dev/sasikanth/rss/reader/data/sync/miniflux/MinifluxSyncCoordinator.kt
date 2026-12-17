@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxCategory
 import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxFeed
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
+import dev.sasikanth.rss.reader.core.network.FullArticleUnavailableException
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -633,13 +634,6 @@ class MinifluxSyncCoordinator(
                 articleHtmlParser.parse(entry.content) to
                   entry.publishedAt.dateStringToEpochMillis()
               }
-            val isVideoPost = UrlUtils.youTubeVideoId(entry.url) != null
-            val fullContent =
-              if (downloadFullContent && entry.url.isNotBlank() && !isVideoPost) {
-                fullArticleFetcher.fetch(entry.url, remoteId).getOrNull()
-              } else {
-                null
-              }
             val audioUrl =
               entry.enclosures
                 .firstOrNull { it.mimeType.startsWith("audio/", ignoreCase = true) }
@@ -648,6 +642,18 @@ class MinifluxSyncCoordinator(
               entry.enclosures
                 .firstOrNull { it.mimeType.startsWith("image/", ignoreCase = true) }
                 ?.url
+            val isVideoPost = UrlUtils.videoProviderName(entry.url) != null
+            val fullContentResult =
+              if (
+                downloadFullContent &&
+                  entry.url.isNotBlank() &&
+                  audioUrl.isNullOrBlank() &&
+                  !isVideoPost
+              ) {
+                fullArticleFetcher.fetch(entry.url, remoteId)
+              } else {
+                null
+              }
             val postPayload =
               PostPayload(
                 title = entry.title,
@@ -661,7 +667,9 @@ class MinifluxSyncCoordinator(
                 audioUrl = audioUrl,
                 date = postPubDateInMillis ?: Clock.System.now().toEpochMilliseconds(),
                 commentsLink = entry.commentsUrl,
-                fullContent = fullContent,
+                fullContent = fullContentResult?.getOrNull(),
+                fullContentUnavailable =
+                  fullContentResult?.exceptionOrNull() is FullArticleUnavailableException,
                 isDateParsedCorrectly = postPubDateInMillis != null,
                 remoteId = remoteId,
                 authors = normalizePostAuthors(listOf(entry.author?.decodeHTMLString())),

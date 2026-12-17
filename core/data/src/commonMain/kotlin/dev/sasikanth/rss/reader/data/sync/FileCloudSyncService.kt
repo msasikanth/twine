@@ -449,6 +449,7 @@ class FileCloudSyncService(
               chaptersJson = null,
               authors = remotePost.authors,
               searchIndexVersion = CURRENT_SEARCH_INDEX_VERSION,
+              articleContentUnavailable = false,
             )
 
             if (shouldUpdateBody) {

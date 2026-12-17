@@ -332,6 +332,7 @@ class RssRepository(
             chaptersJson = encodedChaptersJson,
             authors = encodedAuthors,
             searchIndexVersion = CURRENT_SEARCH_INDEX_VERSION,
+            articleContentUnavailable = postPayload.fullContentUnavailable,
           )
 
           if (shouldUpdateBody) {

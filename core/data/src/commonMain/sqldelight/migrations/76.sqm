@@ -1,0 +1,3 @@
+import kotlin.Boolean;
+
+ALTER TABLE postContent ADD COLUMN articleContentUnavailable INTEGER AS Boolean NOT NULL DEFAULT 0;
