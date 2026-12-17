@@ -401,8 +401,9 @@
   <string name="nowPlayingStop">Остановить воспроизведение</string>
   <string name="play">Играть</string>
   <string name="pause">Пауза</string>
-  <string name="seek_forward">Перемотать вперед на 30 секунд</string>
-  <string name="seek_backward">Перемотать назад на 30 секунд</string>
+  <string name="seek_forward">Перемотать вперед на %1$d секунд</string>
+  <string name="seek_backward">Перемотать назад на %1$d секунд</string>
+  <string name="seek_duration_seconds">%1$ds</string>
   <string name="playback_speed">%1$dx</string>
   <string name="sleep_timer">Таймер сна</string>
   <string name="sleep_timer_off">Выключено</string>
