@@ -17,6 +17,8 @@
 
 package dev.sasikanth.rss.reader.media
 
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
+import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
@@ -26,9 +28,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -58,12 +63,14 @@ import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionDownloadTask
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.dataTaskWithURL
 import platform.Foundation.downloadTaskWithURL
+import platform.Foundation.numberWithDouble
 import platform.MediaPlayer.MPChangePlaybackPositionCommandEvent
 import platform.MediaPlayer.MPMediaItemArtwork
 import platform.MediaPlayer.MPMediaItemPropertyArtist
@@ -75,6 +82,7 @@ import platform.MediaPlayer.MPNowPlayingInfoPropertyElapsedPlaybackTime
 import platform.MediaPlayer.MPNowPlayingInfoPropertyPlaybackRate
 import platform.MediaPlayer.MPRemoteCommandCenter
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
+import platform.MediaPlayer.MPSkipIntervalCommandEvent
 import platform.UIKit.UIImage
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -88,12 +96,20 @@ class IOSAudioPlayer
 internal constructor(
   private val dispatchersProvider: DispatchersProvider,
   private val platformPlayer: PlatformAudioPlayer,
+  private val seekForwardDuration: Flow<AudioSeekDuration> = flowOf(AudioSeekDuration.Default),
+  private val seekBackwardDuration: Flow<AudioSeekDuration> = flowOf(AudioSeekDuration.Default),
 ) : AudioPlayer {
 
   @Inject
   constructor(
-    dispatchersProvider: DispatchersProvider
-  ) : this(dispatchersProvider, AvPlatformAudioPlayer())
+    dispatchersProvider: DispatchersProvider,
+    settingsRepository: SettingsRepository,
+  ) : this(
+    dispatchersProvider = dispatchersProvider,
+    platformPlayer = AvPlatformAudioPlayer(),
+    seekForwardDuration = settingsRepository.audioSeekForwardDuration,
+    seekBackwardDuration = settingsRepository.audioSeekBackwardDuration,
+  )
 
   private val _playbackState = MutableStateFlow(PlaybackState.Idle)
   override val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
@@ -121,9 +137,29 @@ internal constructor(
     fileManager.URLsForDirectory(NSCachesDirectory, NSUserDomainMask).first() as NSURL
 
   private var currentSpeed: Float = 1.0f
+  private var currentSeekBackwardSeconds: Double = AudioSeekDuration.Default.seconds.toDouble()
+  private var currentSeekForwardSeconds: Double = AudioSeekDuration.Default.seconds.toDouble()
 
   init {
     setupRemoteCommands()
+    platformPlayer.updateSkipIntervals(
+      backwardSeconds = currentSeekBackwardSeconds,
+      forwardSeconds = currentSeekForwardSeconds,
+    )
+
+    scope.launch {
+      combine(seekBackwardDuration, seekForwardDuration) { backward, forward ->
+          backward to forward
+        }
+        .collect { (backward, forward) ->
+          currentSeekBackwardSeconds = backward.seconds.toDouble()
+          currentSeekForwardSeconds = forward.seconds.toDouble()
+          platformPlayer.updateSkipIntervals(
+            backwardSeconds = currentSeekBackwardSeconds,
+            forwardSeconds = currentSeekForwardSeconds,
+          )
+        }
+    }
 
     platformPlayer.observePlaybackEnd { finishedItemMatchesCurrent ->
       scope.launch {
@@ -465,6 +501,24 @@ internal constructor(
       onPlay = { resume() },
       onPause = { pause() },
       onSeekToMillis = { positionMillis -> seekTo(positionMillis) },
+      onSkipForward = { intervalSeconds ->
+        val deltaMillis =
+          ((if (intervalSeconds > 0.0) intervalSeconds else currentSeekForwardSeconds) * 1000.0)
+            .toLong()
+        val duration = _playbackState.value.duration
+        val target =
+          (currentPositionMillisOrZero() + deltaMillis).let { position ->
+            if (duration > 0L) position.coerceAtMost(duration) else position
+          }
+        seekTo(target)
+      },
+      onSkipBackward = { intervalSeconds ->
+        val deltaMillis =
+          ((if (intervalSeconds > 0.0) intervalSeconds else currentSeekBackwardSeconds) * 1000.0)
+            .toLong()
+        val target = (currentPositionMillisOrZero() - deltaMillis).coerceAtLeast(0L)
+        seekTo(target)
+      },
     )
   }
 
@@ -663,7 +717,15 @@ internal interface PlatformAudioPlayer {
 
   fun observePlaybackEnd(onNotification: (finishedItemMatchesCurrent: () -> Boolean) -> Unit)
 
-  fun setupRemoteCommands(onPlay: () -> Unit, onPause: () -> Unit, onSeekToMillis: (Long) -> Unit)
+  fun setupRemoteCommands(
+    onPlay: () -> Unit,
+    onPause: () -> Unit,
+    onSeekToMillis: (Long) -> Unit,
+    onSkipForward: (Double) -> Unit,
+    onSkipBackward: (Double) -> Unit,
+  )
+
+  fun updateSkipIntervals(backwardSeconds: Double, forwardSeconds: Double)
 
   fun getNowPlayingInfo(): Map<Any?, Any?>?
 
@@ -751,6 +813,8 @@ private class AvPlatformAudioPlayer : PlatformAudioPlayer {
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onSeekToMillis: (Long) -> Unit,
+    onSkipForward: (Double) -> Unit,
+    onSkipBackward: (Double) -> Unit,
   ) {
     val commandCenter = MPRemoteCommandCenter.sharedCommandCenter()
     commandCenter.playCommand.setEnabled(true)
@@ -771,6 +835,28 @@ private class AvPlatformAudioPlayer : PlatformAudioPlayer {
       onSeekToMillis((position * 1000).toLong())
       MPRemoteCommandHandlerStatusSuccess
     }
+
+    commandCenter.skipForwardCommand.setEnabled(true)
+    commandCenter.skipForwardCommand.addTargetWithHandler { event ->
+      val interval = (event as? MPSkipIntervalCommandEvent)?.interval ?: 0.0
+      onSkipForward(interval)
+      MPRemoteCommandHandlerStatusSuccess
+    }
+
+    commandCenter.skipBackwardCommand.setEnabled(true)
+    commandCenter.skipBackwardCommand.addTargetWithHandler { event ->
+      val interval = (event as? MPSkipIntervalCommandEvent)?.interval ?: 0.0
+      onSkipBackward(interval)
+      MPRemoteCommandHandlerStatusSuccess
+    }
+  }
+
+  override fun updateSkipIntervals(backwardSeconds: Double, forwardSeconds: Double) {
+    val commandCenter = MPRemoteCommandCenter.sharedCommandCenter()
+    commandCenter.skipBackwardCommand.preferredIntervals =
+      listOf(NSNumber.numberWithDouble(backwardSeconds))
+    commandCenter.skipForwardCommand.preferredIntervals =
+      listOf(NSNumber.numberWithDouble(forwardSeconds))
   }
 
   override fun getNowPlayingInfo(): Map<Any?, Any?>? =

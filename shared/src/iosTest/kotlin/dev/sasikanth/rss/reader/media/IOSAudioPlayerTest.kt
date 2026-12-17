@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.media
 
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,6 +25,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -171,6 +173,59 @@ class IOSAudioPlayerTest {
 
     audioPlayer.stop()
   }
+
+  @Test
+  fun remoteSkipCommandsSyncWithConfiguredSeekDurations() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val fakePlayer = FakePlatformAudioPlayer()
+    val forwardFlow = MutableStateFlow(AudioSeekDuration.Fifteen)
+    val backwardFlow = MutableStateFlow(AudioSeekDuration.Five)
+    val audioPlayer =
+      IOSAudioPlayer(
+        dispatchersProvider = TestDispatchersProvider(dispatcher),
+        platformPlayer = fakePlayer,
+        seekForwardDuration = forwardFlow,
+        seekBackwardDuration = backwardFlow,
+      )
+    runCurrent()
+
+    assertEquals(5.0, fakePlayer.backwardSkipIntervalSeconds)
+    assertEquals(15.0, fakePlayer.forwardSkipIntervalSeconds)
+
+    audioPlayer.play(
+      url = "https://example.invalid/episode-skip.mp3",
+      title = "Episode Skip",
+      artist = "Podcast",
+      coverUrl = null,
+      postId = "post-skip",
+      initialPosition = 0L,
+    )
+    runCurrent()
+
+    fakePlayer.currentItemDurationSeconds = 120.0
+    fakePlayer.currentTimeSeconds = 40.0
+    advanceTimeBy(1_000L)
+    runCurrent()
+
+    fakePlayer.triggerSkipForward()
+    assertEquals(55_000L, audioPlayer.playbackState.value.currentPosition)
+    fakePlayer.completeLatestSeek(durationSeconds = 120.0)
+    runCurrent()
+
+    fakePlayer.triggerSkipBackward()
+    assertEquals(50_000L, audioPlayer.playbackState.value.currentPosition)
+    fakePlayer.completeLatestSeek(durationSeconds = 120.0)
+    runCurrent()
+
+    forwardFlow.value = AudioSeekDuration.Twenty
+    backwardFlow.value = AudioSeekDuration.Ten
+    runCurrent()
+
+    assertEquals(10.0, fakePlayer.backwardSkipIntervalSeconds)
+    assertEquals(20.0, fakePlayer.forwardSkipIntervalSeconds)
+
+    audioPlayer.stop()
+  }
 }
 
 private class TestDispatchersProvider(dispatcher: CoroutineDispatcher) : DispatchersProvider {
@@ -198,6 +253,21 @@ private class FakePlatformAudioPlayer : PlatformAudioPlayer {
   override var currentTimeSeconds: Double = 0.0
 
   private var nowPlayingInfo: Map<Any?, Any?>? = null
+  private var onSkipForwardHandler: ((Double) -> Unit)? = null
+  private var onSkipBackwardHandler: ((Double) -> Unit)? = null
+  var backwardSkipIntervalSeconds: Double = 0.0
+    private set
+
+  var forwardSkipIntervalSeconds: Double = 0.0
+    private set
+
+  fun triggerSkipForward(intervalSeconds: Double = forwardSkipIntervalSeconds) {
+    onSkipForwardHandler?.invoke(intervalSeconds)
+  }
+
+  fun triggerSkipBackward(intervalSeconds: Double = backwardSkipIntervalSeconds) {
+    onSkipBackwardHandler?.invoke(intervalSeconds)
+  }
 
   override fun activatePlaybackSession() {
     events.add("activateSession")
@@ -243,7 +313,17 @@ private class FakePlatformAudioPlayer : PlatformAudioPlayer {
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onSeekToMillis: (Long) -> Unit,
-  ) = Unit
+    onSkipForward: (Double) -> Unit,
+    onSkipBackward: (Double) -> Unit,
+  ) {
+    onSkipForwardHandler = onSkipForward
+    onSkipBackwardHandler = onSkipBackward
+  }
+
+  override fun updateSkipIntervals(backwardSeconds: Double, forwardSeconds: Double) {
+    backwardSkipIntervalSeconds = backwardSeconds
+    forwardSkipIntervalSeconds = forwardSeconds
+  }
 
   override fun getNowPlayingInfo(): Map<Any?, Any?>? = nowPlayingInfo
 
