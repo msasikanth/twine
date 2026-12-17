@@ -21,7 +21,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -31,10 +30,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -186,12 +183,7 @@ private fun OnboardingContent(onEvent: (OnboardingEvent) -> Unit, modifier: Modi
                 translationY = (1f - p) * slideOffsetPx * 0.6f
               }
               .clip(iconShape)
-              .background(iconBackgroundBrush, iconShape)
-              .border(
-                width = 1.dp,
-                color = colorScheme.onPrimary.copy(alpha = 0.22f),
-                shape = iconShape,
-              ),
+              .background(iconBackgroundBrush, iconShape),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
@@ -232,18 +224,7 @@ private fun OnboardingContent(onEvent: (OnboardingEvent) -> Unit, modifier: Modi
             },
         )
 
-        Spacer(Modifier.height(18.dp))
-
-        Box(
-          modifier =
-            Modifier.width(36.dp)
-              .height(2.dp)
-              .clip(CircleShape)
-              .background(colorScheme.primary.copy(alpha = 0.45f))
-              .graphicsLayer { alpha = entranceProgress.value }
-        )
-
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         Text(
           text = stringResource(Res.string.onboardingSubtitle2),

@@ -17,6 +17,9 @@
 
 package dev.sasikanth.rss.reader.freshrss.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -195,16 +198,27 @@ private fun FreshRssLoginContent(
   }
 }
 
-@Preview(locale = "en")
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable
 private fun FreshRssLoginPreview() {
   AppTheme { FreshRssLoginContent(state = FreshRssLoginState.DEFAULT, onEvent = {}, goBack = {}) }
 }
 
-@Preview(locale = "en")
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable
 private fun FreshRssLoginDarkPreview() {
   AppTheme(useDarkTheme = true) {
-    FreshRssLoginContent(state = FreshRssLoginState.DEFAULT, onEvent = {}, goBack = {})
+    Box(modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop)) {
+      FreshRssLoginContent(
+        state =
+          FreshRssLoginState.DEFAULT.copy(
+            url = "https://freshrss.example.com/api/greader.php/",
+            username = "alex",
+            error = FreshRssLoginError.LoginFailed,
+          ),
+        onEvent = {},
+        goBack = {},
+      )
+    }
   }
 }
