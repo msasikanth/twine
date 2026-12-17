@@ -19,13 +19,11 @@ package dev.sasikanth.rss.reader.discovery.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +52,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -76,7 +75,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,7 +97,10 @@ import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ConfirmFeedDeleteDialog
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
+import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
+import dev.sasikanth.rss.reader.components.SelectablePillChip
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
+import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
@@ -112,14 +113,12 @@ import dev.sasikanth.rss.reader.discovery.DiscoveryPreviewPost
 import dev.sasikanth.rss.reader.discovery.DiscoveryState
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
-import dev.sasikanth.rss.reader.resources.icons.ArrowUp
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.RSS
 import dev.sasikanth.rss.reader.resources.icons.Search
-import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -128,10 +127,7 @@ import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
-import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
-import dev.sasikanth.rss.reader.ui.lightEnterVertical
-import dev.sasikanth.rss.reader.ui.lightExitVertical
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
@@ -139,7 +135,6 @@ import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.time.Clock
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -149,22 +144,18 @@ import twine.shared.generated.resources.discoveryAllCategories
 import twine.shared.generated.resources.discoveryFeedError
 import twine.shared.generated.resources.discoveryFreeLimitReached
 import twine.shared.generated.resources.discoveryImportOpmlShort
-import twine.shared.generated.resources.discoveryLookupSubtitle
 import twine.shared.generated.resources.discoveryLookupTitle
 import twine.shared.generated.resources.discoveryNoResults
 import twine.shared.generated.resources.discoveryOnboardingContinue
-import twine.shared.generated.resources.discoveryOnboardingHintCompact
-import twine.shared.generated.resources.discoveryOnboardingHintWithLimitCompact
+import twine.shared.generated.resources.discoveryOnboardingLimitOnly
 import twine.shared.generated.resources.discoveryOnboardingSelectMore
 import twine.shared.generated.resources.discoveryOnboardingTitle
 import twine.shared.generated.resources.discoverySearchAllCategories
 import twine.shared.generated.resources.discoverySearchHintWithUrl
 import twine.shared.generated.resources.discoveryTitle
-import twine.shared.generated.resources.discoveryUnlockUnlimited
 import twine.shared.generated.resources.moreMenuOptions
-import twine.shared.generated.resources.scrollToTop
+import twine.shared.generated.resources.proBadgeLabel
 
-private val CategoryChipShape = SmoothRoundedCornerShape(12.dp)
 private val FeedItemShape = SmoothRoundedCornerShape(20.dp)
 private val FeedIconShape = SmoothRoundedCornerShape(25)
 private val SearchBarShape = RoundedCornerShape(50)
@@ -234,7 +225,6 @@ private fun DiscoveryContent(
   val layoutDirection = LocalLayoutDirection.current
   val listState = rememberLazyListState()
   val chipListState = rememberLazyListState()
-  val coroutineScope = rememberCoroutineScope()
   val pullToRefreshState = rememberPullToRefreshState()
   val showScrollToTop by
     remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
@@ -328,12 +318,7 @@ private fun DiscoveryContent(
             filteredGroups.forEach { group ->
               if (state.selectedCategory == null) {
                 item(key = "header:${group.name}", contentType = "CategoryHeader") {
-                  DiscoveryCategorySubHeader(
-                    name = group.name,
-                    count = group.feeds.size,
-                    onClick = { dispatch(DiscoveryEvent.CategorySelected(group.name)) },
-                    modifier = Modifier.animateItem(),
-                  )
+                  SubHeader(text = group.name, modifier = Modifier.animateItem())
                 }
               }
 
@@ -377,9 +362,10 @@ private fun DiscoveryContent(
 
             if (state.canShowCustomLookupCard) {
               item(key = "CustomFeedLookup", contentType = "CustomFeedLookup") {
-                DirectFeedLookupCard(
+                DirectFeedLookupRow(
                   query = state.searchQuery.text.trim(),
                   isLoading = state.isLookingUpCustomFeed,
+                  showTopDivider = filteredGroups.isNotEmpty(),
                   onClick = { dispatch(DiscoveryEvent.LookupCustomFeed(state.searchQuery.text)) },
                   modifier = Modifier.animateItem(),
                 )
@@ -388,26 +374,17 @@ private fun DiscoveryContent(
           }
         }
 
-        AnimatedVisibility(
-          visible = showScrollToTop,
-          enter = lightEnterVertical(),
-          exit = lightExitVertical(),
+        NewArticlesScrollToTopButton(
+          unreadSinceLastSync = null,
+          canShowScrollToTop = showScrollToTop,
           modifier =
-            Modifier.align(Alignment.BottomEnd)
-              .padding(
-                end = paddingValues.calculateEndPadding(layoutDirection) + 20.dp,
-                bottom =
-                  if (showDoneButton) 20.dp else paddingValues.calculateBottomPadding() + 20.dp,
-              ),
+            Modifier.padding(
+              end = paddingValues.calculateEndPadding(layoutDirection) + 16.dp,
+              bottom = if (showDoneButton) 16.dp else paddingValues.calculateBottomPadding() + 16.dp,
+            ),
+          onLoadNewArticlesClick = {},
         ) {
-          CircularIconButton(
-            icon = TwineIcons.ArrowUp,
-            label = stringResource(Res.string.scrollToTop),
-            backgroundColorProvider = { colorScheme.inverseSurface },
-            contentColorProvider = { colorScheme.inverseOnSurface },
-            borderColor = Color.Transparent,
-            onClick = { coroutineScope.launch { listState.animateScrollToItem(0) } },
-          )
+          listState.animateScrollToItem(0)
         }
       }
     }
@@ -496,24 +473,20 @@ private fun DiscoveryTopBar(
           color = colorScheme.onSurface,
         )
 
-        Spacer(Modifier.height(4.dp))
+        if (!state.isSubscribed) {
+          Spacer(Modifier.height(4.dp))
 
-        val subtitle =
-          if (state.isSubscribed) {
-            stringResource(Res.string.discoveryOnboardingHintCompact)
-          } else {
-            stringResource(
-              Res.string.discoveryOnboardingHintWithLimitCompact,
-              state.addedFeedCount,
-              Constants.MAX_FREE_FEEDS,
-            )
-          }
-
-        Text(
-          text = subtitle,
-          style = MaterialTheme.typography.bodyMedium,
-          color = colorScheme.onSurfaceVariant,
-        )
+          Text(
+            text =
+              stringResource(
+                Res.string.discoveryOnboardingLimitOnly,
+                state.addedFeedCount,
+                Constants.MAX_FREE_FEEDS,
+              ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colorScheme.onSurfaceVariant,
+          )
+        }
       }
     } else {
       SimpleTopAppBar(
@@ -549,7 +522,7 @@ private fun DiscoveryTopBar(
         FreeLimitBanner(
           addedCount = state.addedFeedCount,
           onUpgradeClick = openPaywall,
-          modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+          modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
         )
       }
 
@@ -563,7 +536,7 @@ private fun DiscoveryTopBar(
             dispatch(DiscoveryEvent.LookupCustomFeed(state.searchQuery.text))
           }
         },
-        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp),
+        modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 6.dp),
       )
 
       AnimatedVisibility(
@@ -602,37 +575,27 @@ private fun FreeLimitBanner(
       modifier
         .fillMaxWidth()
         .clip(shape)
-        .background(colorScheme.primaryContainer.copy(alpha = 0.45f), shape)
+        .background(colorScheme.surfaceContainerLow, shape)
+        .border(1.dp, colorScheme.outlineVariant, shape)
         .clickable(onClick = onUpgradeClick)
-        .padding(horizontal = 12.dp, vertical = 10.dp),
+        .padding(horizontal = 14.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Icon(
-      modifier = Modifier.size(16.dp),
-      imageVector = TwineIcons.StarShine,
-      contentDescription = null,
-      tint = colorScheme.primary,
+    Text(
+      modifier = Modifier.weight(1f),
+      text =
+        stringResource(Res.string.discoveryFreeLimitReached, addedCount, Constants.MAX_FREE_FEEDS),
+      style = MaterialTheme.typography.bodySmall,
+      color = colorScheme.onSurfaceVariant,
     )
 
-    Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = stringResource(Res.string.discoveryUnlockUnlimited),
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = colorScheme.primary,
-      )
-      Text(
-        text =
-          stringResource(
-            Res.string.discoveryFreeLimitReached,
-            addedCount,
-            Constants.MAX_FREE_FEEDS,
-          ),
-        style = MaterialTheme.typography.labelSmall,
-        color = colorScheme.onSurfaceVariant,
-      )
-    }
+    Text(
+      text = stringResource(Res.string.proBadgeLabel),
+      style = MaterialTheme.typography.labelLarge,
+      fontWeight = FontWeight.SemiBold,
+      color = colorScheme.primary,
+    )
   }
 }
 
@@ -718,117 +681,46 @@ private fun DiscoveryCategoryChipRail(
   onCategorySelected: (String?) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val countStyle = MaterialTheme.typography.labelMedium
+
   LazyRow(
     modifier = modifier.fillMaxWidth().scrollOnMouseWheel(chipListState),
     state = chipListState,
-    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     item(key = "Category:All") {
-      CategoryChip(
-        label = stringResource(Res.string.discoveryAllCategories),
+      SelectablePillChip(
         selected = state.selectedCategory == null,
-        addedCount = 0,
+        label = stringResource(Res.string.discoveryAllCategories),
         onClick = { onCategorySelected(null) },
       )
     }
 
     items(items = state.groups, key = { "Category:${it.name}" }) { group ->
-      CategoryChip(
-        label = group.name,
+      val addedCount = state.addedCountForGroup(group)
+      SelectablePillChip(
         selected = state.selectedCategory == group.name,
-        addedCount = state.addedCountForGroup(group),
+        label = group.name,
         onClick = {
           val nextCategory = if (state.selectedCategory == group.name) null else group.name
           onCategorySelected(nextCategory)
         },
+        trailingContent =
+          if (addedCount > 0) {
+            { colorProducer ->
+              BasicText(
+                text = addedCount.toString(),
+                style = countStyle,
+                color = { colorProducer().copy(alpha = 0.72f) },
+              )
+            }
+          } else {
+            null
+          },
       )
     }
-  }
-}
-
-@Composable
-private fun CategoryChip(
-  label: String,
-  selected: Boolean,
-  addedCount: Int,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
-  val translucentStyle = LocalTranslucentStyles.current
-  val containerColor by
-    animateColorAsState(
-      targetValue =
-        if (selected) colorScheme.inverseSurface else translucentStyle.default.background,
-      animationSpec = floatingQuickSpring(),
-      label = "CategoryChipContainer",
-    )
-  val contentColor by
-    animateColorAsState(
-      targetValue = if (selected) colorScheme.inverseOnSurface else colorScheme.onSurface,
-      animationSpec = floatingQuickSpring(),
-      label = "CategoryChipContent",
-    )
-
-  Row(
-    modifier =
-      modifier
-        .clip(CategoryChipShape)
-        .background(containerColor, CategoryChipShape)
-        .clickable(onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = 7.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelLarge,
-      color = contentColor,
-      maxLines = 1,
-    )
-
-    if (addedCount > 0) {
-      Text(
-        text = addedCount.toString(),
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = if (selected) colorScheme.inversePrimary else colorScheme.primary,
-      )
-    }
-  }
-}
-
-@Composable
-private fun DiscoveryCategorySubHeader(
-  name: String,
-  count: Int,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
-  Row(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .clickable(onClick = onClick)
-        .padding(horizontal = 24.dp)
-        .padding(top = 20.dp, bottom = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(
-      text = name,
-      style = MaterialTheme.typography.titleSmall,
-      color = colorScheme.onSurfaceVariant,
-    )
-
-    Text(
-      text = count.toString(),
-      style = MaterialTheme.typography.labelMedium,
-      color = colorScheme.primary,
-    )
   }
 }
 
@@ -928,63 +820,56 @@ private fun DiscoveryEmptyState(
 }
 
 @Composable
-private fun DirectFeedLookupCard(
+private fun DirectFeedLookupRow(
   query: String,
   isLoading: Boolean,
+  showTopDivider: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
 
-  Row(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 12.dp)
-        .clip(FeedItemShape)
-        .background(colorScheme.surfaceContainerLow, FeedItemShape)
-        .border(BorderStroke(1.dp, colorScheme.outlineVariant), FeedItemShape)
-        .clickable(enabled = !isLoading, onClick = onClick)
-        .padding(16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(14.dp),
-  ) {
-    Box(
+  Column(modifier = modifier.fillMaxWidth()) {
+    if (showTopDivider) {
+      HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        color = colorScheme.outlineVariant,
+      )
+    }
+
+    Row(
       modifier =
-        Modifier.requiredSize(40.dp)
-          .clip(MaterialTheme.shapes.medium)
-          .background(colorScheme.surfaceContainerHigh),
-      contentAlignment = Alignment.Center,
+        Modifier.fillMaxWidth()
+          .padding(horizontal = 8.dp)
+          .clip(FeedItemShape)
+          .clickable(enabled = !isLoading, onClick = onClick)
+          .padding(horizontal = 16.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Icon(
         imageVector = TwineIcons.RSS,
         contentDescription = null,
-        modifier = Modifier.requiredSize(20.dp),
-        tint = colorScheme.primary,
+        modifier = Modifier.requiredSize(24.dp),
+        tint = colorScheme.onSurfaceVariant,
       )
-    }
 
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Text(
+        modifier = Modifier.weight(1f),
         text = stringResource(Res.string.discoveryLookupTitle, query),
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleMedium,
         color = colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      Text(
-        text = stringResource(Res.string.discoveryLookupSubtitle),
-        style = MaterialTheme.typography.bodySmall,
-        color = colorScheme.onSurfaceVariant,
-      )
-    }
 
-    if (isLoading) {
-      CircularProgressIndicator(
-        modifier = Modifier.requiredSize(20.dp),
-        color = colorScheme.primary,
-        strokeWidth = 2.dp,
-      )
+      if (isLoading) {
+        CircularProgressIndicator(
+          modifier = Modifier.requiredSize(20.dp),
+          color = colorScheme.primary,
+          strokeWidth = 2.dp,
+        )
+      }
     }
   }
 }
@@ -1245,16 +1130,18 @@ private fun DiscoveryPreview() {
 @Composable
 private fun DiscoveryOnboardingPreview() {
   AppTheme(useDarkTheme = true) {
-    DiscoveryContent(
-      state = previewDiscoveryState(addedCount = 3),
-      snackbarHostState = remember { SnackbarHostState() },
-      dispatch = {},
-      goBack = {},
-      showDoneButton = true,
-      onDone = {},
-      onImportOpml = {},
-      openPaywall = {},
-    )
+    Box(modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop)) {
+      DiscoveryContent(
+        state = previewDiscoveryState(addedCount = 3),
+        snackbarHostState = remember { SnackbarHostState() },
+        dispatch = {},
+        goBack = {},
+        showDoneButton = true,
+        onDone = {},
+        onImportOpml = {},
+        openPaywall = {},
+      )
+    }
   }
 }
 

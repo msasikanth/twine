@@ -20,18 +20,23 @@ package dev.sasikanth.rss.reader.settings.ui.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.app.AppIcon
@@ -40,6 +45,8 @@ import dev.sasikanth.rss.reader.components.AppIconPreview
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.displayName
 import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.StarShine
+import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
@@ -51,6 +58,7 @@ import twine.shared.generated.resources.ic_launcher_foreground
 import twine.shared.generated.resources.ic_launcher_foreground_classic
 import twine.shared.generated.resources.settingsAppIconClassic
 import twine.shared.generated.resources.settingsAppIconGroupHalftone
+import twine.shared.generated.resources.settingsAppIconGroupWoven
 import twine.shared.generated.resources.settingsAppIconTitle
 import twine.shared.generated.resources.settingsAppIconVariantCranberry
 import twine.shared.generated.resources.settingsAppIconVariantDark
@@ -58,6 +66,7 @@ import twine.shared.generated.resources.settingsAppIconVariantEmerald
 import twine.shared.generated.resources.settingsAppIconVariantLight
 import twine.shared.generated.resources.settingsAppIconVariantOrange
 import twine.shared.generated.resources.settingsAppIconVariantOriginal
+import twine.shared.generated.resources.themeVariantParchment
 import twine.shared.generated.resources.themeVariantSolarized
 
 @Composable
@@ -103,10 +112,10 @@ internal fun AppIconPickerContent(
   isSubscribed: Boolean,
   onAppIconChanged: (AppIcon) -> Unit,
   modifier: Modifier = Modifier,
+  gridState: LazyGridState = rememberLazyGridState(),
 ) {
   val foregroundPainter = painterResource(Res.drawable.ic_launcher_foreground)
   val classicForegroundPainter = painterResource(Res.drawable.ic_launcher_foreground_classic)
-  val gridState = rememberLazyGridState()
   val groupedIcons = remember { AppIcon.entries.groupBy { it.group() } }
 
   Column(modifier = modifier.fillMaxWidth()) {
@@ -139,18 +148,33 @@ internal fun AppIconPickerContent(
         if (icons.isEmpty()) return@forEachIndexed
 
         val groupTitleRes = group.titleRes()
+        val isAllPremiumGroup = groupTitleRes != null && icons.all { it.isPremium }
         if (groupTitleRes != null) {
           item(
             key = "group-header-${group.name}",
             span = { GridItemSpan(maxLineSpan) },
             contentType = "group-header",
           ) {
-            Text(
-              text = stringResource(groupTitleRes),
-              style = MaterialTheme.typography.titleSmall,
-              color = AppTheme.colorScheme.onSurfaceVariant,
+            Row(
               modifier = Modifier.padding(top = if (groupIndex == 0) 0.dp else 12.dp),
-            )
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Text(
+                text = stringResource(groupTitleRes),
+                style = MaterialTheme.typography.titleSmall,
+                color = AppTheme.colorScheme.onSurfaceVariant,
+              )
+
+              if (isAllPremiumGroup && !isSubscribed) {
+                Icon(
+                  imageVector = TwineIcons.StarShine,
+                  contentDescription = null,
+                  tint = AppTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(14.dp),
+                )
+              }
+            }
           }
         }
 
@@ -161,6 +185,7 @@ internal fun AppIconPickerContent(
             isSubscribed = isSubscribed,
             showLabel = true,
             label = appIcon.gridLabel(),
+            showPremiumIndicator = !isAllPremiumGroup && appIcon.isPremium && !isSubscribed,
             foregroundPainter = foregroundPainter,
             classicForegroundPainter = classicForegroundPainter,
             onClick = { onAppIconChanged(appIcon) },
@@ -175,6 +200,7 @@ internal fun AppIconPickerContent(
 private enum class AppIconGroup {
   Primary,
   Halftone,
+  Woven,
   Classic,
 }
 
@@ -194,6 +220,12 @@ private fun AppIcon.group(): AppIconGroup =
     AppIcon.HalftoneEmerald,
     AppIcon.HalftoneSolarized -> AppIconGroup.Halftone
 
+    AppIcon.WovenEmerald,
+    AppIcon.WovenClassic,
+    AppIcon.WovenSolarized,
+    AppIcon.WovenLight,
+    AppIcon.WovenParchment -> AppIconGroup.Woven
+
     AppIcon.ClassicOriginal,
     AppIcon.ClassicEmerald,
     AppIcon.Classic,
@@ -204,6 +236,7 @@ private fun AppIconGroup.titleRes(): StringResource? =
   when (this) {
     AppIconGroup.Primary -> null
     AppIconGroup.Halftone -> Res.string.settingsAppIconGroupHalftone
+    AppIconGroup.Woven -> Res.string.settingsAppIconGroupWoven
     AppIconGroup.Classic -> Res.string.settingsAppIconClassic
   }
 
@@ -214,6 +247,11 @@ private fun AppIcon.gridLabel(): String =
     AppIcon.HalftoneDark -> stringResource(Res.string.settingsAppIconVariantDark)
     AppIcon.HalftoneEmerald -> stringResource(Res.string.settingsAppIconVariantEmerald)
     AppIcon.HalftoneSolarized -> stringResource(Res.string.themeVariantSolarized)
+    AppIcon.WovenEmerald -> stringResource(Res.string.settingsAppIconVariantEmerald)
+    AppIcon.WovenClassic -> stringResource(Res.string.settingsAppIconClassic)
+    AppIcon.WovenSolarized -> stringResource(Res.string.themeVariantSolarized)
+    AppIcon.WovenLight -> stringResource(Res.string.settingsAppIconVariantLight)
+    AppIcon.WovenParchment -> stringResource(Res.string.themeVariantParchment)
     AppIcon.ClassicOriginal -> stringResource(Res.string.settingsAppIconVariantOriginal)
     AppIcon.ClassicEmerald -> stringResource(Res.string.settingsAppIconVariantEmerald)
     AppIcon.Classic -> stringResource(Res.string.settingsAppIconVariantOrange)

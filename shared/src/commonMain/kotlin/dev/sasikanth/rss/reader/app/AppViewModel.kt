@@ -293,7 +293,9 @@ class AppViewModel(
 
   private fun migrateLegacyAppIcon() {
     viewModelScope.launch {
-      settingsRepository.migrateLegacyAppIcon()?.let { appIconManager.setIcon(it) }
+      val legacyIcon = settingsRepository.pendingLegacyAppIcon() ?: return@launch
+      val migratedIcon = appIconManager.migrateLegacyIcon(legacyIcon) ?: return@launch
+      settingsRepository.updateAppIcon(migratedIcon)
     }
   }
 

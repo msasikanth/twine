@@ -22,16 +22,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -50,6 +49,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
@@ -78,6 +78,7 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.ic_launcher_foreground
 import twine.shared.generated.resources.ic_launcher_foreground_classic
 import twine.shared.generated.resources.ic_launcher_foreground_classic_original
+import twine.shared.generated.resources.ic_launcher_foreground_classic_solid
 import twine.shared.generated.resources.settingsAppIconClassicCranberry
 import twine.shared.generated.resources.settingsAppIconClassicEmerald
 import twine.shared.generated.resources.settingsAppIconClassicOrange
@@ -87,6 +88,11 @@ import twine.shared.generated.resources.settingsAppIconHalftoneDark
 import twine.shared.generated.resources.settingsAppIconHalftoneEmerald
 import twine.shared.generated.resources.settingsAppIconHalftoneLight
 import twine.shared.generated.resources.settingsAppIconHalftoneSolarized
+import twine.shared.generated.resources.settingsAppIconWovenClassic
+import twine.shared.generated.resources.settingsAppIconWovenEmerald
+import twine.shared.generated.resources.settingsAppIconWovenLight
+import twine.shared.generated.resources.settingsAppIconWovenParchment
+import twine.shared.generated.resources.settingsAppIconWovenSolarized
 import twine.shared.generated.resources.themeVariantAmber
 import twine.shared.generated.resources.themeVariantAqua
 import twine.shared.generated.resources.themeVariantCoral
@@ -105,6 +111,7 @@ fun AppIconButton(
   modifier: Modifier = Modifier,
   showLabel: Boolean = false,
   label: String? = null,
+  showPremiumIndicator: Boolean = appIcon.isPremium && !isSubscribed,
   foregroundPainter: Painter? = null,
   classicForegroundPainter: Painter? = null,
 ) {
@@ -147,47 +154,39 @@ fun AppIconButton(
           classicForegroundPainter = classicForegroundPainter,
           modifier = Modifier.matchParentSize(),
         )
-
-        if (appIcon.isPremium && !isSubscribed) {
-          PremiumBadge()
-        }
       }
     }
 
     if (showLabel) {
       Spacer(Modifier.height(6.dp))
 
-      Text(
-        modifier = Modifier.widthIn(max = 80.dp),
-        text = label ?: appIcon.displayName(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-        color =
-          if (selected) AppTheme.colorScheme.onSurface else AppTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-      )
-    }
-  }
-}
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          modifier = Modifier.weight(1f, fill = false),
+          text = label ?: appIcon.displayName(),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+          color =
+            if (selected) AppTheme.colorScheme.onSurface else AppTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
+        )
 
-@Composable
-private fun BoxScope.PremiumBadge() {
-  Box(
-    modifier =
-      Modifier.align(Alignment.TopEnd)
-        .padding(6.dp)
-        .size(20.dp)
-        .background(AppTheme.colorScheme.surfaceContainerLowest, CircleShape),
-    contentAlignment = Alignment.Center,
-  ) {
-    Icon(
-      imageVector = TwineIcons.StarShine,
-      contentDescription = null,
-      tint = AppTheme.colorScheme.primary,
-      modifier = Modifier.size(12.dp),
-    )
+        if (showPremiumIndicator) {
+          Icon(
+            imageVector = TwineIcons.StarShine,
+            contentDescription = null,
+            tint = AppTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(12.dp),
+          )
+        }
+      }
+    }
   }
 }
 
@@ -253,6 +252,30 @@ internal fun AppIconPreview(
 
   val resolvedForegroundPainter =
     foregroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground)
+  val wovenSpec = appIcon.wovenRssSpec()
+  if (wovenSpec != null) {
+    val wovenRssPainter =
+      if (wovenSpec.glyphTint == Color.Unspecified) {
+        classicForegroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground_classic)
+      } else {
+        painterResource(Res.drawable.ic_launcher_foreground_classic_solid)
+      }
+    Box(
+      modifier = modifier.clip(shape).border(0.5.dp, hairlineColor, shape),
+      contentAlignment = Alignment.Center,
+    ) {
+      WovenIconBackdrop(spec = wovenSpec, modifier = Modifier.matchParentSize())
+
+      Icon(
+        painter = wovenRssPainter,
+        contentDescription = null,
+        tint = wovenSpec.glyphTint,
+        modifier = Modifier.scale(1.6f).fillMaxSize(),
+      )
+    }
+    return
+  }
+
   val halftoneSpec = appIcon.halftoneSpec()
   if (halftoneSpec != null) {
     Box(
@@ -286,6 +309,11 @@ internal fun AppIconPreview(
       AppIcon.HalftoneDark,
       AppIcon.HalftoneEmerald,
       AppIcon.HalftoneSolarized,
+      AppIcon.WovenEmerald,
+      AppIcon.WovenClassic,
+      AppIcon.WovenSolarized,
+      AppIcon.WovenLight,
+      AppIcon.WovenParchment,
       AppIcon.ClassicOriginal,
       AppIcon.ClassicEmerald,
       AppIcon.Classic,
@@ -320,6 +348,218 @@ private fun AppIcon.classicRssSpec(): ClassicRssSpec? =
     AppIcon.ClassicCranberry -> ClassicRssSpec(baseColor = Color(0xFFF62F27))
     else -> null
   }
+
+private data class WovenRssSpec(
+  val bgTop: Color,
+  val bgBottom: Color,
+  val weaveColor: Color,
+  val edgeAlpha: Float,
+  val midAlpha: Float,
+  val peakAlpha: Float,
+  val rimAlpha: Float,
+  val glyphTint: Color = Color.Unspecified,
+)
+
+private fun AppIcon.wovenRssSpec(): WovenRssSpec? =
+  when (this) {
+    AppIcon.WovenEmerald ->
+      WovenRssSpec(
+        bgTop = Color(0xFF005A45),
+        bgBottom = Color(0xFF1FA37E),
+        weaveColor = Color.White,
+        edgeAlpha = 0.04f,
+        midAlpha = 0.14f,
+        peakAlpha = 0.21f,
+        rimAlpha = 0.10f,
+      )
+    AppIcon.WovenClassic ->
+      WovenRssSpec(
+        bgTop = Color(0xFFDF621A),
+        bgBottom = Color(0xFFF7A652),
+        weaveColor = Color.White,
+        edgeAlpha = 0.05f,
+        midAlpha = 0.15f,
+        peakAlpha = 0.23f,
+        rimAlpha = 0.11f,
+      )
+    AppIcon.WovenSolarized ->
+      WovenRssSpec(
+        bgTop = Color(0xFF03232D),
+        bgBottom = Color(0xFF093E4F),
+        weaveColor = Color(0xFFB8E6F2),
+        edgeAlpha = 0.03f,
+        midAlpha = 0.11f,
+        peakAlpha = 0.17f,
+        rimAlpha = 0.09f,
+        glyphTint = Color(0xFFF8916A),
+      )
+    AppIcon.WovenLight ->
+      WovenRssSpec(
+        bgTop = Color(0xFFF4F7F4),
+        bgBottom = Color(0xFFE7F0EA),
+        weaveColor = Color(0xFF0B5C45),
+        edgeAlpha = 0.03f,
+        midAlpha = 0.09f,
+        peakAlpha = 0.14f,
+        rimAlpha = 0.08f,
+        glyphTint = Color(0xFF0B3A2C),
+      )
+    AppIcon.WovenParchment ->
+      WovenRssSpec(
+        bgTop = Color(0xFF171717),
+        bgBottom = Color(0xFF474747),
+        weaveColor = Color.White,
+        edgeAlpha = 0.04f,
+        midAlpha = 0.12f,
+        peakAlpha = 0.18f,
+        rimAlpha = 0.10f,
+      )
+    else -> null
+  }
+
+private data class WovenSegment(
+  val path: Path,
+  val brush: Brush,
+  val edge1Start: Offset,
+  val edge1End: Offset,
+  val edge2Start: Offset,
+  val edge2End: Offset,
+)
+
+@Composable
+private fun WovenIconBackdrop(spec: WovenRssSpec, modifier: Modifier = Modifier) {
+  Spacer(
+    modifier =
+      modifier.drawWithCache {
+        val width = size.width
+        val height = size.height
+        val bgBrush = Brush.verticalGradient(colors = listOf(spec.bgTop, spec.bgBottom))
+        val minDim = minOf(width, height)
+        val strokePx = (minDim * (2f / 1024f)).coerceAtLeast(0.75f)
+        val rimColor = spec.weaveColor.copy(alpha = spec.rimAlpha)
+        val segments =
+          if (width <= 0f || height <= 0f) {
+            emptyList()
+          } else {
+            val pitch = minDim * (237.59f / 1024f)
+            val hw = minDim * (50f / 1024f)
+            val cx = width * 0.5f
+            val cy = height * 0.5f
+            val invSqrt2 = 0.70710677f
+
+            fun uvToXy(u: Float, v: Float): Offset =
+              Offset(cx + (u - v) * invSqrt2, cy + (u + v) * invSqrt2)
+
+            buildList {
+              for (i in -4..4) {
+                for (j in -4..4) {
+                  val uc = i * pitch
+                  val vc = j * pitch
+                  val center = uvToXy(uc, vc)
+                  val margin = minDim * 0.36f
+                  if (
+                    center.x < -margin ||
+                      center.x > width + margin ||
+                      center.y < -margin ||
+                      center.y > height + margin
+                  ) {
+                    continue
+                  }
+
+                  val p0: Offset
+                  val p1: Offset
+                  val p2: Offset
+                  val p3: Offset
+                  val gradStart: Offset
+                  val gradEnd: Offset
+                  val e1Start: Offset
+                  val e1End: Offset
+                  val e2Start: Offset
+                  val e2End: Offset
+
+                  if ((i + j) % 2 == 0) {
+                    val u0 = (i - 1) * pitch + hw - 0.5f
+                    val u1 = (i + 1) * pitch - hw + 0.5f
+                    p0 = uvToXy(u0, vc - hw)
+                    p1 = uvToXy(u1, vc - hw)
+                    p2 = uvToXy(u1, vc + hw)
+                    p3 = uvToXy(u0, vc + hw)
+                    gradStart = uvToXy(u0, vc)
+                    gradEnd = uvToXy(u1, vc)
+                    e1Start = p0
+                    e1End = p1
+                    e2Start = p3
+                    e2End = p2
+                  } else {
+                    val v0 = (j - 1) * pitch + hw - 0.5f
+                    val v1 = (j + 1) * pitch - hw + 0.5f
+                    p0 = uvToXy(uc - hw, v0)
+                    p1 = uvToXy(uc + hw, v0)
+                    p2 = uvToXy(uc + hw, v1)
+                    p3 = uvToXy(uc - hw, v1)
+                    gradStart = uvToXy(uc, v0)
+                    gradEnd = uvToXy(uc, v1)
+                    e1Start = p0
+                    e1End = p3
+                    e2Start = p1
+                    e2End = p2
+                  }
+
+                  val path =
+                    Path().apply {
+                      moveTo(p0.x, p0.y)
+                      lineTo(p1.x, p1.y)
+                      lineTo(p2.x, p2.y)
+                      lineTo(p3.x, p3.y)
+                      close()
+                    }
+                  val brush =
+                    Brush.linearGradient(
+                      0.00f to spec.weaveColor.copy(alpha = spec.edgeAlpha),
+                      0.22f to spec.weaveColor.copy(alpha = spec.midAlpha),
+                      0.50f to spec.weaveColor.copy(alpha = spec.peakAlpha),
+                      0.78f to spec.weaveColor.copy(alpha = spec.midAlpha),
+                      1.00f to spec.weaveColor.copy(alpha = spec.edgeAlpha),
+                      start = gradStart,
+                      end = gradEnd,
+                    )
+                  add(
+                    WovenSegment(
+                      path = path,
+                      brush = brush,
+                      edge1Start = e1Start,
+                      edge1End = e1End,
+                      edge2Start = e2Start,
+                      edge2End = e2End,
+                    )
+                  )
+                }
+              }
+            }
+          }
+
+        onDrawBehind {
+          drawRect(bgBrush)
+          for (i in segments.indices) {
+            val seg = segments[i]
+            drawPath(path = seg.path, brush = seg.brush)
+            drawLine(
+              color = rimColor,
+              start = seg.edge1Start,
+              end = seg.edge1End,
+              strokeWidth = strokePx,
+            )
+            drawLine(
+              color = rimColor,
+              start = seg.edge2Start,
+              end = seg.edge2End,
+              strokeWidth = strokePx,
+            )
+          }
+        }
+      }
+  )
+}
 
 private data class HalftoneIconSpec(
   val surface: Color,
@@ -451,6 +691,11 @@ internal fun AppIcon.displayName(): String =
     AppIcon.HalftoneDark -> stringResource(Res.string.settingsAppIconHalftoneDark)
     AppIcon.HalftoneEmerald -> stringResource(Res.string.settingsAppIconHalftoneEmerald)
     AppIcon.HalftoneSolarized -> stringResource(Res.string.settingsAppIconHalftoneSolarized)
+    AppIcon.WovenEmerald -> stringResource(Res.string.settingsAppIconWovenEmerald)
+    AppIcon.WovenClassic -> stringResource(Res.string.settingsAppIconWovenClassic)
+    AppIcon.WovenSolarized -> stringResource(Res.string.settingsAppIconWovenSolarized)
+    AppIcon.WovenLight -> stringResource(Res.string.settingsAppIconWovenLight)
+    AppIcon.WovenParchment -> stringResource(Res.string.settingsAppIconWovenParchment)
     AppIcon.ClassicOriginal -> stringResource(Res.string.settingsAppIconClassicOriginal)
     AppIcon.ClassicEmerald -> stringResource(Res.string.settingsAppIconClassicEmerald)
     AppIcon.Classic -> stringResource(Res.string.settingsAppIconClassicOrange)

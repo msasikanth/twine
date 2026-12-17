@@ -359,6 +359,12 @@
   <string name="settingsAppIconVariantOriginal" translatable="false">Original</string>
   <string name="settingsAppIconVariantOrange" translatable="false">Orange</string>
   <string name="settingsAppIconVariantCranberry" translatable="false">Cranberry</string>
+  <string name="settingsAppIconGroupWoven" translatable="false">Woven</string>
+  <string name="settingsAppIconWovenEmerald" translatable="false">Woven Emerald</string>
+  <string name="settingsAppIconWovenClassic" translatable="false">Woven Classic</string>
+  <string name="settingsAppIconWovenSolarized" translatable="false">Woven Solarized</string>
+  <string name="settingsAppIconWovenLight" translatable="false">Woven Light</string>
+  <string name="settingsAppIconWovenParchment" translatable="false">Woven Parchment</string>
   <string name="filter">Filter</string>
   <string name="showPassword">Show password</string>
   <string name="hidePassword">Hide password</string>
@@ -519,6 +525,7 @@
   <string name="discoveryOnboardingTitle">Pick your feeds</string>
   <string name="discoveryOnboardingHintCompact">Pick at least 3 feeds to start reading</string>
   <string name="discoveryOnboardingHintWithLimitCompact">Pick at least 3 feeds to start · %1$d / %2$d free</string>
+  <string name="discoveryOnboardingLimitOnly">%1$d / %2$d free</string>
   <string name="discoveryImportOpmlShort">Import OPML</string>
   <string name="discoverySearchHintWithUrl">Search feeds or websites</string>
   <string name="discoveryAllCategories">All</string>
@@ -527,7 +534,7 @@
   <string name="discoveryLookupTitle">Look up "%1$s"</string>
   <string name="discoveryLookupSubtitle">Preview recent posts and add from this website or feed URL</string>
   <string name="discoveryRecentPosts">Recent posts</string>
-  <string name="discoveryNoRecentPosts">No recent posts available in this feed</string>
+  <string name="discoveryNoRecentPosts">No recent posts</string>
   <string name="discoveryPreviewError">Couldn't load recent posts</string>
   <string name="discoveryPreviewRetry">Retry</string>
   <string name="discoveryPreviewAudio">Audio</string>
@@ -721,6 +728,9 @@
     <item quantity="other">%1$d feeds need attention</item>
   </plurals>
   <string name="feedHealthSummarySubtitle">%1$d healthy · %2$d inactive · %3$d paused</string>
+  <string name="feedHealthSummaryHealthyCount">%1$d healthy</string>
+  <string name="feedHealthSummaryInactiveCount">%1$d inactive</string>
+  <string name="feedHealthSummaryPausedCount">%1$d paused</string>
   <string name="feedHealthServerManagedNotice">Feed updates are managed by your connected server. Sync errors and posting activity are shown here.</string>
   <string name="feedHealthLastUpdated">Updated %1$s</string>
   <string name="feedHealthLastAttempt">Attempted %1$s</string>

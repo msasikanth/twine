@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.LocalMarkdownPadding
@@ -68,7 +69,6 @@ import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
 import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -176,7 +176,6 @@ internal fun ChangelogSheet(
 private fun RegionalPricingBanner(onClick: () -> Unit, modifier: Modifier = Modifier) {
   val colorScheme = AppTheme.colorScheme
   val cardShape = MaterialTheme.shapes.largeIncreased
-  val badgeShape = SmoothRoundedCornerShape(10.dp)
 
   Box(
     modifier =
@@ -198,22 +197,14 @@ private fun RegionalPricingBanner(onClick: () -> Unit, modifier: Modifier = Modi
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Box(
-          modifier =
-            Modifier.requiredSize(32.dp)
-              .clip(badgeShape)
-              .background(colorScheme.surfaceContainerHigh, badgeShape),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            modifier = Modifier.requiredSize(18.dp),
-            imageVector = TwineIcons.StarShine,
-            contentDescription = null,
-            tint = colorScheme.primary,
-          )
-        }
+        Icon(
+          modifier = Modifier.requiredSize(20.dp),
+          imageVector = TwineIcons.StarShine,
+          contentDescription = null,
+          tint = colorScheme.primary,
+        )
 
         Text(
           text = stringResource(Res.string.changelogRegionalPricingTitle),
@@ -236,6 +227,21 @@ private fun RegionalPricingBanner(onClick: () -> Unit, modifier: Modifier = Modi
         color = colorScheme.primary,
         modifier = Modifier.padding(top = 4.dp),
       )
+    }
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=280dp,dpi=420")
+@Composable
+private fun RegionalPricingBannerPreview() {
+  AppTheme(useDarkTheme = false) {
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .background(AppTheme.colorScheme.surfaceContainerHighest)
+          .padding(24.dp)
+    ) {
+      RegionalPricingBanner(onClick = {})
     }
   }
 }

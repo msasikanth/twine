@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.BottomSheetDefaults
@@ -888,8 +889,9 @@ private fun AppIconPickerSheetLightPreview() {
 private fun AppIconPickerSheetDarkPreview() {
   AppIconPickerSheetPreviewContent(
     useDarkTheme = true,
-    selectedAppIcon = AppIcon.HalftoneEmerald,
+    selectedAppIcon = AppIcon.WovenEmerald,
     isSubscribed = true,
+    initialGridIndex = 9,
   )
 }
 
@@ -898,6 +900,7 @@ private fun AppIconPickerSheetPreviewContent(
   useDarkTheme: Boolean,
   selectedAppIcon: AppIcon,
   isSubscribed: Boolean,
+  initialGridIndex: Int = 0,
 ) {
   AppTheme(useDarkTheme = useDarkTheme) {
     val previewState =
@@ -940,6 +943,7 @@ private fun AppIconPickerSheetPreviewContent(
             selectedAppIcon = selectedAppIcon,
             isSubscribed = isSubscribed,
             onAppIconChanged = {},
+            gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialGridIndex),
           )
         }
       }
