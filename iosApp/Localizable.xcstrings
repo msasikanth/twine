@@ -19,7 +19,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " %@"
+            "value" : " • %@"
           }
         },
         "ru" : {
@@ -60,7 +60,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " %d मिनट का पाठ"
+            "value" : " • %d मिनट का पाठ"
           }
         },
         "ru" : {
@@ -398,7 +398,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%@: 1 новая статья"
+                  "value" : "%@: %lld новая статья"
                 }
               },
               "other" : {
