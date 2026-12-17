@@ -401,8 +401,9 @@
   <string name="nowPlayingStop">Stop playing</string>
   <string name="play">播放</string>
   <string name="pause">暂停</string>
-  <string name="seek_forward">前进 30 秒</string>
-  <string name="seek_backward">后退 30 秒</string>
+  <string name="seek_forward">前进 %1$d 秒</string>
+  <string name="seek_backward">后退 %1$d 秒</string>
+  <string name="seek_duration_seconds">%1$ds</string>
   <string name="playback_speed">%1$dx</string>
   <string name="sleep_timer">睡眠定时器</string>
   <string name="sleep_timer_off">关闭</string>
