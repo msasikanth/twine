@@ -22,16 +22,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -112,6 +111,7 @@ fun AppIconButton(
   modifier: Modifier = Modifier,
   showLabel: Boolean = false,
   label: String? = null,
+  showPremiumIndicator: Boolean = appIcon.isPremium && !isSubscribed,
   foregroundPainter: Painter? = null,
   classicForegroundPainter: Painter? = null,
 ) {
@@ -154,47 +154,39 @@ fun AppIconButton(
           classicForegroundPainter = classicForegroundPainter,
           modifier = Modifier.matchParentSize(),
         )
-
-        if (appIcon.isPremium && !isSubscribed) {
-          PremiumBadge()
-        }
       }
     }
 
     if (showLabel) {
       Spacer(Modifier.height(6.dp))
 
-      Text(
-        modifier = Modifier.widthIn(max = 80.dp),
-        text = label ?: appIcon.displayName(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-        color =
-          if (selected) AppTheme.colorScheme.onSurface else AppTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-      )
-    }
-  }
-}
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          modifier = Modifier.weight(1f, fill = false),
+          text = label ?: appIcon.displayName(),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+          color =
+            if (selected) AppTheme.colorScheme.onSurface else AppTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
+        )
 
-@Composable
-private fun BoxScope.PremiumBadge() {
-  Box(
-    modifier =
-      Modifier.align(Alignment.TopEnd)
-        .padding(6.dp)
-        .size(20.dp)
-        .background(AppTheme.colorScheme.surfaceContainerLowest, CircleShape),
-    contentAlignment = Alignment.Center,
-  ) {
-    Icon(
-      imageVector = TwineIcons.StarShine,
-      contentDescription = null,
-      tint = AppTheme.colorScheme.primary,
-      modifier = Modifier.size(12.dp),
-    )
+        if (showPremiumIndicator) {
+          Icon(
+            imageVector = TwineIcons.StarShine,
+            contentDescription = null,
+            tint = AppTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(12.dp),
+          )
+        }
+      }
+    }
   }
 }
 
