@@ -26,4 +26,5 @@ data class PostContent(
   val chaptersUrl: String? = null,
   val chaptersJson: String? = null,
   val authors: String? = null,
+  val articleContentUnavailable: Boolean = false,
 )

@@ -24,6 +24,7 @@ data class PostPayload(
   val description: String,
   val rawContent: String?,
   val fullContent: String?,
+  val fullContentUnavailable: Boolean = false,
   val imageUrl: String?,
   val audioUrl: String? = null,
   val date: Long,

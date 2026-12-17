@@ -33,15 +33,20 @@ import dev.sasikanth.rss.reader.core.network.utils.rssXmlContent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.core.toByteArray
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 
 class FeedFetcherTest {
@@ -233,5 +238,124 @@ class FeedFetcherTest {
       )
 
     assertFailsWith<CancellationException> { fetcher.fetch(feedUrl) }
+  }
+
+  @Test
+  fun fetchFullContentSkipsPodcastPostsAndMarksUnavailableArticles() = runTest {
+    val podcastAndArticleFeed =
+      """
+      <?xml version="1.0" encoding="UTF-8" ?>
+      <rss version="2.0">
+        <channel>
+          <title>Mixed Feed</title>
+          <link>https://example.com</link>
+          <description>Mixed feed</description>
+          <item>
+            <title>Podcast Episode</title>
+            <link>https://example.com/podcast-ep-1</link>
+            <description>Show notes</description>
+            <enclosure url="https://cdn.example.com/ep-1.mp3" type="audio/mpeg" length="1024" />
+          </item>
+          <item>
+            <title>Missing Article</title>
+            <link>https://example.com/missing-article</link>
+            <description>Summary</description>
+          </item>
+          <item>
+            <title>Valid Article</title>
+            <link>https://example.com/valid-article</link>
+            <description>Summary</description>
+          </item>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val testFeedUrl = "https://example.com/feed.xml"
+    val requestedUrls = mutableListOf<String>()
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            val url = request.url.toString()
+            requestedUrls += url
+            when (url) {
+              testFeedUrl ->
+                respond(
+                  content = ByteReadChannel(podcastAndArticleFeed.toByteArray()),
+                  headers = headersOf(HttpHeaders.ContentType, "application/rss+xml"),
+                )
+              "https://example.com/missing-article" ->
+                respond(
+                  content = ByteReadChannel("Not found".toByteArray()),
+                  status = HttpStatusCode.NotFound,
+                  headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Html.toString()),
+                )
+              "https://example.com/valid-article" ->
+                respond(
+                  content =
+                    ByteReadChannel(
+                      "<html><body><p>Full article body</p></body></html>".toByteArray()
+                    ),
+                  headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Html.toString()),
+                )
+              else -> error("Unexpected request: $url")
+            }
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(testFeedUrl, fetchFullContent = true)
+    assertTrue(result is FeedFetchResult.Success, "Expected Success, got $result")
+
+    val postsByTitle = result.feedPayload.posts.toList().associateBy { it.title }
+    assertFalse("https://example.com/podcast-ep-1" in requestedUrls)
+
+    val podcastPost = postsByTitle.getValue("Podcast Episode")
+    assertNull(podcastPost.fullContent)
+    assertFalse(podcastPost.fullContentUnavailable)
+
+    val missingPost = postsByTitle.getValue("Missing Article")
+    assertNull(missingPost.fullContent)
+    assertTrue(missingPost.fullContentUnavailable)
+
+    val validPost = postsByTitle.getValue("Valid Article")
+    assertTrue(validPost.fullContent?.contains("Full article body") == true)
+    assertFalse(validPost.fullContentUnavailable)
   }
 }

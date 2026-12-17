@@ -23,6 +23,7 @@ import com.fleeksoft.ksoup.nodes.Element
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.User
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
+import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.UserAgent
@@ -72,6 +73,15 @@ class FullArticleFetcher(
         HttpStatusCode.NotAcceptable,
         HttpStatusCode.TooManyRequests,
       )
+    private val PERMANENT_UNAVAILABLE_STATUS_CODES =
+      setOf(
+        HttpStatusCode.Unauthorized,
+        HttpStatusCode.Forbidden,
+        HttpStatusCode.NotFound,
+        HttpStatusCode.NotAcceptable,
+        HttpStatusCode.Gone,
+        HttpStatusCode.fromValue(451),
+      )
   }
 
   private val fullArticleHttpClient by lazy {
@@ -113,6 +123,10 @@ class FullArticleFetcher(
   }
 
   private suspend fun fetchFullArticleByUrl(url: String): String {
+    if (url.isBlank() || UrlUtils.isDirectAudioUrl(url) || UrlUtils.isDirectVideoUrl(url)) {
+      throw FullArticleUnavailableException("No readable article URL")
+    }
+
     return try {
       fetchArticleHtml(url, spoofBrowser = true)
     } catch (e: BlockedByServerException) {
@@ -156,6 +170,10 @@ class FullArticleFetcher(
             throw BlockedByServerException(response.status)
           }
 
+          if (response.status in PERMANENT_UNAVAILABLE_STATUS_CODES) {
+            throw FullArticleUnavailableException("Full article unavailable: ${response.status}")
+          }
+
           throw Exception("Failed to fetch article: ${response.status}")
         }
 
@@ -172,12 +190,12 @@ class FullArticleFetcher(
           } ?: false
 
         if (!isHtml) {
-          throw Exception("No content to read")
+          throw FullArticleUnavailableException("No content to read")
         }
 
         val htmlContent = readBoundedText(response, MAX_CONTENT_SIZE)
         if (isJsRequired(htmlContent)) {
-          throw Exception("JavaScript is required to view this content")
+          throw FullArticleUnavailableException("JavaScript is required to view this content")
         }
 
         val fragment = runCatching { Url(url).fragment.ifBlank { null } }.getOrNull()
@@ -188,7 +206,7 @@ class FullArticleFetcher(
   private suspend fun readBoundedText(response: HttpResponse, maxBytes: Int): String {
     val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
     if (contentLength != null && contentLength > maxBytes) {
-      throw Exception("Content too large: $contentLength bytes")
+      throw FullArticleUnavailableException("Content too large: $contentLength bytes")
     }
 
     val channel = response.bodyAsChannel()
@@ -205,7 +223,7 @@ class FullArticleFetcher(
         if (bytesRead == 0) continue
 
         if (totalRead + bytesRead > maxBytes) {
-          throw Exception("Content too large: exceeded $maxBytes bytes")
+          throw FullArticleUnavailableException("Content too large: exceeded $maxBytes bytes")
         }
 
         accumulated.write(chunk, 0, bytesRead)
@@ -221,10 +239,10 @@ class FullArticleFetcher(
 
   private fun cleanHtml(htmlContent: String, fragment: String? = null): String {
     if (htmlContent.length > MAX_CONTENT_SIZE) {
-      throw Exception("Content too large: ${htmlContent.length} chars")
+      throw FullArticleUnavailableException("Content too large: ${htmlContent.length} chars")
     }
-    return Ksoup.parse(htmlContent)
-      .also { document ->
+    val document =
+      Ksoup.parse(htmlContent).also { document ->
         document.head().remove()
         document.select("script, style, noscript").remove()
 
@@ -235,7 +253,15 @@ class FullArticleFetcher(
           }
         }
       }
-      .html()
+
+    val hasReadableContent =
+      document.body().text().isNotBlank() ||
+        document.body().selectFirst("img, picture, video, audio, figure, svg, iframe") != null
+    if (!hasReadableContent) {
+      throw FullArticleUnavailableException("No readable content in page")
+    }
+
+    return document.html()
   }
 
   private fun extractFragmentHtml(document: Document, fragment: String): String? {
@@ -296,6 +322,8 @@ class FullArticleFetcher(
         html.contains("support", ignoreCase = true))
   }
 }
+
+class FullArticleUnavailableException(message: String) : Exception(message)
 
 private class BlockedByServerException(status: HttpStatusCode) :
   Exception("Blocked by server: $status")
