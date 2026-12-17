@@ -1,0 +1,82 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.09020,0.09020,0.09020,1.00000",
+      "srgb:0.27843,0.27843,0.27843,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0.0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    }
+  },
+  "groups": [
+    {
+      "blur-material": 0.5,
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "rss_feed_24dp_1F1F1F_FILL0_wght700_GRAD200_opsz24.svg",
+          "name": "rss_feed_24dp_1F1F1F_FILL0_wght700_GRAD200_opsz24",
+          "position": {
+            "scale": 30,
+            "translation-in-points": [
+              -5.236866090613603,
+              -1.5157354820877345
+            ]
+          },
+          "fill": {
+            "automatic-gradient": "extended-gray:1.00000,1.00000",
+            "orientation": {
+              "start": {
+                "x": 0.5,
+                "y": 1
+              },
+              "stop": {
+                "x": 0.5,
+                "y": 0.3
+              }
+            }
+          }
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.45
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "woven_backdrop.svg",
+          "name": "woven_backdrop"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

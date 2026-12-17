@@ -359,6 +359,12 @@
   <string name="settingsAppIconVariantOriginal" translatable="false">Original</string>
   <string name="settingsAppIconVariantOrange" translatable="false">Orange</string>
   <string name="settingsAppIconVariantCranberry" translatable="false">Cranberry</string>
+  <string name="settingsAppIconGroupWoven" translatable="false">Woven</string>
+  <string name="settingsAppIconWovenEmerald" translatable="false">Woven Emerald</string>
+  <string name="settingsAppIconWovenClassic" translatable="false">Woven Classic</string>
+  <string name="settingsAppIconWovenSolarized" translatable="false">Woven Solarized</string>
+  <string name="settingsAppIconWovenLight" translatable="false">Woven Light</string>
+  <string name="settingsAppIconWovenParchment" translatable="false">Woven Parchment</string>
   <string name="filter">Filter</string>
   <string name="showPassword">Show password</string>
   <string name="hidePassword">Hide password</string>

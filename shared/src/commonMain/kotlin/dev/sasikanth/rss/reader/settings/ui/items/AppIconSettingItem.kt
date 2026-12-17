@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -51,6 +52,7 @@ import twine.shared.generated.resources.ic_launcher_foreground
 import twine.shared.generated.resources.ic_launcher_foreground_classic
 import twine.shared.generated.resources.settingsAppIconClassic
 import twine.shared.generated.resources.settingsAppIconGroupHalftone
+import twine.shared.generated.resources.settingsAppIconGroupWoven
 import twine.shared.generated.resources.settingsAppIconTitle
 import twine.shared.generated.resources.settingsAppIconVariantCranberry
 import twine.shared.generated.resources.settingsAppIconVariantDark
@@ -58,6 +60,7 @@ import twine.shared.generated.resources.settingsAppIconVariantEmerald
 import twine.shared.generated.resources.settingsAppIconVariantLight
 import twine.shared.generated.resources.settingsAppIconVariantOrange
 import twine.shared.generated.resources.settingsAppIconVariantOriginal
+import twine.shared.generated.resources.themeVariantParchment
 import twine.shared.generated.resources.themeVariantSolarized
 
 @Composable
@@ -103,10 +106,10 @@ internal fun AppIconPickerContent(
   isSubscribed: Boolean,
   onAppIconChanged: (AppIcon) -> Unit,
   modifier: Modifier = Modifier,
+  gridState: LazyGridState = rememberLazyGridState(),
 ) {
   val foregroundPainter = painterResource(Res.drawable.ic_launcher_foreground)
   val classicForegroundPainter = painterResource(Res.drawable.ic_launcher_foreground_classic)
-  val gridState = rememberLazyGridState()
   val groupedIcons = remember { AppIcon.entries.groupBy { it.group() } }
 
   Column(modifier = modifier.fillMaxWidth()) {
@@ -175,6 +178,7 @@ internal fun AppIconPickerContent(
 private enum class AppIconGroup {
   Primary,
   Halftone,
+  Woven,
   Classic,
 }
 
@@ -194,6 +198,12 @@ private fun AppIcon.group(): AppIconGroup =
     AppIcon.HalftoneEmerald,
     AppIcon.HalftoneSolarized -> AppIconGroup.Halftone
 
+    AppIcon.WovenEmerald,
+    AppIcon.WovenClassic,
+    AppIcon.WovenSolarized,
+    AppIcon.WovenLight,
+    AppIcon.WovenParchment -> AppIconGroup.Woven
+
     AppIcon.ClassicOriginal,
     AppIcon.ClassicEmerald,
     AppIcon.Classic,
@@ -204,6 +214,7 @@ private fun AppIconGroup.titleRes(): StringResource? =
   when (this) {
     AppIconGroup.Primary -> null
     AppIconGroup.Halftone -> Res.string.settingsAppIconGroupHalftone
+    AppIconGroup.Woven -> Res.string.settingsAppIconGroupWoven
     AppIconGroup.Classic -> Res.string.settingsAppIconClassic
   }
 
@@ -214,6 +225,11 @@ private fun AppIcon.gridLabel(): String =
     AppIcon.HalftoneDark -> stringResource(Res.string.settingsAppIconVariantDark)
     AppIcon.HalftoneEmerald -> stringResource(Res.string.settingsAppIconVariantEmerald)
     AppIcon.HalftoneSolarized -> stringResource(Res.string.themeVariantSolarized)
+    AppIcon.WovenEmerald -> stringResource(Res.string.settingsAppIconVariantEmerald)
+    AppIcon.WovenClassic -> stringResource(Res.string.settingsAppIconClassic)
+    AppIcon.WovenSolarized -> stringResource(Res.string.themeVariantSolarized)
+    AppIcon.WovenLight -> stringResource(Res.string.settingsAppIconVariantLight)
+    AppIcon.WovenParchment -> stringResource(Res.string.themeVariantParchment)
     AppIcon.ClassicOriginal -> stringResource(Res.string.settingsAppIconVariantOriginal)
     AppIcon.ClassicEmerald -> stringResource(Res.string.settingsAppIconVariantEmerald)
     AppIcon.Classic -> stringResource(Res.string.settingsAppIconVariantOrange)
