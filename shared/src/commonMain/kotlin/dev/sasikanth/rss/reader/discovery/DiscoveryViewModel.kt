@@ -55,7 +55,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.tatarka.inject.annotations.Inject
 
-private const val RECENTLY_ADDED_DURATION_MS = 2_000L
+private const val RECENTLY_ADDED_DURATION_MS = 1_200L
 
 @Stable
 @Inject
