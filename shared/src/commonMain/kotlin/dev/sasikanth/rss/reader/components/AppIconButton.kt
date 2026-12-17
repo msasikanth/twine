@@ -79,6 +79,7 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.ic_launcher_foreground
 import twine.shared.generated.resources.ic_launcher_foreground_classic
 import twine.shared.generated.resources.ic_launcher_foreground_classic_original
+import twine.shared.generated.resources.ic_launcher_foreground_classic_solid
 import twine.shared.generated.resources.settingsAppIconClassicCranberry
 import twine.shared.generated.resources.settingsAppIconClassicEmerald
 import twine.shared.generated.resources.settingsAppIconClassicOrange
@@ -265,7 +266,7 @@ internal fun AppIconPreview(
       if (wovenSpec.glyphTint == Color.Unspecified) {
         classicForegroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground_classic)
       } else {
-        painterResource(Res.drawable.ic_launcher_foreground_classic_original)
+        painterResource(Res.drawable.ic_launcher_foreground_classic_solid)
       }
     Box(
       modifier = modifier.clip(shape).border(0.5.dp, hairlineColor, shape),
