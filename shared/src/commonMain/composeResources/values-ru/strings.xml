@@ -403,7 +403,7 @@
   <string name="pause">Пауза</string>
   <string name="seek_forward">Перемотать вперед на %1$d секунд</string>
   <string name="seek_backward">Перемотать назад на %1$d секунд</string>
-  <string name="seek_duration_seconds">%1$ds</string>
+  <string name="seek_duration_seconds">%1$dc</string>
   <string name="playback_speed">%1$dx</string>
   <string name="sleep_timer">Таймер сна</string>
   <string name="sleep_timer_off">Выключено</string>
@@ -477,7 +477,7 @@
   <string name="discoveryOnboardingTitle">Выберите ленты</string>
   <string name="discoveryOnboardingHintCompact">Выберите хотя бы 3 канала, чтобы начать чтение</string>
   <string name="discoveryOnboardingHintWithLimitCompact">Выберите от 3 лент для продолжения · %1$d / %2$d бесплатно</string>
-  <string name="discoveryOnboardingLimitOnly">%1$d / %2$d free</string>
+  <string name="discoveryOnboardingLimitOnly">%1$d / %2$d бесплатно</string>
   <string name="discoveryImportOpmlShort">Импорт из OPML</string>
   <string name="discoverySearchHintWithUrl">Поиск лент или веб-сайтов</string>
   <string name="discoveryAllCategories">Все</string>
