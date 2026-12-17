@@ -602,10 +602,6 @@ class SettingsRepository(
   }
 
   /**
-   * Rewrites a stored [LegacyAppIcon] to its replacement, returning it so callers can re-apply the
-   * icon. Returns null once the stored value is already current.
-   */
-  /**
    * The fav icon setting used to override every feed. Feeds own that choice now, so the setting's
    * value is written to the existing feeds once and then only applies to newly added ones.
    */
@@ -617,11 +613,9 @@ class SettingsRepository(
     return preferences[showFeedFavIconKey] ?: true
   }
 
-  suspend fun migrateLegacyAppIcon(): AppIcon? {
-    val stored = dataStore.data.first()[appIconKey]
-    val replacement =
-      runCatching { LegacyAppIcon.valueOf(stored.orEmpty()) }.getOrNull()?.replacement
-    return replacement?.also { updateAppIcon(it) }
+  suspend fun pendingLegacyAppIcon(): LegacyAppIcon? {
+    val stored = dataStore.data.first()[appIconKey] ?: return null
+    return runCatching { LegacyAppIcon.valueOf(stored) }.getOrNull()
   }
 
   private fun mapToAppIcon(pref: String?): AppIcon {

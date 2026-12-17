@@ -17,7 +17,5 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 @ActivityScope
 class JvmAppIconManager : AppIconManager {
-  override fun setIcon(icon: AppIcon) {
-    // no-op
-  }
+  override suspend fun setIcon(icon: AppIcon): Boolean = true
 }

@@ -561,8 +561,9 @@ class SettingsViewModel(
 
   private fun onAppIconChanged(appIcon: AppIcon) {
     viewModelScope.launch {
-      settingsRepository.updateAppIcon(appIcon)
-      appIconManager.setIcon(appIcon)
+      if (appIconManager.setIcon(appIcon)) {
+        settingsRepository.updateAppIcon(appIcon)
+      }
     }
   }
 

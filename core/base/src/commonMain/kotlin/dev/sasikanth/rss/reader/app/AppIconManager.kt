@@ -18,5 +18,8 @@
 package dev.sasikanth.rss.reader.app
 
 interface AppIconManager {
-  fun setIcon(icon: AppIcon)
+  suspend fun setIcon(icon: AppIcon): Boolean
+
+  suspend fun migrateLegacyIcon(legacyIcon: LegacyAppIcon): AppIcon? =
+    if (setIcon(legacyIcon.replacement)) legacyIcon.replacement else null
 }
