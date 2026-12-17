@@ -401,8 +401,8 @@
   <string name="nowPlayingStop">Stop playing</string>
   <string name="play">चलाएँ</string>
   <string name="pause">रोकें</string>
-  <string name="seek_forward">30 सेकंड आगे बढ़ें</string>
-  <string name="seek_backward">30 सेकंड पीछे जाएँ</string>
+  <string name="seek_forward">%1$d सेकंड आगे बढ़ें</string>
+  <string name="seek_backward">%1$d सेकंड पीछे जाएँ</string>
   <string name="playback_speed">%1$dx</string>
   <string name="sleep_timer">नींद टाइमर</string>
   <string name="sleep_timer_off">बंद करें</string>

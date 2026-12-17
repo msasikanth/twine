@@ -28,6 +28,7 @@ import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.ObservableSelectedPost
@@ -46,7 +47,6 @@ import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Home
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Search
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.UnreadWidget
 import dev.sasikanth.rss.reader.util.DispatchersProvider
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -151,15 +151,20 @@ class ReaderViewModel(
   }
 
   fun seekForward() {
-    audioPlayer.seekTo(
-      audioPlayer.playbackState.value.currentPosition + 30.seconds.inWholeMilliseconds
-    )
+    val playback = audioPlayer.playbackState.value
+    val target =
+      (playback.currentPosition + _state.value.audioSeekForwardDuration.millis).let { position ->
+        if (playback.duration > 0L) position.coerceAtMost(playback.duration) else position
+      }
+    audioPlayer.seekTo(target)
   }
 
   fun seekBackward() {
-    audioPlayer.seekTo(
-      audioPlayer.playbackState.value.currentPosition - 30.seconds.inWholeMilliseconds
-    )
+    val target =
+      (audioPlayer.playbackState.value.currentPosition -
+          _state.value.audioSeekBackwardDuration.millis)
+        .coerceAtLeast(0L)
+    audioPlayer.seekTo(target)
   }
 
   fun setPlaybackSpeed(speed: Float) {
@@ -205,7 +210,21 @@ class ReaderViewModel(
       is ReaderEvent.OnMarkAsUnread -> onMarkAsUnreadAndExit(postId = event.postId)
       is ReaderEvent.TogglePostReadStatus ->
         togglePostReadStatus(postId = event.postId, currentReadStatus = event.currentReadStatus)
+      is ReaderEvent.UpdateAudioSeekForwardDuration ->
+        updateAudioSeekForwardDuration(event.duration)
+      is ReaderEvent.UpdateAudioSeekBackwardDuration ->
+        updateAudioSeekBackwardDuration(event.duration)
     }
+  }
+
+  private fun updateAudioSeekForwardDuration(duration: AudioSeekDuration) {
+    _state.update { it.copy(audioSeekForwardDuration = duration) }
+    viewModelScope.launch { settingsRepository.updateAudioSeekForwardDuration(duration) }
+  }
+
+  private fun updateAudioSeekBackwardDuration(duration: AudioSeekDuration) {
+    _state.update { it.copy(audioSeekBackwardDuration = duration) }
+    viewModelScope.launch { settingsRepository.updateAudioSeekBackwardDuration(duration) }
   }
 
   private fun togglePostReadStatus(postId: String, currentReadStatus: Boolean) {
@@ -370,6 +389,22 @@ class ReaderViewModel(
               readerFontScaleFactor = result.fontScaleFactor,
               readerLineHeightScaleFactor = result.lineHeightScaleFactor,
               hasLoadedAppearanceSettings = true,
+            )
+          }
+        }
+        .launchIn(viewModelScope)
+
+      combine(
+          settingsRepository.audioSeekForwardDuration,
+          settingsRepository.audioSeekBackwardDuration,
+        ) { forwardDuration, backwardDuration ->
+          forwardDuration to backwardDuration
+        }
+        .onEach { (forwardDuration, backwardDuration) ->
+          _state.update {
+            it.copy(
+              audioSeekForwardDuration = forwardDuration,
+              audioSeekBackwardDuration = backwardDuration,
             )
           }
         }

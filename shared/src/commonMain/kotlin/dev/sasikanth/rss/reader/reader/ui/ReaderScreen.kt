@@ -122,6 +122,7 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.repository.AppFont
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.markdown.ReaderMarkdownTable
 import dev.sasikanth.rss.reader.markdown.SafeMarkdownCheckBox
 import dev.sasikanth.rss.reader.markdown.SafeMarkdownHeader
@@ -142,7 +143,6 @@ import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderPage
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderSleepTimerContent
-import dev.sasikanth.rss.reader.reader.page.ui.nextPlaybackSpeed
 import dev.sasikanth.rss.reader.reader.resolveDynamicThemeSeedUrl
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Close
@@ -1187,6 +1187,14 @@ internal fun ReaderScreen(
                         onSeekAudio = viewModel::seekAudio,
                         onSeekForward = viewModel::seekForward,
                         onSeekBackward = viewModel::seekBackward,
+                        seekForwardDuration = state.audioSeekForwardDuration,
+                        seekBackwardDuration = state.audioSeekBackwardDuration,
+                        onSeekForwardDurationChange = { duration ->
+                          viewModel.dispatch(ReaderEvent.UpdateAudioSeekForwardDuration(duration))
+                        },
+                        onSeekBackwardDurationChange = { duration ->
+                          viewModel.dispatch(ReaderEvent.UpdateAudioSeekBackwardDuration(duration))
+                        },
                         onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
                         onOpenSleepTimer = {
                           viewModel.dispatch(
@@ -1253,6 +1261,8 @@ internal fun ReaderScreen(
                 fontScaleFactor = effectiveFontScaleFactor,
                 fontLineHeightFactor = effectiveLineHeightScaleFactor,
                 isSubscribed = state.isSubscribed,
+                audioSeekForwardDuration = state.audioSeekForwardDuration,
+                audioSeekBackwardDuration = state.audioSeekBackwardDuration,
                 overriddenDarkColorScheme = overriddenDarkColorScheme,
               )
             }
@@ -1342,6 +1352,8 @@ private fun ReaderSettledActionsPanel(
   fontScaleFactor: Float,
   fontLineHeightFactor: Float,
   isSubscribed: Boolean,
+  audioSeekForwardDuration: AudioSeekDuration,
+  audioSeekBackwardDuration: AudioSeekDuration,
   overriddenDarkColorScheme: AppColorScheme?,
   modifier: Modifier = Modifier,
   sharedPillTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
@@ -1403,6 +1415,14 @@ private fun ReaderSettledActionsPanel(
     onSeek = viewModel::seekAudio,
     onSeekForward = viewModel::seekForward,
     onSeekBackward = viewModel::seekBackward,
+    seekForwardDuration = audioSeekForwardDuration,
+    seekBackwardDuration = audioSeekBackwardDuration,
+    onSeekForwardDurationChange = { duration ->
+      viewModel.dispatch(ReaderEvent.UpdateAudioSeekForwardDuration(duration))
+    },
+    onSeekBackwardDurationChange = { duration ->
+      viewModel.dispatch(ReaderEvent.UpdateAudioSeekBackwardDuration(duration))
+    },
     onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
     onSleepTimerOptionSelected = viewModel::setSleepTimer,
     onFontChange = { font -> viewModel.dispatch(ReaderEvent.UpdateReaderFont(font)) },
@@ -1449,6 +1469,10 @@ private fun ReaderActionsPanel(
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
   onFontChange: (AppFont?) -> Unit,
@@ -1628,6 +1652,10 @@ private fun ReaderActionsPanel(
                   onSeek = onSeek,
                   onSeekForward = onSeekForward,
                   onSeekBackward = onSeekBackward,
+                  seekForwardDuration = seekForwardDuration,
+                  seekBackwardDuration = seekBackwardDuration,
+                  onSeekForwardDurationChange = onSeekForwardDurationChange,
+                  onSeekBackwardDurationChange = onSeekBackwardDurationChange,
                   onPlaybackSpeedChange = onPlaybackSpeedChange,
                   onOpenSleepTimer = { openSleepTimer(targetState.targetPostId, true) },
                   onCollapsePanel = collapsePanel,
@@ -1845,6 +1873,10 @@ private fun ReaderPanelPlayer(
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onOpenSleepTimer: () -> Unit,
   onCollapsePanel: () -> Unit,
@@ -1865,6 +1897,8 @@ private fun ReaderPanelPlayer(
   MediaControls(
     playbackStateFlow = playbackState,
     settledPostId = targetPostId,
+    seekForwardDuration = seekForwardDuration,
+    seekBackwardDuration = seekBackwardDuration,
     onPlayClick = {
       if (playbackState.value.playingPostId == targetPostId) {
         onResumeClick()
@@ -1876,9 +1910,9 @@ private fun ReaderPanelPlayer(
     onSeek = onSeek,
     onSeekForward = onSeekForward,
     onSeekBackward = onSeekBackward,
-    onPlaybackSpeedChange = { currentSpeed ->
-      onPlaybackSpeedChange(nextPlaybackSpeed(currentSpeed))
-    },
+    onSeekForwardDurationChange = onSeekForwardDurationChange,
+    onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+    onPlaybackSpeedChange = onPlaybackSpeedChange,
     onSleepTimerClick = onOpenSleepTimer,
   )
 }

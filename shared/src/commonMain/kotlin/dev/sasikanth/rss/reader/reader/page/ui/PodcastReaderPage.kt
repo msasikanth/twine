@@ -80,6 +80,7 @@ import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.home.ui.PostActions
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.reader.ReaderContentType
@@ -149,6 +150,10 @@ internal fun PodcastReaderPage(
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onOpenSleepTimer: () -> Unit,
   onOpenWebsite: () -> Unit,
@@ -203,11 +208,6 @@ internal fun PodcastReaderPage(
           onPlayClick()
         }
       }
-    }
-
-  val handleSpeedChange: (Float) -> Unit =
-    remember(onPlaybackSpeedChange) {
-      { currentSpeed -> onPlaybackSpeedChange(nextPlaybackSpeed(currentSpeed)) }
     }
 
   val timestampColumnWidth =
@@ -303,7 +303,11 @@ internal fun PodcastReaderPage(
             onSeek = onSeek,
             onSeekForward = onSeekForward,
             onSeekBackward = onSeekBackward,
-            onPlaybackSpeedChange = handleSpeedChange,
+            seekForwardDuration = seekForwardDuration,
+            seekBackwardDuration = seekBackwardDuration,
+            onSeekForwardDurationChange = onSeekForwardDurationChange,
+            onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+            onPlaybackSpeedChange = onPlaybackSpeedChange,
             onSleepTimerClick = onOpenSleepTimer,
             onOpenWebsite = onOpenWebsite,
           )
@@ -431,7 +435,11 @@ internal fun PodcastReaderPage(
           onSeek = onSeek,
           onSeekForward = onSeekForward,
           onSeekBackward = onSeekBackward,
-          onPlaybackSpeedChange = handleSpeedChange,
+          seekForwardDuration = seekForwardDuration,
+          seekBackwardDuration = seekBackwardDuration,
+          onSeekForwardDurationChange = onSeekForwardDurationChange,
+          onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+          onPlaybackSpeedChange = onPlaybackSpeedChange,
           onSleepTimerClick = onOpenSleepTimer,
           onOpenWebsite = onOpenWebsite,
         )
@@ -624,6 +632,10 @@ private fun PodcastPlayerControlsBlock(
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onSleepTimerClick: () -> Unit,
   onOpenWebsite: () -> Unit,
@@ -672,10 +684,14 @@ private fun PodcastPlayerControlsBlock(
         MediaTransportControls(
           playbackStateFlow = playbackStateFlow,
           settledPostId = readerPost.id,
+          seekForwardDuration = seekForwardDuration,
+          seekBackwardDuration = seekBackwardDuration,
           onPlayClick = onPlayClick,
           onPauseClick = onPauseClick,
           onSeekForward = onSeekForward,
           onSeekBackward = onSeekBackward,
+          onSeekForwardDurationChange = onSeekForwardDurationChange,
+          onSeekBackwardDurationChange = onSeekBackwardDurationChange,
           onPlaybackSpeedChange = onPlaybackSpeedChange,
           onSleepTimerClick = onSleepTimerClick,
           alwaysShowExtendedControls = showScrubber,

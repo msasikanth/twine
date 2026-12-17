@@ -448,8 +448,9 @@
   <string name="nowPlayingStop">Stop playing</string>
   <string name="play">Play</string>
   <string name="pause">Pause</string>
-  <string name="seek_forward">Seek forward 30 seconds</string>
-  <string name="seek_backward">Seek backward 30 seconds</string>
+  <string name="seek_forward">Seek forward %1$d seconds</string>
+  <string name="seek_backward">Seek backward %1$d seconds</string>
+  <string name="seek_duration_seconds">%1$ds</string>
   <string name="playback_speed">%1$dx</string>
   <string name="sleep_timer">Sleep timer</string>
   <string name="sleep_timer_off">Off</string>
