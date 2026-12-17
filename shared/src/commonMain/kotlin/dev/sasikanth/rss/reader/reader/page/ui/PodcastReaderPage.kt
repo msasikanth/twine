@@ -172,18 +172,6 @@ internal fun PodcastReaderPage(
   var selectedTab by rememberSaveable(readerPost.id) { mutableStateOf(PodcastContentTab.ShowNotes) }
   val effectiveTab = if (chapters.isEmpty()) PodcastContentTab.ShowNotes else selectedTab
 
-  val initialActiveDuration =
-    remember(playbackStateFlow, readerPost.id, readerPost.audioDuration) {
-      playbackStateFlow.value.resolveEpisodeDuration(readerPost.id, readerPost.audioDuration)
-    }
-  val episodeDurationMs by
-    remember(playbackStateFlow, readerPost.id, readerPost.audioDuration) {
-        playbackStateFlow
-          .map { state -> state.resolveEpisodeDuration(readerPost.id, readerPost.audioDuration) }
-          .distinctUntilChanged()
-      }
-      .collectAsStateWithLifecycle(initialActiveDuration)
-
   val initialChapterIndex =
     remember(playbackStateFlow, readerPost.id, chapters) {
       playbackStateFlow.value.resolveActiveChapterIndex(readerPost.id, chapters)
@@ -277,7 +265,6 @@ internal fun PodcastReaderPage(
           PodcastHeroIdentity(
             readerPost = readerPost,
             resolvedCoverArtUrl = resolvedCoverArtUrl,
-            episodeDurationMs = episodeDurationMs,
             artworkSize = 240.dp,
             fromScreen = fromScreen,
             authors = authors,
@@ -405,7 +392,6 @@ internal fun PodcastReaderPage(
           PodcastHeroIdentity(
             readerPost = readerPost,
             resolvedCoverArtUrl = resolvedCoverArtUrl,
-            episodeDurationMs = episodeDurationMs,
             artworkSize = 224.dp,
             fromScreen = fromScreen,
             authors = authors,
@@ -471,7 +457,6 @@ internal fun PodcastReaderPage(
 private fun PodcastHeroIdentity(
   readerPost: ResolvedPost,
   resolvedCoverArtUrl: String?,
-  episodeDurationMs: Long,
   artworkSize: Dp,
   fromScreen: ReaderScreenArgs.FromScreen,
   authors: List<String>,
@@ -580,23 +565,6 @@ private fun PodcastHeroIdentity(
           color = colorScheme.outline,
           maxLines = 1,
         )
-
-        if (episodeDurationMs > 0L) {
-          Text(
-            modifier = Modifier.padding(horizontal = 6.dp),
-            text = Constants.BULLET_POINT,
-            style = MaterialTheme.typography.labelMedium,
-            color = colorScheme.outline,
-            maxLines = 1,
-          )
-
-          Text(
-            text = formatDuration(episodeDurationMs),
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            color = colorScheme.outline,
-            maxLines = 1,
-          )
-        }
       }
 
       Spacer(Modifier.requiredWidth(8.dp))
@@ -893,14 +861,6 @@ private fun PodcastChapterRow(
         )
       }
     }
-  }
-}
-
-private fun PlaybackState.resolveEpisodeDuration(postId: String, fallbackDuration: Long): Long {
-  return if (playingPostId == postId && duration > 0L) {
-    duration
-  } else {
-    fallbackDuration
   }
 }
 
