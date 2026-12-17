@@ -486,7 +486,7 @@
   <string name="discoveryLookupTitle">Искать "%1$s"</string>
   <string name="discoveryLookupSubtitle">Просмотреть последние посты и добавить с этого веб-сайта или URL канала</string>
   <string name="discoveryRecentPosts">Недавние посты</string>
-  <string name="discoveryNoRecentPosts">No recent posts</string>
+  <string name="discoveryNoRecentPosts">Нет недавних публикаций</string>
   <string name="discoveryPreviewError">Не удалось загрузить свежие статьи</string>
   <string name="discoveryPreviewRetry">Повторить</string>
   <string name="discoveryPreviewAudio">Аудио</string>
@@ -692,9 +692,9 @@
     <item quantity="other">%1$d лент требуют внимания</item>
   </plurals>
   <string name="feedHealthSummarySubtitle">Исправны: %1$d · Неактивны: %2$d · На паузе: %3$d</string>
-  <string name="feedHealthSummaryHealthyCount">%1$d healthy</string>
-  <string name="feedHealthSummaryInactiveCount">%1$d inactive</string>
-  <string name="feedHealthSummaryPausedCount">%1$d paused</string>
+  <string name="feedHealthSummaryHealthyCount">%1$d исправно</string>
+  <string name="feedHealthSummaryInactiveCount">%1$d неактивно</string>
+  <string name="feedHealthSummaryPausedCount">%1$d на паузе</string>
   <string name="feedHealthServerManagedNotice">Обновлением лент управляет подключённый сервер. Здесь отображаются ошибки синхронизации и активность публикаций.</string>
   <string name="feedHealthLastUpdated">Обновлено %1$s</string>
   <string name="feedHealthLastAttempt">Попытка %1$s</string>
