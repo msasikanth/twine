@@ -401,8 +401,9 @@
   <string name="nowPlayingStop">Stop playing</string>
   <string name="play">Abspielen</string>
   <string name="pause">Pausieren</string>
-  <string name="seek_forward">30 Sekunden vorspulen</string>
-  <string name="seek_backward">30 Sekunden zurückspulen</string>
+  <string name="seek_forward">%1$d Sekunden vorspulen</string>
+  <string name="seek_backward">%1$d Sekunden zurückspulen</string>
+  <string name="seek_duration_seconds">%1$ds</string>
   <string name="playback_speed">%1$dx</string>
   <string name="sleep_timer">Sleep-Timer</string>
   <string name="sleep_timer_off">Aus</string>
