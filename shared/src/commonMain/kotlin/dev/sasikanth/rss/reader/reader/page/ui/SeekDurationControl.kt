@@ -130,10 +130,10 @@ internal val PlaybackSpeedOptions: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f,
 
 private val SeekButtonContainerSize = 48.dp
 private val SeekButtonIconSize = 26.dp
-private val SeekPickerSegmentWidth = 48.dp
-private val SpeedPickerSegmentWidth = 56.dp
-private val PickerHorizontalPadding = 4.dp
-private val PickerHeight = 48.dp
+private val SeekPickerSegmentWidth = 56.dp
+private val SpeedPickerSegmentWidth = 62.dp
+private val PickerPadding = 8.dp
+private val PickerHeight = 56.dp
 private val PickerAnchorGap = 12.dp
 private val PickerEdgeMargin = 16.dp
 private val DragStepWidth = 44.dp
@@ -626,7 +626,7 @@ private fun <T> InlineOptionPickerPopup(
       )
     }
 
-  val totalWidth = segmentWidth * options.size + PickerHorizontalPadding * 2
+  val totalWidth = segmentWidth * options.size + PickerPadding * 2
   val popupRisePx = with(density) { 8.dp.toPx() }
 
   Popup(
@@ -693,7 +693,7 @@ private fun <T> InlineOptionPickerPopup(
             .clip(CircleShape)
             .background(color = pillContainerColor, shape = CircleShape)
             .border(width = 1.dp, color = pillBorderColor, shape = CircleShape)
-            .padding(horizontal = PickerHorizontalPadding, vertical = 4.dp)
+            .padding(PickerPadding)
       ) {
         Row(
           modifier =
