@@ -31,6 +31,7 @@ import dev.sasikanth.rss.reader.core.base.widget.AndroidWidgetUpdateBridge
 import dev.sasikanth.rss.reader.di.ApplicationComponent
 import dev.sasikanth.rss.reader.di.create
 import dev.sasikanth.rss.reader.media.AudioCacheProvider
+import dev.sasikanth.rss.reader.media.MediaServiceDependencies
 import dev.sasikanth.rss.reader.widget.GlanceWidgetUpdater
 
 class ReaderApplication : Application(), Configuration.Provider {
@@ -103,6 +104,7 @@ class ReaderApplication : Application(), Configuration.Provider {
     enqueueCloudSyncWorker()
 
     AudioCacheProvider.cache = appComponent.audioCache.cache
+    MediaServiceDependencies.settingsRepository = appComponent.settingsRepository
 
     appComponent.initializers.forEach { it.initialize() }
   }
