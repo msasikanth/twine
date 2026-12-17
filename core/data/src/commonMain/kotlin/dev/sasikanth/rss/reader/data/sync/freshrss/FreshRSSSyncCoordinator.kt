@@ -122,10 +122,13 @@ class FreshRSSSyncCoordinator(
       pushChanges(syncStartTime)
 
       // 2. Sync Subscriptions
-      syncSubscriptions(syncStartTime)
+      val newRemoteStreamIds = syncSubscriptions(syncStartTime)
       updateSyncState(SyncState.InProgress(0.3f))
 
       // 3. Sync Articles
+      if (!isInitialSync) {
+        newRemoteStreamIds.forEach { streamId -> syncArticles(streamId = streamId) }
+      }
       val lastSyncedAt =
         refreshPolicy.fetchLastSyncedAt()?.minus(24.hours) ?: syncStartTime.minus(14.days)
       val newerThan = lastSyncedAt.epochSeconds
@@ -345,11 +348,11 @@ class FreshRSSSyncCoordinator(
       }
   }
 
-  private suspend fun syncSubscriptions(syncStartTime: Instant): Boolean {
+  private suspend fun syncSubscriptions(syncStartTime: Instant): List<String> {
     val subscriptions = freshRssSource.subscriptions().subscriptions
     val localFeeds = rssRepository.allFeedsBlocking()
     val localGroups = rssRepository.allFeedGroupsBlocking()
-    var hasNewSubscriptions = false
+    val newRemoteStreamIds = mutableListOf<String>()
 
     // 1. Handle remote deletions
     val remoteIds = subscriptions.map { it.id }.toSet()
@@ -433,7 +436,7 @@ class FreshRSSSyncCoordinator(
               fetchedAt = null,
             )
             .also {
-              hasNewSubscriptions = true
+              newRemoteStreamIds.add(subscription.id)
               rssRepository.updateFeedRemoteId(subscription.id, it, syncStartTime)
             }
         }
@@ -491,7 +494,7 @@ class FreshRSSSyncCoordinator(
 
     purgeDeletedSources()
 
-    return hasNewSubscriptions
+    return newRemoteStreamIds
   }
 
   private suspend fun syncArticles(

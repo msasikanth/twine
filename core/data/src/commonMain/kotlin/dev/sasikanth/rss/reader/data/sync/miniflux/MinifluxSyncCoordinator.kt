@@ -129,7 +129,7 @@ class MinifluxSyncCoordinator(
       pushChanges(syncStartTime)
 
       // 2. Sync Subscriptions
-      syncSubscriptions(syncStartTime)
+      val newRemoteFeedIds = syncSubscriptions(syncStartTime)
       updateSyncState(SyncState.InProgress(0.3f))
 
       // 3. Sync Articles
@@ -142,6 +142,7 @@ class MinifluxSyncCoordinator(
           updateSyncState(SyncState.InProgress(0.3f + (0.4f * (index + 1) / allFeeds.size)))
         }
       } else {
+        newRemoteFeedIds.forEach { remoteFeedId -> syncArticles(feedId = remoteFeedId) }
         val after = lastSyncedAt.minus(24.hours).epochSeconds
         syncArticles(after = after)
       }
@@ -385,11 +386,11 @@ class MinifluxSyncCoordinator(
       }
   }
 
-  private suspend fun syncSubscriptions(syncStartTime: Instant): Boolean {
+  private suspend fun syncSubscriptions(syncStartTime: Instant): List<Long> {
     val remoteFeeds = minifluxSource.feeds()
     val localFeeds = rssRepository.allFeedsBlocking()
     val localGroups = rssRepository.allFeedGroupsBlocking()
-    var hasNewSubscriptions = false
+    val newRemoteFeedIds = mutableListOf<Long>()
 
     // 1. Handle remote deletions
     val remoteIds = remoteFeeds.map { it.id.toString() }.toSet()
@@ -499,7 +500,7 @@ class MinifluxSyncCoordinator(
               fetchedAt = null,
             )
             .also {
-              hasNewSubscriptions = true
+              newRemoteFeedIds.add(remoteFeed.id)
               rssRepository.updateFeedRemoteId(remoteFeed.id.toString(), it, syncStartTime)
             }
         }
@@ -561,7 +562,7 @@ class MinifluxSyncCoordinator(
     rssRepository.applyRemoteFeedsHealth(remoteHealthUpdates)
     purgeDeletedSources()
 
-    return hasNewSubscriptions
+    return newRemoteFeedIds
   }
 
   private suspend fun syncArticles(
