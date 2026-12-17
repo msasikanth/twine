@@ -142,9 +142,11 @@ private val PillContentCrossfadeSpec = FloatingEnterEffectSpec
 
 @Immutable
 internal sealed interface ReaderPillMode {
-  data class Article(val loadFullArticle: Boolean) : ReaderPillMode
+  data class Article(val loadFullArticle: Boolean, val canLoadFullArticle: Boolean = true) :
+    ReaderPillMode
 
-  data class PodcastUtility(val showFullArticle: Boolean) : ReaderPillMode
+  data class PodcastUtility(val showFullArticle: Boolean, val canLoadFullArticle: Boolean = true) :
+    ReaderPillMode
 
   data class PodcastMiniPlayer(
     val coverUrl: String?,
@@ -297,6 +299,14 @@ internal fun ReaderActionPill(
 
     Spacer(Modifier.width(8.dp))
 
+    val isCenterEnabled =
+      when (mode) {
+        is ReaderPillMode.Article -> mode.canLoadFullArticle
+        is ReaderPillMode.PodcastUtility -> mode.canLoadFullArticle
+        is ReaderPillMode.PodcastMiniPlayer,
+        ReaderPillMode.Video -> true
+      }
+
     val centerLabel =
       when (mode) {
         is ReaderPillMode.Article -> stringResource(Res.string.cdLoadFullArticle)
@@ -334,20 +344,25 @@ internal fun ReaderActionPill(
         label = centerLabel,
         icon = centerIcon,
         onClick = centerOnClick,
+        enabled = isCenterEnabled,
         verticalPadding = { toggleVerticalPaddingState.value },
         backgroundColor = {
-          lerpColor(
-            colorScheme.surfaceContainerHighest,
-            colorScheme.primaryContainer,
-            toggleProgressState.value,
-          )
+          val base =
+            lerpColor(
+              colorScheme.surfaceContainerHighest,
+              colorScheme.primaryContainer,
+              toggleProgressState.value,
+            )
+          if (isCenterEnabled) base else base.copy(alpha = 0.5f)
         },
         contentColor = {
-          lerpColor(
-            colorScheme.onSurface,
-            colorScheme.onPrimaryContainer,
-            toggleProgressState.value,
-          )
+          val base =
+            lerpColor(
+              colorScheme.onSurface,
+              colorScheme.onPrimaryContainer,
+              toggleProgressState.value,
+            )
+          if (isCenterEnabled) base else base.copy(alpha = 0.38f)
         },
         minWidth = { toggleWidthState.value },
         showProgress = showProgress,
@@ -663,6 +678,7 @@ private fun BottomBarToggleIconButton(
   contentColor: () -> Color,
   minWidth: () -> Dp,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   showProgress: Boolean = false,
 ) {
   Box(
@@ -694,7 +710,7 @@ private fun BottomBarToggleIconButton(
           role = Role.Button
           contentDescription = label
         }
-        .clickable { onClick() },
+        .clickable(enabled = enabled) { onClick() },
     contentAlignment = Alignment.Center,
   ) {
     Crossfade(

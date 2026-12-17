@@ -80,6 +80,7 @@ import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.home.ui.PostActions
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.reader.ReaderContentType
@@ -149,6 +150,10 @@ internal fun PodcastReaderPage(
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onOpenSleepTimer: () -> Unit,
   onOpenWebsite: () -> Unit,
@@ -166,18 +171,6 @@ internal fun PodcastReaderPage(
 
   var selectedTab by rememberSaveable(readerPost.id) { mutableStateOf(PodcastContentTab.ShowNotes) }
   val effectiveTab = if (chapters.isEmpty()) PodcastContentTab.ShowNotes else selectedTab
-
-  val initialActiveDuration =
-    remember(playbackStateFlow, readerPost.id, readerPost.audioDuration) {
-      playbackStateFlow.value.resolveEpisodeDuration(readerPost.id, readerPost.audioDuration)
-    }
-  val episodeDurationMs by
-    remember(playbackStateFlow, readerPost.id, readerPost.audioDuration) {
-        playbackStateFlow
-          .map { state -> state.resolveEpisodeDuration(readerPost.id, readerPost.audioDuration) }
-          .distinctUntilChanged()
-      }
-      .collectAsStateWithLifecycle(initialActiveDuration)
 
   val initialChapterIndex =
     remember(playbackStateFlow, readerPost.id, chapters) {
@@ -203,11 +196,6 @@ internal fun PodcastReaderPage(
           onPlayClick()
         }
       }
-    }
-
-  val handleSpeedChange: (Float) -> Unit =
-    remember(onPlaybackSpeedChange) {
-      { currentSpeed -> onPlaybackSpeedChange(nextPlaybackSpeed(currentSpeed)) }
     }
 
   val timestampColumnWidth =
@@ -277,7 +265,6 @@ internal fun PodcastReaderPage(
           PodcastHeroIdentity(
             readerPost = readerPost,
             resolvedCoverArtUrl = resolvedCoverArtUrl,
-            episodeDurationMs = episodeDurationMs,
             artworkSize = 240.dp,
             fromScreen = fromScreen,
             authors = authors,
@@ -303,7 +290,11 @@ internal fun PodcastReaderPage(
             onSeek = onSeek,
             onSeekForward = onSeekForward,
             onSeekBackward = onSeekBackward,
-            onPlaybackSpeedChange = handleSpeedChange,
+            seekForwardDuration = seekForwardDuration,
+            seekBackwardDuration = seekBackwardDuration,
+            onSeekForwardDurationChange = onSeekForwardDurationChange,
+            onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+            onPlaybackSpeedChange = onPlaybackSpeedChange,
             onSleepTimerClick = onOpenSleepTimer,
             onOpenWebsite = onOpenWebsite,
           )
@@ -401,7 +392,6 @@ internal fun PodcastReaderPage(
           PodcastHeroIdentity(
             readerPost = readerPost,
             resolvedCoverArtUrl = resolvedCoverArtUrl,
-            episodeDurationMs = episodeDurationMs,
             artworkSize = 224.dp,
             fromScreen = fromScreen,
             authors = authors,
@@ -431,7 +421,11 @@ internal fun PodcastReaderPage(
           onSeek = onSeek,
           onSeekForward = onSeekForward,
           onSeekBackward = onSeekBackward,
-          onPlaybackSpeedChange = handleSpeedChange,
+          seekForwardDuration = seekForwardDuration,
+          seekBackwardDuration = seekBackwardDuration,
+          onSeekForwardDurationChange = onSeekForwardDurationChange,
+          onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+          onPlaybackSpeedChange = onPlaybackSpeedChange,
           onSleepTimerClick = onOpenSleepTimer,
           onOpenWebsite = onOpenWebsite,
         )
@@ -463,7 +457,6 @@ internal fun PodcastReaderPage(
 private fun PodcastHeroIdentity(
   readerPost: ResolvedPost,
   resolvedCoverArtUrl: String?,
-  episodeDurationMs: Long,
   artworkSize: Dp,
   fromScreen: ReaderScreenArgs.FromScreen,
   authors: List<String>,
@@ -572,23 +565,6 @@ private fun PodcastHeroIdentity(
           color = colorScheme.outline,
           maxLines = 1,
         )
-
-        if (episodeDurationMs > 0L) {
-          Text(
-            modifier = Modifier.padding(horizontal = 6.dp),
-            text = Constants.BULLET_POINT,
-            style = MaterialTheme.typography.labelMedium,
-            color = colorScheme.outline,
-            maxLines = 1,
-          )
-
-          Text(
-            text = formatDuration(episodeDurationMs),
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            color = colorScheme.outline,
-            maxLines = 1,
-          )
-        }
       }
 
       Spacer(Modifier.requiredWidth(8.dp))
@@ -624,6 +600,10 @@ private fun PodcastPlayerControlsBlock(
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onSleepTimerClick: () -> Unit,
   onOpenWebsite: () -> Unit,
@@ -672,10 +652,14 @@ private fun PodcastPlayerControlsBlock(
         MediaTransportControls(
           playbackStateFlow = playbackStateFlow,
           settledPostId = readerPost.id,
+          seekForwardDuration = seekForwardDuration,
+          seekBackwardDuration = seekBackwardDuration,
           onPlayClick = onPlayClick,
           onPauseClick = onPauseClick,
           onSeekForward = onSeekForward,
           onSeekBackward = onSeekBackward,
+          onSeekForwardDurationChange = onSeekForwardDurationChange,
+          onSeekBackwardDurationChange = onSeekBackwardDurationChange,
           onPlaybackSpeedChange = onPlaybackSpeedChange,
           onSleepTimerClick = onSleepTimerClick,
           alwaysShowExtendedControls = showScrubber,
@@ -877,14 +861,6 @@ private fun PodcastChapterRow(
         )
       }
     }
-  }
-}
-
-private fun PlaybackState.resolveEpisodeDuration(postId: String, fallbackDuration: Long): Long {
-  return if (playingPostId == postId && duration > 0L) {
-    duration
-  } else {
-    fallbackDuration
   }
 }
 

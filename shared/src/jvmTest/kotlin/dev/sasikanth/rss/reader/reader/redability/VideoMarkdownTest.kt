@@ -277,4 +277,86 @@ class VideoMarkdownTest {
     assertTrue(content.contains("https://example.com/first.mp4"), "got: $content")
     assertTrue(content.contains("https://example.com/second.mp4"), "got: $content")
   }
+
+  @Test
+  fun parseHtml_withDuplicateHeroYouTubeEmbed_stripsMatchingEmbedAndKeepsDescription() = runTest {
+    val html =
+      """
+      <div>
+        <iframe width="650" height="350" frameborder="0"
+          src="https://www.youtube-nocookie.com/embed/KGX3NoVxPEM" allowfullscreen></iframe>
+        <br><br>
+        45 tonnes, 2000rpm, no brakes.
+      </div>
+      """
+        .trimIndent()
+
+    val result =
+      runner.parseHtml(
+        link = "https://www.youtube.com/watch?v=KGX3NoVxPEM",
+        content = html,
+        image = "https://i.ytimg.com/vi/KGX3NoVxPEM/maxresdefault.jpg",
+      )
+
+    val content = result.content.orEmpty()
+
+    assertFalse(content.contains("twine-video"), "expected duplicate hero video stripped: $content")
+    assertTrue(
+      content.startsWith("45 tonnes, 2000rpm, no brakes."),
+      "expected no leading blank lines before description, got: '$content'",
+    )
+  }
+
+  @Test
+  fun parseHtml_withDifferentYouTubeEmbedOnVideoPost_keepsDifferentEmbed() = runTest {
+    val html =
+      """
+      <div>
+        <iframe src="https://www.youtube.com/embed/KGX3NoVxPEM"></iframe>
+        <p>Watch the previous episode below for full context on how this test was designed.</p>
+        <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>
+      </div>
+      """
+        .trimIndent()
+
+    val result =
+      runner.parseHtml(
+        link = "https://www.youtube.com/watch?v=KGX3NoVxPEM",
+        content = html,
+        image = "https://i.ytimg.com/vi/KGX3NoVxPEM/maxresdefault.jpg",
+      )
+
+    val content = result.content.orEmpty()
+
+    assertFalse(content.contains("KGX3NoVxPEM"), "expected hero video stripped, got: $content")
+    assertTrue(content.contains("```twine-video"), "expected second video kept, got: $content")
+    assertTrue(content.contains("dQw4w9WgXcQ"), "expected second video id kept, got: $content")
+  }
+
+  @Test
+  fun parseHtml_withMatchingDirectVideoHeroLink_stripsDuplicateVideo() = runTest {
+    val html =
+      """
+      <article>
+        <video src="/media/demo.mp4" poster="/media/demo.jpg"></video>
+        <p>A direct video post whose body repeats the same mp4 source.</p>
+      </article>
+      """
+        .trimIndent()
+
+    val result =
+      runner.parseHtml(
+        link = "https://example.com/media/demo.mp4",
+        content = html,
+        image = "https://example.com/media/demo.jpg",
+      )
+
+    val content = result.content.orEmpty()
+
+    assertFalse(
+      content.contains("twine-video"),
+      "expected duplicate direct video stripped: $content",
+    )
+    assertTrue(content.contains("repeats the same mp4 source"), "got: $content")
+  }
 }

@@ -79,6 +79,7 @@ import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
 import dev.sasikanth.rss.reader.markdown.CoilMarkdownTransformer
 import dev.sasikanth.rss.reader.markdown.LocalMarkdownAnnotatorSettings
@@ -142,6 +143,10 @@ internal fun ReaderPage(
   onSeekAudio: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onOpenSleepTimer: () -> Unit,
   onHeroVisibilityChanged: (Boolean) -> Unit,
@@ -242,6 +247,10 @@ internal fun ReaderPage(
             onSeek = onSeekAudio,
             onSeekForward = onSeekForward,
             onSeekBackward = onSeekBackward,
+            seekForwardDuration = seekForwardDuration,
+            seekBackwardDuration = seekBackwardDuration,
+            onSeekForwardDurationChange = onSeekForwardDurationChange,
+            onSeekBackwardDurationChange = onSeekBackwardDurationChange,
             onPlaybackSpeedChange = onPlaybackSpeedChange,
             onOpenSleepTimer = onOpenSleepTimer,
             onOpenWebsite = onOpenWebsite,
@@ -503,14 +512,11 @@ internal fun ASTNode.markdownNodeKey(): String {
   return "${type.name}:$startOffset:$endOffset"
 }
 
-internal fun nextPlaybackSpeed(currentSpeed: Float): Float =
-  when (currentSpeed) {
-    0.5f -> 1.0f
-    1.0f -> 1.5f
-    1.5f -> 2.0f
-    2.0f -> 0.5f
-    else -> 1.0f
-  }
+internal fun nextPlaybackSpeed(currentSpeed: Float): Float {
+  val currentIndex = PlaybackSpeedOptions.indexOf(currentSpeed)
+  if (currentIndex == -1) return 1.0f
+  return PlaybackSpeedOptions[(currentIndex + 1) % PlaybackSpeedOptions.size]
+}
 
 @Preview(locale = "en")
 @Composable

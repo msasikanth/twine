@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.reader
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 
 sealed interface ReaderEvent {
 
@@ -49,4 +50,8 @@ sealed interface ReaderEvent {
   data class OnMarkAsUnread(val postId: String) : ReaderEvent
 
   data class TogglePostReadStatus(val postId: String, val currentReadStatus: Boolean) : ReaderEvent
+
+  data class UpdateAudioSeekForwardDuration(val duration: AudioSeekDuration) : ReaderEvent
+
+  data class UpdateAudioSeekBackwardDuration(val duration: AudioSeekDuration) : ReaderEvent
 }

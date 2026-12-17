@@ -307,6 +307,7 @@ class PostSearchFullTextTest {
         chaptersJson = null,
         authors = encodePostAuthors(listOf("Author $token")),
         searchIndexVersion = 0L,
+        articleContentUnavailable = false,
       )
     }
 

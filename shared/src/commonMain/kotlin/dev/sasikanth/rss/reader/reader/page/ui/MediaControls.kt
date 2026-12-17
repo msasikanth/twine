@@ -17,7 +17,6 @@
 
 package dev.sasikanth.rss.reader.reader.page.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.VisibilityThreshold
@@ -31,13 +30,8 @@ import androidx.compose.animation.expandIn
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,7 +56,6 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -97,13 +90,12 @@ import androidx.graphics.shapes.Morph
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
-import dev.sasikanth.rss.reader.resources.icons.Forward30
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
-import dev.sasikanth.rss.reader.resources.icons.Replay30
 import dev.sasikanth.rss.reader.resources.icons.Timer
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -127,9 +119,6 @@ import twine.shared.generated.resources.media_player_unavailable_message
 import twine.shared.generated.resources.media_player_unavailable_title
 import twine.shared.generated.resources.pause
 import twine.shared.generated.resources.play
-import twine.shared.generated.resources.playback_speed
-import twine.shared.generated.resources.seek_backward
-import twine.shared.generated.resources.seek_forward
 import twine.shared.generated.resources.sleep_timer
 import twine.shared.generated.resources.sleep_timer_end_of_track
 import twine.shared.generated.resources.sleep_timer_minutes
@@ -190,11 +179,15 @@ private fun PlaybackState.toSleepTimerRemaining(settledPostId: String): Long? =
 internal fun MediaControls(
   playbackStateFlow: StateFlow<PlaybackState>,
   settledPostId: String,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
   onPlayClick: () -> Unit,
   onPauseClick: () -> Unit,
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onSleepTimerClick: () -> Unit,
   modifier: Modifier = Modifier,
@@ -235,10 +228,14 @@ internal fun MediaControls(
     MediaTransportControls(
       playbackStateFlow = playbackStateFlow,
       settledPostId = settledPostId,
+      seekForwardDuration = seekForwardDuration,
+      seekBackwardDuration = seekBackwardDuration,
       onPlayClick = onPlayClick,
       onPauseClick = onPauseClick,
       onSeekForward = onSeekForward,
       onSeekBackward = onSeekBackward,
+      onSeekForwardDurationChange = onSeekForwardDurationChange,
+      onSeekBackwardDurationChange = onSeekBackwardDurationChange,
       onPlaybackSpeedChange = onPlaybackSpeedChange,
       onSleepTimerClick = onSleepTimerClick,
     )
@@ -250,10 +247,14 @@ internal fun MediaControls(
 internal fun MediaTransportControls(
   playbackStateFlow: StateFlow<PlaybackState>,
   settledPostId: String,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
   onPlayClick: () -> Unit,
   onPauseClick: () -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onSleepTimerClick: () -> Unit,
   modifier: Modifier = Modifier,
@@ -302,27 +303,10 @@ internal fun MediaTransportControls(
               clip = false,
             ),
       ) {
-        TextButton(
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onPlaybackSpeedChange(transportState.playbackSpeed)
-          }
-        ) {
-          AnimatedContent(
-            targetState = transportState.playbackSpeed,
-            transitionSpec = {
-              (fadeIn() + scaleIn() + slideInVertically()).togetherWith(
-                (fadeOut() + scaleOut() + slideOutVertically { it / 2 })
-              )
-            },
-          ) {
-            Text(
-              text = stringResource(Res.string.playback_speed, it),
-              style = MaterialTheme.typography.labelLarge,
-              color = AppTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
+        PlaybackSpeedButton(
+          playbackSpeed = transportState.playbackSpeed,
+          onPlaybackSpeedChange = onPlaybackSpeedChange,
+        )
       }
 
       AnimatedVisibility(
@@ -342,13 +326,11 @@ internal fun MediaTransportControls(
               clip = false,
             ),
       ) {
-        IconButton(
-          icon = TwineIcons.Replay30,
-          contentDescription = stringResource(Res.string.seek_backward),
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onSeekBackward()
-          },
+        SeekDurationButton(
+          direction = SeekDirection.Backward,
+          duration = seekBackwardDuration,
+          onSeek = onSeekBackward,
+          onDurationChange = onSeekBackwardDurationChange,
         )
       }
     }
@@ -458,13 +440,11 @@ internal fun MediaTransportControls(
               clip = false,
             ),
       ) {
-        IconButton(
-          icon = TwineIcons.Forward30,
-          contentDescription = stringResource(Res.string.seek_forward),
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onSeekForward()
-          },
+        SeekDurationButton(
+          direction = SeekDirection.Forward,
+          duration = seekForwardDuration,
+          onSeek = onSeekForward,
+          onDurationChange = onSeekForwardDurationChange,
         )
       }
 

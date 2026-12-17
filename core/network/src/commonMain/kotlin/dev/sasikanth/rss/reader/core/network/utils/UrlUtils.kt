@@ -82,6 +82,9 @@ object UrlUtils {
 
   private val directVideoExtensions = listOf(".mp4", ".m4v", ".webm", ".mov", ".mkv", ".m3u8")
 
+  private val directAudioExtensions =
+    listOf(".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac", ".weba")
+
   fun isYouTubeLink(url: String): Boolean {
     return youtubeRegex.matches(url)
   }
@@ -194,6 +197,12 @@ object UrlUtils {
     if (url.isNullOrBlank()) return false
     val path = url.trim().substringBefore('?').substringBefore('#')
     return directVideoExtensions.any { path.endsWith(it, ignoreCase = true) }
+  }
+
+  fun isDirectAudioUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val path = url.trim().substringBefore('?').substringBefore('#')
+    return directAudioExtensions.any { path.endsWith(it, ignoreCase = true) }
   }
 
   fun videoProviderName(url: String?): String? {

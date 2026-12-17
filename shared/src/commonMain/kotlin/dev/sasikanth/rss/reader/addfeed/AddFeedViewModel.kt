@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
+import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.FeedAddResult
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
@@ -55,6 +56,7 @@ class AddFeedViewModel(
   private val feedFetcher: FeedFetcher,
   private val syncCoordinator: SyncCoordinator,
   private val settingsRepository: SettingsRepository,
+  private val refreshPolicy: RefreshPolicy,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(AddFeedState.DEFAULT)
@@ -217,6 +219,7 @@ class AddFeedViewModel(
                   showWebsiteFavIcon = showWebsiteFavIcon,
                   alwaysFetchSourceArticle = alwaysFetchSourceArticle,
                 )
+              refreshPolicy.updateLastRefreshedAt()
               _state.update {
                 it.copy(
                   addedFeed =

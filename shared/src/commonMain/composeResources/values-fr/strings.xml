@@ -401,8 +401,8 @@
   <string name="nowPlayingStop">Arrêter la lecture</string>
   <string name="play">Lecture</string>
   <string name="pause">Pause</string>
-  <string name="seek_forward">Avancer de 30 secondes</string>
-  <string name="seek_backward">Reculer de 30 secondes</string>
+  <string name="seek_forward">Avancer de %1$d secondes</string>
+  <string name="seek_backward">Reculer de %1$d secondes</string>
   <string name="playback_speed">%1$dx</string>
   <string name="sleep_timer">Minuteur de veille</string>
   <string name="sleep_timer_off">Off</string>

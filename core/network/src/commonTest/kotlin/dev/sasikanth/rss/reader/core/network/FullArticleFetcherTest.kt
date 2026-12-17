@@ -27,11 +27,14 @@ import io.ktor.client.plugins.resources.Resources
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.core.toByteArray
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
@@ -40,7 +43,9 @@ class FullArticleFetcherTest {
   private fun fetcherRespondingWith(
     body: String,
     headers: Headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Html.toString()),
+    status: HttpStatusCode = HttpStatusCode.OK,
     user: User? = null,
+    onRequest: () -> Unit = {},
   ): FullArticleFetcher {
     val dispatchersProvider = TestDispatchersProvider()
     val httpClient =
@@ -48,7 +53,14 @@ class FullArticleFetcherTest {
         install(Resources)
         engine {
           dispatcher = dispatchersProvider.io
-          addHandler { respond(content = ByteReadChannel(body.toByteArray()), headers = headers) }
+          addHandler {
+            onRequest()
+            respond(
+              content = ByteReadChannel(body.toByteArray()),
+              status = status,
+              headers = headers,
+            )
+          }
         }
       }
     val userProvider: suspend () -> User? = { user }
@@ -214,5 +226,75 @@ class FullArticleFetcherTest {
     val result = fetcher.fetch("https://example.com/article", remoteId = "42")
 
     assertTrue(result.isFailure)
+    assertIs<FullArticleUnavailableException>(result.exceptionOrNull())
+  }
+
+  @Test
+  fun fetchMarksDirectMediaAndBlankUrlsUnavailableWithoutNetworkRequest() = runTest {
+    var requestCount = 0
+    val fetcher =
+      fetcherRespondingWith(
+        body = "<html><body><p>Should not be fetched</p></body></html>",
+        onRequest = { requestCount++ },
+      )
+
+    listOf("", "   ", "https://cdn.example.com/ep1.mp3?token=abc", "https://cdn.example.com/v.mp4")
+      .forEach { url ->
+        val result = fetcher.fetch(url)
+        assertIs<FullArticleUnavailableException>(result.exceptionOrNull())
+      }
+
+    assertEquals(0, requestCount)
+  }
+
+  @Test
+  fun fetchMarksNonHtmlAndPermanentHttpErrorsAsUnavailable() = runTest {
+    val nonHtmlResult =
+      fetcherRespondingWith(
+          body = "binary-audio",
+          headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"),
+        )
+        .fetch("https://example.com/episode")
+    assertIs<FullArticleUnavailableException>(nonHtmlResult.exceptionOrNull())
+
+    val notFoundResult =
+      fetcherRespondingWith(body = "Not found", status = HttpStatusCode.NotFound)
+        .fetch("https://example.com/missing")
+    assertIs<FullArticleUnavailableException>(notFoundResult.exceptionOrNull())
+
+    val forbiddenResult =
+      fetcherRespondingWith(body = "Forbidden", status = HttpStatusCode.Forbidden)
+        .fetch("https://example.com/paywalled")
+    assertIs<FullArticleUnavailableException>(forbiddenResult.exceptionOrNull())
+
+    val jsOnlyResult =
+      fetcherRespondingWith(
+          body =
+            "<html><body><noscript>Please enable JavaScript to view this page.</noscript></body></html>"
+        )
+        .fetch("https://example.com/spa")
+    assertIs<FullArticleUnavailableException>(jsOnlyResult.exceptionOrNull())
+
+    val emptySpaResult =
+      fetcherRespondingWith(
+          body = "<html><body><div id=\"root\"></div><script>boot()</script></body></html>"
+        )
+        .fetch("https://example.com/empty-spa")
+    assertIs<FullArticleUnavailableException>(emptySpaResult.exceptionOrNull())
+  }
+
+  @Test
+  fun fetchTreatsServerAndRateLimitErrorsAsTransient() = runTest {
+    val serverErrorResult =
+      fetcherRespondingWith(body = "Internal Error", status = HttpStatusCode.InternalServerError)
+        .fetch("https://example.com/transient")
+    assertTrue(serverErrorResult.isFailure)
+    assertFalse(serverErrorResult.exceptionOrNull() is FullArticleUnavailableException)
+
+    val rateLimitedResult =
+      fetcherRespondingWith(body = "Too Many Requests", status = HttpStatusCode.TooManyRequests)
+        .fetch("https://example.com/rate-limited")
+    assertTrue(rateLimitedResult.isFailure)
+    assertFalse(rateLimitedResult.exceptionOrNull() is FullArticleUnavailableException)
   }
 }
