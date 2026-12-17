@@ -476,6 +476,7 @@
   <string name="discoveryOnboardingTitle">Pick your feeds</string>
   <string name="discoveryOnboardingHintCompact">Pick at least 3 feeds to start reading</string>
   <string name="discoveryOnboardingHintWithLimitCompact">Pick at least 3 feeds to start · %1$d / %2$d free</string>
+  <string name="discoveryOnboardingLimitOnly">%1$d / %2$d free</string>
   <string name="discoveryImportOpmlShort">Import OPML</string>
   <string name="discoverySearchHintWithUrl">Search feeds or websites</string>
   <string name="discoveryAllCategories">All</string>
@@ -567,10 +568,10 @@
   <string name="premiumPaywallTitle">Unlock Twine Pro</string>
   <string name="premiumPaywallSubtitle">Get access to all premium features and support the development of Twine.</string>
   <string name="premiumPaywallFeature1Title">Unlimited feeds</string>
-  <string name="premiumPaywallFeature1Desc">Add more than %1$d feeds and import entire OPML files without limits.</string>
+  <string name="premiumPaywallFeature1Desc">Add more than 30 feeds, and enable OPML importing.</string>
   <string name="premiumPaywallFeature2Title">Cloud sync</string>
   <string name="premiumPaywallFeature2Desc">Unlock Miniflux, FreshRSS and other cloud integrations.</string>
-  <string name="premiumPaywallFeature3Title">Themes &amp; customization</string>
+  <string name="premiumPaywallFeature3Title">Themes</string>
   <string name="premiumPaywallFeature3Desc">Unlock all color palettes, custom fonts, and app icons.</string>
   <string name="premiumPaywallFeature4Title">小工具</string>
   <string name="premiumPaywallFeature4Desc">Get access to powerful home screen widgets.</string>
@@ -642,6 +643,9 @@
     <item quantity="other">%1$d feeds need attention</item>
   </plurals>
   <string name="feedHealthSummarySubtitle">%1$d healthy · %2$d inactive · %3$d paused</string>
+  <string name="feedHealthSummaryHealthyCount">%1$d healthy</string>
+  <string name="feedHealthSummaryInactiveCount">%1$d inactive</string>
+  <string name="feedHealthSummaryPausedCount">%1$d paused</string>
   <string name="feedHealthServerManagedNotice">Feed updates are managed by your connected server. Sync errors and posting activity are shown here.</string>
   <string name="feedHealthLastUpdated">Updated %1$s</string>
   <string name="feedHealthLastAttempt">Attempted %1$s</string>
