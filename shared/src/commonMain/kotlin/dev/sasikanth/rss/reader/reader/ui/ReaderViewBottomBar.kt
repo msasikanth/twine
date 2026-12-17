@@ -142,9 +142,11 @@ private val PillContentCrossfadeSpec = FloatingEnterEffectSpec
 
 @Immutable
 internal sealed interface ReaderPillMode {
-  data class Article(val loadFullArticle: Boolean) : ReaderPillMode
+  data class Article(val loadFullArticle: Boolean, val canLoadFullArticle: Boolean = true) :
+    ReaderPillMode
 
-  data class PodcastUtility(val showFullArticle: Boolean) : ReaderPillMode
+  data class PodcastUtility(val showFullArticle: Boolean, val canLoadFullArticle: Boolean = true) :
+    ReaderPillMode
 
   data class PodcastMiniPlayer(
     val coverUrl: String?,
@@ -295,63 +297,73 @@ internal fun ReaderActionPill(
       }
     }
 
-    Spacer(Modifier.width(8.dp))
+    val showCenterAction =
+      when (mode) {
+        is ReaderPillMode.Article -> mode.canLoadFullArticle
+        is ReaderPillMode.PodcastUtility -> mode.canLoadFullArticle
+        is ReaderPillMode.PodcastMiniPlayer,
+        ReaderPillMode.Video -> true
+      }
 
-    val centerLabel =
-      when (mode) {
-        is ReaderPillMode.Article -> stringResource(Res.string.cdLoadFullArticle)
-        is ReaderPillMode.PodcastUtility ->
-          stringResource(
-            if (mode.showFullArticle) {
-              Res.string.readerCollapseEpisodePage
-            } else {
-              Res.string.readerLoadEpisodePage
-            }
-          )
-        is ReaderPillMode.PodcastMiniPlayer ->
-          stringResource(if (mode.isPlaying) Res.string.pause else Res.string.play)
-        ReaderPillMode.Video -> stringResource(Res.string.cdWatchVideo)
-      }
-    val centerIcon =
-      when (mode) {
-        is ReaderPillMode.Article,
-        is ReaderPillMode.PodcastUtility -> TwineIcons.ArticleShortcut
-        is ReaderPillMode.PodcastMiniPlayer ->
-          if (mode.isPlaying) TwineIcons.Pause else TwineIcons.Play
-        ReaderPillMode.Video -> TwineIcons.Play
-      }
-    val centerOnClick =
-      when (mode) {
-        is ReaderPillMode.Article,
-        is ReaderPillMode.PodcastUtility -> loadFullArticleClick
-        is ReaderPillMode.PodcastMiniPlayer -> onMiniPlayPauseClick
-        ReaderPillMode.Video -> watchVideoClick
-      }
-    val showProgress = mode is ReaderPillMode.PodcastMiniPlayer && mode.isBuffering
+    if (showCenterAction) {
+      Spacer(Modifier.width(8.dp))
 
-    ActionTooltip(label = centerLabel) {
-      BottomBarToggleIconButton(
-        label = centerLabel,
-        icon = centerIcon,
-        onClick = centerOnClick,
-        verticalPadding = { toggleVerticalPaddingState.value },
-        backgroundColor = {
-          lerpColor(
-            colorScheme.surfaceContainerHighest,
-            colorScheme.primaryContainer,
-            toggleProgressState.value,
-          )
-        },
-        contentColor = {
-          lerpColor(
-            colorScheme.onSurface,
-            colorScheme.onPrimaryContainer,
-            toggleProgressState.value,
-          )
-        },
-        minWidth = { toggleWidthState.value },
-        showProgress = showProgress,
-      )
+      val centerLabel =
+        when (mode) {
+          is ReaderPillMode.Article -> stringResource(Res.string.cdLoadFullArticle)
+          is ReaderPillMode.PodcastUtility ->
+            stringResource(
+              if (mode.showFullArticle) {
+                Res.string.readerCollapseEpisodePage
+              } else {
+                Res.string.readerLoadEpisodePage
+              }
+            )
+          is ReaderPillMode.PodcastMiniPlayer ->
+            stringResource(if (mode.isPlaying) Res.string.pause else Res.string.play)
+          ReaderPillMode.Video -> stringResource(Res.string.cdWatchVideo)
+        }
+      val centerIcon =
+        when (mode) {
+          is ReaderPillMode.Article,
+          is ReaderPillMode.PodcastUtility -> TwineIcons.ArticleShortcut
+          is ReaderPillMode.PodcastMiniPlayer ->
+            if (mode.isPlaying) TwineIcons.Pause else TwineIcons.Play
+          ReaderPillMode.Video -> TwineIcons.Play
+        }
+      val centerOnClick =
+        when (mode) {
+          is ReaderPillMode.Article,
+          is ReaderPillMode.PodcastUtility -> loadFullArticleClick
+          is ReaderPillMode.PodcastMiniPlayer -> onMiniPlayPauseClick
+          ReaderPillMode.Video -> watchVideoClick
+        }
+      val showProgress = mode is ReaderPillMode.PodcastMiniPlayer && mode.isBuffering
+
+      ActionTooltip(label = centerLabel) {
+        BottomBarToggleIconButton(
+          label = centerLabel,
+          icon = centerIcon,
+          onClick = centerOnClick,
+          verticalPadding = { toggleVerticalPaddingState.value },
+          backgroundColor = {
+            lerpColor(
+              colorScheme.surfaceContainerHighest,
+              colorScheme.primaryContainer,
+              toggleProgressState.value,
+            )
+          },
+          contentColor = {
+            lerpColor(
+              colorScheme.onSurface,
+              colorScheme.onPrimaryContainer,
+              toggleProgressState.value,
+            )
+          },
+          minWidth = { toggleWidthState.value },
+          showProgress = showProgress,
+        )
+      }
     }
 
     AnimatedVisibility(

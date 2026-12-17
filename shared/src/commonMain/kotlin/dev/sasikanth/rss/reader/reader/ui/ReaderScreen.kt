@@ -1374,6 +1374,7 @@ private fun ReaderSettledActionsPanel(
     isParentThemeDark = isParentThemeDark,
     isDarkTheme = isDarkTheme,
     showFullArticle = showFullArticle,
+    canLoadFullArticle = settledPageViewModel.canLoadFullArticle,
     panelContent = panelContent,
     playbackState = viewModel.playbackState,
     selectedFont = selectedFont,
@@ -1447,6 +1448,7 @@ private fun ReaderActionsPanel(
   isParentThemeDark: Boolean,
   isDarkTheme: Boolean,
   showFullArticle: Boolean,
+  canLoadFullArticle: Boolean,
   panelContent: ReaderPanelContent,
   playbackState: StateFlow<PlaybackState>,
   selectedFont: AppFont?,
@@ -1688,7 +1690,10 @@ private fun ReaderActionsPanel(
                 val pillMode =
                   when (contentType) {
                     ReaderContentType.Article ->
-                      ReaderPillMode.Article(loadFullArticle = showFullArticle)
+                      ReaderPillMode.Article(
+                        loadFullArticle = showFullArticle,
+                        canLoadFullArticle = canLoadFullArticle,
+                      )
                     is ReaderContentType.Podcast -> {
                       if (contentType.isPlayerAvailable && !isHeroVisible) {
                         val fallbackProgress =
@@ -1705,7 +1710,10 @@ private fun ReaderActionsPanel(
                           progress = if (isSettledLoaded) activeProgress else fallbackProgress,
                         )
                       } else {
-                        ReaderPillMode.PodcastUtility(showFullArticle = showFullArticle)
+                        ReaderPillMode.PodcastUtility(
+                          showFullArticle = showFullArticle,
+                          canLoadFullArticle = canLoadFullArticle,
+                        )
                       }
                     }
                     is ReaderContentType.Video -> ReaderPillMode.Video

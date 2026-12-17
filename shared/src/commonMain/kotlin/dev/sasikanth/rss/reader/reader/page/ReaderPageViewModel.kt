@@ -30,19 +30,23 @@ import dev.sasikanth.rss.reader.core.model.local.decodePostAuthors
 import dev.sasikanth.rss.reader.core.model.local.filterDisplayAuthors
 import dev.sasikanth.rss.reader.core.model.local.sanitizeReadabilityByline
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
+import dev.sasikanth.rss.reader.core.network.FullArticleUnavailableException
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.sync.PodcastChaptersCoordinator
 import dev.sasikanth.rss.reader.data.sync.PodcastCoverArtCoordinator
 import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.reader.ReaderContentType
+import dev.sasikanth.rss.reader.reader.canLoadFullArticle
 import dev.sasikanth.rss.reader.reader.classifyReaderContent
 import dev.sasikanth.rss.reader.reader.extractTimestampChapters
 import dev.sasikanth.rss.reader.reader.redability.ReadabilityRunner
 import dev.sasikanth.rss.reader.reader.redability.fallbackReadabilityResult
 import dev.sasikanth.rss.reader.reader.resolvePodcastHeroArtworkUrl
+import dev.sasikanth.rss.reader.reader.shouldAutoFetchFullArticle
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -157,19 +161,24 @@ class ReaderPageViewModel(
         ReaderProcessingProgress.Loading,
       )
 
-  val canLoadFullArticle: Boolean = contentType !is ReaderContentType.Video
+  val canLoadFullArticle: Boolean = readerPost.canLoadFullArticle(contentType)
 
-  private val _showFullArticle =
-    MutableStateFlow(readerPost.alwaysFetchFullArticle && canLoadFullArticle)
+  private val shouldAutoFetchFullArticle: Boolean =
+    readerPost.shouldAutoFetchFullArticle(contentType)
+
+  private val _showFullArticle = MutableStateFlow(shouldAutoFetchFullArticle)
   val showFullArticle: StateFlow<Boolean> = _showFullArticle
+
+  private var loadFullArticleJob: Job? = null
+  private var loadFullArticleToken = 0L
 
   init {
     loadPostContent()
     // Only prefetch the full article when it will actually be shown; fetching it
     // eagerly here costs a network request + DB write for every page the pager
     // preloads. toggleFullArticle() fetches it on demand otherwise.
-    if (_showFullArticle.value) {
-      loadFullArticle()
+    if (shouldAutoFetchFullArticle) {
+      loadFullArticle(forceRetry = false)
     }
     if (
       contentType is ReaderContentType.Podcast &&
@@ -206,9 +215,15 @@ class ReaderPageViewModel(
   fun toggleFullArticle() {
     if (!canLoadFullArticle) return
 
-    _showFullArticle.value = !(_showFullArticle.value)
-    if (_showFullArticle.value) {
-      loadFullArticle()
+    val nextShowFullArticle = !_showFullArticle.value
+    _showFullArticle.value = nextShowFullArticle
+    if (nextShowFullArticle) {
+      loadFullArticle(forceRetry = true)
+    } else {
+      ++loadFullArticleToken
+      loadFullArticleJob?.cancel()
+      loadFullArticleJob = null
+      isFetchingFullArticle.value = false
     }
   }
 
@@ -263,34 +278,52 @@ class ReaderPageViewModel(
     return if (isFinished) 0L else progress
   }
 
-  private fun loadFullArticle() {
-    viewModelScope.launch {
-      val postContent = postContentRepository.postContent(readerPost.id).firstOrNull()
-      if (postContent != null && !(postContent.articleContent.isNullOrBlank())) {
-        return@launch
-      }
-
-      isFetchingFullArticle.value = true
-      try {
-        val article = fullArticleFetcher.fetch(readerPost.link, readerPost.remoteId).getOrNull()
-        if (article.isNullOrBlank()) {
+  private fun loadFullArticle(forceRetry: Boolean = false) {
+    loadFullArticleJob?.cancel()
+    val token = ++loadFullArticleToken
+    loadFullArticleJob =
+      viewModelScope.launch {
+        val postContent = postContentRepository.postContent(readerPost.id).firstOrNull()
+        if (postContent != null && !(postContent.articleContent.isNullOrBlank())) {
+          return@launch
+        }
+        if (!forceRetry && postContent?.articleContentUnavailable == true) {
+          _showFullArticle.value = false
           return@launch
         }
 
-        if (postContent == null) {
-          postContentRepository.upsert(
-            postId = readerPost.id,
-            feedContent = readerPost.description,
-            articleContent = article,
-            createdAt = readerPost.createdAt,
-          )
-        } else {
-          postContentRepository.updateFullArticleContent(readerPost.id, article)
+        isFetchingFullArticle.value = true
+        try {
+          val result = fullArticleFetcher.fetch(readerPost.link, readerPost.remoteId)
+          val article = result.getOrNull()
+          if (article.isNullOrBlank()) {
+            if (result.exceptionOrNull() is FullArticleUnavailableException) {
+              postContentRepository.markFullArticleUnavailable(
+                postId = readerPost.id,
+                feedContent = readerPost.description,
+                createdAt = readerPost.createdAt,
+              )
+            }
+            _showFullArticle.value = false
+            return@launch
+          }
+
+          if (postContent == null) {
+            postContentRepository.upsert(
+              postId = readerPost.id,
+              feedContent = readerPost.description,
+              articleContent = article,
+              createdAt = readerPost.createdAt,
+            )
+          } else {
+            postContentRepository.updateFullArticleContent(readerPost.id, article)
+          }
+        } finally {
+          if (loadFullArticleToken == token) {
+            isFetchingFullArticle.value = false
+          }
         }
-      } finally {
-        isFetchingFullArticle.value = false
       }
-    }
   }
 
   private fun loadPostContent() {

@@ -48,6 +48,23 @@ fun ResolvedPost.classifyReaderContent(isAudioPlayerAvailable: Boolean): ReaderC
   return ReaderContentType.Article
 }
 
+fun ResolvedPost.canLoadFullArticle(contentType: ReaderContentType): Boolean {
+  return when (contentType) {
+    is ReaderContentType.Video -> false
+    is ReaderContentType.Podcast ->
+      link.isNotBlank() &&
+        !link.equals(contentType.audioUrl, ignoreCase = true) &&
+        !UrlUtils.isDirectAudioUrl(link)
+    ReaderContentType.Article -> link.isNotBlank() || !remoteId.isNullOrBlank()
+  }
+}
+
+fun ResolvedPost.shouldAutoFetchFullArticle(contentType: ReaderContentType): Boolean {
+  return alwaysFetchFullArticle &&
+    contentType is ReaderContentType.Article &&
+    canLoadFullArticle(contentType)
+}
+
 private const val MAX_BARE_TRAILING_LINE_LENGTH = 140
 private const val TIMESTAMP_PATTERN = "\\d{1,2}:\\d{2}(?::\\d{2})?"
 
