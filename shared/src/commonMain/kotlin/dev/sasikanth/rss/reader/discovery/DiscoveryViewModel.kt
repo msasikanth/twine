@@ -25,6 +25,7 @@ import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
+import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
@@ -68,6 +69,7 @@ class DiscoveryViewModel(
   private val billingHandler: BillingHandler,
   private val syncCoordinator: SyncCoordinator,
   private val observableActiveSource: ObservableActiveSource,
+  private val refreshPolicy: RefreshPolicy,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(DiscoveryState.DEFAULT)
@@ -389,6 +391,7 @@ class DiscoveryViewModel(
             alwaysFetchSourceArticle = alwaysFetchSourceArticle,
           )
         }
+        refreshPolicy.updateLastRefreshedAt()
         hasMutatedFeeds = true
         scheduleClearRecentlyAdded(normalizedKey, resolvedKey)
       } catch (e: CancellationException) {

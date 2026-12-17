@@ -222,6 +222,7 @@ class FeedViewModel(
               feedLastCleanUpAt = currentFeed.lastCleanUpAt,
               updateFeed = false,
             )
+            refreshPolicy.updateLastRefreshedAt()
             _state.update {
               it.copy(
                 isUpdatingUrl = false,
