@@ -33,49 +33,19 @@
           "fill-specializations": [
             {
               "value": {
-                "automatic-gradient": "display-p3:0.04314,0.22745,0.17255,1.00000",
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 1
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 0.3
-                  }
-                }
+                "solid": "display-p3:0.04314,0.22745,0.17255,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "automatic-gradient": "extended-gray:1.00000,1.00000",
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 1
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 0.3
-                  }
-                }
+                "solid": "extended-gray:1.00000,1.00000"
               }
             },
             {
               "appearance": "tinted",
               "value": {
-                "automatic-gradient": "extended-gray:1.00000,1.00000",
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 1
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 0.3
-                  }
-                }
+                "solid": "extended-gray:1.00000,1.00000"
               }
             }
           ]
