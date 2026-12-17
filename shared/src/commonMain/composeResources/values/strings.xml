@@ -525,6 +525,7 @@
   <string name="discoveryOnboardingTitle">Pick your feeds</string>
   <string name="discoveryOnboardingHintCompact">Pick at least 3 feeds to start reading</string>
   <string name="discoveryOnboardingHintWithLimitCompact">Pick at least 3 feeds to start · %1$d / %2$d free</string>
+  <string name="discoveryOnboardingLimitOnly">%1$d / %2$d free</string>
   <string name="discoveryImportOpmlShort">Import OPML</string>
   <string name="discoverySearchHintWithUrl">Search feeds or websites</string>
   <string name="discoveryAllCategories">All</string>
@@ -533,7 +534,7 @@
   <string name="discoveryLookupTitle">Look up "%1$s"</string>
   <string name="discoveryLookupSubtitle">Preview recent posts and add from this website or feed URL</string>
   <string name="discoveryRecentPosts">Recent posts</string>
-  <string name="discoveryNoRecentPosts">No recent posts available in this feed</string>
+  <string name="discoveryNoRecentPosts">No recent posts</string>
   <string name="discoveryPreviewError">Couldn't load recent posts</string>
   <string name="discoveryPreviewRetry">Retry</string>
   <string name="discoveryPreviewAudio">Audio</string>

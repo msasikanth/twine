@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.lavenderColorScheme
@@ -218,6 +219,7 @@ internal fun DiscoveryFeedActionButton(
   enabled: Boolean = state != DiscoveryFeedActionState.Loading,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val translucentStyle = LocalTranslucentStyles.current
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -268,8 +270,8 @@ internal fun DiscoveryFeedActionButton(
         when (state) {
           DiscoveryFeedActionState.Add,
           DiscoveryFeedActionState.Loading -> colorScheme.primary
-          DiscoveryFeedActionState.Added -> colorScheme.primary.copy(alpha = 0.72f)
-          DiscoveryFeedActionState.Remove -> colorScheme.error.copy(alpha = 0.55f)
+          DiscoveryFeedActionState.Added,
+          DiscoveryFeedActionState.Remove -> colorScheme.outlineVariant
         },
       animationSpec = colorSpec,
       label = "DiscoveryFeedActionRingColor",
@@ -280,8 +282,8 @@ internal fun DiscoveryFeedActionButton(
         when (state) {
           DiscoveryFeedActionState.Add,
           DiscoveryFeedActionState.Loading -> Color.Transparent
-          DiscoveryFeedActionState.Added -> colorScheme.primary.copy(alpha = 0.12f)
-          DiscoveryFeedActionState.Remove -> colorScheme.error.copy(alpha = 0.08f)
+          DiscoveryFeedActionState.Added,
+          DiscoveryFeedActionState.Remove -> translucentStyle.default.background
         },
       animationSpec = colorSpec,
       label = "DiscoveryFeedActionInteriorColor",
@@ -292,7 +294,7 @@ internal fun DiscoveryFeedActionButton(
         when (state) {
           DiscoveryFeedActionState.Add,
           DiscoveryFeedActionState.Loading -> colorScheme.onPrimary
-          DiscoveryFeedActionState.Added -> colorScheme.primary
+          DiscoveryFeedActionState.Added -> colorScheme.onSurface
           DiscoveryFeedActionState.Remove -> colorScheme.error
         },
       animationSpec = colorSpec,
