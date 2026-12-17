@@ -33,13 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -69,12 +64,6 @@ internal fun TwinePremiumBanner(
   val isSubscribed = subscriptionResult == SubscriptionResult.Subscribed
   val cardShape = BannerCardShape
   val cardSurface = colorScheme.surfaceContainerLow
-  val borderColor =
-    if (isSubscribed) {
-      colorScheme.primary.copy(alpha = 0.35f)
-    } else {
-      colorScheme.outlineVariant
-    }
 
   Box(
     modifier =
@@ -82,7 +71,7 @@ internal fun TwinePremiumBanner(
         .fillMaxWidth()
         .padding(horizontal = 24.dp, vertical = 12.dp)
         .clip(cardShape)
-        .border(1.dp, borderColor, cardShape)
+        .border(1.dp, colorScheme.outlineVariant, cardShape)
         .clickable(enabled = !isSubscribed) { onClick() }
   ) {
     HalftoneBackdrop(
@@ -93,48 +82,14 @@ internal fun TwinePremiumBanner(
 
     Column(
       modifier = Modifier.fillMaxWidth().padding(20.dp).padding(end = 56.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      val badgeShape = MaterialTheme.shapes.medium
-      if (isSubscribed) {
-        val badgeBrush =
-          Brush.linearGradient(
-            0f to colorScheme.primary.copy(alpha = 0.80f).compositeOver(Color.White),
-            1f to colorScheme.primary,
-            start = Offset.Zero,
-            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
-          )
-        Box(
-          modifier =
-            Modifier.requiredSize(40.dp)
-              .clip(badgeShape)
-              .background(badgeBrush, badgeShape)
-              .border(1.dp, colorScheme.onPrimary.copy(alpha = 0.22f), badgeShape),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            modifier = Modifier.requiredSize(22.dp),
-            imageVector = TwineIcons.StarShine,
-            contentDescription = null,
-            tint = colorScheme.onPrimary,
-          )
-        }
-      } else {
-        Box(
-          modifier =
-            Modifier.requiredSize(40.dp)
-              .clip(badgeShape)
-              .background(colorScheme.surfaceContainerHigh, badgeShape),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            modifier = Modifier.requiredSize(22.dp),
-            imageVector = TwineIcons.StarShine,
-            contentDescription = null,
-            tint = colorScheme.primary,
-          )
-        }
-      }
+      Icon(
+        modifier = Modifier.requiredSize(24.dp),
+        imageVector = TwineIcons.StarShine,
+        contentDescription = null,
+        tint = colorScheme.primary,
+      )
 
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
