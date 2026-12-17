@@ -126,8 +126,8 @@
   <string name="settingsEnableBlurSubtitle">Если функция отключена, вместо размытых изображений будут отображаться градиенты. Это может повысить производительность.</string>
   <string name="settingsShowUnreadCountTitle">Показывать количество непрочитанных сообщений</string>
   <string name="settingsShowUnreadCountSubtitle">Отображать всплывающее окно над выбранными лентами</string>
-  <string name="settingsShowPinnedSourcesTitle">Show pinned feeds on the homepage</string>
-  <string name="settingsShowPinnedSourcesSubtitle">Displays a bottom bar with all pinned feeds</string>
+  <string name="settingsShowPinnedSourcesTitle">Show floating pinned sources</string>
+  <string name="settingsShowPinnedSourcesSubtitle">Displays a floating bar with pinned sources at the bottom of the home screen</string>
   <string name="settingsReportIssue">Сообщить о проблеме</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">О приложении</string>
@@ -138,7 +138,7 @@
   <string name="settingsOpmlExporting">Экспорт.. %1$d%</string>
   <string name="settingsOpmlCancel">Отмена</string>
   <string name="settingsOpmlSelectionTitle">Выберите ленты</string>
-  <string name="settingsOpmlSelectionSubtitle">Вы можете выбрать до %1$d лент в бесплатном тарифе.</string>
+  <string name="settingsOpmlSelectionSubtitle">Вы можете выбрать до %1$d в бесплатном тарифе.</string>
   <string name="settingsOpmlSelectionSubtitleWithTotal">Бесплатно доступно до %1$d каналов. Выберите до %1$d каналов ниже или оформите подписку, чтобы импортировать все %2$d каналов.</string>
   <string name="settingsOpmlUnlockUnlimited">Разблокировать неограниченное количество каналов с помощью Twine Pro</string>
   <string name="settingsFreeFeedLimitReached">Вы достигли максимального количества бесплатных лент.</string>
@@ -159,10 +159,10 @@
   <string name="settingsThemeAuto">Авто</string>
   <string name="settingsThemeLight">Светлая</string>
   <string name="settingsThemeDark">Тёмная</string>
-  <string name="settingsAmoledTitle">AMOLED theme</string>
-  <string name="settingsAmoledSubtitle">Changes the background to pure black.</string>
-  <string name="settingsBlockImagesTitle">Disable all images</string>
-  <string name="settingsBlockImagesSubtitle">Twine will not load or display any images</string>
+  <string name="settingsAmoledTitle">Amoled mode</string>
+  <string name="settingsAmoledSubtitle">Use pure black backgrounds</string>
+  <string name="settingsBlockImagesTitle">Block images</string>
+  <string name="settingsBlockImagesSubtitle">When turned-on, images will not be downloaded or shown. This may improve performance and save data.</string>
   <string name="feeds">Новостные ленты</string>
   <string name="editFeeds">Редактировать новостные ленты</string>
   <string name="comments">Комментарии</string>
@@ -201,9 +201,9 @@
   <string name="tagSaveButton">Сохранить</string>
   <string name="deleteTagTitle">Удалить тег?</string>
   <string name="deleteTagDesc">Тег будет удален из всех назначенных лент. Ваши ленты удалены не будут</string>
-  <string name="settingsHeaderData">Data usage</string>
-  <string name="settingsDeleteAppDataTitle">Reset app data</string>
-  <string name="settingsDeleteAppDataSubtitle">Очистить все ваши ленты, настройки и кэш изображений. Вы также выйдете из системы.</string>
+  <string name="settingsHeaderData">Data</string>
+  <string name="settingsDeleteAppDataTitle">Delete app data</string>
+  <string name="settingsDeleteAppDataSubtitle">Очистить все ваши ленты, настройки и кэш изображений. Вы также выйдите из системы.</string>
   <string name="settingsDeleteAppDataDialogTitle">Удалить данные приложения?</string>
   <string name="settingsDeleteAppDataDialogDesc">Это действие очистит все ваши ленты, настройки и кэш изображений. Это действие не может быть отменено.</string>
   <string name="settingsDeleteAppDataButton">Удалить</string>
@@ -334,10 +334,10 @@
   <string name="freshRssUsername">Имя пользователя</string>
   <string name="freshRssPassword">Пароль</string>
   <string name="freshRssPasswordHint">Используйте ваш пароль от FreshRSS API в Настройках &gt; Профиль &gt; API управление</string>
-  <string name="freshRssLoginButton">Войти</string>
-  <string name="freshRssClearDataTitle">Sign in with FreshRSS?</string>
-  <string name="freshRssClearDataDesc">Twine will remove all data before proceeding. This includes all feeds, articles and bookmarks.</string>
-  <string name="freshRssClearDataPositive">Proceed</string>
+  <string name="freshRssLoginButton">Логин</string>
+  <string name="freshRssClearDataTitle">Clear local data?</string>
+  <string name="freshRssClearDataDesc">Logging into FreshRSS will clear all your current local feeds and posts to ensure a clean sync. Do you want to proceed?</string>
+  <string name="freshRssClearDataPositive">Clear and Login</string>
   <string name="freshRssErrorLoginFailed">Ошибка входа. Пожалуйста, проверьте ваши учетные данные и URL.</string>
   <string name="freshRssErrorUnknown">Произошла неизвестная ошибка</string>
   <string name="minifluxLoginTitle">Miniflux</string>
@@ -349,15 +349,15 @@
   <string name="minifluxAuthMethodApiKey">Ключ API</string>
   <string name="minifluxAuthMethodPassword">Пароль</string>
   <string name="minifluxLoginButton">Войти</string>
-  <string name="minifluxClearDataTitle">Sign in with Miniflux?</string>
-  <string name="minifluxClearDataDesc">Twine will remove all data before proceeding. This includes all feeds, articles and bookmarks.</string>
-  <string name="minifluxClearDataPositive">Proceed</string>
+  <string name="minifluxClearDataTitle">Clear local data?</string>
+  <string name="minifluxClearDataDesc">Logging into Miniflux will clear all your current local feeds and posts to ensure a clean sync. Do you want to proceed?</string>
+  <string name="minifluxClearDataPositive">Clear and Login</string>
   <string name="minifluxErrorLoginFailed">Ошибка входа. Пожалуйста, проверьте ваши учетные данные и URL.</string>
   <string name="minifluxErrorUnknown">Произошла неизвестная ошибка</string>
   <string name="bazQuxLoginSubtitle">Войдите, чтобы синхронизировать ленты и статус прочтения из BazQux Reader.</string>
   <string name="bazQuxUsername">Имя пользователя</string>
   <string name="bazQuxPassword">Пароль</string>
-  <string name="bazQuxLoginButton">Войти</string>
+  <string name="bazQuxLoginButton">Логин</string>
   <string name="bazQuxPasswordHint">Если вы вошли с помощью Google или Facebook, сначала установите пароль на сайте bazqux.com</string>
   <string name="bazQuxClearDataTitle">Войти с помощью BazQux?</string>
   <string name="bazQuxClearDataDesc">Перед продолжением Twine удалит все данные, включая все ленты, статьи и закладки.</string>
@@ -413,11 +413,11 @@
   <string name="media_player_unavailable_copied">Скопировано</string>
   <string name="readerPageCount">%1$d из %2$d</string>
   <string name="statistics">Статистика</string>
-  <string name="statisticsNoData">Данные о чтении пока недоступны</string>
+  <string name="statisticsNoData">Данных о чтении пока недоступны</string>
   <string name="statisticsOverview">Обзор</string>
-  <string name="statisticsTotalRead">Total articles read</string>
+  <string name="statisticsTotalRead">Total Articles Read</string>
   <string name="statisticsDailyAverage">В среднем за день</string>
-  <string name="statisticsTopFeeds">Top feeds</string>
+  <string name="statisticsTopFeeds">Top 10 Feeds</string>
   <string name="statisticsYourTopFeeds">Ваши лучшие ленты</string>
   <string name="statisticsFirstPlace">1-e место</string>
   <string name="statisticsReadingTrends">Тренды чтения</string>
@@ -451,7 +451,7 @@
   <string name="statisticsDailyGoalIncrease">Увеличить ежедневную цель</string>
   <string name="statisticsReadingActivity">Статистика чтения</string>
   <string name="statisticsActiveHours">Часы активности</string>
-  <string name="statisticsPeakHour">Пик активности около %1$s</string>
+  <string name="statisticsPeakHour">Пик активности около%1$s</string>
   <string name="statisticsTapToInspect">Нажмите, чтобы проверить</string>
   <string name="statisticsShowMore">Показать больше</string>
   <string name="statisticsShowLess">Показать меньше</string>
@@ -464,7 +464,7 @@
   <string name="changelogRegionalPricingDesc">Подписка Twine Premium стала доступнее во многих странах с учётом местных цен.</string>
   <string name="changelogRegionalPricingAction">Посмотреть тарифы</string>
   <string name="sourcesCount">%1$d источников</string>
-  <string name="discoveryTitle">Discover</string>
+  <string name="discoveryTitle">Discovery</string>
   <string name="discoverySearchHint">Искать новые ленты</string>
   <string name="discoveryOnboardingHint">Пожалуйста, выберите хотя бы 3 ленты, чтобы продолжить.</string>
   <string name="discoveryOnboardingHintWithLimit">Выберите от 3 лент для продолжения · %1$d / %2$d бесплатно</string>
@@ -476,6 +476,7 @@
   <string name="discoveryOnboardingTitle">Выберите ленты</string>
   <string name="discoveryOnboardingHintCompact">Выберите хотя бы 3 канала, чтобы начать чтение</string>
   <string name="discoveryOnboardingHintWithLimitCompact">Выберите от 3 лент для продолжения · %1$d / %2$d бесплатно</string>
+  <string name="discoveryOnboardingLimitOnly">%1$d / %2$d free</string>
   <string name="discoveryImportOpmlShort">Импорт из OPML</string>
   <string name="discoverySearchHintWithUrl">Поиск лент или веб-сайтов</string>
   <string name="discoveryAllCategories">Все</string>
@@ -484,7 +485,7 @@
   <string name="discoveryLookupTitle">Искать "%1$s"</string>
   <string name="discoveryLookupSubtitle">Просмотреть последние посты и добавить с этого веб-сайта или URL канала</string>
   <string name="discoveryRecentPosts">Недавние посты</string>
-  <string name="discoveryNoRecentPosts">В этой ленте нет свежих записей</string>
+  <string name="discoveryNoRecentPosts">No recent posts</string>
   <string name="discoveryPreviewError">Не удалось загрузить свежие статьи</string>
   <string name="discoveryPreviewRetry">Повторить</string>
   <string name="discoveryPreviewAudio">Аудио</string>
@@ -504,7 +505,7 @@
   <string name="accountSelectionCloudSync">Облачная синхронизация</string>
   <string name="accountSelectionLocalDesc">Всё остаётся на этом устройстве. Аккаунт не нужен.</string>
   <string name="accountSelectionCloudSyncDesc">Войдите в аккаунт, чтобы ваши ленты и закладки всегда синхронизировались на всех устройствах.</string>
-  <string name="unit_seconds">&lt;1м</string>
+  <string name="unit_seconds">%1$ds</string>
   <string name="unit_minutes">%1$dм</string>
   <string name="unit_hours">%1$dч</string>
   <string name="unit_days">%1$dд</string>
@@ -523,22 +524,22 @@
   <string name="other">Другое</string>
   <!-- Plurals -->
   <plurals name="searchResultsCount">
-    <item quantity="one">%1$d результат</item>
-    <item quantity="few">%1$d результата</item>
-    <item quantity="many">%1$d результатов</item>
-    <item quantity="other">%1$d результатов</item>
+    <item quantity="one">Один</item>
+    <item quantity="few">Несколько</item>
+    <item quantity="many">Много</item>
+    <item quantity="other">Другое</item>
   </plurals>
   <plurals name="numberOfUnreadPostsInFeed">
-    <item quantity="one">%1$d непрочитанная статья</item>
-    <item quantity="few">%1$d непрочитанные статьи</item>
-    <item quantity="many">%1$d непрочитанных статей</item>
-    <item quantity="other">%1$d непрочитанных статей</item>
+    <item quantity="one">Один</item>
+    <item quantity="few">Несколько</item>
+    <item quantity="many">Много</item>
+    <item quantity="other">Другое</item>
   </plurals>
   <plurals name="feedGroupFeeds">
-    <item quantity="one">%1$d источник</item>
-    <item quantity="few">%1$d источника</item>
-    <item quantity="many">%1$d источников</item>
-    <item quantity="other">%1$d источников</item>
+    <item quantity="one">Один</item>
+    <item quantity="few">Несколько</item>
+    <item quantity="many">Много</item>
+    <item quantity="other">Другое</item>
   </plurals>
   <plurals name="blockedWordsCount">
     <item quantity="one">%1$d слово заблокировано</item>
@@ -609,10 +610,10 @@
   <string name="premiumPaywallTitle">Разблокировать Twine Pro</string>
   <string name="premiumPaywallSubtitle">Получите доступ ко всем премиум функциям и поддержите разработку Twine.</string>
   <string name="premiumPaywallFeature1Title">Неограниченные ленты</string>
-  <string name="premiumPaywallFeature1Desc">Add more than %1$d feeds and import entire OPML files without limits.</string>
+  <string name="premiumPaywallFeature1Desc">Add more than 30 feeds, and enable OPML importing.</string>
   <string name="premiumPaywallFeature2Title">Облачная синхронизация</string>
   <string name="premiumPaywallFeature2Desc">Разблокируйте Miniflux, FreshRSS и другие облачные интеграции.</string>
-  <string name="premiumPaywallFeature3Title">Themes &amp; customization</string>
+  <string name="premiumPaywallFeature3Title">Themes</string>
   <string name="premiumPaywallFeature3Desc">Откройте доступ ко всем цветовым палитрам, своим шрифтам и иконкам приложения.</string>
   <string name="premiumPaywallFeature4Title">Виджеты</string>
   <string name="premiumPaywallFeature4Desc">Получите доступ к виджетам на главном экране.</string>
@@ -657,7 +658,7 @@
   <string name="readerOpenCurrentEpisode">Открыть текущий эпизод</string>
   <string name="videoPlaybackError">Не удалось воспроизвести видео</string>
   <string name="openInBrowser">Открыть в браузере</string>
-  <string name="readerPostByline">Автор: %1$s</string>
+  <string name="readerPostByline">По %1$s</string>
   <string name="feedHealthTitle">Состояние лент</string>
   <string name="feedHealthRetryAll">Повторить все</string>
   <string name="feedHealthRetry">Повторить</string>
@@ -690,6 +691,9 @@
     <item quantity="other">%1$d лент требуют внимания</item>
   </plurals>
   <string name="feedHealthSummarySubtitle">Исправны: %1$d · Неактивны: %2$d · На паузе: %3$d</string>
+  <string name="feedHealthSummaryHealthyCount">%1$d healthy</string>
+  <string name="feedHealthSummaryInactiveCount">%1$d inactive</string>
+  <string name="feedHealthSummaryPausedCount">%1$d paused</string>
   <string name="feedHealthServerManagedNotice">Обновлением лент управляет подключённый сервер. Здесь отображаются ошибки синхронизации и активность публикаций.</string>
   <string name="feedHealthLastUpdated">Обновлено %1$s</string>
   <string name="feedHealthLastAttempt">Попытка %1$s</string>
