@@ -669,6 +669,19 @@ private fun <T> InlineOptionPickerPopup(
             bottom = ShadowBottomBleed,
           )
     ) {
+      val pillContainerColor = colorScheme.bottomSheet
+      val pillBorderColor = colorScheme.bottomSheetBorder
+      val activeContainerColor =
+        if (isDarkTheme) colorScheme.inverseSurface else colorScheme.inverseOnSurface
+      val selectedTextColor =
+        if (isDarkTheme) colorScheme.inverseOnSurface else colorScheme.bottomSheet
+      val unselectedTextColor =
+        if (isDarkTheme) {
+          colorScheme.onSurfaceVariant
+        } else {
+          colorScheme.inverseOnSurface.copy(alpha = 0.72f)
+        }
+
       Box(
         modifier =
           Modifier.size(width = totalWidth, height = PickerHeight)
@@ -678,15 +691,10 @@ private fun <T> InlineOptionPickerPopup(
               alphaProvider = { if (isDarkTheme) 0.65f else 0.45f },
             )
             .clip(CircleShape)
-            .background(color = colorScheme.surfaceContainerLow, shape = CircleShape)
-            .border(
-              width = 1.dp,
-              color = colorScheme.onSurface.copy(alpha = if (isDarkTheme) 0.10f else 0.06f),
-              shape = CircleShape,
-            )
+            .background(color = pillContainerColor, shape = CircleShape)
+            .border(width = 1.dp, color = pillBorderColor, shape = CircleShape)
             .padding(horizontal = PickerHorizontalPadding, vertical = 4.dp)
       ) {
-        val activeContainerColor = colorScheme.inverseSurface
         Row(
           modifier =
             Modifier.fillMaxSize()
@@ -753,8 +761,8 @@ private fun <T> InlineOptionPickerPopup(
             val selectionFraction = (1f - abs(animatedIndex - index)).coerceIn(0f, 1f)
             val textColor =
               lerp(
-                start = colorScheme.onSurfaceVariant,
-                stop = colorScheme.inverseOnSurface,
+                start = unselectedTextColor,
+                stop = selectedTextColor,
                 fraction = selectionFraction,
               )
 
