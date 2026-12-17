@@ -1,0 +1,41 @@
+ALTER TABLE feed ADD COLUMN websiteHost TEXT;
+
+UPDATE feed
+SET websiteHost = (
+  SELECT
+    CASE
+      WHEN host = ''
+        OR path LIKE '%/@%'
+        OR path LIKE '%/~%'
+        OR path LIKE '%/u/%'
+        OR path LIKE '%/user/%'
+        OR path LIKE '%/users/%'
+        OR path LIKE '%/c/%'
+        OR path LIKE '%/channel/%'
+        OR path LIKE '%/r/%'
+        OR path LIKE '%/profile/%'
+        THEN NULL
+      WHEN host LIKE 'www.%' THEN substr(host, 5)
+      ELSE host
+    END
+  FROM (
+    SELECT
+      CASE WHEN instr(authority, ':') > 0 THEN substr(authority, 1, instr(authority, ':') - 1) ELSE authority END AS host,
+      path
+    FROM (
+      SELECT
+        CASE WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1) ELSE rest END AS authority,
+        CASE WHEN instr(rest, '/') > 0 THEN substr(rest, instr(rest, '/')) || '/' ELSE '/' END AS path
+      FROM (
+        SELECT
+          lower(
+            CASE
+              WHEN instr(trim(feed.homepageLink), '://') > 0
+                THEN substr(trim(feed.homepageLink), instr(trim(feed.homepageLink), '://') + 3)
+              ELSE trim(feed.homepageLink)
+            END
+          ) AS rest
+      )
+    )
+  )
+);

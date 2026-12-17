@@ -315,6 +315,10 @@
   <string name="postsSortBy">Sort by</string>
   <string name="postsSortByPostDate">Post date</string>
   <string name="postsSortByPostAdded">Post added</string>
+  <string name="postsBalanceFeeds">Balance feeds</string>
+  <string name="postsBalanceFeedsDescription">Rotate through feeds within each day</string>
+  <string name="postsGroupByWebsite">Group by website</string>
+  <string name="postsGroupByWebsiteDescription">Count feeds from the same website as one source</string>
   <string name="postsSortLatest">Newest</string>
   <string name="postsSortOldest">Oldest</string>
   <string name="buttonApply">Apply</string>

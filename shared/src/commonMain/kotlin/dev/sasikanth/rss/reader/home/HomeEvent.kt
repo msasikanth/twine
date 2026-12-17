@@ -80,6 +80,8 @@ sealed interface HomeEvent {
 
   data class ShowPostsSortFilter(val show: Boolean) : HomeEvent
 
+  data class OnBalanceFeedsByWebsiteChanged(val value: Boolean) : HomeEvent
+
   data class OnPostsSortFilterApplied(
     val postsType: PostsType,
     val postsSortOrder: PostsSortOrder,

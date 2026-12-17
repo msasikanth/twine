@@ -412,6 +412,77 @@ INNER JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC;
 
+featuredPostsBalanced:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.imageUrl AS postImageUrl,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank,
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AS isVisible
+  FROM post
+  CROSS JOIN feed ON post.sourceId = feed.id
+  WHERE
+    +post.postDate > :postsAfter AND
+    +post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    post.postDate >= CAST(:featuredDayStart AS INTEGER)
+),
+paged AS (
+  SELECT postRowId, postDay, sourceRank, postDate, postCreatedAt, postId
+  FROM ranked
+  WHERE isVisible AND postImageUrl IS NOT NULL AND postDate > :featuredPostsAfter
+  ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC
+  LIMIT :limit
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY
+  paged.postDay DESC,
+  paged.sourceRank ASC,
+  paged.postDate DESC,
+  paged.postCreatedAt DESC,
+  paged.postId DESC;
+
 allPostsCount:
 SELECT COUNT(post.id) FROM post
 INNER JOIN feed ON post.sourceId == feed.id
@@ -650,6 +721,95 @@ ORDER BY
   post.createdAt ASC,
   post.postDate ASC,
   post.id ASC;
+
+allPostsBalanced:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.imageUrl AS postImageUrl,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank,
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AS isVisible
+  FROM post
+  CROSS JOIN feed ON post.sourceId = feed.id
+  WHERE
+    +post.postDate > :postsAfter AND
+    +post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    post.postDate >= (CAST(:dayAnchor AS INTEGER) + ((COALESCE(
+      (
+        SELECT cp.postDate
+        FROM post cp
+        INNER JOIN feed cf ON cp.sourceId = cf.id
+        WHERE
+          cp.postDate > :postsAfter AND
+          cp.createdAt < :postsUpperBound AND
+          (cp.flags & 4) = 0 AND
+          ((:isSourceIdsEmpty AND cf.hideFromAllFeeds = 0) OR cp.sourceId IN :sourceIds) AND
+          cf.isDeleted = 0 AND
+          ((:unreadOnly IS NULL OR ((cp.flags & 2) != 0) != :unreadOnly)
+      OR cp.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = cp.id))
+        ORDER BY cp.postDate DESC
+        LIMIT 1 OFFSET CAST(:offset AS INTEGER) + CAST(:limit AS INTEGER) - 1
+      ),
+      -100000000000000
+    )) - CAST(:dayAnchor AS INTEGER)) / 86400000 * 86400000)
+),
+paged AS (
+  SELECT postRowId, postDay, sourceRank, postDate, postCreatedAt, postId
+  FROM ranked
+  WHERE isVisible
+  ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY
+  paged.postDay DESC,
+  paged.sourceRank ASC,
+  paged.postDate DESC,
+  paged.postCreatedAt DESC,
+  paged.postId DESC;
 
 nonFeaturedPostsLatest:
 WITH featured AS (
@@ -959,6 +1119,151 @@ ORDER BY
   post.postDate ASC,
   post.id ASC;
 
+nonFeaturedPostsBalanced:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.imageUrl AS postImageUrl,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank,
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AS isVisible
+  FROM post
+  CROSS JOIN feed ON post.sourceId = feed.id
+  WHERE
+    +post.postDate > :postsAfter AND
+    +post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    post.postDate >= MIN(CAST(:featuredDayStart AS INTEGER), (CAST(:dayAnchor AS INTEGER) + ((COALESCE(
+      (
+        SELECT cp.postDate
+        FROM post cp
+        INNER JOIN feed cf ON cp.sourceId = cf.id
+        WHERE
+          cp.postDate > :postsAfter AND
+          cp.createdAt < :postsUpperBound AND
+          (cp.flags & 4) = 0 AND
+          ((:isSourceIdsEmpty AND cf.hideFromAllFeeds = 0) OR cp.sourceId IN :sourceIds) AND
+          cf.isDeleted = 0 AND
+          ((:unreadOnly IS NULL OR ((cp.flags & 2) != 0) != :unreadOnly)
+      OR cp.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = cp.id))
+        ORDER BY cp.postDate DESC
+        LIMIT 1 OFFSET CAST(:offset AS INTEGER) + CAST(:limit AS INTEGER) + CAST(:numberOfFeaturedPosts AS INTEGER) - 1
+      ),
+      -100000000000000
+    )) - CAST(:dayAnchor AS INTEGER)) / 86400000 * 86400000))
+),
+featured AS (
+  SELECT postRowId
+  FROM ranked
+  WHERE isVisible AND postImageUrl IS NOT NULL AND postDate > :featuredPostsAfter
+  ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC
+  LIMIT :numberOfFeaturedPosts
+),
+paged AS (
+  SELECT postRowId, postDay, sourceRank, postDate, postCreatedAt, postId
+  FROM ranked
+  WHERE isVisible AND postRowId NOT IN (SELECT postRowId FROM featured)
+  ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY
+  paged.postDay DESC,
+  paged.sourceRank ASC,
+  paged.postDate DESC,
+  paged.postCreatedAt DESC,
+  paged.postId DESC;
+
+nonFeaturedPostsCountBalanced:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.imageUrl AS postImageUrl,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank,
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AS isVisible
+  FROM post
+  CROSS JOIN feed ON post.sourceId = feed.id
+  WHERE
+    +post.postDate > :postsAfter AND
+    +post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    post.postDate >= CAST(:featuredDayStart AS INTEGER)
+),
+featured AS (
+  SELECT postRowId
+  FROM ranked
+  WHERE isVisible AND postImageUrl IS NOT NULL AND postDate > :featuredPostsAfter
+  ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC
+  LIMIT :numberOfFeaturedPosts
+)
+SELECT COUNT(*)
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AND
+    post.rowid NOT IN (SELECT postRowId FROM featured);
+
 nonFeaturedPostsCount:
 SELECT COUNT(post.id) FROM post
 INNER JOIN feed ON post.sourceId == feed.id
@@ -1136,6 +1441,118 @@ WHERE
   (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds) AND
   (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
 
+unreadPostRowsAboveBalancedOrder:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.imageUrl AS postImageUrl,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank,
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AS isVisible
+  FROM post
+  CROSS JOIN feed ON post.sourceId = feed.id
+  WHERE
+    +post.postDate > :postsAfter AND
+    +post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    post.postDate >= CAST(:anchorDayStart AS INTEGER)
+),
+ordered AS (
+  SELECT
+    postRowId,
+    postId,
+    postSourceId,
+    postFlags,
+    isVisible,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+)
+SELECT postRowId AS rowId, postId AS id, postSourceId AS sourceId
+FROM ordered
+WHERE
+  isVisible AND
+  (:isExcludedPostIdsEmpty OR postId NOT IN :excludedPostIds) AND
+  (postFlags & 2) = 0 AND
+  ordinal < (
+    SELECT ordinal FROM ordered WHERE postId = :postId AND postSourceId = :postSourceId
+  );
+
+unreadPostRowsBelowBalancedOrder:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.imageUrl AS postImageUrl,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank,
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AS isVisible
+  FROM post
+  CROSS JOIN feed ON post.sourceId = feed.id
+  WHERE
+    +post.postDate > :postsAfter AND
+    +post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    post.postDate >= CAST(:anchorDayStart AS INTEGER)
+),
+ordered AS (
+  SELECT
+    postRowId,
+    postId,
+    postSourceId,
+    postFlags,
+    isVisible,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+)
+SELECT postRowId AS rowId, postId AS id, postSourceId AS sourceId
+FROM ordered
+WHERE
+  isVisible AND
+  (:isExcludedPostIdsEmpty OR postId NOT IN :excludedPostIds) AND
+  (postFlags & 2) = 0 AND
+  ordinal > (
+    SELECT ordinal FROM ordered WHERE postId = :postId AND postSourceId = :postSourceId
+  )
+UNION ALL
+SELECT post.rowid AS rowId, post.id AS id, post.sourceId AS sourceId
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    post.postDate < CAST(:anchorDayStart AS INTEGER) AND
+    (post.flags & 2) = 0 AND
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AND
+    (:isExcludedPostIdsEmpty OR post.id NOT IN :excludedPostIds);
+
 markPostsAsReadByRowIds:
 UPDATE post
 SET flags = flags | 2, updatedAt = :updatedAt
@@ -1302,6 +1719,59 @@ WHERE
   post.createdAt < :postsUpperBound AND
   (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
 
+postPositionBalanced:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.imageUrl AS postImageUrl,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank,
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AS isVisible
+  FROM post
+  CROSS JOIN feed ON post.sourceId = feed.id
+  WHERE
+    +post.postDate > :postsAfter AND
+    +post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    post.postDate >= CAST(:anchorDayStart AS INTEGER)
+),
+ordered AS (
+  SELECT
+    postRowId,
+    postId,
+    postSourceId,
+    postFlags,
+    isVisible,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+),
+anchor AS (
+  SELECT ordinal
+  FROM ordered
+  WHERE postId = :postId AND (:postSourceId IS NULL OR postSourceId = :postSourceId)
+  ORDER BY ordinal
+  LIMIT 1
+)
+SELECT COUNT(preceding.postRowId)
+FROM anchor
+LEFT JOIN ordered preceding ON
+  preceding.ordinal < anchor.ordinal AND
+  preceding.isVisible AND
+  1 = 1
+GROUP BY anchor.ordinal;
+
 nonFeaturedPostPositionLatest:
 SELECT COUNT(*) FROM post
 INNER JOIN feed ON post.sourceId = feed.id
@@ -1441,6 +1911,66 @@ WHERE
   post.postDate > :postsAfter AND
   post.createdAt < :postsUpperBound AND
   (post.createdAt, post.postDate, post.id) < (:postCreatedAt, :postDate, :postId);
+
+nonFeaturedPostPositionBalanced:
+WITH ranked AS (
+  SELECT
+    post.rowid AS postRowId,
+    post.id AS postId,
+    post.sourceId AS postSourceId,
+    post.flags AS postFlags,
+    post.imageUrl AS postImageUrl,
+    post.postDate AS postDate,
+    post.createdAt AS postCreatedAt,
+    (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000 AS postDay,
+    ROW_NUMBER() OVER (
+      PARTITION BY (post.postDate - CAST(:dayAnchor AS INTEGER)) / 86400000, CASE WHEN CAST(:groupFeedsByWebsite AS INTEGER) = 1 AND feed.websiteHost IS NOT NULL THEN feed.websiteHost ELSE post.sourceId END
+      ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+    ) AS sourceRank,
+    ((:unreadOnly IS NULL OR ((post.flags & 2) != 0) != :unreadOnly)
+      OR post.id IN :sessionPostIds
+      OR EXISTS (SELECT 1 FROM unreadSessionPost usp WHERE usp.postId = post.id)) AS isVisible
+  FROM post
+  CROSS JOIN feed ON post.sourceId = feed.id
+  WHERE
+    +post.postDate > :postsAfter AND
+    +post.createdAt < :postsUpperBound AND
+    (post.flags & 4) = 0 AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0 AND
+    post.postDate >= MIN(CAST(:featuredDayStart AS INTEGER), CAST(:anchorDayStart AS INTEGER))
+),
+featured AS (
+  SELECT postRowId
+  FROM ranked
+  WHERE isVisible AND postImageUrl IS NOT NULL AND postDate > :featuredPostsAfter
+  ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC
+  LIMIT :numberOfFeaturedPosts
+),
+ordered AS (
+  SELECT
+    postRowId,
+    postId,
+    postSourceId,
+    postFlags,
+    isVisible,
+    ROW_NUMBER() OVER (ORDER BY postDay DESC, sourceRank ASC, postDate DESC, postCreatedAt DESC, postId DESC) AS ordinal
+  FROM ranked
+),
+anchor AS (
+  SELECT ordinal
+  FROM ordered
+  WHERE postId = :postId AND (:postSourceId IS NULL OR postSourceId = :postSourceId)
+  ORDER BY ordinal
+  LIMIT 1
+)
+SELECT COUNT(preceding.postRowId)
+FROM anchor
+LEFT JOIN ordered preceding ON
+  preceding.ordinal < anchor.ordinal AND
+  preceding.isVisible AND
+  preceding.postRowId NOT IN (SELECT postRowId FROM featured)
+GROUP BY anchor.ordinal;
 
 updatePostRemoteId:
 UPDATE post SET remoteId = :remoteId WHERE id = :id;

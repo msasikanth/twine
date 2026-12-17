@@ -19,6 +19,8 @@ package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.ModalSheet
+import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.resources.icons.All
@@ -72,6 +75,10 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.filter
 import twine.shared.generated.resources.postsAll
+import twine.shared.generated.resources.postsBalanceFeeds
+import twine.shared.generated.resources.postsBalanceFeedsDescription
+import twine.shared.generated.resources.postsGroupByWebsite
+import twine.shared.generated.resources.postsGroupByWebsiteDescription
 import twine.shared.generated.resources.postsLast24Hours
 import twine.shared.generated.resources.postsSortBy
 import twine.shared.generated.resources.postsSortByPostAdded
@@ -89,7 +96,9 @@ private val PopoverShape = SmoothRoundedCornerShape(24.dp)
 internal fun PostsPreferencesSheet(
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
+  balanceFeedsByWebsite: Boolean,
   onApply: (PostsType, PostsSortOrder) -> Unit,
+  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -110,7 +119,9 @@ internal fun PostsPreferencesSheet(
       PostsPreferencesContent(
         postsType = postsType,
         postsSortOrder = postsSortOrder,
+        balanceFeedsByWebsite = balanceFeedsByWebsite,
         onApply = onApply,
+        onBalanceFeedsByWebsiteChange = onBalanceFeedsByWebsiteChange,
       )
     }
   }
@@ -121,7 +132,9 @@ internal fun PostsPreferencesPopover(
   expanded: Boolean,
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
+  balanceFeedsByWebsite: Boolean,
   onApply: (PostsType, PostsSortOrder) -> Unit,
+  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -138,7 +151,9 @@ internal fun PostsPreferencesPopover(
       PostsPreferencesContent(
         postsType = postsType,
         postsSortOrder = postsSortOrder,
+        balanceFeedsByWebsite = balanceFeedsByWebsite,
         onApply = onApply,
+        onBalanceFeedsByWebsiteChange = onBalanceFeedsByWebsiteChange,
       )
     }
   }
@@ -148,7 +163,9 @@ internal fun PostsPreferencesPopover(
 private fun PostsPreferencesContent(
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
+  balanceFeedsByWebsite: Boolean,
   onApply: (PostsType, PostsSortOrder) -> Unit,
+  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var selectedPostsType by remember(postsType) { mutableStateOf(postsType) }
@@ -157,7 +174,8 @@ private fun PostsPreferencesContent(
       mutableStateOf(
         when (postsSortOrder) {
           PostsSortOrder.Latest,
-          PostsSortOrder.Oldest -> SortBy.Date
+          PostsSortOrder.Oldest,
+          PostsSortOrder.Balanced -> SortBy.Date
           PostsSortOrder.AddedLatest,
           PostsSortOrder.AddedOldest -> SortBy.Added
         }
@@ -168,12 +186,22 @@ private fun PostsPreferencesContent(
       mutableStateOf(
         when (postsSortOrder) {
           PostsSortOrder.Latest,
-          PostsSortOrder.AddedLatest -> SortDirection.Newest
+          PostsSortOrder.AddedLatest,
+          PostsSortOrder.Balanced -> SortDirection.Newest
           PostsSortOrder.Oldest,
           PostsSortOrder.AddedOldest -> SortDirection.Oldest
         }
       )
     }
+  var isBalanced by
+    remember(postsSortOrder) { mutableStateOf(postsSortOrder == PostsSortOrder.Balanced) }
+  val applySort = {
+    onApply(
+      selectedPostsType,
+      if (isBalanced) PostsSortOrder.Balanced
+      else getSortedPostsOrder(selectedSortBy, selectedSortDirection),
+    )
+  }
 
   Column(modifier = modifier.fillMaxWidth()) {
     Text(
@@ -192,7 +220,7 @@ private fun PostsPreferencesContent(
           isSelected = selectedPostsType == PostsType.ALL,
           onClick = {
             selectedPostsType = PostsType.ALL
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
@@ -202,7 +230,7 @@ private fun PostsPreferencesContent(
           isSelected = selectedPostsType == PostsType.UNREAD,
           onClick = {
             selectedPostsType = PostsType.UNREAD
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
@@ -215,7 +243,7 @@ private fun PostsPreferencesContent(
           isSelected = selectedPostsType == PostsType.TODAY,
           onClick = {
             selectedPostsType = PostsType.TODAY
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
@@ -225,7 +253,7 @@ private fun PostsPreferencesContent(
           isSelected = selectedPostsType == PostsType.LAST_24_HOURS,
           onClick = {
             selectedPostsType = PostsType.LAST_24_HOURS
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
@@ -252,16 +280,17 @@ private fun PostsPreferencesContent(
           isSelected = selectedSortBy == SortBy.Date,
           onClick = {
             selectedSortBy = SortBy.Date
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
         SortOptionTile(
           label = stringResource(Res.string.postsSortByPostAdded),
-          isSelected = selectedSortBy == SortBy.Added,
+          isSelected = !isBalanced && selectedSortBy == SortBy.Added,
           onClick = {
+            isBalanced = false
             selectedSortBy = SortBy.Added
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
@@ -273,21 +302,91 @@ private fun PostsPreferencesContent(
           isSelected = selectedSortDirection == SortDirection.Newest,
           onClick = {
             selectedSortDirection = SortDirection.Newest
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
         SortOptionTile(
           label = stringResource(Res.string.postsSortOldest),
-          isSelected = selectedSortDirection == SortDirection.Oldest,
+          isSelected = !isBalanced && selectedSortDirection == SortDirection.Oldest,
           onClick = {
+            isBalanced = false
             selectedSortDirection = SortDirection.Oldest
-            onApply(selectedPostsType, getSortedPostsOrder(selectedSortBy, selectedSortDirection))
+            applySort()
           },
           modifier = Modifier.weight(1f),
         )
       }
     }
+
+    HorizontalDivider(
+      modifier = Modifier.padding(vertical = 16.dp),
+      color = AppTheme.colorScheme.outlineVariant,
+    )
+
+    PreferenceSwitch(
+      title = stringResource(Res.string.postsBalanceFeeds),
+      subtitle = stringResource(Res.string.postsBalanceFeedsDescription),
+      checked = isBalanced,
+      onCheckedChange = { checked ->
+        isBalanced = checked
+        if (checked) {
+          selectedSortBy = SortBy.Date
+          selectedSortDirection = SortDirection.Newest
+        }
+        applySort()
+      },
+    )
+
+    if (isBalanced) {
+      Spacer(Modifier.height(16.dp))
+
+      PreferenceSwitch(
+        title = stringResource(Res.string.postsGroupByWebsite),
+        subtitle = stringResource(Res.string.postsGroupByWebsiteDescription),
+        checked = balanceFeedsByWebsite,
+        onCheckedChange = onBalanceFeedsByWebsiteChange,
+      )
+    }
+  }
+}
+
+@Composable
+private fun PreferenceSwitch(
+  title: String,
+  subtitle: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+) {
+  val interactionSource = remember { MutableInteractionSource() }
+
+  Row(
+    modifier =
+      Modifier.fillMaxWidth().clickable(indication = null, interactionSource = interactionSource) {
+        onCheckedChange(!checked)
+      },
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.bodyLarge,
+        color = AppTheme.colorScheme.onSurface,
+      )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodySmall,
+        color = AppTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+
+    Spacer(Modifier.width(16.dp))
+
+    Switch(
+      checked = checked,
+      interactionSource = interactionSource,
+      onCheckedChange = onCheckedChange,
+    )
   }
 }
 

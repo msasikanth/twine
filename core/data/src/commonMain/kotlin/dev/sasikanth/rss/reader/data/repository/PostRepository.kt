@@ -26,6 +26,8 @@ import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.utils.Constants
+import dev.sasikanth.rss.reader.data.utils.balancedDayAnchor
+import dev.sasikanth.rss.reader.data.utils.balancedDayStart
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Instant
@@ -74,6 +76,7 @@ class PostRepository(
     after: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = false,
   ): PagingSource<Int, ResolvedPost> {
     return QueryPagingSource(
       countQuery =
@@ -137,6 +140,20 @@ class PostRepository(
               sessionPostIds = sessionPostIds,
               mapper = ::mapToResolvedPost,
             )
+          PostsSortOrder.Balanced ->
+            postQueries.allPostsBalanced(
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
+              limit = limit,
+              offset = offset,
+              sessionPostIds = sessionPostIds,
+              mapper = ::mapToResolvedPost,
+            )
         }
       },
     )
@@ -151,6 +168,7 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     limit: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = false,
   ): Flow<List<ResolvedPost>> {
     val query =
       when (postsSortOrder) {
@@ -202,6 +220,21 @@ class PostRepository(
             sessionPostIds = sessionPostIds,
             mapper = ::mapToResolvedPost,
           )
+        PostsSortOrder.Balanced ->
+          postQueries.featuredPostsBalanced(
+            dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+            featuredDayStart = balancedDayStart(featuredPostsAfter),
+            groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+            featuredPostsAfter = featuredPostsAfter,
+            postsAfter = after,
+            postsUpperBound = postsUpperBound,
+            isSourceIdsEmpty = activeSourceIds.isEmpty(),
+            sourceIds = activeSourceIds,
+            unreadOnly = unreadOnly,
+            limit = limit,
+            sessionPostIds = sessionPostIds,
+            mapper = ::mapToResolvedPost,
+          )
       }
 
     return query.asFlow().mapToList(dispatchersProvider.databaseRead)
@@ -216,6 +249,7 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     limit: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = false,
   ): List<ResolvedPost> {
     return withContext(dispatchersProvider.databaseRead) {
       val query =
@@ -268,6 +302,21 @@ class PostRepository(
               sessionPostIds = sessionPostIds,
               mapper = ::mapToResolvedPost,
             )
+          PostsSortOrder.Balanced ->
+            postQueries.featuredPostsBalanced(
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+              featuredDayStart = balancedDayStart(featuredPostsAfter),
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+              featuredPostsAfter = featuredPostsAfter,
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
+              limit = limit,
+              sessionPostIds = sessionPostIds,
+              mapper = ::mapToResolvedPost,
+            )
         }
 
       query.executeAsList()
@@ -283,20 +332,37 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     numberOfFeaturedPosts: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = false,
   ): PagingSource<Int, ResolvedPost> {
     return QueryPagingSource(
       countQuery =
-        postQueries.nonFeaturedPostsCount(
-          featuredPostsAfter = featuredPostsAfter,
-          postsAfter = after,
-          postsUpperBound = postsUpperBound,
-          isSourceIdsEmpty = activeSourceIds.isEmpty(),
-          sourceIds = activeSourceIds,
-          unreadOnly = unreadOnly,
-          numberOfFeaturedPosts = numberOfFeaturedPosts,
-          postsSortOrder = postsSortOrder.name,
-          sessionPostIds = sessionPostIds,
-        ),
+        if (postsSortOrder == PostsSortOrder.Balanced) {
+          postQueries.nonFeaturedPostsCountBalanced(
+            dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+            featuredDayStart = balancedDayStart(featuredPostsAfter),
+            groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+            featuredPostsAfter = featuredPostsAfter,
+            postsAfter = after,
+            postsUpperBound = postsUpperBound,
+            isSourceIdsEmpty = activeSourceIds.isEmpty(),
+            sourceIds = activeSourceIds,
+            unreadOnly = unreadOnly,
+            numberOfFeaturedPosts = numberOfFeaturedPosts,
+            sessionPostIds = sessionPostIds,
+          )
+        } else {
+          postQueries.nonFeaturedPostsCount(
+            featuredPostsAfter = featuredPostsAfter,
+            postsAfter = after,
+            postsUpperBound = postsUpperBound,
+            isSourceIdsEmpty = activeSourceIds.isEmpty(),
+            sourceIds = activeSourceIds,
+            unreadOnly = unreadOnly,
+            numberOfFeaturedPosts = numberOfFeaturedPosts,
+            postsSortOrder = postsSortOrder.name,
+            sessionPostIds = sessionPostIds,
+          )
+        },
       transacter = postQueries,
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
@@ -357,6 +423,23 @@ class PostRepository(
               sessionPostIds = sessionPostIds,
               mapper = ::mapToResolvedPost,
             )
+          PostsSortOrder.Balanced ->
+            postQueries.nonFeaturedPostsBalanced(
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+              featuredDayStart = balancedDayStart(featuredPostsAfter).toEpochMilliseconds(),
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+              featuredPostsAfter = featuredPostsAfter,
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
+              numberOfFeaturedPosts = numberOfFeaturedPosts,
+              limit = limit,
+              offset = offset,
+              sessionPostIds = sessionPostIds,
+              mapper = ::mapToResolvedPost,
+            )
         }
       },
     )
@@ -371,6 +454,7 @@ class PostRepository(
     after: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = false,
   ): Int? {
     return withContext(dispatchersProvider.databaseRead) {
       val post =
@@ -430,9 +514,23 @@ class PostRepository(
               postCreatedAt = post.createdAt,
               sessionPostIds = sessionPostIds,
             )
+          PostsSortOrder.Balanced ->
+            postQueries.postPositionBalanced(
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+              anchorDayStart = balancedDayStart(post.postDate),
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+              postId = postId,
+              postSourceId = sourceId,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
+              sessionPostIds = sessionPostIds,
+            )
         }
 
-      query.executeAsOne().toInt()
+      query.executeAsOneOrNull()?.toInt()
     }
   }
 
@@ -447,6 +545,7 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     numberOfFeaturedPosts: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
+    groupFeedsByWebsite: Boolean = false,
   ): Int? {
     return withContext(dispatchersProvider.databaseRead) {
       val post =
@@ -514,9 +613,26 @@ class PostRepository(
               postCreatedAt = post.createdAt,
               sessionPostIds = sessionPostIds,
             )
+          PostsSortOrder.Balanced ->
+            postQueries.nonFeaturedPostPositionBalanced(
+              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
+              featuredDayStart = balancedDayStart(featuredPostsAfter).toEpochMilliseconds(),
+              anchorDayStart = balancedDayStart(post.postDate).toEpochMilliseconds(),
+              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+              postId = postId,
+              postSourceId = sourceId,
+              featuredPostsAfter = featuredPostsAfter,
+              postsAfter = after,
+              postsUpperBound = postsUpperBound,
+              numberOfFeaturedPosts = numberOfFeaturedPosts,
+              isSourceIdsEmpty = activeSourceIds.isEmpty(),
+              sourceIds = activeSourceIds,
+              unreadOnly = unreadOnly,
+              sessionPostIds = sessionPostIds,
+            )
         }
 
-      query.executeAsOne().toInt()
+      query.executeAsOneOrNull()?.toInt()
     }
   }
 

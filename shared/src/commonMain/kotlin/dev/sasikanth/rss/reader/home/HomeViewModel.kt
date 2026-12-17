@@ -183,6 +183,8 @@ class HomeViewModel(
       is HomeEvent.UpdatePrevActiveSource -> updatePrevActiveSource(event)
       is HomeEvent.OnPostsSortFilterApplied -> onPostsSortFilterApplied(event)
       is HomeEvent.ShowPostsSortFilter -> showPostsSortFilter(event.show)
+      is HomeEvent.OnBalanceFeedsByWebsiteChanged ->
+        viewModelScope.launch { settingsRepository.toggleBalanceFeedsByWebsite(event.value) }
       is HomeEvent.OnPostClicked -> onPostClicked(event.post)
     }
   }
@@ -253,6 +255,7 @@ class HomeViewModel(
           sourceId = post.sourceId,
           activeSourceIds = activeSourceIds,
           postsSortOrder = state.value.postsSortOrder,
+          groupFeedsByWebsite = settingsRepository.balanceFeedsByWebsite.first(),
           unreadOnly = unreadOnly,
           after = postsAfter,
           postsUpperBound = postsUpperBound,
@@ -287,6 +290,7 @@ class HomeViewModel(
         postId = postId,
         activeSourceIds = activeSourceIds,
         postsSortOrder = state.value.postsSortOrder,
+        groupFeedsByWebsite = settingsRepository.balanceFeedsByWebsite.first(),
         unreadOnly = unreadOnly,
         after = postsAfter,
         postsUpperBound = lastRefreshedAt,
@@ -306,6 +310,7 @@ class HomeViewModel(
         rssRepository.featuredPostsBlocking(
           activeSourceIds = activeSourceIds,
           postsSortOrder = state.value.postsSortOrder,
+          groupFeedsByWebsite = settingsRepository.balanceFeedsByWebsite.first(),
           unreadOnly = unreadOnly,
           after = postsAfter,
           featuredPostsAfter = featuredPostsAfter,
@@ -323,6 +328,7 @@ class HomeViewModel(
         postId = postId,
         activeSourceIds = activeSourceIds,
         postsSortOrder = state.value.postsSortOrder,
+        groupFeedsByWebsite = settingsRepository.balanceFeedsByWebsite.first(),
         unreadOnly = unreadOnly,
         after = postsAfter,
         featuredPostsAfter = featuredPostsAfter,
@@ -442,6 +448,10 @@ class HomeViewModel(
     settingsRepository.confirmMarkAllAsRead
       .distinctUntilChanged()
       .onEach { confirm -> state.update { it.copy(confirmMarkAllAsRead = confirm) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.balanceFeedsByWebsite
+      .onEach { value -> state.update { it.copy(balanceFeedsByWebsite = value) } }
       .launchIn(viewModelScope)
 
     combine(
@@ -566,9 +576,12 @@ class HomeViewModel(
               postCreatedAt = post.createdAt,
               activeSourceIds = activeSourceIds,
               postsSortOrder = currentState.postsSortOrder,
+              groupFeedsByWebsite = settingsRepository.balanceFeedsByWebsite.first(),
               postsAfter = postsAfter,
               postsUpperBound = postsUpperBound,
               featuredPosts = featuredPosts,
+              unreadOnly = PostsFilterUtils.shouldGetUnreadPostsOnly(currentState.postsType),
+              sessionPostIds = observableActiveReaderPost.openedPostIds.value.toList(),
             )
           } else {
             rssRepository.markPostsBelowAsRead(
@@ -578,9 +591,12 @@ class HomeViewModel(
               postCreatedAt = post.createdAt,
               activeSourceIds = activeSourceIds,
               postsSortOrder = currentState.postsSortOrder,
+              groupFeedsByWebsite = settingsRepository.balanceFeedsByWebsite.first(),
               postsAfter = postsAfter,
               postsUpperBound = postsUpperBound,
               featuredPosts = featuredPosts,
+              unreadOnly = PostsFilterUtils.shouldGetUnreadPostsOnly(currentState.postsType),
+              sessionPostIds = observableActiveReaderPost.openedPostIds.value.toList(),
             )
           }
 
