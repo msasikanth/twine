@@ -67,6 +67,8 @@ class SettingsRepository(
   private val markPostsAsReadOnKey = stringPreferencesKey("mark_posts_as_read_on")
   private val confirmMarkAllAsReadKey = booleanPreferencesKey("confirm_mark_all_as_read")
   private val audioMarkAsReadThresholdKey = stringPreferencesKey("audio_mark_as_read_threshold")
+  private val audioSeekForwardSecondsKey = intPreferencesKey("audio_seek_forward_seconds")
+  private val audioSeekBackwardSecondsKey = intPreferencesKey("audio_seek_backward_seconds")
   private val homeViewModeKey = stringPreferencesKey("home_view_mode")
   private val readerFontScaleFactorKey = floatPreferencesKey("reader_font_scale")
   private val readerLineHeightScaleFactorKey = floatPreferencesKey("reader_line_height_scale")
@@ -194,6 +196,18 @@ class SettingsRepository(
     dataStore.data
       .map { preferences ->
         mapToAudioMarkAsReadThreshold(preferences[audioMarkAsReadThresholdKey])
+      }
+      .distinctUntilChanged()
+
+  val audioSeekForwardDuration: Flow<AudioSeekDuration> =
+    dataStore.data
+      .map { preferences -> AudioSeekDuration.fromSeconds(preferences[audioSeekForwardSecondsKey]) }
+      .distinctUntilChanged()
+
+  val audioSeekBackwardDuration: Flow<AudioSeekDuration> =
+    dataStore.data
+      .map { preferences ->
+        AudioSeekDuration.fromSeconds(preferences[audioSeekBackwardSecondsKey])
       }
       .distinctUntilChanged()
 
@@ -392,6 +406,14 @@ class SettingsRepository(
 
   suspend fun updateAudioMarkAsReadThreshold(value: AudioMarkAsReadThreshold) {
     dataStore.edit { preferences -> preferences[audioMarkAsReadThresholdKey] = value.name }
+  }
+
+  suspend fun updateAudioSeekForwardDuration(value: AudioSeekDuration) {
+    dataStore.edit { preferences -> preferences[audioSeekForwardSecondsKey] = value.seconds }
+  }
+
+  suspend fun updateAudioSeekBackwardDuration(value: AudioSeekDuration) {
+    dataStore.edit { preferences -> preferences[audioSeekBackwardSecondsKey] = value.seconds }
   }
 
   suspend fun updateHomeViewMode(value: HomeViewMode) {
@@ -657,6 +679,24 @@ enum class AudioMarkAsReadThreshold(val value: Float) {
   SeventyFive(0.75f),
   Ninety(0.90f),
   Hundred(1f),
+}
+
+enum class AudioSeekDuration(val seconds: Int) {
+  Five(5),
+  Ten(10),
+  Fifteen(15),
+  Twenty(20),
+  Thirty(30);
+
+  val millis: Long
+    get() = seconds * 1_000L
+
+  companion object {
+    val Default: AudioSeekDuration = Thirty
+
+    fun fromSeconds(seconds: Int?): AudioSeekDuration =
+      entries.firstOrNull { it.seconds == seconds } ?: Default
+  }
 }
 
 enum class HomeViewMode {
