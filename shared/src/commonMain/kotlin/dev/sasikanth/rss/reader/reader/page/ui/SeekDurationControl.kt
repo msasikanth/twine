@@ -18,7 +18,9 @@
 package dev.sasikanth.rss.reader.reader.page.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -239,6 +241,12 @@ internal fun SeekDurationButton(
       )
     }
 
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  var previousDuration by remember { mutableStateOf(duration) }
+  var rotationDirection by remember {
+    mutableFloatStateOf(if (direction == SeekDirection.Forward) 1f else -1f)
+  }
+
   LongPressOptionPickerButton(
     options = AudioSeekDuration.entries,
     selectedOption = duration,
@@ -255,21 +263,40 @@ internal fun SeekDurationButton(
     onOptionSelected = onDurationChange,
     modifier = modifier.requiredSize(SeekButtonContainerSize),
   ) { displayedDuration ->
+    if (displayedDuration != previousDuration) {
+      val valueDirection = if (displayedDuration.seconds > previousDuration.seconds) 1f else -1f
+      rotationDirection = if (isRtl) -valueDirection else valueDirection
+      previousDuration = displayedDuration
+    }
+
     AnimatedContent(
       targetState = displayedDuration,
       contentAlignment = Alignment.Center,
       transitionSpec = {
         (fadeIn(animationSpec = FloatingEnterEffectSpec) +
-            scaleIn(initialScale = 0.85f, animationSpec = floatingQuickSpring()))
+            scaleIn(initialScale = 0.82f, animationSpec = floatingQuickSpring()))
           .togetherWith(
             fadeOut(animationSpec = FloatingExitEffectSpec) +
-              scaleOut(targetScale = 0.85f, animationSpec = floatingQuickSpring())
+              scaleOut(targetScale = 0.82f, animationSpec = floatingQuickSpring())
           )
       },
       label = "SeekDurationIcon($direction)",
     ) { targetDuration ->
+      val iconRotation by
+        transition.animateFloat(
+          transitionSpec = { floatingQuickSpring() },
+          label = "SeekDurationIconRotation($direction)",
+        ) { enterExitState ->
+          when (enterExitState) {
+            EnterExitState.PreEnter -> -45f * rotationDirection
+            EnterExitState.Visible -> 0f
+            EnterExitState.PostExit -> 45f * rotationDirection
+          }
+        }
+
       Icon(
-        modifier = Modifier.requiredSize(SeekButtonIconSize),
+        modifier =
+          Modifier.requiredSize(SeekButtonIconSize).graphicsLayer { rotationZ = iconRotation },
         imageVector = targetDuration.iconFor(direction),
         contentDescription = null,
         tint = colorScheme.onSurfaceVariant,
@@ -463,6 +490,7 @@ private fun <T> LongPressOptionPickerButton(
                 if (hasDraggedBeyondSlop) {
                   val committed = highlightedOption
                   if (committed != currentOption) {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     currentOnOptionSelected(committed)
                   }
                   isPopupOpen = false
@@ -488,7 +516,7 @@ private fun <T> LongPressOptionPickerButton(
                   )
                 if (nextOption != highlightedOption) {
                   highlightedOption = nextOption
-                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 }
               }
             }
@@ -509,12 +537,13 @@ private fun <T> LongPressOptionPickerButton(
         onHighlightedOptionChange = { next ->
           if (next != highlightedOption) {
             highlightedOption = next
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
           }
         },
         onOptionSelected = { selected ->
           highlightedOption = selected
           if (selected != currentOption) {
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             currentOnOptionSelected(selected)
           }
           isPopupOpen = false
@@ -643,10 +672,18 @@ private fun <T> InlineOptionPickerPopup(
       Box(
         modifier =
           Modifier.size(width = totalWidth, height = PickerHeight)
-            .floatingSurfaceDropShadow(shape = CircleShape, isDarkTheme = isDarkTheme)
+            .floatingSurfaceDropShadow(
+              shape = CircleShape,
+              isDarkTheme = isDarkTheme,
+              alphaProvider = { if (isDarkTheme) 0.65f else 0.45f },
+            )
             .clip(CircleShape)
             .background(color = colorScheme.surfaceContainerLow, shape = CircleShape)
-            .border(width = 1.dp, color = colorScheme.outlineVariant, shape = CircleShape)
+            .border(
+              width = 1.dp,
+              color = colorScheme.onSurface.copy(alpha = if (isDarkTheme) 0.10f else 0.06f),
+              shape = CircleShape,
+            )
             .padding(horizontal = PickerHorizontalPadding, vertical = 4.dp)
       ) {
         val activeContainerColor = colorScheme.inverseSurface
