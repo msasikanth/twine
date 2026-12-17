@@ -25,7 +25,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
@@ -67,12 +65,9 @@ import dev.sasikanth.rss.reader.core.model.local.HourlyReadingActivity
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
 import dev.sasikanth.rss.reader.core.model.local.ReadingTrend
 import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
-import dev.sasikanth.rss.reader.resources.icons.CheckCircle
 import dev.sasikanth.rss.reader.resources.icons.ModeHeat
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
-import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.utils.formatReadingTrendDate
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.math.roundToInt
@@ -90,7 +85,6 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.statisticsActiveDays
 import twine.shared.generated.resources.statisticsActiveHours
-import twine.shared.generated.resources.statisticsAllTimeRecord
 import twine.shared.generated.resources.statisticsArticlesCount
 import twine.shared.generated.resources.statisticsArticlesRead
 import twine.shared.generated.resources.statisticsBestStreak
@@ -98,16 +92,12 @@ import twine.shared.generated.resources.statisticsCurrentStreak
 import twine.shared.generated.resources.statisticsDailyAverage
 import twine.shared.generated.resources.statisticsDailyGoalEdit
 import twine.shared.generated.resources.statisticsDailyGoalProgress
-import twine.shared.generated.resources.statisticsDailyGoalReached
 import twine.shared.generated.resources.statisticsDailyGoalSetButton
-import twine.shared.generated.resources.statisticsDailyGoalSetPrompt
 import twine.shared.generated.resources.statisticsDailyGoalTitle
 import twine.shared.generated.resources.statisticsDays
-import twine.shared.generated.resources.statisticsFirstPlace
 import twine.shared.generated.resources.statisticsLess
 import twine.shared.generated.resources.statisticsMore
 import twine.shared.generated.resources.statisticsPeakHour
-import twine.shared.generated.resources.statisticsPerDay
 import twine.shared.generated.resources.statisticsPeriodAllTime
 import twine.shared.generated.resources.statisticsPeriodMonth
 import twine.shared.generated.resources.statisticsPeriodSixMonths
@@ -116,33 +106,7 @@ import twine.shared.generated.resources.statisticsPeriodYear
 import twine.shared.generated.resources.statisticsReadingActivity
 import twine.shared.generated.resources.statisticsShowLess
 import twine.shared.generated.resources.statisticsShowMore
-import twine.shared.generated.resources.statisticsStreakKeepGoing
-import twine.shared.generated.resources.statisticsStreakReadToday
-import twine.shared.generated.resources.statisticsStreakStartToday
-import twine.shared.generated.resources.statisticsTapToInspect
-import twine.shared.generated.resources.statisticsYourTopFeeds
-
-private val CardShape = SmoothRoundedCornerShape(24.dp)
-private val BentoCardShape = SmoothRoundedCornerShape(20.dp)
-
-@Composable
-internal fun StatisticsCard(
-  modifier: Modifier = Modifier,
-  onClick: (() -> Unit)? = null,
-  content: @Composable ColumnScope.() -> Unit,
-) {
-  val colorScheme = AppTheme.colorScheme
-  val baseModifier =
-    modifier
-      .fillMaxWidth()
-      .clip(CardShape)
-      .background(colorScheme.surfaceContainerLow)
-      .border(1.dp, colorScheme.outlineVariant, CardShape)
-      .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-      .padding(20.dp)
-
-  Column(modifier = baseModifier, content = content)
-}
+import twine.shared.generated.resources.statisticsTopFeeds
 
 @Composable
 internal fun StatisticsPeriodSelector(
@@ -169,15 +133,9 @@ internal fun StatisticsPeriodSelector(
 }
 
 @Composable
-internal fun OverviewBentoGrid(statistics: ReadingStatistics, modifier: Modifier = Modifier) {
+internal fun OverviewStatsSection(statistics: ReadingStatistics, modifier: Modifier = Modifier) {
   val readToday = statistics.readTodayCount > 0L
   val hasActiveStreak = statistics.currentStreakDays > 0
-  val streakSubtitle =
-    when {
-      hasActiveStreak && readToday -> stringResource(Res.string.statisticsStreakReadToday)
-      hasActiveStreak -> stringResource(Res.string.statisticsStreakKeepGoing)
-      else -> stringResource(Res.string.statisticsStreakStartToday)
-    }
   val activeDaysSubtitle =
     if (statistics.activeDaysCount > 0) {
       pluralStringResource(
@@ -189,24 +147,24 @@ internal fun OverviewBentoGrid(statistics: ReadingStatistics, modifier: Modifier
       null
     }
 
-  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      BentoStatTile(
+  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+      StatMetric(
         label = stringResource(Res.string.statisticsArticlesRead),
         value = statistics.totalReadCount.toString(),
         subtitle = activeDaysSubtitle,
         modifier = Modifier.weight(1f),
       )
-      BentoStatTile(
+      StatMetric(
         label = stringResource(Res.string.statisticsDailyAverage),
         value = formatDailyAverage(statistics.dailyAverage),
-        subtitle = stringResource(Res.string.statisticsPerDay),
+        subtitle = null,
         modifier = Modifier.weight(1f),
       )
     }
 
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      BentoStatTile(
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+      StatMetric(
         label = stringResource(Res.string.statisticsCurrentStreak),
         value =
           pluralStringResource(
@@ -214,12 +172,12 @@ internal fun OverviewBentoGrid(statistics: ReadingStatistics, modifier: Modifier
             statistics.currentStreakDays,
             statistics.currentStreakDays,
           ),
-        subtitle = streakSubtitle,
+        subtitle = null,
         highlighted = hasActiveStreak && readToday,
         valueLeadingIcon = TwineIcons.ModeHeat,
         modifier = Modifier.weight(1f),
       )
-      BentoStatTile(
+      StatMetric(
         label = stringResource(Res.string.statisticsBestStreak),
         value =
           pluralStringResource(
@@ -227,7 +185,7 @@ internal fun OverviewBentoGrid(statistics: ReadingStatistics, modifier: Modifier
             statistics.longestStreakDays,
             statistics.longestStreakDays,
           ),
-        subtitle = stringResource(Res.string.statisticsAllTimeRecord),
+        subtitle = null,
         modifier = Modifier.weight(1f),
       )
     }
@@ -235,7 +193,7 @@ internal fun OverviewBentoGrid(statistics: ReadingStatistics, modifier: Modifier
 }
 
 @Composable
-private fun BentoStatTile(
+private fun StatMetric(
   label: String,
   value: String,
   subtitle: String?,
@@ -244,19 +202,9 @@ private fun BentoStatTile(
   valueLeadingIcon: ImageVector? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val borderColor =
-    if (highlighted) colorScheme.primary.copy(alpha = 0.4f) else colorScheme.outlineVariant
   val valueColor = if (highlighted) colorScheme.primary else colorScheme.onSurface
 
-  Column(
-    modifier =
-      modifier
-        .clip(BentoCardShape)
-        .background(colorScheme.surfaceContainerLow)
-        .border(1.dp, borderColor, BentoCardShape)
-        .padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
+  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelMedium,
@@ -298,7 +246,7 @@ private fun BentoStatTile(
       Text(
         text = subtitle,
         style = MaterialTheme.typography.labelSmall,
-        color = if (highlighted) colorScheme.primary else colorScheme.onSurfaceVariant,
+        color = colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -307,7 +255,7 @@ private fun BentoStatTile(
 }
 
 @Composable
-internal fun DailyReadingGoalCard(
+internal fun DailyReadingGoalSection(
   readTodayCount: Long,
   dailyReadingGoal: Int,
   onEditClick: () -> Unit,
@@ -316,38 +264,30 @@ internal fun DailyReadingGoalCard(
   val colorScheme = AppTheme.colorScheme
 
   if (dailyReadingGoal <= 0) {
-    StatisticsCard(modifier = modifier, onClick = onEditClick) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-      ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(
-            text = stringResource(Res.string.statisticsDailyGoalTitle),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = colorScheme.onSurface,
-          )
-          Text(
-            text = stringResource(Res.string.statisticsDailyGoalSetPrompt),
-            style = MaterialTheme.typography.bodySmall,
-            color = colorScheme.onSurfaceVariant,
-          )
-        }
+    Row(
+      modifier = modifier.fillMaxWidth().clickable(onClick = onEditClick),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      Text(
+        modifier = Modifier.weight(1f),
+        text = stringResource(Res.string.statisticsDailyGoalTitle),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = colorScheme.onSurface,
+      )
 
-        TranslucentButton(
-          text = stringResource(Res.string.statisticsDailyGoalSetButton),
-          onClick = onEditClick,
-        )
-      }
+      TranslucentButton(
+        text = stringResource(Res.string.statisticsDailyGoalSetButton),
+        onClick = onEditClick,
+      )
     }
   } else {
     val progress = (readTodayCount.toFloat() / dailyReadingGoal.toFloat()).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(progress)
     val goalReached = readTodayCount >= dailyReadingGoal
 
-    StatisticsCard(modifier = modifier, onClick = onEditClick) {
+    Column(modifier = modifier.fillMaxWidth().clickable(onClick = onEditClick)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -360,48 +300,19 @@ internal fun DailyReadingGoalCard(
           color = colorScheme.onSurface,
         )
 
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          if (goalReached) {
-            Row(
-              modifier =
-                Modifier.clip(CircleShape)
-                  .background(colorScheme.primaryContainer)
-                  .padding(horizontal = 10.dp, vertical = 4.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              Icon(
-                imageVector = TwineIcons.CheckCircle,
-                contentDescription = null,
-                tint = colorScheme.onPrimaryContainer,
-                modifier = Modifier.requiredSize(14.dp),
-              )
-              Text(
-                text = stringResource(Res.string.statisticsDailyGoalReached),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = colorScheme.onPrimaryContainer,
-              )
-            }
-          }
-
-          Text(
-            text = stringResource(Res.string.statisticsDailyGoalEdit),
-            style = MaterialTheme.typography.labelMedium,
-            color = colorScheme.primary,
-          )
-        }
+        Text(
+          text = stringResource(Res.string.statisticsDailyGoalEdit),
+          style = MaterialTheme.typography.labelLarge,
+          color = colorScheme.primary,
+        )
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(12.dp))
 
       Box(
         modifier =
           Modifier.fillMaxWidth()
-            .height(10.dp)
+            .height(8.dp)
             .clip(CircleShape)
             .background(colorScheme.surfaceContainerHighest)
       ) {
@@ -416,7 +327,7 @@ internal fun DailyReadingGoalCard(
         }
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -431,8 +342,7 @@ internal fun DailyReadingGoalCard(
               dailyReadingGoal,
             ),
           style = MaterialTheme.typography.bodySmall,
-          fontWeight = FontWeight.Medium,
-          color = colorScheme.onSurface,
+          color = colorScheme.onSurfaceVariant,
         )
 
         val percent = ((readTodayCount.toFloat() / dailyReadingGoal.toFloat()) * 100f).roundToInt()
@@ -447,7 +357,7 @@ internal fun DailyReadingGoalCard(
 }
 
 @Composable
-internal fun ReadingActivityCard(
+internal fun ReadingActivitySection(
   period: StatisticsPeriod,
   readingTrends: ImmutableList<ReadingTrend>,
   firstReadingDate: String?,
@@ -465,7 +375,7 @@ internal fun ReadingActivityCard(
       }
     }
 
-  StatisticsCard(modifier = modifier) {
+  Column(modifier = modifier.fillMaxWidth()) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -489,12 +399,6 @@ internal fun ReadingActivityCard(
           color = colorScheme.primary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
-        )
-      } else {
-        Text(
-          text = stringResource(Res.string.statisticsTapToInspect),
-          style = MaterialTheme.typography.labelSmall,
-          color = colorScheme.onSurfaceVariant,
         )
       }
     }
@@ -553,7 +457,7 @@ private fun ReadingActivityBarChart(
       days.forEach { date ->
         val count = trendsMap[date] ?: 0L
         val targetFraction =
-          if (count == 0L) 0f else (count.toFloat() / maxCount.toFloat()).coerceIn(0.08f, 1f)
+          if (count == 0L) 0f else (count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
         val animatedFraction by animateFloatAsState(targetFraction)
         val isSelected = selectedDate == date
         val isPeak = selectedDate == null && peakDate == date
@@ -831,7 +735,7 @@ private fun HeatmapLegend(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun ActiveHoursCard(
+internal fun ActiveHoursSection(
   period: StatisticsPeriod,
   hourlyActivity: ImmutableList<HourlyReadingActivity>,
   peakHour: Int?,
@@ -842,7 +746,7 @@ internal fun ActiveHoursCard(
   val maxHourCount =
     remember(hourlyActivity) { hourlyActivity.maxOfOrNull { it.count }?.coerceAtLeast(1L) ?: 1L }
 
-  StatisticsCard(modifier = modifier) {
+  Column(modifier = modifier.fillMaxWidth()) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -888,7 +792,7 @@ internal fun ActiveHoursCard(
       hourlyActivity.forEach { entry ->
         val fraction =
           if (entry.count == 0L) 0f
-          else (entry.count.toFloat() / maxHourCount.toFloat()).coerceIn(0.1f, 1f)
+          else (entry.count.toFloat() / maxHourCount.toFloat()).coerceIn(0f, 1f)
         val animatedFraction by animateFloatAsState(fraction)
         val isSelected = selectedHour == entry.hour
         val isPeak = selectedHour == null && peakHour == entry.hour
@@ -948,7 +852,7 @@ internal fun ActiveHoursCard(
 }
 
 @Composable
-internal fun TopFeedsCard(
+internal fun TopFeedsSection(
   period: StatisticsPeriod,
   topFeeds: ImmutableList<FeedReadCount>,
   modifier: Modifier = Modifier,
@@ -959,9 +863,9 @@ internal fun TopFeedsCard(
     remember(topFeeds, expanded) { if (expanded) topFeeds.take(10) else topFeeds.take(5) }
   val maxCount = remember(topFeeds) { topFeeds.firstOrNull()?.readCount?.coerceAtLeast(1L) ?: 1L }
 
-  StatisticsCard(modifier = modifier.animateContentSize()) {
+  Column(modifier = modifier.fillMaxWidth().animateContentSize()) {
     Text(
-      text = stringResource(Res.string.statisticsYourTopFeeds),
+      text = stringResource(Res.string.statisticsTopFeeds),
       style = MaterialTheme.typography.titleMedium,
       fontWeight = FontWeight.SemiBold,
       color = colorScheme.onSurface,
@@ -970,12 +874,8 @@ internal fun TopFeedsCard(
     Spacer(modifier = Modifier.height(16.dp))
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      visibleFeeds.forEachIndexed { index, feedReadCount ->
-        FeedReadCountItem(
-          feedReadCount = feedReadCount,
-          maxCount = maxCount,
-          isFirstPlace = index == 0,
-        )
+      visibleFeeds.forEach { feedReadCount ->
+        FeedReadCountItem(feedReadCount = feedReadCount, maxCount = maxCount)
       }
     }
 
@@ -997,45 +897,44 @@ internal fun TopFeedsCard(
 private fun FeedReadCountItem(
   feedReadCount: FeedReadCount,
   maxCount: Long,
-  isFirstPlace: Boolean,
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val ratio = (feedReadCount.readCount.toFloat() / maxCount.toFloat()).coerceIn(0.05f, 1f)
+  val ratio = (feedReadCount.readCount.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
   val animatedRatio by animateFloatAsState(ratio)
 
   Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    val iconSize = if (isFirstPlace) 40.dp else 28.dp
-
     FeedIcon(
       icon = feedReadCount.feedIcon,
       homepageLink = feedReadCount.homepageLink,
       showFeedFavIcon = feedReadCount.showFeedFavIcon,
       contentDescription = null,
-      modifier = Modifier.requiredSize(iconSize),
+      modifier = Modifier.requiredSize(28.dp),
     )
 
     Spacer(modifier = Modifier.width(12.dp))
 
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      if (isFirstPlace) {
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
         Text(
-          text = stringResource(Res.string.statisticsFirstPlace),
-          style = MaterialTheme.typography.labelSmall,
-          fontWeight = FontWeight.SemiBold,
-          color = colorScheme.primary,
+          modifier = Modifier.weight(1f).padding(end = 12.dp),
+          text = feedReadCount.feedName,
+          style = MaterialTheme.typography.titleSmall,
+          color = colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+
+        Text(
+          text = feedReadCount.readCount.toString(),
+          style = MaterialTheme.typography.labelLarge,
+          color = colorScheme.onSurfaceVariant,
         )
       }
-
-      Text(
-        text = feedReadCount.feedName,
-        style =
-          if (isFirstPlace) MaterialTheme.typography.titleMedium
-          else MaterialTheme.typography.titleSmall,
-        color = colorScheme.onSurface,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
 
       Box(
         modifier =
@@ -1044,40 +943,16 @@ private fun FeedReadCountItem(
             .clip(CircleShape)
             .background(colorScheme.surfaceContainerHighest)
       ) {
-        Box(
-          modifier =
-            Modifier.fillMaxHeight()
-              .fillMaxWidth(animatedRatio)
-              .clip(CircleShape)
-              .background(
-                if (isFirstPlace) colorScheme.primary else colorScheme.primary.copy(alpha = 0.45f)
-              )
-        )
+        if (animatedRatio > 0f) {
+          Box(
+            modifier =
+              Modifier.fillMaxHeight()
+                .fillMaxWidth(animatedRatio)
+                .clip(CircleShape)
+                .background(colorScheme.primary)
+          )
+        }
       }
-    }
-
-    Spacer(modifier = Modifier.width(12.dp))
-
-    val translucentStyle = LocalTranslucentStyles.current
-    val badgeColor = if (isFirstPlace) colorScheme.primary else translucentStyle.default.background
-    val badgeContentColor = if (isFirstPlace) colorScheme.onPrimary else colorScheme.onSurface
-
-    Box(
-      modifier =
-        Modifier.requiredHeight(if (isFirstPlace) 28.dp else 24.dp)
-          .clip(CircleShape)
-          .background(badgeColor),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(
-        modifier = Modifier.padding(horizontal = if (isFirstPlace) 10.dp else 8.dp),
-        text = feedReadCount.readCount.toString(),
-        style =
-          if (isFirstPlace) MaterialTheme.typography.labelLarge
-          else MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = badgeContentColor,
-      )
     }
   }
 }

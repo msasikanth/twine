@@ -24,13 +24,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -44,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -58,7 +54,6 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
-import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -67,11 +62,8 @@ import twine.shared.generated.resources.statisticsDailyGoalClear
 import twine.shared.generated.resources.statisticsDailyGoalDecrease
 import twine.shared.generated.resources.statisticsDailyGoalIncrease
 import twine.shared.generated.resources.statisticsDailyGoalSave
-import twine.shared.generated.resources.statisticsDailyGoalSheetSubtitle
 import twine.shared.generated.resources.statisticsDailyGoalTitle
 import twine.shared.generated.resources.statisticsDailyGoalUnit
-
-private val StepperShape = SmoothRoundedCornerShape(24.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,27 +91,15 @@ internal fun DailyReadingGoalSheet(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
       ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(
-            text = stringResource(Res.string.statisticsDailyGoalTitle),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = colorScheme.onSurface,
-          )
-          Text(
-            text = stringResource(Res.string.statisticsDailyGoalSheetSubtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colorScheme.onSurfaceVariant,
-          )
-        }
+        Text(
+          text = stringResource(Res.string.statisticsDailyGoalTitle),
+          style = MaterialTheme.typography.headlineSmall,
+          fontWeight = FontWeight.SemiBold,
+          color = colorScheme.onSurface,
+        )
 
         Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(StepperShape)
-              .background(colorScheme.surfaceContainerLow)
-              .border(1.dp, colorScheme.outlineVariant, StepperShape)
-              .padding(horizontal = 20.dp, vertical = 16.dp),
+          modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
