@@ -674,4 +674,88 @@ class ListDetailPaneDirectiveTest {
       )
     )
   }
+
+  @Test
+  fun resolveInlineNavigationSwipeTarget_handlesDistanceVelocityAndDirection() {
+    val distanceThreshold = 100f
+    val velocityThreshold = 400f
+
+    // Expand from collapsed by distance or velocity
+    assertTrue(
+      resolveInlineNavigationSwipeTarget(
+        isCurrentlyExpanded = false,
+        directionalDragPx = 100f,
+        directionalVelocityPxPerSec = 0f,
+        distanceThresholdPx = distanceThreshold,
+        velocityThresholdPx = velocityThreshold,
+      )
+    )
+    assertTrue(
+      resolveInlineNavigationSwipeTarget(
+        isCurrentlyExpanded = false,
+        directionalDragPx = 20f,
+        directionalVelocityPxPerSec = 400f,
+        distanceThresholdPx = distanceThreshold,
+        velocityThresholdPx = velocityThreshold,
+      )
+    )
+    // Short or opposite-direction swipe keeps collapsed
+    assertFalse(
+      resolveInlineNavigationSwipeTarget(
+        isCurrentlyExpanded = false,
+        directionalDragPx = 99f,
+        directionalVelocityPxPerSec = 100f,
+        distanceThresholdPx = distanceThreshold,
+        velocityThresholdPx = velocityThreshold,
+      )
+    )
+    assertFalse(
+      resolveInlineNavigationSwipeTarget(
+        isCurrentlyExpanded = false,
+        directionalDragPx = -200f,
+        directionalVelocityPxPerSec = -800f,
+        distanceThresholdPx = distanceThreshold,
+        velocityThresholdPx = velocityThreshold,
+      )
+    )
+
+    // Collapse from expanded by distance or velocity
+    assertFalse(
+      resolveInlineNavigationSwipeTarget(
+        isCurrentlyExpanded = true,
+        directionalDragPx = -100f,
+        directionalVelocityPxPerSec = 0f,
+        distanceThresholdPx = distanceThreshold,
+        velocityThresholdPx = velocityThreshold,
+      )
+    )
+    assertFalse(
+      resolveInlineNavigationSwipeTarget(
+        isCurrentlyExpanded = true,
+        directionalDragPx = -20f,
+        directionalVelocityPxPerSec = -400f,
+        distanceThresholdPx = distanceThreshold,
+        velocityThresholdPx = velocityThreshold,
+      )
+    )
+    // Short or opposite-direction swipe keeps expanded
+    assertTrue(
+      resolveInlineNavigationSwipeTarget(
+        isCurrentlyExpanded = true,
+        directionalDragPx = -99f,
+        directionalVelocityPxPerSec = -100f,
+        distanceThresholdPx = distanceThreshold,
+        velocityThresholdPx = velocityThreshold,
+      )
+    )
+    assertTrue(
+      resolveInlineNavigationSwipeTarget(
+        isCurrentlyExpanded = true,
+        directionalDragPx = 200f,
+        directionalVelocityPxPerSec = 800f,
+        distanceThresholdPx = distanceThreshold,
+        velocityThresholdPx = velocityThreshold,
+      )
+    )
+  }
 }

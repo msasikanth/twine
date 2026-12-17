@@ -25,7 +25,11 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.snapTo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,6 +69,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -351,6 +357,86 @@ internal fun resolveFoldableDrawerFlingTarget(
     currentOffset >= shiftPx * openThresholdFraction
   } else {
     currentOffset > shiftPx * (1f - closeThresholdFraction)
+  }
+}
+
+internal fun resolveInlineNavigationSwipeTarget(
+  isCurrentlyExpanded: Boolean,
+  directionalDragPx: Float,
+  directionalVelocityPxPerSec: Float,
+  distanceThresholdPx: Float,
+  velocityThresholdPx: Float,
+): Boolean {
+  return if (!isCurrentlyExpanded) {
+    directionalDragPx >= distanceThresholdPx || directionalVelocityPxPerSec >= velocityThresholdPx
+  } else {
+    !(directionalDragPx <= -distanceThresholdPx ||
+      directionalVelocityPxPerSec <= -velocityThresholdPx)
+  }
+}
+
+internal fun Modifier.inlineNavigationSwipeGesture(
+  enabled: Boolean,
+  isExpanded: Boolean,
+  isRtl: Boolean,
+  distanceThresholdPx: Float,
+  velocityThresholdPx: Float,
+  onExpandedChange: (Boolean) -> Unit,
+): Modifier {
+  if (!enabled) return this
+  return pointerInput(
+    isExpanded,
+    isRtl,
+    distanceThresholdPx,
+    velocityThresholdPx,
+    onExpandedChange,
+  ) {
+    awaitEachGesture {
+      val down = awaitFirstDown(requireUnconsumed = false)
+      var directionalOverSlop = 0f
+      val dragStart =
+        awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+          val directionalOver = if (isRtl) -over else over
+          val isActionableDirection =
+            (!isExpanded && directionalOver > 0f) || (isExpanded && directionalOver < 0f)
+          if (isActionableDirection) {
+            directionalOverSlop = directionalOver
+            change.consume()
+          }
+        } ?: return@awaitEachGesture
+
+      val isActionableDirection =
+        (!isExpanded && directionalOverSlop > 0f) || (isExpanded && directionalOverSlop < 0f)
+      if (!isActionableDirection) return@awaitEachGesture
+
+      val velocityTracker = VelocityTracker()
+      velocityTracker.addPosition(dragStart.uptimeMillis, dragStart.position)
+      var totalDirectionalDrag = directionalOverSlop
+
+      val completed =
+        horizontalDrag(dragStart.id) { change ->
+          val deltaX = change.positionChange().x
+          totalDirectionalDrag += if (isRtl) -deltaX else deltaX
+          velocityTracker.addPosition(change.uptimeMillis, change.position)
+          change.consume()
+        }
+
+      if (completed) {
+        val rawVelocityX = velocityTracker.calculateVelocity().x
+        val directionalVelocity = if (isRtl) -rawVelocityX else rawVelocityX
+        val target =
+          resolveInlineNavigationSwipeTarget(
+            isCurrentlyExpanded = isExpanded,
+            directionalDragPx = totalDirectionalDrag,
+            directionalVelocityPxPerSec = directionalVelocity,
+            distanceThresholdPx = distanceThresholdPx,
+            velocityThresholdPx = velocityThresholdPx,
+          )
+        if (target != isExpanded) {
+          onExpandedChange(target)
+        }
+      }
+    }
   }
 }
 
