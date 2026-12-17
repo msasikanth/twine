@@ -297,7 +297,9 @@ internal fun ReaderActionPill(
       }
     }
 
-    val showCenterAction =
+    Spacer(Modifier.width(8.dp))
+
+    val isCenterEnabled =
       when (mode) {
         is ReaderPillMode.Article -> mode.canLoadFullArticle
         is ReaderPillMode.PodcastUtility -> mode.canLoadFullArticle
@@ -305,65 +307,66 @@ internal fun ReaderActionPill(
         ReaderPillMode.Video -> true
       }
 
-    if (showCenterAction) {
-      Spacer(Modifier.width(8.dp))
+    val centerLabel =
+      when (mode) {
+        is ReaderPillMode.Article -> stringResource(Res.string.cdLoadFullArticle)
+        is ReaderPillMode.PodcastUtility ->
+          stringResource(
+            if (mode.showFullArticle) {
+              Res.string.readerCollapseEpisodePage
+            } else {
+              Res.string.readerLoadEpisodePage
+            }
+          )
+        is ReaderPillMode.PodcastMiniPlayer ->
+          stringResource(if (mode.isPlaying) Res.string.pause else Res.string.play)
+        ReaderPillMode.Video -> stringResource(Res.string.cdWatchVideo)
+      }
+    val centerIcon =
+      when (mode) {
+        is ReaderPillMode.Article,
+        is ReaderPillMode.PodcastUtility -> TwineIcons.ArticleShortcut
+        is ReaderPillMode.PodcastMiniPlayer ->
+          if (mode.isPlaying) TwineIcons.Pause else TwineIcons.Play
+        ReaderPillMode.Video -> TwineIcons.Play
+      }
+    val centerOnClick =
+      when (mode) {
+        is ReaderPillMode.Article,
+        is ReaderPillMode.PodcastUtility -> loadFullArticleClick
+        is ReaderPillMode.PodcastMiniPlayer -> onMiniPlayPauseClick
+        ReaderPillMode.Video -> watchVideoClick
+      }
+    val showProgress = mode is ReaderPillMode.PodcastMiniPlayer && mode.isBuffering
 
-      val centerLabel =
-        when (mode) {
-          is ReaderPillMode.Article -> stringResource(Res.string.cdLoadFullArticle)
-          is ReaderPillMode.PodcastUtility ->
-            stringResource(
-              if (mode.showFullArticle) {
-                Res.string.readerCollapseEpisodePage
-              } else {
-                Res.string.readerLoadEpisodePage
-              }
-            )
-          is ReaderPillMode.PodcastMiniPlayer ->
-            stringResource(if (mode.isPlaying) Res.string.pause else Res.string.play)
-          ReaderPillMode.Video -> stringResource(Res.string.cdWatchVideo)
-        }
-      val centerIcon =
-        when (mode) {
-          is ReaderPillMode.Article,
-          is ReaderPillMode.PodcastUtility -> TwineIcons.ArticleShortcut
-          is ReaderPillMode.PodcastMiniPlayer ->
-            if (mode.isPlaying) TwineIcons.Pause else TwineIcons.Play
-          ReaderPillMode.Video -> TwineIcons.Play
-        }
-      val centerOnClick =
-        when (mode) {
-          is ReaderPillMode.Article,
-          is ReaderPillMode.PodcastUtility -> loadFullArticleClick
-          is ReaderPillMode.PodcastMiniPlayer -> onMiniPlayPauseClick
-          ReaderPillMode.Video -> watchVideoClick
-        }
-      val showProgress = mode is ReaderPillMode.PodcastMiniPlayer && mode.isBuffering
-
-      ActionTooltip(label = centerLabel) {
-        BottomBarToggleIconButton(
-          label = centerLabel,
-          icon = centerIcon,
-          onClick = centerOnClick,
-          verticalPadding = { toggleVerticalPaddingState.value },
-          backgroundColor = {
+    ActionTooltip(label = centerLabel) {
+      BottomBarToggleIconButton(
+        label = centerLabel,
+        icon = centerIcon,
+        onClick = centerOnClick,
+        enabled = isCenterEnabled,
+        verticalPadding = { toggleVerticalPaddingState.value },
+        backgroundColor = {
+          val base =
             lerpColor(
               colorScheme.surfaceContainerHighest,
               colorScheme.primaryContainer,
               toggleProgressState.value,
             )
-          },
-          contentColor = {
+          if (isCenterEnabled) base else base.copy(alpha = 0.5f)
+        },
+        contentColor = {
+          val base =
             lerpColor(
               colorScheme.onSurface,
               colorScheme.onPrimaryContainer,
               toggleProgressState.value,
             )
-          },
-          minWidth = { toggleWidthState.value },
-          showProgress = showProgress,
-        )
-      }
+          if (isCenterEnabled) base else base.copy(alpha = 0.38f)
+        },
+        minWidth = { toggleWidthState.value },
+        showProgress = showProgress,
+      )
     }
 
     AnimatedVisibility(
@@ -675,6 +678,7 @@ private fun BottomBarToggleIconButton(
   contentColor: () -> Color,
   minWidth: () -> Dp,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   showProgress: Boolean = false,
 ) {
   Box(
@@ -706,7 +710,7 @@ private fun BottomBarToggleIconButton(
           role = Role.Button
           contentDescription = label
         }
-        .clickable { onClick() },
+        .clickable(enabled = enabled) { onClick() },
     contentAlignment = Alignment.Center,
   ) {
     Crossfade(
