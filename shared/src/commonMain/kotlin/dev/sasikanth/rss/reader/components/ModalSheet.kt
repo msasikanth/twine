@@ -20,8 +20,12 @@ package dev.sasikanth.rss.reader.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -55,7 +59,9 @@ internal fun ModalSheet(
   modifier: Modifier = Modifier,
   containerColor: Color = BottomSheetDefaults.ContainerColor,
   contentColor: Color = contentColorFor(containerColor),
-  contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
+  contentWindowInsets: @Composable () -> WindowInsets = {
+    BottomSheetDefaults.standardWindowInsets
+  },
   sheetState: SheetState =
     rememberBottomSheetState(
       initialValue = SheetValue.Hidden,
@@ -67,11 +73,13 @@ internal fun ModalSheet(
   val coroutineScope = rememberCoroutineScope()
 
   ModalBottomSheet(
-    modifier = modifier,
+    modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     onDismissRequest = onDismissRequest,
     containerColor = containerColor,
     contentColor = contentColor,
-    contentWindowInsets = contentWindowInsets,
+    contentWindowInsets = {
+      contentWindowInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    },
     sheetState = sheetState,
     dragHandle = if (isDesktop) null else ({ BottomSheetDefaults.DragHandle() }),
   ) {

@@ -31,17 +31,7 @@
             ]
           },
           "fill": {
-            "automatic-gradient": "extended-gray:1.00000,1.00000",
-            "orientation": {
-              "start": {
-                "x": 0.5,
-                "y": 1
-              },
-              "stop": {
-                "x": 0.5,
-                "y": 0.3
-              }
-            }
+            "solid": "extended-gray:1.00000,1.00000"
           }
         }
       ],

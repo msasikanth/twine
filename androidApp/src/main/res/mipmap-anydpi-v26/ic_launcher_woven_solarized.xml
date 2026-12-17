@@ -19,5 +19,5 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
   <background android:drawable="@drawable/ic_launcher_background_woven_solarized" />
   <foreground android:drawable="@drawable/ic_launcher_foreground_woven_solarized" />
-  <monochrome android:drawable="@drawable/ic_launcher_foreground_classic" />
+  <monochrome android:drawable="@drawable/ic_launcher_foreground_classic_solid" />
 </adaptive-icon>

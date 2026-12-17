@@ -824,7 +824,7 @@ private fun DiscoveryFeedActionButtonInteractivePreview() {
           buttonState = DiscoveryFeedActionState.Added
         }
         DiscoveryFeedActionState.Added -> {
-          delay(2000)
+          delay(1200)
           buttonState = DiscoveryFeedActionState.Remove
         }
         else -> Unit
