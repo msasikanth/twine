@@ -728,6 +728,9 @@
     <item quantity="other">%1$d feeds need attention</item>
   </plurals>
   <string name="feedHealthSummarySubtitle">%1$d healthy · %2$d inactive · %3$d paused</string>
+  <string name="feedHealthSummaryHealthyCount">%1$d healthy</string>
+  <string name="feedHealthSummaryInactiveCount">%1$d inactive</string>
+  <string name="feedHealthSummaryPausedCount">%1$d paused</string>
   <string name="feedHealthServerManagedNotice">Feed updates are managed by your connected server. Sync errors and posting activity are shown here.</string>
   <string name="feedHealthLastUpdated">Updated %1$s</string>
   <string name="feedHealthLastAttempt">Attempted %1$s</string>
