@@ -32,13 +32,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -70,6 +67,15 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateMeasurement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -80,10 +86,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.window.core.layout.WindowSizeClass
 import coil3.compose.AsyncImage as CoilAsyncImage
 import coil3.compose.LocalPlatformContext
@@ -380,9 +388,7 @@ internal fun ExpandedPostListItem(
 
         Box(
           modifier =
-            Modifier.fillMaxWidth()
-              .heightIn(max = imageMaxHeight)
-              .aspectRatio(16f / 9f)
+            Modifier.expandedImageSize(aspectRatio = 16f / 9f, maxHeight = imageMaxHeight)
               .then(imageTransition.modifier)
         ) {
           CoilAsyncImage(
@@ -1178,4 +1184,100 @@ internal fun buildSearchSnippetAnnotatedString(
     }
     cursor = end + 1
   }
+}
+
+internal fun calculateExpandedPostImageHeightPx(
+  widthPx: Int,
+  aspectRatio: Float,
+  maxHeightPx: Int,
+  minHeightPx: Int = 0,
+): Int {
+  val aspectHeight = (widthPx / aspectRatio).roundToInt()
+  val clampedMax = maxHeightPx.coerceAtLeast(minHeightPx)
+  return aspectHeight.coerceIn(minHeightPx, clampedMax)
+}
+
+private fun Modifier.expandedImageSize(aspectRatio: Float, maxHeight: Dp): Modifier =
+  this then ExpandedImageSizeElement(aspectRatio = aspectRatio, maxHeight = maxHeight)
+
+private data class ExpandedImageSizeElement(
+  private val aspectRatio: Float,
+  private val maxHeight: Dp,
+) : ModifierNodeElement<ExpandedImageSizeNode>() {
+  override fun create(): ExpandedImageSizeNode =
+    ExpandedImageSizeNode(aspectRatio = aspectRatio, maxHeight = maxHeight)
+
+  override fun update(node: ExpandedImageSizeNode) {
+    if (node.aspectRatio != aspectRatio || node.maxHeight != maxHeight) {
+      node.aspectRatio = aspectRatio
+      node.maxHeight = maxHeight
+      node.invalidateMeasurement()
+    }
+  }
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "expandedImageSize"
+    properties["aspectRatio"] = aspectRatio
+    properties["maxHeight"] = maxHeight
+  }
+}
+
+private class ExpandedImageSizeNode(var aspectRatio: Float, var maxHeight: Dp) :
+  LayoutModifierNode, Modifier.Node() {
+  override fun MeasureScope.measure(
+    measurable: Measurable,
+    constraints: Constraints,
+  ): MeasureResult {
+    if (!constraints.hasBoundedWidth) {
+      val placeable = measurable.measure(constraints)
+      return layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+    val width = constraints.maxWidth
+    val maxHeightPx =
+      if (maxHeight.isSpecified) {
+        maxHeight.roundToPx().coerceAtMost(constraints.maxHeight)
+      } else {
+        constraints.maxHeight
+      }
+    val height =
+      calculateExpandedPostImageHeightPx(
+        widthPx = width,
+        aspectRatio = aspectRatio,
+        maxHeightPx = maxHeightPx,
+        minHeightPx = constraints.minHeight,
+      )
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    return layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+  }
+
+  override fun IntrinsicMeasureScope.minIntrinsicHeight(
+    measurable: IntrinsicMeasurable,
+    width: Int,
+  ): Int =
+    if (width != Constraints.Infinity) {
+      val maxHeightPx = if (maxHeight.isSpecified) maxHeight.roundToPx() else Int.MAX_VALUE
+      calculateExpandedPostImageHeightPx(
+        widthPx = width,
+        aspectRatio = aspectRatio,
+        maxHeightPx = maxHeightPx,
+      )
+    } else {
+      measurable.minIntrinsicHeight(width)
+    }
+
+  override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+    measurable: IntrinsicMeasurable,
+    width: Int,
+  ): Int =
+    if (width != Constraints.Infinity) {
+      val maxHeightPx = if (maxHeight.isSpecified) maxHeight.roundToPx() else Int.MAX_VALUE
+      calculateExpandedPostImageHeightPx(
+        widthPx = width,
+        aspectRatio = aspectRatio,
+        maxHeightPx = maxHeightPx,
+      )
+    } else {
+      measurable.maxIntrinsicHeight(width)
+    }
 }

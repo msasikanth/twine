@@ -17,9 +17,20 @@
 
 package dev.sasikanth.rss.reader.app
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.snapTo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,19 +46,21 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -56,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -70,12 +84,13 @@ import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.DRAWER_PIXEL_VISIBILITY_THRESHOLD
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
 
 internal val LocalIsFloatingPane = staticCompositionLocalOf { false }
 internal val LocalFloatingPaneBottomBarPadding = staticCompositionLocalOf { 16.dp }
@@ -326,6 +341,107 @@ internal fun FloatingPaneContainer(
   }
 }
 
+internal fun resolveFoldableDrawerFlingTarget(
+  currentOffset: Float,
+  shiftPx: Float,
+  velocity: Float,
+  velocityThresholdPx: Float,
+  isCurrentlyOpen: Boolean,
+  openThresholdFraction: Float = 0.35f,
+  closeThresholdFraction: Float = 0.35f,
+): Boolean {
+  if (shiftPx <= 0f) return false
+  if (velocity >= velocityThresholdPx) return true
+  if (velocity <= -velocityThresholdPx) return false
+  return if (!isCurrentlyOpen) {
+    currentOffset >= shiftPx * openThresholdFraction
+  } else {
+    currentOffset > shiftPx * (1f - closeThresholdFraction)
+  }
+}
+
+internal fun resolveInlineNavigationSwipeTarget(
+  isCurrentlyExpanded: Boolean,
+  directionalDragPx: Float,
+  directionalVelocityPxPerSec: Float,
+  distanceThresholdPx: Float,
+  velocityThresholdPx: Float,
+): Boolean {
+  return if (!isCurrentlyExpanded) {
+    directionalDragPx >= distanceThresholdPx || directionalVelocityPxPerSec >= velocityThresholdPx
+  } else {
+    !(directionalDragPx <= -distanceThresholdPx ||
+      directionalVelocityPxPerSec <= -velocityThresholdPx)
+  }
+}
+
+internal fun Modifier.inlineNavigationSwipeGesture(
+  enabled: Boolean,
+  isExpanded: Boolean,
+  isRtl: Boolean,
+  distanceThresholdPx: Float,
+  velocityThresholdPx: Float,
+  onExpandedChange: (Boolean) -> Unit,
+): Modifier {
+  if (!enabled) return this
+  return pointerInput(
+    isExpanded,
+    isRtl,
+    distanceThresholdPx,
+    velocityThresholdPx,
+    onExpandedChange,
+  ) {
+    awaitEachGesture {
+      val down = awaitFirstDown(requireUnconsumed = false)
+      var directionalOverSlop = 0f
+      val dragStart =
+        awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+          val directionalOver = if (isRtl) -over else over
+          val isActionableDirection =
+            (!isExpanded && directionalOver > 0f) || (isExpanded && directionalOver < 0f)
+          if (isActionableDirection) {
+            directionalOverSlop = directionalOver
+            change.consume()
+          }
+        } ?: return@awaitEachGesture
+
+      val isActionableDirection =
+        (!isExpanded && directionalOverSlop > 0f) || (isExpanded && directionalOverSlop < 0f)
+      if (!isActionableDirection) return@awaitEachGesture
+
+      val velocityTracker = VelocityTracker()
+      velocityTracker.addPosition(dragStart.uptimeMillis, dragStart.position)
+      var totalDirectionalDrag = directionalOverSlop
+
+      val completed =
+        horizontalDrag(dragStart.id) { change ->
+          val deltaX = change.positionChange().x
+          totalDirectionalDrag += if (isRtl) -deltaX else deltaX
+          velocityTracker.addPosition(change.uptimeMillis, change.position)
+          change.consume()
+        }
+
+      if (completed) {
+        val rawVelocityX = velocityTracker.calculateVelocity().x
+        val directionalVelocity = if (isRtl) -rawVelocityX else rawVelocityX
+        val target =
+          resolveInlineNavigationSwipeTarget(
+            isCurrentlyExpanded = isExpanded,
+            directionalDragPx = totalDirectionalDrag,
+            directionalVelocityPxPerSec = directionalVelocity,
+            distanceThresholdPx = distanceThresholdPx,
+            velocityThresholdPx = velocityThresholdPx,
+          )
+        if (target != isExpanded) {
+          onExpandedChange(target)
+        }
+      }
+    }
+  }
+}
+
+private class ActiveFlingTargetRef(var value: DrawerValue? = null)
+
 @Composable
 internal fun FoldableDrawerDeckLayout(
   enabled: Boolean,
@@ -338,35 +454,141 @@ internal fun FoldableDrawerDeckLayout(
 ) {
   val density = LocalDensity.current
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-  val coroutineScope = rememberCoroutineScope()
-  val currentOnDrawerOpenChange by rememberUpdatedState(onDrawerOpenChange)
+  val currentEnabled by rememberUpdatedState(enabled)
   val effectiveDrawerOpen = enabled && isDrawerOpen
-  val progress = remember { Animatable(if (effectiveDrawerOpen) 1f else 0f) }
-  var isOpeningDrag by remember { mutableStateOf(false) }
-  var isClosingDrag by remember { mutableStateOf(false) }
-  val isDragging = enabled && (isOpeningDrag || isClosingDrag)
+  val effectiveDrawerOpenState = rememberUpdatedState(effectiveDrawerOpen)
+  val currentOnDrawerOpenChange by rememberUpdatedState(onDrawerOpenChange)
 
-  LaunchedEffect(enabled) {
-    if (!enabled) {
-      isOpeningDrag = false
-      isClosingDrag = false
-      progress.snapTo(0f)
+  val shiftPx = with(density) { (FoldableDrawerWidth + FoldableDrawerGap).toPx() }
+  val velocityThresholdPx = with(density) { 125.dp.toPx() }
+  val currentShiftPx by rememberUpdatedState(shiftPx)
+  val currentVelocityThresholdPx by rememberUpdatedState(velocityThresholdPx)
+
+  val anchors =
+    remember(shiftPx) {
+      DraggableAnchors {
+        DrawerValue.Closed at 0f
+        DrawerValue.Open at shiftPx
+      }
+    }
+  val anchoredState = remember {
+    AnchoredDraggableState(
+      initialValue = if (effectiveDrawerOpen) DrawerValue.Open else DrawerValue.Closed,
+      anchors = anchors,
+    )
+  }
+  SideEffect {
+    if (anchoredState.anchors != anchors) {
+      anchoredState.updateAnchors(anchors)
     }
   }
 
-  LaunchedEffect(enabled, effectiveDrawerOpen, isDragging) {
-    if (enabled && !isDragging) {
-      progress.animateTo(
-        targetValue = if (effectiveDrawerOpen) 1f else 0f,
-        animationSpec = screenTransitionSpring(),
+  val activeFlingTargetRef = remember { ActiveFlingTargetRef() }
+  val flingBehavior =
+    remember(anchoredState) {
+      object : FlingBehavior {
+        override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+          val startOffset = anchoredState.offset.takeUnless { it.isNaN() } ?: return 0f
+          val shouldOpen =
+            resolveFoldableDrawerFlingTarget(
+              currentOffset = startOffset,
+              shiftPx = currentShiftPx,
+              velocity = initialVelocity,
+              velocityThresholdPx = currentVelocityThresholdPx,
+              isCurrentlyOpen = effectiveDrawerOpenState.value,
+            )
+          val targetAnchor = if (shouldOpen) DrawerValue.Open else DrawerValue.Closed
+          val targetOffset = anchoredState.anchors.positionOf(targetAnchor)
+          if (targetOffset.isNaN()) return 0f
+
+          activeFlingTargetRef.value = targetAnchor
+          try {
+            if (shouldOpen != effectiveDrawerOpenState.value) {
+              currentOnDrawerOpenChange(shouldOpen)
+            }
+            animate(
+              initialValue = startOffset,
+              targetValue = targetOffset,
+              initialVelocity = initialVelocity,
+              animationSpec =
+                screenTransitionSpring(visibilityThreshold = DRAWER_PIXEL_VISIBILITY_THRESHOLD),
+            ) { value, _ ->
+              val clampedValue = value.coerceIn(0f, currentShiftPx)
+              val current = anchoredState.offset.takeUnless { it.isNaN() } ?: clampedValue
+              val delta = clampedValue - current
+              if (delta != 0f) {
+                scrollBy(delta)
+              }
+            }
+            val finalCurrent = anchoredState.offset.takeUnless { it.isNaN() } ?: targetOffset
+            if (finalCurrent != targetOffset) {
+              scrollBy(targetOffset - finalCurrent)
+            }
+            return 0f
+          } finally {
+            if (activeFlingTargetRef.value == targetAnchor) {
+              activeFlingTargetRef.value = null
+            }
+          }
+        }
+      }
+    }
+
+  LaunchedEffect(enabled) {
+    if (!enabled) {
+      anchoredState.snapTo(DrawerValue.Closed)
+    }
+  }
+
+  val targetDrawerValue = if (effectiveDrawerOpen) DrawerValue.Open else DrawerValue.Closed
+  LaunchedEffect(enabled, targetDrawerValue) {
+    if (
+      enabled &&
+        anchoredState.settledValue != targetDrawerValue &&
+        activeFlingTargetRef.value != targetDrawerValue
+    ) {
+      anchoredState.animateTo(
+        targetValue = targetDrawerValue,
+        animationSpec =
+          screenTransitionSpring(visibilityThreshold = DRAWER_PIXEL_VISIBILITY_THRESHOLD),
       )
     }
   }
 
-  val shiftPx = with(density) { (FoldableDrawerWidth + FoldableDrawerGap).toPx() }
-  val isDrawerVisible = enabled && (effectiveDrawerOpen || progress.value > 0.001f)
+  LaunchedEffect(anchoredState) {
+    snapshotFlow { anchoredState.settledValue }
+      .drop(1)
+      .collect { settled ->
+        if (currentEnabled && activeFlingTargetRef.value == null) {
+          val isSettledOpen = settled == DrawerValue.Open
+          if (isSettledOpen != effectiveDrawerOpenState.value) {
+            currentOnDrawerOpenChange(isSettledOpen)
+          }
+        }
+      }
+  }
 
-  Box(modifier = modifier.fillMaxSize().then(if (enabled) Modifier.clipToBounds() else Modifier)) {
+  val isDrawerVisible by
+    remember(enabled, anchoredState) {
+      derivedStateOf {
+        val offset = anchoredState.offset
+        enabled && (effectiveDrawerOpenState.value || (!offset.isNaN() && offset > 0.5f))
+      }
+    }
+
+  Box(
+    modifier =
+      modifier
+        .fillMaxSize()
+        .then(if (enabled) Modifier.clipToBounds() else Modifier)
+        .anchoredDraggable(
+          state = anchoredState,
+          reverseDirection = isRtl,
+          orientation = Orientation.Horizontal,
+          enabled = enabled && gesturesEnabled,
+          flingBehavior = flingBehavior,
+        )
+  ) {
     Layout(
       modifier = Modifier.fillMaxSize(),
       content = {
@@ -386,7 +608,13 @@ internal fun FoldableDrawerDeckLayout(
       val contentPlaceable = measurables[0].measure(constraints)
       val drawerPlaceable = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0))
 
-      val currentProgress = if (enabled) progress.value else 0f
+      val rawOffset = anchoredState.offset
+      val currentProgress =
+        if (enabled && shiftPx > 0f && !rawOffset.isNaN()) {
+          (rawOffset / shiftPx).coerceIn(0f, 1f)
+        } else {
+          0f
+        }
       val contentOffsetX = (shiftPx * currentProgress).roundToInt()
 
       layout(constraints.maxWidth, constraints.maxHeight) {
@@ -398,52 +626,7 @@ internal fun FoldableDrawerDeckLayout(
       }
     }
 
-    if (enabled && gesturesEnabled && (!effectiveDrawerOpen || isOpeningDrag) && !isClosingDrag) {
-      Box(
-        modifier =
-          Modifier.align(Alignment.CenterStart).fillMaxHeight().width(32.dp).pointerInput(
-            shiftPx,
-            isRtl,
-          ) {
-            val velocityTracker = VelocityTracker()
-            detectHorizontalDragGestures(
-              onDragStart = {
-                isOpeningDrag = true
-                velocityTracker.resetTracking()
-              },
-              onDragEnd = {
-                val velocityX = velocityTracker.calculateVelocity().x
-                val directionalVelocity = if (isRtl) -velocityX else velocityX
-                val shouldOpen = directionalVelocity > 300f || progress.value >= 0.35f
-                isOpeningDrag = false
-                currentOnDrawerOpenChange(shouldOpen)
-                coroutineScope.launch {
-                  progress.animateTo(
-                    targetValue = if (shouldOpen) 1f else 0f,
-                    animationSpec = screenTransitionSpring(),
-                  )
-                }
-              },
-              onDragCancel = {
-                isOpeningDrag = false
-                currentOnDrawerOpenChange(false)
-                coroutineScope.launch {
-                  progress.animateTo(0f, animationSpec = screenTransitionSpring())
-                }
-              },
-              onHorizontalDrag = { change, dragAmount ->
-                change.consume()
-                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                val delta = if (isRtl) -dragAmount else dragAmount
-                val next = (progress.value + delta / shiftPx).coerceIn(0f, 1f)
-                coroutineScope.launch { progress.snapTo(next) }
-              },
-            )
-          }
-      )
-    }
-
-    if (enabled && (effectiveDrawerOpen || isClosingDrag)) {
+    if (enabled && gesturesEnabled && effectiveDrawerOpen) {
       Box(
         modifier =
           Modifier.fillMaxSize()
@@ -455,47 +638,7 @@ internal fun FoldableDrawerDeckLayout(
             .padding(
               start = FoldablePaneOuterHorizontalPadding + FoldableDrawerWidth + FoldableDrawerGap
             )
-            .pointerInput(shiftPx, isRtl) { detectTapGestures { currentOnDrawerOpenChange(false) } }
-            .pointerInput(shiftPx, isRtl) {
-              val velocityTracker = VelocityTracker()
-              detectHorizontalDragGestures(
-                onDragStart = {
-                  isClosingDrag = true
-                  velocityTracker.resetTracking()
-                },
-                onDragEnd = {
-                  val velocityX = velocityTracker.calculateVelocity().x
-                  val directionalVelocity = if (isRtl) -velocityX else velocityX
-                  val shouldKeepOpen =
-                    directionalVelocity > -300f &&
-                      (directionalVelocity > 300f || progress.value >= 0.5f)
-                  isClosingDrag = false
-                  currentOnDrawerOpenChange(shouldKeepOpen)
-                  coroutineScope.launch {
-                    progress.animateTo(
-                      targetValue = if (shouldKeepOpen) 1f else 0f,
-                      animationSpec = screenTransitionSpring(),
-                    )
-                  }
-                },
-                onDragCancel = {
-                  isClosingDrag = false
-                  coroutineScope.launch {
-                    progress.animateTo(
-                      targetValue = if (isDrawerOpen) 1f else 0f,
-                      animationSpec = screenTransitionSpring(),
-                    )
-                  }
-                },
-                onHorizontalDrag = { change, dragAmount ->
-                  change.consume()
-                  velocityTracker.addPosition(change.uptimeMillis, change.position)
-                  val delta = if (isRtl) -dragAmount else dragAmount
-                  val next = (progress.value + delta / shiftPx).coerceIn(0f, 1f)
-                  coroutineScope.launch { progress.snapTo(next) }
-                },
-              )
-            }
+            .pointerInput(Unit) { detectTapGestures { currentOnDrawerOpenChange(false) } }
       )
     }
   }
