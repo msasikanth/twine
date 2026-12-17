@@ -30,20 +30,25 @@ private val dateTimeFormatters =
 
 @Throws(DateTimeFormatException::class)
 actual fun String?.dateStringToEpochMillis(clock: Clock): Long? {
-  if (this.isNullOrBlank()) return null
+  val trimmed = this?.trim()
+  if (trimmed.isNullOrEmpty()) return null
+
+  parseIso8601ToEpochMillis(trimmed)?.let {
+    return it
+  }
 
   val currentDate =
     clock.now().toLocalDateTime(TimeZone.currentSystemDefault()).toJavaLocalDateTime()
 
   for (dateTimeFormatter in dateTimeFormatters) {
-    if (!dateTimeFormatter.canParse(this)) continue
+    if (!dateTimeFormatter.canParse(trimmed)) continue
 
     try {
-      val parsedValue = parseToInstant(dateTimeFormatter, this)
+      val parsedValue = parseToInstant(dateTimeFormatter, trimmed)
       return parsedValue.toEpochMilli()
     } catch (e: Exception) {
       try {
-        val parsedValue = fallbackParseToInstant(currentDate, dateTimeFormatter, this)
+        val parsedValue = fallbackParseToInstant(currentDate, dateTimeFormatter, trimmed)
         return parsedValue.toEpochMilli()
       } catch (e: Exception) {
         // no-op

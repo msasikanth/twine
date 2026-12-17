@@ -188,8 +188,13 @@ class AllPostsPager(
   val unreadSinceLastSync: StateFlow<UnreadSinceLastSync?> = _unreadSinceLastSync.asStateFlow()
 
   init {
+    observeUnreadSessionReset()
     observeHasUnreadPosts()
     observeHasNewerArticles()
+  }
+
+  private fun observeUnreadSessionReset() {
+    baseParameters.onEach { rssRepository.clearUnreadSessionPosts() }.launchIn(coroutineScope)
   }
 
   private fun observeHasNewerArticles() {

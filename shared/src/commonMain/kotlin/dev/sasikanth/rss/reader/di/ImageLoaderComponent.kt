@@ -25,8 +25,13 @@ import coil3.svg.SvgDecoder
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.components.image.YouTubeThumbnailInterceptor
 import dev.sasikanth.rss.reader.di.scopes.AppScope
+import dev.sasikanth.rss.reader.favicons.FavIconImageLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import me.tatarka.inject.annotations.Provides
 import okio.Path.Companion.toPath
+
+private val sharedImageDecoderDispatcher = Dispatchers.IO.limitedParallelism(4)
 
 expect interface ImageLoaderPlatformComponent
 
@@ -37,12 +42,15 @@ interface ImageLoaderComponent : ImageLoaderPlatformComponent {
   @Provides
   @AppScope
   fun imageLoader(platformContext: PlatformContext, appInfo: AppInfo): ImageLoader {
+    FavIconImageLoader.configure(cachePath = appInfo.cachePath())
+
     return ImageLoader.Builder(platformContext)
+      .decoderCoroutineContext(sharedImageDecoderDispatcher)
       .components {
         add(SvgDecoder.Factory())
         add(YouTubeThumbnailInterceptor())
       }
-      .memoryCache { MemoryCache.Builder().maxSizePercent(platformContext, percent = 0.25).build() }
+      .memoryCache { MemoryCache.Builder().maxSizePercent(platformContext, percent = 0.20).build() }
       .diskCache {
         DiskCache.Builder()
           .directory(appInfo.cachePath().toPath().resolve("dev_sasikanth_rss_reader_images_cache"))

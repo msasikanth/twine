@@ -18,22 +18,34 @@
 package dev.sasikanth.rss.reader.core.network
 
 import com.fleeksoft.ksoup.Ksoup
+import com.fleeksoft.ksoup.nodes.Document
+import com.fleeksoft.ksoup.nodes.Element
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.User
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.UserAgent
-import io.ktor.client.request.get
 import io.ktor.client.request.headers
 import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
+import io.ktor.http.charset
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.cancel
+import io.ktor.utils.io.charsets.Charsets
+import io.ktor.utils.io.charsets.decode
+import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.io.Buffer
 import me.tatarka.inject.annotations.Inject
 
 @Inject
@@ -45,7 +57,10 @@ class FullArticleFetcher(
 ) {
 
   companion object {
-    private const val MAX_CONTENT_SIZE = 10 * 1024 * 1024 // 10MB
+    internal const val MAX_CONTENT_SIZE = 4 * 1024 * 1024 // 4MB
+    private const val CHUNK_SIZE = 8 * 1024
+    private const val MAX_CONCURRENT_FETCHES = 3
+    private val fetchSemaphore = Semaphore(MAX_CONCURRENT_FETCHES)
     private const val CHROME_VERSION = "140"
     private const val BROWSER_USER_AGENT =
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -72,21 +87,25 @@ class FullArticleFetcher(
   suspend fun fetch(url: String, remoteId: String? = null): Result<String> {
     return withContext(dispatchersProvider.io) {
       try {
-        val user = user()
-        val htmlDocument =
-          when {
-            user != null &&
-              !(remoteId.isNullOrBlank()) &&
-              user.serviceType == ServiceType.MINIFLUX -> {
-              val content = minifluxSource.fetchEntryContent(remoteId.toLong()).content
-              cleanHtml(content)
+        fetchSemaphore.withPermit {
+          val user = user()
+          val htmlDocument =
+            when {
+              user != null &&
+                !(remoteId.isNullOrBlank()) &&
+                user.serviceType == ServiceType.MINIFLUX -> {
+                val content = minifluxSource.fetchEntryContent(remoteId.toLong()).content
+                cleanHtml(content)
+              }
+              else -> {
+                fetchFullArticleByUrl(url)
+              }
             }
-            else -> {
-              fetchFullArticleByUrl(url)
-            }
-          }
 
-        Result.success(htmlDocument)
+          Result.success(htmlDocument)
+        }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Result.failure(e)
       }
@@ -156,27 +175,115 @@ class FullArticleFetcher(
           throw Exception("No content to read")
         }
 
-        val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
-        if (contentLength != null && contentLength > MAX_CONTENT_SIZE) {
-          throw Exception("Content too large: $contentLength bytes")
-        }
-
-        val htmlContent = response.bodyAsText()
+        val htmlContent = readBoundedText(response, MAX_CONTENT_SIZE)
         if (isJsRequired(htmlContent)) {
           throw Exception("JavaScript is required to view this content")
         }
 
-        cleanHtml(htmlContent)
+        val fragment = runCatching { Url(url).fragment.ifBlank { null } }.getOrNull()
+        cleanHtml(htmlContent, fragment)
       }
   }
 
-  private fun cleanHtml(htmlContent: String): String {
+  private suspend fun readBoundedText(response: HttpResponse, maxBytes: Int): String {
+    val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+    if (contentLength != null && contentLength > maxBytes) {
+      throw Exception("Content too large: $contentLength bytes")
+    }
+
+    val channel = response.bodyAsChannel()
+    val accumulated = Buffer()
+    val chunk = ByteArray(CHUNK_SIZE)
+    var totalRead = 0
+
+    try {
+      while (true) {
+        val remaining = maxBytes - totalRead
+        val toRead = minOf(chunk.size, remaining + 1)
+        val bytesRead = channel.readAvailable(chunk, 0, toRead)
+        if (bytesRead < 0) break
+        if (bytesRead == 0) continue
+
+        if (totalRead + bytesRead > maxBytes) {
+          throw Exception("Content too large: exceeded $maxBytes bytes")
+        }
+
+        accumulated.write(chunk, 0, bytesRead)
+        totalRead += bytesRead
+      }
+    } finally {
+      channel.cancel()
+    }
+
+    val charset = runCatching { response.charset() }.getOrNull() ?: Charsets.UTF_8
+    return charset.newDecoder().decode(accumulated)
+  }
+
+  private fun cleanHtml(htmlContent: String, fragment: String? = null): String {
+    if (htmlContent.length > MAX_CONTENT_SIZE) {
+      throw Exception("Content too large: ${htmlContent.length} chars")
+    }
     return Ksoup.parse(htmlContent)
-      .also {
-        it.head().remove()
-        it.select("script, style, noscript").remove()
+      .also { document ->
+        document.head().remove()
+        document.select("script, style, noscript").remove()
+
+        if (!fragment.isNullOrBlank()) {
+          val fragmentHtml = extractFragmentHtml(document, fragment)
+          if (fragmentHtml != null) {
+            document.body().html(fragmentHtml)
+          }
+        }
       }
       .html()
+  }
+
+  private fun extractFragmentHtml(document: Document, fragment: String): String? {
+    val rawTarget =
+      document.getElementById(fragment)
+        ?: document.getElementsByAttributeValue("name", fragment).firstOrNull()
+        ?: return null
+
+    val target =
+      if (
+        rawTarget.tagName() == "a" &&
+          rawTarget.text().isBlank() &&
+          headingLevel(rawTarget.parent()) != null
+      ) {
+        rawTarget.parent()!!
+      } else {
+        rawTarget
+      }
+
+    val targetHeadingLevel = headingLevel(target)
+    if (targetHeadingLevel != null) {
+      return buildString {
+        append(target.outerHtml())
+        var sibling = target.nextElementSibling()
+        while (sibling != null) {
+          val siblingHeadingLevel = headingLevel(sibling)
+          if (siblingHeadingLevel != null && siblingHeadingLevel <= targetHeadingLevel) {
+            break
+          }
+          append(sibling.outerHtml())
+          sibling = sibling.nextElementSibling()
+        }
+      }
+    }
+
+    if (target.text().isBlank() && target.childrenSize() == 0) {
+      return null
+    }
+
+    return target.outerHtml()
+  }
+
+  private fun headingLevel(element: Element?): Int? {
+    val tagName = element?.tagName() ?: return null
+    if (tagName.length == 2 && tagName[0] == 'h' && tagName[1] in '1'..'6') {
+      return tagName[1].digitToInt()
+    }
+    return null
   }
 
   private fun isJsRequired(html: String): Boolean {

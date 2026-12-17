@@ -20,21 +20,18 @@ package dev.sasikanth.rss.reader.home.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
@@ -52,23 +49,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
 import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.utils.smoothVerticalFade
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalAppFontScale
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.appBarAllFeeds
@@ -85,59 +87,43 @@ import twine.shared.generated.resources.postsToday
 import twine.shared.generated.resources.postsUnread
 import twine.shared.generated.resources.screenHome
 
-private const val APP_BAR_OPAQUE_THRESHOLD = 200f
-
 @Composable
 internal fun HomeTopAppBar(
   source: Source?,
   postsType: PostsType,
+  postsSortOrder: PostsSortOrder,
+  showPostsSortFilter: Boolean,
   listState: LazyListState,
   hasUnreadPosts: Boolean,
   confirmMarkAllAsRead: Boolean,
   modifier: Modifier = Modifier,
   showBackButton: Boolean = false,
+  isDrawerOpen: Boolean = false,
   onMenuClicked: (() -> Unit)? = null,
   onBackClicked: () -> Unit = {},
   onShowPostsSortFilter: () -> Unit,
+  onApplyPostsSortFilter: (PostsType, PostsSortOrder) -> Unit,
+  onDismissPostsSortFilter: () -> Unit,
   onMarkPostsAsRead: (Source?) -> Unit,
 ) {
-  val backgroundAlphaProvider =
-    remember(listState) {
-      {
-        if (listState.firstVisibleItemIndex == 0) {
-          (listState.firstVisibleItemScrollOffset / APP_BAR_OPAQUE_THRESHOLD).coerceIn(0f, 1f)
-        } else {
-          1f
-        }
-      }
-    }
   var hasUnreadPosts by remember(hasUnreadPosts) { mutableStateOf(hasUnreadPosts) }
   var showConfirmDialog by remember { mutableStateOf(false) }
 
-  val backgroundColor = AppTheme.colorScheme.backdrop
-  val gradientFadeHeight = with(LocalDensity.current) { 72.dp.toPx() }
+  val colorScheme = AppTheme.colorScheme
   TopAppBar(
-    modifier =
-      modifier.drawWithCache {
-        // Extends past the toolbar bounds so scrolled content fades out
-        // smoothly instead of getting cut off at the toolbar's bottom edge
-        val gradientHeight = size.height + gradientFadeHeight
-        val brush =
-          smoothVerticalFade(
-            color = backgroundColor,
-            endY = gradientHeight,
-            solidFraction = size.height / gradientHeight,
-          )
-        val gradientSize = size.copy(height = gradientHeight)
-        onDrawBehind {
-          drawRect(brush = brush, size = gradientSize, alpha = backgroundAlphaProvider())
-        }
-      },
+    expandedHeight =
+      TopAppBarDefaults.TopAppBarExpandedHeight * LocalAppFontScale.current.coerceAtLeast(1f),
+    modifier = modifier,
     contentPadding = PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
     title = { SourceInfo(source = source) },
     navigationIcon = {
       if (showBackButton || onMenuClicked != null) {
-        val icon = if (showBackButton) TwineIcons.ArrowBack else TwineIcons.Menu
+        val icon =
+          when {
+            showBackButton -> TwineIcons.ArrowBack
+            isDrawerOpen -> TwineIcons.MenuOpen
+            else -> TwineIcons.Menu
+          }
         val label =
           if (showBackButton) {
             stringResource(Res.string.buttonGoBack)
@@ -160,37 +146,56 @@ internal fun HomeTopAppBar(
       }
     },
     actions = {
-      AnimatedContent(hasUnreadPosts, transitionSpec = { fadeIn().togetherWith(fadeOut()) }) {
-        Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-          Spacer(Modifier.width(12.dp))
+      val isExpandedWidth =
+        LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
+          WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
+        )
 
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(12.dp))
+
+        Box {
           PostTypePill(postsType = postsType, onClick = onShowPostsSortFilter)
 
-          AnimatedVisibility(
-            visible = it,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
-          ) {
-            Row {
-              Spacer(Modifier.width(12.dp))
+          if (isExpandedWidth) {
+            PostsPreferencesPopover(
+              expanded = showPostsSortFilter,
+              postsType = postsType,
+              postsSortOrder = postsSortOrder,
+              onApply = onApplyPostsSortFilter,
+              onDismiss = onDismissPostsSortFilter,
+            )
+          }
+        }
 
-              CircularIconButton(
-                icon = TwineIcons.MarkAllAsRead,
-                label = stringResource(Res.string.markAllAsRead),
-                enabled = it,
-                backgroundColor = AppTheme.colorScheme.inverseSurface,
-                contentColor = AppTheme.colorScheme.inverseOnSurface,
-                borderColor = Color.Transparent,
-                onClick = {
-                  if (confirmMarkAllAsRead) {
-                    showConfirmDialog = true
-                  } else {
-                    hasUnreadPosts = false
-                    onMarkPostsAsRead(source)
-                  }
-                },
-              )
-            }
+        AnimatedVisibility(
+          visible = hasUnreadPosts,
+          enter =
+            fadeIn(FloatingEnterEffectSpec) +
+              scaleIn(animationSpec = floatingQuickSpring(), initialScale = 0.88f),
+          exit =
+            fadeOut(FloatingExitEffectSpec) +
+              scaleOut(animationSpec = floatingQuickSpring(), targetScale = 0.88f),
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(12.dp))
+
+            CircularIconButton(
+              icon = TwineIcons.MarkAllAsRead,
+              label = stringResource(Res.string.markAllAsRead),
+              enabled = hasUnreadPosts,
+              backgroundColorProvider = { colorScheme.inverseSurface },
+              contentColorProvider = { colorScheme.inverseOnSurface },
+              borderColor = Color.Transparent,
+              onClick = {
+                if (confirmMarkAllAsRead) {
+                  showConfirmDialog = true
+                } else {
+                  hasUnreadPosts = false
+                  onMarkPostsAsRead(source)
+                }
+              },
+            )
           }
         }
       }
@@ -242,14 +247,15 @@ internal fun HomeTopAppBar(
 
 @Composable
 private fun SourceInfo(source: Source?, modifier: Modifier = Modifier) {
+  val colorScheme = AppTheme.colorScheme
   AnimatedContent(
     modifier = modifier.fillMaxWidth().padding(start = 12.dp),
     targetState = source,
     contentKey = { it?.id },
     contentAlignment = Alignment.CenterStart,
     transitionSpec = {
-      fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium))
-        .togetherWith(fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)))
+      fadeIn(animationSpec = FloatingEnterEffectSpec)
+        .togetherWith(fadeOut(animationSpec = FloatingExitEffectSpec))
         .using(SizeTransform(clip = false))
     },
     label = "SourceInfo",
@@ -266,7 +272,7 @@ private fun SourceInfo(source: Source?, modifier: Modifier = Modifier) {
         modifier = Modifier.basicMarquee(),
         text = title,
         style = MaterialTheme.typography.titleMedium,
-        color = AppTheme.colorScheme.onSurface,
+        color = { colorScheme.onSurface },
         maxLines = 1,
       )
 
@@ -275,7 +281,7 @@ private fun SourceInfo(source: Source?, modifier: Modifier = Modifier) {
           modifier = Modifier.basicMarquee(),
           text = stringResource(Res.string.appBarAllFeeds),
           style = MaterialTheme.typography.bodySmall,
-          color = AppTheme.colorScheme.onSurfaceVariant,
+          color = { colorScheme.onSurfaceVariant },
           maxLines = 1,
         )
       }

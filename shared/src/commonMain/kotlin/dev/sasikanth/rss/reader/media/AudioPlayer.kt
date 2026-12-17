@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface AudioPlayer {
   val playbackState: StateFlow<PlaybackState>
 
-  /** False when a native playback dependency is missing (e.g. VLC on desktop). */
+  /** False when audio playback cannot be initialized on the current platform. */
   val isAvailable: Boolean
     get() = true
 

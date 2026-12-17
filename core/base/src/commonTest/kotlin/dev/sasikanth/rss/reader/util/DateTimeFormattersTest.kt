@@ -88,6 +88,21 @@ class DateTimeFormattersTest {
   }
 
   @Test
+  fun parsingRfc3339FractionalSecondsShouldWorkCorrectly() {
+    val dates =
+      listOf(
+        "2026-12-12T02:08:46.123456Z",
+        "2026-12-12T02:08:46.12345+00:00",
+        "2026-12-12T02:08:46.5-07:00",
+        "2026-12-12T02:08:46.123456789Z",
+      )
+
+    val expectedEpochMillis = listOf(1797041326123L, 1797041326123L, 1797066526500L, 1797041326123L)
+
+    assertEquals(expectedEpochMillis, dates.map { it.dateStringToEpochMillis(clock = TestClock) })
+  }
+
+  @Test
   fun parsingAnUnknownOrInvalidDateFormatShouldReturnNull() {
     // given
     val invalidDate = "Invalid date"

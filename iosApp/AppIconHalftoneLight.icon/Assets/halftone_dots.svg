@@ -1,0 +1,106 @@
+<!--
+  - Copyright 2026 Sasikanth Miriyampalli
+  -
+  - Licensed under the GPL, Version 3.0 (the "License");
+  - you may not use this file except in compliance with the License.
+  - You may obtain a copy of the License at
+  -
+  -     https://www.gnu.org/licenses/gpl-3.0.en.html
+  -
+  - Unless required by applicable law or agreed to in writing, software
+  - distributed under the License is distributed on an "AS IS" BASIS,
+  - WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  - See the License for the specific language governing permissions and
+  - limitations under the License.
+  -
+  -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g fill="#1A8766">
+    <circle cx="34.13" cy="-34.13" r="35.33"/>
+    <circle cx="170.67" cy="-34.13" r="35.33"/>
+    <circle cx="307.20" cy="-34.13" r="35.33"/>
+    <circle cx="443.73" cy="-34.13" r="35.33"/>
+    <circle cx="580.27" cy="-34.13" r="35.33"/>
+    <circle cx="716.80" cy="-34.13" r="35.33"/>
+    <circle cx="853.33" cy="-34.13" r="35.33"/>
+    <circle cx="989.87" cy="-34.13" r="35.33"/>
+  </g>
+  <g fill="#1D8A68">
+    <circle cx="-34.13" cy="34.13" r="34.59"/>
+    <circle cx="102.40" cy="34.13" r="34.59"/>
+    <circle cx="238.93" cy="34.13" r="34.59"/>
+    <circle cx="375.47" cy="34.13" r="34.59"/>
+    <circle cx="512.00" cy="34.13" r="34.59"/>
+    <circle cx="648.53" cy="34.13" r="34.59"/>
+    <circle cx="785.07" cy="34.13" r="34.59"/>
+    <circle cx="921.60" cy="34.13" r="34.59"/>
+    <circle cx="1058.13" cy="34.13" r="34.59"/>
+  </g>
+  <g fill="#24916C">
+    <circle cx="34.13" cy="102.40" r="32.78"/>
+    <circle cx="170.67" cy="102.40" r="32.78"/>
+    <circle cx="307.20" cy="102.40" r="32.78"/>
+    <circle cx="443.73" cy="102.40" r="32.78"/>
+    <circle cx="580.27" cy="102.40" r="32.78"/>
+    <circle cx="716.80" cy="102.40" r="32.78"/>
+    <circle cx="853.33" cy="102.40" r="32.78"/>
+    <circle cx="989.87" cy="102.40" r="32.78"/>
+  </g>
+  <g fill="#2D9B73">
+    <circle cx="102.40" cy="170.67" r="30.05"/>
+    <circle cx="238.93" cy="170.67" r="30.05"/>
+    <circle cx="375.47" cy="170.67" r="30.05"/>
+    <circle cx="512.00" cy="170.67" r="30.05"/>
+    <circle cx="648.53" cy="170.67" r="30.05"/>
+    <circle cx="785.07" cy="170.67" r="30.05"/>
+    <circle cx="921.60" cy="170.67" r="30.05"/>
+  </g>
+  <g fill="#41A980">
+    <circle cx="34.13" cy="238.93" r="26.53"/>
+    <circle cx="170.67" cy="238.93" r="26.53"/>
+    <circle cx="307.20" cy="238.93" r="26.53"/>
+    <circle cx="443.73" cy="238.93" r="26.53"/>
+    <circle cx="580.27" cy="238.93" r="26.53"/>
+    <circle cx="716.80" cy="238.93" r="26.53"/>
+    <circle cx="853.33" cy="238.93" r="26.53"/>
+    <circle cx="989.87" cy="238.93" r="26.53"/>
+  </g>
+  <g fill="#57B78E">
+    <circle cx="102.40" cy="307.20" r="22.34"/>
+    <circle cx="238.93" cy="307.20" r="22.34"/>
+    <circle cx="375.47" cy="307.20" r="22.34"/>
+    <circle cx="512.00" cy="307.20" r="22.34"/>
+    <circle cx="648.53" cy="307.20" r="22.34"/>
+    <circle cx="785.07" cy="307.20" r="22.34"/>
+    <circle cx="921.60" cy="307.20" r="22.34"/>
+  </g>
+  <g fill="#6AC49B">
+    <circle cx="34.13" cy="375.47" r="17.55"/>
+    <circle cx="170.67" cy="375.47" r="17.55"/>
+    <circle cx="307.20" cy="375.47" r="17.55"/>
+    <circle cx="443.73" cy="375.47" r="17.55"/>
+    <circle cx="580.27" cy="375.47" r="17.55"/>
+    <circle cx="716.80" cy="375.47" r="17.55"/>
+    <circle cx="853.33" cy="375.47" r="17.55"/>
+    <circle cx="989.87" cy="375.47" r="17.55"/>
+  </g>
+  <g fill="#7ACFA6">
+    <circle cx="102.40" cy="443.73" r="12.29"/>
+    <circle cx="238.93" cy="443.73" r="12.29"/>
+    <circle cx="375.47" cy="443.73" r="12.29"/>
+    <circle cx="512.00" cy="443.73" r="12.29"/>
+    <circle cx="648.53" cy="443.73" r="12.29"/>
+    <circle cx="785.07" cy="443.73" r="12.29"/>
+    <circle cx="921.60" cy="443.73" r="12.29"/>
+  </g>
+  <g fill="#85D6AD">
+    <circle cx="34.13" cy="512.00" r="6.67"/>
+    <circle cx="170.67" cy="512.00" r="6.67"/>
+    <circle cx="307.20" cy="512.00" r="6.67"/>
+    <circle cx="443.73" cy="512.00" r="6.67"/>
+    <circle cx="580.27" cy="512.00" r="6.67"/>
+    <circle cx="716.80" cy="512.00" r="6.67"/>
+    <circle cx="853.33" cy="512.00" r="6.67"/>
+    <circle cx="989.87" cy="512.00" r="6.67"/>
+  </g>
+</svg>

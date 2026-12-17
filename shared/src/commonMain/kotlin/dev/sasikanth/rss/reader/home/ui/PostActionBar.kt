@@ -29,69 +29,67 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.app.LocalAppCoroutineScope
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.DropdownMenu
+import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.resources.icons.ArrowDown
+import dev.sasikanth.rss.reader.resources.icons.ArrowUp
 import dev.sasikanth.rss.reader.resources.icons.Bookmark
 import dev.sasikanth.rss.reader.resources.icons.Bookmarked
 import dev.sasikanth.rss.reader.resources.icons.Comments
 import dev.sasikanth.rss.reader.resources.icons.MoreHorizFilled
-import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.Share
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Visibility
 import dev.sasikanth.rss.reader.resources.icons.VisibilityOff
 import dev.sasikanth.rss.reader.resources.icons.Website
-import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.utils.Constants
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.bookmark
 import twine.shared.generated.resources.comments
+import twine.shared.generated.resources.markAboveAsRead
 import twine.shared.generated.resources.markAsRead
 import twine.shared.generated.resources.markAsUnRead
+import twine.shared.generated.resources.markBelowAsRead
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.openWebsite
 import twine.shared.generated.resources.readingTimeEstimate
@@ -99,8 +97,29 @@ import twine.shared.generated.resources.share
 import twine.shared.generated.resources.shareLinkCopied
 import twine.shared.generated.resources.unBookmark
 
-private val FeedIconShape = RoundedCornerShape(25)
-private val TooltipShape = RoundedCornerShape(4.dp)
+@Immutable
+internal data class PostActionLabels(
+  val comments: String,
+  val bookmark: String,
+  val unBookmark: String,
+  val moreMenuOptions: String,
+)
+
+@Composable
+internal fun rememberPostActionLabels(): PostActionLabels {
+  val comments = stringResource(Res.string.comments)
+  val bookmark = stringResource(Res.string.bookmark)
+  val unBookmark = stringResource(Res.string.unBookmark)
+  val moreMenuOptions = stringResource(Res.string.moreMenuOptions)
+  return remember(comments, bookmark, unBookmark, moreMenuOptions) {
+    PostActionLabels(
+      comments = comments,
+      bookmark = bookmark,
+      unBookmark = unBookmark,
+      moreMenuOptions = moreMenuOptions,
+    )
+  }
+}
 
 @Composable
 internal fun PostActionBar(
@@ -124,6 +143,10 @@ internal fun PostActionBar(
   onDropdownChange: (Boolean) -> Unit = {},
   config: PostMetadataConfig = PostMetadataConfig.DEFAULT,
   onSourceClick: () -> Unit,
+  actionLabels: PostActionLabels? = null,
+  unreadIndicatorCutoutColor: (() -> Color)? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -141,6 +164,7 @@ internal fun PostActionBar(
         config = config,
         postRead = postRead,
         onSourceClick = onSourceClick,
+        unreadIndicatorCutoutColor = unreadIndicatorCutoutColor,
       )
 
       Text(
@@ -148,7 +172,7 @@ internal fun PostActionBar(
         style = MaterialTheme.typography.labelMedium,
         maxLines = 1,
         text = Constants.BULLET_POINT,
-        color = colorScheme.outline,
+        color = { colorScheme.outline },
       )
 
       Text(
@@ -156,7 +180,7 @@ internal fun PostActionBar(
         style = MaterialTheme.typography.labelMedium,
         maxLines = 1,
         text = postRelativeTimestamp,
-        color = colorScheme.outline,
+        color = { colorScheme.outline },
         textAlign = TextAlign.Start,
         overflow = TextOverflow.Ellipsis,
       )
@@ -167,7 +191,7 @@ internal fun PostActionBar(
           style = MaterialTheme.typography.labelMedium,
           maxLines = 1,
           text = Constants.BULLET_POINT,
-          color = colorScheme.outline,
+          color = { colorScheme.outline },
         )
 
         Text(
@@ -175,7 +199,7 @@ internal fun PostActionBar(
           style = MaterialTheme.typography.labelMedium,
           maxLines = 1,
           text = stringResource(Res.string.readingTimeEstimate, postReadingTimeEstimate),
-          color = colorScheme.outline,
+          color = { colorScheme.outline },
           textAlign = TextAlign.Start,
           overflow = TextOverflow.Ellipsis,
         )
@@ -195,45 +219,11 @@ internal fun PostActionBar(
       onBookmarkClick = onBookmarkClick,
       onCommentsClick = onCommentsClick,
       togglePostReadClick = onTogglePostReadClick,
+      actionLabels = actionLabels,
+      onMarkAboveAsRead = onMarkAboveAsRead,
+      onMarkBelowAsRead = onMarkBelowAsRead,
     )
   }
-}
-
-/**
- * Tooltips are a pointer affordance, and every post row in the list pays for the tooltip state,
- * position provider and pointer input of each action. Compose them only where a pointer exists; on
- * touch platforms a long press belongs to the row's context menu.
- */
-@Composable
-private fun ActionTooltip(label: String, content: @Composable () -> Unit) {
-  if (platform !is Platform.Desktop) {
-    content()
-    return
-  }
-
-  val colorScheme = AppTheme.colorScheme
-  TooltipBox(
-    state = rememberTooltipState(),
-    positionProvider =
-      TooltipDefaults.rememberTooltipPositionProvider(positioning = TooltipAnchorPosition.Above),
-    tooltip = {
-      Box(
-        modifier =
-          Modifier.drawWithCache {
-              val outline = TooltipShape.createOutline(size, layoutDirection, this)
-              onDrawBehind { drawOutline(outline, colorScheme.surface) }
-            }
-            .padding(8.dp)
-      ) {
-        Text(
-          text = label,
-          style = MaterialTheme.typography.labelMedium,
-          color = colorScheme.onSurface,
-        )
-      }
-    },
-    content = content,
-  )
 }
 
 @Composable
@@ -246,26 +236,45 @@ private fun SourceInfo(
   config: PostMetadataConfig,
   onSourceClick: () -> Unit,
   modifier: Modifier = Modifier,
+  unreadIndicatorCutoutColor: (() -> Color)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val postSourceTextColor =
-    if (config.enablePostSource) {
-      colorScheme.onSurface
-    } else {
-      colorScheme.onSurfaceVariant
-    }
 
   Row(
     modifier =
-      modifier
-        .clip(MaterialTheme.shapes.extraSmall)
-        .clickable(onClick = onSourceClick, enabled = config.enablePostSource),
+      modifier.then(
+        if (config.enablePostSource) {
+          Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = onSourceClick)
+        } else {
+          Modifier
+        }
+      ),
     verticalAlignment = Alignment.CenterVertically,
   ) {
+    val showUnreadIndicator = config.showUnreadIndicator && !postRead
+    val usePathCutout = unreadIndicatorCutoutColor == null
     Box(
       modifier =
-        Modifier.requiredSize(18.dp)
-          .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        Modifier.requiredSize(18.dp).drawWithCache {
+          val dotRadius = 3.dp.toPx()
+          val haloRadius = 4.dp.toPx()
+          val dotCenterX =
+            if (layoutDirection == LayoutDirection.Ltr) size.width - dotRadius else dotRadius
+          val dotCenter = Offset(dotCenterX, dotRadius)
+          onDrawWithContent {
+            drawContent()
+            if (showUnreadIndicator) {
+              if (unreadIndicatorCutoutColor != null) {
+                drawCircle(
+                  color = unreadIndicatorCutoutColor(),
+                  radius = haloRadius,
+                  center = dotCenter,
+                )
+              }
+              drawCircle(color = colorScheme.error, radius = dotRadius, center = dotCenter)
+            }
+          }
+        }
     ) {
       FeedIcon(
         icon = feedIcon,
@@ -275,33 +284,51 @@ private fun SourceInfo(
         modifier =
           Modifier.requiredSize(16.dp)
             .drawWithCache {
-              val outline = FeedIconShape.createOutline(size, layoutDirection, this)
-              val borderStyle = Stroke(width = 1.dp.toPx())
-              onDrawWithContent {
-                drawContent()
-                drawOutline(
-                  outline = outline,
-                  color = colorScheme.outlineVariant,
-                  style = borderStyle,
+              val strokeWidth = 1.dp.toPx()
+              val halfStroke = strokeWidth / 2f
+              val borderPath =
+                buildSmoothRectPath(
+                  size = size,
+                  radiusPx = size.minDimension * 0.25f,
+                  inset = halfStroke,
                 )
+              val borderStyle = Stroke(width = strokeWidth)
+              val cutoutPath =
+                if (usePathCutout) {
+                  val dotCenterOffset = 2.dp.toPx()
+                  val dotCenterX =
+                    if (layoutDirection == LayoutDirection.Ltr) size.width - dotCenterOffset
+                    else dotCenterOffset
+                  Path().apply {
+                    addOval(
+                      Rect(center = Offset(dotCenterX, dotCenterOffset), radius = 4.dp.toPx())
+                    )
+                  }
+                } else {
+                  null
+                }
+              onDrawWithContent {
+                if (showUnreadIndicator && cutoutPath != null) {
+                  clipPath(cutoutPath, clipOp = ClipOp.Difference) {
+                    this@onDrawWithContent.drawContent()
+                    drawPath(
+                      path = borderPath,
+                      color = colorScheme.outlineVariant,
+                      style = borderStyle,
+                    )
+                  }
+                } else {
+                  drawContent()
+                  drawPath(
+                    path = borderPath,
+                    color = colorScheme.outlineVariant,
+                    style = borderStyle,
+                  )
+                }
               }
             }
             .align(Alignment.Center),
       )
-
-      if (!postRead) {
-        Box(
-          modifier =
-            Modifier.align(Alignment.TopEnd)
-              .requiredSize(6.dp)
-              .dropShadow(CircleShape) {
-                color = Color.Black
-                spread = 1.dp.toPx()
-                blendMode = BlendMode.DstOut
-              }
-              .drawBehind { drawCircle(colorScheme.error) }
-        )
-      }
     }
 
     Spacer(Modifier.requiredWidth(4.dp))
@@ -310,7 +337,13 @@ private fun SourceInfo(
       style = MaterialTheme.typography.labelMedium,
       maxLines = 1,
       text = feedName,
-      color = postSourceTextColor,
+      color = {
+        if (config.enablePostSource) {
+          colorScheme.onSurface
+        } else {
+          colorScheme.onSurfaceVariant
+        }
+      },
       overflow = TextOverflow.Ellipsis,
     )
   }
@@ -330,6 +363,9 @@ internal fun PostActions(
   onDropdownChange: (Boolean) -> Unit = {},
   onBookmarkClick: () -> Unit,
   onCommentsClick: () -> Unit,
+  actionLabels: PostActionLabels? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
   togglePostReadClick: () -> Unit,
 ) {
   Row(
@@ -337,7 +373,7 @@ internal fun PostActions(
     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
   ) {
     if (!commentsLink.isNullOrBlank()) {
-      val commentsLabel = stringResource(Res.string.comments)
+      val commentsLabel = actionLabels?.comments ?: stringResource(Res.string.comments)
       ActionTooltip(label = commentsLabel) {
         IconButton(
           icon = TwineIcons.Comments,
@@ -350,9 +386,9 @@ internal fun PostActions(
 
     val bookmarkLabel =
       if (postBookmarked) {
-        stringResource(Res.string.unBookmark)
+        actionLabels?.unBookmark ?: stringResource(Res.string.unBookmark)
       } else {
-        stringResource(Res.string.bookmark)
+        actionLabels?.bookmark ?: stringResource(Res.string.bookmark)
       }
 
     ActionTooltip(label = bookmarkLabel) {
@@ -370,8 +406,8 @@ internal fun PostActions(
     }
 
     Box {
-      val coroutineScope = rememberCoroutineScope()
-      val moreMenuOptionsLabel = stringResource(Res.string.moreMenuOptions)
+      val moreMenuOptionsLabel =
+        actionLabels?.moreMenuOptions ?: stringResource(Res.string.moreMenuOptions)
 
       ActionTooltip(label = moreMenuOptionsLabel) {
         IconButton(
@@ -394,9 +430,10 @@ internal fun PostActions(
           config = config,
           alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
           hideMarkAsOptions = hideMarkAsOptions,
-          coroutineScope = coroutineScope,
           onDropdownChange = onDropdownChange,
           togglePostReadClick = togglePostReadClick,
+          onMarkAboveAsRead = onMarkAboveAsRead,
+          onMarkBelowAsRead = onMarkBelowAsRead,
         )
       }
     }
@@ -406,7 +443,7 @@ internal fun PostActions(
 /**
  * A context menu with the same options as [PostActions]'s overflow menu, anchored at an arbitrary
  * [offset] (in px, relative to the current layout position) rather than a fixed icon. Used to show
- * a right-click context menu on desktop.
+ * a secondary-click context menu.
  */
 @Composable
 internal fun PostActionsContextMenu(
@@ -419,9 +456,9 @@ internal fun PostActionsContextMenu(
   modifier: Modifier = Modifier,
   alwaysShowMarkAsUnread: Boolean = false,
   hideMarkAsOptions: Boolean = false,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
-  val coroutineScope = rememberCoroutineScope()
-
   DropdownMenu(
     modifier = modifier.width(IntrinsicSize.Min),
     expanded = expanded,
@@ -433,9 +470,10 @@ internal fun PostActionsContextMenu(
       config = config,
       alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
       hideMarkAsOptions = hideMarkAsOptions,
-      coroutineScope = coroutineScope,
       onDropdownChange = { if (!it) onDismissRequest() },
       togglePostReadClick = togglePostReadClick,
+      onMarkAboveAsRead = onMarkAboveAsRead,
+      onMarkBelowAsRead = onMarkBelowAsRead,
     )
   }
 }
@@ -447,11 +485,17 @@ private fun PostActionsMenuItems(
   config: PostMetadataConfig,
   alwaysShowMarkAsUnread: Boolean,
   hideMarkAsOptions: Boolean,
-  coroutineScope: CoroutineScope,
   onDropdownChange: (Boolean) -> Unit,
   togglePostReadClick: () -> Unit,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
-  if (config.showToggleReadUnreadOption && !hideMarkAsOptions) {
+  val coroutineScope = LocalAppCoroutineScope.current ?: rememberCoroutineScope()
+  val showToggleReadUnread = config.showToggleReadUnreadOption && !hideMarkAsOptions
+  val showMarkAbove = !hideMarkAsOptions && onMarkAboveAsRead != null
+  val showMarkBelow = !hideMarkAsOptions && onMarkBelowAsRead != null
+
+  if (showToggleReadUnread) {
     val markAsReadLabel =
       if (alwaysShowMarkAsUnread || postRead) {
         stringResource(Res.string.markAsUnRead)
@@ -470,12 +514,42 @@ private fun PostActionsMenuItems(
       text = markAsReadLabel,
       contentDescription = markAsReadLabel,
       onClick = {
-        coroutineScope.launch {
-          onDropdownChange(false)
-          togglePostReadClick()
-        }
+        onDropdownChange(false)
+        togglePostReadClick()
       },
     )
+  }
+
+  if (showMarkAbove) {
+    val markAboveLabel = stringResource(Res.string.markAboveAsRead)
+    DropdownMenuItem(
+      modifier = Modifier.fillMaxWidth(),
+      leadingIcon = TwineIcons.ArrowUp,
+      text = markAboveLabel,
+      contentDescription = markAboveLabel,
+      onClick = {
+        onDropdownChange(false)
+        onMarkAboveAsRead()
+      },
+    )
+  }
+
+  if (showMarkBelow) {
+    val markBelowLabel = stringResource(Res.string.markBelowAsRead)
+    DropdownMenuItem(
+      modifier = Modifier.fillMaxWidth(),
+      leadingIcon = TwineIcons.ArrowDown,
+      text = markBelowLabel,
+      contentDescription = markBelowLabel,
+      onClick = {
+        onDropdownChange(false)
+        onMarkBelowAsRead()
+      },
+    )
+  }
+
+  if (showToggleReadUnread || showMarkAbove || showMarkBelow) {
+    DropdownMenuDivider()
   }
 
   val linkHandler = LocalLinkHandler.current
@@ -489,7 +563,7 @@ private fun PostActionsMenuItems(
     onClick = {
       coroutineScope.launch {
         onDropdownChange(false)
-        delay(150)
+        delay(150.milliseconds)
         linkHandler.openLink(postLink)
       }
     },

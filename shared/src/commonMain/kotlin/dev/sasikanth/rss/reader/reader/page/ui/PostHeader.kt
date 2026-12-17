@@ -25,9 +25,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,8 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
@@ -45,12 +47,21 @@ import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.home.ui.FeaturedImage
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
-import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.featuredImageMemoryCacheKey
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
+import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
+import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.utils.ParallaxAlignment
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
+import org.jetbrains.compose.resources.stringResource
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.readerPostByline
 
 @Composable
 internal fun PostHeader(
@@ -58,16 +69,16 @@ internal fun PostHeader(
   showFullArticle: Boolean,
   page: Int,
   pagerState: PagerState,
-  excerpt: String,
   darkTheme: Boolean,
   themeVariant: ThemeVariant,
   fromScreen: ReaderScreenArgs.FromScreen,
-  onCommentsClick: () -> Unit,
-  onShareClick: () -> Unit,
   onBookmarkClick: () -> Unit,
+  onCommentsClick: () -> Unit,
   onMarkAsUnread: () -> Unit,
-  onImageClick: (String) -> Unit,
+  onImageClick: (ImageClickEvent) -> Unit,
   modifier: Modifier = Modifier,
+  authors: List<String> = emptyList(),
+  sharedElementScope: PostSharedElementScope? = null,
 ) {
   Column(modifier = Modifier.fillMaxWidth().then(modifier)) {
     val title = readerPost.title
@@ -75,17 +86,46 @@ internal fun PostHeader(
     val postImage = readerPost.imageUrl
 
     if (!postImage.isNullOrBlank()) {
+      val unlockAspectRatio = UrlUtils.isUnconstrainedMedia(postImage)
+      val sharedElementKey = "header:${readerPost.id}:$postImage"
+      val memoryCacheKey = featuredImageMemoryCacheKey(postImage, unlockAspectRatio)
+      val sourceCornerRadiusDp = if (unlockAspectRatio) 8f else 28f
+      val sourceAspectRatio = if (unlockAspectRatio) 0f else 16f / 9f
+      val ownCornerRadius = if (unlockAspectRatio) 8.dp else 28.dp
+      val peerCornerRadius =
+        LocalPostSharedTransitionState.current?.sourceImageCornerRadiusFor(readerPost.id) ?: 16.dp
+      val imageTransition =
+        rememberPostSharedImageTransition(
+          scope = sharedElementScope,
+          postId = readerPost.id,
+          ownCornerRadius = ownCornerRadius,
+          peerCornerRadius = peerCornerRadius,
+        )
+
       Box(
         modifier =
-          Modifier.padding(horizontal = 16.dp).align(Alignment.CenterHorizontally).clickable {
-            onImageClick(postImage)
-          }
+          Modifier.padding(horizontal = 16.dp)
+            .align(Alignment.CenterHorizontally)
+            .then(imageTransition.modifier)
+            .clickable {
+              onImageClick(
+                ImageClickEvent(
+                  imageUrl = postImage,
+                  sharedElementKey = sharedElementKey,
+                  memoryCacheKey = memoryCacheKey,
+                  sourceCornerRadiusDp = sourceCornerRadiusDp,
+                  sourceAspectRatio = sourceAspectRatio,
+                )
+              )
+            }
       ) {
         FeaturedImage(
           imageUrl = postImage,
-          unlockAspectRatio = UrlUtils.isUnconstrainedMedia(postImage),
+          unlockAspectRatio = unlockAspectRatio,
+          sharedElementKey = sharedElementKey,
+          externalCornerRadiusProvider = imageTransition.cornerRadiusProvider,
           alignment =
-            remember(page) {
+            remember(page, pagerState) {
               ParallaxAlignment(
                 horizontalBias = { pagerState.getOffsetFractionForPage(page) },
                 multiplier = 2f,
@@ -97,41 +137,50 @@ internal fun PostHeader(
       Spacer(modifier = Modifier.requiredHeight(8.dp))
     }
 
-    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-      Text(
-        modifier =
-          Modifier.padding(top = 12.dp).graphicsLayer {
-            if (themeVariant == ThemeVariant.Dynamic) {
-              blendMode =
-                if (themeVariant.isDark(darkTheme)) {
-                  BlendMode.Screen
-                } else {
-                  BlendMode.Multiply
-                }
-            }
-          },
-        text = title.ifBlank { description },
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.Bold,
-        color = AppTheme.colorScheme.secondary,
+    val colorScheme = AppTheme.colorScheme
+    val secondaryColorProducer = remember(colorScheme) { ColorProducer { colorScheme.secondary } }
+    val headlineMedium = MaterialTheme.typography.headlineMedium
+    val headlineStyle =
+      remember(headlineMedium) { headlineMedium.copy(fontWeight = FontWeight.Bold) }
+    val bodyTransitionModifier =
+      rememberReaderBodyTransitionModifier(enabled = sharedElementScope != null)
+    val headlineModifier =
+      if (themeVariant == ThemeVariant.Dynamic) {
+        val isDark = themeVariant.isDark(darkTheme)
+        Modifier.padding(top = 12.dp).graphicsLayer {
+          blendMode = if (isDark) BlendMode.Screen else BlendMode.Multiply
+        }
+      } else {
+        Modifier.padding(top = 12.dp)
+      }
+
+    val displayTitle =
+      remember(title, description) { title.ifBlank { description }.truncateForDisplay() }
+
+    Column(modifier = Modifier.padding(horizontal = 24.dp).then(bodyTransitionModifier)) {
+      BasicText(
+        modifier = headlineModifier,
+        text = displayTitle,
+        style = headlineStyle,
+        color = secondaryColorProducer,
+        maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
       )
 
-      if (excerpt.isNotBlank()) {
+      if (authors.isNotEmpty()) {
         Spacer(Modifier.requiredHeight(8.dp))
-
-        Text(
-          text = excerpt,
-          style = MaterialTheme.typography.bodyMedium,
-          color = AppTheme.colorScheme.secondary,
-          maxLines = 3,
-          overflow = TextOverflow.Ellipsis,
-        )
+        ReaderAuthorsByline(authors = authors)
       }
 
       Spacer(Modifier.requiredHeight(12.dp))
 
       DisableSelection {
+        val readingTime =
+          if (showFullArticle) {
+            readerPost.articleContentReadingTime ?: readerPost.feedContentReadingTime
+          } else {
+            readerPost.feedContentReadingTime
+          } ?: 0
         var showDropdown by remember { mutableStateOf(false) }
 
         PostActionBar(
@@ -144,25 +193,45 @@ internal fun PostHeader(
           postLink = readerPost.link,
           postBookmarked = readerPost.bookmarked,
           commentsLink = readerPost.commentsLink,
-          postReadingTimeEstimate = readerPost.feedContentReadingTime ?: 0,
+          postReadingTimeEstimate = readingTime,
           onBookmarkClick = onBookmarkClick,
           onCommentsClick = onCommentsClick,
           onTogglePostReadClick = onMarkAsUnread,
           showDropdown = showDropdown,
           alwaysShowMarkAsUnread = true,
           hideMarkAsOptions = fromScreen == ReaderScreenArgs.FromScreen.Bookmarks,
-          config =
-            PostMetadataConfig(
-              showUnreadIndicator = false,
-              showToggleReadUnreadOption = true,
-              enablePostSource = false,
-            ),
+          config = ReaderPostMetadataConfig,
           onDropdownChange = { showDropdown = it },
-          onSourceClick = {
-            // no-op
-          },
+          onSourceClick = {},
         )
       }
     }
   }
+}
+
+@Composable
+internal fun ReaderAuthorsByline(
+  authors: List<String>,
+  modifier: Modifier = Modifier,
+  textAlign: TextAlign = TextAlign.Start,
+  maxLines: Int = Int.MAX_VALUE,
+) {
+  if (authors.isEmpty()) return
+
+  val colorScheme = AppTheme.colorScheme
+  val onSurfaceVariantProducer =
+    remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
+  val formattedAuthors = remember(authors) { authors.joinToString(", ") }
+  val bylineText = stringResource(Res.string.readerPostByline, formattedAuthors)
+  val labelLarge = MaterialTheme.typography.labelLarge
+  val bylineStyle = remember(labelLarge, textAlign) { labelLarge.copy(textAlign = textAlign) }
+
+  BasicText(
+    modifier = modifier,
+    text = bylineText,
+    style = bylineStyle,
+    color = onSurfaceVariantProducer,
+    maxLines = maxLines,
+    overflow = TextOverflow.Ellipsis,
+  )
 }

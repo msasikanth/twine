@@ -17,273 +17,598 @@
 
 package dev.sasikanth.rss.reader.reader.ui
 
-import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.requiredSizeIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
+import dev.sasikanth.rss.reader.components.ActionTooltip
+import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.resources.icons.ArticleShortcut
+import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
+import dev.sasikanth.rss.reader.resources.icons.RSS
 import dev.sasikanth.rss.reader.resources.icons.Settings
+import dev.sasikanth.rss.reader.resources.icons.Share
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.share.LocalShareHandler
+import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.utils.Constants
+import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdLoadFullArticle
 import twine.shared.generated.resources.cdWatchVideo
+import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.openWebsite
 import twine.shared.generated.resources.pause
 import twine.shared.generated.resources.play
+import twine.shared.generated.resources.readerCollapseEpisodePage
+import twine.shared.generated.resources.readerExpandPlayer
+import twine.shared.generated.resources.readerLoadEpisodePage
+import twine.shared.generated.resources.readerNowPlaying
+import twine.shared.generated.resources.readerOpenCurrentEpisode
 import twine.shared.generated.resources.readerSettings
+import twine.shared.generated.resources.share
+import twine.shared.generated.resources.shareLinkCopied
+
+private val PillShape = RoundedCornerShape(50)
+private val BottomBarHeight = 64.dp
+private val IconSlotWidth = 52.dp
+private val MiniArtworkSize = 36.dp
+private val MiniArtworkSlotSize = 42.dp
+private val DockedArtworkSize = 28.dp
+private val DockedArtworkSlotSize = 34.dp
+private val ToggleSpringSpec = floatingQuickSpring(Dp.VisibilityThreshold)
+private val PillModeSizeTransform = floatingSpatialSpring(IntSize.VisibilityThreshold)
+private val PillSlideSpringSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
+private val PillContentCrossfadeSpec = FloatingEnterEffectSpec
+
+@Immutable
+internal sealed interface ReaderPillMode {
+  data class Article(val loadFullArticle: Boolean) : ReaderPillMode
+
+  data class PodcastUtility(val showFullArticle: Boolean) : ReaderPillMode
+
+  data class PodcastMiniPlayer(
+    val coverUrl: String?,
+    val isPlaying: Boolean,
+    val isBuffering: Boolean,
+    val progress: Float,
+  ) : ReaderPillMode
+
+  data object Video : ReaderPillMode
+}
+
+private enum class PillStartSlot {
+  OpenBrowser,
+  Share,
+  MiniPlayerArtwork,
+}
 
 @Composable
-internal fun ReaderViewBottomBar(
+internal fun ReaderActionPill(
+  mode: ReaderPillMode,
+  postLink: String,
   selectedAppColorScheme: AppColorScheme?,
-  loadFullArticle: Boolean,
   openInBrowserClick: () -> Unit,
   loadFullArticleClick: () -> Unit,
-  openReaderViewSettings: () -> Unit,
-) {
-  Row(
-    modifier = Modifier.wrapContentWidth().height(IntrinsicSize.Min).padding(horizontal = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    val colorScheme = selectedAppColorScheme ?: AppTheme.colorScheme
-    val transition = updateTransition(loadFullArticle)
-    val buttonMinWidth by
-      transition.animateDp {
-        if (it) {
-          52.dp
-        } else {
-          56.dp
-        }
-      }
-    val readerViewToggleWidth by
-      transition.animateDp(
-        transitionSpec = {
-          spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioMediumBouncy)
-        }
-      ) {
-        if (it) {
-          88.dp
-        } else {
-          72.dp
-        }
-      }
-    val readerViewToggleVerticalPadding by
-      transition.animateDp(
-        transitionSpec = {
-          spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioMediumBouncy)
-        }
-      ) {
-        if (it) {
-          8.dp
-        } else {
-          12.dp
-        }
-      }
-    val readerViewToggleBackgroundColor by
-      transition.animateColor {
-        if (it) {
-          colorScheme.primaryContainer
-        } else {
-          colorScheme.surfaceContainerHighest
-        }
-      }
-    val readerViewToggleContentColor by
-      transition.animateColor {
-        if (it) {
-          colorScheme.onPrimaryContainer
-        } else {
-          colorScheme.onSurface
-        }
-      }
-
-    BottomBarIconButton(
-      modifier = Modifier.padding(vertical = 12.dp),
-      label = stringResource(Res.string.openWebsite),
-      icon = TwineIcons.OpenBrowser,
-      onClick = openInBrowserClick,
-      minWidth = buttonMinWidth,
-    )
-
-    BottomBarToggleIconButton(
-      modifier = Modifier.fillMaxHeight().padding(vertical = readerViewToggleVerticalPadding),
-      label = stringResource(Res.string.cdLoadFullArticle),
-      icon = TwineIcons.ArticleShortcut,
-      onClick = loadFullArticleClick,
-      backgroundColor = readerViewToggleBackgroundColor,
-      contentColor = readerViewToggleContentColor,
-      minWidth = readerViewToggleWidth,
-    )
-
-    BottomBarIconButton(
-      modifier = Modifier.padding(vertical = 12.dp),
-      label = stringResource(Res.string.readerSettings),
-      icon = TwineIcons.Settings,
-      onClick = openReaderViewSettings,
-      minWidth = buttonMinWidth,
-    )
-  }
-}
-
-@Composable
-internal fun ReaderVideoBottomBar(
-  selectedAppColorScheme: AppColorScheme?,
-  openInBrowserClick: () -> Unit,
   watchVideoClick: () -> Unit,
   openReaderViewSettings: () -> Unit,
+  onMiniPlayPauseClick: () -> Unit,
+  onExpandPlayerClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
+  val colorScheme = selectedAppColorScheme ?: AppTheme.colorScheme
+  val shareHandler = LocalShareHandler.current
+  val snackbarHostState = LocalSnackbarHostState.current
+  val coroutineScope = rememberCoroutineScope()
+  val linkCopiedLabel = stringResource(Res.string.shareLinkCopied)
+
+  val onShareClick =
+    remember(postLink, shareHandler, snackbarHostState, linkCopiedLabel) {
+      {
+        coroutineScope.launch {
+          if (shareHandler.share(postLink) == ShareResult.CopiedToClipboard) {
+            snackbarHostState.showSnackbar(linkCopiedLabel)
+          }
+        }
+        Unit
+      }
+    }
+
+  val isMiniPlayer = mode is ReaderPillMode.PodcastMiniPlayer
+  var lastMiniPlayerMode by remember { mutableStateOf<ReaderPillMode.PodcastMiniPlayer?>(null) }
+  if (mode is ReaderPillMode.PodcastMiniPlayer) {
+    lastMiniPlayerMode = mode
+  }
+
+  val startSlot =
+    when (mode) {
+      is ReaderPillMode.Article,
+      is ReaderPillMode.PodcastUtility -> PillStartSlot.OpenBrowser
+      ReaderPillMode.Video -> PillStartSlot.Share
+      is ReaderPillMode.PodcastMiniPlayer -> PillStartSlot.MiniPlayerArtwork
+    }
+
+  val isToggleActive =
+    when (mode) {
+      is ReaderPillMode.Article -> mode.loadFullArticle
+      is ReaderPillMode.PodcastUtility -> mode.showFullArticle
+      is ReaderPillMode.PodcastMiniPlayer -> mode.isPlaying
+      ReaderPillMode.Video -> true
+    }
+
+  val transition = updateTransition(isToggleActive)
+  val toggleWidthState =
+    transition.animateDp(transitionSpec = { ToggleSpringSpec }) { if (it) 88.dp else 72.dp }
+  val toggleVerticalPaddingState =
+    transition.animateDp(transitionSpec = { ToggleSpringSpec }) { if (it) 8.dp else 12.dp }
+  val toggleProgressState = transition.animateFloat { if (it) 1f else 0f }
+
+  val startPadding by
+    animateDpAsState(
+      targetValue = if (isMiniPlayer) 11.dp else 12.dp,
+      animationSpec = ToggleSpringSpec,
+    )
+  val endPadding by
+    animateDpAsState(
+      targetValue = if (isMiniPlayer && isToggleActive) 8.dp else 12.dp,
+      animationSpec = ToggleSpringSpec,
+    )
+
   Row(
-    modifier = Modifier.wrapContentWidth().height(IntrinsicSize.Min).padding(horizontal = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    modifier =
+      modifier
+        .wrapContentWidth()
+        .height(BottomBarHeight)
+        .padding(start = startPadding, end = endPadding),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    val colorScheme = selectedAppColorScheme ?: AppTheme.colorScheme
+    AnimatedContent(
+      targetState = startSlot,
+      transitionSpec = {
+        fadeIn(PillContentCrossfadeSpec) togetherWith
+          fadeOut(PillContentCrossfadeSpec) using
+          SizeTransform(clip = false) { _, _ -> PillModeSizeTransform }
+      },
+      contentAlignment = Alignment.Center,
+    ) { targetStartSlot ->
+      when (targetStartSlot) {
+        PillStartSlot.OpenBrowser -> {
+          PillIconButton(
+            label = stringResource(Res.string.openWebsite),
+            icon = TwineIcons.OpenBrowser,
+            onClick = openInBrowserClick,
+            contentColor = { colorScheme.onSurfaceVariant },
+          )
+        }
+        PillStartSlot.Share -> {
+          PillIconButton(
+            label = stringResource(Res.string.share),
+            icon = TwineIcons.Share,
+            onClick = onShareClick,
+            contentColor = { colorScheme.onSurfaceVariant },
+          )
+        }
+        PillStartSlot.MiniPlayerArtwork -> {
+          val miniMode = lastMiniPlayerMode
+          if (miniMode != null) {
+            val expandLabel = stringResource(Res.string.readerExpandPlayer)
+            ActionTooltip(label = expandLabel) {
+              CircularProgressArtwork(
+                coverUrl = miniMode.coverUrl,
+                progress = miniMode.progress,
+                isBuffering = miniMode.isBuffering,
+                slotSize = MiniArtworkSlotSize,
+                artworkSize = MiniArtworkSize,
+                fallbackIconSize = 16.dp,
+                ringColor = colorScheme.primary,
+                trackColor = colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+                modifier =
+                  Modifier.clip(CircleShape)
+                    .semantics {
+                      role = Role.Button
+                      contentDescription = expandLabel
+                    }
+                    .clickable(onClick = onExpandPlayerClick),
+              )
+            }
+          }
+        }
+      }
+    }
 
+    Spacer(Modifier.width(8.dp))
+
+    val centerLabel =
+      when (mode) {
+        is ReaderPillMode.Article -> stringResource(Res.string.cdLoadFullArticle)
+        is ReaderPillMode.PodcastUtility ->
+          stringResource(
+            if (mode.showFullArticle) {
+              Res.string.readerCollapseEpisodePage
+            } else {
+              Res.string.readerLoadEpisodePage
+            }
+          )
+        is ReaderPillMode.PodcastMiniPlayer ->
+          stringResource(if (mode.isPlaying) Res.string.pause else Res.string.play)
+        ReaderPillMode.Video -> stringResource(Res.string.cdWatchVideo)
+      }
+    val centerIcon =
+      when (mode) {
+        is ReaderPillMode.Article,
+        is ReaderPillMode.PodcastUtility -> TwineIcons.ArticleShortcut
+        is ReaderPillMode.PodcastMiniPlayer ->
+          if (mode.isPlaying) TwineIcons.Pause else TwineIcons.Play
+        ReaderPillMode.Video -> TwineIcons.Play
+      }
+    val centerOnClick =
+      when (mode) {
+        is ReaderPillMode.Article,
+        is ReaderPillMode.PodcastUtility -> loadFullArticleClick
+        is ReaderPillMode.PodcastMiniPlayer -> onMiniPlayPauseClick
+        ReaderPillMode.Video -> watchVideoClick
+      }
+    val showProgress = mode is ReaderPillMode.PodcastMiniPlayer && mode.isBuffering
+
+    ActionTooltip(label = centerLabel) {
+      BottomBarToggleIconButton(
+        label = centerLabel,
+        icon = centerIcon,
+        onClick = centerOnClick,
+        verticalPadding = { toggleVerticalPaddingState.value },
+        backgroundColor = {
+          lerpColor(
+            colorScheme.surfaceContainerHighest,
+            colorScheme.primaryContainer,
+            toggleProgressState.value,
+          )
+        },
+        contentColor = {
+          lerpColor(
+            colorScheme.onSurface,
+            colorScheme.onPrimaryContainer,
+            toggleProgressState.value,
+          )
+        },
+        minWidth = { toggleWidthState.value },
+        showProgress = showProgress,
+      )
+    }
+
+    AnimatedVisibility(
+      visible = !isMiniPlayer,
+      enter =
+        fadeIn(PillContentCrossfadeSpec) +
+          slideInHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
+          expandHorizontally(animationSpec = PillModeSizeTransform, expandFrom = Alignment.Start),
+      exit =
+        fadeOut(FloatingExitEffectSpec) +
+          slideOutHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
+          shrinkHorizontally(animationSpec = PillModeSizeTransform, shrinkTowards = Alignment.Start),
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(8.dp))
+        PillIconButton(
+          label = stringResource(Res.string.readerSettings),
+          icon = TwineIcons.Settings,
+          onClick = openReaderViewSettings,
+          contentColor = { colorScheme.onSurfaceVariant },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun PillIconButton(
+  label: String,
+  icon: ImageVector,
+  onClick: () -> Unit,
+  contentColor: () -> Color,
+) {
+  ActionTooltip(label = label) {
     BottomBarIconButton(
       modifier = Modifier.padding(vertical = 12.dp),
-      label = stringResource(Res.string.openWebsite),
-      icon = TwineIcons.OpenBrowser,
-      onClick = openInBrowserClick,
-      minWidth = 52.dp,
-    )
-
-    BottomBarToggleIconButton(
-      modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp),
-      label = stringResource(Res.string.cdWatchVideo),
-      icon = TwineIcons.Play,
-      onClick = watchVideoClick,
-      backgroundColor = colorScheme.primaryContainer,
-      contentColor = colorScheme.onPrimaryContainer,
-      minWidth = 88.dp,
-    )
-
-    BottomBarIconButton(
-      modifier = Modifier.padding(vertical = 12.dp),
-      label = stringResource(Res.string.readerSettings),
-      icon = TwineIcons.Settings,
-      onClick = openReaderViewSettings,
-      minWidth = 52.dp,
+      label = label,
+      icon = icon,
+      onClick = onClick,
+      contentColor = contentColor,
+      minWidth = { IconSlotWidth },
     )
   }
 }
 
 @Composable
-internal fun ReaderAudioBottomBar(
-  selectedAppColorScheme: AppColorScheme?,
+internal fun DockedNowPlayingStrip(
+  coverUrl: String?,
+  title: String?,
+  artist: String?,
   isPlaying: Boolean,
   isBuffering: Boolean,
-  openInBrowserClick: () -> Unit,
-  playPauseClick: () -> Unit,
-  openReaderViewSettings: () -> Unit,
+  progress: Float,
+  onOpenClick: () -> Unit,
+  onPlayPauseClick: () -> Unit,
+  onStopClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
-  Row(
-    modifier = Modifier.wrapContentWidth().height(IntrinsicSize.Min).padding(horizontal = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
+  val colorScheme = AppTheme.colorScheme
+  val openLabel = stringResource(Res.string.readerOpenCurrentEpisode)
+  val playPauseLabel = stringResource(if (isPlaying) Res.string.pause else Res.string.play)
+  val stopLabel = stringResource(Res.string.nowPlayingStop)
+
+  val nowPlayingFallback = stringResource(Res.string.readerNowPlaying)
+
+  val displayLabel =
+    remember(title, artist, nowPlayingFallback) {
+      when {
+        !title.isNullOrBlank() && !artist.isNullOrBlank() ->
+          "$title ${Constants.BULLET_POINT} $artist"
+        !title.isNullOrBlank() -> title
+        !artist.isNullOrBlank() -> artist
+        else -> nowPlayingFallback
+      }
+    }
+
+  Column(modifier = modifier.widthIn(max = 332.dp).fillMaxWidth()) {
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .semantics {
+            role = Role.Button
+            contentDescription = openLabel
+          }
+          .clickable(onClick = onOpenClick)
+          .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      CircularProgressArtwork(
+        coverUrl = coverUrl,
+        progress = progress,
+        isBuffering = isBuffering,
+        slotSize = DockedArtworkSlotSize,
+        artworkSize = DockedArtworkSize,
+        fallbackIconSize = 14.dp,
+        ringColor = colorScheme.primary,
+        trackColor = colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+      )
+
+      Text(
+        modifier =
+          Modifier.weight(1f)
+            .then(
+              if (isPlaying) {
+                Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+              } else {
+                Modifier
+              }
+            ),
+        text = displayLabel,
+        style = MaterialTheme.typography.labelMedium,
+        color = colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      ActionTooltip(label = playPauseLabel) {
+        Box(
+          modifier =
+            Modifier.size(36.dp)
+              .clip(CircleShape)
+              .semantics {
+                role = Role.Button
+                contentDescription = playPauseLabel
+              }
+              .clickable(onClick = onPlayPauseClick),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            modifier = Modifier.size(18.dp),
+            imageVector = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
+            contentDescription = null,
+            tint = colorScheme.onSurface,
+          )
+        }
+      }
+
+      ActionTooltip(label = stopLabel) {
+        Box(
+          modifier =
+            Modifier.size(36.dp)
+              .clip(CircleShape)
+              .semantics {
+                role = Role.Button
+                contentDescription = stopLabel
+              }
+              .clickable(onClick = onStopClick),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            modifier = Modifier.size(18.dp),
+            imageVector = TwineIcons.Close,
+            contentDescription = null,
+            tint = colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .padding(horizontal = 20.dp)
+          .height(1.dp)
+          .background(colorScheme.bottomSheetBorder)
+    )
+  }
+}
+
+@Composable
+private fun CircularProgressArtwork(
+  coverUrl: String?,
+  progress: Float,
+  isBuffering: Boolean,
+  slotSize: Dp,
+  artworkSize: Dp,
+  fallbackIconSize: Dp,
+  ringColor: Color,
+  trackColor: Color,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val shouldBlockImage = LocalBlockImage.current
+
+  Box(
+    modifier =
+      modifier.size(slotSize).drawWithCache {
+        val strokeWidth = 2.dp.toPx()
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+        val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+        val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+
+        onDrawBehind {
+          drawArc(
+            color = trackColor,
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = stroke,
+          )
+
+          val sweep = progress.coerceIn(0f, 1f) * 360f
+          if (sweep > 0f) {
+            drawArc(
+              color = ringColor,
+              startAngle = -90f,
+              sweepAngle = sweep,
+              useCenter = false,
+              topLeft = topLeft,
+              size = arcSize,
+              style = stroke,
+            )
+          }
+        }
+      },
+    contentAlignment = Alignment.Center,
   ) {
-    val colorScheme = selectedAppColorScheme ?: AppTheme.colorScheme
-    val transition = updateTransition(isPlaying)
-    val playPauseWidth by
-      transition.animateDp(
-        transitionSpec = {
-          spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioMediumBouncy)
-        }
-      ) {
-        if (it) {
-          88.dp
-        } else {
-          72.dp
-        }
-      }
-    val playPauseVerticalPadding by
-      transition.animateDp(
-        transitionSpec = {
-          spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioMediumBouncy)
-        }
-      ) {
-        if (it) {
-          8.dp
-        } else {
-          12.dp
-        }
-      }
-    val playPauseBackgroundColor by
-      transition.animateColor {
-        if (it) {
-          colorScheme.primaryContainer
-        } else {
-          colorScheme.surfaceContainerHighest
-        }
-      }
-    val playPauseContentColor by
-      transition.animateColor {
-        if (it) {
-          colorScheme.onPrimaryContainer
-        } else {
-          colorScheme.onSurface
+    Box(
+      modifier = Modifier.requiredSize(artworkSize).clip(CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      if (!coverUrl.isNullOrBlank() && !shouldBlockImage) {
+        AsyncImage(
+          url = coverUrl,
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.requiredSize(artworkSize),
+        )
+      } else {
+        Box(
+          modifier =
+            Modifier.requiredSize(artworkSize).background(colorScheme.surfaceContainerHigh),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            modifier = Modifier.requiredSize(fallbackIconSize),
+            imageVector = TwineIcons.RSS,
+            contentDescription = null,
+            tint = colorScheme.onSurfaceVariant,
+          )
         }
       }
 
-    BottomBarIconButton(
-      modifier = Modifier.padding(vertical = 12.dp),
-      label = stringResource(Res.string.openWebsite),
-      icon = TwineIcons.OpenBrowser,
-      onClick = openInBrowserClick,
-      minWidth = 52.dp,
-    )
-
-    BottomBarToggleIconButton(
-      modifier = Modifier.fillMaxHeight().padding(vertical = playPauseVerticalPadding),
-      label = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
-      icon = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
-      onClick = playPauseClick,
-      backgroundColor = playPauseBackgroundColor,
-      contentColor = playPauseContentColor,
-      minWidth = playPauseWidth,
-      showProgress = isBuffering,
-    )
-
-    BottomBarIconButton(
-      modifier = Modifier.padding(vertical = 12.dp),
-      label = stringResource(Res.string.readerSettings),
-      icon = TwineIcons.Settings,
-      onClick = openReaderViewSettings,
-      minWidth = 52.dp,
-    )
+      if (isBuffering) {
+        Box(
+          modifier = Modifier.requiredSize(artworkSize).background(Color.Black.copy(alpha = 0.45f))
+        )
+        CircularProgressIndicator(
+          modifier = Modifier.requiredSize(16.dp),
+          color = Color.White,
+          strokeWidth = 2.dp,
+        )
+      }
+    }
   }
 }
 
@@ -292,15 +617,26 @@ private fun BottomBarIconButton(
   label: String,
   icon: ImageVector,
   onClick: () -> Unit,
+  contentColor: () -> Color,
+  minWidth: () -> Dp,
   modifier: Modifier = Modifier,
-  contentColor: Color = AppTheme.colorScheme.onSurfaceVariant,
-  minWidth: Dp = 56.dp,
 ) {
+  val painter = rememberVectorPainter(icon)
   Box(
     modifier =
       Modifier.then(modifier)
-        .requiredSizeIn(minWidth = minWidth)
-        .clip(RoundedCornerShape(50))
+        .layout { measurable, constraints ->
+          val minWidthPx = minWidth().roundToPx().coerceAtLeast(constraints.minWidth)
+          val placeable =
+            measurable.measure(
+              constraints.copy(
+                minWidth = minWidthPx,
+                maxWidth = maxOf(constraints.maxWidth, minWidthPx),
+              )
+            )
+          layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+        }
+        .clip(PillShape)
         .semantics {
           role = Role.Button
           contentDescription = label
@@ -308,11 +644,11 @@ private fun BottomBarIconButton(
         .clickable { onClick() },
     contentAlignment = Alignment.Center,
   ) {
-    Icon(
-      modifier = Modifier.padding(vertical = 10.dp).requiredSize(20.dp),
-      imageVector = icon,
-      contentDescription = null,
-      tint = contentColor,
+    Spacer(
+      modifier =
+        Modifier.padding(vertical = 10.dp).requiredSize(20.dp).drawBehind {
+          with(painter) { draw(size = size, colorFilter = ColorFilter.tint(contentColor())) }
+        }
     )
   }
 }
@@ -322,18 +658,38 @@ private fun BottomBarToggleIconButton(
   label: String,
   icon: ImageVector,
   onClick: () -> Unit,
+  verticalPadding: () -> Dp,
+  backgroundColor: () -> Color,
+  contentColor: () -> Color,
+  minWidth: () -> Dp,
   modifier: Modifier = Modifier,
-  backgroundColor: Color = Color.Transparent,
-  contentColor: Color = AppTheme.colorScheme.onSurfaceVariant,
-  minWidth: Dp = 72.dp,
   showProgress: Boolean = false,
 ) {
   Box(
     modifier =
-      Modifier.requiredSizeIn(minHeight = 40.dp, minWidth = minWidth)
-        .then(modifier)
-        .clip(RoundedCornerShape(50))
-        .background(backgroundColor, RoundedCornerShape(50))
+      modifier
+        .fillMaxHeight()
+        .layout { measurable, constraints ->
+          val vPadPx = verticalPadding().roundToPx()
+          val minHeightPx = 40.dp.roundToPx()
+          val targetHeight = (constraints.maxHeight - vPadPx * 2).coerceAtLeast(minHeightPx)
+          val minWidthPx = minWidth().roundToPx()
+          val placeable =
+            measurable.measure(
+              constraints.copy(
+                minWidth = minWidthPx,
+                maxWidth = maxOf(constraints.maxWidth, minWidthPx),
+                minHeight = targetHeight,
+                maxHeight = targetHeight,
+              )
+            )
+          val layoutHeight = maxOf(constraints.maxHeight, placeable.height + vPadPx * 2)
+          layout(placeable.width, layoutHeight) {
+            placeable.placeRelative(0, (layoutHeight - placeable.height) / 2)
+          }
+        }
+        .clip(PillShape)
+        .drawBehind { drawRect(backgroundColor()) }
         .semantics {
           role = Role.Button
           contentDescription = label
@@ -341,19 +697,37 @@ private fun BottomBarToggleIconButton(
         .clickable { onClick() },
     contentAlignment = Alignment.Center,
   ) {
-    if (showProgress) {
-      CircularProgressIndicator(
-        modifier = Modifier.requiredSize(20.dp),
-        color = contentColor,
-        strokeWidth = 2.dp,
-      )
-    } else {
-      Icon(
-        modifier = Modifier.requiredSize(20.dp),
-        imageVector = icon,
-        contentDescription = null,
-        tint = contentColor,
-      )
+    Crossfade(
+      targetState = if (showProgress) null else icon,
+      animationSpec = PillContentCrossfadeSpec,
+    ) { targetIcon ->
+      if (targetIcon == null) {
+        ToggleProgressIndicator(color = contentColor)
+      } else {
+        val painter = rememberVectorPainter(targetIcon)
+        Spacer(
+          modifier =
+            Modifier.requiredSize(20.dp).drawBehind {
+              with(painter) { draw(size = size, colorFilter = ColorFilter.tint(contentColor())) }
+            }
+        )
+      }
     }
   }
 }
+
+@Composable
+private fun ToggleProgressIndicator(color: () -> Color) {
+  CircularProgressIndicator(
+    modifier = Modifier.requiredSize(20.dp),
+    color = color(),
+    strokeWidth = 2.dp,
+  )
+}
+
+private fun lerpColor(start: Color, stop: Color, fraction: Float): Color =
+  when {
+    fraction <= 0f -> start
+    fraction >= 1f -> stop
+    else -> lerp(start, stop, fraction)
+  }

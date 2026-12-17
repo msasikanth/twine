@@ -23,6 +23,9 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission
+      android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+      android:maxSdkVersion="28" />
 
   <queries>
     <intent>
@@ -50,6 +53,10 @@
     <meta-data
         android:name="com.bugsnag.android.API_KEY"
         android:value="${BUGSNAG_API_KEY}" />
+
+    <meta-data
+        android:name="dev.sasikanth.rss.reader.ENABLE_DEBUG_SETTINGS"
+        android:value="${enableDebugSettings}" />
 
     <activity
         android:name="dev.sasikanth.rss.reader.MainActivity"
@@ -295,6 +302,32 @@
     </activity-alias>
 
     <activity-alias
+        android:name=".MainActivityClassicOriginal"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_classic_original"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityClassicEmerald"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_classic_emerald"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
         android:name=".MainActivityClassic"
         android:enabled="false"
         android:exported="true"
@@ -308,10 +341,153 @@
     </activity-alias>
 
     <activity-alias
+        android:name=".MainActivityClassicCranberry"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_classic_cranberry"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityHalftoneLight"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_halftone_light"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityHalftoneDark"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_halftone_dark"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityHalftoneEmerald"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_halftone_emerald"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityHalftoneSolarized"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_halftone_solarized"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenEmerald"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_emerald"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenClassic"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_classic"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenSolarized"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_solarized"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenLight"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_light"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenParchment"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_parchment"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
         android:name=".MainActivityRaspberry"
         android:enabled="false"
         android:exported="true"
         android:icon="@mipmap/ic_launcher_raspberry"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityAqua"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_aqua"
         android:label="@string/app_name"
         android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
       <intent-filter>
@@ -442,6 +618,12 @@
         <action android:name="androidx.media3.session.MediaSessionService" />
       </intent-filter>
     </service>
+
+    <activity
+        android:name="dev.sasikanth.rss.reader.platform.VideoPlayerActivity"
+        android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+        android:exported="false"
+        android:theme="@style/Theme.Twine.App" />
   </application>
 
 </manifest>

@@ -17,11 +17,13 @@
 
 package dev.sasikanth.rss.reader.core.network.parser.xml
 
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATTR_RDF_RESOURCE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_CONTENT_ENCODED
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DC_CREATOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DC_DATE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DESCRIPTION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_FEED_IMAGE
@@ -77,6 +79,7 @@ class RDFContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
       name = title,
       description = description,
       icon = iconUrl,
+      coverArtUrl = iconUrl,
       homepageLink = link,
       link = feedUrl,
       posts =
@@ -102,10 +105,11 @@ class RDFContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
 
     var title: String? = null
     var link: String? = null
-    var description: String? = null
-    var rawContent: String? = null
+    var rawDescription: String? = null
+    var rawContentEncoded: String? = null
     var date: String? = null
     var image: String? = null
+    val dcCreators = mutableListOf<String>()
 
     forEachChildTag(parser, TAG_RSS_ITEM) { name ->
       when {
@@ -115,29 +119,35 @@ class RDFContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
         link.isNullOrBlank() && name == TAG_LINK -> {
           link = parser.nextText()
         }
-        name == TAG_DESCRIPTION || name == TAG_CONTENT_ENCODED -> {
-          val postContent = parsePostContent(parser)
-
-          rawContent = postContent.rawContent
-          image = postContent.heroImage ?: image
-          description = postContent.textContent
+        name == TAG_DESCRIPTION -> {
+          rawDescription = parser.nextText().trimIndent()
+        }
+        name == TAG_CONTENT_ENCODED -> {
+          rawContentEncoded = parser.nextText().trimIndent()
         }
         name == TAG_PUB_DATE || name == TAG_DC_DATE -> {
           date = parser.nextText()
+        }
+        name == TAG_DC_CREATOR -> {
+          readAuthorElement(parser)?.let(dcCreators::add)
         }
         else -> parser.skipSubTree()
       }
     }
 
+    val postContent =
+      resolveDeferredPostContent(primaryHtml = rawContentEncoded, secondaryHtml = rawDescription)
+
     return createPostPayload(
       title = title,
       link = link,
-      description = description,
-      rawContent = rawContent,
-      imageUrl = image,
+      description = postContent?.textContent,
+      rawContent = postContent?.rawContent,
+      imageUrl = postContent?.heroImage ?: image,
       audioUrl = null,
       date = date,
       hostLink = hostLink,
+      authors = normalizePostAuthors(dcCreators),
     )
   }
 }

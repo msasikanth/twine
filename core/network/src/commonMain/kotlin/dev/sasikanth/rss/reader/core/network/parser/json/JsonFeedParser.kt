@@ -18,12 +18,14 @@
 package dev.sasikanth.rss.reader.core.network.parser.json
 
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.dateStringToEpochMillis
+import dev.sasikanth.rss.reader.util.decodeHTMLString
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
@@ -53,6 +55,12 @@ class JsonFeedParser(
           UrlUtils.extractHost(
             urlString = jsonFeedPayload.homePageUrl ?: jsonFeedPayload.url ?: feedUrl
           )
+        val feedAuthors =
+          normalizePostAuthors(
+            (jsonFeedPayload.authors.map { it.name } + listOf(jsonFeedPayload.author?.name)).map {
+              it?.decodeHTMLString()
+            }
+          )
 
         val posts = flow {
           jsonFeedPayload.items.forEach { jsonFeedPost ->
@@ -74,8 +82,29 @@ class JsonFeedParser(
             val rawContent =
               htmlContent?.cleanedHtml ?: jsonFeedPost.contentText ?: jsonFeedPost.contentHtml
             val audioUrl =
-              jsonFeedPost.attachments.firstOrNull { it.mimeType.startsWith("audio/") }?.url
-                ?: htmlContent?.audioUrl
+              jsonFeedPost.attachments
+                .firstOrNull { it.mimeType.startsWith("audio/", ignoreCase = true) }
+                ?.url
+                ?.ifBlank { null } ?: htmlContent?.audioUrl
+            val imageAttachment =
+              jsonFeedPost.attachments
+                .firstOrNull { it.mimeType.startsWith("image/", ignoreCase = true) }
+                ?.url
+                ?.ifBlank { null }
+            val chaptersUrl =
+              jsonFeedPost.attachments
+                .firstOrNull { it.mimeType.equals("application/json+chapters", ignoreCase = true) }
+                ?.url
+                ?.trim()
+                ?.ifBlank { null }
+                ?.let { UrlUtils.safeUrl(host, it) }
+            val itemAuthors =
+              normalizePostAuthors(
+                  (jsonFeedPost.authors.map { it.name } + listOf(jsonFeedPost.author?.name)).map {
+                    it?.decodeHTMLString()
+                  }
+                )
+                .ifEmpty { feedAuthors }
 
             emit(
               PostPayload(
@@ -85,25 +114,35 @@ class JsonFeedParser(
                 rawContent = rawContent,
                 fullContent = null,
                 imageUrl =
-                  jsonFeedPost.imageUrl ?: image ?: UrlUtils.youTubeThumbnail(jsonFeedPost.url),
+                  jsonFeedPost.imageUrl?.ifBlank { null }
+                    ?: jsonFeedPost.bannerImage?.ifBlank { null }
+                    ?: imageAttachment
+                    ?: image
+                    ?: UrlUtils.youTubeThumbnail(jsonFeedPost.url),
                 audioUrl = audioUrl,
                 date = postPublishedAt ?: Clock.System.now().toEpochMilliseconds(),
                 commentsLink = null,
                 isDateParsedCorrectly = postPublishedAt != null,
+                chaptersUrl = chaptersUrl,
+                authors = itemAuthors,
               )
             )
           }
         }
 
+        val coverArtUrl = jsonFeedPayload.icon?.trim()?.ifBlank { null }
         val feedPayload =
           FeedPayload(
             name = jsonFeedPayload.title,
             icon =
-              jsonFeedPayload.icon ?: jsonFeedPayload.favIcon ?: UrlUtils.fallbackFeedIcon(host),
+              coverArtUrl
+                ?: jsonFeedPayload.favIcon?.trim()?.ifBlank { null }
+                ?: UrlUtils.fallbackFeedIcon(host),
             description = jsonFeedPayload.description.orEmpty(),
             homepageLink = jsonFeedPayload.homePageUrl ?: feedUrl,
             link = jsonFeedPayload.url ?: feedUrl,
             posts = posts,
+            coverArtUrl = coverArtUrl,
           )
 
         return@withContext feedPayload
@@ -122,9 +161,14 @@ private data class JsonFeedPayload(
   @SerialName("home_page_url") val homePageUrl: String? = null,
   @SerialName("feed_url") val url: String? = null,
   val icon: String? = null,
-  val favIcon: String? = null,
+  @SerialName("favicon") val favIcon: String? = null,
+  val authors: List<Author> = emptyList(),
+  val author: Author? = null,
   val items: List<Post> = emptyList(),
 ) {
+
+  @Serializable
+  data class Author(val name: String? = null, val url: String? = null, val avatar: String? = null)
 
   @Serializable
   data class Post(
@@ -134,8 +178,11 @@ private data class JsonFeedPayload(
     @SerialName("content_html") val contentHtml: String? = null,
     val summary: String? = null,
     @SerialName("image") val imageUrl: String? = null,
+    @SerialName("banner_image") val bannerImage: String? = null,
     @SerialName("date_published") val publishedAt: String? = null,
     val url: String? = null,
+    val authors: List<Author> = emptyList(),
+    val author: Author? = null,
     val attachments: List<Attachment> = emptyList(),
   )
 

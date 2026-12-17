@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,8 +49,8 @@ import dev.sasikanth.rss.reader.settings.ui.items.DeleteAppDataSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.ReportIssueSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.SettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.Constants
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -66,6 +67,7 @@ internal fun SettingsAppInfoScreen(
   openAbout: () -> Unit,
   openChangelog: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -76,6 +78,7 @@ internal fun SettingsAppInfoScreen(
     openAbout = openAbout,
     openChangelog = openChangelog,
     modifier = modifier,
+    showNavigationIcon = showNavigationIcon,
   )
 }
 
@@ -87,6 +90,7 @@ private fun SettingsAppInfoContent(
   openAbout: () -> Unit,
   openChangelog: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val coroutineScope = rememberCoroutineScope()
   val layoutDirection = LocalLayoutDirection.current
@@ -109,15 +113,21 @@ private fun SettingsAppInfoContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsAppInfoAndFeedback),
         onBackClick = goBack,
+        showNavigationIcon = showNavigationIcon,
       )
     },
     content = { padding ->
+      val listState = rememberLazyListState()
       LazyColumn(
-        modifier = Modifier.restrictContentWidth().iosBottomSafeAreaPadding(),
+        state = listState,
+        modifier =
+          Modifier.restrictContentWidth()
+            .padding(top = padding.calculateTopPadding())
+            .edgeToEdgeBottomFade(scrollableState = listState),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),
-            top = padding.calculateTopPadding() + 8.dp,
+            top = 8.dp,
             end = padding.calculateEndPadding(layoutDirection),
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),
@@ -153,7 +163,7 @@ private fun SettingsAppInfoContent(
         item { DeleteAppDataSettingItem(onClick = { showDeleteAppDataConfirmation = true }) }
       }
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
   )
 }

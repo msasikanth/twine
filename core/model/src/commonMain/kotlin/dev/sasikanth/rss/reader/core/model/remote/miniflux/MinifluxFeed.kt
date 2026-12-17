@@ -28,6 +28,10 @@ data class MinifluxFeed(
   @SerialName("feed_url") val feedUrl: String,
   val category: MinifluxCategory,
   val icon: MinifluxFeedIcon? = null,
+  @SerialName("checked_at") val checkedAt: String? = null,
+  @SerialName("parsing_error_count") val parsingErrorCount: Int = 0,
+  @SerialName("parsing_error_message") val parsingErrorMessage: String = "",
+  val disabled: Boolean = false,
 )
 
 @Serializable

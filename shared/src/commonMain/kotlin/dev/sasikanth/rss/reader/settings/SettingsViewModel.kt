@@ -36,10 +36,12 @@ import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlFeedGroup
 import dev.sasikanth.rss.reader.data.opml.OpmlManager
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
 import dev.sasikanth.rss.reader.data.repository.BrowserType
+import dev.sasikanth.rss.reader.data.repository.DebugSettingsRepository
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
@@ -47,6 +49,7 @@ import dev.sasikanth.rss.reader.data.repository.Period
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
+import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -59,6 +62,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -75,6 +79,7 @@ class SettingsViewModel(
   private val rssRepository: RssRepository,
   val appInfo: AppInfo,
   private val settingsRepository: SettingsRepository,
+  private val debugSettingsRepository: DebugSettingsRepository,
   private val userRepository: UserRepository,
   private val opmlManager: OpmlManager,
   private val billingHandler: BillingHandler,
@@ -88,12 +93,13 @@ class SettingsViewModel(
   val availableProviders: Set<CloudServiceProvider>,
 ) : ViewModel() {
 
-  val sources: Flow<PagingData<Source>> =
+  val sources: Flow<PagingData<Source>> by lazy {
     Pager(config = PagingConfig(pageSize = 20)) {
         rssRepository.sources(orderBy = FeedsOrderBy.Alphabetical)
       }
       .flow
       .cachedIn(viewModelScope)
+  }
 
   private val _state = MutableStateFlow(SettingsState.default(appInfo))
   val state: StateFlow<SettingsState>
@@ -102,15 +108,38 @@ class SettingsViewModel(
   init {
     combine(
         combine(
+          combine(
+            settingsRepository.showReaderView,
+            settingsRepository.alwaysFetchSourceArticle,
+            ::Pair,
+          ),
           settingsRepository.browserType,
           settingsRepository.showUnreadPostsCount,
           settingsRepository.postsDeletionPeriod,
-          settingsRepository.showReaderView,
           settingsRepository.markAsReadOn,
-          ::SettingsGroup1,
-        ),
+        ) {
+          (showReaderView, alwaysFetchSourceArticle),
+          browserType,
+          showUnreadPostsCount,
+          postsDeletionPeriod,
+          markAsReadOn ->
+          SettingsGroup1(
+            browserType = browserType,
+            showUnreadPostsCount = showUnreadPostsCount,
+            postsDeletionPeriod = postsDeletionPeriod,
+            showReaderView = showReaderView,
+            alwaysFetchSourceArticle = alwaysFetchSourceArticle,
+            markAsReadOn = markAsReadOn,
+          )
+        },
         combine(
-          combine(settingsRepository.appThemeMode, settingsRepository.useAmoled, ::Pair),
+          combine(
+            settingsRepository.appThemeMode,
+            settingsRepository.useAmoled,
+            settingsRepository.appFontStyle,
+            settingsRepository.appFontScaleFactor,
+            ::SettingsGroupAppearance,
+          ),
           combine(
             settingsRepository.themeVariant,
             settingsRepository.showFeedFavIcon,
@@ -119,10 +148,12 @@ class SettingsViewModel(
             settingsRepository.showPinnedSources,
             ::SettingsGroup2,
           ),
-        ) { (appThemeMode, useAmoled), group2 ->
+        ) { appearance, group2 ->
           SettingsGroupCombined(
-            appThemeMode = appThemeMode,
-            useAmoled = useAmoled,
+            appThemeMode = appearance.appThemeMode,
+            useAmoled = appearance.useAmoled,
+            appFont = appearance.appFont,
+            appFontScaleFactor = appearance.appFontScaleFactor,
             themeVariant = group2.themeVariant,
             showFeedFavIcon = group2.showFeedFavIcon,
             showFeaturedSection = group2.showFeaturedSection,
@@ -152,9 +183,12 @@ class SettingsViewModel(
           showUnreadPostsCount = group1.showUnreadPostsCount,
           postsDeletionPeriod = group1.postsDeletionPeriod,
           showReaderView = group1.showReaderView,
+          alwaysFetchSourceArticle = group1.alwaysFetchSourceArticle,
           appThemeMode = combinedGroup.appThemeMode,
           themeVariant = combinedGroup.themeVariant,
           useAmoled = combinedGroup.useAmoled,
+          appFont = combinedGroup.appFont,
+          appFontScaleFactor = combinedGroup.appFontScaleFactor,
           enableAutoSync = group3.enableAutoSync,
           showFeedFavIcon = combinedGroup.showFeedFavIcon,
           showFeaturedSection = combinedGroup.showFeaturedSection,
@@ -180,9 +214,12 @@ class SettingsViewModel(
             showUnreadPostsCount = settings.showUnreadPostsCount,
             postsDeletionPeriod = settings.postsDeletionPeriod,
             showReaderView = settings.showReaderView,
+            alwaysFetchSourceArticle = settings.alwaysFetchSourceArticle,
             appThemeMode = settings.appThemeMode,
             themeVariant = settings.themeVariant,
             useAmoled = settings.useAmoled,
+            appFont = settings.appFont,
+            appFontScaleFactor = settings.appFontScaleFactor,
             enableAutoSync = settings.enableAutoSync,
             showFeedFavIcon = settings.showFeedFavIcon,
             showFeaturedSection = settings.showFeaturedSection,
@@ -244,6 +281,13 @@ class SettingsViewModel(
       }
       .onEach { defaultSource -> _state.update { it.copy(defaultSource = defaultSource) } }
       .launchIn(viewModelScope)
+
+    if (appInfo.isDebugBuild) {
+      debugSettingsRepository.subscriptionOverride
+        .drop(1)
+        .onEach { loadSubscriptionStatus() }
+        .launchIn(viewModelScope)
+    }
   }
 
   fun dispatch(event: SettingsEvent) {
@@ -251,6 +295,7 @@ class SettingsViewModel(
       is SettingsEvent.UpdateBrowserType -> updateBrowserType(event.browserType)
       is SettingsEvent.ToggleShowUnreadPostsCount -> toggleShowUnreadPostsCount(event.value)
       is SettingsEvent.ToggleShowReaderView -> toggleShowReaderView(event.value)
+      is SettingsEvent.ToggleAlwaysFetchSourceArticle -> toggleAlwaysFetchSourceArticle(event.value)
       is SettingsEvent.ToggleAutoSync -> toggleAutoSync(event.value)
       is SettingsEvent.ToggleShowFeedFavIcon -> toggleShowFeedFavIcon(event.value)
       is SettingsEvent.ToggleShowFeaturedSection -> toggleShowFeaturedSection(event.value)
@@ -261,6 +306,8 @@ class SettingsViewModel(
       is SettingsEvent.PostsDeletionPeriodChanged -> postsDeletionPeriodChanged(event.newPeriod)
       is SettingsEvent.OnAppThemeModeChanged -> onAppThemeModeChanged(event.appThemeMode)
       is SettingsEvent.OnThemeVariantChanged -> onThemeVariantChanged(event.themeVariant)
+      is SettingsEvent.OnAppFontChanged -> onAppFontChanged(event.appFont)
+      is SettingsEvent.OnAppFontScaleChanged -> onAppFontScaleChanged(event.scaleFactor)
       is SettingsEvent.ToggleAmoled -> toggleAmoled(event.value)
       is SettingsEvent.MarkAsReadOnChanged -> markAsReadOnChanged(event.newMarkAsReadOn)
       is SettingsEvent.ToggleConfirmMarkAllAsRead -> toggleConfirmMarkAllAsRead(event.value)
@@ -431,12 +478,33 @@ class SettingsViewModel(
     viewModelScope.launch { settingsRepository.updateThemeVariant(themeVariant) }
   }
 
+  private fun onAppFontChanged(appFont: AppFont) {
+    viewModelScope.launch {
+      if (appFont.isPremium && !billingHandler.isSubscribed()) {
+        _state.update { it.copy(openPaywall = true) }
+      } else {
+        settingsRepository.updateAppFont(appFont)
+      }
+    }
+  }
+
+  private fun onAppFontScaleChanged(scaleFactor: Float) {
+    viewModelScope.launch { settingsRepository.updateAppFontScaleFactor(scaleFactor) }
+  }
+
   private fun toggleAmoled(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleAmoled(value) }
   }
 
   private fun toggleShowReaderView(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleShowReaderView(value) }
+  }
+
+  private fun toggleAlwaysFetchSourceArticle(value: Boolean) {
+    viewModelScope.launch {
+      settingsRepository.toggleAlwaysFetchSourceArticle(value)
+      rssRepository.updateAllFeedsAlwaysFetchSource(value)
+    }
   }
 
   private fun postsDeletionPeriodChanged(newPeriod: Period) {
@@ -493,8 +561,9 @@ class SettingsViewModel(
 
   private fun onAppIconChanged(appIcon: AppIcon) {
     viewModelScope.launch {
-      settingsRepository.updateAppIcon(appIcon)
-      appIconManager.setIcon(appIcon)
+      if (appIconManager.setIcon(appIcon)) {
+        settingsRepository.updateAppIcon(appIcon)
+      }
     }
   }
 
@@ -508,9 +577,12 @@ private data class Settings(
   val showUnreadPostsCount: Boolean,
   val postsDeletionPeriod: Period,
   val showReaderView: Boolean,
+  val alwaysFetchSourceArticle: Boolean,
   val appThemeMode: AppThemeMode,
   val themeVariant: ThemeVariant,
   val useAmoled: Boolean,
+  val appFont: AppFont,
+  val appFontScaleFactor: Float,
   val enableAutoSync: Boolean,
   val showFeedFavIcon: Boolean,
   val showFeaturedSection: Boolean,
@@ -534,6 +606,7 @@ private data class SettingsGroup1(
   val showUnreadPostsCount: Boolean,
   val postsDeletionPeriod: Period,
   val showReaderView: Boolean,
+  val alwaysFetchSourceArticle: Boolean,
   val markAsReadOn: MarkAsReadOn,
 )
 
@@ -545,9 +618,18 @@ private data class SettingsGroup2(
   val showPinnedSources: Boolean,
 )
 
+private data class SettingsGroupAppearance(
+  val appThemeMode: AppThemeMode,
+  val useAmoled: Boolean,
+  val appFont: AppFont,
+  val appFontScaleFactor: Float,
+)
+
 private data class SettingsGroupCombined(
   val appThemeMode: AppThemeMode,
   val useAmoled: Boolean,
+  val appFont: AppFont,
+  val appFontScaleFactor: Float,
   val themeVariant: ThemeVariant,
   val showFeedFavIcon: Boolean,
   val showFeaturedSection: Boolean,

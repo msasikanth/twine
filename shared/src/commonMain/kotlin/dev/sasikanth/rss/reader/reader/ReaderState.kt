@@ -21,7 +21,7 @@ import androidx.compose.runtime.Immutable
 import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
-import dev.sasikanth.rss.reader.data.repository.ReaderFont
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -32,13 +32,15 @@ data class ReaderState(
   val activePostId: String,
   val posts: Flow<PagingData<ResolvedPost>>,
   val panelContent: ReaderPanelContent,
-  val selectedReaderFont: ReaderFont,
+  val selectedReaderFont: AppFont?,
+  val appFont: AppFont = AppFont.Outfit,
   val selectedThemeVariant: ThemeVariant,
   val readerFontScaleFactor: Float,
   val readerLineHeightScaleFactor: Float,
   val openPaywall: Boolean,
   val isSubscribed: Boolean,
   val fromScreen: FromScreen,
+  val hasLoadedAppearanceSettings: Boolean = false,
 ) {
 
   val isPanelExpanded: Boolean
@@ -52,7 +54,8 @@ data class ReaderState(
         activePostId = initialPostId,
         posts = emptyFlow(),
         panelContent = ReaderPanelContent.Actions,
-        selectedReaderFont = ReaderFont.Golos,
+        selectedReaderFont = null,
+        appFont = AppFont.Outfit,
         selectedThemeVariant = ThemeVariant.Dynamic,
         readerFontScaleFactor = 1f,
         readerLineHeightScaleFactor = 1f,
@@ -64,8 +67,14 @@ data class ReaderState(
   }
 }
 
-enum class ReaderPanelContent {
-  Actions,
-  Customizations,
-  Player,
+@Immutable
+sealed interface ReaderPanelContent {
+  data object Actions : ReaderPanelContent
+
+  data object Customizations : ReaderPanelContent
+
+  data class Player(val targetPostId: String) : ReaderPanelContent
+
+  data class SleepTimer(val targetPostId: String, val openedFromPlayer: Boolean) :
+    ReaderPanelContent
 }

@@ -21,4 +21,6 @@ sealed interface OpmlImportEffect {
   data object GoBack : OpmlImportEffect
 
   data object ImportComplete : OpmlImportEffect
+
+  data object OpenPaywall : OpmlImportEffect
 }

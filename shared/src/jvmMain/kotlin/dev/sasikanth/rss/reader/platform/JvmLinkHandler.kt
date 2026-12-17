@@ -11,6 +11,7 @@
 
 package dev.sasikanth.rss.reader.platform
 
+import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.di.scopes.ActivityScope
 import java.awt.Desktop
 import java.net.URI
@@ -22,8 +23,9 @@ class JvmLinkHandler : LinkHandler {
 
   override suspend fun openLink(link: String?, useInAppBrowser: Boolean) {
     if (link.isNullOrBlank()) return
+    val resolvedLink = UrlUtils.normalizeYouTubeEmbedUrl(link)
     if (Desktop.isDesktopSupported()) {
-      Desktop.getDesktop().browse(URI(link))
+      Desktop.getDesktop().browse(URI(resolvedLink))
     }
   }
 

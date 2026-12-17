@@ -23,6 +23,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +33,12 @@ import me.tatarka.inject.annotations.Inject
 
 @Stable
 @Inject
-class BookmarksViewModel(private val rssRepository: RssRepository) : ViewModel() {
+class BookmarksViewModel(
+  private val rssRepository: RssRepository,
+  private val observableActiveReaderPost: ObservableActiveReaderPost,
+) : ViewModel() {
+
+  val activeReaderPostId: StateFlow<String?> = observableActiveReaderPost.activePostId
 
   private val _state = MutableStateFlow(BookmarksState.DEFAULT)
   val state: StateFlow<BookmarksState>

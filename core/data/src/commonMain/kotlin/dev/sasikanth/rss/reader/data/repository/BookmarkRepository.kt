@@ -82,6 +82,12 @@ class BookmarkRepository(
     }
   }
 
+  suspend fun bookmarksCount(): Long {
+    return withContext(dispatchersProvider.databaseRead) {
+      bookmarkQueries.countBookmarks().executeAsOne()
+    }
+  }
+
   fun bookmarks(): PagingSource<Int, ResolvedPost> {
     return QueryPagingSource(
       countQuery = bookmarkQueries.countBookmarks(),
@@ -114,6 +120,8 @@ class BookmarkRepository(
     seedColor: Long?,
     audioProgress: Long,
     audioDuration: Long,
+    feedCoverArtUrl: String?,
+    feedLink: String,
   ): ResolvedPost {
     return ResolvedPost(
       id = id,
@@ -137,6 +145,8 @@ class BookmarkRepository(
       seedColor = seedColor?.toInt(),
       audioProgress = audioProgress,
       audioDuration = audioDuration,
+      feedCoverArtUrl = feedCoverArtUrl,
+      feedLink = feedLink,
     )
   }
 }

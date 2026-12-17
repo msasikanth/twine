@@ -21,15 +21,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +45,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -51,6 +57,7 @@ import dev.sasikanth.rss.reader.accountselection.AccountSelectionEvent
 import dev.sasikanth.rss.reader.accountselection.AccountSelectionState
 import dev.sasikanth.rss.reader.accountselection.AccountSelectionViewModel
 import dev.sasikanth.rss.reader.components.CircularIconButton
+import dev.sasikanth.rss.reader.components.ProBadge
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
@@ -62,18 +69,21 @@ import dev.sasikanth.rss.reader.resources.icons.Freshrss
 import dev.sasikanth.rss.reader.resources.icons.GoogleDrive
 import dev.sasikanth.rss.reader.resources.icons.Home
 import dev.sasikanth.rss.reader.resources.icons.Miniflux
-import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
+import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.accountSelectionCloudSync
-import twine.shared.generated.resources.accountSelectionCloudSyncDesc
+import twine.shared.generated.resources.accountSelectionDropboxFreeSubtitle
 import twine.shared.generated.resources.accountSelectionLocal
 import twine.shared.generated.resources.accountSelectionLocalAccount
-import twine.shared.generated.resources.accountSelectionLocalDesc
-import twine.shared.generated.resources.accountSelectionSubtitle
+import twine.shared.generated.resources.accountSelectionLocalFreeSubtitle
+import twine.shared.generated.resources.accountSelectionProFooterAction
 import twine.shared.generated.resources.accountSelectionTitle
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.settingsSyncBazQux
@@ -130,6 +140,7 @@ internal fun AccountSelectionScreen(
     state = state,
     availableProviders = viewModel.availableProviders,
     dispatch = viewModel::dispatch,
+    openPaywall = openPaywall,
     goBack = goBack,
     modifier = modifier,
   )
@@ -140,12 +151,13 @@ private fun AccountSelectionContent(
   state: AccountSelectionState,
   availableProviders: Set<CloudServiceProvider>,
   dispatch: (AccountSelectionEvent) -> Unit,
+  openPaywall: () -> Unit,
   goBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Scaffold(
     modifier = modifier,
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     topBar = {
       Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 16.dp)) {
@@ -162,26 +174,36 @@ private fun AccountSelectionContent(
           style = MaterialTheme.typography.headlineSmall,
           color = AppTheme.colorScheme.onSurface,
         )
-
-        Spacer(Modifier.size(8.dp))
-
-        Text(
-          modifier = Modifier.padding(horizontal = 24.dp),
-          text = stringResource(Res.string.accountSelectionSubtitle),
-          style = MaterialTheme.typography.bodyMedium,
-          color = AppTheme.colorScheme.onSurfaceVariant,
-        )
       }
     },
   ) { padding ->
-    LazyColumn(modifier = Modifier.restrictContentWidth().padding(padding)) {
-      item { SubHeader(text = stringResource(Res.string.accountSelectionLocal)) }
+    val listState = rememberLazyListState()
+    val layoutDirection = LocalLayoutDirection.current
 
-      item { SectionDescription(text = stringResource(Res.string.accountSelectionLocalDesc)) }
+    LazyColumn(
+      state = listState,
+      modifier =
+        Modifier.restrictContentWidth()
+          .padding(top = padding.calculateTopPadding())
+          .edgeToEdgeBottomFade(scrollableState = listState),
+      contentPadding =
+        PaddingValues(
+          start = padding.calculateStartPadding(layoutDirection),
+          end = padding.calculateEndPadding(layoutDirection),
+          bottom = padding.calculateBottomPadding() + 48.dp,
+        ),
+    ) {
+      item { SubHeader(text = stringResource(Res.string.accountSelectionLocal)) }
 
       item {
         AccountItem(
           label = stringResource(Res.string.accountSelectionLocalAccount),
+          subtitle =
+            if (!state.isSubscribed) {
+              stringResource(Res.string.accountSelectionLocalFreeSubtitle, Constants.MAX_FREE_FEEDS)
+            } else {
+              null
+            },
           icon = TwineIcons.Home,
           onClick = { dispatch(AccountSelectionEvent.LocalAccountClicked) },
         )
@@ -196,8 +218,6 @@ private fun AccountSelectionContent(
 
       item { SubHeader(text = stringResource(Res.string.accountSelectionCloudSync)) }
 
-      item { SectionDescription(text = stringResource(Res.string.accountSelectionCloudSyncDesc)) }
-
       items(availableProviders.toList()) { provider ->
         val label =
           when (provider.cloudService) {
@@ -206,6 +226,13 @@ private fun AccountSelectionContent(
             ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
             ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
             ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
+          }
+
+        val subtitle =
+          if (provider.cloudService == ServiceType.DROPBOX && !state.isSubscribed) {
+            stringResource(Res.string.accountSelectionDropboxFreeSubtitle, Constants.MAX_FREE_FEEDS)
+          } else {
+            null
           }
 
         val icon =
@@ -219,24 +246,40 @@ private fun AccountSelectionContent(
 
         AccountItem(
           label = label,
+          subtitle = subtitle,
           icon = icon,
           isPremium = provider.isPremium,
           isSubscribed = state.isSubscribed,
           onClick = { dispatch(AccountSelectionEvent.CloudServiceClicked(provider)) },
         )
       }
+
+      if (!state.isSubscribed) {
+        item {
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = AppTheme.colorScheme.outlineVariant,
+          )
+        }
+
+        item {
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clickable(onClick = openPaywall)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+          ) {
+            Text(
+              text = stringResource(Res.string.accountSelectionProFooterAction),
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = AppTheme.colorScheme.primary,
+            )
+          }
+        }
+      }
     }
   }
-}
-
-@Composable
-private fun SectionDescription(text: String, modifier: Modifier = Modifier) {
-  Text(
-    text = text,
-    style = MaterialTheme.typography.bodyMedium,
-    color = AppTheme.colorScheme.onSurfaceVariant,
-    modifier = modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
-  )
 }
 
 @Composable
@@ -244,6 +287,7 @@ private fun AccountItem(
   label: String,
   icon: androidx.compose.ui.graphics.vector.ImageVector,
   onClick: () -> Unit,
+  subtitle: String? = null,
   isPremium: Boolean = false,
   isSubscribed: Boolean = false,
 ) {
@@ -259,21 +303,28 @@ private fun AccountItem(
     ) {
       Icon(imageVector = icon, contentDescription = null, tint = AppTheme.colorScheme.onSurface)
 
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          text = label,
-          style = MaterialTheme.typography.titleMedium,
-          color = AppTheme.colorScheme.onSurface,
-        )
+      Column(modifier = Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            color = AppTheme.colorScheme.onSurface,
+          )
 
-        if (isPremium && !isSubscribed) {
-          Spacer(Modifier.width(8.dp))
+          if (isPremium && !isSubscribed) {
+            Spacer(Modifier.width(8.dp))
 
-          Icon(
-            modifier = Modifier.size(16.dp),
-            imageVector = TwineIcons.StarShine,
-            contentDescription = null,
-            tint = AppTheme.colorScheme.primary,
+            ProBadge()
+          }
+        }
+
+        if (subtitle != null) {
+          Spacer(Modifier.height(2.dp))
+
+          Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = AppTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
@@ -281,15 +332,36 @@ private fun AccountItem(
   }
 }
 
-@Preview(locale = "en")
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable
 private fun AccountSelectionPreview() {
-  AppTheme {
+  val previewProviders =
+    setOf(
+      previewProvider(ServiceType.DROPBOX, isPremium = false),
+      previewProvider(ServiceType.FRESH_RSS, isPremium = true),
+      previewProvider(ServiceType.MINIFLUX, isPremium = true),
+      previewProvider(ServiceType.BAZQUX, isPremium = true),
+      previewProvider(ServiceType.GOOGLE_DRIVE, isPremium = true),
+    )
+  AppTheme(useDarkTheme = false) {
     AccountSelectionContent(
       state = AccountSelectionState.DEFAULT,
-      availableProviders = emptySet(),
+      availableProviders = previewProviders,
       dispatch = {},
+      openPaywall = {},
       goBack = {},
     )
   }
 }
+
+private fun previewProvider(service: ServiceType, isPremium: Boolean): CloudServiceProvider =
+  object : CloudServiceProvider {
+    override val cloudService: ServiceType = service
+    override val isPremium: Boolean = isPremium
+
+    override fun isSignedIn(): Flow<Boolean> = emptyFlow()
+
+    override suspend fun isSignedInImmediate(): Boolean = false
+
+    override suspend fun signOut() {}
+  }

@@ -28,6 +28,17 @@ plugins {
   alias(libs.plugins.kotlin.compose)
 }
 
+val hostJavacppClassifier: String = run {
+  val osName = System.getProperty("os.name").lowercase()
+  val osArch = System.getProperty("os.arch").lowercase()
+  val arch = if (osArch == "aarch64" || osArch == "arm64") "arm64" else "x86_64"
+  when {
+    "mac" in osName -> "macosx-$arch"
+    "win" in osName -> "windows-$arch"
+    else -> "linux-$arch"
+  }
+}
+
 @OptIn(ExperimentalKotlinGradlePluginApi::class)
 kotlin {
   val isFoss =
@@ -43,6 +54,7 @@ kotlin {
       "-linker-option", "-framework", "-linker-option", "CoreText",
       "-linker-option", "-framework", "-linker-option", "CoreGraphics",
       "-linker-option", "-framework", "-linker-option", "AVFoundation",
+      "-linker-option", "-framework", "-linker-option", "AVKit",
       "-linker-option", "-framework", "-linker-option", "MediaPlayer",
     )
   // spotless:on
@@ -193,7 +205,13 @@ kotlin {
     jvmMain.dependencies {
       implementation(libs.ktor.client.okhttp)
       implementation(libs.htmlunit)
-      implementation(libs.vlcj)
+      implementation(libs.bytedeco.ffmpeg)
+      runtimeOnly(
+        "org.bytedeco:ffmpeg:${libs.versions.bytedeco.ffmpeg.get()}:$hostJavacppClassifier"
+      )
+      runtimeOnly(
+        "org.bytedeco:javacpp:${libs.versions.bytedeco.javacpp.get()}:$hostJavacppClassifier"
+      )
     }
 
     compilerOptions { optIn.add("kotlin.time.ExperimentalTime") }
@@ -203,6 +221,7 @@ kotlin {
 composeCompiler {
   reportsDestination = layout.buildDirectory.dir("compose_compiler")
   metricsDestination = layout.buildDirectory.dir("compose_compiler")
+  stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_compiler_config.conf"))
 }
 
 val appVersionName =

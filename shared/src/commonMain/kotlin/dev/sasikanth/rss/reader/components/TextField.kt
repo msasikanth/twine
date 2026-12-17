@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -35,16 +36,27 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.Visibility
+import dev.sasikanth.rss.reader.resources.icons.VisibilityOff
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import org.jetbrains.compose.resources.stringResource
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.hidePassword
+import twine.shared.generated.resources.showPassword
 
 @Composable
 fun TextField(
@@ -55,11 +67,13 @@ fun TextField(
   keyboardActions: KeyboardActions = KeyboardActions(),
   keyboardOptions: KeyboardOptions = KeyboardOptions(),
   enabled: Boolean = true,
+  isError: Boolean = false,
+  shape: Shape = RoundedCornerShape(50),
   trailingIcon: @Composable (() -> Unit)? = null,
   supportingText: @Composable (() -> Unit)? = null,
 ) {
   val translucentStyles = LocalTranslucentStyles.current
-  val containerShape = RoundedCornerShape(50)
+  val colorScheme = AppTheme.colorScheme
 
   androidx.compose.material3.OutlinedTextField(
     modifier = modifier.fillMaxWidth(),
@@ -68,28 +82,37 @@ fun TextField(
     keyboardOptions = keyboardOptions,
     keyboardActions = keyboardActions,
     singleLine = true,
-    textStyle = MaterialTheme.typography.labelLarge,
-    shape = containerShape,
+    textStyle = MaterialTheme.typography.bodyMedium,
+    shape = shape,
     enabled = enabled,
+    isError = isError,
     colors =
       OutlinedTextFieldDefaults.colors(
+        focusedTextColor = colorScheme.onSurface,
+        unfocusedTextColor = colorScheme.onSurface,
+        disabledTextColor = colorScheme.onSurface.copy(alpha = 0.38f),
+        errorTextColor = colorScheme.onSurface,
         unfocusedContainerColor = translucentStyles.default.background,
         focusedContainerColor = translucentStyles.default.background,
-        disabledContainerColor = translucentStyles.default.background,
-        cursorColor = AppTheme.colorScheme.primary,
+        disabledContainerColor = colorScheme.onSurface.copy(alpha = 0.04f),
+        errorContainerColor = translucentStyles.default.background,
+        cursorColor = colorScheme.primary,
+        errorCursorColor = colorScheme.error,
         selectionColors =
           TextSelectionColors(
-            handleColor = AppTheme.colorScheme.primary,
-            backgroundColor = AppTheme.colorScheme.primary.copy(0.4f),
+            handleColor = colorScheme.primary,
+            backgroundColor = colorScheme.primary.copy(alpha = 0.4f),
           ),
         unfocusedBorderColor = translucentStyles.default.outline,
         focusedBorderColor = translucentStyles.default.outline,
+        disabledBorderColor = colorScheme.onSurface.copy(alpha = 0.08f),
+        errorBorderColor = colorScheme.error,
       ),
     placeholder = {
       Text(
         text = hint,
-        style = MaterialTheme.typography.labelLarge,
-        color = AppTheme.colorScheme.primary.copy(alpha = 0.4f),
+        style = MaterialTheme.typography.bodyMedium,
+        color = colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
       )
     },
     supportingText = supportingText,
@@ -111,14 +134,18 @@ fun PasswordTextField(
       imeAction = ImeAction.Done,
     ),
   enabled: Boolean = true,
+  isError: Boolean = false,
+  shape: Shape = RoundedCornerShape(50),
+  showVisibilityToggle: Boolean = true,
   trailingIcon: @Composable (() -> Unit)? = null,
   supportingText: @Composable (() -> Unit)? = null,
 ) {
   val translucentStyles = LocalTranslucentStyles.current
-  val containerShape = RoundedCornerShape(50)
+  val colorScheme = AppTheme.colorScheme
   val state = rememberTextFieldState(initialText = value)
   val currentValue by rememberUpdatedState(value)
   val currentOnValueChange by rememberUpdatedState(onValueChange)
+  var isPasswordVisible by remember { mutableStateOf(false) }
 
   LaunchedEffect(value) {
     if (state.text.toString() != value) {
@@ -135,37 +162,67 @@ fun PasswordTextField(
       }
   }
 
+  val resolvedTrailingIcon: (@Composable () -> Unit)? =
+    trailingIcon
+      ?: if (showVisibilityToggle) {
+        {
+          IconButton(
+            icon = if (isPasswordVisible) TwineIcons.VisibilityOff else TwineIcons.Visibility,
+            contentDescription =
+              stringResource(
+                if (isPasswordVisible) Res.string.hidePassword else Res.string.showPassword
+              ),
+            enabled = enabled,
+            tint = colorScheme.onSurfaceVariant,
+            onClick = { isPasswordVisible = !isPasswordVisible },
+          )
+        }
+      } else {
+        null
+      }
+
   OutlinedSecureTextField(
     modifier = modifier.fillMaxWidth(),
     state = state,
     keyboardOptions = keyboardOptions,
     onKeyboardAction = onKeyboardAction,
-    textStyle = MaterialTheme.typography.labelLarge,
-    shape = containerShape,
+    textObfuscationMode =
+      if (isPasswordVisible) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+    textStyle = MaterialTheme.typography.bodyMedium,
+    shape = shape,
     enabled = enabled,
+    isError = isError,
     colors =
       OutlinedTextFieldDefaults.colors(
+        focusedTextColor = colorScheme.onSurface,
+        unfocusedTextColor = colorScheme.onSurface,
+        disabledTextColor = colorScheme.onSurface.copy(alpha = 0.38f),
+        errorTextColor = colorScheme.onSurface,
         unfocusedContainerColor = translucentStyles.default.background,
         focusedContainerColor = translucentStyles.default.background,
-        disabledContainerColor = translucentStyles.default.background,
-        cursorColor = AppTheme.colorScheme.primary,
+        disabledContainerColor = colorScheme.onSurface.copy(alpha = 0.04f),
+        errorContainerColor = translucentStyles.default.background,
+        cursorColor = colorScheme.primary,
+        errorCursorColor = colorScheme.error,
         selectionColors =
           TextSelectionColors(
-            handleColor = AppTheme.colorScheme.primary,
-            backgroundColor = AppTheme.colorScheme.primary.copy(0.4f),
+            handleColor = colorScheme.primary,
+            backgroundColor = colorScheme.primary.copy(alpha = 0.4f),
           ),
         unfocusedBorderColor = translucentStyles.default.outline,
         focusedBorderColor = translucentStyles.default.outline,
+        disabledBorderColor = colorScheme.onSurface.copy(alpha = 0.08f),
+        errorBorderColor = colorScheme.error,
       ),
     placeholder = {
       Text(
         text = hint,
-        style = MaterialTheme.typography.labelLarge,
-        color = AppTheme.colorScheme.primary.copy(alpha = 0.4f),
+        style = MaterialTheme.typography.bodyMedium,
+        color = colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
       )
     },
     supportingText = supportingText,
-    trailingIcon = trailingIcon,
+    trailingIcon = resolvedTrailingIcon,
   )
 }
 
@@ -181,6 +238,7 @@ fun TextField(
   trailingIcon: @Composable (() -> Unit)? = null,
 ) {
   val translucentStyles = LocalTranslucentStyles.current
+  val colorScheme = AppTheme.colorScheme
   val containerShape = RoundedCornerShape(50)
 
   androidx.compose.material3.TextField(
@@ -194,11 +252,14 @@ fun TextField(
     keyboardOptions = keyboardOptions,
     keyboardActions = keyboardActions,
     singleLine = true,
-    textStyle = MaterialTheme.typography.labelLarge,
+    textStyle = MaterialTheme.typography.bodyMedium,
     shape = containerShape,
     enabled = enabled,
     colors =
       TextFieldDefaults.colors(
+        focusedTextColor = colorScheme.onSurface,
+        unfocusedTextColor = colorScheme.onSurface,
+        disabledTextColor = colorScheme.onSurface.copy(alpha = 0.38f),
         unfocusedContainerColor = translucentStyles.default.background,
         focusedContainerColor = translucentStyles.default.background,
         disabledContainerColor = translucentStyles.default.background,
@@ -206,18 +267,18 @@ fun TextField(
         unfocusedIndicatorColor = Color.Transparent,
         disabledIndicatorColor = Color.Transparent,
         errorIndicatorColor = Color.Transparent,
-        cursorColor = AppTheme.colorScheme.primary,
+        cursorColor = colorScheme.primary,
         selectionColors =
           TextSelectionColors(
-            handleColor = AppTheme.colorScheme.primary,
-            backgroundColor = AppTheme.colorScheme.primary.copy(0.4f),
+            handleColor = colorScheme.primary,
+            backgroundColor = colorScheme.primary.copy(alpha = 0.4f),
           ),
       ),
     placeholder = {
       Text(
         text = hint,
-        style = MaterialTheme.typography.labelLarge,
-        color = AppTheme.colorScheme.primary.copy(alpha = 0.4f),
+        style = MaterialTheme.typography.bodyMedium,
+        color = colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
       )
     },
     trailingIcon = trailingIcon,

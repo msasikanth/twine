@@ -20,10 +20,8 @@ package dev.sasikanth.rss.reader.feeds.ui.pinned
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.DecayAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -38,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import kotlin.math.abs
 
 @Stable
@@ -61,6 +60,9 @@ internal class PinnedSourcesBottomBarState(
     }
 
   var contentOffset by mutableFloatStateOf(initialContentOffset)
+
+  val collapsedFraction: Float
+    get() = if (heightOffsetLimit < 0f) (heightOffset / heightOffsetLimit).coerceIn(0f, 1f) else 0f
 
   companion object {
     val Saver: Saver<PinnedSourcesBottomBarState, *> =
@@ -129,7 +131,7 @@ internal class PinnedSourcesBottomBarScrollBehavior(
 internal fun rememberPinnedSourcesBottomBarScrollBehavior(
   state: PinnedSourcesBottomBarState = rememberPinnedSourcesBottomBarState(),
   canScroll: () -> Boolean = { true },
-  snapAnimationSpec: AnimationSpec<Float>? = spring(stiffness = Spring.StiffnessMediumLow),
+  snapAnimationSpec: AnimationSpec<Float>? = floatingQuickSpring(),
   flingAnimationSpec: DecayAnimationSpec<Float>? = rememberSplineBasedDecay(),
 ): PinnedSourcesBottomBarScrollBehavior =
   remember(state, canScroll, snapAnimationSpec, flingAnimationSpec) {

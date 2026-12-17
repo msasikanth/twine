@@ -28,7 +28,7 @@ jobs:
             -f upload_to_app_store=true
 
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     env:
       TERM: dumb
       BUGSNAG_API_KEY: ${{ secrets.BUGSNAG_API_KEY }}

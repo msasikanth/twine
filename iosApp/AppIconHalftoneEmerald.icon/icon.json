@@ -1,0 +1,134 @@
+{
+  "fill": {
+    "solid": "srgb:0.00000,0.35294,0.27059,1.00000"
+  },
+  "groups": [
+    {
+      "blur-material": 0.55,
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "weave_warp.svg",
+          "name": "weave_warp",
+          "fill-specializations": [
+            {
+              "value": {
+                "automatic-gradient": "extended-gray:1.00000,0.95000",
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.45
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1.0
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "automatic-gradient": "display-p3:0.24314,0.72941,0.50980,1.00000",
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.45
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1.0
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.34
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.28
+      }
+    },
+    {
+      "blur-material": 0.55,
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "weave_weft.svg",
+          "name": "weave_weft",
+          "fill-specializations": [
+            {
+              "value": {
+                "automatic-gradient": "extended-gray:0.92000,0.76000",
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.45
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1.0
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "automatic-gradient": "display-p3:0.18000,0.58000,0.41000,0.78000",
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.45
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1.0
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.24
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.52
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "halftone_dots.svg",
+          "name": "halftone_dots"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

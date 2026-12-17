@@ -18,12 +18,10 @@ package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.animation.core.EaseInSine
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.only
@@ -32,41 +30,22 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.window.core.layout.WindowSizeClass
-import coil3.size.Dimension
-import coil3.size.Size
+import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.PageIndicatorState
-import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
-import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.util.canBlurImage
-import dev.sasikanth.rss.reader.utils.LocalBlockImage
-import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.utils.ParallaxAlignment
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
 import dev.sasikanth.rss.reader.utils.inverse
@@ -87,131 +66,42 @@ internal fun FeaturedSection(
   onPostCommentsClick: (String) -> Unit,
   onPostSourceClick: (String) -> Unit,
   updateReadStatus: (id: String, updatedReadStatus: Boolean) -> Unit,
+  hasNonFeaturedPosts: Boolean,
+  onMarkAboveAsRead: (ResolvedPost) -> Unit,
+  onMarkBelowAsRead: (ResolvedPost) -> Unit,
 ) {
   val layoutDirection = LocalLayoutDirection.current
   val density = LocalDensity.current
-  val sizeClass = LocalWindowSizeClass.current
+  val isFloatingPane = LocalIsFloatingPane.current
 
-  val systemBars = WindowInsets.systemBars
   val systemBarsPaddingValues =
-    remember(systemBars, density) {
-      systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(density)
+    if (isFloatingPane) {
+      null
+    } else {
+      val systemBars = WindowInsets.systemBars
+      remember(systemBars, density) {
+        systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(density)
+      }
     }
-  val systemBarsHorizontalPadding =
+  val systemBarsStartPadding =
     remember(systemBarsPaddingValues, layoutDirection) {
-      val systemBarsStartPadding = systemBarsPaddingValues.calculateStartPadding(layoutDirection)
-      val systemBarsEndPadding = systemBarsPaddingValues.calculateEndPadding(layoutDirection)
-
-      if (systemBarsStartPadding > systemBarsEndPadding) {
-        systemBarsStartPadding
-      } else {
-        systemBarsEndPadding
-      }
+      systemBarsPaddingValues?.calculateStartPadding(layoutDirection) ?: 0.dp
+    }
+  val systemBarsEndPadding =
+    remember(systemBarsPaddingValues, layoutDirection) {
+      systemBarsPaddingValues?.calculateEndPadding(layoutDirection) ?: 0.dp
     }
 
-  val blurEffect =
-    remember(density) {
-      if (canBlurImage) {
-        val blurRadius = 70.dp
-        val blurRadiusPx = with(density) { blurRadius.toPx() }
-        BlurEffect(radiusX = blurRadiusPx, radiusY = blurRadiusPx, edgeTreatment = TileMode.Decal)
-      } else {
-        null
-      }
-    }
+  val isFeaturedVisibleState = remember { mutableStateOf(true) }
 
-  val imageAspectRatio =
-    remember(sizeClass) {
-      when {
-        sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) -> 2f
-        sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) -> 1.5f
-        else -> 1f
-      }
-    }
-
-  val shouldBlockImage = LocalBlockImage.current
-  val isDarkTheme = AppTheme.isDark
-  val backgroundImageColorFilter =
-    remember(isDarkTheme) {
-      ColorFilter.colorMatrix(
-        ColorMatrix().apply {
-          val saturation = if (isDarkTheme) 1f else 1.1f
-          setToSaturation(saturation)
-        }
-      )
-    }
-
-  Box(modifier) {
-    if (canBlurImage && blurEffect != null && featuredPosts.isNotEmpty()) {
-      // Only the current page and its immediate neighbors can be visible during a swipe.
-      val backgroundPageRange by
-        remember(featuredPosts) {
-          derivedStateOf {
-            val currentPage = pagerState.currentPage
-            val firstPage = (currentPage - 1).coerceAtLeast(0)
-            val lastPage = (currentPage + 1).coerceAtMost(featuredPosts.lastIndex)
-            firstPage..lastPage
-          }
-        }
-
-      val hasBackgroundImage =
-        backgroundPageRange.any { featuredPosts[it].resolvedPost.imageUrl != null }
-
-      if (hasBackgroundImage) {
-        val alphaForPage =
-          remember(pagerState, postsType, markAsReadOn) {
-            { page: Int ->
-              val pageOffset = pagerState.getOffsetFractionForPage(page)
-              if (postsType == PostsType.UNREAD && markAsReadOn == MarkAsReadOn.Scroll) {
-                calculateContentAlpha(pageOffset)
-              } else {
-                calculateBackgroundAlpha(pageOffset)
-              }
-            }
-          }
-
-        val loadedBackgroundImages = remember { mutableStateMapOf<String, Unit>() }
-        val hasVisibleBackgroundImage =
-          remember(featuredPosts, alphaForPage, shouldBlockImage) {
-            {
-              shouldBlockImage ||
-                backgroundPageRange.any { page ->
-                  loadedBackgroundImages.containsKey(featuredPosts[page].resolvedPost.id) &&
-                    alphaForPage(page) > 0f
-                }
-            }
-          }
-
-        FeaturedSectionBackground(
-          blurEffect = blurEffect,
-          hasVisibleContent = hasVisibleBackgroundImage,
-          modifier = Modifier.aspectRatio(imageAspectRatio),
-        ) {
-          for (page in backgroundPageRange) {
-            val featuredPost = featuredPosts[page]
-            val postId = featuredPost.resolvedPost.id
-            key(postId) {
-              val alphaProvider = remember(page, alphaForPage) { { alphaForPage(page) } }
-
-              DisposableEffect(postId) { onDispose { loadedBackgroundImages.remove(postId) } }
-
-              FeaturedSectionBackgroundImage(
-                imageUrl = featuredPost.resolvedPost.imageUrl,
-                alphaProvider = alphaProvider,
-                colorFilter = backgroundImageColorFilter,
-                onLoad = { loadedBackgroundImages[postId] = Unit },
-              )
-            }
-          }
-        }
-      }
-    }
-
+  Box(
+    modifier.onVisibilityChanged(minFractionVisible = 0.05f) { isFeaturedVisibleState.value = it }
+  ) {
     val contentPadding =
-      remember(systemBarsHorizontalPadding, featuredPosts.isNotEmpty()) {
+      remember(featuredPosts.isNotEmpty()) {
         PaddingValues(
-          start = systemBarsHorizontalPadding + 16.dp,
-          end = systemBarsHorizontalPadding + 16.dp,
+          start = 8.dp,
+          end = 8.dp,
           bottom = if (featuredPosts.isNotEmpty()) 24.dp else 0.dp,
         )
       }
@@ -224,9 +114,11 @@ internal fun FeaturedSection(
       }
 
     HorizontalPager(
+      modifier = Modifier.padding(start = systemBarsStartPadding, end = systemBarsEndPadding),
       state = pagerState,
       verticalAlignment = Alignment.Top,
       contentPadding = contentPadding,
+      pageSpacing = 8.dp,
       beyondViewportPageCount = 1,
       key = featuredPostKey,
     ) { page ->
@@ -234,7 +126,7 @@ internal fun FeaturedSection(
       if (featuredPost != null) {
         val postWithMetadata = featuredPost.resolvedPost
         val imageAlignment =
-          remember(page) {
+          remember(page, pagerState) {
             ParallaxAlignment(
               horizontalBias = { pagerState.getOffsetFractionForPage(page) },
               multiplier = 2f,
@@ -242,10 +134,19 @@ internal fun FeaturedSection(
           }
 
         val contentAlphaProvider =
-          remember(page) {
+          remember(page, pagerState) {
             {
               val pageOffset = pagerState.getOffsetFractionForPage(page)
               calculateContentAlpha(pageOffset)
+            }
+          }
+
+        val isActiveAndSettled =
+          remember(page, pagerState) {
+            {
+              isFeaturedVisibleState.value &&
+                !pagerState.isScrollInProgress &&
+                pagerState.currentPage == page
             }
           }
 
@@ -273,100 +174,64 @@ internal fun FeaturedSection(
               updateReadStatus(postWithMetadata.id, updatedReadStatus)
             },
             modifier =
-              Modifier.padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = 6.dp),
-            { FeaturedImage(imageUrl = postWithMetadata.imageUrl, alignment = imageAlignment) },
-          )
+              Modifier.padding(
+                top =
+                  (paddingValues.calculateTopPadding() - FeaturedItemHighlightPadding)
+                    .coerceAtLeast(0.dp)
+              ),
+            sharedElementScope =
+              if (page == pagerState.currentPage) PostSharedElementScope.Home else null,
+            onMarkAboveAsRead =
+              if (page > 0) {
+                { onMarkAboveAsRead(postWithMetadata) }
+              } else {
+                null
+              },
+            onMarkBelowAsRead =
+              if (page < featuredPosts.lastIndex || hasNonFeaturedPosts) {
+                { onMarkBelowAsRead(postWithMetadata) }
+              } else {
+                null
+              },
+          ) { cornerRadiusProvider ->
+            FeaturedImage(
+              imageUrl = postWithMetadata.imageUrl,
+              alignment = imageAlignment,
+              isActiveAndSettled = isActiveAndSettled,
+              externalCornerRadiusProvider = cornerRadiusProvider,
+            )
+          }
         }
       }
     }
 
     if (pagerState.pageCount > 1) {
-      val pageIndicatorState = remember {
-        object : PageIndicatorState {
-          override val pageOffset: Float
-            get() = pagerState.currentPageOffsetFraction
+      val pageIndicatorState =
+        remember(pagerState) {
+          object : PageIndicatorState {
+            override val pageOffset: Float
+              get() = pagerState.currentPageOffsetFraction
 
-          override val selectedPage: Int
-            get() = pagerState.currentPage
+            override val selectedPage: Int
+              get() = pagerState.currentPage
 
-          override val pageCount: Int
-            get() = pagerState.pageCount
+            override val pageCount: Int
+              get() = pagerState.pageCount
+          }
         }
-      }
 
       HorizontalPageIndicators(
-        modifier = Modifier.padding(vertical = 8.dp).align(Alignment.BottomCenter),
+        modifier =
+          Modifier.padding(
+              start = systemBarsStartPadding,
+              top = 8.dp,
+              end = systemBarsEndPadding,
+              bottom = 8.dp,
+            )
+            .align(Alignment.BottomCenter),
         pageIndicatorState = pageIndicatorState,
       )
     }
-  }
-}
-
-// Blurs and tints the cross-fading pages as one layer; blurring per page stacks the decal edge
-// fade and the overlay while two pages overlap, brightening the background mid-swipe.
-@Composable
-private fun FeaturedSectionBackground(
-  blurEffect: BlurEffect,
-  hasVisibleContent: () -> Boolean,
-  modifier: Modifier = Modifier,
-  content: @Composable BoxScope.() -> Unit,
-) {
-  val overlayColor = AppTheme.colorScheme.inversePrimary
-  val backdropColor = AppTheme.colorScheme.backdrop
-
-  Box(
-    modifier =
-      modifier
-        .graphicsLayer { renderEffect = blurEffect }
-        .drawWithCache {
-          val scrim =
-            Brush.verticalGradient(
-              0.7f to Color.Transparent,
-              1f to backdropColor,
-              startY = 0f,
-              endY = size.height,
-            )
-          onDrawWithContent {
-            drawContent()
-            if (hasVisibleContent()) {
-              drawRect(color = overlayColor, blendMode = BlendMode.Luminosity)
-              drawRect(brush = scrim)
-            }
-          }
-        },
-    content = content,
-  )
-}
-
-@Composable
-private fun BoxScope.FeaturedSectionBackgroundImage(
-  imageUrl: String?,
-  alphaProvider: () -> Float,
-  colorFilter: ColorFilter?,
-  onLoad: () -> Unit,
-) {
-  if (imageUrl == null) return
-
-  AsyncImage(
-    url = imageUrl,
-    size = BackgroundBlurImageSize,
-    modifier = Modifier.matchParentSize().graphicsLayer { alpha = alphaProvider() },
-    contentDescription = null,
-    contentScale = widthBiasedScale,
-    colorFilter = colorFilter,
-    crossfade = false,
-    onSuccess = onLoad,
-  )
-}
-
-private fun calculateBackgroundAlpha(pageOffset: Float): Float {
-  return when {
-    // Fully swiped-past pages sit behind the current page's opaque background;
-    // hide them instead of drawing invisible blurred layers.
-    pageOffset >= 1f -> 0f
-    pageOffset >= 0f -> 1f
-    else -> calculateContentAlpha(pageOffset)
   }
 }
 
@@ -374,5 +239,3 @@ private fun calculateContentAlpha(pageOffset: Float): Float {
   val offsetAbsolute = minOf(1f, pageOffset.absoluteValue)
   return EaseInSine.transform(offsetAbsolute.inverse())
 }
-
-private val BackgroundBlurImageSize = Size(Dimension.Undefined, height = 100) // Downscaled for blur

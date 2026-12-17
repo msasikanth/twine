@@ -25,14 +25,14 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import me.tatarka.inject.annotations.Inject
 
 /**
- * Handles the sources where feed auto discovery cannot work: Reddit serves a script only shell to
- * non browser clients, Mastodon handles are not URLs, and YouTube video and handle pages do not
- * carry the channel id the feed is keyed by.
+ * Handles the sources where feed auto discovery cannot work: Mastodon handles are not URLs, and
+ * YouTube video and handle pages do not carry the channel id the feed is keyed by.
  */
 @Inject
 class FeedUrlResolver(private val httpClient: HttpClient) {
@@ -43,13 +43,6 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
     private const val CHANNEL_ID_PREFIX = "UC"
 
     private const val UPLOADS_PLAYLIST_PREFIX = "UULF"
-
-    private val redditRegex =
-      Regex(
-        "^(?:https?://)?(?:(?:www|old|new|np|m)\\.)?reddit\\.com" +
-          "/(r|user|u)/([A-Za-z0-9_\\-]+)/?$",
-        RegexOption.IGNORE_CASE,
-      )
 
     private val mastodonHandleRegex =
       Regex("^@([A-Za-z0-9_.\\-]+)@([A-Za-z0-9.\\-]+\\.[A-Za-z]{2,})$")
@@ -74,19 +67,11 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
     val url = input.trim()
     if (url.isBlank()) return input
 
-    return resolveReddit(url)
-      ?: resolveMastodonHandle(url)
+    return resolveMastodonHandle(url)
       ?: resolveYouTubeChannel(url)
       ?: resolveYouTubeHandle(url)
       ?: resolveYouTubeVideo(url)
       ?: url
-  }
-
-  private fun resolveReddit(url: String): String? {
-    val (type, name) = redditRegex.find(url)?.destructured ?: return null
-    val normalisedType = if (type.equals("u", ignoreCase = true)) "user" else type.lowercase()
-
-    return "https://www.reddit.com/$normalisedType/$name/.rss"
   }
 
   private fun resolveMastodonHandle(url: String): String? {
@@ -111,6 +96,8 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
 
         if (response.status != HttpStatusCode.OK) return null
         channelIdInPageRegex.find(response.bodyAsText())?.groupValues?.getOrNull(1)
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         null
       } ?: return null
@@ -131,6 +118,8 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
 
         if (response.status != HttpStatusCode.OK) return null
         response.body<YouTubeOEmbed>().authorUrl
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         null
       } ?: return null

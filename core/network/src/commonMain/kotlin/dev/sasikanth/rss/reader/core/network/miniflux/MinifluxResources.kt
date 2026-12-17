@@ -49,6 +49,8 @@ class MinifluxApi {
     )
 
     @Serializable @Resource("icon") class Icon(val parent: Feed)
+
+    @Serializable @Resource("refresh") class Refresh(val parent: Feed)
   }
 
   @Serializable

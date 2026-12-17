@@ -17,6 +17,8 @@
 
 package dev.sasikanth.rss.reader.notifications
 
+expect val isNotificationsSupported: Boolean
+
 interface Notifier {
   suspend fun show(
     title: String,

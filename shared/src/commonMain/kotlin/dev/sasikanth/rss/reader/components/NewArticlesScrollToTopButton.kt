@@ -17,13 +17,14 @@
 package dev.sasikanth.rss.reader.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -44,23 +45,32 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.resources.icons.ArrowUp
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.lightEnterVertical
+import dev.sasikanth.rss.reader.ui.lightExitVertical
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -72,69 +82,121 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
   unreadSinceLastSync: UnreadSinceLastSync?,
   canShowScrollToTop: Boolean,
   modifier: Modifier = Modifier,
+  suppress: () -> Boolean = { false },
   onLoadNewArticlesClick: () -> Unit,
   onScrollToTopClick: suspend () -> Unit,
 ) {
   if (unreadSinceLastSync != null) {
     val coroutineScope = rememberCoroutineScope()
     val shape = CircleShape
+    val hasNewArticles = unreadSinceLastSync.hasNewArticles
+    val isVisible = (hasNewArticles || canShowScrollToTop) && !suppress()
 
     AppTheme(useDarkTheme = true) {
       val colorScheme = AppTheme.colorScheme
       AnimatedVisibility(
-        visible = unreadSinceLastSync.hasNewArticles || canShowScrollToTop,
-        enter = fadeIn() + expandIn(expandFrom = Alignment.Center, clip = false),
-        exit = fadeOut() + shrinkOut(shrinkTowards = Alignment.Center, clip = false),
-        modifier =
-          modifier
-            .align(Alignment.BottomCenter)
-            .padding(bottom = 20.dp)
-            .dropShadow(shape = CircleShape) {
-              color = Color.Black.copy(alpha = 0.4f)
-              offset = Offset(0f, 16.dp.toPx())
-              radius = 32.dp.toPx()
-              spread = 0f
-            }
-            .dropShadow(shape = CircleShape) {
-              color = Color.Black.copy(alpha = 0.016f)
-              offset = Offset(0f, 4.dp.toPx())
-              radius = 8.dp.toPx()
-              spread = 0f
-            }
-            .drawBehind {
-              val outline = shape.createOutline(size, layoutDirection, this)
-              drawOutline(outline = outline, color = colorScheme.bottomSheet)
-            }
-            .drawWithContent {
-              drawContent()
-              val outline = shape.createOutline(size, layoutDirection, this)
-              drawOutline(
-                outline = outline,
-                color = colorScheme.bottomSheetBorder,
-                style = Stroke(width = 1.dp.toPx()),
-              )
-            }
-            .padding(4.dp),
+        visible = isVisible,
+        enter = lightEnterVertical(),
+        exit = lightExitVertical(),
+        modifier = modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
       ) {
+        val alphaState =
+          transition.animateFloat(
+            transitionSpec = {
+              if (targetState == EnterExitState.Visible) {
+                FloatingEnterEffectSpec
+              } else {
+                FloatingExitEffectSpec
+              }
+            },
+            label = "NewArticlesScrollToTopAlpha",
+          ) { state ->
+            when (state) {
+              EnterExitState.Visible -> 1f
+              EnterExitState.PreEnter,
+              EnterExitState.PostExit -> 0f
+            }
+          }
+        val lastVisibleState = remember {
+          LastVisibleButtonState(
+            showNewArticles = hasNewArticles,
+            showScrollToTop = canShowScrollToTop,
+            unreadSinceLastSync = unreadSinceLastSync,
+          )
+        }
+        if (isVisible) {
+          lastVisibleState.showNewArticles = hasNewArticles
+          lastVisibleState.showScrollToTop = canShowScrollToTop
+          if (hasNewArticles) {
+            lastVisibleState.unreadSinceLastSync = unreadSinceLastSync
+          }
+        }
+        val showNewArticles = lastVisibleState.showNewArticles
+        val showScrollToTop = lastVisibleState.showScrollToTop
+        val displayedUnreadSinceLastSync = lastVisibleState.unreadSinceLastSync
+
         Row(
-          modifier = Modifier.height(IntrinsicSize.Min),
+          modifier =
+            Modifier.dropShadow(shape = shape) {
+                color = Color.Black.copy(alpha = 0.4f * alphaState.value)
+                offset = Offset(0f, 16.dp.toPx())
+                radius = 32.dp.toPx()
+                spread = 0f
+              }
+              .dropShadow(shape = shape) {
+                color = Color.Black.copy(alpha = 0.016f * alphaState.value)
+                offset = Offset(0f, 4.dp.toPx())
+                radius = 8.dp.toPx()
+                spread = 0f
+              }
+              .graphicsLayer { alpha = alphaState.value }
+              .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val borderStroke = Stroke(width = 1.dp.toPx())
+                onDrawWithContent {
+                  drawOutline(outline = outline, color = colorScheme.bottomSheet)
+                  drawContent()
+                  drawOutline(
+                    outline = outline,
+                    color = colorScheme.bottomSheetBorder,
+                    style = borderStroke,
+                  )
+                }
+              }
+              .padding(4.dp)
+              .height(IntrinsicSize.Min),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          AnimatedVisibility(visible = unreadSinceLastSync.hasNewArticles) {
+          AnimatedVisibility(
+            visible = showNewArticles,
+            enter =
+              fadeIn(FloatingEnterEffectSpec) +
+                expandHorizontally(
+                  animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                ),
+            exit =
+              fadeOut(FloatingExitEffectSpec) +
+                shrinkHorizontally(
+                  animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                ),
+          ) {
             Row {
               val endPadding by
-                animateDpAsState(targetValue = if (canShowScrollToTop) 12.dp else 16.dp)
+                animateDpAsState(
+                  targetValue = if (showScrollToTop) 12.dp else 16.dp,
+                  animationSpec = floatingQuickSpring(Dp.VisibilityThreshold),
+                )
 
               TextButton(
                 modifier = Modifier.fillMaxHeight(),
-                onClick = onLoadNewArticlesClick,
+                onClick = { if (isVisible) onLoadNewArticlesClick() },
                 shape = RoundedCornerShape(50),
                 colors =
                   ButtonDefaults.textButtonColors(contentColor = AppTheme.colorScheme.onSurface),
                 contentPadding =
                   PaddingValues(start = 12.dp, top = 8.dp, end = endPadding, bottom = 8.dp),
                 content = {
-                  unreadSinceLastSync.apply {
+                  displayedUnreadSinceLastSync.apply {
                     OverlappedFeedIcons(
                       feedHomepageLinks = feedHomepageLinks,
                       feedIcons = feedIcons,
@@ -153,29 +215,43 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
             }
           }
 
-          AnimatedVisibility(visible = unreadSinceLastSync.hasNewArticles && canShowScrollToTop) {
+          AnimatedVisibility(
+            visible = showNewArticles && showScrollToTop,
+            enter = fadeIn(FloatingEnterEffectSpec),
+            exit = fadeOut(FloatingExitEffectSpec),
+          ) {
             VerticalDivider(modifier = Modifier.fillMaxHeight().padding(vertical = 16.dp))
           }
 
           AnimatedVisibility(
-            visible = canShowScrollToTop,
+            visible = showScrollToTop,
             enter =
-              if (unreadSinceLastSync.hasNewArticles) {
-                fadeIn() + expandHorizontally()
+              if (showNewArticles) {
+                fadeIn(FloatingEnterEffectSpec) +
+                  expandHorizontally(
+                    animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                  )
               } else {
-                fadeIn()
+                fadeIn(FloatingEnterEffectSpec)
               },
             exit =
-              if (unreadSinceLastSync.hasNewArticles) {
-                fadeOut() + shrinkHorizontally()
+              if (showNewArticles) {
+                fadeOut(FloatingExitEffectSpec) +
+                  shrinkHorizontally(
+                    animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                  )
               } else {
-                fadeOut()
+                fadeOut(FloatingExitEffectSpec)
               },
           ) {
             IconButton(
               icon = TwineIcons.ArrowUp,
               contentDescription = stringResource(Res.string.scrollToTop),
-              onClick = { coroutineScope.launch { onScrollToTopClick() } },
+              onClick = {
+                if (isVisible) {
+                  coroutineScope.launch { onScrollToTopClick() }
+                }
+              },
             )
           }
         }
@@ -206,9 +282,9 @@ private fun OverlappedFeedIcons(
         if (!homepageLink.isNullOrBlank() || !icon.isNullOrBlank()) {
           Box(
             modifier =
-              Modifier.drawBehind {
+              Modifier.drawWithCache {
                   val outline = extraSmallShape.createOutline(size, layoutDirection, this)
-                  drawOutline(outline, colorScheme.bottomSheet)
+                  onDrawBehind { drawOutline(outline, colorScheme.bottomSheet) }
                 }
                 .padding(horizontal = 2.dp, vertical = 1.dp)
           ) {
@@ -246,3 +322,9 @@ private fun OverlappedFeedIcons(
     }
   }
 }
+
+private class LastVisibleButtonState(
+  var showNewArticles: Boolean,
+  var showScrollToTop: Boolean,
+  var unreadSinceLastSync: UnreadSinceLastSync,
+)

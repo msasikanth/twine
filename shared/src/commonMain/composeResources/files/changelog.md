@@ -1,28 +1,29 @@
 ## Features
 
-- **New Add Feed Flow**: Adding a feed is now a two-step sheet. After entering a link, you can rename the feed, pick its icon, set up notifications, choose whether to always fetch the full article, and add it to groups.
-- **Default Source on Startup**: Pick a feed or group to open automatically when the app starts. You can set this in behavior settings, and the picker includes search.
-- **Feed List Filters**: New "Unread only" and "Hide grouped feeds" options in the feeds list help keep long lists tidy.
-- **OPML Import During Onboarding**: Import your existing subscriptions straight from the onboarding screen.
-- **Classic App Icon**: Added a new "Classic" app icon option.
-- **Tables in Reader**: The reader now renders tables, with better column widths.
-- **Keyboard Navigation**: Move through the post list with the keyboard, with shortcuts working anywhere in the window.
+- **Smarter Search**: Search inside full articles and by author, see matching text highlighted in results, and refine queries with shorter terms, quoted phrases, or AND, OR, and NOT.
+- **Search Filters**: Filter results — or browse without typing anything — by feed or group, read status, bookmarks, content type (articles, podcasts, or videos), date range, and author. Active filters stay applied in the reader.
+- **Saved Searches**: Save your favorite searches and filters to revisit anytime from the Search screen, and keep them synced with Dropbox or Google Drive.
+- **Feed Health**: Check on your subscriptions from the navigation drawer to spot failing, inactive, paused, or healthy feeds, retry failed ones individually or all at once, pause updates, or edit feed URLs.
+- **Halftone App Icons**: Added four new halftone app icon options in appearance settings.
+- **Miniflux Sign-In Options**: Sign in to Miniflux using either an API key or your username and password.
 
 ## Changes
 
-- **Per-Feed Icons**: Choose between the feed's own icon and the website favicon for each feed. The global favicon setting now only sets the default for new feeds.
-- **Smoother Home Navigation**: Added animated transitions when switching sources, plus a back button to return home from a selected source.
-- **More Reliable Reader View**: Better full article extraction, with timeouts and a plain text fallback when parsing fails. Article content you already have is no longer replaced with shorter content.
-- **Better Article Formatting**: Cleaner rendering of review scorecards and fewer empty headings on sites like The Verge.
-- **Share Feedback on Desktop**: Desktop now shows a message when a link is copied to the clipboard instead of shared.
-- **Refreshed Text Fields**: Text fields and login screens have a new look.
-- **Performance Improvements**: Smoother UI and more efficient layouts.
+- **Redesigned App Icon**: Refreshed Twine's app icon with a new woven design and updated backgrounds.
+- **Higher Free Feed Limit**: Free accounts can now subscribe to up to 20 feeds, up from 15.
+- **Free Parchment Theme**: The Parchment theme is now available for free.
+- **Smoother Corners**: Softened corners on cards, feed icons, sheets, and panels across the app.
+- **Unread Feed Stability**: Posts marked as read while scrolling in Unread mode now stay in place until you refresh, so the list doesn't jump while you read.
+- **Redesigned Cloud Sync Sign-In**: Refreshed the Miniflux, FreshRSS, and BazQux sign-in screens with clearer hints, password visibility toggles, autofill support, and safer credential storage.
+- **Updated Feed Info**: View a feed's status and any update errors right in the feed info sheet, with quick actions to retry, pause updates, or edit the feed URL.
+- **Performance Improvements**: Smoother scrolling and drawer animations, faster tap response, and quicker reader loading.
 
 ## Fixes
 
-- Fixed opened posts not always being marked as read.
-- Fixed back press not clearing the selected source on the home screen.
-- Fixed the reader jumping to the wrong post when the post list changed in the background.
-- Fixed feeds failing to load when extra elements appeared before the channel tag.
-- Fixed feeds served with less common XML content types not being recognized.
-- Fixed the navigation drawer opening on swipe in Search, Discover, Bookmarks, and Settings.
+- Fixed the cursor jumping to the end when editing text in the search bar.
+- Fixed embedded YouTube links not opening properly.
+- Fixed Insights top feeds not showing updated feed names or icons.
+- Fixed mark-as-read on scroll occasionally stopping when featured posts update on Home.
+- Fixed publish dates failing to load in some feeds.
+- Fixed input styling, lingering error messages, and accidental duplicate sign-ins on cloud sync login screens.
+- Fixed button visibility at the top of the Twine Pro screen.

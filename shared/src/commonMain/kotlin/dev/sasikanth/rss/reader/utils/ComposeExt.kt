@@ -16,18 +16,11 @@
  */
 package dev.sasikanth.rss.reader.utils
 
-import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,29 +38,23 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.util.packInts
+import androidx.compose.ui.util.unpackInt1
+import androidx.compose.ui.util.unpackInt2
 import androidx.graphics.shapes.Morph
 import co.touchlab.kermit.Logger
-import dev.sasikanth.rss.reader.resources.icons.Platform
-import dev.sasikanth.rss.reader.resources.icons.platform
 import kotlin.time.Clock
 import kotlin.time.Instant
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format.DateTimeFormat
@@ -164,10 +152,12 @@ fun Instant.formatRelativeTime(): String {
     seconds < 3600 -> stringResource(Res.string.unit_minutes, duration.inWholeMinutes)
     seconds < 86400 -> stringResource(Res.string.unit_hours, duration.inWholeHours)
     days < 7 -> stringResource(Res.string.unit_days, days)
-    else ->
-      LocalRelativeDateFormatter.current.format(
-        this.toLocalDateTime(TimeZone.currentSystemDefault())
-      )
+    else -> {
+      val formatter = LocalRelativeDateFormatter.current
+      remember(this, formatter) {
+        formatter.format(this.toLocalDateTime(TimeZone.currentSystemDefault()))
+      }
+    }
   }
 }
 
@@ -188,10 +178,13 @@ internal enum class KeyboardState {
 
 @Composable
 internal fun keyboardVisibilityAsState(): State<KeyboardState> {
-  return rememberUpdatedState(
-    if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) KeyboardState.Opened
-    else KeyboardState.Closed
-  )
+  val density = LocalDensity.current
+  val ime = WindowInsets.ime
+  return remember(density, ime) {
+    computedStateOf {
+      if (ime.getBottom(density) > 0) KeyboardState.Opened else KeyboardState.Closed
+    }
+  }
 }
 
 internal class Ref(var value: Int)
@@ -222,14 +215,13 @@ fun <T> PagerState.CollectItemTransition(
   LaunchedEffect(this, *key) {
     snapshotFlow {
         val page = currentPage
-        val offset = currentPageOffsetFraction
-
-        // Quantize offset to 2 decimal places to throttle transitions
-        val quantizedOffset = (offset * 100).toInt() / 100f
-        page to quantizedOffset
+        val quantizedSteps = (currentPageOffsetFraction * 100).toInt()
+        packInts(page, quantizedSteps)
       }
       .distinctUntilChanged()
-      .collect { (page, offset) ->
+      .collect { packed ->
+        val page = unpackInt1(packed)
+        val offset = unpackInt2(packed) / 100f
         val activeItem = currentItemProvider(page)
         if (activeItem == null) return@collect
 
@@ -239,20 +231,16 @@ fun <T> PagerState.CollectItemTransition(
 
         when {
           offset < -Constants.EPSILON -> {
-            // Swiping backward (toward previous page)
             fromItem = currentItemProvider(page - 1) ?: activeItem
             toItem = activeItem
-            // Convert negative offset to positive progress (0 to 1)
             normalizedOffset = 1f + offset
           }
           offset > Constants.EPSILON -> {
-            // Swiping forward (toward next page)
             fromItem = activeItem
             toItem = currentItemProvider(page + 1) ?: activeItem
             normalizedOffset = offset
           }
           else -> {
-            // No significant offset, stay on current item
             fromItem = activeItem
             toItem = activeItem
             normalizedOffset = 0f
@@ -303,68 +291,6 @@ fun Morph.toComposePath(progress: Float, scale: Float = 1f, path: Path = Path())
   path.close()
   return path
 }
-
-@Composable
-fun Modifier.iosBottomSafeAreaPadding(): Modifier =
-  if (platform is Platform.Apple) {
-    windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-  } else {
-    this
-  }
-
-// Desktop delivers wheel notches as small deltas (~1f); scale them up so a single notch
-// moves the list a noticeable amount.
-private const val MOUSE_WHEEL_SCROLL_MULTIPLIER = 80f
-
-/**
- * On desktop, [androidx.compose.foundation.lazy.LazyRow]/horizontally scrollable containers only
- * respond to horizontal drag/trackpad gestures by default, not the vertical mouse scroll wheel.
- * This forwards vertical wheel scroll input to [scrollState] so such lists remain scrollable with a
- * regular mouse.
- */
-fun Modifier.scrollOnMouseWheel(scrollState: ScrollableState): Modifier =
-  if (platform is Platform.Desktop) {
-    pointerInput(scrollState) {
-      coroutineScope {
-        awaitPointerEventScope {
-          while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            if (event.type == PointerEventType.Scroll) {
-              val scrollDelta = event.changes.first().scrollDelta
-              val delta = if (scrollDelta.x != 0f) scrollDelta.x else scrollDelta.y
-              if (delta != 0f) {
-                event.changes.forEach { it.consume() }
-                launch { scrollState.scrollBy(delta * MOUSE_WHEEL_SCROLL_MULTIPLIER) }
-              }
-            }
-          }
-        }
-      }
-    }
-  } else {
-    this
-  }
-
-/**
- * Reports the position of a right-click/secondary-click on desktop, so callers can show a context
- * menu anchored where the user actually clicked instead of at a fixed icon.
- */
-fun Modifier.onDesktopContextMenu(onContextMenu: (Offset) -> Unit): Modifier =
-  if (platform is Platform.Desktop) {
-    pointerInput(Unit) {
-      awaitEachGesture {
-        // Intercept on the Initial pass (outside-in) and consume immediately, before the event
-        // reaches child Text composables' own built-in text-selection context menu.
-        val event = awaitPointerEvent(PointerEventPass.Initial)
-        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-          event.changes.forEach { it.consume() }
-          onContextMenu(event.changes.first().position)
-        }
-      }
-    }
-  } else {
-    this
-  }
 
 /**
  * A [LazyListState] that reveals [selectedIndex] once it is known. Settings load from DataStore

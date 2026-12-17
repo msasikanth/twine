@@ -19,7 +19,7 @@ package dev.sasikanth.rss.reader.reader
 
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
-import dev.sasikanth.rss.reader.data.repository.ReaderFont
+import dev.sasikanth.rss.reader.data.repository.AppFont
 
 sealed interface ReaderEvent {
 
@@ -32,7 +32,7 @@ sealed interface ReaderEvent {
 
   data object CollapsePanel : ReaderEvent
 
-  data class UpdateReaderFont(val font: ReaderFont) : ReaderEvent
+  data class UpdateReaderFont(val font: AppFont?) : ReaderEvent
 
   data class UpdateThemeVariant(val themeVariant: ThemeVariant) : ReaderEvent
 
@@ -42,5 +42,11 @@ sealed interface ReaderEvent {
 
   data object MarkOpenPaywallDone : ReaderEvent
 
+  data object OnInitialTransitionSettled : ReaderEvent
+
+  data object OnUserInteracted : ReaderEvent
+
   data class OnMarkAsUnread(val postId: String) : ReaderEvent
+
+  data class TogglePostReadStatus(val postId: String, val currentReadStatus: Boolean) : ReaderEvent
 }

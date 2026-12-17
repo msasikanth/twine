@@ -11,6 +11,8 @@
 
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
+import org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask
 
 plugins {
   alias(libs.plugins.kotlin.multiplatform)
@@ -35,17 +37,9 @@ kotlin {
   }
 }
 
-// vlcj pulls the modular jna-jpms artifacts, which carry the same com.sun.jna packages that
-// filekit brings in through plain jna. Shipping both leaves the winner down to classpath order,
-// and the bundled native library below has to match whichever one loads.
-configurations.named("jvmRuntimeClasspath") {
-  exclude(group = "net.java.dev.jna", module = "jna-jpms")
-  exclude(group = "net.java.dev.jna", module = "jna-platform-jpms")
-}
-
-// sqlite-jdbc and JNA both unpack their native libraries into a temp directory on first use,
-// and an App Store build may only load code that is signed inside its own bundle. Unpacking
-// them here puts them in app resources, where Compose signs them like the other native
+// sqlite-jdbc, JNA, and JavaCPP/FFmpeg unpack their native libraries into a temp/cache directory
+// on first use, and an App Store build may only load code that is signed inside its own bundle.
+// Unpacking them here puts them in app resources, where Compose signs them like the other native
 // libraries. The jars are taken from the resolved runtime classpath so the extracted copies
 // cannot drift from the versions actually on it.
 fun nativesFrom(module: String): Provider<List<FileTree>> =
@@ -66,11 +60,15 @@ val unpackNativeLibraries by
           listOf(
             "sqlite-jdbc" to "org/sqlite/native/Mac/aarch64/**",
             "jna" to "com/sun/jna/darwin-aarch64/**",
+            "javacpp" to "org/bytedeco/javacpp/macosx-arm64/*.dylib",
+            "ffmpeg" to "org/bytedeco/ffmpeg/macosx-arm64/*.dylib",
           ),
         "macos-x64" to
           listOf(
             "sqlite-jdbc" to "org/sqlite/native/Mac/x86_64/**",
             "jna" to "com/sun/jna/darwin-x86-64/**",
+            "javacpp" to "org/bytedeco/javacpp/macosx-x86_64/*.dylib",
+            "ffmpeg" to "org/bytedeco/ffmpeg/macosx-x86_64/*.dylib",
           ),
       )
 
@@ -78,6 +76,8 @@ val unpackNativeLibraries by
       sources.forEach { (module, path) ->
         from(nativesFrom(module)) {
           include(path)
+          // avdevice links AVFoundation capture APIs and is unused for audio playback.
+          exclude("**/*avdevice*.dylib")
           // jpackage only code-signs .dylib, and JNA falls back to that extension itself.
           eachFile { relativePath = RelativePath(true, target, name.replace(".jnilib", ".dylib")) }
         }
@@ -147,6 +147,28 @@ compose.desktop {
         // Lives in resources so the app can also load it as the AWT window icon.
         iconFile.set(project.file("src/jvmMain/resources/icon.png"))
       }
+    }
+  }
+}
+
+// On macOS, unpackNativeLibraries extracts the signed FFmpeg/JavaCPP dylibs directly into
+// Contents/app/resources, so the macosx native classifier jars are redundant in packaged app
+// images and also contain unsigned ffmpeg/ffprobe executables and libavdevice. Keep them on
+// jvmRuntimeClasspath for local runs, but omit them from ProGuard and jpackage bundles.
+if (System.getProperty("os.name").contains("Mac")) {
+  fun File.isMacosBytedecoNativeJar(): Boolean =
+    name.endsWith(".jar") &&
+      (name.startsWith("ffmpeg-") || name.startsWith("javacpp-")) &&
+      name.contains("-macosx-")
+
+  afterEvaluate {
+    tasks.withType<AbstractProguardTask>().configureEach {
+      val originalInputs = inputFiles.from.toList()
+      inputFiles.setFrom(project.files(originalInputs).filter { !it.isMacosBytedecoNativeJar() })
+    }
+    tasks.withType<AbstractJPackageTask>().configureEach {
+      val originalFiles = files.from.toList()
+      files.setFrom(project.files(originalFiles).filter { !it.isMacosBytedecoNativeJar() })
     }
   }
 }

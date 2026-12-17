@@ -16,11 +16,17 @@
  */
 package dev.sasikanth.rss.reader.settings.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -43,6 +49,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
@@ -62,7 +69,10 @@ import dev.sasikanth.rss.reader.settings.ui.items.MarkAsReadOnSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.OpmlFeedSelectionSheet
 import dev.sasikanth.rss.reader.settings.ui.items.PostsDeletionPeriodSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
@@ -71,6 +81,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.settingsAlwaysFetchSourceArticleSubtitle
+import twine.shared.generated.resources.settingsAlwaysFetchSourceArticleTitle
 import twine.shared.generated.resources.settingsBrowserTypeSubtitle
 import twine.shared.generated.resources.settingsBrowserTypeTitle
 import twine.shared.generated.resources.settingsConfirmMarkAllAsReadSubtitle
@@ -89,6 +101,7 @@ internal fun SettingsBehaviorScreen(
   goBack: () -> Unit,
   openBlockedWords: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -111,27 +124,33 @@ internal fun SettingsBehaviorScreen(
 
   SettingsBehaviorContent(
     state = state,
-    sources = viewModel.sources,
+    sources = { viewModel.sources },
     dispatch = viewModel::dispatch,
     snackbarHostState = snackbarHostState,
     goBack = goBack,
     openBlockedWords = openBlockedWords,
     modifier = modifier,
+    showNavigationIcon = showNavigationIcon,
   )
 }
 
 @Composable
 private fun SettingsBehaviorContent(
   state: SettingsState,
-  sources: Flow<PagingData<Source>>,
+  sources: () -> Flow<PagingData<Source>>,
   dispatch: (SettingsEvent) -> Unit,
   snackbarHostState: SnackbarHostState,
   goBack: () -> Unit,
   openBlockedWords: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val layoutDirection = LocalLayoutDirection.current
   var showDefaultSourcePicker by remember { mutableStateOf(false) }
+  val sourceFlow = remember(sources) { sources() }
+  val defaultSources = sourceFlow.collectAsLazyPagingItems()
+  val defaultSourceListState = rememberLazyListState()
+  val listState = rememberLazyListState()
 
   Scaffold(
     modifier = modifier,
@@ -139,6 +158,7 @@ private fun SettingsBehaviorContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsFeaturesAndBehaviors),
         onBackClick = goBack,
+        showNavigationIcon = showNavigationIcon,
       )
     },
     snackbarHost = {
@@ -169,7 +189,7 @@ private fun SettingsBehaviorContent(
         )
       }
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     content = { padding ->
       if (state.opmlFeedsToSelect != null) {
@@ -183,7 +203,9 @@ private fun SettingsBehaviorContent(
 
       if (showDefaultSourcePicker) {
         DefaultSourceSelectionSheet(
-          sources = sources,
+          sources = sourceFlow,
+          defaultSources = defaultSources,
+          listState = defaultSourceListState,
           selectedSourceId = state.defaultSource?.id,
           onSourceSelected = { dispatch(SettingsEvent.OnDefaultSourceChanged(it)) },
           onDismiss = { showDefaultSourcePicker = false },
@@ -191,11 +213,15 @@ private fun SettingsBehaviorContent(
       }
 
       LazyColumn(
-        modifier = Modifier.restrictContentWidth().iosBottomSafeAreaPadding(),
+        state = listState,
+        modifier =
+          Modifier.restrictContentWidth()
+            .padding(top = padding.calculateTopPadding())
+            .edgeToEdgeBottomFade(scrollableState = listState),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),
-            top = padding.calculateTopPadding() + 8.dp,
+            top = 8.dp,
             end = padding.calculateEndPadding(layoutDirection),
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),
@@ -209,6 +235,27 @@ private fun SettingsBehaviorContent(
             checked = state.showReaderView,
             onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleShowReaderView(newValue)) },
           )
+        }
+
+        item {
+          AnimatedVisibility(
+            visible = state.showReaderView,
+            enter =
+              fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                expandVertically(animationSpec = floatingSpatialSpring()),
+            exit =
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                shrinkVertically(animationSpec = floatingSpatialSpring()),
+          ) {
+            SettingsSwitchItem(
+              title = stringResource(Res.string.settingsAlwaysFetchSourceArticleTitle),
+              subtitle = stringResource(Res.string.settingsAlwaysFetchSourceArticleSubtitle),
+              checked = state.alwaysFetchSourceArticle,
+              onValueChanged = { newValue ->
+                dispatch(SettingsEvent.ToggleAlwaysFetchSourceArticle(newValue))
+              },
+            )
+          }
         }
 
         if (platform !is Platform.Desktop) {
@@ -300,7 +347,7 @@ private fun SettingsBehaviorPreview() {
               platform = AppPlatform.Android,
             )
         ),
-      sources = emptyFlow(),
+      sources = { emptyFlow() },
       dispatch = {},
       snackbarHostState = remember { SnackbarHostState() },
       goBack = {},

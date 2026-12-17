@@ -22,8 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Dimension
@@ -35,6 +38,31 @@ import kotlinx.coroutines.IO
 // Shared across all image requests so the parallelism limit is global instead of
 // allocating a new limited dispatcher per request.
 private val imageDecoderDispatcher = Dispatchers.IO.limitedParallelism(4)
+private val DefaultAsyncImageSize = Size(Dimension.Undefined, 500)
+private val DisableAnimationCacheExtras = mapOf("disable_animation" to "true")
+
+internal fun asyncImageMemoryCacheKey(url: String, size: Size): String =
+  "$url#${size.width}x${size.height}"
+
+internal fun resolveCachedImageMemoryKey(
+  context: PlatformContext,
+  candidateKeys: List<String>,
+): MemoryCache.Key? {
+  val memoryCache = SingletonImageLoader.get(context).memoryCache ?: return null
+  return candidateKeys.distinct().firstNotNullOfOrNull { key ->
+    val directKey = MemoryCache.Key(key)
+    if (memoryCache[directKey] != null) {
+      directKey
+    } else {
+      val extraKey = MemoryCache.Key(key, DisableAnimationCacheExtras)
+      if (memoryCache[extraKey] != null) {
+        extraKey
+      } else {
+        memoryCache.keys.firstOrNull { it.key == key }
+      }
+    }
+  }
+}
 
 @Composable
 internal fun AsyncImage(
@@ -42,10 +70,11 @@ internal fun AsyncImage(
   contentDescription: String?,
   modifier: Modifier = Modifier,
   contentScale: ContentScale = ContentScale.Fit,
-  size: Size = Size(Dimension.Undefined, 500),
+  size: Size = DefaultAsyncImageSize,
   colorFilter: ColorFilter? = null,
   alignment: Alignment = Alignment.Center,
   crossfade: Boolean = true,
+  placeholderMemoryCacheKey: MemoryCache.Key? = null,
   onSuccess: (() -> Unit)? = null,
 ) {
   val context = LocalPlatformContext.current
@@ -55,15 +84,23 @@ internal fun AsyncImage(
     // no-op
   } else {
     val model =
-      remember(context, url, size, crossfade) {
+      remember(context, url, size, crossfade, placeholderMemoryCacheKey) {
+        val memoryCacheKey = asyncImageMemoryCacheKey(url, size)
         ImageRequest.Builder(context)
           .data(url)
           .size(size)
           .diskCacheKey(url)
-          .memoryCacheKey(url)
-          .crossfade(crossfade)
+          .memoryCacheKey(memoryCacheKey)
+          .apply { placeholderMemoryCacheKey?.let { placeholderMemoryCacheKey(it) } }
+          .crossfade(crossfade && placeholderMemoryCacheKey == null)
           .decoderCoroutineContext(imageDecoderDispatcher)
           .build()
+      }
+    val onState: ((AsyncImagePainter.State) -> Unit)? =
+      remember(onSuccess) {
+        onSuccess?.let { callback ->
+          { state -> if (state is AsyncImagePainter.State.Success) callback() }
+        }
       }
     coil3.compose.AsyncImage(
       model = model,
@@ -72,10 +109,7 @@ internal fun AsyncImage(
       contentScale = contentScale,
       colorFilter = colorFilter,
       alignment = alignment,
-      onState =
-        onSuccess?.let { callback ->
-          { state -> if (state is AsyncImagePainter.State.Success) callback() }
-        },
+      onState = onState,
     )
   }
 }

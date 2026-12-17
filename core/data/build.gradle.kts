@@ -97,7 +97,19 @@ kotlin {
       implementation(libs.crashkios.bugsnag)
     }
 
-    jvmMain.dependencies { implementation(libs.sqldelight.driver.jdbc) }
+    jvmMain.dependencies {
+      implementation(libs.sqldelight.driver.jdbc)
+      implementation(libs.jna)
+      implementation(libs.jna.platform)
+    }
+
+    getByName("androidHostTest").dependencies { implementation(libs.kotlin.test) }
+
+    getByName("androidDeviceTest").dependencies {
+      implementation(libs.kotlin.test)
+      implementation(libs.kotlinx.coroutines.test)
+      implementation(libs.bundles.androidx.test)
+    }
   }
 
   compilerOptions { optIn.add("kotlin.time.ExperimentalTime") }

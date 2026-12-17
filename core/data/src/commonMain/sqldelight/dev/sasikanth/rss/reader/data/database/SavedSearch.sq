@@ -1,0 +1,77 @@
+import kotlin.Boolean;
+import kotlin.time.Instant;
+
+CREATE TABLE savedSearch (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  query TEXT NOT NULL,
+  sortOrder TEXT NOT NULL DEFAULT 'relevance',
+  sourceId TEXT,
+  filtersJson TEXT NOT NULL,
+  createdAt INTEGER AS Instant NOT NULL,
+  updatedAt INTEGER AS Instant NOT NULL,
+  lastUsedAt INTEGER AS Instant NOT NULL,
+  isDeleted INTEGER AS Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX saved_search_active_last_used_index
+  ON savedSearch(isDeleted, lastUsedAt DESC, createdAt DESC);
+
+savedSearches:
+SELECT * FROM savedSearch
+WHERE isDeleted = 0
+ORDER BY lastUsedAt DESC, createdAt DESC;
+
+allSavedSearches:
+SELECT * FROM savedSearch;
+
+savedSearchById:
+SELECT * FROM savedSearch
+WHERE id = :id AND isDeleted = 0;
+
+insert:
+INSERT INTO savedSearch(id, name, query, sortOrder, sourceId, filtersJson, createdAt, updatedAt, lastUsedAt, isDeleted)
+VALUES (:id, :name, :query, :sortOrder, :sourceId, :filtersJson, :createdAt, :updatedAt, :lastUsedAt, 0)
+ON CONFLICT(id) DO
+UPDATE SET
+  name = excluded.name,
+  query = excluded.query,
+  sortOrder = excluded.sortOrder,
+  sourceId = excluded.sourceId,
+  filtersJson = excluded.filtersJson,
+  updatedAt = excluded.updatedAt,
+  lastUsedAt = excluded.lastUsedAt,
+  isDeleted = 0;
+
+updateName:
+UPDATE savedSearch
+SET name = :name, updatedAt = :updatedAt
+WHERE id = :id;
+
+updateLastUsedAt:
+UPDATE savedSearch
+SET lastUsedAt = :lastUsedAt
+WHERE id = :id;
+
+markDeleted:
+UPDATE savedSearch
+SET isDeleted = 1, updatedAt = :updatedAt
+WHERE id = :id;
+
+deleteAll:
+DELETE FROM savedSearch;
+
+upsertSyncSavedSearch:
+INSERT INTO savedSearch(id, name, query, sortOrder, sourceId, filtersJson, createdAt, updatedAt, lastUsedAt, isDeleted)
+VALUES (:id, :name, :query, :sortOrder, :sourceId, :filtersJson, :createdAt, :updatedAt, :lastUsedAt, :isDeleted)
+ON CONFLICT(id) DO
+UPDATE SET
+  name = excluded.name,
+  query = excluded.query,
+  sortOrder = excluded.sortOrder,
+  sourceId = excluded.sourceId,
+  filtersJson = excluded.filtersJson,
+  updatedAt = excluded.updatedAt,
+  lastUsedAt = MAX(savedSearch.lastUsedAt, excluded.lastUsedAt),
+  isDeleted = excluded.isDeleted
+WHERE excluded.updatedAt > savedSearch.updatedAt;

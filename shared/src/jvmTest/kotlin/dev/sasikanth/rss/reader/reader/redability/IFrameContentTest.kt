@@ -66,10 +66,9 @@ class IFrameContentTest {
       "expected article text to survive parsing, got: ${result.content}",
     )
     assertTrue(
-      result.content
-        .orEmpty()
-        .contains("[YouTube Video](https://www.youtube.com/embed/dQw4w9WgXcQ)"),
-      "expected the iframe embed to become a video link, got: ${result.content}",
+      result.content.orEmpty().contains("```twine-video") &&
+        result.content.orEmpty().contains("https://www.youtube.com/embed/dQw4w9WgXcQ"),
+      "expected the iframe embed to become a twine-video block, got: ${result.content}",
     )
   }
 
@@ -92,8 +91,9 @@ class IFrameContentTest {
     val result = runner.parseHtml(link = "https://example.com/article", content = html)
 
     assertTrue(
-      result.content.orEmpty().contains("[Video](https://player.vimeo.com/video/123456)"),
-      "expected the lazy iframe embed to become a video link, got: ${result.content}",
+      result.content.orEmpty().contains("```twine-video") &&
+        result.content.orEmpty().contains("https://player.vimeo.com/video/123456"),
+      "expected the lazy iframe embed to become a twine-video block, got: ${result.content}",
     )
   }
 }

@@ -25,6 +25,7 @@ import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlResult
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.BrowserType
@@ -42,9 +43,12 @@ data class SettingsState(
   val opmlResult: OpmlResult?,
   val postsDeletionPeriod: Period?,
   val showReaderView: Boolean,
+  val alwaysFetchSourceArticle: Boolean,
   val appThemeMode: AppThemeMode,
   val themeVariant: ThemeVariant,
   val useAmoled: Boolean,
+  val appFont: AppFont,
+  val appFontScaleFactor: Float,
   val enableAutoSync: Boolean,
   val showFeedFavIcon: Boolean,
   val showFeaturedSection: Boolean,
@@ -96,10 +100,13 @@ data class SettingsState(
         appInfo = appInfo,
         opmlResult = null,
         postsDeletionPeriod = null,
-        showReaderView = false,
+        showReaderView = true,
+        alwaysFetchSourceArticle = false,
         appThemeMode = AppThemeMode.Auto,
         themeVariant = ThemeVariant.Dynamic,
         useAmoled = false,
+        appFont = AppFont.Outfit,
+        appFontScaleFactor = 1f,
         enableAutoSync = true,
         showFeedFavIcon = true,
         showFeaturedSection = true,

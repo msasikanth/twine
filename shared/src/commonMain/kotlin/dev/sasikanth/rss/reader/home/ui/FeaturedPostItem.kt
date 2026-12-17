@@ -18,9 +18,10 @@
 
 package dev.sasikanth.rss.reader.home.ui
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,19 +40,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
+import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.utils.Constants
+import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.math.roundToInt
+
+private val FeaturedItemExpandedPadding = PaddingValues(horizontal = 64.dp)
+private val FeaturedItemCompactPadding = PaddingValues(0.dp)
+internal val FeaturedItemHighlightPadding = 14.dp
+private val FeaturedItemCornerRadius = 36.dp
+private val FeaturedItemShape = SmoothRoundedCornerShape(FeaturedItemCornerRadius)
 
 private val featuredItemPadding: PaddingValues
   @Composable
@@ -59,8 +75,8 @@ private val featuredItemPadding: PaddingValues
     val sizeClass = LocalWindowSizeClass.current
     return when {
       sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) ->
-        PaddingValues(horizontal = 64.dp)
-      else -> PaddingValues(0.dp)
+        FeaturedItemExpandedPadding
+      else -> FeaturedItemCompactPadding
     }
   }
 
@@ -84,31 +100,71 @@ internal fun FeaturedPostItem(
   onSourceClick: () -> Unit,
   updateReadStatus: (updatedReadStatus: Boolean) -> Unit,
   modifier: Modifier = Modifier,
-  featuredImage: @Composable () -> Unit,
+  sharedElementScope: PostSharedElementScope? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
+  featuredImage: @Composable (cornerRadiusProvider: (() -> Dp)?) -> Unit,
 ) {
-  var readStatus by remember(item.read) { mutableStateOf(item.read) }
-  val alpha by
-    animateFloatAsState(if (readStatus) Constants.ITEM_READ_ALPHA else Constants.ITEM_UNREAD_ALPHA)
+  var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val targetAlpha = if (readStatus) Constants.ITEM_READ_ALPHA else Constants.ITEM_UNREAD_ALPHA
+  val initialAlpha = remember(item.id) { targetAlpha }
+  var hasAlphaTransitioned by remember(item.id) { mutableStateOf(false) }
+  val alphaAnimatable = remember(item.id) { Animatable(initialAlpha) }
+  if (hasAlphaTransitioned || targetAlpha != initialAlpha) {
+    LaunchedEffect(item.id, targetAlpha) {
+      hasAlphaTransitioned = true
+      alphaAnimatable.animateTo(targetAlpha)
+    }
+  }
   var showDropdown by remember { mutableStateOf(false) }
+  val colorScheme = AppTheme.colorScheme
 
   Column(
     modifier =
       Modifier.then(modifier)
         .padding(featuredItemPadding)
-        .clip(MaterialTheme.shapes.extraLarge)
+        .clip(FeaturedItemShape)
         .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
-        .graphicsLayer { this.alpha = alpha * contentAlphaProvider.invoke() }
+        .graphicsLayer {
+          compositingStrategy = CompositingStrategy.ModulateAlpha
+          this.alpha = alphaAnimatable.value * contentAlphaProvider.invoke()
+        }
+        .padding(
+          start = FeaturedItemHighlightPadding,
+          top = FeaturedItemHighlightPadding,
+          end = FeaturedItemHighlightPadding,
+          bottom = 16.dp,
+        )
   ) {
     val density = LocalDensity.current
     val titleTextStyle = MaterialTheme.typography.headlineMedium
     val titleMaxLines = 3
     val titleFiller = remember(item.link) { TitleFiller() }
 
-    featuredImage()
+    if (!item.imageUrl.isNullOrBlank() && !LocalBlockImage.current) {
+      val imageTransition =
+        rememberPostSharedImageTransition(
+          scope = sharedElementScope,
+          postId = item.id,
+          ownCornerRadius = 28.dp,
+          peerCornerRadius = item.readerHeroCornerRadius(),
+          registerAsSource = true,
+        )
+      Box(modifier = imageTransition.modifier) {
+        featuredImage(imageTransition.cornerRadiusProvider)
+      }
+    } else {
+      featuredImage(null)
+    }
 
     Spacer(Modifier.height(16.dp))
 
     val isDarkTheme = AppTheme.isDark
+    val displayTitle =
+      remember(item.title, item.description) {
+        item.title.ifBlank { item.description }.truncateForDisplay()
+      }
+    val displayDescription = remember(item.description) { item.description.truncateForDisplay() }
     Text(
       modifier =
         Modifier.graphicsLayer {
@@ -119,9 +175,9 @@ internal fun FeaturedPostItem(
               BlendMode.Multiply
             }
         },
-      text = item.title.ifBlank { item.description },
+      text = displayTitle,
       style = titleTextStyle,
-      color = AppTheme.colorScheme.onSurfaceVariant,
+      color = { colorScheme.onSurfaceVariant },
       maxLines = titleMaxLines,
       overflow = TextOverflow.Ellipsis,
       onTextLayout = { textLayoutResult ->
@@ -138,9 +194,9 @@ internal fun FeaturedPostItem(
     Spacer(Modifier.height(8.dp))
 
     Text(
-      text = item.description,
+      text = displayDescription,
       style = MaterialTheme.typography.bodyMedium,
-      color = AppTheme.colorScheme.outline,
+      color = { colorScheme.outline },
       minLines = 3,
       maxLines = 3,
       overflow = TextOverflow.Ellipsis,
@@ -177,8 +233,8 @@ internal fun FeaturedPostItem(
       showDropdown = showDropdown,
       onDropdownChange = { showDropdown = it },
       onSourceClick = onSourceClick,
+      onMarkAboveAsRead = onMarkAboveAsRead,
+      onMarkBelowAsRead = onMarkBelowAsRead,
     )
-
-    Spacer(Modifier.requiredHeight(16.dp))
   }
 }

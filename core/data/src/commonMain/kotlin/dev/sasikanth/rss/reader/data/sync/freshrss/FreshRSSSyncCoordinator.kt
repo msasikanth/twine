@@ -20,8 +20,10 @@ package dev.sasikanth.rss.reader.data.sync.freshrss
 import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Post
+import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
+import dev.sasikanth.rss.reader.core.model.remote.freshrss.LinksPayload
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
 import dev.sasikanth.rss.reader.core.network.freshrss.FreshRssSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
@@ -33,6 +35,7 @@ import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import dev.sasikanth.rss.reader.util.decodeHTMLString
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -65,6 +68,7 @@ class FreshRSSSyncCoordinator(
     private const val ARTICLE_PAGE_SIZE = 500
     private const val LOCAL_POSTS_PAGE_SIZE = 1000
     private const val STATUS_BATCH_SIZE = 500
+    private val AUDIO_FILE_EXTENSIONS = listOf(".mp3", ".m4a", ".ogg", ".aac", ".opus", ".wav")
   }
 
   private val syncMutex = Mutex()
@@ -72,13 +76,17 @@ class FreshRSSSyncCoordinator(
   override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
   override suspend fun pull(): Boolean {
-    return syncMutex.withLock { pullInternal() }
+    return withContext(dispatchersProvider.io) { syncMutex.withLock { pullInternal() } }
   }
 
   override suspend fun pull(feedIds: List<String>): Boolean {
     return withContext(dispatchersProvider.io) {
       syncMutex.withLock {
+        val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
         feedIds.forEach { feedId -> pullFeedInternal(feedId) }
+        if (!hasLastRefreshedAt) {
+          refreshPolicy.updateLastRefreshedAt()
+        }
         true
       }
     }
@@ -106,6 +114,7 @@ class FreshRSSSyncCoordinator(
     return try {
       val syncStartTime = Clock.System.now()
       val isInitialSync = refreshPolicy.fetchLastSyncedAt() == null
+      val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
       updateSyncState(SyncState.InProgress(0f))
 
       // 1. Push local changes
@@ -131,6 +140,10 @@ class FreshRSSSyncCoordinator(
       syncArticles(streamId = FreshRssSource.USER_STATE_STARRED)
       syncStatuses(isInitialSync = isInitialSync)
 
+      if (!hasLastRefreshedAt || isInitialSync) {
+        refreshPolicy.updateLastRefreshedAt()
+      }
+
       updateSyncState(SyncState.Complete)
       widgetUpdater.updateUnreadWidget()
 
@@ -144,14 +157,18 @@ class FreshRSSSyncCoordinator(
 
   private suspend fun pullFeedInternal(feedId: String): Boolean {
     return try {
+      val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
       updateSyncState(SyncState.InProgress(0f))
 
       // Push local changes for this feed before pulling
       pushChangesForFeed(feedId)
 
-      val feed = rssRepository.feed(feedId)
+      val feed = withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId) }
       if (feed?.remoteId != null) {
         syncArticles(streamId = feed.remoteId!!)
+        if (!hasLastRefreshedAt) {
+          refreshPolicy.updateLastRefreshedAt()
+        }
         updateSyncState(SyncState.Complete)
         widgetUpdater.updateUnreadWidget()
       } else {
@@ -367,6 +384,8 @@ class FreshRSSSyncCoordinator(
       localGroups.filter { it.remoteId != null }.associateBy { it.remoteId!! }
     val localGroupsByName = localGroups.associateBy { it.name }
 
+    val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
+
     subscriptions.forEach { subscription ->
       val localFeed = localFeedsByRemoteId[subscription.id] ?: localFeedsByLink[subscription.url]
 
@@ -407,7 +426,10 @@ class FreshRSSSyncCoordinator(
                   link = subscription.url,
                   posts = emptyFlow(),
                 ),
+              alwaysFetchSourceArticle = alwaysFetchSourceArticle,
               updateFeed = true,
+              updateWidgets = false,
+              fetchedAt = null,
             )
             .also {
               hasNewSubscriptions = true
@@ -501,7 +523,11 @@ class FreshRSSSyncCoordinator(
       val existingPostsByRemoteId =
         rssRepository.postsByRemoteIds(remoteIds).associateBy { it.remoteId }
       val existingPostsByLink = rssRepository.postsByLinks(urls).associateBy { it.link }
-      val existingFeeds = rssRepository.feedsByRemoteIds(feedRemoteIds).associateBy { it.remoteId }
+      val existingFeeds =
+        withContext(dispatchersProvider.databaseRead) {
+            rssRepository.feedsByRemoteIds(feedRemoteIds)
+          }
+          .associateBy { it.remoteId }
 
       val postsToUpsertByFeed = mutableMapOf<String, MutableList<PostPayload>>()
 
@@ -521,7 +547,10 @@ class FreshRSSSyncCoordinator(
           val feed = existingFeeds[feedRemoteId]
 
           if (feed != null) {
-            val htmlContent = articleHtmlParser.parse(item.summary.content)
+            val htmlContent =
+              withContext(dispatchersProvider.default) {
+                articleHtmlParser.parse(item.summary.content)
+              }
             val isVideoPost = UrlUtils.youTubeVideoId(postLink) != null
             val fullContent =
               if (downloadFullContent && postLink.isNotBlank() && !isVideoPost) {
@@ -529,6 +558,15 @@ class FreshRSSSyncCoordinator(
               } else {
                 null
               }
+            val enclosureImage =
+              item.enclosure
+                .firstOrNull {
+                  it.href.isNotBlank() && it.type?.startsWith("image/", ignoreCase = true) == true
+                }
+                ?.href
+            val audioUrl =
+              item.enclosure.firstOrNull { it.href.isNotBlank() && isAudioEnclosure(it) }?.href
+                ?: htmlContent?.audioUrl
             val postPayload =
               PostPayload(
                 title = item.title,
@@ -536,14 +574,16 @@ class FreshRSSSyncCoordinator(
                 description = htmlContent?.textContent ?: "",
                 rawContent = htmlContent?.cleanedHtml ?: item.summary.content,
                 imageUrl =
-                  UrlUtils.upgradeYouTubeThumbnail(htmlContent?.heroImage)
+                  enclosureImage
+                    ?: UrlUtils.upgradeYouTubeThumbnail(htmlContent?.heroImage)
                     ?: UrlUtils.youTubeThumbnail(postLink),
-                audioUrl = item.enclosure.firstOrNull()?.href ?: htmlContent?.audioUrl,
+                audioUrl = audioUrl,
                 date = item.published * 1000, // FreshRSS uses seconds, we use millis
                 commentsLink = null,
                 fullContent = fullContent,
                 isDateParsedCorrectly = true,
                 remoteId = remoteId,
+                authors = normalizePostAuthors(listOf(item.author?.decodeHTMLString())),
               )
 
             postsToUpsertByFeed.getOrPut(feed.id) { mutableListOf() }.add(postPayload)
@@ -563,9 +603,11 @@ class FreshRSSSyncCoordinator(
               homepageLink = feed.homepageLink,
               link = feed.link,
               posts = flowOf(*posts.toTypedArray()),
+              coverArtUrl = feed.coverArtUrl,
             ),
           feedId = feed.id,
           updateFeed = false,
+          updateWidgets = false,
         )
       }
 
@@ -685,6 +727,15 @@ class FreshRSSSyncCoordinator(
 
       rssRepository.updatePostSyncedAt(dirtyPosts)
     }
+  }
+
+  private fun isAudioEnclosure(enclosure: LinksPayload): Boolean {
+    val type = enclosure.type
+    if (type != null) {
+      return type.startsWith("audio/", ignoreCase = true)
+    }
+    val path = enclosure.href.substringBefore('?').substringBefore('#')
+    return AUDIO_FILE_EXTENSIONS.any { path.endsWith(it, ignoreCase = true) }
   }
 
   private fun updateSyncState(newState: SyncState) {

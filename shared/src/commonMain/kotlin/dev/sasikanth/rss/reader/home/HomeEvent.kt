@@ -22,6 +22,7 @@ import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
+import dev.sasikanth.rss.reader.data.repository.PostKey
 
 sealed interface HomeEvent {
 
@@ -42,6 +43,12 @@ sealed interface HomeEvent {
   data class MarkPostsAsRead(val source: Source?) : HomeEvent
 
   data class MarkPostsAsReadByIds(val postIds: Set<String>) : HomeEvent
+
+  data class MarkPostsAboveAsRead(val post: ResolvedPost) : HomeEvent
+
+  data class MarkPostsBelowAsRead(val post: ResolvedPost) : HomeEvent
+
+  data class UndoMarkPostsAsRead(val posts: Set<PostKey>) : HomeEvent
 
   data class MarkFeaturedPostsAsRead(val postId: String) : HomeEvent
 

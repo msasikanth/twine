@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -85,8 +86,8 @@ class FeedsViewModel(
   var searchQuery by mutableStateOf(TextFieldValue())
     private set
 
-  var drawerListScrollIndex by mutableStateOf(0)
-  var drawerListScrollOffset by mutableStateOf(0)
+  var drawerListScrollIndex: Int = 0
+  var drawerListScrollOffset: Int = 0
 
   @OptIn(ExperimentalCoroutinesApi::class)
   private val allSourcesFlow =
@@ -235,6 +236,18 @@ class FeedsViewModel(
     observeSources()
     observePreferences()
     observeShowUnreadCountPreference()
+    observeReadingProgress()
+  }
+
+  private fun observeReadingProgress() {
+    combine(rssRepository.observeReadingProgress(), settingsRepository.dailyReadingGoal) {
+        summary,
+        dailyGoal ->
+        summary.copy(dailyReadingGoal = dailyGoal)
+      }
+      .distinctUntilChanged()
+      .onEach { progress -> _state.update { it.copy(readingProgress = progress) } }
+      .launchIn(viewModelScope)
   }
 
   private fun onPinnedSourcePositionChanged(newSourcesList: List<Source>) {
@@ -249,22 +262,22 @@ class FeedsViewModel(
   }
 
   private fun deleteSelectedSources() {
-    viewModelScope
-      .launch {
-        val sourcesToDelete =
-          if (_state.value.sourceToDelete != null) {
-            setOf(_state.value.sourceToDelete!!)
-          } else {
-            _state.value.selectedSources
-          }
+    val sourcesToDelete = _state.value.sourceToDelete?.let(::setOf) ?: _state.value.selectedSources
+    _state.update {
+      it.copy(
+        selectedSources = emptySet(),
+        sourceToAddToGroup = null,
+        sourceToDelete = null,
+        showDeleteConfirmation = false,
+      )
+    }
+    viewModelScope.launch {
+      rssRepository.markSourcesAsDeleted(sourcesToDelete)
 
-        rssRepository.markSourcesAsDeleted(sourcesToDelete)
-
-        if (sourcesToDelete.any { it.id == _state.value.activeSource?.id }) {
-          observableActiveSource.clearSelection()
-        }
+      if (sourcesToDelete.any { it.id == _state.value.activeSource?.id }) {
+        observableActiveSource.clearSelection()
       }
-      .invokeOnCompletion { dispatch(FeedsEvent.CancelSourcesSelection) }
+    }
   }
 
   private fun onGroupsSelected(groupIds: Set<String>) {
@@ -333,7 +346,14 @@ class FeedsViewModel(
   }
 
   private fun onCancelSourcesSelection() {
-    _state.update { it.copy(selectedSources = emptySet(), sourceToAddToGroup = null) }
+    _state.update {
+      it.copy(
+        selectedSources = emptySet(),
+        sourceToAddToGroup = null,
+        sourceToDelete = null,
+        showDeleteConfirmation = false,
+      )
+    }
   }
 
   private fun onHomeSelected() {
@@ -393,9 +413,12 @@ class FeedsViewModel(
     _state.update {
       val selectedFeeds = _state.value.selectedSources
       if (selectedFeeds.any { selectedFeed -> selectedFeed.id == source.id }) {
-        it.copy(selectedSources = selectedFeeds.filterNot { feed -> feed.id == source.id }.toSet())
+        it.copy(
+          selectedSources = selectedFeeds.filterNot { feed -> feed.id == source.id }.toSet(),
+          sourceToAddToGroup = null,
+        )
       } else {
-        it.copy(selectedSources = selectedFeeds + setOf(source))
+        it.copy(selectedSources = selectedFeeds + setOf(source), sourceToAddToGroup = null)
       }
     }
   }
@@ -444,16 +467,19 @@ class FeedsViewModel(
       .onEach { source -> _state.update { it.copy(activeSource = source) } }
       .launchIn(viewModelScope)
 
-    combine(rssRepository.numberOfFeeds(), rssRepository.numberOfFeedGroups()) {
-        numberOfFeeds,
-        numberOfFeedGroups ->
-        numberOfFeeds to numberOfFeedGroups
+    combine(
+        rssRepository.numberOfFeeds(),
+        rssRepository.numberOfFeedGroups(),
+        rssRepository.issueFeedsCount(),
+      ) { numberOfFeeds, numberOfFeedGroups, issueFeedsCount ->
+        Triple(numberOfFeeds, numberOfFeedGroups, issueFeedsCount)
       }
-      .onEach { (numberOfFeeds, numberOfFeedGroups) ->
+      .onEach { (numberOfFeeds, numberOfFeedGroups, issueFeedsCount) ->
         _state.update {
           it.copy(
             numberOfFeeds = numberOfFeeds.toInt(),
             numberOfFeedGroups = numberOfFeedGroups.toInt(),
+            issueFeedsCount = issueFeedsCount.toInt(),
           )
         }
       }

@@ -18,12 +18,14 @@ package dev.sasikanth.rss.reader.data.repository
 
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
 import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
+import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
@@ -136,8 +138,20 @@ class SyncRepository(
 
         postsSnapshot.forEach { post ->
           val isBlocked =
-            activeBlockedWords.any { word ->
-              post.title.lowercase().contains(word) || post.description.lowercase().contains(word)
+            if (activeBlockedWords.isEmpty()) {
+              false
+            } else {
+              matchesBlockedWords(post.title, post.description, activeBlockedWords) ||
+                postQueries
+                  .otherSourcePostsById(id = post.id, sourceId = post.sourceId) {
+                    siblingTitle,
+                    siblingDescription ->
+                    siblingTitle to siblingDescription
+                  }
+                  .executeAsList()
+                  .any { (siblingTitle, siblingDescription) ->
+                    matchesBlockedWords(siblingTitle, siblingDescription, activeBlockedWords)
+                  }
             }
           val finalFlags =
             if (isBlocked) {
@@ -161,11 +175,24 @@ class SyncRepository(
             commentsLink = post.commentsLink,
             flags = finalFlags,
             remoteId = post.remoteId,
+            contentType = resolvePostContentType(audioUrl = post.audioUrl, link = post.link),
           )
         }
       }
     }
     widgetUpdater.updateUnreadWidget()
+  }
+
+  private fun matchesBlockedWords(
+    title: String,
+    description: String,
+    activeBlockedWords: List<String>,
+  ): Boolean {
+    val lowerTitle = title.lowercase()
+    val lowerDescription = description.lowercase()
+    return activeBlockedWords.any { word ->
+      lowerTitle.contains(word) || lowerDescription.contains(word)
+    }
   }
 
   suspend fun upsertFeeds(feeds: List<Feed>) {
@@ -189,6 +216,8 @@ class SyncRepository(
             hideFromAllFeeds = feed.hideFromAllFeeds,
             enableNotifications = feed.enableNotifications,
             remoteId = feed.remoteId,
+            coverArtUrl = feed.coverArtUrl,
+            isPaused = feed.isPaused,
           )
         }
       }
@@ -217,6 +246,12 @@ class SyncRepository(
     enableNotifications: Boolean,
     consecutiveFetchErrors: Long,
     syncError: String?,
+    coverArtUrl: String?,
+    lastFetchAttemptAt: Instant?,
+    lastSuccessfulFetchAt: Instant?,
+    lastFetchErrorType: String?,
+    lastFetchErrorMessage: String?,
+    isPaused: Boolean,
   ): Feed {
     return Feed(
       id = id,
@@ -239,6 +274,12 @@ class SyncRepository(
       remoteId = remoteId,
       consecutiveFetchErrors = consecutiveFetchErrors,
       syncError = syncError,
+      coverArtUrl = coverArtUrl,
+      lastFetchAttemptAt = lastFetchAttemptAt,
+      lastSuccessfulFetchAt = lastSuccessfulFetchAt,
+      lastFetchErrorType = FeedFetchErrorType.fromCode(lastFetchErrorType),
+      lastFetchErrorMessage = lastFetchErrorMessage,
+      isPaused = isPaused,
     )
   }
 }

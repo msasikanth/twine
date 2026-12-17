@@ -1,0 +1,43 @@
+ALTER TABLE post ADD COLUMN contentType INTEGER NOT NULL DEFAULT 0;
+
+UPDATE post
+SET contentType = 1
+WHERE audioUrl IS NOT NULL AND audioUrl != '';
+
+UPDATE post
+SET contentType = 2
+WHERE contentType = 0 AND (
+  lower(link) LIKE '%youtube.com/watch%' OR
+  lower(link) LIKE '%youtu.be/%' OR
+  lower(link) LIKE '%youtube.com/shorts/%' OR
+  lower(link) LIKE '%youtube.com/live/%' OR
+  lower(link) LIKE '%youtube.com/embed/%' OR
+  lower(link) LIKE '%vimeo.com/%'
+);
+
+CREATE INDEX IF NOT EXISTS post_content_type_date_index
+ON post(contentType, postDate DESC)
+WHERE contentType != 0 AND (flags & 4) = 0;
+
+CREATE TABLE IF NOT EXISTS postAuthor (
+  postId TEXT NOT NULL,
+  name TEXT NOT NULL,
+  normalizedName TEXT NOT NULL,
+  PRIMARY KEY (postId, normalizedName)
+);
+
+CREATE INDEX IF NOT EXISTS post_author_name_index
+ON postAuthor(normalizedName, postId);
+
+CREATE TRIGGER IF NOT EXISTS
+post_author_BEFORE_DELETE
+BEFORE DELETE ON post
+WHEN (SELECT COUNT(*) FROM post WHERE id = old.id) = 1
+BEGIN DELETE FROM postAuthor WHERE postId = old.id;
+END;
+
+DROP INDEX IF EXISTS post_content_search_index_pending;
+
+CREATE INDEX IF NOT EXISTS post_content_search_index_pending
+ON postContent(createdAt DESC)
+WHERE searchIndexVersion < 2;

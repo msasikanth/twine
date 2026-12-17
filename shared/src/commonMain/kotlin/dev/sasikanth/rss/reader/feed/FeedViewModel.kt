@@ -21,19 +21,29 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
+import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
+import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
+import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.UserRepository
+import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.notifications.Notifier
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -49,8 +59,12 @@ class FeedViewModel(
   private val dispatchersProvider: DispatchersProvider,
   private val rssRepository: RssRepository,
   private val settingsRepository: SettingsRepository,
+  private val userRepository: UserRepository,
   private val observableActiveSource: ObservableActiveSource,
   private val refreshPolicy: RefreshPolicy,
+  private val feedFetcher: FeedFetcher,
+  private val syncCoordinator: SyncCoordinator,
+  private val minifluxSource: MinifluxSource,
   private val notifier: Notifier,
   @Assisted savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -74,9 +88,166 @@ class FeedViewModel(
         onShowFeedFavIconChanged(event.newValue, event.feedId)
       is FeedEvent.OnHideFromAllFeedsChanged ->
         onHideFromAllFeedsChanged(event.newValue, event.feedId)
+      is FeedEvent.OnPauseFeedChanged -> onPauseFeedChanged(event.isPaused, event.feedId)
       is FeedEvent.OnEnableNotificationsChanged ->
         onEnableNotificationsChanged(event.newValue, event.feedId)
       is FeedEvent.OnMarkPostsAsRead -> onMarkPostsAsRead(event.feedId)
+      is FeedEvent.OnRetryFeed -> onRetryFeed(event.feedId)
+      is FeedEvent.OnUpdateFeedUrl -> onUpdateFeedUrl(event.newUrl, event.feedId)
+      FeedEvent.ClearUrlUpdateError -> _state.update { it.copy(urlUpdateError = null) }
+    }
+  }
+
+  private fun onPauseFeedChanged(isPaused: Boolean, feedId: String) {
+    viewModelScope.launch {
+      rssRepository.updateFeedPaused(feedId, isPaused)
+      if (_state.value.serviceType == ServiceType.MINIFLUX) {
+        syncCoordinator.triggerFeedPush()
+      }
+    }
+  }
+
+  private fun onRetryFeed(feedId: String) {
+    if (_state.value.isRetrying) return
+    viewModelScope.launch {
+      _state.update { it.copy(isRetrying = true) }
+      try {
+        syncCoordinator.pull(feedId)
+      } finally {
+        _state.update { it.copy(isRetrying = false) }
+      }
+    }
+  }
+
+  private fun onUpdateFeedUrl(rawUrl: String, feedId: String) {
+    if (_state.value.isUpdatingUrl) return
+    val currentFeed = _state.value.feed ?: return
+    val trimmed = rawUrl.trim()
+    if (trimmed.isBlank()) {
+      _state.update { it.copy(urlUpdateError = FeedUrlUpdateError.InvalidUrl) }
+      return
+    }
+
+    val normalizedUrl =
+      if (
+        trimmed.startsWith("http://", ignoreCase = true) ||
+          trimmed.startsWith("https://", ignoreCase = true)
+      ) {
+        trimmed
+      } else {
+        "https://$trimmed"
+      }
+
+    if (normalizedUrl == currentFeed.link) {
+      _state.update { it.copy(urlUpdateError = null, urlUpdatedEventId = it.urlUpdatedEventId + 1) }
+      return
+    }
+
+    viewModelScope.launch {
+      _state.update { it.copy(isUpdatingUrl = true, urlUpdateError = null) }
+      try {
+        val existingByInput = rssRepository.feedByLink(normalizedUrl)
+        if (existingByInput != null && existingByInput.id != feedId) {
+          _state.update {
+            it.copy(isUpdatingUrl = false, urlUpdateError = FeedUrlUpdateError.DuplicateUrl)
+          }
+          return@launch
+        }
+
+        if (_state.value.serviceType == ServiceType.MINIFLUX) {
+          val remoteId = currentFeed.remoteId?.toLongOrNull()
+          if (remoteId == null) {
+            _state.update {
+              it.copy(
+                isUpdatingUrl = false,
+                urlUpdateError = FeedUrlUpdateError.FetchFailed(FeedFetchErrorType.SYNC_ERROR, null),
+              )
+            }
+            return@launch
+          }
+
+          try {
+            minifluxSource.updateFeed(feedId = remoteId, feedUrl = normalizedUrl)
+            rssRepository.updateFeedLink(
+              feedId = feedId,
+              newLink = normalizedUrl,
+              homepageLink = currentFeed.homepageLink,
+              icon = currentFeed.icon,
+              fetchedAt = null,
+            )
+            syncCoordinator.pull(feedId)
+            _state.update {
+              it.copy(
+                isUpdatingUrl = false,
+                urlUpdateError = null,
+                urlUpdatedEventId = it.urlUpdatedEventId + 1,
+              )
+            }
+          } catch (e: Exception) {
+            _state.update {
+              it.copy(
+                isUpdatingUrl = false,
+                urlUpdateError =
+                  FeedUrlUpdateError.FetchFailed(
+                    errorType = FeedFetchErrorType.SERVER_PARSING_ERROR,
+                    detail = e.message,
+                  ),
+              )
+            }
+          }
+          return@launch
+        }
+
+        when (val fetchResult = feedFetcher.fetch(url = normalizedUrl)) {
+          is FeedFetchResult.Success -> {
+            val feedPayload = fetchResult.feedPayload
+            val existingByResolved = rssRepository.feedByLink(feedPayload.link)
+            if (existingByResolved != null && existingByResolved.id != feedId) {
+              _state.update {
+                it.copy(isUpdatingUrl = false, urlUpdateError = FeedUrlUpdateError.DuplicateUrl)
+              }
+              return@launch
+            }
+
+            rssRepository.updateFeedLink(
+              feedId = feedId,
+              newLink = feedPayload.link,
+              homepageLink = feedPayload.homepageLink,
+              icon = feedPayload.icon,
+              fetchedAt = Clock.System.now(),
+            )
+            rssRepository.upsertFeedWithPosts(
+              feedPayload = feedPayload,
+              feedId = feedId,
+              feedLastCleanUpAt = currentFeed.lastCleanUpAt,
+              updateFeed = false,
+            )
+            _state.update {
+              it.copy(
+                isUpdatingUrl = false,
+                urlUpdateError = null,
+                urlUpdatedEventId = it.urlUpdatedEventId + 1,
+              )
+            }
+          }
+          else -> {
+            val (errorType, detail) = fetchResult.classifyError() ?: (null to null)
+            _state.update {
+              it.copy(
+                isUpdatingUrl = false,
+                urlUpdateError = FeedUrlUpdateError.FetchFailed(errorType, detail),
+              )
+            }
+          }
+        }
+      } catch (e: Exception) {
+        _state.update {
+          it.copy(
+            isUpdatingUrl = false,
+            urlUpdateError = FeedUrlUpdateError.FetchFailed(FeedFetchErrorType.UNKNOWN, e.message),
+          )
+        }
+      }
     }
   }
 
@@ -136,6 +307,13 @@ class FeedViewModel(
   }
 
   private fun init() {
+    userRepository
+      .user()
+      .map { it?.serviceType }
+      .distinctUntilChanged()
+      .onEach { serviceType -> _state.update { it.copy(serviceType = serviceType) } }
+      .launchIn(viewModelScope)
+
     viewModelScope.launch {
       val (postsType, dateTime) =
         withContext(dispatchersProvider.io) {

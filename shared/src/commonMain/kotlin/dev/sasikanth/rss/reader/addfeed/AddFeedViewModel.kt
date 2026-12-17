@@ -20,6 +20,9 @@ package dev.sasikanth.rss.reader.addfeed
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
@@ -64,6 +67,12 @@ class AddFeedViewModel(
   private val selectedGroupIds = MutableStateFlow(emptySet<String>())
 
   init {
+    val groupsFlow =
+      Pager(config = PagingConfig(pageSize = 20)) { rssRepository.allGroups() }
+        .flow
+        .cachedIn(viewModelScope)
+    _state.update { it.copy(groups = groupsFlow) }
+
     viewModelScope.launch {
       selectedGroupIds
         .flatMapLatest { groupIds ->
@@ -81,6 +90,7 @@ class AddFeedViewModel(
     when (event) {
       is AddFeedEvent.AddFeedClicked -> addFeed(feedLink = event.feedLink, title = event.name)
       is AddFeedEvent.OnGroupsSelected -> onGroupsSelected(event.selectedGroupIds)
+      is AddFeedEvent.CreateGroup -> onCreateGroup(event.name)
       is AddFeedEvent.FeedNameChanged -> {
         _state.update { it.copy(addedFeed = it.addedFeed?.copy(name = event.name)) }
       }
@@ -139,6 +149,27 @@ class AddFeedViewModel(
     }
   }
 
+  private fun onCreateGroup(name: String) {
+    viewModelScope.launch {
+      val groupId = rssRepository.createGroup(name)
+      val feedId = _state.value.addedFeed?.id
+      val previousGroupIds = selectedGroupIds.value
+      val nextGroupIds = setOf(groupId)
+      selectedGroupIds.value = nextGroupIds
+
+      if (feedId != null) {
+        val removedGroupIds = previousGroupIds - nextGroupIds
+        if (removedGroupIds.isNotEmpty()) {
+          rssRepository.removeFeedIdsFromGroups(
+            groupIds = removedGroupIds,
+            feedIds = listOf(feedId),
+          )
+        }
+        rssRepository.addFeedIdsToGroups(groupIds = nextGroupIds, feedIds = listOf(feedId))
+      }
+    }
+  }
+
   private fun onGroupsSelected(groupIds: Set<String>) {
     viewModelScope.launch {
       val feedId = _state.value.addedFeed?.id
@@ -178,11 +209,13 @@ class AddFeedViewModel(
               val showWebsiteFavIcon =
                 settingsRepository.showFeedFavIcon.first() &&
                   !UrlUtils.prefersFeedProvidedIcon(feedPayload.link)
+              val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
               val feedId =
                 rssRepository.upsertFeedWithPosts(
                   feedPayload = feedPayload,
                   title = title,
                   showWebsiteFavIcon = showWebsiteFavIcon,
+                  alwaysFetchSourceArticle = alwaysFetchSourceArticle,
                 )
               _state.update {
                 it.copy(
@@ -193,7 +226,7 @@ class AddFeedViewModel(
                       icon = feedPayload.icon,
                       homepageLink = feedPayload.homepageLink,
                       showFeedFavIcon = showWebsiteFavIcon,
-                      alwaysFetchSourceArticle = false,
+                      alwaysFetchSourceArticle = alwaysFetchSourceArticle,
                       enableNotifications = true,
                     )
                 )

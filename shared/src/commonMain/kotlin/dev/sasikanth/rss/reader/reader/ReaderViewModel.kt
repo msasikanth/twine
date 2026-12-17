@@ -20,17 +20,18 @@ package dev.sasikanth.rss.reader.reader
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.ObservableSelectedPost
 import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.ReaderFont
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
@@ -46,19 +47,18 @@ import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Search
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.UnreadWidget
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -79,6 +79,7 @@ class ReaderViewModel(
   private val observableSelectedPost: ObservableSelectedPost,
   private val observableActiveReaderPost: ObservableActiveReaderPost,
   private val observableActiveSource: ObservableActiveSource,
+  private val readerSessionRegistry: ReaderSessionRegistry,
   @Assisted private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -91,9 +92,25 @@ class ReaderViewModel(
       (readerScreenArgs.fromScreen == Home || readerScreenArgs.fromScreen == AudioPlayer) &&
         observableActiveSource.currentActiveSource?.id == initialActiveSourceId
 
-  private val coroutineScope = CoroutineScope(SupervisorJob() + dispatchersProvider.main)
-  private val _openedPostItems = MutableStateFlow(emptySet<String>())
   private val readerScreenArgs = savedStateHandle.get<ReaderScreenArgs>("readerScreenArgs")!!
+  private val sessionCoordinator =
+    ReaderPostSessionCoordinator(
+      sessionScope = viewModelScope,
+      exitDispatcher = dispatchersProvider.main,
+      initialPostIndex = readerScreenArgs.postIndex,
+      initialPostId = readerScreenArgs.postId,
+      observableActiveReaderPost = observableActiveReaderPost,
+      observableSelectedPost = observableSelectedPost,
+      sessionRegistry = readerSessionRegistry,
+      canPublishSelectedPost = { canPublishSelectedPost },
+      deferMarkReadForInitialPost = readerScreenArgs.isAutoSelected,
+    )
+  private val coroutineScope: CoroutineScope
+    get() = sessionCoordinator.exitScope
+
+  private val _openedPostItems: StateFlow<Set<String>>
+    get() = sessionCoordinator.openedPostItems
+
   private val defaultReaderState =
     ReaderState.default(
       initialPostIndex = readerScreenArgs.postIndex,
@@ -108,37 +125,8 @@ class ReaderViewModel(
   val exitScreen: SharedFlow<Boolean>
     get() = _exitScreen
 
-  private var audioProgressAutoSaveJob: Job? = null
-
   init {
-    if (canPublishSelectedPost) {
-      observableActiveReaderPost.addOpenedPost(readerScreenArgs.postId)
-    }
-    observableActiveReaderPost.updateActivePost(readerScreenArgs.postId)
     init()
-    observePlaybackForAutoSave()
-  }
-
-  private fun observePlaybackForAutoSave() {
-    audioPlayer.playbackState
-      .map { it.isPlaying }
-      .distinctUntilChanged()
-      .onEach { isPlaying ->
-        audioProgressAutoSaveJob?.cancel()
-        audioProgressAutoSaveJob =
-          if (isPlaying) {
-            coroutineScope.launch {
-              while (true) {
-                delay(10.seconds)
-                saveAudioProgress()
-              }
-            }
-          } else {
-            saveAudioProgress()
-            null
-          }
-      }
-      .launchIn(coroutineScope)
   }
 
   val playbackState: StateFlow<PlaybackState>
@@ -151,6 +139,10 @@ class ReaderViewModel(
 
   fun resumeAudio() {
     audioPlayer.resume()
+  }
+
+  fun stopAudio() {
+    audioPlayer.stop()
   }
 
   fun seekAudio(position: Long) {
@@ -208,31 +200,40 @@ class ReaderViewModel(
       ReaderEvent.MarkOpenPaywallDone -> {
         _state.update { it.copy(openPaywall = false) }
       }
+      ReaderEvent.OnInitialTransitionSettled -> sessionCoordinator.onInitialTransitionSettled()
+      ReaderEvent.OnUserInteracted -> sessionCoordinator.onUserInteracted()
       is ReaderEvent.OnMarkAsUnread -> onMarkAsUnreadAndExit(postId = event.postId)
+      is ReaderEvent.TogglePostReadStatus ->
+        togglePostReadStatus(postId = event.postId, currentReadStatus = event.currentReadStatus)
+    }
+  }
+
+  private fun togglePostReadStatus(postId: String, currentReadStatus: Boolean) {
+    coroutineScope.launch {
+      rssRepository.updatePostReadStatus(read = !currentReadStatus, id = postId)
     }
   }
 
   private fun onMarkAsUnreadAndExit(postId: String) {
-    coroutineScope.launch {
-      _openedPostItems.update { it - postId }
+    sessionCoordinator.onMarkAsUnread(postId) {
       rssRepository.updatePostReadStatus(read = false, id = postId)
       _exitScreen.emit(true)
     }
   }
 
   private fun updateFontLineHeightFactor(fontLineHeightFactor: Float) {
-    coroutineScope.launch {
+    viewModelScope.launch {
       settingsRepository.updateReaderLineHeightScaleFactor(fontLineHeightFactor)
     }
   }
 
   private fun updateFontScaleFactor(fontScaleFactor: Float) {
-    coroutineScope.launch { settingsRepository.updateReaderFontScaleFactor(fontScaleFactor) }
+    viewModelScope.launch { settingsRepository.updateReaderFontScaleFactor(fontScaleFactor) }
   }
 
-  private fun updateReaderFont(font: ReaderFont) {
-    coroutineScope.launch {
-      if (font.isPremium && !billingHandler.isSubscribed()) {
+  private fun updateReaderFont(font: AppFont?) {
+    viewModelScope.launch {
+      if (font != null && font.isPremium && !billingHandler.isSubscribed()) {
         _state.update { it.copy(openPaywall = true) }
       } else {
         settingsRepository.updateReaderFont(font)
@@ -241,7 +242,7 @@ class ReaderViewModel(
   }
 
   private fun updateThemeVariant(themeVariant: ThemeVariant) {
-    coroutineScope.launch {
+    viewModelScope.launch {
       if (themeVariant.isPremium && !billingHandler.isSubscribed()) {
         _state.update { it.copy(openPaywall = true) }
       } else {
@@ -251,65 +252,54 @@ class ReaderViewModel(
   }
 
   private fun updatePanelContent(panelContent: ReaderPanelContent) {
-    coroutineScope.launch { _state.update { it.copy(panelContent = panelContent) } }
+    viewModelScope.launch { _state.update { it.copy(panelContent = panelContent) } }
   }
 
   private fun postPageChange(postIndex: Int, post: ResolvedPost) {
-    _openedPostItems.update { it + post.id }
-    _state.update { it.copy(activePostIndex = postIndex, activePostId = post.id) }
+    if (sessionCoordinator.shouldIgnorePageChange(post.id)) return
+
+    _state.update { currentState ->
+      val nextPanelContent =
+        when (val panel = currentState.panelContent) {
+          is ReaderPanelContent.Player if panel.targetPostId != post.id ->
+            ReaderPanelContent.Actions
+          is ReaderPanelContent.SleepTimer if panel.targetPostId != post.id ->
+            ReaderPanelContent.Actions
+          else -> panel
+        }
+      currentState.copy(
+        activePostIndex = postIndex,
+        activePostId = post.id,
+        panelContent = nextPanelContent,
+      )
+    }
 
     // Only readers backed by the home posts list publish the selection; indexes from
     // Search/Bookmarks/Widget belong to a different list, and posts there may not even
     // be in home's current filters, which would scroll home somewhere surprising. Same
     // reasoning applies to which posts the home list should keep pinned while read.
-    if (canPublishSelectedPost) {
-      observableSelectedPost.updateSelectedPost(postIndex, post.id)
-      observableActiveReaderPost.addOpenedPost(post.id)
-    }
-    observableActiveReaderPost.updateActivePost(post.id)
-
-    coroutineScope.launch {
-      if (post.audioUrl == null) {
-        rssRepository.updatePostReadStatus(read = true, id = post.id)
-      }
-    }
+    sessionCoordinator.onPostPageChanged(
+      postId = post.id,
+      postIndex = postIndex,
+      shouldMarkReadImmediately = !post.read && post.audioUrl.isNullOrBlank(),
+      markPostRead = { rssRepository.updatePostReadStatus(read = true, id = post.id) },
+    )
   }
 
-  private fun markPostsAsRead(): Job {
-    return coroutineScope.launch {
-      val openedPostItems = _openedPostItems.value
-      if (openedPostItems.isEmpty()) return@launch
+  private suspend fun markPostsAsRead(openedPostItems: Set<String>) {
+    if (openedPostItems.isEmpty()) return
 
-      val audioMarkAsReadThreshold = settingsRepository.audioMarkAsReadThreshold.first()
-      val posts = postRepository.postsByIds(openedPostItems)
-      val playbackState = audioPlayer.playbackState.value
-      val thresholdValue = audioMarkAsReadThreshold.value
+    val posts = postRepository.postsByIds(openedPostItems)
+    val postsToMarkAsRead =
+      posts.asSequence().filter { it.audioUrl.isNullOrBlank() }.map { it.id }.toSet()
 
-      val postsToMarkAsRead = buildSet {
-        for (post in posts) {
-          val postId = post.id
-          if (post.audioUrl != null) {
-            val isPlaying = playbackState.playingPostId == postId
-            val progress = if (isPlaying) playbackState.currentPosition else post.audioProgress
-            val duration = if (isPlaying) playbackState.duration else post.audioDuration
-
-            if (duration > 0 && (progress.toFloat() / duration.toFloat()) >= thresholdValue) {
-              add(postId)
-            }
-          } else {
-            add(postId)
-          }
-        }
-      }
-
-      if (postsToMarkAsRead.isNotEmpty()) {
-        rssRepository.updatePostReadStatus(postIds = postsToMarkAsRead, read = true)
-      }
+    if (postsToMarkAsRead.isNotEmpty()) {
+      rssRepository.updatePostReadStatus(postIds = postsToMarkAsRead, read = true)
     }
   }
 
   private fun init() {
-    coroutineScope.launch {
+    viewModelScope.launch {
       if (readerScreenArgs.fromScreen == Home || readerScreenArgs.fromScreen == AudioPlayer) {
         val allPostsPagingData =
           allPostsPager
@@ -321,7 +311,7 @@ class ReaderViewModel(
                   .toList()
               }
             )
-            .cachedIn(coroutineScope)
+            .cachedIn(viewModelScope)
         _state.update { it.copy(posts = allPostsPagingData) }
       } else {
         val posts =
@@ -334,6 +324,8 @@ class ReaderViewModel(
                   rssRepository.search(
                     searchQuery = readerScreenArgs.fromScreen.searchQuery,
                     sortOrder = readerScreenArgs.fromScreen.sortOrder,
+                    sourceIds = readerScreenArgs.fromScreen.sourceIds,
+                    filters = readerScreenArgs.fromScreen.effectiveFilters,
                     sessionPostIds = sessionPostIds,
                   )
                 }
@@ -346,7 +338,7 @@ class ReaderViewModel(
               }
             }
             .flow
-            .cachedIn(coroutineScope)
+            .cachedIn(viewModelScope)
 
         _state.update { it.copy(posts = posts) }
       }
@@ -356,31 +348,32 @@ class ReaderViewModel(
 
       combine(
           settingsRepository.readerFontStyle,
+          settingsRepository.appFontStyle,
           settingsRepository.themeVariant,
           settingsRepository.readerFontScaleFactor,
           settingsRepository.readerLineHeightScaleFactor,
-          { fontStyle, themeVariant, fontScaleFactor, lineHeightScaleFactor ->
-            val result =
-              object {
-                val fontStyle = fontStyle
-                val themeVariant = themeVariant
-                val fontScaleFactor = fontScaleFactor
-                val lineHeightScaleFactor = lineHeightScaleFactor
-              }
-            result
-          },
-        )
+        ) { fontStyle, appFont, themeVariant, fontScaleFactor, lineHeightScaleFactor ->
+          ReaderAppearanceSettings(
+            fontStyle = fontStyle,
+            appFont = appFont,
+            themeVariant = themeVariant,
+            fontScaleFactor = fontScaleFactor,
+            lineHeightScaleFactor = lineHeightScaleFactor,
+          )
+        }
         .onEach { result ->
           _state.update {
             it.copy(
               selectedReaderFont = result.fontStyle,
+              appFont = result.appFont,
               selectedThemeVariant = result.themeVariant,
               readerFontScaleFactor = result.fontScaleFactor,
               readerLineHeightScaleFactor = result.lineHeightScaleFactor,
+              hasLoadedAppearanceSettings = true,
             )
           }
         }
-        .launchIn(coroutineScope)
+        .launchIn(viewModelScope)
     }
   }
 
@@ -391,15 +384,173 @@ class ReaderViewModel(
   }
 
   override fun onCleared() {
-    observableActiveReaderPost.clearIfActive(_state.value.activePostId)
-
-    if (canPublishSelectedPost) {
-      observableSelectedPost.updateSelectedPost(
-        index = _state.value.activePostIndex,
-        postId = _state.value.activePostId,
-      )
-    }
-
-    markPostsAsRead().invokeOnCompletion { super.onCleared() }
+    super.onCleared()
+    sessionCoordinator.onClear { openedPostIds -> markPostsAsRead(openedPostIds) }
   }
 }
+
+internal class ReaderPostSessionCoordinator(
+  private val sessionScope: CoroutineScope,
+  exitDispatcher: CoroutineDispatcher,
+  initialPostIndex: Int = 0,
+  private val initialPostId: String = "",
+  private val observableActiveReaderPost: ObservableActiveReaderPost = ObservableActiveReaderPost(),
+  private val observableSelectedPost: ObservableSelectedPost = ObservableSelectedPost(),
+  private val sessionRegistry: ReaderSessionRegistry = ReaderSessionRegistry(),
+  private val canPublishSelectedPost: () -> Boolean = { false },
+  initialTransitionSettled: Boolean = false,
+  deferMarkReadForInitialPost: Boolean = false,
+) {
+  private val exitJob = SupervisorJob()
+  val exitScope = CoroutineScope(exitJob + exitDispatcher)
+
+  private val _openedPostItems = MutableStateFlow(emptySet<String>())
+  val openedPostItems: StateFlow<Set<String>> = _openedPostItems
+
+  private val sessionToken = sessionRegistry.register()
+  private var activePostIndex = initialPostIndex
+  private var activePostId = initialPostId
+
+  private val markedUnreadPostIds = mutableSetOf<String>()
+  private var isExiting = false
+  private var hasUserInteractedWithInitialPost = !deferMarkReadForInitialPost
+  private var deferredInitialPostMarkRead: (suspend () -> Unit)? = null
+
+  private val initialTransitionGate =
+    CompletableDeferred<Unit>().apply {
+      if (initialTransitionSettled) {
+        complete(Unit)
+      }
+    }
+  private var pageSettleJob: Job? = null
+
+  init {
+    publishActivePost(initialPostId)
+  }
+
+  fun ownsActiveReaderPost(): Boolean = sessionRegistry.isActive(sessionToken)
+
+  fun onInitialTransitionSettled() {
+    initialTransitionGate.complete(Unit)
+  }
+
+  fun shouldIgnorePageChange(postId: String): Boolean {
+    return isExiting || postId in markedUnreadPostIds
+  }
+
+  fun onPostPageChanged(
+    postId: String,
+    shouldMarkReadImmediately: Boolean,
+    postIndex: Int = activePostIndex,
+    onSettled: () -> Unit = {},
+    markPostRead: suspend () -> Unit,
+  ) {
+    if (shouldIgnorePageChange(postId)) return
+
+    if (!hasUserInteractedWithInitialPost && postId != initialPostId) {
+      hasUserInteractedWithInitialPost = true
+      deferredInitialPostMarkRead = null
+    }
+
+    activePostIndex = postIndex
+    activePostId = postId
+    if (ownsActiveReaderPost()) {
+      publishActivePost(postId)
+    }
+
+    if (!hasUserInteractedWithInitialPost) {
+      deferredInitialPostMarkRead = if (shouldMarkReadImmediately) markPostRead else null
+      return
+    }
+
+    _openedPostItems.update { it + postId }
+    pageSettleJob?.cancel()
+    pageSettleJob =
+      sessionScope.launch {
+        initialTransitionGate.await()
+        if (shouldIgnorePageChange(postId)) return@launch
+        if (canPublishSelectedPost() && ownsActiveReaderPost()) {
+          observableSelectedPost.updateSelectedPost(postIndex, postId)
+        }
+        onSettled()
+        if (shouldMarkReadImmediately && postId in _openedPostItems.value) {
+          markPostRead()
+        }
+      }
+  }
+
+  fun onUserInteracted() {
+    if (hasUserInteractedWithInitialPost || isExiting) return
+    hasUserInteractedWithInitialPost = true
+
+    val postId = activePostId
+    if (postId.isBlank() || postId in markedUnreadPostIds) {
+      deferredInitialPostMarkRead = null
+      return
+    }
+
+    if (ownsActiveReaderPost()) {
+      publishActivePost(postId)
+    }
+    _openedPostItems.update { it + postId }
+
+    val pendingMarkRead = deferredInitialPostMarkRead
+    deferredInitialPostMarkRead = null
+    pageSettleJob?.cancel()
+    pageSettleJob =
+      sessionScope.launch {
+        initialTransitionGate.await()
+        if (shouldIgnorePageChange(postId)) return@launch
+        if (canPublishSelectedPost() && ownsActiveReaderPost()) {
+          observableSelectedPost.updateSelectedPost(activePostIndex, postId)
+        }
+        if (postId in _openedPostItems.value) {
+          pendingMarkRead?.invoke()
+        }
+      }
+  }
+
+  fun onMarkAsUnread(postId: String, markUnreadAndExit: suspend () -> Unit) {
+    isExiting = true
+    markedUnreadPostIds.add(postId)
+    pageSettleJob?.cancel()
+    _openedPostItems.update { it - postId }
+    exitScope.launch { markUnreadAndExit() }
+  }
+
+  fun onClear(markOpenedPostsAsRead: suspend (Set<String>) -> Unit) {
+    val ownsActivePost = ownsActiveReaderPost()
+    sessionRegistry.unregister(sessionToken)
+    isExiting = true
+    pageSettleJob?.cancel()
+
+    if (ownsActivePost) {
+      observableActiveReaderPost.clearIfActive(observableActiveReaderPost.activePostId.value)
+      if (canPublishSelectedPost()) {
+        observableSelectedPost.updateSelectedPost(index = activePostIndex, postId = activePostId)
+      }
+    }
+
+    val openedIds = _openedPostItems.value - markedUnreadPostIds
+    if (openedIds.isNotEmpty()) {
+      exitScope.launch { markOpenedPostsAsRead(openedIds) }
+    }
+    exitJob.complete()
+    exitJob.invokeOnCompletion { exitScope.cancel() }
+  }
+
+  private fun publishActivePost(postId: String) {
+    if (canPublishSelectedPost() && hasUserInteractedWithInitialPost) {
+      observableActiveReaderPost.addOpenedPost(postId)
+    }
+    observableActiveReaderPost.updateActivePost(postId)
+  }
+}
+
+private data class ReaderAppearanceSettings(
+  val fontStyle: AppFont?,
+  val appFont: AppFont,
+  val themeVariant: ThemeVariant,
+  val fontScaleFactor: Float,
+  val lineHeightScaleFactor: Float,
+)

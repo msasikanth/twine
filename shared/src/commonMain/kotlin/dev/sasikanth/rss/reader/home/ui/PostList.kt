@@ -16,52 +16,61 @@
  */
 package dev.sasikanth.rss.reader.home.ui
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.paging.compose.LazyPagingItems
+import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.PostSharedElementScope
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 
 private const val FEATURED_ITEMS_KEY = "featured_items"
 private const val POST_ITEM_CONTENT_TYPE = "post_item"
-
-private data class VisibleWindow(
-  val firstIndex: Int,
-  val lastIndex: Int,
-  val firstKey: Any?,
-  val lastKey: Any?,
-  val firstVisibleItemIndex: Int,
-)
+private val PostFadeInSpec = FloatingEnterEffectSpec
+private val PostPlacementSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
+private val PostFadeOutSpec = FloatingExitEffectSpec
+private const val WINDOW_HASH_OFFSET = -3750763034362895579L
+private const val WINDOW_HASH_PRIME = 1099511628211L
 
 @OptIn(FlowPreview::class)
 @Composable
@@ -84,9 +93,12 @@ internal fun PostsList(
   onPostCommentsClick: (String) -> Unit,
   onPostSourceClick: (String) -> Unit,
   updateReadStatus: (String, Boolean) -> Unit,
+  onMarkAboveAsRead: (ResolvedPost) -> Unit,
+  onMarkBelowAsRead: (ResolvedPost) -> Unit,
   modifier: Modifier = Modifier,
   activeReaderPostId: String? = null,
   selectedPostIndex: Int = -1,
+  onScrollStateChanged: (Boolean) -> Unit = {},
 ) {
   val itemAnimationsEnabled =
     rememberItemAnimationsEnabled(
@@ -100,6 +112,30 @@ internal fun PostsList(
   val listItemPadding = postListPadding
   val compactItemPadding = compactPostListPadding
   val blockImages = LocalBlockImage.current
+  val actionLabels = rememberPostActionLabels()
+  val layoutDirection = LocalLayoutDirection.current
+  val isFloatingPane = LocalIsFloatingPane.current
+  val startInset: Dp
+  val endInset: Dp
+  if (isFloatingPane) {
+    startInset = 0.dp
+    endInset = 0.dp
+  } else {
+    val systemBars = WindowInsets.systemBars
+    val horizontalSystemBarsPadding =
+      remember(systemBars) { systemBars.only(WindowInsetsSides.Horizontal) }.asPaddingValues()
+    startInset = horizontalSystemBarsPadding.calculateStartPadding(layoutDirection)
+    endInset = horizontalSystemBarsPadding.calculateEndPadding(layoutDirection)
+  }
+  val effectiveListItemPadding =
+    remember(listItemPadding, startInset, endInset, layoutDirection) {
+      PaddingValues(
+        start = listItemPadding.calculateStartPadding(layoutDirection) + startInset,
+        top = listItemPadding.calculateTopPadding(),
+        end = listItemPadding.calculateEndPadding(layoutDirection) + endInset,
+        bottom = listItemPadding.calculateBottomPadding(),
+      )
+    }
 
   val topContentPadding =
     if (featuredPosts.isEmpty()) {
@@ -108,41 +144,62 @@ internal fun PostsList(
       0.dp
     }
 
-  LaunchedEffect(listState, featuredPosts, featuredPostsPagerState) {
-    // Snapshot only the boundaries of the visible window; layoutInfo changes on every
-    // scrolled pixel, and mapping every visible item per frame allocates heavily. The
-    // full key -> index map is built only when the visible item set actually changes.
-    snapshotFlow {
-        val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
-        VisibleWindow(
-          firstIndex = visibleItemsInfo.firstOrNull()?.index ?: -1,
-          lastIndex = visibleItemsInfo.lastOrNull()?.index ?: -1,
-          firstKey = visibleItemsInfo.firstOrNull()?.key,
-          lastKey = visibleItemsInfo.lastOrNull()?.key,
-          firstVisibleItemIndex = listState.firstVisibleItemIndex,
-        )
+  val hasNonFeaturedPosts by remember(posts) { computedStateOf { posts().itemCount > 0 } }
+
+  val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
+
+  LaunchedEffect(listState, featuredPostsPagerState, markAsReadOn) {
+    if (markAsReadOn != MarkAsReadOn.Scroll) {
+      onScrollStateChanged(false)
+      return@LaunchedEffect
+    }
+
+    try {
+      launch {
+        snapshotFlow { listState.isScrollInProgress }
+          .distinctUntilChanged()
+          .collect { onScrollStateChanged(it) }
       }
-      .distinctUntilChanged()
-      .onEach { window ->
-        val currentPage = featuredPostsPagerState.currentPage
-        val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
-        val visibleItems =
-          buildMap(visibleItemsInfo.size) {
-            visibleItemsInfo.fastForEach { itemInfo ->
-              val keyString = itemInfo.key as? String
-              when {
-                keyString.isNullOrBlank() -> Unit
-                keyString == FEATURED_ITEMS_KEY -> {
-                  val post = featuredPosts.getOrNull(currentPage)
-                  post?.resolvedPost?.id?.let { put(it, itemInfo.index) }
+
+      snapshotFlow {
+          val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
+          val firstItem = visibleItemsInfo.firstOrNull()
+          val lastItem = visibleItemsInfo.lastOrNull()
+          val activeFeaturedPostId =
+            currentFeaturedPosts.getOrNull(featuredPostsPagerState.currentPage)?.resolvedPost?.id
+          var hash = WINDOW_HASH_OFFSET
+          hash = (hash xor (firstItem?.index ?: -1).toLong()) * WINDOW_HASH_PRIME
+          hash = (hash xor (lastItem?.index ?: -1).toLong()) * WINDOW_HASH_PRIME
+          hash = (hash xor listState.firstVisibleItemIndex.toLong()) * WINDOW_HASH_PRIME
+          hash = (hash xor (firstItem?.key?.hashCode() ?: 0).toLong()) * WINDOW_HASH_PRIME
+          hash = (hash xor (lastItem?.key?.hashCode() ?: 0).toLong()) * WINDOW_HASH_PRIME
+          hash = (hash xor (activeFeaturedPostId?.hashCode() ?: 0).toLong()) * WINDOW_HASH_PRIME
+          hash
+        }
+        .distinctUntilChanged()
+        .collect {
+          val currentPage = featuredPostsPagerState.currentPage
+          val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
+          val firstVisibleItemIndex = listState.firstVisibleItemIndex
+          val visibleItems =
+            buildMap(visibleItemsInfo.size) {
+              visibleItemsInfo.fastForEach { itemInfo ->
+                val keyString = itemInfo.key as? String
+                when {
+                  keyString.isNullOrBlank() -> Unit
+                  keyString == FEATURED_ITEMS_KEY -> {
+                    val post = currentFeaturedPosts.getOrNull(currentPage)
+                    post?.resolvedPost?.id?.let { put(it, itemInfo.index) }
+                  }
+                  else -> PostListKey.decodePostId(keyString)?.let { put(it, itemInfo.index) }
                 }
-                else -> PostListKey.decodePostId(keyString)?.let { put(it, itemInfo.index) }
               }
             }
-          }
-        onVisiblePostsChanged(visibleItems, window.firstVisibleItemIndex)
-      }
-      .launchIn(this)
+          onVisiblePostsChanged(visibleItems, firstVisibleItemIndex)
+        }
+    } finally {
+      onScrollStateChanged(false)
+    }
   }
 
   LazyColumn(
@@ -167,20 +224,58 @@ internal fun PostsList(
         onPostCommentsClick = onPostCommentsClick,
         onPostSourceClick = onPostSourceClick,
         updateReadStatus = updateReadStatus,
+        hasNonFeaturedPosts = hasNonFeaturedPosts,
+        onMarkAboveAsRead = onMarkAboveAsRead,
+        onMarkBelowAsRead = onMarkBelowAsRead,
       )
     }
 
     val posts = posts.invoke()
+    val itemCount = posts.itemCount
     items(
-      count = posts.itemCount,
+      count = itemCount,
       key = { index -> posts.peek(index)?.let(PostListKey::encode) ?: index },
-      contentType = { POST_ITEM_CONTENT_TYPE },
+      contentType = { postItemContentType(homeViewMode) },
     ) { index ->
       val post = posts[index] ?: return@items
       val highlighted = post.id == activeReaderPostId || index == selectedPostIndex
       val itemModifier = if (itemAnimationsEnabled) animatePostItem() else Modifier
+      val markAboveCallback =
+        if (index > 0 || featuredPosts.isNotEmpty()) {
+          { onMarkAboveAsRead(post) }
+        } else {
+          null
+        }
+      val markBelowCallback =
+        if (index < itemCount - 1) {
+          { onMarkBelowAsRead(post) }
+        } else {
+          null
+        }
 
       when (homeViewMode) {
+        HomeViewMode.Expanded -> {
+          ExpandedPostListItem(
+            modifier = itemModifier,
+            item = post,
+            highlighted = highlighted,
+            onClick = { onPostClicked(post, index) },
+            onPostBookmarkClick = { onPostBookmarkClick(post) },
+            onPostCommentsClick = { onPostCommentsClick(post.commentsLink!!) },
+            onPostSourceClick = { onPostSourceClick(post.sourceId) },
+            updatePostReadStatus = { updatedReadStatus ->
+              updateReadStatus(post.id, updatedReadStatus)
+            },
+            reduceReadItemAlpha = true,
+            contentPadding = effectiveListItemPadding,
+            blockImages = blockImages,
+            applyHorizontalSystemBarInsets = false,
+            actionLabels = actionLabels,
+            sharedElementScope = PostSharedElementScope.Home,
+            onMarkAboveAsRead = markAboveCallback,
+            onMarkBelowAsRead = markBelowCallback,
+          )
+        }
         HomeViewMode.Default -> {
           PostListItem(
             modifier = itemModifier,
@@ -194,8 +289,13 @@ internal fun PostsList(
               updateReadStatus(post.id, updatedReadStatus)
             },
             reduceReadItemAlpha = true,
-            contentPadding = listItemPadding,
+            contentPadding = effectiveListItemPadding,
             blockImages = blockImages,
+            applyHorizontalSystemBarInsets = false,
+            actionLabels = actionLabels,
+            sharedElementScope = PostSharedElementScope.Home,
+            onMarkAboveAsRead = markAboveCallback,
+            onMarkBelowAsRead = markBelowCallback,
           )
         }
         HomeViewMode.Simple -> {
@@ -211,8 +311,13 @@ internal fun PostsList(
               updateReadStatus(post.id, updatedReadStatus)
             },
             reduceReadItemAlpha = true,
-            contentPadding = listItemPadding,
+            contentPadding = effectiveListItemPadding,
             blockImages = blockImages,
+            applyHorizontalSystemBarInsets = false,
+            actionLabels = actionLabels,
+            sharedElementScope = PostSharedElementScope.Home,
+            onMarkAboveAsRead = markAboveCallback,
+            onMarkBelowAsRead = markBelowCallback,
           )
         }
         HomeViewMode.Compact -> {
@@ -228,6 +333,10 @@ internal fun PostsList(
             },
             reduceReadItemAlpha = true,
             contentPadding = compactItemPadding,
+            actionLabels = actionLabels,
+            sharedElementScope = PostSharedElementScope.Home,
+            onMarkAboveAsRead = markAboveCallback,
+            onMarkBelowAsRead = markBelowCallback,
           )
         }
       }
@@ -257,14 +366,10 @@ private fun rememberItemAnimationsEnabled(vararg structureInputs: Any?): Boolean
 
 private fun LazyItemScope.animatePostItem(): Modifier =
   Modifier.animateItem(
-    fadeInSpec = tween(durationMillis = FADE_IN_DURATION),
-    placementSpec =
-      spring(
-        stiffness = Spring.StiffnessMediumLow,
-        visibilityThreshold = IntOffset.VisibilityThreshold,
-      ),
-    fadeOutSpec = tween(durationMillis = FADE_OUT_DURATION),
+    fadeInSpec = PostFadeInSpec,
+    placementSpec = PostPlacementSpec,
+    fadeOutSpec = PostFadeOutSpec,
   )
 
-private const val FADE_IN_DURATION = 220
-private const val FADE_OUT_DURATION = 160
+internal fun postItemContentType(homeViewMode: HomeViewMode): String =
+  "${POST_ITEM_CONTENT_TYPE}_${homeViewMode.name}"

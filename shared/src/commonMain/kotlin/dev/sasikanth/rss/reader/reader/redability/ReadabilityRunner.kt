@@ -22,6 +22,8 @@ import dev.sasikanth.rss.reader.core.model.local.ReadabilityResult
 
 interface ReadabilityRunner {
 
+  suspend fun warmUp() {}
+
   suspend fun parseHtml(link: String?, content: String, image: String? = null): ReadabilityResult
 }
 

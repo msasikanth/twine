@@ -22,15 +22,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import com.mikepenz.markdown.model.State
-import com.mikepenz.markdown.model.parseMarkdownFlow
+import com.mikepenz.markdown.model.parseMarkdown
+import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.ReadabilityResult
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.decodePostAuthors
+import dev.sasikanth.rss.reader.core.model.local.filterDisplayAuthors
+import dev.sasikanth.rss.reader.core.model.local.sanitizeReadabilityByline
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
-import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
+import dev.sasikanth.rss.reader.data.sync.PodcastChaptersCoordinator
+import dev.sasikanth.rss.reader.data.sync.PodcastCoverArtCoordinator
 import dev.sasikanth.rss.reader.media.AudioPlayer
+import dev.sasikanth.rss.reader.reader.ReaderContentType
+import dev.sasikanth.rss.reader.reader.classifyReaderContent
+import dev.sasikanth.rss.reader.reader.extractTimestampChapters
 import dev.sasikanth.rss.reader.reader.redability.ReadabilityRunner
 import dev.sasikanth.rss.reader.reader.redability.fallbackReadabilityResult
+import dev.sasikanth.rss.reader.reader.resolvePodcastHeroArtworkUrl
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
@@ -41,9 +50,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -51,6 +61,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.tatarka.inject.annotations.Assisted
 import me.tatarka.inject.annotations.Inject
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.CancellationToken
+import org.intellij.markdown.parser.MarkdownParser
+
+private val SharedGfmFlavour = GFMFlavourDescriptor()
+private val SharedMarkdownParser =
+  MarkdownParser(flavour = SharedGfmFlavour, cancellationToken = CancellationToken.NonCancellable)
 
 @Stable
 @Inject
@@ -59,30 +76,73 @@ class ReaderPageViewModel(
   private val postContentRepository: PostContentRepository,
   private val fullArticleFetcher: FullArticleFetcher,
   private val readabilityRunner: ReadabilityRunner,
+  private val podcastCoverArtCoordinator: PodcastCoverArtCoordinator,
+  private val podcastChaptersCoordinator: PodcastChaptersCoordinator,
   val audioPlayer: AudioPlayer,
   @Assisted private val readerPost: ResolvedPost,
 ) : ViewModel() {
+
+  val contentType: ReaderContentType = readerPost.classifyReaderContent(audioPlayer.isAvailable)
+
+  private val _resolvedCoverArtUrl = MutableStateFlow(readerPost.resolvePodcastHeroArtworkUrl())
+  val resolvedCoverArtUrl: StateFlow<String?> = _resolvedCoverArtUrl
 
   private val _contentState = MutableStateFlow("")
   val contentState =
     _contentState
       .filter { it.isNotBlank() }
       .distinctUntilChanged()
-      .flatMapLatest {
-        parseMarkdownFlow(it).onEach { state ->
-          if (state !is State.Loading) {
-            isParsingContent.value = false
+      .mapLatest { content ->
+        parseMarkdown(content = content, flavour = SharedGfmFlavour, parser = SharedMarkdownParser)
+          .also { state ->
+            if (state !is State.Loading) {
+              isParsingContent.value = false
+            }
           }
-        }
       }
       .flowOn(dispatchersProvider.default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), State.Loading())
 
-  private val _excerptState = MutableStateFlow("")
-  val excerptState: StateFlow<String> = _excerptState
+  val chapters: StateFlow<List<MediaChapter>> =
+    combine(_contentState, postContentRepository.postContent(readerPost.id)) { markdown, postContent
+        ->
+        if (contentType !is ReaderContentType.Podcast) {
+          emptyList()
+        } else {
+          val structuredChapters =
+            PodcastChaptersCoordinator.decodeChaptersJson(postContent?.chaptersJson)
+          if (structuredChapters.isNotEmpty()) {
+            structuredChapters
+          } else {
+            val descriptionChapters = extractTimestampChapters(readerPost.description)
+            val markdownChapters =
+              if (markdown.isNotBlank()) extractTimestampChapters(markdown) else emptyList()
+            (markdownChapters + descriptionChapters)
+              .distinctBy { it.timestampMs }
+              .sortedBy { it.timestampMs }
+          }
+        }
+      }
+      .distinctUntilChanged()
+      .flowOn(dispatchersProvider.default)
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
   private val isParsingContent = MutableStateFlow(true)
   private val isFetchingFullArticle = MutableStateFlow(false)
+  private val readabilityByline = MutableStateFlow<List<String>>(emptyList())
+  val authors: StateFlow<List<String>> =
+    combine(
+        postContentRepository
+          .postContent(readerPost.id)
+          .map { decodePostAuthors(it?.authors) }
+          .distinctUntilChanged(),
+        readabilityByline,
+      ) { feedAuthors, fallbackByline ->
+        val resolvedAuthors = feedAuthors.ifEmpty { fallbackByline }
+        filterDisplayAuthors(resolvedAuthors, readerPost.feedName)
+      }
+      .distinctUntilChanged()
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
   val parsingProgress: StateFlow<ReaderProcessingProgress> =
     combine(isParsingContent, isFetchingFullArticle) { isParsing, isFetching ->
         if (isParsing || isFetching) {
@@ -97,9 +157,7 @@ class ReaderPageViewModel(
         ReaderProcessingProgress.Loading,
       )
 
-  val videoLink: String? = readerPost.link.takeIf { UrlUtils.youTubeVideoId(it) != null }
-
-  private val canLoadFullArticle = videoLink == null
+  val canLoadFullArticle: Boolean = contentType !is ReaderContentType.Video
 
   private val _showFullArticle =
     MutableStateFlow(readerPost.alwaysFetchFullArticle && canLoadFullArticle)
@@ -113,6 +171,36 @@ class ReaderPageViewModel(
     if (_showFullArticle.value) {
       loadFullArticle()
     }
+    if (
+      contentType is ReaderContentType.Podcast &&
+        readerPost.feedCoverArtUrl.isNullOrBlank() &&
+        readerPost.feedLink.isNotBlank()
+    ) {
+      viewModelScope.launch {
+        val enriched =
+          podcastCoverArtCoordinator.enrichFeedIfNeeded(
+            feedId = readerPost.sourceId,
+            feedLink = readerPost.feedLink,
+          )
+        if (!enriched.isNullOrBlank()) {
+          _resolvedCoverArtUrl.value = readerPost.resolvePodcastHeroArtworkUrl(enriched)
+        }
+      }
+    }
+    if (contentType is ReaderContentType.Podcast) {
+      viewModelScope.launch {
+        podcastChaptersCoordinator.loadChaptersIfNeeded(
+          postId = readerPost.id,
+          createdAt = readerPost.createdAt,
+          chaptersUrl = null,
+          audioUrl = contentType.audioUrl,
+        )
+      }
+    }
+  }
+
+  fun playChapter(chapter: MediaChapter) {
+    playAudioAt(chapter.timestampMs)
   }
 
   fun toggleFullArticle() {
@@ -125,26 +213,46 @@ class ReaderPageViewModel(
   }
 
   fun playAudio() {
-    val audioUrl = readerPost.audioUrl ?: return
-    val currentPlayingUrl = audioPlayer.playbackState.value.playingUrl
-    if (currentPlayingUrl == audioUrl) {
+    val podcast = contentType as? ReaderContentType.Podcast ?: return
+    val currentState = audioPlayer.playbackState.value
+    if (
+      currentState.playingPostId == readerPost.id || currentState.playingUrl == podcast.audioUrl
+    ) {
       audioPlayer.resume()
       return
     }
 
-    val coverUrl =
-      if (readerPost.imageUrl.isNullOrBlank()) {
-        readerPost.feedIcon
-      } else {
-        readerPost.imageUrl
-      }
     audioPlayer.play(
-      url = audioUrl,
+      url = podcast.audioUrl,
       title = readerPost.title,
       artist = readerPost.feedName,
-      coverUrl = coverUrl,
+      coverUrl = resolvedCoverArtUrl.value,
       postId = readerPost.id,
       initialPosition = resumePosition(),
+    )
+  }
+
+  fun playAudioAt(positionMs: Long) {
+    val podcast = contentType as? ReaderContentType.Podcast ?: return
+    val clampedPosition = positionMs.coerceAtLeast(0L)
+    val currentState = audioPlayer.playbackState.value
+    if (
+      currentState.playingPostId == readerPost.id || currentState.playingUrl == podcast.audioUrl
+    ) {
+      audioPlayer.seekTo(clampedPosition)
+      if (!currentState.isPlaying) {
+        audioPlayer.resume()
+      }
+      return
+    }
+
+    audioPlayer.play(
+      url = podcast.audioUrl,
+      title = readerPost.title,
+      artist = readerPost.feedName,
+      coverUrl = resolvedCoverArtUrl.value,
+      postId = readerPost.id,
+      initialPosition = clampedPosition,
     )
   }
 
@@ -224,11 +332,9 @@ class ReaderPageViewModel(
   }
 
   private fun onParsingComplete(result: ReadabilityResult) {
-    viewModelScope.launch {
-      _contentState.update { it -> result.content ?: it }
-      _excerptState.update { it -> result.excerpt ?: it }
-      isParsingContent.value = false
-    }
+    _contentState.update { result.content ?: it }
+    readabilityByline.value = sanitizeReadabilityByline(result.byline)
+    isParsingContent.value = false
   }
 }
 

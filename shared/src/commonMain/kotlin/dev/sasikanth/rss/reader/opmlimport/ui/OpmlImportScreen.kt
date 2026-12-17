@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -45,7 +47,6 @@ import dev.sasikanth.rss.reader.opmlimport.OpmlImportEvent
 import dev.sasikanth.rss.reader.opmlimport.OpmlImportViewModel
 import dev.sasikanth.rss.reader.settings.ui.items.OpmlFeedSelectionSheet
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
@@ -57,15 +58,21 @@ internal fun OpmlImportScreen(
   viewModel: OpmlImportViewModel,
   goBack: () -> Unit,
   onImportComplete: () -> Unit,
+  openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    viewModel.dispatch(OpmlImportEvent.RefreshSubscription)
+  }
 
   LaunchedEffect(Unit) {
     viewModel.effects.collect { effect ->
       when (effect) {
         OpmlImportEffect.GoBack -> goBack()
         OpmlImportEffect.ImportComplete -> onImportComplete()
+        OpmlImportEffect.OpenPaywall -> openPaywall()
       }
     }
   }
@@ -79,7 +86,7 @@ internal fun OpmlImportScreen(
 
   Scaffold(
     modifier = modifier,
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     topBar = {
       SimpleTopAppBar(
@@ -91,7 +98,6 @@ internal fun OpmlImportScreen(
             goBack()
           }
         },
-        showDivider = false,
       )
     },
   ) { paddingValues ->
@@ -102,11 +108,12 @@ internal fun OpmlImportScreen(
         selectionLimit = state.selectionLimit,
         onFeedsSelected = { viewModel.dispatch(OpmlImportEvent.FeedsSelected(it)) },
         onDismiss = { viewModel.dispatch(OpmlImportEvent.SelectionDismissed) },
+        onUpgradeClick = { viewModel.dispatch(OpmlImportEvent.UpgradeClicked) },
       )
     }
 
     Column(
-      modifier = Modifier.fillMaxSize().padding(paddingValues).iosBottomSafeAreaPadding(),
+      modifier = Modifier.fillMaxSize().padding(paddingValues),
       verticalArrangement = Arrangement.Center,
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {

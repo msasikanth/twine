@@ -16,20 +16,21 @@
  */
 package dev.sasikanth.rss.reader.data.repository
 
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
 import dev.sasikanth.rss.reader.core.model.local.FeedReadCount
+import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
-import dev.sasikanth.rss.reader.core.model.local.ReadingTrend
+import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
-import kotlin.time.Instant
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import me.tatarka.inject.annotations.Inject
 
 @Inject
@@ -39,48 +40,72 @@ class ReadingHistoryRepository(
   private val dispatchersProvider: DispatchersProvider,
 ) {
 
-  suspend fun getReadingStatistics(startDate: Instant): Flow<ReadingStatistics> {
-    return withContext(dispatchersProvider.databaseRead) {
-      val totalReadCount = readingHistoryQueries.totalReadPostsCount().executeAsOne()
-      val firstReadingDate =
-        readingHistoryQueries.firstReadingDate().executeAsOneOrNull()?.firstReadingDate
-      val dailyAverage =
-        if (firstReadingDate != null) {
-          val today =
-            Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toEpochDays()
-          val firstDay =
-            firstReadingDate.toLocalDateTime(TimeZone.currentSystemDefault()).date.toEpochDays()
-          val daysSinceFirstReading = (today - firstDay) + 1
-          (totalReadCount / daysSinceFirstReading).toInt()
-        } else {
-          0
-        }
+  fun getReadingStatistics(period: StatisticsPeriod): Flow<ReadingStatistics> {
+    val timeZone = TimeZone.currentSystemDefault()
+    val startInstant =
+      ReadingStatisticsCalculator.periodStartInstant(period, Clock.System.now(), timeZone)
+    val timestampsFlow =
+      readingHistoryQueries.allReadTimestamps().asFlow().mapToList(dispatchersProvider.databaseRead)
+    val topFeedsFlow =
+      if (startInstant == null) {
+        readingHistoryQueries
+          .readPostsByFeed()
+          .asFlow()
+          .mapToList(dispatchersProvider.databaseRead)
+          .map { rows ->
+            rows.map {
+              FeedReadCount(
+                feedId = it.feedId,
+                feedName = it.feedName,
+                feedIcon = it.feedIcon,
+                homepageLink = it.feedHomepageLink,
+                showFeedFavIcon = it.showFeedFavIcon,
+                readCount = it.readCount,
+              )
+            }
+          }
+      } else {
+        readingHistoryQueries
+          .readPostsByFeedSince(startInstant)
+          .asFlow()
+          .mapToList(dispatchersProvider.databaseRead)
+          .map { rows ->
+            rows.map {
+              FeedReadCount(
+                feedId = it.feedId,
+                feedName = it.feedName,
+                feedIcon = it.feedIcon,
+                homepageLink = it.feedHomepageLink,
+                showFeedFavIcon = it.showFeedFavIcon,
+                readCount = it.readCount,
+              )
+            }
+          }
+      }
 
-      val topFeeds =
-        readingHistoryQueries.readPostsByFeed().executeAsList().map {
-          FeedReadCount(
-            feedId = it.feedId,
-            feedName = it.feedName,
-            feedIcon = it.feedIcon,
-            homepageLink = it.feedHomepageLink,
-            showFeedFavIcon = it.showFeedFavIcon,
-            readCount = it.readCount,
-          )
-        }
-
-      val readingTrends =
-        readingHistoryQueries.readPostsOverTime(startDate).executeAsList().map {
-          ReadingTrend(date = it.date, count = it.count)
-        }
-
-      flowOf(
-        ReadingStatistics(
-          totalReadCount = totalReadCount,
-          dailyAverage = dailyAverage,
-          topFeeds = topFeeds.toImmutableList(),
-          readingTrends = readingTrends.toImmutableList(),
-        )
+    return combine(timestampsFlow, topFeedsFlow) { timestamps, topFeeds ->
+      ReadingStatisticsCalculator.calculate(
+        allReadTimestamps = timestamps,
+        topFeeds = topFeeds,
+        period = period,
+        now = Clock.System.now(),
+        timeZone = timeZone,
       )
     }
+  }
+
+  fun observeReadingProgress(): Flow<ReadingProgressSummary> {
+    return readingHistoryQueries
+      .allReadTimestamps()
+      .asFlow()
+      .mapToList(dispatchersProvider.databaseRead)
+      .map { timestamps ->
+        ReadingStatisticsCalculator.calculateProgressSummary(
+          allReadTimestamps = timestamps,
+          now = Clock.System.now(),
+          timeZone = TimeZone.currentSystemDefault(),
+        )
+      }
+      .distinctUntilChanged()
   }
 }

@@ -23,6 +23,8 @@ import kotlin.math.ceil
 import kotlinx.coroutines.withContext
 import me.tatarka.inject.annotations.Inject
 
+data class ExtractedPostText(val plainText: String, val readingTimeMinutes: Int)
+
 @Inject
 class ReadingTimeCalculator(private val dispatchersProvider: DispatchersProvider) {
 
@@ -34,6 +36,8 @@ class ReadingTimeCalculator(private val dispatchersProvider: DispatchersProvider
 
     private const val MAX_HTML_SIZE = 1_000_000 // 1MB
 
+    const val MAX_INDEXED_BODY_CHARS = 50_000
+
     private val HTML_TAG_REGEX = Regex("<[^>]*>")
     private val WHITESPACE_REGEX = Regex("\\s+")
   }
@@ -43,28 +47,48 @@ class ReadingTimeCalculator(private val dispatchersProvider: DispatchersProvider
    *
    * @return Int in minutes
    */
-  suspend fun calculate(htmlContent: String?): Int =
+  suspend fun calculate(htmlContent: String?): Int {
+    return extract(htmlContent).readingTimeMinutes
+  }
+
+  /**
+   * Extracts plain text and estimates reading time in a single parse pass.
+   *
+   * Plain text is trimmed and capped at [MAX_INDEXED_BODY_CHARS] for FTS indexing, while reading
+   * time is calculated from the full extracted text.
+   */
+  suspend fun extract(htmlContent: String?): ExtractedPostText =
     withContext(dispatchersProvider.default) {
-      if (htmlContent.isNullOrBlank()) return@withContext 0
-
-      if (htmlContent.length < FAST_PATH_THRESHOLD && !htmlContent.contains("<")) {
-        return@withContext calculateFromPlainText(htmlContent)
+      if (htmlContent.isNullOrBlank()) {
+        return@withContext ExtractedPostText(plainText = "", readingTimeMinutes = 0)
       }
 
-      if (htmlContent.length > MAX_HTML_SIZE) {
-        val fallbackText = htmlContent.take(MAX_HTML_SIZE).replace(HTML_TAG_REGEX, " ")
-        return@withContext calculateFromPlainText(fallbackText)
-      }
+      val plainText =
+        when {
+          htmlContent.length < FAST_PATH_THRESHOLD && !htmlContent.contains("<") -> {
+            htmlContent.trim()
+          }
+          htmlContent.length > MAX_HTML_SIZE -> {
+            htmlContent.take(MAX_HTML_SIZE).replace(HTML_TAG_REGEX, " ").trim()
+          }
+          else -> {
+            try {
+              Ksoup.parseBodyFragment(htmlContent).text().trim()
+            } catch (e: Exception) {
+              htmlContent.replace(HTML_TAG_REGEX, " ").trim()
+            }
+          }
+        }
 
-      try {
-        val document = Ksoup.parseBodyFragment(htmlContent)
-        val plainText = document.text()
+      val readingTimeMinutes = calculateFromPlainText(plainText)
+      val indexedText =
+        if (plainText.length > MAX_INDEXED_BODY_CHARS) {
+          plainText.take(MAX_INDEXED_BODY_CHARS)
+        } else {
+          plainText
+        }
 
-        return@withContext calculateFromPlainText(plainText)
-      } catch (e: Exception) {
-        val fallbackText = htmlContent.replace(HTML_TAG_REGEX, " ")
-        return@withContext calculateFromPlainText(fallbackText)
-      }
+      ExtractedPostText(plainText = indexedText, readingTimeMinutes = readingTimeMinutes)
     }
 
   private fun calculateFromPlainText(text: String): Int {

@@ -19,27 +19,31 @@ package dev.sasikanth.rss.reader.app
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.billing.BillingHandler
+import dev.sasikanth.rss.reader.billing.SubscriptionResult
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
-import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
-import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
-import dev.sasikanth.rss.reader.data.repository.HomeViewMode
+import dev.sasikanth.rss.reader.data.repository.DebugSettingsRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthManager
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
-import dev.sasikanth.rss.reader.di.scopes.ActivityScope
+import dev.sasikanth.rss.reader.debug.toKermitSeverity
 import dev.sasikanth.rss.reader.platform.LinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -49,6 +53,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -57,16 +62,17 @@ import me.tatarka.inject.annotations.Inject
 
 @Stable
 @Inject
-@ActivityScope
 class AppViewModel(
   private val refreshPolicy: RefreshPolicy,
   private val rssRepository: RssRepository,
   private val settingsRepository: SettingsRepository,
+  private val debugSettingsRepository: DebugSettingsRepository,
   private val observableActiveSource: ObservableActiveSource,
   private val syncCoordinator: SyncCoordinator,
   private val oAuthManager: OAuthManager,
   private val appInfo: AppInfo,
   private val appIconManager: AppIconManager,
+  private val billingHandler: BillingHandler,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(AppState.DEFAULT.copy(versionName = appInfo.versionName))
@@ -89,52 +95,68 @@ class AppViewModel(
       val lastSeenChangelogVersion = settingsRepository.lastSeenChangelogVersion.first()
       if (isOnboardingDone && lastSeenChangelogVersion != appInfo.versionName) {
         _state.update { it.copy(showChangelog = true) }
+        val showBanner = shouldShowChangelogPricingBanner()
+        _state.update { it.copy(showChangelogPricingBanner = showBanner) }
       }
     }
 
     combine(
         combine(
-          combine(settingsRepository.appThemeMode, settingsRepository.useAmoled, ::Pair),
-          combine(
-            settingsRepository.themeVariant,
-            settingsRepository.showFeedFavIcon,
-            settingsRepository.homeViewMode,
-            ::Triple,
-          ),
-        ) { (appThemeMode, useAmoled), (themeVariant, showFeedFavIcon, homeViewMode) ->
-          AppAppearanceSettings(
-            appThemeMode = appThemeMode,
-            useAmoled = useAmoled,
-            themeVariant = themeVariant,
-            showFeedFavIcon = showFeedFavIcon,
-            homeViewMode = homeViewMode,
-          )
-        },
+          settingsRepository.appThemeMode,
+          settingsRepository.useAmoled,
+          settingsRepository.themeVariant,
+          settingsRepository.showFeedFavIcon,
+          settingsRepository.appFontStyle,
+          ::AppAppearanceSettings,
+        ),
         combine(
+          settingsRepository.appFontScaleFactor,
           settingsRepository.showReaderView,
           settingsRepository.blockImages,
-          observableActiveSource.activeSource,
-          settingsRepository.postsType,
-          settingsRepository.postsSortOrder,
-          ::AppContentSettings,
+          ::Triple,
         ),
-      ) { appearanceSettings, contentSettings ->
+        combine(
+          settingsRepository.readerFontStyle,
+          settingsRepository.readerFontScaleFactor,
+          settingsRepository.readerLineHeightScaleFactor,
+          ::ReaderAppearanceSettings,
+        ),
+      ) { appearanceSettings, (appFontScaleFactor, showReaderView, blockImages), readerAppearance ->
         _state.update {
           it.copy(
             appThemeMode = appearanceSettings.appThemeMode,
             useAmoled = appearanceSettings.useAmoled,
             themeVariant = appearanceSettings.themeVariant,
             showFeedFavIcon = appearanceSettings.showFeedFavIcon,
-            homeViewMode = appearanceSettings.homeViewMode,
-            showReaderView = contentSettings.showReaderView,
-            blockImages = contentSettings.blockImages,
-            activeSource = contentSettings.activeSource,
-            postsType = contentSettings.postsType,
-            postsSortOrder = contentSettings.postsSortOrder,
+            appFont = appearanceSettings.appFont,
+            appFontScaleFactor = appFontScaleFactor,
+            showReaderView = showReaderView,
+            blockImages = blockImages,
+            readerFont = readerAppearance.readerFont,
+            readerFontScaleFactor = readerAppearance.fontScaleFactor,
+            readerLineHeightScaleFactor = readerAppearance.lineHeightScaleFactor,
           )
         }
       }
       .launchIn(viewModelScope)
+
+    if (appInfo.isDebugBuild) {
+      combine(
+          debugSettingsRepository.showFpsOverlay,
+          debugSettingsRepository.showWindowSizeOverlay,
+          ::Pair,
+        )
+        .onEach { (showFpsOverlay, showWindowSizeOverlay) ->
+          _state.update {
+            it.copy(showFpsOverlay = showFpsOverlay, showWindowSizeOverlay = showWindowSizeOverlay)
+          }
+        }
+        .launchIn(viewModelScope)
+
+      debugSettingsRepository.logSeverity
+        .onEach { severity -> Logger.setMinSeverity(severity.toKermitSeverity()) }
+        .launchIn(viewModelScope)
+    }
   }
 
   fun onPostOpened(postId: String) {
@@ -148,7 +170,7 @@ class AppViewModel(
   fun onChangelogDismissed() {
     viewModelScope.launch {
       settingsRepository.updateLastSeenChangelogVersion(appInfo.versionName)
-      _state.update { it.copy(showChangelog = false) }
+      _state.update { it.copy(showChangelog = false, showChangelogPricingBanner = false) }
     }
   }
 
@@ -156,9 +178,8 @@ class AppViewModel(
     viewModelScope.launch {
       val post = rssRepository.resolvedPostById(playingPostId) ?: return@launch
 
-      val currentState = _state.value
-      val activeSource = currentState.activeSource
-      val postsType = currentState.postsType
+      val activeSource = observableActiveSource.currentActiveSource
+      val postsType = settingsRepository.postsType.first()
 
       val isInActiveSource =
         when (activeSource) {
@@ -186,11 +207,12 @@ class AppViewModel(
       if (!isInActiveSource || !isReadStatusCompatible || !isDateCompatible) {
         observableActiveSource.clearSelection()
         settingsRepository.updatePostsType(PostsType.ALL)
-        _state.filter { it.activeSource == null && it.postsType == PostsType.ALL }.first()
+        settingsRepository.postsType.filter { it == PostsType.ALL }.first()
       }
 
-      val finalState = _state.value
-      val finalPostsType = finalState.postsType
+      val finalActiveSource = observableActiveSource.currentActiveSource
+      val finalPostsType = settingsRepository.postsType.first()
+      val finalPostsSortOrder = settingsRepository.postsSortOrder.first()
       val finalLastRefreshedAt = refreshPolicy.fetchLastRefreshedAt()
       val finalPostsAfter =
         if (finalLastRefreshedAt != null) {
@@ -203,9 +225,9 @@ class AppViewModel(
         }
 
       val finalActiveSourceIds =
-        when (val source = finalState.activeSource) {
-          is Feed -> listOf(source.id)
-          is FeedGroup -> source.feedIds
+        when (finalActiveSource) {
+          is Feed -> listOf(finalActiveSource.id)
+          is FeedGroup -> finalActiveSource.feedIds
           else -> emptyList()
         }
       val finalUnreadOnly = PostsFilterUtils.shouldGetUnreadPostsOnly(finalPostsType)
@@ -216,7 +238,7 @@ class AppViewModel(
           postId = playingPostId,
           sourceId = post.sourceId,
           activeSourceIds = finalActiveSourceIds,
-          postsSortOrder = finalState.postsSortOrder,
+          postsSortOrder = finalPostsSortOrder,
           unreadOnly = finalUnreadOnly,
           after = finalPostsAfter,
           postsUpperBound = postsUpperBound,
@@ -249,7 +271,16 @@ class AppViewModel(
   }
 
   fun openChangelog() {
-    viewModelScope.launch { _state.update { it.copy(showChangelog = true) } }
+    viewModelScope.launch {
+      _state.update { it.copy(showChangelog = true) }
+      val showBanner = shouldShowChangelogPricingBanner()
+      _state.update { it.copy(showChangelogPricingBanner = showBanner) }
+    }
+  }
+
+  private suspend fun shouldShowChangelogPricingBanner(): Boolean {
+    if (appInfo.isFoss || !billingHandler.canSubscribe()) return false
+    return billingHandler.customerResult() is SubscriptionResult.NotSubscribed
   }
 
   private fun backfillFeedFavIconDefaults() {
@@ -262,12 +293,15 @@ class AppViewModel(
 
   private fun migrateLegacyAppIcon() {
     viewModelScope.launch {
-      settingsRepository.migrateLegacyAppIcon()?.let { appIconManager.setIcon(it) }
+      val legacyIcon = settingsRepository.pendingLegacyAppIcon() ?: return@launch
+      val migratedIcon = appIconManager.migrateLegacyIcon(legacyIcon) ?: return@launch
+      settingsRepository.updateAppIcon(migratedIcon)
     }
   }
 
   private fun refreshFeedsIfExpired() {
     viewModelScope.launch {
+      delay(1500.milliseconds)
       if (refreshPolicy.hasExpired()) {
         syncCoordinator.triggerPull()
       }
@@ -293,13 +327,11 @@ private data class AppAppearanceSettings(
   val useAmoled: Boolean,
   val themeVariant: ThemeVariant,
   val showFeedFavIcon: Boolean,
-  val homeViewMode: HomeViewMode,
+  val appFont: AppFont,
 )
 
-private data class AppContentSettings(
-  val showReaderView: Boolean,
-  val blockImages: Boolean,
-  val activeSource: Source?,
-  val postsType: PostsType,
-  val postsSortOrder: PostsSortOrder,
+private data class ReaderAppearanceSettings(
+  val readerFont: AppFont?,
+  val fontScaleFactor: Float,
+  val lineHeightScaleFactor: Float,
 )

@@ -17,6 +17,13 @@
 
 package dev.sasikanth.rss.reader.home
 
+import dev.sasikanth.rss.reader.data.repository.PostKey
+
 sealed interface HomeEffect {
   data object RequestInAppRating : HomeEffect
+
+  data class ShowMarkAsReadUndoSnackbar(
+    val markedPosts: Set<PostKey>,
+    val scrollToAnchor: PostKey? = null,
+  ) : HomeEffect
 }

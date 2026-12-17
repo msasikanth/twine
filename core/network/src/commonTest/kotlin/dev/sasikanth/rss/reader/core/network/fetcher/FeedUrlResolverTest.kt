@@ -58,34 +58,6 @@ class FeedUrlResolverTest {
   }
 
   @Test
-  fun resolve_shouldAppendRssToSubredditLinks() = runTest {
-    val expected = "https://www.reddit.com/r/androiddev/.rss"
-
-    assertEquals(expected, resolver().resolve("https://www.reddit.com/r/androiddev"))
-    assertEquals(expected, resolver().resolve("https://www.reddit.com/r/androiddev/"))
-    assertEquals(expected, resolver().resolve("https://old.reddit.com/r/androiddev"))
-    assertEquals(expected, resolver().resolve("reddit.com/r/androiddev"))
-    assertEquals(expected, resolver().resolve("  https://www.reddit.com/r/androiddev  "))
-  }
-
-  @Test
-  fun resolve_shouldNormaliseRedditUserLinks() = runTest {
-    val expected = "https://www.reddit.com/user/spez/.rss"
-
-    assertEquals(expected, resolver().resolve("https://www.reddit.com/user/spez"))
-    assertEquals(expected, resolver().resolve("https://www.reddit.com/u/spez"))
-  }
-
-  @Test
-  fun resolve_shouldLeaveNonRootRedditLinksUntouched() = runTest {
-    val alreadyAFeed = "https://www.reddit.com/r/androiddev/.rss"
-    val postLink = "https://www.reddit.com/r/androiddev/comments/abc123/some_post/"
-
-    assertEquals(alreadyAFeed, resolver().resolve(alreadyAFeed))
-    assertEquals(postLink, resolver().resolve(postLink))
-  }
-
-  @Test
   fun resolve_shouldExpandMastodonHandles() = runTest {
     assertEquals(
       "https://mastodon.social/@sasikanth.rss",

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -33,114 +34,46 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingBottomBarSharedTransition
+import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.utils.BOTTOM_BAR_MAX_WIDTH
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import kotlinx.collections.immutable.ImmutableList
-import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import twine.shared.generated.resources.Res
-import twine.shared.generated.resources.noPinnedSources
 
 @Composable
-internal fun NowPlayingBottomBar(
+internal fun FloatingBottomBarPill(
   modifier: Modifier = Modifier,
+  sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
+  isDarkTheme: Boolean = false,
+  scrollBehavior: PinnedSourcesBottomBarScrollBehavior? = null,
   content: @Composable RowScope.() -> Unit,
 ) {
   val shape = CircleShape
   val colorScheme = AppTheme.colorScheme
 
-  Row(
-    modifier =
-      modifier
-        .navigationBarsPadding()
-        .widthIn(max = BOTTOM_BAR_MAX_WIDTH)
-        .padding(horizontal = 32.dp)
-        .shadow(elevation = 4.dp, shape = shape)
-        .clip(shape)
-        .drawBehind { drawRect(colorScheme.bottomSheet) }
-        .drawWithContent {
-          drawContent()
-
-          val outline = shape.createOutline(size, layoutDirection, this)
-          drawOutline(
-            outline = outline,
-            color = colorScheme.bottomSheetBorder,
-            style = Stroke(width = 1.dp.toPx()),
-          )
-        }
-        .fillMaxWidth()
-        .height(PINNED_SOURCES_BOTTOM_BAR_HEIGHT),
-    verticalAlignment = Alignment.CenterVertically,
-    content = content,
-  )
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun PinnedSourcesBottomBar(
-  pinnedSources: ImmutableList<Source>,
-  activeSource: Source?,
-  canShowUnreadPostsCount: Boolean,
-  onSourceClick: (Source) -> Unit,
-  onHomeSelected: () -> Unit,
-  onPinnedSourceOrderChanged: (List<Source>) -> Unit,
-  modifier: Modifier = Modifier,
-  scrollBehavior: PinnedSourcesBottomBarScrollBehavior? = null,
-  nowPlayingChip: (@Composable RowScope.() -> Unit)? = null,
-) {
-  val shape = CircleShape
-  val colorScheme = AppTheme.colorScheme
-
-  val lazyListState = rememberLazyListState()
-  val reorderableLazyRowState =
-    rememberReorderableLazyListState(
-      lazyListState = lazyListState,
-      onMove = { from, to ->
-        onPinnedSourceOrderChanged(
-          pinnedSources.toMutableList().apply { add(to.index, removeAt(from.index)) }
-        )
-      },
-    )
-
-  val startFade by
-    animateFloatAsState(
-      targetValue = if (lazyListState.canScrollBackward) 1f else 0f,
-      animationSpec = tween(durationMillis = 200),
-    )
-  val endFade by
-    animateFloatAsState(
-      targetValue = if (lazyListState.canScrollForward) 1f else 0f,
-      animationSpec = tween(durationMillis = 200),
-    )
-
-  Row(
+  Box(
     modifier =
       Modifier.onSizeChanged { size ->
           val height = size.height.toFloat()
@@ -153,96 +86,203 @@ internal fun PinnedSourcesBottomBar(
         .navigationBarsPadding()
         .widthIn(max = BOTTOM_BAR_MAX_WIDTH)
         .padding(horizontal = 32.dp)
-        .shadow(elevation = 4.dp, shape = shape)
-        .clip(shape)
-        .drawBehind { drawRect(colorScheme.bottomSheet) }
-        .drawWithContent {
+  ) {
+    Box(
+      modifier =
+        sharedTransition.modifier
+          .floatingSurfaceDropShadow(
+            shape = shape,
+            isDarkTheme = isDarkTheme,
+            alphaProvider = sharedTransition.shadowAlphaProvider,
+          )
+          .clip(shape)
+          .drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val borderStroke = Stroke(width = 1.dp.toPx())
+            onDrawWithContent {
+              val surfaceAlpha = sharedTransition.surfaceAlphaProvider()
+              if (surfaceAlpha > 0.001f) {
+                drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
+              }
+              drawContent()
+              if (surfaceAlpha > 0.001f) {
+                drawOutline(
+                  outline = outline,
+                  color = colorScheme.bottomSheetBorder.copy(alpha = surfaceAlpha),
+                  style = borderStroke,
+                )
+              }
+            }
+          }
+          .fillMaxWidth()
+          .height(PINNED_SOURCES_BOTTOM_BAR_HEIGHT)
+    ) {
+      Row(
+        modifier =
+          Modifier.fillMaxSize().graphicsLayer { alpha = sharedTransition.contentAlphaProvider() },
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+      )
+    }
+  }
+}
+
+@Composable
+internal fun NowPlayingBottomBar(
+  modifier: Modifier = Modifier,
+  sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
+  isDarkTheme: Boolean = false,
+  content: @Composable RowScope.() -> Unit,
+) {
+  FloatingBottomBarPill(
+    modifier = modifier,
+    sharedTransition = sharedTransition,
+    isDarkTheme = isDarkTheme,
+    content = content,
+  )
+}
+
+@Composable
+internal fun PinnedSourcesBottomBar(
+  pinnedSources: ImmutableList<Source>,
+  activeSource: Source?,
+  canShowUnreadPostsCount: Boolean,
+  onSourceClick: (Source) -> Unit,
+  onHomeSelected: () -> Unit,
+  onPinnedSourceOrderChanged: (List<Source>) -> Unit,
+  modifier: Modifier = Modifier,
+  sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
+  isDarkTheme: Boolean = false,
+  scrollBehavior: PinnedSourcesBottomBarScrollBehavior? = null,
+  nowPlayingChip: (@Composable RowScope.() -> Unit)? = null,
+) {
+  FloatingBottomBarPill(
+    modifier = modifier,
+    sharedTransition = sharedTransition,
+    isDarkTheme = isDarkTheme,
+    scrollBehavior = scrollBehavior,
+  ) {
+    PinnedSourcesBottomBarContent(
+      pinnedSources = pinnedSources,
+      activeSource = activeSource,
+      canShowUnreadPostsCount = canShowUnreadPostsCount,
+      onSourceClick = onSourceClick,
+      onHomeSelected = onHomeSelected,
+      onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
+      nowPlayingChip = nowPlayingChip,
+    )
+  }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun RowScope.PinnedSourcesBottomBarContent(
+  pinnedSources: ImmutableList<Source>,
+  activeSource: Source?,
+  canShowUnreadPostsCount: Boolean,
+  onSourceClick: (Source) -> Unit,
+  onHomeSelected: () -> Unit,
+  onPinnedSourceOrderChanged: (List<Source>) -> Unit,
+  nowPlayingChip: (@Composable RowScope.() -> Unit)? = null,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val haptic = LocalHapticFeedback.current
+
+  val lazyListState = rememberLazyListState()
+  val reorderableLazyRowState =
+    rememberReorderableLazyListState(
+      lazyListState = lazyListState,
+      onMove = { from, to ->
+        onPinnedSourceOrderChanged(
+          pinnedSources.toMutableList().apply { add(to.index, removeAt(from.index)) }
+        )
+      },
+    )
+
+  val startFadeState =
+    animateFloatAsState(
+      targetValue = if (lazyListState.canScrollBackward) 1f else 0f,
+      animationSpec = tween(durationMillis = 200),
+    )
+  val endFadeState =
+    animateFloatAsState(
+      targetValue = if (lazyListState.canScrollForward) 1f else 0f,
+      animationSpec = tween(durationMillis = 200),
+    )
+
+  nowPlayingChip?.invoke(this)
+
+  LazyRow(
+    state = lazyListState,
+    modifier =
+      Modifier.weight(1f).fillMaxHeight().drawWithCache {
+        val fadeWidth = BOTTOM_BAR_FADE_WIDTH.toPx()
+        val fadeSize = size.copy(width = fadeWidth)
+        val startMask =
+          Brush.horizontalGradient(colorStops = StartFadeStops, startX = 0f, endX = fadeWidth)
+        val endMask =
+          Brush.horizontalGradient(
+            colorStops = EndFadeStops,
+            startX = size.width - fadeWidth,
+            endX = size.width,
+          )
+        val endTopLeft = Offset(size.width - fadeWidth, 0f)
+        var lastBottomSheet = Color.Unspecified
+        var cachedFadeFilter: ColorFilter? = null
+
+        onDrawWithContent {
           drawContent()
 
-          val outline = shape.createOutline(size, layoutDirection, this)
-          drawOutline(
-            outline = outline,
-            color = colorScheme.bottomSheetBorder,
-            style = Stroke(width = 1.dp.toPx()),
-          )
-        }
-        .fillMaxWidth()
-        .height(PINNED_SOURCES_BOTTOM_BAR_HEIGHT),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    nowPlayingChip?.invoke(this)
+          val start = startFadeState.value
+          val end = endFadeState.value
+          if (start > 0f || end > 0f) {
+            val bottomSheet = colorScheme.bottomSheet
+            val fadeFilter =
+              if (bottomSheet == lastBottomSheet) {
+                cachedFadeFilter
+              } else {
+                lastBottomSheet = bottomSheet
+                ColorFilter.tint(bottomSheet).also { cachedFadeFilter = it }
+              }
 
-    LazyRow(
-      state = lazyListState,
-      modifier =
-        Modifier.weight(1f).fillMaxHeight().drawWithCache {
-          val fadeWidth = BOTTOM_BAR_FADE_WIDTH.toPx()
-          val fadeSize = size.copy(width = fadeWidth)
-          val startBrush =
-            Brush.horizontalGradient(
-              colorStops = fadeStops(colorScheme.bottomSheet, reversed = false),
-              startX = 0f,
-              endX = fadeWidth,
-            )
-          val endBrush =
-            Brush.horizontalGradient(
-              colorStops = fadeStops(colorScheme.bottomSheet, reversed = true),
-              startX = size.width - fadeWidth,
-              endX = size.width,
-            )
-          val endTopLeft = Offset(size.width - fadeWidth, 0f)
-
-          onDrawWithContent {
-            drawContent()
-
-            val start = startFade
             if (start > 0f) {
-              drawRect(brush = startBrush, size = fadeSize, alpha = start)
+              drawRect(brush = startMask, size = fadeSize, alpha = start, colorFilter = fadeFilter)
             }
 
-            val end = endFade
             if (end > 0f) {
-              drawRect(brush = endBrush, topLeft = endTopLeft, size = fadeSize, alpha = end)
+              drawRect(
+                brush = endMask,
+                topLeft = endTopLeft,
+                size = fadeSize,
+                alpha = end,
+                colorFilter = fadeFilter,
+              )
             }
           }
-        },
-      verticalAlignment = Alignment.CenterVertically,
-      contentPadding = PaddingValues(start = 8.dp, end = 8.dp),
-    ) {
-      if (pinnedSources.isEmpty()) {
-        item {
-          Box(
-            modifier = Modifier.fillParentMaxWidth().padding(16.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = stringResource(Res.string.noPinnedSources),
-              style = MaterialTheme.typography.labelLarge,
-              color = colorScheme.onSurfaceVariant,
-              textAlign = TextAlign.Center,
-            )
-          }
         }
-      }
-
-      items(count = pinnedSources.size, key = { pinnedSources[it].id }) { index ->
-        val source = pinnedSources[index]
-        ReorderableItem(state = reorderableLazyRowState, key = source.id) { isDragging ->
-          val haptic = LocalHapticFeedback.current
-
-          SourceItem(
-            source = source,
-            activeSource = activeSource,
-            canShowUnreadPostsCount = canShowUnreadPostsCount,
-            onHomeSelected = onHomeSelected,
-            onSourceClick = onSourceClick,
-            isDragging = isDragging,
-            modifier =
-              Modifier.longPressDraggableHandle(
-                onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-              ),
-          )
-        }
+      },
+    verticalAlignment = Alignment.CenterVertically,
+    contentPadding = PaddingValues(start = 8.dp, end = 8.dp),
+  ) {
+    items(
+      count = pinnedSources.size,
+      key = { pinnedSources[it].id },
+      contentType = { pinnedSources[it].sourceType },
+    ) { index ->
+      val source = pinnedSources[index]
+      ReorderableItem(state = reorderableLazyRowState, key = source.id) { isDragging ->
+        SourceItem(
+          source = source,
+          activeSource = activeSource,
+          canShowUnreadPostsCount = canShowUnreadPostsCount,
+          onHomeSelected = onHomeSelected,
+          onSourceClick = onSourceClick,
+          isDragging = isDragging,
+          modifier =
+            Modifier.longPressDraggableHandle(
+              onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+            ),
+        )
       }
     }
   }
@@ -301,12 +341,14 @@ private fun SourceItem(
 }
 
 private val BOTTOM_BAR_FADE_WIDTH = 40.dp
+private val FadeAlphas = floatArrayOf(1f, 0.94f, 0.78f, 0.5f, 0.22f, 0.06f, 0f)
+private val StartFadeStops = fadeStops(reversed = false)
+private val EndFadeStops = fadeStops(reversed = true)
 
-private fun fadeStops(color: Color, reversed: Boolean): Array<Pair<Float, Color>> {
-  val alphas = floatArrayOf(1f, 0.94f, 0.78f, 0.5f, 0.22f, 0.06f, 0f)
-  return Array(alphas.size) { index ->
-    val position = index / (alphas.size - 1).toFloat()
-    val alpha = if (reversed) alphas[alphas.size - 1 - index] else alphas[index]
-    position to color.copy(alpha = alpha)
+private fun fadeStops(reversed: Boolean): Array<Pair<Float, Color>> {
+  return Array(FadeAlphas.size) { index ->
+    val position = index / (FadeAlphas.size - 1).toFloat()
+    val alpha = if (reversed) FadeAlphas[FadeAlphas.size - 1 - index] else FadeAlphas[index]
+    position to Color.White.copy(alpha = alpha)
   }
 }

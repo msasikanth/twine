@@ -27,10 +27,12 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -42,11 +44,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
-import dev.sasikanth.rss.reader.resources.icons.Account
 import dev.sasikanth.rss.reader.resources.icons.Appearance
+import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Behaviors
 import dev.sasikanth.rss.reader.resources.icons.Changelog
+import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.Sync
+import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.settings.SettingsEvent
 import dev.sasikanth.rss.reader.settings.SettingsState
@@ -54,9 +59,14 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.items.SettingsNavigationItem
 import dev.sasikanth.rss.reader.settings.ui.items.TwinePremiumBanner
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.settings
 import twine.shared.generated.resources.settingsAppInfoAndFeedback
 import twine.shared.generated.resources.settingsAppearanceAndLayout
@@ -65,8 +75,6 @@ import twine.shared.generated.resources.settingsFeaturesAndBehaviors
 import twine.shared.generated.resources.settingsFeaturesAndBehaviorsSubtitle
 import twine.shared.generated.resources.settingsServicesAndSync
 import twine.shared.generated.resources.settingsServicesAndSyncSubtitle
-import twine.shared.generated.resources.settingsYourInsights
-import twine.shared.generated.resources.settingsYourInsightsSubtitle
 
 @Composable
 internal fun SettingsScreen(
@@ -75,10 +83,16 @@ internal fun SettingsScreen(
   openAppearanceSettings: () -> Unit,
   openBehaviorSettings: () -> Unit,
   openServicesSettings: () -> Unit,
-  openDataSettings: () -> Unit,
   openAppInfoSettings: () -> Unit,
+  openDebugSettings: () -> Unit,
   openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
+  selectedSection: SettingsSection? = null,
+  isTwoPane: Boolean = false,
+  canAutoSelectInitialSection: Boolean = false,
+  onAutoSelectInitialSection: () -> Unit = {},
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -99,10 +113,16 @@ internal fun SettingsScreen(
     openAppearanceSettings = openAppearanceSettings,
     openBehaviorSettings = openBehaviorSettings,
     openServicesSettings = openServicesSettings,
-    openDataSettings = openDataSettings,
     openAppInfoSettings = openAppInfoSettings,
+    openDebugSettings = openDebugSettings,
     openPaywall = openPaywall,
     modifier = modifier,
+    useMenuIcon = useMenuIcon,
+    isDrawerOpen = isDrawerOpen,
+    selectedSection = selectedSection,
+    isTwoPane = isTwoPane,
+    canAutoSelectInitialSection = canAutoSelectInitialSection,
+    onAutoSelectInitialSection = onAutoSelectInitialSection,
   )
 }
 
@@ -113,23 +133,55 @@ private fun SettingsContent(
   openAppearanceSettings: () -> Unit,
   openBehaviorSettings: () -> Unit,
   openServicesSettings: () -> Unit,
-  openDataSettings: () -> Unit,
   openAppInfoSettings: () -> Unit,
+  openDebugSettings: () -> Unit,
   openPaywall: () -> Unit,
   modifier: Modifier = Modifier,
+  useMenuIcon: Boolean = false,
+  isDrawerOpen: Boolean = false,
+  selectedSection: SettingsSection? = null,
+  isTwoPane: Boolean = false,
+  canAutoSelectInitialSection: Boolean = false,
+  onAutoSelectInitialSection: () -> Unit = {},
 ) {
   val layoutDirection = LocalLayoutDirection.current
+  val listState = rememberLazyListState()
+  val horizontalPadding = if (isTwoPane) 0.dp else settingsItemHorizontalPadding
+  val currentOnAutoSelectInitialSection by rememberUpdatedState(onAutoSelectInitialSection)
+
+  LaunchedEffect(canAutoSelectInitialSection) {
+    if (canAutoSelectInitialSection) {
+      currentOnAutoSelectInitialSection()
+    }
+  }
   Scaffold(
     modifier = modifier,
-    topBar = { SimpleTopAppBar(title = stringResource(Res.string.settings), onBackClick = goBack) },
+    topBar = {
+      SimpleTopAppBar(
+        title = stringResource(Res.string.settings),
+        onBackClick = goBack,
+        navigationIcon =
+          when {
+            !useMenuIcon -> TwineIcons.ArrowBack
+            isDrawerOpen -> TwineIcons.MenuOpen
+            else -> TwineIcons.Menu
+          },
+        navigationIconLabel =
+          stringResource(if (useMenuIcon) Res.string.moreMenuOptions else Res.string.buttonGoBack),
+      )
+    },
     content = { padding ->
       LazyColumn(
-        modifier = Modifier.fillMaxSize().iosBottomSafeAreaPadding(),
+        state = listState,
+        modifier =
+          Modifier.fillMaxSize()
+            .padding(top = padding.calculateTopPadding())
+            .edgeToEdgeBottomFade(scrollableState = listState),
         contentPadding =
           PaddingValues(
-            start = padding.calculateStartPadding(layoutDirection) + settingsItemHorizontalPadding,
-            top = padding.calculateTopPadding() + 8.dp,
-            end = padding.calculateEndPadding(layoutDirection) + settingsItemHorizontalPadding,
+            start = padding.calculateStartPadding(layoutDirection) + horizontalPadding,
+            top = 8.dp,
+            end = padding.calculateEndPadding(layoutDirection) + horizontalPadding,
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),
       ) {
@@ -138,6 +190,7 @@ private fun SettingsContent(
             title = stringResource(Res.string.settingsAppearanceAndLayout),
             subtitle = stringResource(Res.string.settingsAppearanceAndLayoutSubtitle),
             icon = TwineIcons.Appearance,
+            selected = isTwoPane && selectedSection == SettingsSection.Appearance,
             onClick = openAppearanceSettings,
           )
         }
@@ -147,6 +200,7 @@ private fun SettingsContent(
             title = stringResource(Res.string.settingsFeaturesAndBehaviors),
             subtitle = stringResource(Res.string.settingsFeaturesAndBehaviorsSubtitle),
             icon = TwineIcons.Behaviors,
+            selected = isTwoPane && selectedSection == SettingsSection.Behavior,
             onClick = openBehaviorSettings,
           )
         }
@@ -156,16 +210,8 @@ private fun SettingsContent(
             title = stringResource(Res.string.settingsServicesAndSync),
             subtitle = stringResource(Res.string.settingsServicesAndSyncSubtitle),
             icon = TwineIcons.Sync,
+            selected = isTwoPane && selectedSection == SettingsSection.Services,
             onClick = openServicesSettings,
-          )
-        }
-
-        item {
-          SettingsNavigationItem(
-            title = stringResource(Res.string.settingsYourInsights),
-            subtitle = stringResource(Res.string.settingsYourInsightsSubtitle),
-            icon = TwineIcons.Account,
-            onClick = openDataSettings,
           )
         }
 
@@ -174,8 +220,21 @@ private fun SettingsContent(
             title = stringResource(Res.string.settingsAppInfoAndFeedback),
             subtitle = null,
             icon = TwineIcons.Changelog,
+            selected = isTwoPane && selectedSection == SettingsSection.AppInfo,
             onClick = openAppInfoSettings,
           )
+        }
+
+        if (state.appInfo.isDebugBuild) {
+          item {
+            SettingsNavigationItem(
+              title = "Developer Settings",
+              subtitle = "FPS overlay, caches, sync & diagnostics",
+              icon = TwineIcons.Tune,
+              selected = isTwoPane && selectedSection == SettingsSection.Debug,
+              onClick = openDebugSettings,
+            )
+          }
         }
 
         item {
@@ -187,8 +246,12 @@ private fun SettingsContent(
         item {
           AnimatedVisibility(
             visible = !state.appInfo.isFoss && state.subscriptionResult != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter =
+              fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                expandVertically(animationSpec = floatingSpatialSpring()),
+            exit =
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                shrinkVertically(animationSpec = floatingSpatialSpring()),
           ) {
             TwinePremiumBanner(
               modifier = Modifier.animateItem(),
@@ -199,7 +262,7 @@ private fun SettingsContent(
         }
       }
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
   )
 }
@@ -226,8 +289,8 @@ private fun SettingsPreview() {
       openAppearanceSettings = {},
       openBehaviorSettings = {},
       openServicesSettings = {},
-      openDataSettings = {},
       openAppInfoSettings = {},
+      openDebugSettings = {},
       openPaywall = {},
     )
   }

@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.app
 
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import dev.sasikanth.rss.reader.settings.ui.SettingsSection
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.mapNotNull
@@ -47,10 +48,14 @@ class AppNavigator(val backStack: NavBackStack<NavKey>) {
   fun navigate(route: NavKey) {
     if (backStack.lastOrNull() == route) return
 
-    // In split mode the list stays interactive beside the reader; opening another post
-    // swaps the detail pane instead of stacking reader entries.
+    // In split mode the list stays interactive beside the detail pane; opening another
+    // item swaps the detail pane instead of stacking sibling entries.
     if (route is Screen.Reader && backStack.lastOrNull() is Screen.Reader) {
       backStack.removeLastOrNull()
+    } else if (route.isPrimarySettingsDetailRoute()) {
+      while (backStack.lastOrNull().isSettingsDetailRoute()) {
+        backStack.removeLastOrNull()
+      }
     }
     backStack.add(route)
   }
@@ -68,7 +73,7 @@ class AppNavigator(val backStack: NavBackStack<NavKey>) {
     if (index != -1) {
       val targetSize = if (inclusive) index else index + 1
       while (backStack.size > targetSize) {
-        backStack.removeLast()
+        backStack.removeAt(backStack.lastIndex)
       }
       return true
     }
@@ -81,7 +86,7 @@ class AppNavigator(val backStack: NavBackStack<NavKey>) {
     if (mainIndex != -1) {
       // Pop to Main (exclusive)
       while (backStack.size > mainIndex + 1) {
-        backStack.removeLast()
+        backStack.removeAt(backStack.lastIndex)
       }
     } else {
       // Clear and add Main
@@ -101,3 +106,38 @@ class AppNavigator(val backStack: NavBackStack<NavKey>) {
     backStack.add(Screen.Onboarding)
   }
 }
+
+internal fun NavKey?.isPrimarySettingsDetailRoute(): Boolean =
+  when (this) {
+    is Screen.SettingsAppearance,
+    is Screen.SettingsBehavior,
+    is Screen.SettingsServices,
+    is Screen.SettingsAppInfo,
+    is Screen.SettingsDebug -> true
+    else -> false
+  }
+
+internal fun NavKey?.isSettingsDetailRoute(): Boolean =
+  isPrimarySettingsDetailRoute() || this is Screen.BlockedWords || this is Screen.About
+
+internal fun NavKey?.isBottomSheetOverlay(): Boolean =
+  this is Modals || this is Screen.AddFeed || this is Screen.FeedGroup
+
+internal fun isFloatingDeckHostBackStack(backStack: List<NavKey>): Boolean {
+  val topNonSheet = backStack.lastOrNull { !it.isBottomSheetOverlay() }
+  return topNonSheet is Screen.Main ||
+    topNonSheet is Screen.Reader ||
+    topNonSheet.isSettingsDetailRoute()
+}
+
+internal fun NavKey?.toSettingsSection(): SettingsSection? =
+  when (this) {
+    is Screen.SettingsAppearance -> SettingsSection.Appearance
+    is Screen.SettingsBehavior,
+    is Screen.BlockedWords -> SettingsSection.Behavior
+    is Screen.SettingsServices -> SettingsSection.Services
+    is Screen.SettingsAppInfo,
+    is Screen.About -> SettingsSection.AppInfo
+    is Screen.SettingsDebug -> SettingsSection.Debug
+    else -> null
+  }

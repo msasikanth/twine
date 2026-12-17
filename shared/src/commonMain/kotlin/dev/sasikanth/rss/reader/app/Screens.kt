@@ -28,6 +28,8 @@ sealed interface Screen : NavKey {
 
   @Serializable data object Onboarding : Screen
 
+  @Serializable data object OnboardingPlans : Screen
+
   @Serializable
   data class Main(val triggerSync: Boolean = false, val startTab: String? = null) : Screen {
     companion object {
@@ -61,9 +63,9 @@ sealed interface Screen : NavKey {
 
   @Serializable data object SettingsServices : Screen
 
-  @Serializable data object SettingsData : Screen
-
   @Serializable data object SettingsAppInfo : Screen
+
+  @Serializable data object SettingsDebug : Screen
 
   @Serializable data object AccountSelection : Screen
 
@@ -79,6 +81,8 @@ sealed interface Screen : NavKey {
 
   @Serializable data class FeedGroup(val groupId: String) : Screen
 
+  @Serializable data object FeedHealth : Screen
+
   @Serializable data object BlockedWords : Screen
 
   @Serializable data object FreshRssLogin : Screen
@@ -91,7 +95,14 @@ sealed interface Screen : NavKey {
 
   @Serializable data object OpmlImport : Screen
 
-  @Serializable data class ImageViewer(val imageUrl: String) : Screen
+  @Serializable
+  data class ImageViewer(
+    val imageUrl: String,
+    val sharedElementKey: String = imageUrl,
+    val memoryCacheKey: String? = null,
+    val sourceCornerRadiusDp: Float = 0f,
+    val sourceAspectRatio: Float = 0f,
+  ) : Screen
 
   @Serializable data object None : Screen
 
@@ -104,4 +115,6 @@ sealed interface Screen : NavKey {
   @Serializable data object MainSettings : Screen
 
   @Serializable data object MainDiscovery : Screen
+
+  @Serializable data object MainInsights : Screen
 }

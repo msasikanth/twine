@@ -1,0 +1,21 @@
+import kotlin.Boolean;
+import kotlin.time.Instant;
+
+ALTER TABLE feed ADD COLUMN lastFetchAttemptAt INTEGER AS Instant;
+ALTER TABLE feed ADD COLUMN lastSuccessfulFetchAt INTEGER AS Instant;
+ALTER TABLE feed ADD COLUMN lastFetchErrorType TEXT;
+ALTER TABLE feed ADD COLUMN lastFetchErrorMessage TEXT;
+ALTER TABLE feed ADD COLUMN isPaused INTEGER AS Boolean NOT NULL DEFAULT 0;
+
+UPDATE feed
+SET lastSuccessfulFetchAt = lastUpdatedAt, lastFetchAttemptAt = lastUpdatedAt
+WHERE consecutiveFetchErrors = 0
+  AND lastUpdatedAt IS NOT NULL
+  AND EXISTS (SELECT 1 FROM post WHERE post.sourceId = feed.id);
+
+DROP TRIGGER IF EXISTS feed_search_fts_AFTER_UPDATE;
+CREATE TRIGGER feed_search_fts_AFTER_UPDATE
+AFTER UPDATE OF name, link ON feed
+WHEN old.name != new.name OR old.link != new.link
+BEGIN UPDATE OR IGNORE feed_search SET name = new.name, link = new.link WHERE id = new.id;
+END;

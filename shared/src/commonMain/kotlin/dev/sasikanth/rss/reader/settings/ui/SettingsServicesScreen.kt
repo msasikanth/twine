@@ -18,6 +18,8 @@ package dev.sasikanth.rss.reader.settings.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -50,6 +53,7 @@ import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
+import dev.sasikanth.rss.reader.notifications.isNotificationsSupported
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.settings.SettingsEvent
 import dev.sasikanth.rss.reader.settings.SettingsState
@@ -58,7 +62,10 @@ import dev.sasikanth.rss.reader.settings.ui.items.CloudSyncSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.OPMLSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.OpmlFeedSelectionSheet
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.utils.iosBottomSafeAreaPadding
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -97,6 +104,7 @@ internal fun SettingsServicesScreen(
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val linkHandler = LocalLinkHandler.current
@@ -129,6 +137,7 @@ internal fun SettingsServicesScreen(
     openMinifluxLogin = openMinifluxLogin,
     openBazQuxLogin = openBazQuxLogin,
     modifier = modifier,
+    showNavigationIcon = showNavigationIcon,
   )
 }
 
@@ -143,6 +152,7 @@ private fun SettingsServicesContent(
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
   modifier: Modifier = Modifier,
+  showNavigationIcon: Boolean = true,
 ) {
   val layoutDirection = LocalLayoutDirection.current
 
@@ -196,9 +206,10 @@ private fun SettingsServicesContent(
       SimpleTopAppBar(
         title = stringResource(Res.string.settingsServicesAndSync),
         onBackClick = goBack,
+        showNavigationIcon = showNavigationIcon,
       )
     },
-    containerColor = AppTheme.colorScheme.backdrop,
+    containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     content = { padding ->
       if (state.opmlFeedsToSelect != null) {
@@ -207,15 +218,21 @@ private fun SettingsServicesContent(
           selectionLimit = state.opmlFeedSelectionLimit,
           onFeedsSelected = { dispatch(SettingsEvent.OnOpmlFeedsSelected(it)) },
           onDismiss = { dispatch(SettingsEvent.ClearOpmlFeedsToSelect) },
+          onUpgradeClick = openPaywall,
         )
       }
 
+      val listState = rememberLazyListState()
       LazyColumn(
-        modifier = Modifier.restrictContentWidth().iosBottomSafeAreaPadding(),
+        state = listState,
+        modifier =
+          Modifier.restrictContentWidth()
+            .padding(top = padding.calculateTopPadding())
+            .edgeToEdgeBottomFade(scrollableState = listState),
         contentPadding =
           PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),
-            top = padding.calculateTopPadding() + 8.dp,
+            top = 8.dp,
             end = padding.calculateEndPadding(layoutDirection),
             bottom = padding.calculateBottomPadding() + 80.dp,
           ),
@@ -312,7 +329,7 @@ private fun SettingsServicesContent(
           )
         }
 
-        if (state.appInfo.platform == AppPlatform.Android) {
+        if (isNotificationsSupported) {
           item {
             SettingsSwitchItem(
               title = stringResource(Res.string.settingsEnableNotificationsTitle),
@@ -325,8 +342,12 @@ private fun SettingsServicesContent(
           item {
             AnimatedVisibility(
               visible = state.enableNotifications,
-              enter = expandVertically(),
-              exit = shrinkVertically(),
+              enter =
+                fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                  expandVertically(animationSpec = floatingSpatialSpring()),
+              exit =
+                fadeOut(animationSpec = FloatingExitEffectSpec) +
+                  shrinkVertically(animationSpec = floatingSpatialSpring()),
             ) {
               SettingsSwitchItem(
                 title = stringResource(Res.string.settingsGroupByFeedNotificationsTitle),

@@ -17,10 +17,14 @@
 
 package dev.sasikanth.rss.reader.addfeed
 
+import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 data class AddFeedState(
   val feedFetchingState: FeedFetchingState,
+  val groups: Flow<PagingData<FeedGroup>>,
   val selectedFeedGroups: Set<FeedGroup>,
   val error: AddFeedErrorType?,
   val goBack: Boolean,
@@ -32,6 +36,7 @@ data class AddFeedState(
     val DEFAULT =
       AddFeedState(
         feedFetchingState = FeedFetchingState.Idle,
+        groups = emptyFlow(),
         selectedFeedGroups = emptySet(),
         error = null,
         goBack = false,

@@ -20,7 +20,6 @@ package dev.sasikanth.rss.reader.feeds.ui.common
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +50,9 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import dev.sasikanth.rss.reader.components.CircularIconButton
+import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
+import dev.sasikanth.rss.reader.components.ConnectedIconButton
+import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
@@ -64,6 +68,7 @@ import dev.sasikanth.rss.reader.resources.icons.Add
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.Edit
 import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
+import dev.sasikanth.rss.reader.resources.icons.MonitorHeart
 import dev.sasikanth.rss.reader.resources.icons.NewGroup
 import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.Tune
@@ -77,6 +82,7 @@ import twine.shared.generated.resources.actionSelect
 import twine.shared.generated.resources.allFeeds
 import twine.shared.generated.resources.buttonAddFeed
 import twine.shared.generated.resources.edit
+import twine.shared.generated.resources.feedHealthTitle
 import twine.shared.generated.resources.feedOptionRemove
 import twine.shared.generated.resources.feedsFilterHideGrouped
 import twine.shared.generated.resources.feedsFilterSectionTitle
@@ -98,6 +104,7 @@ internal fun LazyListScope.allSources(
   activeSource: Source?,
   canShowUnreadPostsCount: Boolean,
   isInMultiSelectMode: Boolean,
+  haptic: HapticFeedback? = null,
   onSourceClick: (Source) -> Unit,
   onToggleSourceSelection: (Source) -> Unit,
   onPinClick: (Source) -> Unit,
@@ -117,7 +124,7 @@ internal fun LazyListScope.allSources(
           }
         },
       contentType = {
-        when (val sourceItem = sources[it]) {
+        when (val sourceItem = sources.peek(it)) {
           SourceListItem.Separator -> "Separator"
           is SourceListItem.SourceItem -> {
             if (sourceItem.source.sourceType == SourceType.FeedGroup) {
@@ -155,6 +162,7 @@ internal fun LazyListScope.allSources(
                 onFeedGroupSelected = onToggleSourceSelection,
                 onFeedGroupClick = onSourceClick,
                 onPinClick = onPinClick,
+                haptic = haptic ?: LocalHapticFeedback.current,
                 modifier =
                   Modifier.padding(
                       start = startPadding,
@@ -234,6 +242,7 @@ internal fun LazyListScope.allSources(
                 onFeedSelected = onToggleSourceSelection,
                 onPinClick = onPinClick,
                 onSyncErrorClick = onSourceEditClick,
+                haptic = haptic ?: LocalHapticFeedback.current,
                 modifier =
                   Modifier.padding(
                       start = startPadding,
@@ -301,17 +310,18 @@ internal fun LazyListScope.allSources(
       }
     }
   } else if (hideFeedsWithoutUnreadPosts && sources.loadState.refresh is LoadState.NotLoading) {
-    item { NoUnreadFeeds() }
+    item(key = "NoUnreadFeeds", contentType = "NoUnreadFeeds") { NoUnreadFeeds() }
   }
 }
 
 @Composable
 private fun NoUnreadFeeds() {
+  val colorScheme = AppTheme.colorScheme
   Text(
     modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
     text = stringResource(Res.string.feedsNoUnread),
     style = MaterialTheme.typography.labelLarge,
-    color = AppTheme.colorScheme.onSurfaceVariant,
+    color = { colorScheme.onSurfaceVariant },
     textAlign = TextAlign.Center,
   )
 }
@@ -327,9 +337,12 @@ internal fun AllFeedsHeader(
   onHideFeedsWithoutUnreadPostsChanged: (Boolean) -> Unit,
   onHideGroupedFeedsChanged: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  issueFeedsCount: Int = 0,
+  onFeedHealthClick: (() -> Unit)? = null,
   showAddButton: Boolean = true,
   onAddNewFeedClick: (() -> Unit)? = null,
 ) {
+  val colorScheme = AppTheme.colorScheme
   Row(
     modifier =
       Modifier.then(modifier).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp),
@@ -348,13 +361,13 @@ internal fun AllFeedsHeader(
       Text(
         text = allFeedsLabel,
         style = MaterialTheme.typography.titleMedium,
-        color = AppTheme.colorScheme.onSurface,
+        color = { colorScheme.onSurface },
       )
 
       Text(
         text = stringResource(Res.string.sourcesCount, visibleFeedsCount),
         style = MaterialTheme.typography.bodySmall,
-        color = AppTheme.colorScheme.onSurfaceVariant,
+        color = { colorScheme.onSurfaceVariant },
       )
     }
 
@@ -362,69 +375,88 @@ internal fun AllFeedsHeader(
       Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.requiredWidth(12.dp))
 
-        Box {
-          CircularIconButton(
+        ConnectedIconButtonGroup {
+          if (onFeedHealthClick != null) {
+            ConnectedIconButton(
+              icon = TwineIcons.MonitorHeart,
+              label = stringResource(Res.string.feedHealthTitle),
+              position = ConnectedButtonPosition.Leading,
+              showBadge = issueFeedsCount > 0,
+              onClick = onFeedHealthClick,
+            )
+          }
+
+          ConnectedIconButton(
             icon = TwineIcons.Tune,
             label = stringResource(Res.string.sort),
+            position =
+              if (onFeedHealthClick != null) {
+                ConnectedButtonPosition.Trailing
+              } else {
+                ConnectedButtonPosition.Single
+              },
+            selected = showSortDropdown,
             onClick = { showSortDropdown = true },
-          )
+            overlay = {
+              DropdownMenu(
+                modifier = Modifier.widthIn(min = 132.dp),
+                expanded = showSortDropdown,
+                onDismissRequest = { showSortDropdown = false },
+              ) {
+                DropdownMenuSectionTitle(text = stringResource(Res.string.feedsSortSectionTitle))
 
-          DropdownMenu(
-            modifier = Modifier.widthIn(min = 132.dp),
-            expanded = showSortDropdown,
-            onDismissRequest = { showSortDropdown = false },
-          ) {
-            DropdownMenuSectionTitle(text = stringResource(Res.string.feedsSortSectionTitle))
+                FeedsOrderBy.entries
+                  .filter { it != FeedsOrderBy.Pinned }
+                  .forEach { sortOrder ->
+                    val label =
+                      when (sortOrder) {
+                        FeedsOrderBy.Latest -> stringResource(Res.string.feedsSortLatest)
+                        FeedsOrderBy.Oldest -> stringResource(Res.string.feedsSortOldest)
+                        FeedsOrderBy.Alphabetical ->
+                          stringResource(Res.string.feedsSortAlphabetical)
+                        FeedsOrderBy.Pinned -> {
+                          throw IllegalStateException(
+                            "Cannot use the following feed sort order here: $feedsSortOrder"
+                          )
+                        }
+                      }
 
-            FeedsOrderBy.entries
-              .filter { it != FeedsOrderBy.Pinned }
-              .forEach { sortOrder ->
-                val label =
-                  when (sortOrder) {
-                    FeedsOrderBy.Latest -> stringResource(Res.string.feedsSortLatest)
-                    FeedsOrderBy.Oldest -> stringResource(Res.string.feedsSortOldest)
-                    FeedsOrderBy.Alphabetical -> stringResource(Res.string.feedsSortAlphabetical)
-                    FeedsOrderBy.Pinned -> {
-                      throw IllegalStateException(
-                        "Cannot use the following feed sort order here: $feedsSortOrder"
-                      )
-                    }
+                    DropdownMenuItem(
+                      selected = feedsSortOrder == sortOrder,
+                      text = label,
+                      onClick = {
+                        onFeedsSortChanged(sortOrder)
+                        showSortDropdown = false
+                      },
+                    )
                   }
 
+                DropdownMenuDivider()
+
+                DropdownMenuSectionTitle(text = stringResource(Res.string.feedsFilterSectionTitle))
+
                 DropdownMenuItem(
-                  selected = feedsSortOrder == sortOrder,
-                  text = label,
+                  selected = hideFeedsWithoutUnreadPosts,
+                  text = stringResource(Res.string.feedsFilterUnreadOnly),
+                  trailingIcon = if (hideFeedsWithoutUnreadPosts) TwineIcons.Check else null,
                   onClick = {
-                    onFeedsSortChanged(sortOrder)
+                    onHideFeedsWithoutUnreadPostsChanged(!hideFeedsWithoutUnreadPosts)
+                    showSortDropdown = false
+                  },
+                )
+
+                DropdownMenuItem(
+                  selected = hideGroupedFeeds,
+                  text = stringResource(Res.string.feedsFilterHideGrouped),
+                  trailingIcon = if (hideGroupedFeeds) TwineIcons.Check else null,
+                  onClick = {
+                    onHideGroupedFeedsChanged(!hideGroupedFeeds)
                     showSortDropdown = false
                   },
                 )
               }
-
-            DropdownMenuDivider()
-
-            DropdownMenuSectionTitle(text = stringResource(Res.string.feedsFilterSectionTitle))
-
-            DropdownMenuItem(
-              selected = hideFeedsWithoutUnreadPosts,
-              text = stringResource(Res.string.feedsFilterUnreadOnly),
-              trailingIcon = if (hideFeedsWithoutUnreadPosts) TwineIcons.Check else null,
-              onClick = {
-                onHideFeedsWithoutUnreadPostsChanged(!hideFeedsWithoutUnreadPosts)
-                showSortDropdown = false
-              },
-            )
-
-            DropdownMenuItem(
-              selected = hideGroupedFeeds,
-              text = stringResource(Res.string.feedsFilterHideGrouped),
-              trailingIcon = if (hideGroupedFeeds) TwineIcons.Check else null,
-              onClick = {
-                onHideGroupedFeedsChanged(!hideGroupedFeeds)
-                showSortDropdown = false
-              },
-            )
-          }
+            },
+          )
         }
       }
     }
@@ -446,10 +478,11 @@ internal fun AllFeedsHeader(
 
 @Composable
 private fun DropdownMenuSectionTitle(text: String) {
+  val colorScheme = AppTheme.colorScheme
   Text(
     modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 4.dp),
     text = text,
     style = MaterialTheme.typography.labelMedium,
-    color = AppTheme.colorScheme.onSurfaceVariant,
+    color = { colorScheme.onSurfaceVariant },
   )
 }

@@ -17,20 +17,18 @@
 
 package dev.sasikanth.rss.reader.components
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -46,44 +44,40 @@ fun SimpleTopAppBar(
   modifier: Modifier = Modifier,
   behavior: TopAppBarScrollBehavior? = null,
   actions: @Composable RowScope.() -> Unit = {},
-  showDivider: Boolean = true,
+  navigationIcon: ImageVector = TwineIcons.ArrowBack,
+  navigationIconLabel: String? = null,
+  showNavigationIcon: Boolean = true,
 ) {
-  Box(modifier = modifier) {
-    TopAppBar(
-      title = {
-        Text(
-          modifier = Modifier.padding(start = 12.dp),
-          text = title,
-          color = AppTheme.colorScheme.onSurface,
-          style = MaterialTheme.typography.titleLarge,
-        )
-      },
-      navigationIcon = {
+  TopAppBar(
+    modifier = modifier,
+    title = {
+      Text(
+        modifier = Modifier.padding(start = if (showNavigationIcon) 12.dp else 8.dp),
+        text = title,
+        color = AppTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.titleLarge,
+      )
+    },
+    navigationIcon = {
+      if (showNavigationIcon) {
         CircularIconButton(
           modifier = Modifier.padding(start = 12.dp),
-          icon = TwineIcons.ArrowBack,
-          label = stringResource(Res.string.buttonGoBack),
+          icon = navigationIcon,
+          label = navigationIconLabel ?: stringResource(Res.string.buttonGoBack),
           onClick = onBackClick,
         )
-      },
-      actions = actions,
-      contentPadding = PaddingValues(vertical = 8.dp),
-      scrollBehavior = behavior,
-      colors =
-        TopAppBarDefaults.topAppBarColors(
-          containerColor = AppTheme.colorScheme.backdrop,
-          scrolledContainerColor = AppTheme.colorScheme.backdrop,
-          navigationIconContentColor = AppTheme.colorScheme.onSurface,
-          titleContentColor = AppTheme.colorScheme.onSurface,
-          actionIconContentColor = AppTheme.colorScheme.onSurface,
-        ),
-    )
-
-    if (showDivider) {
-      HorizontalDivider(
-        modifier = Modifier.fillMaxWidth().align(Alignment.BottomStart),
-        color = AppTheme.colorScheme.outlineVariant,
-      )
-    }
-  }
+      }
+    },
+    actions = actions,
+    contentPadding = PaddingValues(vertical = 8.dp),
+    scrollBehavior = behavior,
+    colors =
+      TopAppBarDefaults.topAppBarColors(
+        containerColor = Color.Transparent,
+        scrolledContainerColor = Color.Transparent,
+        navigationIconContentColor = AppTheme.colorScheme.onSurface,
+        titleContentColor = AppTheme.colorScheme.onSurface,
+        actionIconContentColor = AppTheme.colorScheme.onSurface,
+      ),
+  )
 }

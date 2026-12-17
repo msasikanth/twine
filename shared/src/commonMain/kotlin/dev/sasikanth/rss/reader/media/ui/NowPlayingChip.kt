@@ -70,8 +70,14 @@ import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
+import dev.sasikanth.rss.reader.resources.icons.RSS
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -134,8 +140,15 @@ internal fun NowPlayingChip(
 
   AnimatedVisibility(
     visible = chipState.hasTrack,
-    enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
-    exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
+    enter =
+      fadeIn(animationSpec = FloatingEnterEffectSpec) +
+        expandHorizontally(animationSpec = floatingSpatialSpring(), expandFrom = Alignment.Start),
+    exit =
+      fadeOut(animationSpec = FloatingExitEffectSpec) +
+        shrinkHorizontally(
+          animationSpec = floatingSpatialSpring(),
+          shrinkTowards = Alignment.Start,
+        ),
     modifier = modifier,
   ) {
     val haptic = LocalHapticFeedback.current
@@ -146,7 +159,7 @@ internal fun NowPlayingChip(
 
     val transition = updateTransition(chipState.isPlaying)
     val containerColor by
-      transition.animateColor {
+      transition.animateColor(transitionSpec = { floatingQuickSpring() }) {
         if (it) {
           AppTheme.colorScheme.primaryContainer
         } else {
@@ -154,7 +167,7 @@ internal fun NowPlayingChip(
         }
       }
     val contentColor by
-      transition.animateColor {
+      transition.animateColor(transitionSpec = { floatingQuickSpring() }) {
         if (it) {
           AppTheme.colorScheme.onPrimaryContainer
         } else {
@@ -343,13 +356,27 @@ private fun Artwork(
           ),
       contentAlignment = Alignment.Center,
     ) {
-      if (!coverUrl.isNullOrBlank()) {
+      if (!coverUrl.isNullOrBlank() && !LocalBlockImage.current) {
         AsyncImage(
           url = coverUrl,
           contentDescription = null,
           contentScale = ContentScale.Crop,
           modifier = Modifier.requiredSize(ARTWORK_SIZE),
         )
+      } else {
+        Box(
+          modifier =
+            Modifier.requiredSize(ARTWORK_SIZE)
+              .background(AppTheme.colorScheme.surfaceContainerHigh),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            modifier = Modifier.requiredSize(20.dp),
+            imageVector = TwineIcons.RSS,
+            contentDescription = null,
+            tint = AppTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
 
       if (isBuffering) {

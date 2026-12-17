@@ -16,21 +16,29 @@
  */
 package dev.sasikanth.rss.reader.app
 
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DragHandleColors
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.SnackbarHost
@@ -38,6 +46,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.VerticalDragHandle
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
@@ -45,30 +54,28 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,11 +86,9 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import androidx.navigation3.ui.defaultTransitionSpec
-import androidx.navigationevent.NavigationEventTransitionState
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.window.core.layout.WindowSizeClass
+import androidx.window.core.layout.computeWindowSizeClass
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import dev.sasikanth.rss.reader.accountselection.AccountSelectionViewModel
@@ -95,25 +100,37 @@ import dev.sasikanth.rss.reader.changelog.ui.ChangelogSheet
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
+import dev.sasikanth.rss.reader.debug.DebugSettingsViewModel
+import dev.sasikanth.rss.reader.debug.ui.DebugPerformanceOverlay
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
 import dev.sasikanth.rss.reader.feed.FeedViewModel
+import dev.sasikanth.rss.reader.feedhealth.FeedHealthViewModel
+import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.group.GroupViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
+import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.main.ui.NavigationDrawerContent
 import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
+import dev.sasikanth.rss.reader.onboarding.OnboardingPlansViewModel
 import dev.sasikanth.rss.reader.onboarding.OnboardingViewModel
 import dev.sasikanth.rss.reader.opmlimport.OpmlImportViewModel
 import dev.sasikanth.rss.reader.placeholder.PlaceholderViewModel
+import dev.sasikanth.rss.reader.platform.ImageDownloader
 import dev.sasikanth.rss.reader.platform.LinkHandler
+import dev.sasikanth.rss.reader.platform.LocalImageDownloader
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.platform.LocalVideoPlayer
+import dev.sasikanth.rss.reader.platform.VideoPlayer
 import dev.sasikanth.rss.reader.premium.PremiumPaywallViewModel
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
+import dev.sasikanth.rss.reader.reader.resolveDynamicThemeSeedUrl
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.search.SearchViewModel
@@ -121,28 +138,48 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareHandler
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
+import dev.sasikanth.rss.reader.ui.AppAmbientBackdropLayer
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
+import dev.sasikanth.rss.reader.ui.ContentWashShaderWarmup
+import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
+import dev.sasikanth.rss.reader.ui.LocalAppFont
+import dev.sasikanth.rss.reader.ui.LocalAppFontScale
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
+import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
+import dev.sasikanth.rss.reader.ui.PostSharedTransitionState
+import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.ui.SeedColorExtractor
 import dev.sasikanth.rss.reader.ui.darkAppColorScheme
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.lightAppColorScheme
+import dev.sasikanth.rss.reader.ui.rememberAppAmbientBackdropController
+import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
 import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.utils.ExternalUriHandler
 import dev.sasikanth.rss.reader.utils.InAppRating
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.LocalHasPointer
 import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutDispatcher
+import dev.sasikanth.rss.reader.utils.detectPointerInput
 import dev.sasikanth.rss.reader.utils.horizontalResizePointerIcon
 import dev.sasikanth.rss.reader.utils.updateWindowBackdropColor
-import kotlinx.coroutines.flow.emptyFlow
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -151,6 +188,16 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import me.tatarka.inject.annotations.Assisted
 import me.tatarka.inject.annotations.Inject
+
+/**
+ * Window-scoped [CoroutineScope] provided at the root of [App].
+ *
+ * Reserve this strictly for window-scoped actions that must survive transient UI dismissal, such as
+ * opening external links, triggering share sheets, or showing root snackbars. Do not use it for
+ * screen-local work (animations, collectors, or screen effects) that should cancel when leaving a
+ * screen; use a local `rememberCoroutineScope()` or `viewModelScope` for those.
+ */
+internal val LocalAppCoroutineScope = staticCompositionLocalOf<CoroutineScope?> { null }
 
 typealias App =
   @Composable
@@ -166,27 +213,33 @@ typealias App =
   ExperimentalMaterial3WindowSizeClassApi::class,
   ExperimentalMaterial3AdaptiveApi::class,
   ExperimentalSerializationApi::class,
+  FlowPreview::class,
 )
 fun App(
   audioPlayer: AudioPlayer,
   shareHandler: ShareHandler,
   linkHandler: LinkHandler,
+  imageDownloader: ImageDownloader,
+  videoPlayer: VideoPlayer,
   inAppRating: InAppRating,
   imageLoader: ImageLoader,
   seedColorExtractor: SeedColorExtractor,
   appViewModel: () -> AppViewModel,
   placeholderViewModel: () -> PlaceholderViewModel,
   onboardingViewModel: () -> OnboardingViewModel,
+  onboardingPlansViewModel: () -> OnboardingPlansViewModel,
   homeViewModel: () -> HomeViewModel,
   feedsViewModel: () -> FeedsViewModel,
   readerViewModel: (SavedStateHandle) -> ReaderViewModel,
   readerPageViewModel: (ResolvedPost) -> ReaderPageViewModel,
   addFeedViewModel: () -> AddFeedViewModel,
   feedViewModel: (SavedStateHandle) -> FeedViewModel,
+  feedHealthViewModel: () -> FeedHealthViewModel,
   groupSelectionViewModel: (SavedStateHandle) -> GroupSelectionViewModel,
   searchViewModel: () -> SearchViewModel,
   bookmarksViewModel: () -> BookmarksViewModel,
   settingsViewModel: () -> SettingsViewModel,
+  debugSettingsViewModel: () -> DebugSettingsViewModel,
   accountSelectionViewModel: () -> AccountSelectionViewModel,
   freshRssLoginViewModel: () -> FreshRssLoginViewModel,
   minifluxLoginViewModel: () -> MinifluxLoginViewModel,
@@ -218,20 +271,27 @@ fun App(
   // Other platforms have no such hook, so the root gets one that key events bubble up into.
   val windowShortcutDispatcher = LocalShortcutDispatcher.current
   val shortcutDispatcher = windowShortcutDispatcher ?: remember { ShortcutDispatcher() }
+  val hasPointer = remember { mutableStateOf(false) }
 
   CompositionLocalProvider(
+    LocalHasPointer provides hasPointer.value,
     LocalShortcutDispatcher provides shortcutDispatcher,
     LocalWindowSizeClass provides windowInfo.windowSizeClass,
     LocalRootWindowSizeClass provides windowInfo.windowSizeClass,
+    LocalAppCoroutineScope provides coroutineScope,
     LocalShareHandler provides shareHandler,
     LocalSnackbarHostState provides snackbarHostState,
     LocalLinkHandler provides linkHandler,
+    LocalImageDownloader provides imageDownloader,
+    LocalVideoPlayer provides videoPlayer,
     LocalInAppRating provides inAppRating,
     LocalDynamicColorState provides dynamicColorState,
     LocalShowFeedFavIconSetting provides appState.showFeedFavIcon,
     LocalSeedColorExtractor provides seedColorExtractor,
     LocalBlockImage provides appState.blockImages,
     LocalAmoledSetting provides appState.useAmoled,
+    LocalAppFont provides appState.appFont,
+    LocalAppFontScale provides appState.appFontScaleFactor,
   ) {
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val useDarkTheme =
@@ -268,6 +328,23 @@ fun App(
 
     val backStack = rememberNavBackStack(config, Screen.Placeholder)
     val navigator = remember { AppNavigator(backStack) }
+    val isTopScreenMainOrReaderState =
+      remember(backStack) {
+        derivedStateOf {
+          val top = backStack.lastOrNull()
+          top is Screen.Main || top is Screen.Reader
+        }
+      }
+    val isTopScreenFloatingDeckHostState =
+      remember(backStack) { derivedStateOf { isFloatingDeckHostBackStack(backStack) } }
+    val hasBottomSheetOverlayState =
+      remember(backStack) { derivedStateOf { backStack.lastOrNull().isBottomSheetOverlay() } }
+    val postSharedTransitionState =
+      remember(isTopScreenMainOrReaderState) {
+        PostSharedTransitionState(
+          isTopScreenMainOrReaderProvider = { isTopScreenMainOrReaderState.value }
+        )
+      }
 
     // Read as MutableState inside entry content; NavDisplay caches entry composables, so
     // plain value captures go stale until the back stack changes.
@@ -279,354 +356,709 @@ fun App(
         )
       )
     }
-    LaunchedEffect(Unit) {
-      snapshotFlow { backStack.none { it is Screen.Reader } }
-        .collect { noReader ->
-          if (noReader) {
-            isReaderPaneExpanded.value = false
-          }
-        }
-    }
 
+    val ambientBackdropController = rememberAppAmbientBackdropController()
+    val isTwoPaneActive = remember { mutableStateOf(false) }
+    val isFloatingPaneLayoutState = remember { mutableStateOf(false) }
+    val hasFloatingDrawerDeckState = remember { mutableStateOf(false) }
+    val foldablePaneHostState = remember { FoldablePaneHostState() }
+    val currentShowReaderView = rememberUpdatedState(appState.showReaderView)
     val openPost: (Int, ResolvedPost, FromScreen) -> Unit =
-      remember(navigator, linkHandler, appViewModel, coroutineScope) {
+      remember(
+        navigator,
+        linkHandler,
+        appViewModel,
+        coroutineScope,
+        postSharedTransitionState,
+        ambientBackdropController,
+        isTwoPaneActive,
+        seedColorExtractor,
+        currentShowReaderView,
+        foldablePaneHostState,
+      ) {
         { index, post, fromScreen ->
-          navigator.navigateToReaderOrOpenLink(
-            showReader = appState.showReaderView,
-            index = index,
-            post = post,
-            fromScreen = fromScreen,
-            openLink = {
-              coroutineScope.launch {
-                linkHandler.openLink(post.link)
-                appViewModel.onPostOpened(post.id)
-              }
-            },
-          )
-        }
-      }
-    val navigationEventDispatcherOwner = LocalNavigationEventDispatcherOwner.current
-    val navigationTransitionState by
-      remember(navigationEventDispatcherOwner) {
-          navigationEventDispatcherOwner?.navigationEventDispatcher?.transitionState ?: emptyFlow()
-        }
-        .collectAsStateWithLifecycle(NavigationEventTransitionState.Idle)
-    val backProgress =
-      (navigationTransitionState as? NavigationEventTransitionState.InProgress)
-        ?.latestEvent
-        ?.progress ?: 0f
-    val maxScreenCornerRadius =
-      if (platform == Platform.Apple) {
-        38.dp
-      } else {
-        36.dp
-      }
-    val screenCornerRadius =
-      animateDpAsState(
-        targetValue = maxScreenCornerRadius * LinearOutSlowInEasing.transform(backProgress)
-      )
-    val screenModifier = remember {
-      val screenShape =
-        object : Shape {
-          override fun createOutline(
-            size: Size,
-            layoutDirection: LayoutDirection,
-            density: Density,
-          ): Outline {
-            return RoundedCornerShape(screenCornerRadius.value)
-              .createOutline(size, layoutDirection, density)
-          }
-        }
-
-      Modifier.fillMaxSize()
-        .let {
-          if (platform == Platform.Apple) {
-            it.dropShadow(shape = screenShape) {
-              screenCornerRadius.value
-              color = Color.Black.copy(alpha = 0.1f)
-              radius = 32.dp.toPx()
-            }
+          val showReader = currentShowReaderView.value
+          val currentReader = navigator.backStack.lastOrNull() as? Screen.Reader
+          if (
+            showReader &&
+              foldablePaneHostState.isAutoSelectedReader &&
+              currentReader != null &&
+              currentReader.readerScreenArgs.postId == post.id &&
+              currentReader.readerScreenArgs.fromScreen == fromScreen
+          ) {
+            foldablePaneHostState.isAutoSelectedReader = false
+            foldablePaneHostState.promoteAutoSelectedReaderTick++
           } else {
-            it
+            foldablePaneHostState.isAutoSelectedReader = false
+            if (showReader && !isTwoPaneActive.value) {
+              postSharedTransitionState.onPostSelected(post)
+              val seedUrl = post.resolveDynamicThemeSeedUrl()
+              val cachedSeed = seedColorExtractor.cachedSeedColor(url = seedUrl)
+              ambientBackdropController.prepareReaderTransition(
+                post = post,
+                cachedSeedColor = cachedSeed,
+              )
+              if (post.seedColor == null && cachedSeed == null && !seedUrl.isNullOrBlank()) {
+                coroutineScope.launch {
+                  val calculated = seedColorExtractor.calculateSeedColor(url = seedUrl)
+                  if (
+                    calculated != null && ambientBackdropController.pendingReaderPost?.id == post.id
+                  ) {
+                    ambientBackdropController.pendingReaderSeedColor = calculated
+                  }
+                }
+              }
+            }
+            navigator.navigateToReaderOrOpenLink(
+              showReader = showReader,
+              index = index,
+              post = post,
+              fromScreen = fromScreen,
+              openLink = {
+                coroutineScope.launch {
+                  linkHandler.openLink(post.link)
+                  appViewModel.onPostOpened(post.id)
+                }
+              },
+            )
           }
         }
-        .graphicsLayer {
-          val cornerRadius = screenCornerRadius.value
-          shape = RoundedCornerShape(cornerRadius)
-          clip = cornerRadius > 0.dp
+      }
+    val autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit =
+      remember(navigator, currentShowReaderView, isFloatingPaneLayoutState, foldablePaneHostState) {
+        { index, post, fromScreen, selectionKey ->
+          if (
+            isFloatingPaneLayoutState.value &&
+              currentShowReaderView.value &&
+              navigator.backStack.lastOrNull() is Screen.Main &&
+              foldablePaneHostState.lastAutoSelectedKey != selectionKey
+          ) {
+            foldablePaneHostState.lastAutoSelectedKey = selectionKey
+            foldablePaneHostState.isAutoSelectedReader = true
+            navigator.navigate(
+              Screen.Reader(
+                ReaderScreenArgs(
+                  postIndex = index,
+                  postId = post.id,
+                  fromScreen = fromScreen,
+                  isAutoSelected = true,
+                )
+              )
+            )
+          }
         }
-    }
+      }
+    val screenModifier = remember { Modifier.fillMaxSize() }
 
-    LaunchedEffect(useDarkTheme) { onThemeChange(useDarkTheme) }
+    SideEffect(useDarkTheme, onThemeChange) { onThemeChange(useDarkTheme) }
 
     LaunchedEffect(Unit) {
+      launch {
+        snapshotFlow { backStack.none { it is Screen.Reader } }
+          .collect { noReader ->
+            if (noReader) {
+              isReaderPaneExpanded.value = false
+            }
+          }
+      }
+
       appViewModel.navigateToReader
         .onEach { args -> navigator.navigateToReader(args) }
         .launchIn(this)
-    }
 
-    LaunchedEffect(Unit) {
-      ExternalUriHandler.uri.collect { uri ->
-        if (uri != null) {
-          if (uri.startsWith("twine://oauth") || uri.startsWith("com.googleusercontent.apps.")) {
-            appViewModel.onOAuthRedirect(uri, linkHandler)
-          } else if (uri == "twine://bookmarks") {
-            navigator.navigateToMain(startTab = Screen.Main.TAB_BOOKMARKS)
-          } else if (uri == "twine://reader/currently-playing") {
-            val playingPostId = audioPlayer.playbackState.value.playingPostId
-            if (playingPostId != null) {
-              appViewModel.onCurrentlyPlayingDeepLink(playingPostId)
-            }
-          } else {
-            val screen = DeepLinkParser.parse(uri)
-            if (screen != null) {
-              if (!navigator.popUpTo(Screen.Main::class, inclusive = false)) {
-                navigator.navigateToMain()
+      launch {
+        ExternalUriHandler.uri.collect { uri ->
+          if (uri != null) {
+            if (uri.startsWith("twine://oauth") || uri.startsWith("com.googleusercontent.apps.")) {
+              appViewModel.onOAuthRedirect(uri, linkHandler)
+            } else if (uri == "twine://bookmarks") {
+              navigator.navigateToMain(startTab = Screen.Main.TAB_BOOKMARKS)
+            } else if (uri == "twine://reader/currently-playing") {
+              val playingPostId = audioPlayer.playbackState.value.playingPostId
+              if (playingPostId != null) {
+                appViewModel.onCurrentlyPlayingDeepLink(playingPostId)
               }
-              navigator.navigate(screen)
+            } else {
+              val screen = DeepLinkParser.parse(uri)
+              if (screen != null) {
+                if (!navigator.popUpTo(Screen.Main::class, inclusive = false)) {
+                  navigator.navigateToMain()
+                }
+                navigator.navigate(screen)
+              }
             }
+            ExternalUriHandler.consume()
           }
-          ExternalUriHandler.consume()
         }
       }
     }
 
     AppTheme(useDarkTheme = useDarkTheme, overriddenColorScheme = overriddenColorScheme) {
-      val windowBackdropColor = AppTheme.colorScheme.backdrop
-      LaunchedEffect(windowBackdropColor) { updateWindowBackdropColor(windowBackdropColor) }
+      val appColorScheme = AppTheme.colorScheme
 
       // Inline side navigation (rail or expanded drawer) only exists at large widths;
-      // below that the navigation is a modal drawer overlaying content, so the list
+      // below that the navigation is a floating drawer pushing content, so the list
       // pane only needs the posts list's own width.
       val hasInlineNavigation =
         windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(
           WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND
         )
-      val navigationWidth = if (isSideNavigationExpanded.value) 360.dp else 80.dp
-      val listPaneWidth = if (hasInlineNavigation) navigationWidth + 420.dp else 420.dp
 
-      val entryProvider = entryProvider {
-        placeholderScreen(
-          modifier = screenModifier,
-          placeholderViewModel = placeholderViewModel,
-          navigator = navigator,
+      val density = LocalDensity.current
+      val layoutDirection = LocalLayoutDirection.current
+      val containerSize = LocalWindowInfo.current.containerSize
+      val windowWidth = with(density) { containerSize.width.toDp() }
+      val windowHeight = with(density) { containerSize.height.toDp() }
+      val minReaderPaneWidth = 360.dp
+      val minListPaneContentWidth = 320.dp
+      val isSplitCapableWindow =
+        windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(
+          WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
+        )
+      val isFloatingPaneLayout = isSplitCapableWindow
+      val navigationWidth =
+        inlineNavigationPaneWidth(
+          isSideNavigationExpanded = isSideNavigationExpanded.value,
+          hasFloatingPane = isFloatingPaneLayout,
+        )
+      val hasFloatingDrawerDeck = isSplitCapableWindow && !hasInlineNavigation
+      val systemInsetsPadding =
+        WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+      val startSystemInset =
+        if (isFloatingPaneLayout) systemInsetsPadding.calculateStartPadding(layoutDirection)
+        else 0.dp
+      val endSystemInset =
+        if (isFloatingPaneLayout) systemInsetsPadding.calculateEndPadding(layoutDirection) else 0.dp
+      val usableWindowWidth = (windowWidth - startSystemInset - endSystemInset).coerceAtLeast(0.dp)
+      val defaultListPaneContentWidth =
+        calculateDefaultListPaneContentWidth(
+          usableWindowWidth = usableWindowWidth,
+          hasInlineNavigation = hasInlineNavigation,
+        )
+      val listPaneWidth =
+        if (hasInlineNavigation) {
+          navigationWidth + defaultListPaneContentWidth
+        } else {
+          defaultListPaneContentWidth
+        }
+      SideEffect {
+        isFloatingPaneLayoutState.value = isFloatingPaneLayout
+        hasFloatingDrawerDeckState.value = hasFloatingDrawerDeck
+      }
+      val hasReaderOnBackStack by remember {
+        derivedStateOf { backStack.any { it is Screen.Reader } }
+      }
+      val hasSearchReaderOnBackStack by remember {
+        derivedStateOf {
+          backStack.any {
+            it is Screen.Reader && it.readerScreenArgs.fromScreen is FromScreen.Search
+          }
+        }
+      }
+      val isReaderExpanded =
+        isSplitCapableWindow && isReaderPaneExpanded.value && hasReaderOnBackStack
+      val forceSinglePane =
+        isFloatingPaneLayout &&
+          shouldForceSinglePaneOnFoldable(
+            selectedDestination = foldablePaneHostState.selectedDestination,
+            homePostsAvailability = foldablePaneHostState.homePostsAvailability,
+            bookmarksAvailability = foldablePaneHostState.bookmarksAvailability,
+            hasSearchReaderOnBackStack = hasSearchReaderOnBackStack,
+            showReaderView = appState.showReaderView,
+          )
+
+      LaunchedEffect(hasFloatingDrawerDeck) {
+        if (!hasFloatingDrawerDeck) {
+          foldablePaneHostState.isDrawerOpen = false
+        }
+      }
+
+      LaunchedEffect(isFloatingPaneLayout) {
+        if (!isFloatingPaneLayout) {
+          foldablePaneHostState.isDrawerOpen = false
+          foldablePaneHostState.lastAutoSelectedKey = null
+          if (
+            (foldablePaneHostState.isAutoSelectedReader &&
+              backStack.lastOrNull() is Screen.Reader) ||
+              (foldablePaneHostState.isAutoSelectedSettingsDetail &&
+                backStack.lastOrNull().isPrimarySettingsDetailRoute())
+          ) {
+            navigator.goBack()
+          }
+          foldablePaneHostState.isAutoSelectedReader = false
+          foldablePaneHostState.isAutoSelectedSettingsDetail = false
+        }
+      }
+
+      LaunchedEffect(foldablePaneHostState.isDrawerOpen) {
+        if (!foldablePaneHostState.isDrawerOpen) {
+          foldablePaneHostState.feedsViewModel?.dispatch(FeedsEvent.ClearSearchQuery)
+          foldablePaneHostState.feedsViewModel?.dispatch(FeedsEvent.CancelSourcesSelection)
+        }
+      }
+
+      LaunchedEffect(isFloatingPaneLayout, forceSinglePane, isReaderExpanded) {
+        if (
+          isFloatingPaneLayout &&
+            forceSinglePane &&
+            !isReaderExpanded &&
+            backStack.lastOrNull() is Screen.Reader
+        ) {
+          navigator.goBack()
+          foldablePaneHostState.isAutoSelectedReader = false
+        }
+      }
+
+      LaunchedEffect(isTopScreenFloatingDeckHostState.value) {
+        if (!isTopScreenFloatingDeckHostState.value) {
+          foldablePaneHostState.isDrawerOpen = false
+        }
+      }
+
+      val baseDirective = remember(windowInfo) { calculatePaneScaffoldDirective(windowInfo) }
+      val partitionSpacerSize =
+        if (isFloatingPaneLayout) {
+          FoldablePaneCenterGutter
+        } else {
+          baseDirective.horizontalPartitionSpacerSize
+        }
+      val paneScaffoldDirective =
+        remember(
+          baseDirective,
+          usableWindowWidth,
+          listPaneWidth,
+          isReaderExpanded,
+          forceSinglePane,
+          partitionSpacerSize,
+        ) {
+          calculateReaderPaneScaffoldDirective(
+            baseDirective = baseDirective,
+            windowWidth = usableWindowWidth,
+            listPaneWidth = listPaneWidth,
+            minReaderPaneWidth = minReaderPaneWidth,
+            isReaderExpanded = isReaderExpanded,
+            forceSinglePane = forceSinglePane,
+            partitionSpacerSize = partitionSpacerSize,
+          )
+        }
+      val shouldHandleSinglePaneLayout =
+        shouldUseListDetailForSinglePane(
+          isDesktop = platform == Platform.Desktop,
+          isSplitCapableWindow = isSplitCapableWindow,
+          isReaderExpanded = isReaderExpanded,
         )
 
-        onboardingScreen(
-          modifier = screenModifier,
-          onboardingViewModel = onboardingViewModel,
-          navigator = navigator,
-        )
+      val userPreferredListPaneContentWidth = rememberSaveable { mutableStateOf<Float?>(null) }
+      val effectiveListPaneContentWidth =
+        userPreferredListPaneContentWidth.value?.dp ?: defaultListPaneContentWidth
+      val navigationPaneWidth = if (hasInlineNavigation) navigationWidth else 0.dp
+      val listPaneWidthLimits =
+        remember(
+          density,
+          windowWidth,
+          startSystemInset,
+          endSystemInset,
+          navigationPaneWidth,
+          partitionSpacerSize,
+        ) {
+          val rangeDp =
+            calculateListPaneWidthRange(
+              windowWidth = windowWidth,
+              startSystemInset = startSystemInset,
+              endSystemInset = endSystemInset,
+              navigationPaneWidth = navigationPaneWidth,
+              partitionSpacerSize = partitionSpacerSize,
+              minListPaneContentWidth = minListPaneContentWidth,
+              minReaderPaneWidth = minReaderPaneWidth,
+            )
+          with(density) {
+            val min = rangeDp.start.roundToPx()
+            val max = rangeDp.endInclusive.roundToPx().coerceAtLeast(min)
+            min..max
+          }
+        }
+      val isTwoPane = paneScaffoldDirective.maxHorizontalPartitions > 1
+      SideEffect { isTwoPaneActive.value = isTwoPane }
+      LaunchedEffect(isTwoPane, ambientBackdropController) {
+        if (isTwoPane) {
+          ambientBackdropController.clearPendingReader()
+        }
+      }
+      val listPaneSlotWidthDp =
+        remember(
+          density,
+          startSystemInset,
+          navigationPaneWidth,
+          effectiveListPaneContentWidth,
+          listPaneWidthLimits,
+        ) {
+          val paneWidthPx =
+            with(density) {
+                (startSystemInset + navigationPaneWidth + effectiveListPaneContentWidth).roundToPx()
+              }
+              .coerceIn(listPaneWidthLimits)
+          with(density) { paneWidthPx.toDp() }
+        }
+      val visibleListPaneWidthDp =
+        (listPaneSlotWidthDp - startSystemInset).coerceAtLeast(minListPaneContentWidth)
+      val listPaneSizeClass =
+        remember(isTwoPane, windowInfo.windowSizeClass, visibleListPaneWidthDp, windowHeight) {
+          if (!isTwoPane) {
+            windowInfo.windowSizeClass
+          } else {
+            WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(
+              widthDp = visibleListPaneWidthDp.value,
+              heightDp = windowHeight.value,
+            )
+          }
+        }
+      val listPaneSizeClassState = rememberUpdatedState(listPaneSizeClass)
+      val readerPaneSizeClass =
+        remember(
+          isTwoPane,
+          windowInfo.windowSizeClass,
+          usableWindowWidth,
+          partitionSpacerSize,
+          visibleListPaneWidthDp,
+          minReaderPaneWidth,
+          windowHeight,
+        ) {
+          if (!isTwoPane) {
+            windowInfo.windowSizeClass
+          } else {
+            val readerPaneWidth =
+              calculateReaderPaneWidth(
+                windowWidth = usableWindowWidth,
+                partitionSpacerWidth = partitionSpacerSize,
+                listPaneWidth = visibleListPaneWidthDp,
+                minReaderPaneWidth = minReaderPaneWidth,
+              )
+            WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(
+              widthDp = readerPaneWidth.value,
+              heightDp = windowHeight.value,
+            )
+          }
+        }
+      val readerPaneSizeClassState = rememberUpdatedState(readerPaneSizeClass)
 
-        accountSelectionScreen(
-          modifier = screenModifier,
-          accountSelectionViewModel = accountSelectionViewModel,
-          navigator = navigator,
-        )
-
-        mainScreen(
-          navigator = navigator,
-          useDarkTheme = useDarkTheme,
-          toggleLightStatusBar = toggleLightStatusBar,
-          toggleLightNavBar = toggleLightNavBar,
-          homeViewModel = homeViewModel,
-          feedsViewModel = feedsViewModel,
-          searchViewModel = searchViewModel,
-          bookmarksViewModel = bookmarksViewModel,
-          settingsViewModel = settingsViewModel,
-          discoveryViewModel = discoveryViewModel,
-          openPost = openPost,
-          openCurrentlyPlaying = {
+      val openCurrentlyPlaying =
+        remember(audioPlayer, appViewModel) {
+          {
             val playingPostId = audioPlayer.playbackState.value.playingPostId
             if (playingPostId != null) {
               appViewModel.onCurrentlyPlayingDeepLink(playingPostId)
             }
-          },
-          screenModifier = screenModifier,
-          isSideNavigationExpanded = isSideNavigationExpanded,
+          }
+        }
+      val openChangelog = remember(appViewModel) { { appViewModel.openChangelog() } }
+      val postSharedTransitionsEnabled = !isTwoPane && !shouldHandleSinglePaneLayout
+      val postSharedTransitionsEnabledState = rememberUpdatedState(postSharedTransitionsEnabled)
+      val isTwoPaneState = rememberUpdatedState(isTwoPane)
+      val readerInitialAppearanceState =
+        rememberUpdatedState(
+          ReaderInitialAppearance(
+            themeVariant = appState.themeVariant,
+            appFont = appState.appFont,
+            readerFont = appState.readerFont,
+            fontScaleFactor = appState.readerFontScaleFactor,
+            lineHeightScaleFactor = appState.readerLineHeightScaleFactor,
+          )
         )
 
-        freshRssLoginScreen(
-          modifier = screenModifier,
-          freshRssLoginViewModel = freshRssLoginViewModel,
-          navigator = navigator,
-        )
-
-        minifluxLoginScreen(
-          modifier = screenModifier,
-          minifluxLoginViewModel = minifluxLoginViewModel,
-          navigator = navigator,
-        )
-
-        bazQuxLoginScreen(
-          modifier = screenModifier,
-          bazQuxLoginViewModel = bazQuxLoginViewModel,
-          navigator = navigator,
-        )
-
-        readerScreen(
-          readerViewModel = readerViewModel,
-          readerPageViewModel = readerPageViewModel,
-          navigator = navigator,
-          toggleLightStatusBar = toggleLightStatusBar,
-          toggleLightNavBar = toggleLightNavBar,
-          modifier = screenModifier,
-          isReaderPaneExpanded = isReaderPaneExpanded,
-        )
-
-        addFeedScreen(addFeedViewModel = addFeedViewModel, navigator = navigator)
-
-        discoveryScreen(
-          discoveryViewModel = discoveryViewModel,
-          navigator = navigator,
-          screenModifier = screenModifier,
-        )
-
-        opmlImportScreen(
-          opmlImportViewModel = opmlImportViewModel,
-          navigator = navigator,
-          modifier = screenModifier,
-        )
-
-        aboutScreen(modifier = screenModifier, navigator = navigator)
-
-        feedGroupScreen(
-          modifier = screenModifier,
-          groupViewModel = groupViewModel,
-          navigator = navigator,
-        )
-
-        blockedWordsScreen(
-          modifier = screenModifier,
-          blockedWordsViewModel = blockedWordsViewModel,
-          navigator = navigator,
-        )
-
-        paywallScreen(
-          modifier = screenModifier,
-          premiumPaywallViewModel = premiumPaywallViewModel,
-          navigator = navigator,
-        )
-
-        imageViewerScreen(
-          modifier = screenModifier,
-          navigator = navigator,
-          toggleLightStatusBar = toggleLightStatusBar,
-          toggleLightNavBar = toggleLightNavBar,
-        )
-
-        settingsAppearanceScreen(
-          modifier = screenModifier,
-          settingsViewModel = settingsViewModel,
-          navigator = navigator,
-        )
-
-        settingsBehaviorScreen(
-          modifier = screenModifier,
-          settingsViewModel = settingsViewModel,
-          navigator = navigator,
-        )
-
-        settingsServicesScreen(
-          modifier = screenModifier,
-          settingsViewModel = settingsViewModel,
-          navigator = navigator,
-        )
-
-        settingsDataScreen(
-          statisticsViewModel = statisticsViewModel,
-          navigator = navigator,
-          modifier = screenModifier,
-        )
-
-        settingsAppInfoScreen(
-          modifier = screenModifier,
-          settingsViewModel = settingsViewModel,
-          openChangelog = { appViewModel.openChangelog() },
-          navigator = navigator,
-        )
-
-        feedInfoDialog(feedViewModel = feedViewModel, navigator = navigator)
-
-        groupSelectionDialog(
-          groupSelectionViewModel = groupSelectionViewModel,
-          navigator = navigator,
-        )
-      }
-
-      val density = LocalDensity.current
-      val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-      val minReaderPaneWidth = 360.dp
-      val minListPaneContentWidth = 320.dp
-      val paneScaffoldDirective =
+      val rootWashDimState = rememberContentWashDimState()
+      val entryProvider =
         remember(
-          windowInfo,
-          windowWidth,
-          isReaderPaneExpanded.value,
-          isSideNavigationExpanded.value,
+          navigator,
+          screenModifier,
+          useDarkTheme,
+          toggleLightStatusBar,
+          toggleLightNavBar,
+          openPost,
+          openCurrentlyPlaying,
+          openChangelog,
+          isSideNavigationExpanded,
+          isReaderPaneExpanded,
+          listPaneSizeClassState,
+          readerPaneSizeClassState,
+          postSharedTransitionsEnabledState,
+          postSharedTransitionState,
+          isTwoPaneState,
+          readerInitialAppearanceState,
+          rootWashDimState,
         ) {
-          val directive = calculatePaneScaffoldDirective(windowInfo)
-          val requiredTwoPaneWidth =
-            listPaneWidth + directive.horizontalPartitionSpacerSize + minReaderPaneWidth
-          when {
-            isReaderPaneExpanded.value -> directive.copy(maxHorizontalPartitions = 1)
-            windowWidth < requiredTwoPaneWidth -> directive.copy(maxHorizontalPartitions = 1)
-            else -> directive
+          entryProvider {
+            placeholderScreen(
+              modifier = screenModifier,
+              placeholderViewModel = placeholderViewModel,
+              navigator = navigator,
+            )
+
+            onboardingScreen(
+              modifier = screenModifier,
+              onboardingViewModel = onboardingViewModel,
+              navigator = navigator,
+            )
+
+            onboardingPlansScreen(
+              modifier = screenModifier,
+              onboardingPlansViewModel = onboardingPlansViewModel,
+              navigator = navigator,
+            )
+
+            accountSelectionScreen(
+              modifier = screenModifier,
+              accountSelectionViewModel = accountSelectionViewModel,
+              navigator = navigator,
+            )
+
+            mainScreen(
+              navigator = navigator,
+              useDarkTheme = useDarkTheme,
+              toggleLightStatusBar = toggleLightStatusBar,
+              toggleLightNavBar = toggleLightNavBar,
+              homeViewModel = homeViewModel,
+              feedsViewModel = feedsViewModel,
+              searchViewModel = searchViewModel,
+              bookmarksViewModel = bookmarksViewModel,
+              settingsViewModel = settingsViewModel,
+              discoveryViewModel = discoveryViewModel,
+              statisticsViewModel = statisticsViewModel,
+              openPost = openPost,
+              openCurrentlyPlaying = openCurrentlyPlaying,
+              screenModifier = screenModifier,
+              isSideNavigationExpanded = isSideNavigationExpanded,
+              listPaneSizeClass = listPaneSizeClassState,
+              postSharedTransitionsEnabled = postSharedTransitionsEnabledState,
+              isFloatingPaneLayout = isFloatingPaneLayoutState,
+              hasFloatingDrawerDeck = hasFloatingDrawerDeckState,
+              isTwoPane = isTwoPaneState,
+              foldablePaneHostState = foldablePaneHostState,
+              autoSelectPost = autoSelectPost,
+            )
+
+            freshRssLoginScreen(
+              modifier = screenModifier,
+              freshRssLoginViewModel = freshRssLoginViewModel,
+              navigator = navigator,
+            )
+
+            minifluxLoginScreen(
+              modifier = screenModifier,
+              minifluxLoginViewModel = minifluxLoginViewModel,
+              navigator = navigator,
+            )
+
+            bazQuxLoginScreen(
+              modifier = screenModifier,
+              bazQuxLoginViewModel = bazQuxLoginViewModel,
+              navigator = navigator,
+            )
+
+            readerScreen(
+              readerViewModel = readerViewModel,
+              readerPageViewModel = readerPageViewModel,
+              navigator = navigator,
+              toggleLightStatusBar = toggleLightStatusBar,
+              toggleLightNavBar = toggleLightNavBar,
+              modifier = screenModifier,
+              isReaderPaneExpanded = isReaderPaneExpanded,
+              readerPaneSizeClass = readerPaneSizeClassState,
+              postSharedTransitionsEnabled = postSharedTransitionsEnabledState,
+              postSharedTransitionState = postSharedTransitionState,
+              isTwoPane = isTwoPaneState,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              foldablePaneHostState = foldablePaneHostState,
+              readerInitialAppearance = readerInitialAppearanceState,
+              washDimState = rootWashDimState,
+            )
+
+            addFeedScreen(addFeedViewModel = addFeedViewModel, navigator = navigator)
+
+            discoveryScreen(
+              discoveryViewModel = discoveryViewModel,
+              navigator = navigator,
+              screenModifier = screenModifier,
+            )
+
+            opmlImportScreen(
+              opmlImportViewModel = opmlImportViewModel,
+              navigator = navigator,
+              modifier = screenModifier,
+            )
+
+            aboutScreen(
+              modifier = screenModifier,
+              navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
+            )
+
+            feedGroupScreen(groupViewModel = groupViewModel, navigator = navigator)
+
+            feedHealthScreen(
+              feedHealthViewModel = feedHealthViewModel,
+              navigator = navigator,
+              modifier = screenModifier,
+            )
+
+            blockedWordsScreen(
+              modifier = screenModifier,
+              blockedWordsViewModel = blockedWordsViewModel,
+              navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
+            )
+
+            paywallScreen(
+              modifier = screenModifier,
+              premiumPaywallViewModel = premiumPaywallViewModel,
+              navigator = navigator,
+            )
+
+            imageViewerScreen(
+              modifier = Modifier.fillMaxSize(),
+              navigator = navigator,
+              toggleLightStatusBar = toggleLightStatusBar,
+              toggleLightNavBar = toggleLightNavBar,
+            )
+
+            settingsAppearanceScreen(
+              modifier = screenModifier,
+              settingsViewModel = settingsViewModel,
+              navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
+            )
+
+            settingsBehaviorScreen(
+              modifier = screenModifier,
+              settingsViewModel = settingsViewModel,
+              navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
+            )
+
+            settingsServicesScreen(
+              modifier = screenModifier,
+              settingsViewModel = settingsViewModel,
+              navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
+            )
+
+            settingsAppInfoScreen(
+              modifier = screenModifier,
+              settingsViewModel = settingsViewModel,
+              openChangelog = openChangelog,
+              navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
+            )
+
+            settingsDebugScreen(
+              modifier = screenModifier,
+              debugSettingsViewModel = debugSettingsViewModel,
+              openChangelog = openChangelog,
+              navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
+            )
+
+            feedInfoDialog(feedViewModel = feedViewModel, navigator = navigator)
+
+            groupSelectionDialog(
+              groupSelectionViewModel = groupSelectionViewModel,
+              navigator = navigator,
+            )
           }
         }
 
-      var listPaneContentWidth by rememberSaveable { mutableStateOf(420f) }
-      val navigationPaneWidth = if (hasInlineNavigation) navigationWidth else 0.dp
-      val listPaneWidthLimits =
-        with(density) {
-          val min = (navigationPaneWidth + minListPaneContentWidth).roundToPx()
-          val max =
-            (windowWidth - paneScaffoldDirective.horizontalPartitionSpacerSize - minReaderPaneWidth)
-              .roundToPx()
-              .coerceAtLeast(min)
-          min..max
-        }
-      val halfSpacerPx =
-        with(density) { paneScaffoldDirective.horizontalPartitionSpacerSize.roundToPx() } / 2
-      val dividerCenterPx = remember { mutableFloatStateOf(Float.NaN) }
+      val halfSpacerPx = with(density) { partitionSpacerSize.roundToPx() } / 2
+      val currentHalfSpacerPx by rememberUpdatedState(halfSpacerPx)
+      val currentListPaneWidthLimits by rememberUpdatedState(listPaneWidthLimits)
+      val currentStartSystemInset by rememberUpdatedState(startSystemInset)
+      val currentNavigationPaneWidth by rememberUpdatedState(navigationPaneWidth)
+      val dividerCenterRef = remember { FloatRef(Float.NaN) }
       val paneExpansionState =
         rememberPaneExpansionState(
           consumeDragDelta = { delta ->
-            val currentOffset = dividerCenterPx.floatValue
+            val currentOffset = dividerCenterRef.value
             if (currentOffset.isNaN()) {
               delta
             } else {
               val target =
                 (currentOffset + delta).coerceIn(
-                  (listPaneWidthLimits.first + halfSpacerPx).toFloat(),
-                  (listPaneWidthLimits.last + halfSpacerPx).toFloat(),
+                  (currentListPaneWidthLimits.first + currentHalfSpacerPx).toFloat(),
+                  (currentListPaneWidthLimits.last + currentHalfSpacerPx).toFloat(),
                 )
               target - currentOffset
             }
           }
         )
-      LaunchedEffect(navigationPaneWidth, listPaneWidthLimits, density) {
+      LaunchedEffect(
+        startSystemInset,
+        navigationPaneWidth,
+        effectiveListPaneContentWidth,
+        listPaneWidthLimits,
+        density,
+      ) {
         val paneWidthPx =
-          with(density) { (navigationPaneWidth + listPaneContentWidth.dp).roundToPx() }
+          with(density) {
+            (startSystemInset + navigationPaneWidth + effectiveListPaneContentWidth).roundToPx()
+          }
         paneExpansionState.setFirstPaneWidth(paneWidthPx.coerceIn(listPaneWidthLimits))
       }
       val listDetailSceneStrategy =
         rememberListDetailSceneStrategy<NavKey>(
+          shouldHandleSinglePaneLayout = shouldHandleSinglePaneLayout,
           directive = paneScaffoldDirective,
           paneExpansionState = paneExpansionState,
           paneExpansionDragHandle = { state ->
             val interactionSource = remember { MutableInteractionSource() }
             val isDragged by interactionSource.collectIsDraggedAsState()
+            var wasDragged by remember { mutableStateOf(false) }
+
+            LaunchedEffect(isDragged) {
+              if (isDragged) {
+                wasDragged = true
+              } else if (wasDragged) {
+                wasDragged = false
+                val center = dividerCenterRef.value
+                if (!center.isNaN()) {
+                  val paneWidth = with(density) { (center - currentHalfSpacerPx).toDp() }
+                  userPreferredListPaneContentWidth.value =
+                    (paneWidth - currentStartSystemInset - currentNavigationPaneWidth).value
+                }
+              }
+            }
+
+            val dragHandleInsetModifier =
+              if (isFloatingPaneLayout) {
+                Modifier.windowInsetsPadding(
+                    floatingPaneOuterSystemInsets(WindowInsetsSides.Top + WindowInsetsSides.Bottom)
+                  )
+                  .padding(
+                    top = floatingPaneOuterTopPadding,
+                    bottom = floatingPaneOuterBottomPadding,
+                  )
+              } else {
+                Modifier
+              }
+
             VerticalDragHandle(
               modifier =
-                Modifier.pointerHoverIcon(horizontalResizePointerIcon)
+                dragHandleInsetModifier
+                  .pointerHoverIcon(horizontalResizePointerIcon)
                   .onPlaced { coordinates ->
-                    val center = coordinates.positionInParent().x + coordinates.size.width / 2f
-                    dividerCenterPx.floatValue = center
-                    if (isDragged) {
-                      val paneWidth = with(density) { (center - halfSpacerPx).toDp() }
-                      listPaneContentWidth = (paneWidth - navigationPaneWidth).value
-                    }
+                    dividerCenterRef.value =
+                      coordinates.positionInParent().x + coordinates.size.width / 2f
                   }
                   .paneExpansionDraggable(
                     state = state,
@@ -652,46 +1084,259 @@ fun App(
           Modifier
         }
 
-      Box(modifier = Modifier.fillMaxSize()) {
-        NavDisplay(
-          modifier =
-            Modifier.fillMaxSize()
-              .background(AppTheme.colorScheme.backdrop)
-              .then(rootShortcutModifier),
-          backStack = backStack,
-          entryProvider = entryProvider,
-          entryDecorators =
-            listOf(
-              rememberSaveableStateHolderNavEntryDecorator(),
-              rememberViewModelStoreNavEntryDecorator(),
-            ),
-          sceneStrategies = listOf(bottomSheetSceneStrategy, listDetailSceneStrategy),
-          transitionSpec = {
-            if (initialState.entries.any { it.contentKey == Screen.Placeholder.toString() }) {
-              fadeIn() togetherWith fadeOut()
-            } else {
-              defaultTransitionSpec<NavKey>().invoke(this)
-            }
-          },
-          onBack = { navigator.goBack() },
-        )
+      val saveableStateHolderDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
+      val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
+      val nonOverlayBackStackSize =
+        backStack.count { !it.isBottomSheetOverlay() && it !is Screen.ImageViewer }
+      val hasEnteredMain = remember { mutableStateOf(false) }
+      val isInMain = backStack.any { it is Screen.Main }
+      LaunchedEffect(isInMain) {
+        if (isInMain) {
+          hasEnteredMain.value = true
+        }
+      }
+      val topNonOverlayScreen =
+        backStack.lastOrNull { !it.isBottomSheetOverlay() && it !is Screen.ImageViewer }
+      val lastTopNonOverlayScreen = remember { mutableStateOf(topNonOverlayScreen) }
+      val isBootFromPlaceholder = remember {
+        mutableStateOf(topNonOverlayScreen is Screen.Placeholder)
+      }
+      if (topNonOverlayScreen != lastTopNonOverlayScreen.value) {
+        isBootFromPlaceholder.value = lastTopNonOverlayScreen.value is Screen.Placeholder
+        lastTopNonOverlayScreen.value = topNonOverlayScreen
+      }
+      rootWashDimState.isEnabled = !isTwoPane && !isBootFromPlaceholder.value
 
-        SnackbarHost(
-          hostState = snackbarHostState,
-          modifier =
-            Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
-        )
+      val contentWashDecorator =
+        rememberContentWashNavDecorator(
+          backStackSize = nonOverlayBackStackSize,
+          washStartAnchorProvider = { postSharedTransitionState.washStartAnchor },
+          washEndAnchorProvider = { postSharedTransitionState.washEndAnchor },
+          washDimState = rootWashDimState,
+        ) { contentKey, weight ->
+          ambientBackdropController.updateRootEntryWeight(
+            contentKey = contentKey,
+            isMain = contentKey.matchesNavContentKeyPrefix("Main("),
+            isReader = contentKey.matchesNavContentKeyPrefix("Reader("),
+            weight = weight,
+          )
+        }
+      val entryDecorators =
+        remember(saveableStateHolderDecorator, viewModelStoreDecorator, contentWashDecorator) {
+          listOf(saveableStateHolderDecorator, viewModelStoreDecorator, contentWashDecorator)
+        }
+      val sceneStrategies =
+        remember(bottomSheetSceneStrategy, listDetailSceneStrategy) {
+          listOf(bottomSheetSceneStrategy, listDetailSceneStrategy)
+        }
+
+      val isDynamicColorSyncEnabled =
+        appState.themeVariant == ThemeVariant.Dynamic &&
+          !appState.blockImages &&
+          !isTwoPane &&
+          !isFloatingPaneLayout
+      LaunchedEffect(isDynamicColorSyncEnabled, dynamicColorState, ambientBackdropController) {
+        if (!isDynamicColorSyncEnabled) {
+          dynamicColorState.reset()
+          return@LaunchedEffect
+        }
+        snapshotFlow { ambientBackdropController.resolveDynamicColorParameters() }
+          .collectLatest { (fromSeed, toSeed, progress) ->
+            dynamicColorState.animate(
+              fromSeedColor = fromSeed,
+              toSeedColor = toSeed,
+              progress = progress,
+            )
+          }
+      }
+
+      val usesFloatingCanvas = isFloatingPaneLayout && isFloatingCanvasRoute(topNonOverlayScreen)
+      val rootCanvasColor =
+        if (usesFloatingCanvas) {
+          foldableCanvasColor(appColorScheme, useDarkTheme)
+        } else {
+          appColorScheme.backdrop
+        }
+      LaunchedEffect(rootCanvasColor) {
+        updateWindowBackdropColor(rootCanvasColor)
+        snapshotFlow { rootCanvasColor }
+          .debounce(100.milliseconds)
+          .distinctUntilChanged()
+          .collect { color -> updateWindowBackdropColor(color) }
+      }
+
+      SharedTransitionLayout {
+        LaunchedEffect(this, ambientBackdropController) {
+          snapshotFlow {
+              backStack.none { it is Screen.Reader } &&
+                !postSharedTransitionState.isReaderComposed &&
+                !isTransitionActive
+            }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect {
+              postSharedTransitionState.clearInitialPost()
+              ambientBackdropController.clearPendingReader()
+            }
+        }
+        LaunchedEffect(this, postSharedTransitionState) {
+          snapshotFlow { backStack.none { it is Screen.ImageViewer } && !isTransitionActive }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { postSharedTransitionState.clearImageViewerIfIdle() }
+        }
+        CompositionLocalProvider(
+          LocalSharedTransitionScope provides this,
+          LocalPostSharedTransitionState provides postSharedTransitionState,
+          LocalAppAmbientBackdropController provides ambientBackdropController,
+        ) {
+          val onPointerDetected = remember(hasPointer) { { hasPointer.value = true } }
+          Box(
+            modifier =
+              Modifier.fillMaxSize()
+                .then(
+                  if (!hasPointer.value) {
+                    Modifier.detectPointerInput(onPointerDetected)
+                  } else {
+                    Modifier
+                  }
+                )
+          ) {
+            Spacer(modifier = Modifier.fillMaxSize().drawBehind { drawRect(rootCanvasColor) })
+
+            if (!isTwoPane && !isFloatingPaneLayout) {
+              AppAmbientBackdropLayer(
+                controller = ambientBackdropController,
+                isDarkTheme = useDarkTheme,
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+              )
+            }
+
+            FoldableDrawerDeckLayout(
+              enabled = hasFloatingDrawerDeck && isTopScreenFloatingDeckHostState.value,
+              isDrawerOpen = foldablePaneHostState.isDrawerOpen,
+              onDrawerOpenChange = { foldablePaneHostState.isDrawerOpen = it },
+              gesturesEnabled =
+                hasFloatingDrawerDeck &&
+                  isTopScreenFloatingDeckHostState.value &&
+                  !isReaderExpanded &&
+                  !hasBottomSheetOverlayState.value,
+              drawerContent = {
+                val feedsVm = foldablePaneHostState.feedsViewModel
+                if (feedsVm != null) {
+                  NavigationDrawerContent(
+                    feedsViewModel = feedsVm,
+                    selectedDestination = foldablePaneHostState.selectedDestination,
+                    onDestinationSelected = { destination ->
+                      if (
+                        destination == MainDestination.Home &&
+                          foldablePaneHostState.selectedDestination == MainDestination.Home
+                      ) {
+                        feedsVm.dispatch(FeedsEvent.OnHomeSelected)
+                      } else {
+                        foldablePaneHostState.selectedDestination = destination
+                        navigator.popUpTo(Screen.Main::class, inclusive = false)
+                        foldablePaneHostState.isAutoSelectedReader = false
+                        foldablePaneHostState.isAutoSelectedSettingsDetail = false
+                        foldablePaneHostState.lastAutoSelectedKey = null
+                        foldablePaneHostState.onDestinationSelected?.invoke(destination)
+                      }
+                      foldablePaneHostState.isDrawerOpen = false
+                    },
+                    openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
+                    openFeedHealth = {
+                      foldablePaneHostState.isDrawerOpen = false
+                      navigator.navigate(Screen.FeedHealth)
+                    },
+                    openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
+                    openGroupSelectionSheet = { feedsVm.dispatch(FeedsEvent.OnAddToGroupClicked) },
+                    openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
+                    openPaywall = { navigator.navigate(Screen.Paywall) },
+                    closeDrawer = { foldablePaneHostState.isDrawerOpen = false },
+                    expanded = true,
+                    showCloseIcon = false,
+                    dismissOnSelection = true,
+                  )
+                }
+              },
+            ) {
+              Box(modifier = Modifier.fillMaxSize()) {
+                NavDisplay(
+                  modifier = Modifier.fillMaxSize().then(rootShortcutModifier),
+                  backStack = backStack,
+                  entryProvider = entryProvider,
+                  entryDecorators = entryDecorators,
+                  sceneStrategies = sceneStrategies,
+                  transitionSpec = {
+                    if (
+                      initialState.entries.any {
+                        it.contentKey.matchesNavContentKey(Screen.Placeholder)
+                      }
+                    ) {
+                      fadeIn(tween(durationMillis = 240)) togetherWith
+                        fadeOut(tween(durationMillis = 180))
+                    } else {
+                      twineWashTransitionSpec(rootWashDimState)
+                    }
+                  },
+                  popTransitionSpec = { twineWashPopTransitionSpec(rootWashDimState) },
+                  predictivePopTransitionSpec = {
+                    twineWashPredictivePopTransitionSpec(rootWashDimState)
+                  },
+                  onBack = {
+                    if (backStack.lastOrNull().isBottomSheetOverlay()) {
+                      navigator.goBack()
+                    } else if (foldablePaneHostState.isDrawerOpen) {
+                      foldablePaneHostState.isDrawerOpen = false
+                    } else if (isReaderPaneExpanded.value) {
+                      isReaderPaneExpanded.value = false
+                    } else {
+                      navigator.goBack()
+                    }
+                  },
+                )
+
+                ContentWashDimOverlay(state = rootWashDimState, isDarkTheme = useDarkTheme)
+              }
+            }
+
+            if (hasEnteredMain.value) {
+              ContentWashShaderWarmup(isDarkTheme = useDarkTheme)
+            }
+
+            SnackbarHost(
+              hostState = snackbarHostState,
+              modifier =
+                Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
+            )
+
+            if (appState.showFpsOverlay || appState.showWindowSizeOverlay) {
+              DebugPerformanceOverlay(
+                showFps = appState.showFpsOverlay,
+                showWindowSize = appState.showWindowSizeOverlay,
+                modifier = Modifier.fillMaxSize(),
+              )
+            }
+          }
+        }
       }
 
       if (appState.showChangelog) {
         ChangelogSheet(
           versionName = appState.versionName,
+          showRegionalPricingBanner = appState.showChangelogPricingBanner,
+          onOpenPaywall = {
+            appViewModel.onChangelogDismissed()
+            navigator.navigate(Screen.Paywall)
+          },
           onDismiss = appViewModel::onChangelogDismissed,
         )
       }
     }
   }
 }
+
+private class FloatRef(var value: Float)
 
 private fun AppNavigator.navigateToReaderOrOpenLink(
   showReader: Boolean,
@@ -708,4 +1353,81 @@ private fun AppNavigator.navigateToReaderOrOpenLink(
   } else {
     openLink()
   }
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+internal fun calculateReaderPaneScaffoldDirective(
+  baseDirective: PaneScaffoldDirective,
+  windowWidth: Dp,
+  listPaneWidth: Dp,
+  minReaderPaneWidth: Dp,
+  isReaderExpanded: Boolean,
+  forceSinglePane: Boolean = false,
+  partitionSpacerSize: Dp = baseDirective.horizontalPartitionSpacerSize,
+): PaneScaffoldDirective {
+  val requiredTwoPaneWidth = listPaneWidth + partitionSpacerSize + minReaderPaneWidth
+  return when {
+    isReaderExpanded || forceSinglePane ->
+      baseDirective.copy(
+        maxHorizontalPartitions = 1,
+        horizontalPartitionSpacerSize = 0.dp,
+        excludedBounds = emptyList(),
+      )
+    windowWidth < requiredTwoPaneWidth -> baseDirective.copy(maxHorizontalPartitions = 1)
+    else -> baseDirective.copy(horizontalPartitionSpacerSize = partitionSpacerSize)
+  }
+}
+
+private fun isFloatingCanvasRoute(route: NavKey?): Boolean =
+  when (route) {
+    is Screen.Main,
+    is Screen.Reader,
+    is Screen.SettingsAppearance,
+    is Screen.SettingsBehavior,
+    is Screen.SettingsServices,
+    is Screen.SettingsAppInfo,
+    is Screen.SettingsDebug,
+    is Screen.BlockedWords,
+    is Screen.About -> true
+    else -> false
+  }
+
+internal fun shouldUseListDetailForSinglePane(
+  isDesktop: Boolean,
+  isSplitCapableWindow: Boolean,
+  isReaderExpanded: Boolean,
+): Boolean {
+  return isDesktop || isSplitCapableWindow || isReaderExpanded
+}
+
+internal fun calculateDefaultListPaneContentWidth(
+  usableWindowWidth: Dp,
+  hasInlineNavigation: Boolean,
+): Dp {
+  if (hasInlineNavigation) return 420.dp
+  return (usableWindowWidth * 0.43f).coerceIn(360.dp, 420.dp)
+}
+
+internal fun calculateListPaneWidthRange(
+  windowWidth: Dp,
+  startSystemInset: Dp,
+  endSystemInset: Dp,
+  navigationPaneWidth: Dp,
+  partitionSpacerSize: Dp,
+  minListPaneContentWidth: Dp,
+  minReaderPaneWidth: Dp,
+): ClosedRange<Dp> {
+  val min = startSystemInset + navigationPaneWidth + minListPaneContentWidth
+  val max =
+    (windowWidth - endSystemInset - partitionSpacerSize - minReaderPaneWidth).coerceAtLeast(min)
+  return min..max
+}
+
+internal fun calculateReaderPaneWidth(
+  windowWidth: Dp,
+  partitionSpacerWidth: Dp,
+  listPaneWidth: Dp,
+  minReaderPaneWidth: Dp,
+): Dp {
+  return (windowWidth - partitionSpacerWidth - listPaneWidth).coerceAtLeast(minReaderPaneWidth)
 }

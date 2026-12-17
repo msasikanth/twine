@@ -18,6 +18,11 @@
 package dev.sasikanth.rss.reader.util
 
 import kotlin.time.Clock
+import kotlin.time.Instant
+
+internal fun parseIso8601ToEpochMillis(text: String): Long? {
+  return runCatching { Instant.parse(text).toEpochMilliseconds() }.getOrNull()
+}
 
 internal val dateFormatterPatterns =
   setOf(

@@ -16,18 +16,27 @@
  */
 package dev.sasikanth.rss.reader
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
 import dev.sasikanth.rss.reader.app.App
+import dev.sasikanth.rss.reader.reader.redability.ReadabilityRunner
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import me.tatarka.inject.annotations.Inject
 import platform.UIKit.UIViewController
 
 @Inject
-class HomeViewController(private val app: App) {
+class HomeViewController(private val app: App, private val readabilityRunner: ReadabilityRunner) {
 
   @Suppress("unused")
   fun viewController(): UIViewController {
     return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {
+      LaunchedEffect(Unit) {
+        delay(2000.milliseconds)
+        readabilityRunner.warmUp()
+      }
+
       app(
         {
           // no-op

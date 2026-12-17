@@ -19,6 +19,12 @@ package dev.sasikanth.rss.reader.statistics
 
 import androidx.compose.runtime.Immutable
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
+import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
 
 @Immutable
-data class StatisticsState(val statistics: ReadingStatistics? = null, val isLoading: Boolean = true)
+data class StatisticsState(
+  val selectedPeriod: StatisticsPeriod = StatisticsPeriod.SIX_MONTHS,
+  val statistics: ReadingStatistics? = null,
+  val dailyReadingGoal: Int = 0,
+  val isLoading: Boolean = true,
+)

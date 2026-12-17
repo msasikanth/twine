@@ -35,6 +35,7 @@ import javax.imageio.ImageIO
 
 fun main() {
   useBundledJnaLibrary()
+  useBundledFfmpegLibraries()
 
   val applicationComponent = ApplicationComponent::class.create()
   val desktopComponent = DesktopComponent::class.create(applicationComponent)
@@ -86,6 +87,19 @@ private fun useBundledJnaLibrary() {
 
   System.setProperty("jna.boot.library.path", resourcesDir)
   System.setProperty("jna.nounpack", "true")
+}
+
+private fun useBundledFfmpegLibraries() {
+  val resourcesDir = System.getProperty("compose.application.resources.dir") ?: return
+  if (!File(resourcesDir, "libjnijavacpp.dylib").exists()) return
+
+  val existingLibraryPath = System.getProperty("java.library.path").orEmpty()
+  val updatedLibraryPath =
+    if (existingLibraryPath.isBlank()) resourcesDir
+    else "$resourcesDir${File.pathSeparator}$existingLibraryPath"
+  System.setProperty("java.library.path", updatedLibraryPath)
+  System.setProperty("org.bytedeco.javacpp.pathsFirst", "true")
+  System.setProperty("org.bytedeco.javacpp.cacheLibraries", "false")
 }
 
 private object AppIcon {

@@ -31,8 +31,11 @@ import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.di.scopes.AppScope
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import me.tatarka.inject.annotations.Inject
@@ -50,6 +53,7 @@ class SettingsRepository(
   private val postsTypeKey = stringPreferencesKey("posts_type")
   private val postsSortOrderKey = stringPreferencesKey("posts_sort_order")
   private val showReaderViewKey = booleanPreferencesKey("pref_show_reader_view")
+  private val alwaysFetchSourceArticleKey = booleanPreferencesKey("always_fetch_source_article")
   private val feedsSortOrderKey = stringPreferencesKey("pref_feeds_sort_order")
   private val hideFeedsWithoutUnreadPostsKey =
     booleanPreferencesKey("pref_hide_feeds_without_unread_posts")
@@ -67,6 +71,8 @@ class SettingsRepository(
   private val readerFontScaleFactorKey = floatPreferencesKey("reader_font_scale")
   private val readerLineHeightScaleFactorKey = floatPreferencesKey("reader_line_height_scale")
   private val readerFontStyleKey = stringPreferencesKey("reader_font_style")
+  private val appFontStyleKey = stringPreferencesKey("app_font_style")
+  private val appFontScaleFactorKey = floatPreferencesKey("app_font_scale")
   private val themeVariantKey = stringPreferencesKey("pref_theme_variant")
   private val blockImagesKey = booleanPreferencesKey("block_images")
   private val enableNotificationsKey = booleanPreferencesKey("enable_notifications")
@@ -83,132 +89,215 @@ class SettingsRepository(
   private val showFeaturedSectionKey = booleanPreferencesKey("show_featured_section")
   private val lastSeenChangelogVersionKey = stringPreferencesKey("last_seen_changelog_version")
   private val defaultSourceIdKey = stringPreferencesKey("default_source_id")
+  private val dailyReadingGoalKey = intPreferencesKey("daily_reading_goal")
 
   val browserType: Flow<BrowserType> =
-    dataStore.data.map { preferences ->
-      mapToBrowserType(preferences[browserTypeKey]) ?: BrowserType.Default
-    }
+    dataStore.data
+      .map { preferences -> mapToBrowserType(preferences[browserTypeKey]) ?: BrowserType.Default }
+      .distinctUntilChanged()
 
   val showUnreadPostsCount: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[showUnreadPostsCountKey] ?: true }
+    dataStore.data
+      .map { preferences -> preferences[showUnreadPostsCountKey] ?: true }
+      .distinctUntilChanged()
 
   val postsDeletionPeriod: Flow<Period> =
-    dataStore.data.map { preferences ->
-      mapToPostsDeletionPeriod(preferences[postsDeletionPeriodKey]) ?: Period.ONE_MONTH
-    }
+    dataStore.data
+      .map { preferences ->
+        mapToPostsDeletionPeriod(preferences[postsDeletionPeriodKey]) ?: Period.ONE_MONTH
+      }
+      .distinctUntilChanged()
 
   val showReaderView: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[showReaderViewKey] ?: true }
+    dataStore.data
+      .map { preferences -> preferences[showReaderViewKey] ?: true }
+      .distinctUntilChanged()
+
+  val alwaysFetchSourceArticle: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[alwaysFetchSourceArticleKey] ?: false }
+      .distinctUntilChanged()
 
   val postsType: Flow<PostsType> =
-    dataStore.data.map { preferences -> mapToPostsType(preferences[postsTypeKey]) ?: PostsType.ALL }
+    dataStore.data
+      .map { preferences -> mapToPostsType(preferences[postsTypeKey]) ?: PostsType.ALL }
+      .distinctUntilChanged()
 
   val postsSortOrder: Flow<PostsSortOrder> =
-    dataStore.data.map { preferences ->
-      mapToPostsSortOrder(preferences[postsSortOrderKey]) ?: PostsSortOrder.Latest
-    }
+    dataStore.data
+      .map { preferences ->
+        mapToPostsSortOrder(preferences[postsSortOrderKey]) ?: PostsSortOrder.Latest
+      }
+      .distinctUntilChanged()
 
   val feedsSortOrder: Flow<FeedsOrderBy> =
-    dataStore.data.map { preferences ->
-      mapToFeedsOrderBy(preferences[feedsSortOrderKey]) ?: FeedsOrderBy.Latest
-    }
+    dataStore.data
+      .map { preferences ->
+        mapToFeedsOrderBy(preferences[feedsSortOrderKey]) ?: FeedsOrderBy.Latest
+      }
+      .distinctUntilChanged()
 
   val hideFeedsWithoutUnreadPosts: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[hideFeedsWithoutUnreadPostsKey] ?: false }
+    dataStore.data
+      .map { preferences -> preferences[hideFeedsWithoutUnreadPostsKey] ?: false }
+      .distinctUntilChanged()
 
   val hideGroupedFeeds: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[hideGroupedFeedsKey] ?: false }
+    dataStore.data
+      .map { preferences -> preferences[hideGroupedFeedsKey] ?: false }
+      .distinctUntilChanged()
 
   val appThemeMode: Flow<AppThemeMode> =
-    dataStore.data.map { preferences ->
-      mapToAppThemeMode(preferences[appThemeModeKey]) ?: AppThemeMode.Auto
-    }
+    dataStore.data
+      .map { preferences -> mapToAppThemeMode(preferences[appThemeModeKey]) ?: AppThemeMode.Auto }
+      .distinctUntilChanged()
 
   val useAmoled: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[useAmoledKey] ?: false }
+    dataStore.data.map { preferences -> preferences[useAmoledKey] ?: false }.distinctUntilChanged()
 
   val isOnboardingDone: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[isOnboardingDoneKey] ?: false }
+    dataStore.data
+      .map { preferences -> preferences[isOnboardingDoneKey] ?: false }
+      .distinctUntilChanged()
 
   val enableAutoSync: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[enableAutoSyncKey] ?: true }
+    dataStore.data
+      .map { preferences -> preferences[enableAutoSyncKey] ?: true }
+      .distinctUntilChanged()
 
   val showFeedFavIcon: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[showFeedFavIconKey] ?: true }
+    dataStore.data
+      .map { preferences -> preferences[showFeedFavIconKey] ?: true }
+      .distinctUntilChanged()
 
   val showPinnedSources: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[showPinnedSourcesKey] ?: true }
+    dataStore.data
+      .map { preferences -> preferences[showPinnedSourcesKey] ?: true }
+      .distinctUntilChanged()
 
   val showFeaturedSection: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[showFeaturedSectionKey] ?: true }
+    dataStore.data
+      .map { preferences -> preferences[showFeaturedSectionKey] ?: true }
+      .distinctUntilChanged()
 
   val markAsReadOn: Flow<MarkAsReadOn> =
-    dataStore.data.map { preferences -> mapToMarkAsReadOnType(preferences[markPostsAsReadOnKey]) }
+    dataStore.data
+      .map { preferences -> mapToMarkAsReadOnType(preferences[markPostsAsReadOnKey]) }
+      .distinctUntilChanged()
 
   val confirmMarkAllAsRead: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[confirmMarkAllAsReadKey] ?: true }
+    dataStore.data
+      .map { preferences -> preferences[confirmMarkAllAsReadKey] ?: true }
+      .distinctUntilChanged()
 
   val audioMarkAsReadThreshold: Flow<AudioMarkAsReadThreshold> =
-    dataStore.data.map { preferences ->
-      mapToAudioMarkAsReadThreshold(preferences[audioMarkAsReadThresholdKey])
-    }
+    dataStore.data
+      .map { preferences ->
+        mapToAudioMarkAsReadThreshold(preferences[audioMarkAsReadThresholdKey])
+      }
+      .distinctUntilChanged()
 
   val homeViewMode: Flow<HomeViewMode> =
-    dataStore.data.map { preferences -> mapToHomeViewMode(preferences[homeViewModeKey]) }
+    dataStore.data
+      .map { preferences -> mapToHomeViewMode(preferences[homeViewModeKey]) }
+      .distinctUntilChanged()
 
   val readerFontScaleFactor: Flow<Float> =
-    dataStore.data.map { preferences -> preferences[readerFontScaleFactorKey] ?: 1f }
+    dataStore.data
+      .map { preferences -> preferences[readerFontScaleFactorKey] ?: 1f }
+      .distinctUntilChanged()
 
   val readerLineHeightScaleFactor: Flow<Float> =
-    dataStore.data.map { preferences -> preferences[readerLineHeightScaleFactorKey] ?: 1f }
+    dataStore.data
+      .map { preferences -> preferences[readerLineHeightScaleFactorKey] ?: 1f }
+      .distinctUntilChanged()
 
-  val readerFontStyle: Flow<ReaderFont> =
-    dataStore.data.map { preferences -> mapToReaderFont(preferences[readerFontStyleKey]) }
+  val readerFontStyle: Flow<AppFont?> =
+    dataStore.data
+      .map { preferences -> mapToReaderFont(preferences[readerFontStyleKey]) }
+      .distinctUntilChanged()
+
+  val appFontStyle: Flow<AppFont> =
+    dataStore.data
+      .map { preferences -> mapToAppFont(preferences[appFontStyleKey]) }
+      .distinctUntilChanged()
+
+  val appFontScaleFactor: Flow<Float> =
+    dataStore.data
+      .map { preferences ->
+        (preferences[appFontScaleFactorKey] ?: 1f).coerceIn(APP_FONT_SCALE_MIN, APP_FONT_SCALE_MAX)
+      }
+      .distinctUntilChanged()
 
   val themeVariant: Flow<ThemeVariant> =
-    dataStore.data.map { preferences -> mapToThemeVariant(preferences[themeVariantKey]) }
+    dataStore.data
+      .map { preferences -> mapToThemeVariant(preferences[themeVariantKey]) }
+      .distinctUntilChanged()
 
   val blockImages: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[blockImagesKey] ?: false }
+    dataStore.data
+      .map { preferences -> preferences[blockImagesKey] ?: false }
+      .distinctUntilChanged()
 
   val enableNotifications: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[enableNotificationsKey] ?: false }
+    dataStore.data
+      .map { preferences -> preferences[enableNotificationsKey] ?: false }
+      .distinctUntilChanged()
 
   val groupByFeedNotifications: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[groupByFeedNotificationsKey] ?: false }
+    dataStore.data
+      .map { preferences -> preferences[groupByFeedNotificationsKey] ?: false }
+      .distinctUntilChanged()
 
   val downloadFullContent: Flow<Boolean> =
-    dataStore.data.map { preferences -> preferences[downloadFullContentKey] ?: false }
+    dataStore.data
+      .map { preferences -> preferences[downloadFullContentKey] ?: false }
+      .distinctUntilChanged()
 
   val lastReviewPromptDate: Flow<Instant?> =
-    dataStore.data.map { preferences ->
-      preferences[lastReviewPromptDateKey]?.let(Instant::fromEpochMilliseconds)
-    }
+    dataStore.data
+      .map { preferences ->
+        preferences[lastReviewPromptDateKey]?.let(Instant::fromEpochMilliseconds)
+      }
+      .distinctUntilChanged()
 
   val installDate: Flow<Instant?> =
-    dataStore.data.map { preferences ->
-      preferences[installDateKey]?.let(Instant::fromEpochMilliseconds)
-    }
+    dataStore.data
+      .map { preferences -> preferences[installDateKey]?.let(Instant::fromEpochMilliseconds) }
+      .distinctUntilChanged()
 
   val userSessionCount: Flow<Int> =
-    dataStore.data.map { preferences -> preferences[userSessionCountKey] ?: 0 }
+    dataStore.data
+      .map { preferences -> preferences[userSessionCountKey] ?: 0 }
+      .distinctUntilChanged()
 
   val appIcon: Flow<AppIcon> =
-    dataStore.data.map { preferences -> mapToAppIcon(preferences[appIconKey]) }
+    dataStore.data
+      .map { preferences -> mapToAppIcon(preferences[appIconKey]) }
+      .distinctUntilChanged()
 
   val discoveryFeedsCache: Flow<Pair<Instant?, String?>> =
-    dataStore.data.map { preferences ->
-      val lastFetchTime =
-        preferences[discoveryFeedsLastFetchTimeKey]?.let(Instant::fromEpochMilliseconds)
-      val cache = preferences[discoveryFeedsCacheKey]
-      lastFetchTime to cache
-    }
+    dataStore.data
+      .map { preferences ->
+        val lastFetchTime =
+          preferences[discoveryFeedsLastFetchTimeKey]?.let(Instant::fromEpochMilliseconds)
+        val cache = preferences[discoveryFeedsCacheKey]
+        lastFetchTime to cache
+      }
+      .distinctUntilChanged()
 
   val lastSeenChangelogVersion: Flow<String?> =
-    dataStore.data.map { preferences -> preferences[lastSeenChangelogVersionKey] }
+    dataStore.data
+      .map { preferences -> preferences[lastSeenChangelogVersionKey] }
+      .distinctUntilChanged()
 
   val defaultSourceId: Flow<String?> =
-    dataStore.data.map { preferences -> preferences[defaultSourceIdKey] }
+    dataStore.data.map { preferences -> preferences[defaultSourceIdKey] }.distinctUntilChanged()
+
+  val dailyReadingGoal: Flow<Int> =
+    dataStore.data
+      .map { preferences -> preferences[dailyReadingGoalKey] ?: 0 }
+      .distinctUntilChanged()
 
   suspend fun enableAutoSyncImmediate(): Boolean {
     return enableAutoSync.first()
@@ -252,6 +341,10 @@ class SettingsRepository(
 
   suspend fun toggleShowReaderView(value: Boolean) {
     dataStore.edit { preferences -> preferences[showReaderViewKey] = value }
+  }
+
+  suspend fun toggleAlwaysFetchSourceArticle(value: Boolean) {
+    dataStore.edit { preferences -> preferences[alwaysFetchSourceArticleKey] = value }
   }
 
   suspend fun updateAppTheme(value: AppThemeMode) {
@@ -313,8 +406,24 @@ class SettingsRepository(
     dataStore.edit { preferences -> preferences[readerLineHeightScaleFactorKey] = value }
   }
 
-  suspend fun updateReaderFont(value: ReaderFont) {
-    dataStore.edit { preferences -> preferences[readerFontStyleKey] = value.name }
+  suspend fun updateReaderFont(value: AppFont?) {
+    dataStore.edit { preferences ->
+      if (value == null) {
+        preferences.remove(readerFontStyleKey)
+      } else {
+        preferences[readerFontStyleKey] = value.name
+      }
+    }
+  }
+
+  suspend fun updateAppFont(value: AppFont) {
+    dataStore.edit { preferences -> preferences[appFontStyleKey] = value.name }
+  }
+
+  suspend fun updateAppFontScaleFactor(value: Float) {
+    dataStore.edit { preferences ->
+      preferences[appFontScaleFactorKey] = value.coerceIn(APP_FONT_SCALE_MIN, APP_FONT_SCALE_MAX)
+    }
   }
 
   suspend fun updateThemeVariant(value: ThemeVariant) {
@@ -375,13 +484,40 @@ class SettingsRepository(
     }
   }
 
+  suspend fun updateDailyReadingGoal(goal: Int) {
+    dataStore.edit { preferences -> preferences[dailyReadingGoalKey] = goal.coerceIn(0, 100) }
+  }
+
   suspend fun clear() {
     dataStore.edit { it.clear() }
   }
 
+  suspend fun resetOnboarding() {
+    dataStore.edit { preferences -> preferences[isOnboardingDoneKey] = false }
+  }
+
+  suspend fun clearLastSeenChangelogVersion() {
+    dataStore.edit { preferences -> preferences.remove(lastSeenChangelogVersionKey) }
+  }
+
+  suspend fun clearDiscoveryFeedsCache() {
+    dataStore.edit { preferences ->
+      preferences.remove(discoveryFeedsCacheKey)
+      preferences.remove(discoveryFeedsLastFetchTimeKey)
+    }
+  }
+
+  suspend fun resetInAppRatingState() {
+    dataStore.edit { preferences ->
+      preferences.remove(lastReviewPromptDateKey)
+      preferences[installDateKey] = (Clock.System.now() - 3.days).toEpochMilliseconds()
+      preferences[userSessionCountKey] = 5
+    }
+  }
+
   private fun mapToAppThemeMode(pref: String?): AppThemeMode? {
     if (pref.isNullOrBlank()) return null
-    return AppThemeMode.valueOf(pref)
+    return runCatching { AppThemeMode.valueOf(pref) }.getOrNull()
   }
 
   private fun mapToFeedsOrderBy(pref: String?): FeedsOrderBy? {
@@ -433,16 +569,17 @@ class SettingsRepository(
 
   private fun mapToHomeViewMode(pref: String?): HomeViewMode {
     if (pref.isNullOrBlank()) return HomeViewMode.Default
-    return HomeViewMode.valueOf(pref)
+    return runCatching { HomeViewMode.valueOf(pref) }.getOrDefault(HomeViewMode.Default)
   }
 
-  private fun mapToReaderFont(pref: String?): ReaderFont {
-    if (pref.isNullOrBlank()) return ReaderFont.Outfit
-    return try {
-      ReaderFont.valueOf(pref)
-    } catch (e: Exception) {
-      ReaderFont.Outfit
-    }
+  private fun mapToAppFont(pref: String?): AppFont {
+    if (pref.isNullOrBlank()) return AppFont.Outfit
+    return runCatching { AppFont.valueOf(pref) }.getOrDefault(AppFont.Outfit)
+  }
+
+  private fun mapToReaderFont(pref: String?): AppFont? {
+    if (pref.isNullOrBlank()) return null
+    return runCatching { AppFont.valueOf(pref) }.getOrNull()
   }
 
   private fun mapToThemeVariant(pref: String?): ThemeVariant {
@@ -465,10 +602,6 @@ class SettingsRepository(
   }
 
   /**
-   * Rewrites a stored [LegacyAppIcon] to its replacement, returning it so callers can re-apply the
-   * icon. Returns null once the stored value is already current.
-   */
-  /**
    * The fav icon setting used to override every feed. Feeds own that choice now, so the setting's
    * value is written to the existing feeds once and then only applies to newly added ones.
    */
@@ -480,11 +613,9 @@ class SettingsRepository(
     return preferences[showFeedFavIconKey] ?: true
   }
 
-  suspend fun migrateLegacyAppIcon(): AppIcon? {
-    val stored = dataStore.data.first()[appIconKey]
-    val replacement =
-      runCatching { LegacyAppIcon.valueOf(stored.orEmpty()) }.getOrNull()?.replacement
-    return replacement?.also { updateAppIcon(it) }
+  suspend fun pendingLegacyAppIcon(): LegacyAppIcon? {
+    val stored = dataStore.data.first()[appIconKey] ?: return null
+    return runCatching { LegacyAppIcon.valueOf(stored) }.getOrNull()
   }
 
   private fun mapToAppIcon(pref: String?): AppIcon {
@@ -529,26 +660,31 @@ enum class AudioMarkAsReadThreshold(val value: Float) {
 }
 
 enum class HomeViewMode {
+  Expanded,
   Default,
   Simple,
   Compact,
 }
 
-enum class ReaderFont(val value: String) {
-  ComicNeue("Comic Neue"),
+const val APP_FONT_SCALE_MIN = 0.8f
+const val APP_FONT_SCALE_MAX = 1.3f
+
+enum class AppFont(val value: String) {
+  System("System"),
+  Outfit("Outfit"),
   Golos("Golos Text"),
+  ComicNeue("Comic Neue"),
   RobotoSerif("Roboto Serif"),
   GoogleSans("Google Sans"),
   Lora("Lora"),
   Merriweather("Merriweather"),
-  Outfit("Outfit"),
 }
 
-val ReaderFont.isPremium: Boolean
+val AppFont.isPremium: Boolean
   get() =
     when (this) {
-      ReaderFont.Lora -> true
-      ReaderFont.Merriweather -> true
-      ReaderFont.GoogleSans -> true
+      AppFont.Lora,
+      AppFont.Merriweather,
+      AppFont.GoogleSans -> true
       else -> false
     }

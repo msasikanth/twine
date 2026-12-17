@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.settings
 import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
+import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.BrowserType
@@ -34,6 +35,8 @@ sealed interface SettingsEvent {
   data class ToggleShowUnreadPostsCount(val value: Boolean) : SettingsEvent
 
   data class ToggleShowReaderView(val value: Boolean) : SettingsEvent
+
+  data class ToggleAlwaysFetchSourceArticle(val value: Boolean) : SettingsEvent
 
   data class ToggleAutoSync(val value: Boolean) : SettingsEvent
 
@@ -54,6 +57,10 @@ sealed interface SettingsEvent {
   data class OnAppThemeModeChanged(val appThemeMode: AppThemeMode) : SettingsEvent
 
   data class OnThemeVariantChanged(val themeVariant: ThemeVariant) : SettingsEvent
+
+  data class OnAppFontChanged(val appFont: AppFont) : SettingsEvent
+
+  data class OnAppFontScaleChanged(val scaleFactor: Float) : SettingsEvent
 
   data class ToggleAmoled(val value: Boolean) : SettingsEvent
 

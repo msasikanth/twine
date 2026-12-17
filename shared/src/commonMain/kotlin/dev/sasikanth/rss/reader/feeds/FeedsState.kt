@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.feeds
 import androidx.compose.runtime.Immutable
 import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import kotlinx.collections.immutable.ImmutableList
@@ -41,16 +42,21 @@ data class FeedsState(
   val numberOfFeeds: Int,
   val numberOfFeedsWithUnreadPosts: Int,
   val numberOfFeedGroups: Int,
+  val issueFeedsCount: Int = 0,
   val sourceToDelete: Source? = null,
   val sourceToAddToGroup: Source? = null,
   val showDeleteConfirmation: Boolean,
   val openPaywall: Boolean,
   val openAddFeedScreen: Boolean,
   val openGroupSelection: Set<String>? = null,
+  val readingProgress: ReadingProgressSummary = ReadingProgressSummary(),
 ) {
 
   val isInMultiSelectMode: Boolean
     get() = selectedSources.isNotEmpty()
+
+  val singleSourceToDelete: Source?
+    get() = sourceToDelete ?: selectedSources.singleOrNull()
 
   val visibleFeedsCount: Int
     get() = if (hideFeedsWithoutUnreadPosts) numberOfFeedsWithUnreadPosts else numberOfFeeds
