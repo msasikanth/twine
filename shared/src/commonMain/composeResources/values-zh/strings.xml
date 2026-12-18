@@ -240,6 +240,8 @@
   <string name="createFeed">添加来源</string>
   <string name="groupNameHint">名称</string>
   <string name="feedGroupNoFeeds">没有来源</string>
+  <string name="feedGroupExpand">Expand group</string>
+  <string name="feedGroupCollapse">Collapse group</string>
   <string name="actionGroupsTooltip">无法向已有分组中添加分组。</string>
   <string name="groupAddNew">新增</string>
   <string name="appBarAllFeeds">所有来源</string>
