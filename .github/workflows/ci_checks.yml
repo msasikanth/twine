@@ -44,7 +44,7 @@ jobs:
           ./gradlew generateCommonMainReaderDatabaseSchema;
           ./gradlew verifySqlDelightMigration
 
-  desktop-build:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -59,6 +59,12 @@ jobs:
 
       - name: Desktop Build
         run: ./gradlew :desktopApp:compileKotlinJvm
+
+      - name: Android Full Build
+        run: ./gradlew :androidApp:assembleFullDebug
+
+      - name: Android FOSS Build
+        run: ./gradlew :androidApp:assembleFossDebug -Ptwine.isFoss=true
 
   jvm-tests:
     runs-on: ubuntu-latest
