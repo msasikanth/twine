@@ -1,29 +1,28 @@
 ## Features
 
-- **Smarter Search**: Search inside full articles and by author, see matching text highlighted in results, and refine queries with shorter terms, quoted phrases, or AND, OR, and NOT.
-- **Search Filters**: Filter results — or browse without typing anything — by feed or group, read status, bookmarks, content type (articles, podcasts, or videos), date range, and author. Active filters stay applied in the reader.
-- **Saved Searches**: Save your favorite searches and filters to revisit anytime from the Search screen, and keep them synced with Dropbox or Google Drive.
-- **Feed Health**: Check on your subscriptions from the navigation drawer to spot failing, inactive, paused, or healthy feeds, retry failed ones individually or all at once, pause updates, or edit feed URLs.
-- **Halftone App Icons**: Added four new halftone app icon options in appearance settings.
-- **Miniflux Sign-In Options**: Sign in to Miniflux using either an API key or your username and password.
+- **Expandable Feed Groups**: Expand and collapse feed groups directly in the navigation drawer to browse and pick individual feeds inside them, or ungroup feeds right from their menu.
+- **Custom Skip Intervals & Speed Picker**: Long-press the skip backward or forward buttons in the audio player to choose separate 5s, 10s, 15s, 20s, or 30s intervals (synced with lock screen and media controls), or long-press the playback speed button to slide to any speed.
+- **Woven & Classic App Icons**: Added five new Woven app icons and brought back four free Classic RSS icons, all organized in a new grouped grid picker in appearance settings.
+- **Undo Unpinning**: Added an Undo option after unpinning feeds or groups so you can restore them to their previous spot.
 
 ## Changes
 
-- **Redesigned App Icon**: Refreshed Twine's app icon with a new woven design and updated backgrounds.
-- **Higher Free Feed Limit**: Free accounts can now subscribe to up to 20 feeds, up from 15.
-- **Free Parchment Theme**: The Parchment theme is now available for free.
-- **Smoother Corners**: Softened corners on cards, feed icons, sheets, and panels across the app.
-- **Unread Feed Stability**: Posts marked as read while scrolling in Unread mode now stay in place until you refresh, so the list doesn't jump while you read.
-- **Redesigned Cloud Sync Sign-In**: Refreshed the Miniflux, FreshRSS, and BazQux sign-in screens with clearer hints, password visibility toggles, autofill support, and safer credential storage.
-- **Updated Feed Info**: View a feed's status and any update errors right in the feed info sheet, with quick actions to retry, pause updates, or edit the feed URL.
-- **Performance Improvements**: Smoother scrolling and drawer animations, faster tap response, and quicker reader loading.
+- **Auto-Hiding Reader Controls**: The reader top bar and bottom toolbar now hide smoothly as you scroll down and reappear when you scroll up, reach the top or bottom, or switch posts.
+- **Smoother Navigation Gestures**: Swipe horizontally to expand or collapse the sidebar on larger screens, with smoother rail animations and improved drawer swipe gestures on foldables.
+- **Cleaner Screens**: Simplified layouts across Discover, Feed Health, Insights, Onboarding, Cloud Sync sign-in, and Twine Pro, along with refreshed Show Notes and Chapters tabs in podcasts.
+- **Smarter Full-Article Loading**: Podcasts, videos, and pages without readable full articles are no longer auto-fetched, and the reader toolbar clearly shows when full-article view isn't available.
+- **Better Now-Playing Flow**: Tapping the now-playing bar in the reader now jumps straight to the playing episode, and duplicate now-playing controls stay hidden on Home when the reader is open side-by-side.
+- **Performance Improvements**: Switching feeds, scrolling posts, and updating search results are faster and stay responsive during background syncs.
+- **Updated Translations**: Updated translations for French, German, Hindi, Russian, Turkish, and Simplified Chinese.
 
 ## Fixes
 
-- Fixed the cursor jumping to the end when editing text in the search bar.
-- Fixed embedded YouTube links not opening properly.
-- Fixed Insights top feeds not showing updated feed names or icons.
-- Fixed mark-as-read on scroll occasionally stopping when featured posts update on Home.
-- Fixed publish dates failing to load in some feeds.
-- Fixed input styling, lingering error messages, and accidental duplicate sign-ins on cloud sync login screens.
-- Fixed button visibility at the top of the Twine Pro screen.
+- Fixed cover images in the Expanded layout shrinking narrower than full width on wider screens.
+- Fixed duplicate cover images and video embeds appearing at the top of some articles in the reader.
+- Fixed video posts with blank descriptions showing empty cards or collapsing short descriptions.
+- Fixed subscribing to some YouTube channels failing to find the right feed.
+- Fixed newly added FreshRSS and Miniflux feeds only loading articles from the last 24 hours instead of fetching older posts.
+- Fixed app icon changes occasionally getting out of sync if the system didn't apply the update.
+- Fixed edge fade colors and top scrims in floating reader panes on larger screens.
+- Fixed bottom sheets overlapping the status bar at the top.
+- Fixed adding or updating a feed sometimes triggering an unnecessary refresh right afterward.
