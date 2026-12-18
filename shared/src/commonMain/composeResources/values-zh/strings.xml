@@ -227,6 +227,10 @@
   <string name="feedsBottomBarNewFeed">新增来源</string>
   <string name="actionPin">钉选</string>
   <string name="actionUnpin">取消钉选</string>
+  <string name="unpinnedSourceSnackbar">Unpinned %1$s</string>
+  <plurals name="unpinnedSourcesSnackbar">
+    <item quantity="other">Unpinned %1$d sources</item>
+  </plurals>
   <string name="actionSelect">选择</string>
   <string name="actionDelete">删除</string>
   <string name="actionAddTo">添加至</string>
