@@ -114,11 +114,11 @@ import dev.sasikanth.rss.reader.core.model.local.SourceType
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsState
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
-import dev.sasikanth.rss.reader.feeds.SourceListItem
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.feeds.ui.common.AllFeedsHeader
 import dev.sasikanth.rss.reader.feeds.ui.common.allSources
 import dev.sasikanth.rss.reader.feeds.ui.common.pinnedSources
+import dev.sasikanth.rss.reader.feeds.ui.common.rememberGroupExpansionMotionState
 import dev.sasikanth.rss.reader.feeds.ui.common.sourcesSearchResults
 import dev.sasikanth.rss.reader.resources.icons.CheckCircle
 import dev.sasikanth.rss.reader.resources.icons.Close
@@ -330,7 +330,7 @@ private fun ExpandedDrawerContent(
 
   Column(modifier = Modifier.fillMaxWidth().fillMaxHeight().then(startInsetModifier)) {
     Box(modifier = Modifier.fillMaxSize()) {
-      val allSources = state.sources.collectAsLazyPagingItems()
+      val allFeeds = state.feeds.collectAsLazyPagingItems()
       val isInSearchMode = searchQuery.text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS
       val searchResults =
         if (isInSearchMode) {
@@ -340,6 +340,12 @@ private fun ExpandedDrawerContent(
         }
       val selectedSourceIds =
         remember(state.selectedSources) { state.selectedSources.mapTo(mutableSetOf()) { it.id } }
+      val groupExpansionMotionState =
+        rememberGroupExpansionMotionState(
+          feedGroups = state.feedGroups,
+          expandedGroupIds = state.expandedGroupIds,
+          expandedGroupFeeds = state.expandedGroupFeeds,
+        )
 
       val lazyListState =
         rememberLazyListState(
@@ -352,17 +358,22 @@ private fun ExpandedDrawerContent(
       val currentScrollOffset by rememberUpdatedState(scrollOffset)
       val currentIsInSearchMode by rememberUpdatedState(isInSearchMode)
       val currentOnScrollPositionChanged by rememberUpdatedState(onScrollPositionChanged)
+      val currentFeedGroupsCount by rememberUpdatedState(state.feedGroups.size)
+      val currentExpandedFeedsCount by
+        rememberUpdatedState(
+          state.expandedGroupIds.sumOf { groupId -> state.expandedGroupFeeds[groupId]?.size ?: 0 }
+        )
       var pendingRestoreScroll by remember {
         mutableStateOf(
           if (scrollIndex > 0 || scrollOffset > 0) scrollIndex to scrollOffset else null
         )
       }
 
-      LaunchedEffect(lazyListState, allSources) {
+      LaunchedEffect(lazyListState, allFeeds) {
         snapshotFlow {
             DrawerRestoreSnapshot(
-              itemCount = allSources.itemCount,
-              refreshState = allSources.loadState.refresh,
+              itemCount = currentFeedGroupsCount + currentExpandedFeedsCount + allFeeds.itemCount,
+              refreshState = allFeeds.loadState.refresh,
               isInSearchMode = currentIsInSearchMode,
             )
           }
@@ -374,6 +385,12 @@ private fun ExpandedDrawerContent(
                 val offset = lazyListState.firstVisibleItemScrollOffset
                 currentOnScrollPositionChanged(index, offset)
                 pendingRestoreScroll = index to offset
+              }
+            } else if (snapshot.refreshState is LoadState.Loading) {
+              if (
+                pendingRestoreScroll == null && (currentScrollIndex > 0 || currentScrollOffset > 0)
+              ) {
+                pendingRestoreScroll = currentScrollIndex to currentScrollOffset
               }
             } else if (snapshot.itemCount > 0) {
               val savedScroll = pendingRestoreScroll
@@ -391,12 +408,6 @@ private fun ExpandedDrawerContent(
                 lazyListState.firstVisibleItemIndex,
                 lazyListState.firstVisibleItemScrollOffset,
               )
-            } else if (snapshot.refreshState is LoadState.Loading) {
-              if (
-                pendingRestoreScroll == null && (currentScrollIndex > 0 || currentScrollOffset > 0)
-              ) {
-                pendingRestoreScroll = currentScrollIndex to currentScrollOffset
-              }
             } else if (snapshot.refreshState is LoadState.NotLoading) {
               pendingRestoreScroll = null
               currentOnScrollPositionChanged(
@@ -641,8 +652,11 @@ private fun ExpandedDrawerContent(
             )
           } else {
             allSources(
-              numberOfFeedGroups = state.numberOfFeedGroups,
-              sources = allSources,
+              feedGroups = state.feedGroups,
+              expandedGroupIds = state.expandedGroupIds,
+              expandedGroupFeeds = state.expandedGroupFeeds,
+              groupExpansionMotionState = groupExpansionMotionState,
+              feeds = allFeeds,
               hideFeedsWithoutUnreadPosts = state.hideFeedsWithoutUnreadPosts,
               selectedSourceIds = selectedSourceIds,
               activeSource = state.activeSource,
@@ -661,6 +675,9 @@ private fun ExpandedDrawerContent(
                   closeDrawer()
                 }
               },
+              onToggleGroupExpanded = { groupId ->
+                dispatch(FeedsEvent.OnToggleGroupExpanded(groupId))
+              },
               onToggleSourceSelection = { dispatch(FeedsEvent.OnToggleFeedSelection(it)) },
               onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
               onSourceEditClick = {
@@ -670,6 +687,9 @@ private fun ExpandedDrawerContent(
                 }
               },
               onAddToGroupClick = { dispatch(FeedsEvent.OnSourceAddToGroupClicked(it)) },
+              onUngroupFeedClick = { feedId, groupId ->
+                dispatch(FeedsEvent.OnUngroupFeedClicked(feedId, groupId))
+              },
               onRemoveSourceClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(it)) },
               onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(it)) },
             )
@@ -779,7 +799,7 @@ private fun CollapsedDrawerContent(
   dismissOnSelection: Boolean,
   canvasSurfaceColor: Color,
 ) {
-  val sources = state.sources.collectAsLazyPagingItems()
+  val feeds = state.feeds.collectAsLazyPagingItems()
   val colorScheme = AppTheme.colorScheme
   val lazyListState = rememberLazyListState()
   val isFloatingPane = LocalIsFloatingPane.current
@@ -895,7 +915,7 @@ private fun CollapsedDrawerContent(
       }
     }
 
-    if (sources.itemCount > 0) {
+    if (state.feedGroups.isNotEmpty() || feeds.itemCount > 0) {
       item(key = "AllSourcesDivider", contentType = "Divider") {
         Spacer(Modifier.requiredHeight(16.dp))
 
@@ -911,29 +931,43 @@ private fun CollapsedDrawerContent(
       }
 
       items(
-        count = sources.itemCount,
-        key =
-          sources.itemKey {
-            when (it) {
-              SourceListItem.Separator -> "Separator"
-              is SourceListItem.SourceItem -> it.source.id
-            }
-          },
-        contentType = { index ->
-          when (val item = sources.peek(index)) {
-            SourceListItem.Separator -> "Separator"
-            is SourceListItem.SourceItem -> item.source.sourceType
-            null -> null
-          }
-        },
+        items = state.feedGroups,
+        key = { "CollapsedGroup:${it.id}" },
+        contentType = { SourceType.FeedGroup },
+      ) { group ->
+        val selected = state.activeSource?.id == group.id
+        Box(modifier = Modifier.padding(bottom = 8.dp)) {
+          SourceIcon(
+            source = group,
+            selected = selected,
+            hasActiveSource = state.activeSource != null,
+            surfaceColor = canvasSurfaceColor,
+            onClick = {
+              if (selected) {
+                dispatch(FeedsEvent.OnHomeSelected)
+              } else {
+                dispatch(FeedsEvent.OnSourceClick(group))
+              }
+
+              if (dismissOnSelection) {
+                closeDrawer()
+              }
+            },
+          )
+        }
+      }
+
+      items(
+        count = feeds.itemCount,
+        key = feeds.itemKey { "CollapsedFeed:${it.id}" },
+        contentType = { SourceType.Feed },
       ) { index ->
-        val sourceItem = sources[index]
-        if (sourceItem is SourceListItem.SourceItem) {
-          val source = sourceItem.source
-          val selected = state.activeSource?.id == source.id
+        val feed = feeds[index]
+        if (feed != null) {
+          val selected = state.activeSource?.id == feed.id
           Box(modifier = Modifier.padding(bottom = 8.dp)) {
             SourceIcon(
-              source = source,
+              source = feed,
               selected = selected,
               hasActiveSource = state.activeSource != null,
               surfaceColor = canvasSurfaceColor,
@@ -941,7 +975,7 @@ private fun CollapsedDrawerContent(
                 if (selected) {
                   dispatch(FeedsEvent.OnHomeSelected)
                 } else {
-                  dispatch(FeedsEvent.OnSourceClick(source))
+                  dispatch(FeedsEvent.OnSourceClick(feed))
                 }
 
                 if (dismissOnSelection) {

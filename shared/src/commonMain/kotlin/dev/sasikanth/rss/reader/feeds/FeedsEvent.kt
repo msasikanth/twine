@@ -43,6 +43,10 @@ sealed interface FeedsEvent {
 
   data class OnSourceClick(val source: Source) : FeedsEvent
 
+  data class OnToggleGroupExpanded(val groupId: String) : FeedsEvent
+
+  data class OnUngroupFeedClicked(val feedId: String, val groupId: String) : FeedsEvent
+
   data class OnFeedSortOrderChanged(val feedsOrderBy: FeedsOrderBy) : FeedsEvent
 
   data class OnHideFeedsWithoutUnreadPostsChanged(val hide: Boolean) : FeedsEvent

@@ -19,18 +19,26 @@ package dev.sasikanth.rss.reader.feeds
 import androidx.compose.runtime.Immutable
 import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 @Immutable
 data class FeedsState(
   val pinnedSources: ImmutableList<Source>,
-  val sources: Flow<PagingData<SourceListItem>>,
+  val feedGroups: ImmutableList<FeedGroup>,
+  val expandedGroupIds: ImmutableSet<String>,
+  val expandedGroupFeeds: ImmutableMap<String, ImmutableList<Feed>>,
+  val feeds: Flow<PagingData<Feed>>,
   val feedsSearchResults: Flow<PagingData<Feed>>,
   val activeSource: Source?,
   val canShowUnreadPostsCount: Boolean,
@@ -67,7 +75,10 @@ data class FeedsState(
       FeedsState(
         feedsSearchResults = emptyFlow(),
         pinnedSources = persistentListOf(),
-        sources = emptyFlow(),
+        feedGroups = persistentListOf(),
+        expandedGroupIds = persistentSetOf(),
+        expandedGroupFeeds = persistentMapOf(),
+        feeds = emptyFlow(),
         activeSource = null,
         canShowUnreadPostsCount = false,
         feedsSortOrder = FeedsOrderBy.Latest,

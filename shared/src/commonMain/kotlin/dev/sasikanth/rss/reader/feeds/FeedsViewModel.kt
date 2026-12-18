@@ -28,14 +28,11 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
-import androidx.paging.insertSeparators
-import androidx.paging.map
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.Source
-import dev.sasikanth.rss.reader.core.model.local.SourceType
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
@@ -48,9 +45,10 @@ import dev.sasikanth.rss.reader.utils.Constants.MINIMUM_REQUIRED_SEARCH_CHARACTE
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -65,7 +63,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -92,8 +89,10 @@ class FeedsViewModel(
   var drawerListScrollIndex: Int = 0
   var drawerListScrollOffset: Int = 0
 
+  private val expandedGroupIdsFlow = MutableStateFlow<Set<String>>(emptySet())
+
   @OptIn(ExperimentalCoroutinesApi::class)
-  private val allSourcesFlow =
+  private val allFeedsFlow =
     combine(
         settingsRepository.postsType,
         settingsRepository.feedsSortOrder,
@@ -111,16 +110,13 @@ class FeedsViewModel(
       }
       .flatMapLatest { params ->
         val postsAfter = PostsFilterUtils.postsThresholdTime(params.postsType, params.dateTime)
-        val sources =
-          sources(
-            postsAfter = postsAfter,
-            postsUpperBound = params.dateTime,
-            feedsSortOrder = params.feedsSortOrder,
-            unreadOnly = params.hideFeedsWithoutUnreadPosts,
-            hideGroupedFeeds = params.hideGroupedFeeds,
-          )
-
-        addSourcesSeparator(sources)
+        feeds(
+          postsAfter = postsAfter,
+          postsUpperBound = params.dateTime,
+          feedsSortOrder = params.feedsSortOrder,
+          unreadOnly = params.hideFeedsWithoutUnreadPosts,
+          hideGroupedFeeds = params.hideGroupedFeeds,
+        )
       }
       .cachedIn(viewModelScope)
 
@@ -155,7 +151,7 @@ class FeedsViewModel(
     get() = _effects.asSharedFlow()
 
   init {
-    _state.update { it.copy(sources = allSourcesFlow, feedsSearchResults = feedsSearchResultsFlow) }
+    _state.update { it.copy(feeds = allFeedsFlow, feedsSearchResults = feedsSearchResultsFlow) }
     init()
   }
 
@@ -171,6 +167,8 @@ class FeedsViewModel(
       FeedsEvent.ClearSearchQuery -> clearSearchQuery()
       is FeedsEvent.SearchQueryChanged -> onSearchQueryChanged(event.searchQuery)
       is FeedsEvent.OnSourceClick -> onSourceClicked(event.source)
+      is FeedsEvent.OnToggleGroupExpanded -> onToggleGroupExpanded(event.groupId)
+      is FeedsEvent.OnUngroupFeedClicked -> onUngroupFeedClicked(event.feedId, event.groupId)
       FeedsEvent.TogglePinnedSection -> onTogglePinnedSection()
       is FeedsEvent.OnFeedSortOrderChanged -> onFeedSortOrderChanged(event.feedsOrderBy)
       is FeedsEvent.OnHideFeedsWithoutUnreadPostsChanged ->
@@ -271,9 +269,15 @@ class FeedsViewModel(
 
   private fun deleteSelectedSources() {
     val sourcesToDelete = _state.value.sourceToDelete?.let(::setOf) ?: _state.value.selectedSources
+    val deletedGroupIds =
+      sourcesToDelete.filterIsInstance<FeedGroup>().mapTo(mutableSetOf()) { it.id }
+    if (deletedGroupIds.isNotEmpty()) {
+      expandedGroupIdsFlow.update { it - deletedGroupIds }
+    }
     _state.update {
       it.copy(
         selectedSources = emptySet(),
+        expandedGroupIds = expandedGroupIdsFlow.value.toImmutableSet(),
         sourceToAddToGroup = null,
         sourceToDelete = null,
         showDeleteConfirmation = false,
@@ -311,6 +315,19 @@ class FeedsViewModel(
       if (_state.value.activeSource?.id != source.id) {
         observableActiveSource.changeActiveSource(source)
       }
+    }
+  }
+
+  private fun onToggleGroupExpanded(groupId: String) {
+    expandedGroupIdsFlow.update { current ->
+      if (groupId in current) current - groupId else current + groupId
+    }
+    _state.update { it.copy(expandedGroupIds = expandedGroupIdsFlow.value.toImmutableSet()) }
+  }
+
+  private fun onUngroupFeedClicked(feedId: String, groupId: String) {
+    viewModelScope.launch {
+      rssRepository.removeFeedIdsFromGroups(groupIds = setOf(groupId), feedIds = listOf(feedId))
     }
   }
 
@@ -544,6 +561,69 @@ class FeedsViewModel(
       .map { it.toImmutableList() }
       .onEach { pinnedSources -> _state.update { it.copy(pinnedSources = pinnedSources) } }
       .launchIn(viewModelScope)
+
+    combine(
+        settingsRepository.postsType,
+        settingsRepository.feedsSortOrder,
+        settingsRepository.hideFeedsWithoutUnreadPosts,
+        refreshPolicy.lastRefreshedAtFlow,
+      ) { postsType, feedsSortOrder, hideFeedsWithoutUnreadPosts, dateTime ->
+        FeedGroupsQueryParams(
+          postsType = postsType,
+          feedsSortOrder = feedsSortOrder,
+          hideFeedsWithoutUnreadPosts = hideFeedsWithoutUnreadPosts,
+          dateTime = dateTime,
+        )
+      }
+      .flatMapLatest { params ->
+        val postsAfter = PostsFilterUtils.postsThresholdTime(params.postsType, params.dateTime)
+        rssRepository.feedGroups(
+          postsAfter = postsAfter,
+          postsUpperBound = params.dateTime.toInstant(TimeZone.currentSystemDefault()),
+          orderBy = params.feedsSortOrder,
+          unreadOnly = params.hideFeedsWithoutUnreadPosts,
+        )
+      }
+      .map { it.toImmutableList() }
+      .onEach { feedGroups -> _state.update { it.copy(feedGroups = feedGroups) } }
+      .launchIn(viewModelScope)
+
+    combine(
+        expandedGroupIdsFlow,
+        settingsRepository.postsType,
+        settingsRepository.feedsSortOrder,
+        settingsRepository.hideFeedsWithoutUnreadPosts,
+        refreshPolicy.lastRefreshedAtFlow,
+      ) { expandedGroupIds, postsType, feedsSortOrder, hideFeedsWithoutUnreadPosts, dateTime ->
+        ExpandedGroupFeedsQueryParams(
+          expandedGroupIds = expandedGroupIds,
+          postsType = postsType,
+          feedsSortOrder = feedsSortOrder,
+          hideFeedsWithoutUnreadPosts = hideFeedsWithoutUnreadPosts,
+          dateTime = dateTime,
+        )
+      }
+      .flatMapLatest { params ->
+        if (params.expandedGroupIds.isEmpty()) {
+          flowOf(emptyMap())
+        } else {
+          val postsAfter = PostsFilterUtils.postsThresholdTime(params.postsType, params.dateTime)
+          rssRepository.feedsInGroups(
+            groupIds = params.expandedGroupIds,
+            postsAfter = postsAfter,
+            postsUpperBound = params.dateTime.toInstant(TimeZone.currentSystemDefault()),
+            orderBy = params.feedsSortOrder,
+            unreadOnly = params.hideFeedsWithoutUnreadPosts,
+          )
+        }
+      }
+      .map { groupedFeeds ->
+        groupedFeeds.mapValues { (_, feeds) -> feeds.toImmutableList() }.toImmutableMap()
+      }
+      .onEach { expandedGroupFeeds ->
+        _state.update { it.copy(expandedGroupFeeds = expandedGroupFeeds) }
+      }
+      .launchIn(viewModelScope)
   }
 
   private fun feedsSearchResultsPager(transformedSearchQuery: String, postsAfter: Instant) =
@@ -552,7 +632,7 @@ class FeedsViewModel(
       }
       .flow
 
-  private fun sources(
+  private fun feeds(
     postsAfter: Instant,
     postsUpperBound: LocalDateTime,
     feedsSortOrder: FeedsOrderBy,
@@ -560,7 +640,7 @@ class FeedsViewModel(
     hideGroupedFeeds: Boolean,
   ) =
     Pager(config = PagingConfig(pageSize = 20)) {
-        rssRepository.sources(
+        rssRepository.feeds(
           postsAfter = postsAfter,
           postsUpperBound = postsUpperBound.toInstant(TimeZone.currentSystemDefault()),
           orderBy = feedsSortOrder,
@@ -576,31 +656,26 @@ class FeedsViewModel(
       .launchIn(viewModelScope)
   }
 
-  private fun addSourcesSeparator(
-    sources: Flow<PagingData<Source>>
-  ): Flow<PagingData<SourceListItem>> {
-    return sources.mapLatest {
-      it
-        .map { source -> SourceListItem.SourceItem(source) }
-        .insertSeparators { before, after ->
-          when {
-            before?.source?.sourceType == SourceType.FeedGroup &&
-              after?.source?.sourceType == SourceType.Feed -> {
-              SourceListItem.Separator
-            }
-            else -> {
-              null
-            }
-          }
-        }
-    }
-  }
-
   private data class SourcesQueryParams(
     val postsType: PostsType,
     val feedsSortOrder: FeedsOrderBy,
     val hideFeedsWithoutUnreadPosts: Boolean,
     val hideGroupedFeeds: Boolean,
+    val dateTime: LocalDateTime,
+  )
+
+  private data class FeedGroupsQueryParams(
+    val postsType: PostsType,
+    val feedsSortOrder: FeedsOrderBy,
+    val hideFeedsWithoutUnreadPosts: Boolean,
+    val dateTime: LocalDateTime,
+  )
+
+  private data class ExpandedGroupFeedsQueryParams(
+    val expandedGroupIds: Set<String>,
+    val postsType: PostsType,
+    val feedsSortOrder: FeedsOrderBy,
+    val hideFeedsWithoutUnreadPosts: Boolean,
     val dateTime: LocalDateTime,
   )
 }
