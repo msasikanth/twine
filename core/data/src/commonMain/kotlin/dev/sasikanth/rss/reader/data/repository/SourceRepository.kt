@@ -20,10 +20,10 @@ import androidx.paging.PagingSource
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
-import app.cash.sqldelight.paging3.QueryPagingSource
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.data.database.SourceQueries
 import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.data.utils.mapToFeedShowFavIconSettings
@@ -64,7 +64,7 @@ class SourceRepository(
   ): PagingSource<Int, Source> {
     val unreadOnlyFlag = if (unreadOnly) 1L else 0L
     val hideGroupedFeedsFlag = if (hideGroupedFeeds) 1L else 0L
-    return QueryPagingSource(
+    return ReadOnlyQueryPagingSource(
       countQuery =
         sourceQueries.sourcesCount(
           hideGroupedFeeds = hideGroupedFeedsFlag,
@@ -72,7 +72,6 @@ class SourceRepository(
           postsAfter = postsAfter,
           postsUpperBound = postsUpperBound,
         ),
-      transacter = sourceQueries,
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
         sourceQueries.sources(

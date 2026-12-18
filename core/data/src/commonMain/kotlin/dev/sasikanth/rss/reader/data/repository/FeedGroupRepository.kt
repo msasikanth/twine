@@ -20,11 +20,11 @@ import androidx.paging.PagingSource
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
-import app.cash.sqldelight.paging3.QueryPagingSource
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedGroupQueries
+import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.data.utils.mapToFeedShowFavIconSettings
@@ -100,9 +100,8 @@ class FeedGroupRepository(
   }
 
   fun allGroups(): PagingSource<Int, FeedGroup> {
-    return QueryPagingSource(
+    return ReadOnlyQueryPagingSource(
       countQuery = feedGroupQueries.count(),
-      transacter = feedGroupQueries,
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
         feedGroupQueries.groups(limit = limit, offset = offset, mapper = ::mapToFeedGroupFromGroups)

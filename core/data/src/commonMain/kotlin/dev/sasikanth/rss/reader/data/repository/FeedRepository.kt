@@ -20,7 +20,6 @@ import androidx.paging.PagingSource
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
-import app.cash.sqldelight.paging3.QueryPagingSource
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthClassifier
@@ -28,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeedHealthItem
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
 import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedSearchFTSQueries
+import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -183,9 +183,8 @@ class FeedRepository(
   ): PagingSource<Int, Feed> {
     val sanitizedSearchQuery = sanitizeSearchQuery(searchQuery)
 
-    return QueryPagingSource(
+    return ReadOnlyQueryPagingSource(
       countQuery = feedSearchFTSQueries.countSearchResults(searchQuery = sanitizedSearchQuery),
-      transacter = feedSearchFTSQueries,
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
         feedSearchFTSQueries.search(
@@ -334,9 +333,8 @@ class FeedRepository(
     feedIds: List<String>,
     orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
   ): PagingSource<Int, Feed> {
-    return QueryPagingSource(
+    return ReadOnlyQueryPagingSource(
       countQuery = feedQueries.feedsInGroupPaginatedCount(feedIds),
-      transacter = feedQueries,
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
         feedQueries.feedsInGroupPaginated(

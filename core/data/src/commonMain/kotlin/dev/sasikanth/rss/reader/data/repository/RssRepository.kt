@@ -21,7 +21,6 @@ import androidx.paging.PagingState
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
-import app.cash.sqldelight.paging3.QueryPagingSource
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -53,6 +52,7 @@ import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.PostContentQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
+import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
 import dev.sasikanth.rss.reader.data.database.SavedSearchQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
@@ -802,7 +802,7 @@ class RssRepository(
     val authorNormalized = filters.author?.trim()?.lowercase().orEmpty()
 
     return if (sanitizedSearchQuery.isNotEmpty()) {
-      QueryPagingSource(
+      ReadOnlyQueryPagingSource(
         countQuery =
           postSearchFTSQueries.countSearchResults(
             searchQuery = sanitizedSearchQuery,
@@ -816,7 +816,6 @@ class RssRepository(
             dateBefore = dateBounds.before,
             authorNormalized = authorNormalized,
           ),
-        transacter = postSearchFTSQueries,
         context = dispatchersProvider.databaseRead,
         queryProvider = { limit, offset ->
           postSearchFTSQueries.search(
@@ -898,7 +897,7 @@ class RssRepository(
     } else {
       val effectiveSortOrder =
         if (sortOrder == SearchSortOrder.Relevance) SearchSortOrder.Newest else sortOrder
-      QueryPagingSource(
+      ReadOnlyQueryPagingSource(
         countQuery =
           postSearchFTSQueries.countFilteredPosts(
             isSourceIdsEmpty = sourceIds.isEmpty(),
@@ -911,7 +910,6 @@ class RssRepository(
             dateBefore = dateBounds.before,
             authorNormalized = authorNormalized,
           ),
-        transacter = postSearchFTSQueries,
         context = dispatchersProvider.databaseRead,
         queryProvider = { limit, offset ->
           postSearchFTSQueries.filteredPosts(
@@ -1144,6 +1142,12 @@ class RssRepository(
   }
 
   suspend fun clearUnreadSessionPosts() {
+    val hasPinnedPosts =
+      withContext(dispatchersProvider.databaseRead) {
+        postQueries.hasUnreadSessionPosts().executeAsOne()
+      }
+    if (!hasPinnedPosts) return
+
     withContext(dispatchersProvider.databaseWrite) {
       if (postQueries.hasUnreadSessionPosts().executeAsOne()) {
         postQueries.clearUnreadSessionPosts()

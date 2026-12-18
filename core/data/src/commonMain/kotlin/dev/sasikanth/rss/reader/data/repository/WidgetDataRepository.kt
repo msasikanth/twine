@@ -20,11 +20,11 @@ package dev.sasikanth.rss.reader.data.repository
 import androidx.paging.PagingSource
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
-import app.cash.sqldelight.paging3.QueryPagingSource
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.WidgetPost
 import dev.sasikanth.rss.reader.data.database.PostQueries
+import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Instant
@@ -149,9 +149,8 @@ class WidgetDataRepository(
   fun unreadPostsPager(
     sessionPostIds: List<String> = emptyList()
   ): PagingSource<Int, ResolvedPost> {
-    return QueryPagingSource(
+    return ReadOnlyQueryPagingSource(
       countQuery = postQueries.widgetUnreadPostsCount(sessionPostIds = sessionPostIds),
-      transacter = postQueries,
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
         postQueries.widgetUnreadPosts(
