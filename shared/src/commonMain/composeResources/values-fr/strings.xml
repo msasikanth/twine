@@ -382,7 +382,7 @@
   <string name="onboardingPlansFeatureFeedsFree">Up to %1$d</string>
   <string name="onboardingPlansFeatureFeedsPro">Unlimited</string>
   <string name="onboardingPlansFeatureSyncTitle">Cloud sync</string>
-  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux, Nextcloud News &amp; Google Drive</string>
+  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS &amp; more</string>
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">All services</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Customization</string>
