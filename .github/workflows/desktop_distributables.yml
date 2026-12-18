@@ -3,14 +3,6 @@ name: Desktop Distributables
 on:
   release:
     types: [published]
-  push:
-    branches:
-      - main
-    paths:
-      - 'desktopApp/**'
-      - 'shared/**'
-      - 'core/**'
-      - '.github/workflows/desktop_distributables.yml'
   workflow_dispatch:
     inputs:
       tramline-input:
