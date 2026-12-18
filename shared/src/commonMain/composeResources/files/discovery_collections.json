@@ -1,0 +1,119 @@
+[
+  {
+    "id": "morning-briefing",
+    "name": "Morning Briefing",
+    "description": "Global headlines and daily news digests",
+    "feedLinks": [
+      "https://feeds.bbci.co.uk/news/rss.xml",
+      "https://feeds.npr.org/1001/rss.xml",
+      "https://www.theguardian.com/world/rss",
+      "https://www.aljazeera.com/xml/rss/all.xml",
+      "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml",
+      "https://www.theatlantic.com/feed/all/"
+    ]
+  },
+  {
+    "id": "tech-pulse",
+    "name": "Tech Pulse",
+    "description": "Daily coverage of gadgets, platforms, and tech culture",
+    "feedLinks": [
+      "https://www.theverge.com/rss/index.xml",
+      "https://arstechnica.com/feed/",
+      "https://www.404media.co/rss/",
+      "https://www.wired.com/feed/rss",
+      "https://techcrunch.com/feed/",
+      "https://www.technologyreview.com/feed/"
+    ]
+  },
+  {
+    "id": "indie-web",
+    "name": "Indie Web",
+    "description": "Independent writers and personal blogs across the open web",
+    "feedLinks": [
+      "https://daringfireball.net/feeds/main",
+      "https://simonwillison.net/atom/everything/",
+      "https://jvns.ca/atom.xml",
+      "https://feeds.kottke.org/main",
+      "https://craigmod.com/index.xml",
+      "https://manuelmoreale.com/feed/rss"
+    ]
+  },
+  {
+    "id": "software-craft",
+    "name": "Software Craft",
+    "description": "Engineering deep dives, security, and developer blogs",
+    "feedLinks": [
+      "https://news.ycombinator.com/rss",
+      "https://lobste.rs/rss",
+      "https://blog.pragmaticengineer.com/rss/",
+      "https://blog.cloudflare.com/rss/",
+      "https://martinfowler.com/feed.atom",
+      "https://developer.android.com/static/blog/atom.xml"
+    ]
+  },
+  {
+    "id": "design-craft",
+    "name": "Design & Craft",
+    "description": "Interface design, typography, architecture, and visual culture",
+    "feedLinks": [
+      "https://www.smashingmagazine.com/feed/",
+      "https://alistapart.com/main/feed/",
+      "https://design-milk.com/feed/",
+      "https://typographica.org/feed/",
+      "https://designobserver.com/feed/",
+      "https://www.designboom.com/feed/"
+    ]
+  },
+  {
+    "id": "science-space",
+    "name": "Science & Space",
+    "description": "Research breakthroughs, physics, astronomy, and big ideas",
+    "feedLinks": [
+      "https://www.quantamagazine.org/feed/",
+      "https://www.nasa.gov/news-release/feed/",
+      "https://www.newscientist.com/feed/home/",
+      "https://www.space.com/feeds.xml",
+      "https://www.undark.org/feed/",
+      "https://www.smithsonianmag.com/rss/science-nature/"
+    ]
+  },
+  {
+    "id": "essential-podcasts",
+    "name": "Essential Podcasts",
+    "description": "News, tech, science, and storytelling shows",
+    "feedLinks": [
+      "https://feeds.simplecast.com/54nAGcIl",
+      "https://feeds.npr.org/510318/podcast.xml",
+      "https://feeds.simplecast.com/BqbsxVfO",
+      "https://feeds.megaphone.fm/vergecast",
+      "https://feeds.npr.org/510289/podcast.xml",
+      "https://feeds.megaphone.fm/STU4418364045"
+    ]
+  },
+  {
+    "id": "gaming-daily",
+    "name": "Gaming Daily",
+    "description": "Reviews, industry news, and PC and console coverage",
+    "feedLinks": [
+      "https://www.eurogamer.net/feed",
+      "https://www.rockpapershotgun.com/feed",
+      "https://www.pcgamer.com/rss/",
+      "https://www.polygon.com/feed/",
+      "https://www.videogameschronicle.com/feed/",
+      "https://www.nintendolife.com/feeds/latest"
+    ]
+  },
+  {
+    "id": "weekend-reads",
+    "name": "Weekend Reads",
+    "description": "Longform essays, culture, food, and thoughtful newsletters",
+    "feedLinks": [
+      "https://www.newyorker.com/feed/everything",
+      "https://aeon.co/feed.rss",
+      "https://www.themarginalian.org/feed/",
+      "https://www.atlasobscura.com/feeds/latest",
+      "https://www.densediscovery.com/feed/",
+      "https://www.101cookbooks.com/feed"
+    ]
+  }
+]

@@ -80,7 +80,15 @@ def decompress_body(raw_bytes: bytes, content_encoding: str | None) -> bytes:
     return raw_bytes
 
 
-def fetch_url(url: str, timeout: int = 15, retries: int = 2, max_bytes: int = 256_000) -> tuple[int, str, str, str]:
+class Redirect308Handler(urllib.request.HTTPRedirectHandler):
+    def http_error_308(self, req, fp, code, msg, headers):
+        return self.http_error_302(req, fp, 307, msg, headers)
+
+
+_OPENER = urllib.request.build_opener(Redirect308Handler())
+
+
+def fetch_url(url: str, timeout: int = 15, retries: int = 2, max_bytes: int = 2_000_000) -> tuple[int, str, str, str]:
     """Fetch URL and return (status_code, final_url, content_type, decoded_text)."""
     last_exc: Exception | None = None
     for attempt in range(retries + 1):
@@ -93,7 +101,7 @@ def fetch_url(url: str, timeout: int = 15, retries: int = 2, max_bytes: int = 25
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with _OPENER.open(req, timeout=timeout) as resp:
                 status = getattr(resp, "status", 200) or 200
                 final_url = resp.geturl() or url
                 content_type = (resp.headers.get("Content-Type") or "").lower()
