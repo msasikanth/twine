@@ -375,6 +375,16 @@
   <string name="bazQuxClearDataPositive">Proceed</string>
   <string name="bazQuxErrorLoginFailed">Login failed. Please check your username and password, and make sure your BazQux subscription is active.</string>
   <string name="bazQuxErrorUnknown">An unknown error occurred</string>
+  <string name="nextcloudNewsLoginSubtitle">Connect your Nextcloud News server with your username and an app password.</string>
+  <string name="nextcloudNewsServerUrl">Server URL</string>
+  <string name="nextcloudNewsUsername">Username</string>
+  <string name="nextcloudNewsPassword">Password</string>
+  <string name="nextcloudNewsPasswordHint">Recommended: create an app password in Nextcloud Settings &gt; Security &gt; Devices &amp; sessions</string>
+  <string name="nextcloudNewsClearDataTitle">Sign in with Nextcloud News?</string>
+  <string name="nextcloudNewsClearDataDesc">Twine will remove all data before proceeding. This includes all feeds, articles and bookmarks.</string>
+  <string name="nextcloudNewsClearDataPositive">Proceed</string>
+  <string name="nextcloudNewsErrorLoginFailed">Login failed. Please check your credentials, server URL, and that the Nextcloud News app is installed.</string>
+  <string name="nextcloudNewsErrorUnknown">An unknown error occurred</string>
   <string name="switchServiceTitle">通过 %1$s 登录？</string>
   <string name="switchServiceDescription">继续前 Twine 将移除所有 %1$s 数据。包括所有与 %1$s 相关的文章和书签。</string>
   <string name="settingsNotificationWarningAndroid">通知有问题？您的设备可能会在后台关闭应用。点击此处了解如何修复。</string>
@@ -393,7 +403,7 @@
   <string name="onboardingPlansFeatureFeedsFree">Up to %1$d</string>
   <string name="onboardingPlansFeatureFeedsPro">Unlimited</string>
   <string name="onboardingPlansFeatureSyncTitle">Cloud sync</string>
-  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux &amp; Google Drive</string>
+  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux, Nextcloud News &amp; Google Drive</string>
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">All services</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Customization</string>
