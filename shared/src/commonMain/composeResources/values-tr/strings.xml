@@ -237,6 +237,8 @@
   <string name="actionAddTo">Ekle</string>
   <string name="actionMoveTo">Taşı</string>
   <string name="actionUngroup">Gruptan çıkar</string>
+  <string name="actionRename">Rename</string>
+  <string name="renameGroupTitle">Rename group</string>
   <string name="createGroup">Grup oluştur</string>
   <string name="createFeed">Akış ekle</string>
   <string name="groupNameHint">Grup adı</string>
