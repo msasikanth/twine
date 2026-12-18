@@ -326,6 +326,9 @@
   <string name="settingsSyncStatusSyncing">सिंक हो रहा है...</string>
   <string name="settingsSyncStatusSuccess">%1$s पहले सिंक किया गया</string>
   <string name="settingsSyncStatusFailure">सिंक नहीं हो पाया</string>
+  <string name="settingsSyncStatusSessionExpired">Session expired</string>
+  <string name="settingsSyncSessionExpiredMessage">Sign in again to resume syncing.</string>
+  <string name="settingsSyncSignInFailed">Sign-in failed. Please try again.</string>
   <string name="settingSyncLabel">सिंक करें</string>
   <string name="settingsSyncSignIn">साइन इन करें</string>
   <string name="settingsSyncSignOut">साइन आउट करें</string>
