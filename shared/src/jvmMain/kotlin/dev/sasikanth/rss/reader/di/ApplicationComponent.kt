@@ -10,6 +10,8 @@
  */
 package dev.sasikanth.rss.reader.di
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.app.isFoss
@@ -43,6 +45,8 @@ abstract class ApplicationComponent : SharedApplicationComponent(), WidgetPlatfo
   abstract val newArticleNotifier: NewArticleNotifier
 
   abstract val billingHandler: BillingHandler
+
+  abstract val dataStore: DataStore<Preferences>
 
   @IntoSet
   @Provides
