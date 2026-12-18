@@ -325,6 +325,9 @@
   <string name="settingsSyncStatusSyncing">正在同步</string>
   <string name="settingsSyncStatusSuccess">最近同步·%1$s 前</string>
   <string name="settingsSyncStatusFailure">同步失败</string>
+  <string name="settingsSyncStatusSessionExpired">Session expired</string>
+  <string name="settingsSyncSessionExpiredMessage">Sign in again to resume syncing.</string>
+  <string name="settingsSyncSignInFailed">Sign-in failed. Please try again.</string>
   <string name="settingSyncLabel">同步</string>
   <string name="settingsSyncSignIn">登录</string>
   <string name="settingsSyncSignOut">退出登录</string>
