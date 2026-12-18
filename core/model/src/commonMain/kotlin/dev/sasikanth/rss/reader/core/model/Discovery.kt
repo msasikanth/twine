@@ -24,6 +24,15 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 @Immutable
+data class DiscoveryCollection(
+  val id: String,
+  val name: String,
+  val description: String,
+  val feedLinks: List<String>,
+)
+
+@Serializable
+@Immutable
 data class DiscoveryFeed(
   val name: String,
   val link: String,

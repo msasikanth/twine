@@ -185,6 +185,30 @@
         "homepageLink": "https://www.bgr.com/",
         "icon": "https://icon.horse/icon/www.bgr.com",
         "useFeedIcon": false
+      },
+      {
+        "name": "404 Media",
+        "link": "https://www.404media.co/rss/",
+        "description": "404 Media is an independent media company founded by technology journalists Jason Koebler, Emanuel Maiberg, Samantha Cole, and Joseph Cox.",
+        "homepageLink": "https://www.404media.co/",
+        "icon": "https://www.404media.co/favicon.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "MacRumors",
+        "link": "https://feeds.macrumors.com/MacRumors-All",
+        "description": "Apple, iPhone, iPad, Mac News and Rumors",
+        "homepageLink": "https://www.macrumors.com",
+        "icon": "https://icon.horse/icon/www.macrumors.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "XDA Developers",
+        "link": "https://www.xda-developers.com/feed/",
+        "description": "The world’s best source for computing news, reviews, editorials guides, and more.",
+        "homepageLink": "https://www.xda-developers.com",
+        "icon": "https://icon.horse/icon/www.xda-developers.com",
+        "useFeedIcon": false
       }
     ]
   },
@@ -253,14 +277,6 @@
         "description": "World News",
         "homepageLink": "http://online.wsj.com/page/2_0006.html",
         "icon": "http://online.wsj.com/img/wsj_sm_logo.gif",
-        "useFeedIcon": false
-      },
-      {
-        "name": "Washington Post",
-        "link": "https://www.washingtonpost.com/arcio/rss/",
-        "description": "Washington Post News Feed",
-        "homepageLink": "https://www.washingtonpost.com",
-        "icon": "https://icon.horse/icon/www.washingtonpost.com",
         "useFeedIcon": false
       },
       {
@@ -469,14 +485,6 @@
         "useFeedIcon": false
       },
       {
-        "name": "Psychology Today: The Latest",
-        "link": "https://www.psychologytoday.com/us/front/feed",
-        "description": "The latest blog posts from Psychology Today",
-        "homepageLink": "https://www.psychologytoday.com/us",
-        "icon": "https://icon.horse/icon/www.psychologytoday.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "Undark Magazine",
         "link": "https://www.undark.org/feed/",
         "description": "Truth, Beauty, Science.",
@@ -642,14 +650,6 @@
         "useFeedIcon": false
       },
       {
-        "name": "DualShockers",
-        "link": "https://www.dualshockers.com/feed/",
-        "description": "DualShockers is the definitive destination for video game fans. From gaming news to in-depth guides, we\u2019ve got you covered with our expert coverage.",
-        "homepageLink": "https://www.dualshockers.com",
-        "icon": "https://icon.horse/icon/www.dualshockers.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "gamedeveloper",
         "link": "https://www.gamedeveloper.com/rss.xml",
         "description": "Public RSS feed",
@@ -735,17 +735,9 @@
         "useFeedIcon": false
       },
       {
-        "name": "Techworld",
-        "link": "https://www.techworld.com/rss",
-        "description": "",
-        "homepageLink": "https://www.techworld.com/rss",
-        "icon": "https://icon.horse/icon/www.techworld.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "The Hacker News",
         "link": "https://feeds.feedburner.com/TheHackersNews",
-        "description": "Most trusted, widely-read independent cybersecurity news source for everyone; supported by hackers and IT professionals \u2014 Send TIPs to admin@thehackernews.com",
+        "description": "Most trusted, widely-read independent cybersecurity news source for everyone; supported by hackers and IT professionals — Send TIPs to admin@thehackernews.com",
         "homepageLink": "https://thehackernews.com",
         "icon": "https://icon.horse/icon/thehackernews.com",
         "useFeedIcon": false
@@ -825,7 +817,7 @@
       {
         "name": "Netflix TechBlog",
         "link": "https://netflixtechblog.com/feed",
-        "description": "Learn about Netflix\u2019s world class engineering efforts, company culture, product developments and more. - Medium",
+        "description": "Learn about Netflix’s world class engineering efforts, company culture, product developments and more. - Medium",
         "homepageLink": "https://netflixtechblog.com?source=rss----2615bd06b42e---4",
         "icon": "https://cdn-images-1.medium.com/proxy/1*TGH72Nnw24QL3iV9IOm4VA.png",
         "useFeedIcon": false
@@ -893,6 +885,46 @@
         "homepageLink": "https://go.dev",
         "icon": "https://icon.horse/icon/go.dev",
         "useFeedIcon": false
+      },
+      {
+        "name": "Android Developers Blog",
+        "link": "https://developer.android.com/static/blog/atom.xml",
+        "description": "The official Android Developers blog covering the latest news on app development tools, platform updates, training, and documentation for developers across every Android device.",
+        "homepageLink": "https://developer.android.com/blog/",
+        "icon": "https://developer.android.com/favicon.ico",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Kotlin Blog",
+        "link": "https://blog.jetbrains.com/kotlin/feed/",
+        "description": "Official updates on Kotlin, Kotlin Multiplatform, and compiler releases.",
+        "homepageLink": "https://blog.jetbrains.com",
+        "icon": "https://blog.jetbrains.com/wp-content/uploads/2026/09/icon-512.webp",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Lobsters",
+        "link": "https://lobste.rs/rss",
+        "description": "Computing-focused link aggregation and technical discussion.",
+        "homepageLink": "https://lobste.rs/",
+        "icon": "https://icon.horse/icon/lobste.rs",
+        "useFeedIcon": false
+      },
+      {
+        "name": "LWN.net",
+        "link": "https://lwn.net/headlines/rss",
+        "description": "LWN.net is a comprehensive source of news and opinions from and about the Linux community. This is the main LWN.net feed, listing all articles which are posted to the site front page.",
+        "homepageLink": "https://lwn.net",
+        "icon": "https://icon.horse/icon/lwn.net",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Martin Fowler",
+        "link": "https://martinfowler.com/feed.atom",
+        "description": "Master feed of news and updates from martinfowler.com",
+        "homepageLink": "https://martinfowler.com",
+        "icon": "https://icon.horse/icon/martinfowler.com",
+        "useFeedIcon": false
       }
     ]
   },
@@ -902,7 +934,7 @@
       {
         "name": "Smashing Magazine",
         "link": "https://www.smashingmagazine.com/feed/",
-        "description": "Recent content in Articles on Smashing Magazine \u2014 For Web Designers And Developers",
+        "description": "Recent content in Articles on Smashing Magazine — For Web Designers And Developers",
         "homepageLink": "https://www.smashingmagazine.com/",
         "icon": "https://www.smashingmagazine.com/images/favicon/app-icon-512x512.png",
         "useFeedIcon": false
@@ -988,14 +1020,6 @@
         "useFeedIcon": false
       },
       {
-        "name": "HOW Design Live",
-        "link": "https://www.howdesign.com/feed",
-        "description": "Conference & Expo for Creative Professionals",
-        "homepageLink": "https://howdesignlive.com",
-        "icon": "https://icon.horse/icon/howdesignlive.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "DesignObserver",
         "link": "https://designobserver.com/feed/",
         "description": "Writings on Design + Visual Culture",
@@ -1017,6 +1041,22 @@
         "description": "Modern Industrial Design News",
         "homepageLink": "https://www.yankodesign.com",
         "icon": "https://icon.horse/icon/www.yankodesign.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "A List Apart",
+        "link": "https://alistapart.com/main/feed/",
+        "description": "Articles for people who make web sites.",
+        "homepageLink": "https://alistapart.com",
+        "icon": "https://icon.horse/icon/alistapart.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Core77",
+        "link": "https://feeds.feedburner.com/core77/blog",
+        "description": "Launched in 1995, Core77 serves a devoted global audience of design professionals, corporations, students, enthusiasts and fans.",
+        "homepageLink": "https://www.core77.com/",
+        "icon": "https://s3files.core77.com/images/core77_icon_big.png",
         "useFeedIcon": false
       }
     ]
@@ -1113,14 +1153,6 @@
         "useFeedIcon": false
       },
       {
-        "name": "Financial Times",
-        "link": "https://www.ft.com/rss/home/",
-        "description": "UK homepage",
-        "homepageLink": "https://www.ft.com",
-        "icon": "https://icon.horse/icon/www.ft.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "Inc",
         "link": "https://www.inc.com/rss",
         "description": "Inc.com, the daily resource for entrepreneurs.",
@@ -1179,14 +1211,6 @@
         "description": "Music Charts, News, Photos & Video",
         "homepageLink": "https://www.billboard.com",
         "icon": "https://icon.horse/icon/www.billboard.com",
-        "useFeedIcon": false
-      },
-      {
-        "name": "Pitchfork",
-        "link": "https://www.pitchfork.com/rss/all",
-        "description": "The latest from pitchfork.com",
-        "homepageLink": "https://pitchfork.com",
-        "icon": "https://icon.horse/icon/pitchfork.com",
         "useFeedIcon": false
       },
       {
@@ -1317,7 +1341,7 @@
       {
         "name": "Camille Styles",
         "link": "https://camillestyles.com/feed/",
-        "description": "Create your most beautiful life\u2014design, food, & gatherings.",
+        "description": "Create your most beautiful life—design, food, & gatherings.",
         "homepageLink": "https://camillestyles.com/",
         "icon": "https://camillestyles.com/wp-content/uploads/2023/11/cropped-camille-styles-favicon-1-32x32.png",
         "useFeedIcon": false
@@ -1377,6 +1401,78 @@
         "homepageLink": "https://www.self.com",
         "icon": "https://icon.horse/icon/www.self.com",
         "useFeedIcon": false
+      },
+      {
+        "name": "Kottke.org",
+        "link": "https://feeds.kottke.org/main",
+        "description": "Jason Kottke's weblog, home of fine hypertext products since 1998",
+        "homepageLink": "https://kottke.org/",
+        "icon": "https://icon.horse/icon/kottke.org",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Aeon",
+        "link": "https://aeon.co/feed.rss",
+        "description": "Aeon is a magazine of ideas and culture. We publish in-depth essays from the world’s most incisive and ambitious thinkers, and a mix of original and curated videos — free to all.",
+        "homepageLink": "https://aeon.co",
+        "icon": "https://aeon.co/images/logo.svg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Wait But Why",
+        "link": "https://waitbutwhy.com/feed",
+        "description": "Long-form illustrated essays on science, technology, and human curiosity.",
+        "homepageLink": "https://waitbutwhy.com/",
+        "icon": "https://icon.horse/icon/waitbutwhy.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Zen Habits",
+        "link": "https://zenhabits.net/index.xml",
+        "description": "Zen Habits Website — Articles on simplicity, habits, and mindfulness by Leo Babauta.",
+        "homepageLink": "https://zenhabits.net/",
+        "icon": "https://icon.horse/icon/zenhabits.net",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Marginalian",
+        "link": "https://www.themarginalian.org/feed/",
+        "description": "Marginalia on our search for meaning.",
+        "homepageLink": "https://www.themarginalian.org",
+        "icon": "https://i0.wp.com/www.themarginalian.org/wp-content/uploads/2021/10/cropped-tm_site_icon-1.png?fit=32%2C32&ssl=1",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Apartment Therapy",
+        "link": "https://www.apartmenttherapy.com/main.rss",
+        "description": "Saving the world, one room at a time",
+        "homepageLink": "https://www.apartmenttherapy.com",
+        "icon": "https://icon.horse/icon/www.apartmenttherapy.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Cool Hunting",
+        "link": "https://coolhunting.com/feed/",
+        "description": "Informing the future since 2003",
+        "homepageLink": "https://coolhunting.com",
+        "icon": "https://coolhunting.com/wp-content/uploads/2023/06/ch-favicon-100x100.png?crop=1",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Swissmiss",
+        "link": "http://feeds2.feedburner.com/Swissmiss",
+        "description": "swissmiss is an online garden (aka design blog) run by Tina Roth Eisenberg, a Swiss designer gone NYC.",
+        "homepageLink": "https://www.swiss-miss.com",
+        "icon": "https://icon.horse/icon/www.swiss-miss.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "theSkimm",
+        "link": "https://www.theskimm.com/rss/feed.xml",
+        "description": "Your go-to for the info and tools you need to live your smartest life.",
+        "homepageLink": "https://www.theskimm.com",
+        "icon": "https://www.theskimm.com/images/skimm-web-app-icon-512x512.png",
+        "useFeedIcon": false
       }
     ]
   },
@@ -1405,6 +1501,102 @@
         "description": "Corporate news releases, statements, and notes for media issued by the World Health Organization.",
         "homepageLink": "https://www.who.int/",
         "icon": "https://icon.horse/icon/www.who.int",
+        "useFeedIcon": false
+      },
+      {
+        "name": "KFF Health News",
+        "link": "https://kffhealthnews.org/feed/",
+        "description": "KFF Health News produces in-depth journalism on health issues and is a core operating program of KFF.",
+        "homepageLink": "https://kffhealthnews.org/",
+        "icon": "https://kffhealthnews.org/wp-content/uploads/sites/8/2023/04/kffhealthnews-icon.png?w=32",
+        "useFeedIcon": false
+      },
+      {
+        "name": "STAT News",
+        "link": "https://www.statnews.com/feed/",
+        "description": "Reporting from the frontiers of health and medicine",
+        "homepageLink": "https://www.statnews.com/",
+        "icon": "https://www.statnews.com/wp-content/uploads/2023/06/cropped-STAT-Favicon-Round-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "NPR Shots",
+        "link": "https://feeds.npr.org/103537970/rss.xml",
+        "description": "NPR's former health blog.",
+        "homepageLink": "https://www.npr.org/templates/story/story.php?storyId=103537970",
+        "icon": "https://media.npr.org/images/podcasts/primary/npr_generic_image_300.jpg?s=200",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Science-Based Medicine",
+        "link": "https://sciencebasedmedicine.org/feed/",
+        "description": "Exploring issues and controversies in the relationship between science and medicine",
+        "homepageLink": "https://sciencebasedmedicine.org",
+        "icon": "https://icon.horse/icon/sciencebasedmedicine.org",
+        "useFeedIcon": false
+      },
+      {
+        "name": "NutritionFacts.org",
+        "link": "https://nutritionfacts.org/feed/",
+        "description": "The Latest in Nutrition Research",
+        "homepageLink": "https://nutritionfacts.org/",
+        "icon": "https://icon.horse/icon/nutritionfacts.org",
+        "useFeedIcon": false
+      },
+      {
+        "name": "BBC Health",
+        "link": "https://feeds.bbci.co.uk/news/health/rss.xml",
+        "description": "BBC News - Health",
+        "homepageLink": "https://www.bbc.co.uk/news/health",
+        "icon": "https://news.bbcimg.co.uk/nol/shared/img/bbc_news_120x60.gif",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Guardian Health",
+        "link": "https://www.theguardian.com/society/health/rss",
+        "description": "Health news, features, and analysis from The Guardian.",
+        "homepageLink": "https://www.theguardian.com/society/health",
+        "icon": "https://assets.guim.co.uk/images/guardian-logo-rss.c45beb1bafa34b347ac333af2e6fe23f.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Nature Medicine",
+        "link": "https://www.nature.com/nm.rss",
+        "description": "Original research articles published in Nature Medicine range from basic findings that have clear implications for disease pathogenesis and therapy to the earliest phases of human investigation. Aiming to keep Ph.D. and M.D. readers informed of a wide range of biomedical…",
+        "homepageLink": "https://www.nature.com/nm/",
+        "icon": "https://icon.horse/icon/feeds.nature.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "CDC Media Releases",
+        "link": "https://tools.cdc.gov/api/v2/resources/media/132608.rss",
+        "description": "Welcome to the CDC Online Newsroom, a one-stop source for journalists seeking public health information. Global media and the general public can access current and archived press releases, media advis",
+        "homepageLink": "https://www.cdc.gov/media/index.html",
+        "icon": "https://www.cdc.gov/images/newsroom.jpg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "PsyPost",
+        "link": "https://www.psypost.org/feed/",
+        "description": "Reporting the latest scientific research on behavior, cognition and society",
+        "homepageLink": "https://www.psypost.org/",
+        "icon": "https://www.psypost.org/wp-content/uploads/2022/03/cropped-PsyPost-blue-brain-logo-no-name-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Neuroscience News",
+        "link": "https://neurosciencenews.com/feed/",
+        "description": "Neuroscience News provides research news for neuroscience, neurology, psychology, AI, brain science, mental health, robotics and cognitive sciences.",
+        "homepageLink": "https://neurosciencenews.com/",
+        "icon": "https://neurosciencenews.com/files/2020/08/cropped-Neuroscience-News-Site-Icon-512-comp-32x32.jpg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Greater Good Magazine",
+        "link": "https://greatergood.berkeley.edu/site/rss/all",
+        "description": "Science-based insights for well-being and a meaningful life from UC Berkeley.",
+        "homepageLink": "https://greatergood.berkeley.edu",
+        "icon": "https://icon.horse/icon/greatergood.berkeley.edu",
         "useFeedIcon": false
       }
     ]
@@ -1453,7 +1645,7 @@
         "useFeedIcon": false
       },
       {
-        "name": "Bon App\u00e9tit",
+        "name": "Bon Appétit",
         "link": "https://www.bonappetit.com/feed/rss",
         "description": "The latest from www.bonappetit.com",
         "homepageLink": "https://www.bonappetit.com",
@@ -1474,6 +1666,94 @@
         "description": "A national site covering food and dining culture, with 23 city sites tracking local dining scenes across hundreds of maps.",
         "homepageLink": "https://www.eater.com",
         "icon": "https://platform.eater.com/wp-content/uploads/sites/2/2025/06/images.png?w=150&h=150&crop=1",
+        "useFeedIcon": false
+      },
+      {
+        "name": "David Lebovitz",
+        "link": "https://www.davidlebovitz.com/feed/",
+        "description": "Baking and cooking recipes for everyone",
+        "homepageLink": "https://www.davidlebovitz.com/",
+        "icon": "https://icon.horse/icon/www.davidlebovitz.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Budget Bytes",
+        "link": "https://www.budgetbytes.com/feed/",
+        "description": "Delicious Recipes Designed for Small Budgets",
+        "homepageLink": "https://www.budgetbytes.com/",
+        "icon": "https://www.budgetbytes.com/wp-content/uploads/2022/05/cropped-cropped-favicon-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Cookie and Kate",
+        "link": "https://cookieandkate.com/feed/",
+        "description": "Whole Foods and Vegetarian Recipe Blog",
+        "homepageLink": "https://cookieandkate.com/",
+        "icon": "https://cookieandkate.com/images/2024/10/cropped-favicon-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Love and Lemons",
+        "link": "https://www.loveandlemons.com/feed/",
+        "description": "Healthy, whole food, vegan and vegetarian recipes",
+        "homepageLink": "https://www.loveandlemons.com/",
+        "icon": "https://icon.horse/icon/www.loveandlemons.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Sally's Baking Addiction",
+        "link": "https://sallysbakingaddiction.com/feed/",
+        "description": "Trusted Recipes from a Self-Taught Baker",
+        "homepageLink": "https://sallysbakingaddiction.com/",
+        "icon": "https://sallysbakingaddiction.com/wp-content/uploads/2026/01/cropped-favicon-2-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "101 Cookbooks",
+        "link": "https://www.101cookbooks.com/feed",
+        "description": "When you own over 100 cookbooks, it is time to stop buying, and start cooking. This site chronicles a cookbook collection, one recipe at a time.",
+        "homepageLink": "https://www.101cookbooks.com/",
+        "icon": "https://www.101cookbooks.com/wp-content/uploads/2018/05/cropped-101fav-1-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "King Arthur Baking",
+        "link": "https://www.kingarthurbaking.com/blog/feed",
+        "description": "Step-by-step recipes and baking tips from America's oldest flour company: King Arthur.",
+        "homepageLink": "https://www.kingarthurbaking.com/",
+        "icon": "https://icon.horse/icon/www.kingarthurbaking.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "NYT Dining & Wine",
+        "link": "https://rss.nytimes.com/services/xml/rss/nyt/DiningandWine.xml",
+        "description": "Recipes, cooking tips, and food culture from The New York Times.",
+        "homepageLink": "https://www.nytimes.com/section/food",
+        "icon": "https://static01.nyt.com/images/misc/NYT_logo_rss_250x40.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Kitchn",
+        "link": "https://www.thekitchn.com/main.rss",
+        "description": "Inspiring cooks, nourishing homes",
+        "homepageLink": "https://www.thekitchn.com",
+        "icon": "https://icon.horse/icon/www.thekitchn.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Downshiftology",
+        "link": "https://downshiftology.com/feed/",
+        "description": "Healthy eating, living and travel.",
+        "homepageLink": "https://downshiftology.com/",
+        "icon": "https://icon.horse/icon/downshiftology.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Half Baked Harvest",
+        "link": "https://www.halfbakedharvest.com/feed/",
+        "description": "Made with Love",
+        "homepageLink": "https://www.halfbakedharvest.com/",
+        "icon": "https://www.halfbakedharvest.com/wp-content/uploads/2026/04/cropped-HBH-symbol_favicon-32x32.png",
         "useFeedIcon": false
       }
     ]
@@ -1498,7 +1778,7 @@
         "useFeedIcon": false
       },
       {
-        "name": "Cond\u00e9 Nast Traveler",
+        "name": "Condé Nast Traveler",
         "link": "https://www.cntraveler.com/feed/rss",
         "description": "The latest from www.cntraveler.com",
         "homepageLink": "https://www.cntraveler.com",
@@ -1519,6 +1799,78 @@
         "description": "Latest travel news and reviews on UK and world holidays, travel guides to global destinations, city breaks, hotels and restaurant information from the Guardian, the world's leading liberal voice",
         "homepageLink": "https://www.theguardian.com/uk/travel",
         "icon": "https://assets.guim.co.uk/images/guardian-logo-rss.c45beb1bafa34b347ac333af2e6fe23f.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Atlas Obscura",
+        "link": "https://www.atlasobscura.com/feeds/latest",
+        "description": "New wonders and curiosities added to the Atlas.",
+        "homepageLink": "https://www.atlasobscura.com",
+        "icon": "https://icon.horse/icon/www.atlasobscura.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "One Mile at a Time",
+        "link": "https://onemileatatime.com/feed/",
+        "description": "The latest travel news, reviews, and strategies to maximize elite travel status. Earn more miles, points, and rewards with top credit card offers.",
+        "homepageLink": "https://onemileatatime.com/",
+        "icon": "https://cdn.onemileatatime.com/wp-content/uploads/2021/02/cropped-cropped-favicon.png?width=32&quality=75&height=32&aspect_ratio=1%3A1",
+        "useFeedIcon": false
+      },
+      {
+        "name": "View from the Wing",
+        "link": "https://viewfromthewing.com/feed/",
+        "description": "Thought Leader in Travel",
+        "homepageLink": "https://viewfromthewing.com/",
+        "icon": "https://icon.horse/icon/viewfromthewing.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Legal Nomads",
+        "link": "https://www.legalnomads.com/feed/",
+        "description": "Curious about everything",
+        "homepageLink": "https://www.legalnomads.com/",
+        "icon": "https://www.legalnomads.com/wp-content/uploads/2021/06/LNavicon_32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Roads & Kingdoms",
+        "link": "https://roadsandkingdoms.com/feed/",
+        "description": "Food, Travel, Journalism.",
+        "homepageLink": "https://roadsandkingdoms.com/",
+        "icon": "https://icon.horse/icon/roadsandkingdoms.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Adventurous Kate",
+        "link": "https://www.adventurouskate.com/feed/",
+        "description": "The Solo Female Travel Blog",
+        "homepageLink": "https://www.adventurouskate.com/",
+        "icon": "https://www.adventurouskate.com/wp-content/uploads/2023/04/cropped-favicon-32x32.jpg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "BBC Travel",
+        "link": "https://www.bbc.com/travel/feed.rss",
+        "description": "BBC Travel - travel guides, tips and articles from experts at the BBC.",
+        "homepageLink": "https://www.bbc.com/",
+        "icon": "https://static.bbci.co.uk/travel/1.5.2/img/feed_logo.gif",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Matador Network",
+        "link": "https://matadornetwork.com/feed/",
+        "description": "Travel Fearlessly",
+        "homepageLink": "https://matadornetwork.com/",
+        "icon": "https://matadornetwork.com/wp-content/uploads/2018/05/Matador-Logo.svg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "YTravel Blog",
+        "link": "https://www.ytravelblog.com/feed/",
+        "description": "Learning how to travel more and create better memories",
+        "homepageLink": "https://www.ytravelblog.com",
+        "icon": "https://www.ytravelblog.com/wp-content/uploads/2020/04/cropped-yTravel-logo-favicon-32x32.png",
         "useFeedIcon": false
       }
     ]
@@ -1561,7 +1913,7 @@
       {
         "name": "99% Invisible",
         "link": "https://feeds.simplecast.com/BqbsxVfO",
-        "description": "99% Invisible is about all the thought that goes into the things we don\u2019t think about \u2014 the unnoticed architecture and design that shape our world.",
+        "description": "99% Invisible is about all the thought that goes into the things we don’t think about — the unnoticed architecture and design that shape our world.",
         "homepageLink": "https://99percentinvisible.org/",
         "icon": "https://image.simplecastcdn.com/images/8436e3c1-2479-4466-ac48-fa58259960bb/a6d5b177-ab5d-430d-b3f2-b393a09d8101/3000x3000/sxm-cover-99percentinvisible-r2025-3000x3000-final.jpg?aid=rss_feed",
         "useFeedIcon": true
@@ -1577,17 +1929,9 @@
       {
         "name": "Science Vs",
         "link": "https://feeds.megaphone.fm/sciencevs",
-        "description": "There are a lot of strong opinions, but then there\u2019s SCIENCE. Science Vs takes on fads, wizardry, and the internet to find out what\u2019s fact, what\u2019s not, and what\u2019s somewhere in between.",
+        "description": "There are a lot of strong opinions, but then there’s SCIENCE. Science Vs takes on fads, wizardry, and the internet to find out what’s fact, what’s not, and what’s somewhere in between.",
         "homepageLink": "https://gimletmedia.com/shows/science-vs",
         "icon": "https://megaphone.imgix.net/podcasts/f521b120-2c30-11e6-b5f3-63ee984ee1a4/image/e7470287efbfa0aff068175bb6c31805.jpg?ixlib=rails-4.3.1&max-w=3000&max-h=3000&fit=crop&auto=format,compress",
-        "useFeedIcon": true
-      },
-      {
-        "name": "The Tim Ferriss Show",
-        "link": "https://tim.blog/feed/podcast/",
-        "description": "The Tim Ferriss Show is often the #1 business podcast on all of Apple Podcasts. It is the first business/interview podcast to pass 1,000,000,000 downloads.",
-        "homepageLink": "https://tim.blog/podcast/",
-        "icon": "https://icon.horse/icon/tim.blog",
         "useFeedIcon": true
       },
       {
@@ -1625,7 +1969,7 @@
       {
         "name": "Decoder with Nilay Patel",
         "link": "https://feeds.megaphone.fm/recodedecode",
-        "description": "A show about big ideas \u2014 and other problems. Hosted by Nilay Patel, Decoder features interviews with leaders in tech, business, and policy.",
+        "description": "A show about big ideas — and other problems. Hosted by Nilay Patel, Decoder features interviews with leaders in tech, business, and policy.",
         "homepageLink": "https://www.theverge.com/decoder-podcast-with-nilay-patel",
         "icon": "https://megaphone.imgix.net/podcasts/5c6a4f4a-e69c-11e8-8066-17a10182e4c8/image/The_Verge_Decoder_Tileart_3000.jpg?ixlib=rails-4.3.1&max-w=3000&max-h=3000&fit=crop&auto=format,compress",
         "useFeedIcon": true
@@ -1692,14 +2036,6 @@
         "useFeedIcon": true
       },
       {
-        "name": "Garbage Day",
-        "link": "https://garbageday.substack.com/feed",
-        "description": "A newsletter about having fun on the internet. By Ryan Broderick.",
-        "homepageLink": "https://www.garbageday.email",
-        "icon": "https://substackcdn.com/image/fetch/$s_!SglS!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F15a0a2fa-1c51-449c-a524-dd4267ca18cd_512x512.png",
-        "useFeedIcon": true
-      },
-      {
         "name": "The Browser",
         "link": "https://thebrowser-feed.nfshost.com/thebrowser.xml",
         "description": "Writing worth reading. We select five pieces of writing each day that we think are of lasting value.",
@@ -1754,6 +2090,698 @@
         "homepageLink": "https://www.tangle.news",
         "icon": "https://www.readtangle.com/favicon.png",
         "useFeedIcon": true
+      },
+      {
+        "name": "Dense Discovery",
+        "link": "https://www.densediscovery.com/feed/",
+        "description": "A weekly dispatch of curated links worth your time. Covering culture, tech, design, art, sustainability, urbanism and more.",
+        "homepageLink": "https://www.densediscovery.com",
+        "icon": "https://www.densediscovery.com/img/logo.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Marginal Revolution",
+        "link": "https://marginalrevolution.com/feed",
+        "description": "Small Steps Toward A Much Better World",
+        "homepageLink": "https://marginalrevolution.com/",
+        "icon": "https://marginalrevolution.com/wp-content/uploads/2015/10/cropped-MR-logo-thumbnail-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "One Useful Thing",
+        "link": "https://www.oneusefulthing.org/feed",
+        "description": "Trying to understand the implications of AI for work, education, and life. By Prof. Ethan Mollick",
+        "homepageLink": "https://www.oneusefulthing.org",
+        "icon": "https://substackcdn.com/image/fetch/$s_!hyZZ!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fbucketeer-e05bbc84-baa3-437e-9518-adb32be77984.s3.amazonaws.com%2Fpublic%2Fimages%2Fcd2ee4f7-3e71-42f0-92eb-4d3018127e08_1024x1024.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Astral Codex Ten",
+        "link": "https://www.astralcodexten.com/feed",
+        "description": "P(A|B) = [P(A)*P(B|A)]/P(B), all the rest is commentary.",
+        "homepageLink": "https://www.astralcodexten.com",
+        "icon": "https://substackcdn.com/image/fetch/$s_!bGN2!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fbucketeer-e05bbc84-baa3-437e-9518-adb32be77984.s3.amazonaws.com%2Fpublic%2Fimages%2F430241cb-ade5-4316-b1c9-6e3fe6e63e5e_256x256.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Noahpinion",
+        "link": "https://www.noahpinion.blog/feed",
+        "description": "Economics and other interesting stuff",
+        "homepageLink": "https://www.noahpinion.blog",
+        "icon": "https://substackcdn.com/image/fetch/$s_!l14h!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fbucketeer-e05bbc84-baa3-437e-9518-adb32be77984.s3.amazonaws.com%2Fpublic%2Fimages%2F04281755-2cd6-42e5-a496-e69153abebb2_281x281.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Lenny's Newsletter",
+        "link": "https://www.lennysnewsletter.com/feed",
+        "description": "Deeply researched product, growth, and career advice for product leaders, founders, and ambitious builders.",
+        "homepageLink": "https://www.lennysnewsletter.com",
+        "icon": "https://substackcdn.com/image/fetch/$s_!8MSN!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F441213db-4824-4e48-9d28-a3a18952cbfc_592x592.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Garbage Day",
+        "link": "https://rss.beehiiv.com/feeds/owMwaGYU36.xml",
+        "description": "We doomscroll so you don't have to.",
+        "homepageLink": "https://www.garbageday.email/",
+        "icon": "https://media.beehiiv.com/cdn-cgi/image/fit=scale-down,format=auto,onerror=redirect,quality=80/uploads/publication/logo/cc1a45b3-0b3e-458a-b560-de940fc053f2/GD-ServerIcon.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Experimental History",
+        "link": "https://www.experimental-history.com/feed",
+        "description": "1) Find what's true and make it useful. 2) Publish every other Tuesday. 3) Photo cred: my dad.",
+        "homepageLink": "https://www.experimental-history.com",
+        "icon": "https://substackcdn.com/image/fetch/$s_!VtWA!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fbucketeer-e05bbc84-baa3-437e-9518-adb32be77984.s3.amazonaws.com%2Fpublic%2Fimages%2Fe1a1b3b4-5f35-4876-a0d5-449398201e1f_1171x1171.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Import AI",
+        "link": "https://importai.substack.com/feed",
+        "description": "Import AI is a weekly newsletter about artificial intelligence based on detailed analysis of cutting-edge research.",
+        "homepageLink": "https://importai.substack.com",
+        "icon": "https://substackcdn.com/image/fetch/$s_!3yYS!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fd6d17996-2bef-40a4-abe3-be72a0e8a227_258x258.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Slow Boring",
+        "link": "https://www.slowboring.com/feed",
+        "description": "Start your day with pragmatic takes on politics and public policy.",
+        "homepageLink": "https://www.slowboring.com",
+        "icon": "https://substackcdn.com/image/fetch/$s_!gzxV!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fceeb681e-a14d-4bbb-a8fe-951c29603e3f_256x256.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Benedict Evans",
+        "link": "https://www.ben-evans.com/benedictevans?format=rss",
+        "description": "Weekly newsletter analyzing technology, media, and business trends.",
+        "homepageLink": "https://www.ben-evans.com/benedictevans/",
+        "icon": "https://icon.horse/icon/www.ben-evans.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Generalist",
+        "link": "https://www.generalist.com/feed",
+        "description": "The people, companies, and technologies shaping the future.",
+        "homepageLink": "https://www.generalist.com",
+        "icon": "https://substackcdn.com/image/fetch/$s_!hCZr!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F2dfe63cd-67ea-49ba-92df-930520a822a0_500x500.png",
+        "useFeedIcon": false
+      }
+    ]
+  },
+  {
+    "name": "Indie Web",
+    "feeds": [
+      {
+        "name": "Daring Fireball",
+        "link": "https://daringfireball.net/feeds/main",
+        "description": "By John Gruber",
+        "homepageLink": "https://daringfireball.net/",
+        "icon": "https://icon.horse/icon/daringfireball.net",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Simon Willison's Weblog",
+        "link": "https://simonwillison.net/atom/everything/",
+        "description": "Notes on software engineering, SQLite, Datasette, and AI.",
+        "homepageLink": "https://simonwillison.net/",
+        "icon": "https://icon.horse/icon/simonwillison.net",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Julia Evans",
+        "link": "https://jvns.ca/atom.xml",
+        "description": "Programming zines, debugging stories, and systems deep dives.",
+        "homepageLink": "https://jvns.ca",
+        "icon": "https://icon.horse/icon/jvns.ca",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Josh W. Comeau",
+        "link": "https://www.joshwcomeau.com/rss.xml",
+        "description": "Friendly articles and tutorials for front-end web developers. ❤️",
+        "homepageLink": "https://www.joshwcomeau.com/",
+        "icon": "https://icon.horse/icon/www.joshwcomeau.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Overreacted",
+        "link": "https://overreacted.io/rss.xml",
+        "description": "A blog by Dan Abramov",
+        "homepageLink": "https://overreacted.io/",
+        "icon": "https://github.com/gaearon.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Craig Mod",
+        "link": "https://craigmod.com/index.xml",
+        "description": "Essays and updates from craigmod.com",
+        "homepageLink": "https://craigmod.com/",
+        "icon": "https://icon.horse/icon/craigmod.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Manuel Moreale",
+        "link": "https://manuelmoreale.com/feed/rss",
+        "description": "Thoughts, Walks, and pretty pictures AKA everything I publish on my blog",
+        "homepageLink": "https://manuelmoreale.com",
+        "icon": "https://manuelmoreale.com/media/site/768b30cae2-1794047983/avatar.jpg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Robb Knight",
+        "link": "https://rknight.me/subscribe/posts/rss.xml",
+        "description": "Maker of web things, sticker merchant, viral toot-based business man, blogger, podcaster, and pizzaiolo. Human dad.",
+        "homepageLink": "https://rknight.me",
+        "icon": "https://icon.horse/icon/rknight.me",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Waxy.org",
+        "link": "https://waxy.org/feed/",
+        "description": "Andy Baio lives here",
+        "homepageLink": "https://waxy.org/",
+        "icon": "https://waxy.org/wp-content/uploads/2016/10/square_logo-150x150.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Scripting News",
+        "link": "http://scripting.com/rss.xml",
+        "description": "Dave Winer, OG blogger, podcaster, developed first apps in many categories. Old enough to know better. It's even worse than it appears.",
+        "homepageLink": "http://scripting.com/",
+        "icon": "https://imgs.scripting.com/2025/06/04/curly.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Anil Dash",
+        "link": "https://www.anildash.com/feed.xml",
+        "description": "A blog about making culture. Since 1999.",
+        "homepageLink": "https://www.anildash.com/",
+        "icon": "https://icon.horse/icon/www.anildash.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Marco.org",
+        "link": "https://marco.org/rss",
+        "description": "I’m Marco Arment, creator of Overcast, technology podcaster and writer, and coffee enthusiast.",
+        "homepageLink": "https://marco.org/",
+        "icon": "https://icon.horse/icon/marco.org",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Xe Iaso",
+        "link": "https://xeiaso.net/blog.rss",
+        "description": "Thoughts and musings from Xe Iaso",
+        "homepageLink": "https://xeiaso.net/",
+        "icon": "https://icon.horse/icon/xeiaso.net",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Molly White",
+        "link": "https://www.citationneeded.news/rss/",
+        "description": "A critical look at the cryptocurrency industry and the broader technology world.",
+        "homepageLink": "https://www.citationneeded.news/",
+        "icon": "https://www.citationneeded.news/favicon.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Bartosz Ciechanowski",
+        "link": "https://ciechanow.ski/atom.xml",
+        "description": "Recent content on Bartosz Ciechanowski",
+        "homepageLink": "https://ciechanow.ski/",
+        "icon": "https://icon.horse/icon/ciechanow.ski",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Derek Sivers",
+        "link": "https://sive.rs/feed.xml",
+        "description": "everything from my site: articles, tweets, book notes, interviews, etc.",
+        "homepageLink": "https://sive.rs",
+        "icon": "https://icon.horse/icon/sive.rs",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Pluralistic",
+        "link": "https://pluralistic.net/feed/",
+        "description": "No trackers, no ads. Black type, white background. Privacy policy: we don't collect or retain any data at all ever period.",
+        "homepageLink": "https://pluralistic.net",
+        "icon": "https://i0.wp.com/pluralistic.net/wp-content/uploads/2020/02/cropped-guillotine-French-Revolution.jpg?fit=32%2C32&ssl=1",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Cassidy Williams",
+        "link": "https://blog.cassidoo.co/rss.xml",
+        "description": "I'm Cassidy Williams, a software engineer, mom, and overall nerd in Chicago. I write about tech, projects, and whatever else I'm thinking about!",
+        "homepageLink": "https://cassidoo.co/",
+        "icon": "https://icon.horse/icon/cassidoo.co",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Gwern.net",
+        "link": "https://gwern.substack.com/feed",
+        "description": "Latest gwern.net updates, interesting links, and reviews",
+        "homepageLink": "https://gwern.substack.com",
+        "icon": "https://substackcdn.com/image/fetch/$s_!rpC9!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fbucketeer-e05bbc84-baa3-437e-9518-adb32be77984.s3.amazonaws.com%2Fpublic%2Fimages%2F5860611c-2de0-45a7-99a0-dc1b248b0199_1280x1280.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Mitchell Hashimoto",
+        "link": "https://mitchellh.com/feed.xml",
+        "description": "Mitchell Hashimoto's personal website.",
+        "homepageLink": "https://mitchellh.com",
+        "icon": "https://icon.horse/icon/mitchellh.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Maggie Appleton",
+        "link": "https://maggieappleton.com/rss.xml",
+        "description": "Essays on programming, design, and anthropology",
+        "homepageLink": "https://maggieappleton.com",
+        "icon": "https://icon.horse/icon/maggieappleton.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Robin Rendle",
+        "link": "https://robinrendle.com/feed.xml",
+        "description": "Notes from the field.",
+        "homepageLink": "https://robinrendle.com/",
+        "icon": "https://icon.horse/icon/robinrendle.com",
+        "useFeedIcon": false
+      }
+    ]
+  },
+  {
+    "name": "Sports",
+    "feeds": [
+      {
+        "name": "ESPN Top Headlines",
+        "link": "https://www.espn.com/espn/rss/news",
+        "description": "Latest TOP news from www.espn.com",
+        "homepageLink": "https://www.espn.com",
+        "icon": "https://a.espncdn.com/i/espn/teamlogos/lrg/trans/espn_dotcom_black.gif",
+        "useFeedIcon": false
+      },
+      {
+        "name": "BBC Sport",
+        "link": "https://feeds.bbci.co.uk/sport/rss.xml",
+        "description": "BBC Sport - Sport Front Page",
+        "homepageLink": "https://www.bbc.co.uk/sport",
+        "icon": "http://news.bbc.co.uk/sol/shared/img/sport_120x60.gif",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Guardian Sport",
+        "link": "https://www.theguardian.com/uk/sport/rss",
+        "description": "Sports news, live coverage, and commentary from The Guardian.",
+        "homepageLink": "https://www.theguardian.com/uk/sport",
+        "icon": "https://assets.guim.co.uk/images/guardian-logo-rss.c45beb1bafa34b347ac333af2e6fe23f.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Guardian Football",
+        "link": "https://www.theguardian.com/football/rss",
+        "description": "Football news, match reports, and analysis from The Guardian.",
+        "homepageLink": "https://www.theguardian.com/football",
+        "icon": "https://assets.guim.co.uk/images/guardian-logo-rss.c45beb1bafa34b347ac333af2e6fe23f.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "CBS Sports",
+        "link": "https://www.cbssports.com/rss/headlines/",
+        "description": "The latest sports news from CBSSports.com",
+        "homepageLink": "https://www.cbssports.com",
+        "icon": "https://sports.cbsimg.net/fly/images/cbssports/logo-digital.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Defector",
+        "link": "https://defector.com/feed",
+        "description": "The last good website.",
+        "homepageLink": "https://defector.com/",
+        "icon": "https://lede-admin.defector.com/wp-content/uploads/sites/28/2023/09/cropped-defector-circle_avatar512-1.png?w=32",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Autosport",
+        "link": "https://www.autosport.com/rss/all/news/",
+        "description": "Formula 1, MotoGP, WEC, and motorsport news and analysis.",
+        "homepageLink": "https://www.autosport.com/",
+        "icon": "https://icon.horse/icon/www.autosport.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Motorsport.com",
+        "link": "https://www.motorsport.com/rss/all/news/",
+        "description": "Global motorsport news, results, and race coverage.",
+        "homepageLink": "https://www.motorsport.com/",
+        "icon": "https://icon.horse/icon/www.motorsport.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Race",
+        "link": "https://www.the-race.com/rss/",
+        "description": "All the latest motorsport news, videos and podcasts - both on track and online with F1, MotoGP and more.",
+        "homepageLink": "https://www.the-race.com/",
+        "icon": "https://www.the-race.com/favicon.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Cyclingnews",
+        "link": "https://www.cyclingnews.com/feeds.xml",
+        "description": "All the latest content from the Cyclingnews team",
+        "homepageLink": "https://www.cyclingnews.com/",
+        "icon": "https://icon.horse/icon/www.cyclingnews.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "ESPNcricinfo",
+        "link": "https://www.cricinfo.com/rss/content/story/feeds/0.xml",
+        "description": "Visit Cricinfo.com for up-to-the-minute cricket news, breaking cricket news, live cricket commentary, ball-by-ball commentary, cricket video, cricket audio and features.",
+        "homepageLink": "https://www.cricinfo.com/",
+        "icon": "https://lwassets.hscicdn.com/espncricinfo/espncinew.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "SB Nation",
+        "link": "https://www.sbnation.com/rss/index.xml",
+        "description": "Come fan with us. SB Nation is the largest independent sports media brand, consisting of SBNation.com, MMAFighting.com and over 300 fan-centric team communities.",
+        "homepageLink": "https://www.sbnation.com",
+        "icon": "https://platform.sbnation.com/wp-content/uploads/sites/2/2025/07/200x200.png?w=150&h=150&crop=1",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Awful Announcing",
+        "link": "https://awfulannouncing.com/feed",
+        "description": "All things sports media",
+        "homepageLink": "https://awfulannouncing.com/",
+        "icon": "https://awfulannouncing.com/wp-content/uploads/sites/94/2024/06/cropped-AA_Logo_L-32x32.jpg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Yahoo Sports",
+        "link": "https://sports.yahoo.com/rss/",
+        "description": "Yahoo! Sports - Comprehensive news, scores, standings, fantasy games, rumors, and more",
+        "homepageLink": "https://sports.yahoo.com",
+        "icon": "https://s.yimg.com/cv/apiv2/uhlog/uh.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "TalkSport",
+        "link": "https://talksport.com/feed/",
+        "description": "The world's biggest sports radio station",
+        "homepageLink": "https://talksport.com",
+        "icon": "https://talksport.com/wp-content/uploads/2026/03/talkSPORT-Favicon.png?strip=all&w=32",
+        "useFeedIcon": false
+      },
+      {
+        "name": "ESPN NFL",
+        "link": "https://www.espn.com/espn/rss/nfl/news",
+        "description": "Latest NFL news from www.espn.com",
+        "homepageLink": "https://www.espn.com",
+        "icon": "https://a.espncdn.com/i/espn/teamlogos/lrg/trans/espn_dotcom_black.gif",
+        "useFeedIcon": false
+      },
+      {
+        "name": "ESPN NBA",
+        "link": "https://www.espn.com/espn/rss/nba/news",
+        "description": "Latest NBA news from www.espn.com",
+        "homepageLink": "https://www.espn.com",
+        "icon": "https://a.espncdn.com/i/espn/teamlogos/lrg/trans/espn_dotcom_black.gif",
+        "useFeedIcon": false
+      }
+    ]
+  },
+  {
+    "name": "Finance",
+    "feeds": [
+      {
+        "name": "A Wealth of Common Sense",
+        "link": "https://awealthofcommonsense.com/feed/",
+        "description": "Personal Finance, Investments & Markets",
+        "homepageLink": "https://awealthofcommonsense.com",
+        "icon": "https://icon.horse/icon/awealthofcommonsense.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Financial Samurai",
+        "link": "https://www.financialsamurai.com/feed/",
+        "description": "Slicing Through Money's Mysteries",
+        "homepageLink": "https://www.financialsamurai.com/",
+        "icon": "https://www.financialsamurai.com/wp-content/uploads/2017/02/cropped-FinancialSamurai-Site-Icon-700x700-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Mr. Money Mustache",
+        "link": "https://www.mrmoneymustache.com/feed/",
+        "description": "Early Retirement through Badassity",
+        "homepageLink": "https://www.mrmoneymustache.com",
+        "icon": "https://icon.horse/icon/www.mrmoneymustache.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Calculated Risk",
+        "link": "http://feeds.feedburner.com/CalculatedRisk",
+        "description": "Finance and Economics",
+        "homepageLink": "http://www.calculatedriskblog.com/",
+        "icon": "https://icon.horse/icon/www.calculatedriskblog.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Wolf Street",
+        "link": "https://wolfstreet.com/feed/",
+        "description": "The stories behind business, finance, and money",
+        "homepageLink": "https://wolfstreet.com",
+        "icon": "https://icon.horse/icon/wolfstreet.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Big Picture",
+        "link": "https://ritholtz.com/feed/",
+        "description": "Macro Perspective on the Capital Markets, Economy, Geopolitics, Technology, and Digital Media",
+        "homepageLink": "https://ritholtz.com",
+        "icon": "https://icon.horse/icon/ritholtz.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Klement on Investing",
+        "link": "https://klementoninvesting.substack.com/feed",
+        "description": "Thoughts on financial markets by a grumpy, middle-aged German. What more do you want?",
+        "homepageLink": "https://klementoninvesting.substack.com",
+        "icon": "https://substackcdn.com/image/fetch/$s_!Bggz!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F5205a4f7-7b8d-4bb0-a42a-f87ec546784a_306x306.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Abnormal Returns",
+        "link": "https://abnormalreturns.com/feed/",
+        "description": "Forecast-free since 2005",
+        "homepageLink": "https://abnormalreturns.com",
+        "icon": "https://abnormalreturns.com/wp-content/uploads/2017/05/cropped-AR-32x32.jpg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Guardian Business",
+        "link": "https://www.theguardian.com/uk/business/rss",
+        "description": "Latest financial, market & economic news and analysis from The Guardian",
+        "homepageLink": "https://www.theguardian.com/uk/business",
+        "icon": "https://assets.guim.co.uk/images/guardian-logo-rss.c45beb1bafa34b347ac333af2e6fe23f.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "BBC Business",
+        "link": "https://feeds.bbci.co.uk/news/business/rss.xml",
+        "description": "BBC News - Business",
+        "homepageLink": "https://www.bbc.co.uk/news/business",
+        "icon": "https://news.bbcimg.co.uk/nol/shared/img/bbc_news_120x60.gif",
+        "useFeedIcon": false
+      },
+      {
+        "name": "NYT Business",
+        "link": "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml",
+        "description": "Business, markets, economy, and technology news from The New York Times.",
+        "homepageLink": "https://www.nytimes.com/section/business",
+        "icon": "https://static01.nyt.com/images/misc/NYT_logo_rss_250x40.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "NPR Economy",
+        "link": "https://feeds.npr.org/1017/rss.xml",
+        "description": "Understand the economic forces shaping daily life. Follow NPR for stories on inflation, affordability, consumer spending and jobs, plus episodes of Planet Money and The Indicator.",
+        "homepageLink": "https://www.npr.org/templates/story/story.php?storyId=1017",
+        "icon": "https://media.npr.org/images/podcasts/primary/npr_generic_image_300.jpg?s=200",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Of Dollars And Data",
+        "link": "https://ofdollarsanddata.com/feed/",
+        "description": "Act Smarter. Live Richer.",
+        "homepageLink": "https://ofdollarsanddata.com",
+        "icon": "https://ofdollarsanddata.com/wp-content/uploads/2020/06/cropped-small_logo_only-32x32.jpg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "The Economist: Finance & Economics",
+        "link": "https://www.economist.com/finance-and-economics/rss.xml",
+        "description": "Global economics, markets, and financial analysis from The Economist.",
+        "homepageLink": "https://www.economist.com/finance-and-economics",
+        "icon": "https://icon.horse/icon/www.economist.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Seeking Alpha Market Currents",
+        "link": "https://seekingalpha.com/market_currents.xml",
+        "description": "Real-time financial market news and equities updates.",
+        "homepageLink": "https://seekingalpha.com/news/all",
+        "icon": "https://icon.horse/icon/seekingalpha.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "MishTalk",
+        "link": "https://mishtalk.com/feed/",
+        "description": "Global Economic Trend Analysis",
+        "homepageLink": "https://mishtalk.com",
+        "icon": "https://i0.wp.com/mishtalk.com/wp-content/uploads/2023/02/cropped-favicon.png?fit=32%2C32&quality=80&ssl=1",
+        "useFeedIcon": false
+      },
+      {
+        "name": "NerdWallet",
+        "link": "https://www.nerdwallet.com/blog/feed/",
+        "description": "NerdWallet is a free tool to find you the best credit cards, cd rates, savings, checking accounts, scholarships, healthcare and airlines. Start here to maximize your rewards or minimize your interest rates.",
+        "homepageLink": "https://www.nerdwallet.com/blog",
+        "icon": "https://www.nerdwallet.com/blog/content/favicon.ico",
+        "useFeedIcon": false
+      }
+    ]
+  },
+  {
+    "name": "Film & Music",
+    "feeds": [
+      {
+        "name": "Letterboxd Journal",
+        "link": "https://letterboxd.com/journal/rss/",
+        "description": "Letterboxd Journal",
+        "homepageLink": "https://letterboxd.com/journal/",
+        "icon": "https://icon.horse/icon/letterboxd.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "RogerEbert.com",
+        "link": "https://www.rogerebert.com/feed",
+        "description": "Movie reviews and ratings by Film Critic Roger Ebert",
+        "homepageLink": "https://www.rogerebert.com",
+        "icon": "https://www.rogerebert.com/wp-content/uploads/2024/07/cropped-favicon-196x196-1-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Consequence",
+        "link": "https://consequence.net/feed/",
+        "description": "Music, Film, TV and Pop Culture News for the Mainstream and Underground",
+        "homepageLink": "https://consequence.net",
+        "icon": "https://consequence.net/wp-content/uploads/2021/04/Consequence-Circle-Blue.png?w=140",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Bandcamp Daily",
+        "link": "https://daily.bandcamp.com/feed",
+        "description": "Bandcamp Daily is your guide to the artists, fans and labels on Bandcamp.",
+        "homepageLink": "https://daily.bandcamp.com",
+        "icon": "https://icon.horse/icon/daily.bandcamp.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Aquarium Drunkard",
+        "link": "https://aquariumdrunkard.com/feed/",
+        "description": "Los Angeles Based Music Journal",
+        "homepageLink": "https://aquariumdrunkard.com",
+        "icon": "https://icon.horse/icon/aquariumdrunkard.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "NPR Music",
+        "link": "https://feeds.npr.org/1039/rss.xml",
+        "description": "Tiny Desks, All Songs Considered and in-depth features from NPR",
+        "homepageLink": "https://www.npr.org/templates/story/story.php?storyId=1039",
+        "icon": "https://media.npr.org/images/podcasts/primary/npr_generic_image_300.jpg?s=200",
+        "useFeedIcon": false
+      },
+      {
+        "name": "MusicRadar",
+        "link": "https://www.musicradar.com/feeds.xml",
+        "description": "All the latest content from the MusicRadar team",
+        "homepageLink": "https://www.musicradar.com/",
+        "icon": "https://icon.horse/icon/www.musicradar.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "BrooklynVegan",
+        "link": "https://www.brooklynvegan.com/feed/",
+        "description": "Music, Photos, News and more",
+        "homepageLink": "https://www.brooklynvegan.com",
+        "icon": "https://media.brooklynvegan.com/xxrzsfjkyw/uploads/2023/07/25/bv-fav-k-256.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Bright Wall/Dark Room",
+        "link": "https://www.brightwalldarkroom.com/feed/",
+        "description": "A different lens on film",
+        "homepageLink": "https://www.brightwalldarkroom.com/",
+        "icon": "https://www.brightwalldarkroom.com/wp-content/uploads/2021/09/cropped-round-logo.512-32x32.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Taste of Cinema",
+        "link": "https://www.tasteofcinema.com/feed/",
+        "description": "taste of cinema",
+        "homepageLink": "https://www.tasteofcinema.com",
+        "icon": "https://www.tasteofcinema.com/wp-content/uploads/2019/06/cropped-icon-32x32.jpg",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Pitchfork News",
+        "link": "https://pitchfork.com/feed/feed-news/rss",
+        "description": "News content RSS feed",
+        "homepageLink": "https://pitchfork.com",
+        "icon": "https://icon.horse/icon/pitchfork.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Pitchfork Reviews",
+        "link": "https://pitchfork.com/feed/feed-album-reviews/rss",
+        "description": "Album Reviews content RSS feed",
+        "homepageLink": "https://pitchfork.com",
+        "icon": "https://icon.horse/icon/pitchfork.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "No Film School",
+        "link": "https://nofilmschool.com/feeds/content-types/article.rss",
+        "description": "No Film School",
+        "homepageLink": "https://nofilmschool.com/",
+        "icon": "https://nofilmschool.com/media-library/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpbWFnZSI6Imh0dHBzOi8vYXNzZXRzLnJibC5tcy8zNDM0MjQxMy9vcmlnaW4ucG5nIiwiZXhwaXJlc19hdCI6MTgyMDgzOTgwNH0.u-sBkyo6tpbvwDanVFUL9xe3a7mAJHIJhzpHhRIvZVY/image.png?width=210",
+        "useFeedIcon": false
+      },
+      {
+        "name": "World of Reel",
+        "link": "https://www.worldofreel.com/blog?format=rss",
+        "description": "Film news, festival dispatches, and awards commentary.",
+        "homepageLink": "https://www.worldofreel.com/",
+        "icon": "https://icon.horse/icon/www.worldofreel.com",
+        "useFeedIcon": false
+      },
+      {
+        "name": "Gorilla vs. Bear",
+        "link": "https://www.gorillavsbear.net/feed/",
+        "description": "Indie music discovery, reviews, and curated mixes.",
+        "homepageLink": "https://www.gorillavsbear.net",
+        "icon": "https://townsquare.media/site/833/files/2015/08/gvb-logo-small.png",
+        "useFeedIcon": false
+      },
+      {
+        "name": "FACT Magazine",
+        "link": "https://www.factmag.com/feed/",
+        "description": "Championing the new wave of electronic art",
+        "homepageLink": "https://www.factmag.com/",
+        "icon": "https://icon.horse/icon/www.factmag.com",
+        "useFeedIcon": false
       }
     ]
   }

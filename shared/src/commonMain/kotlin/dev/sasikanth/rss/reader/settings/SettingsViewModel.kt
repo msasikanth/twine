@@ -28,10 +28,13 @@ import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.app.AppIconManager
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.billing.BillingHandler
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.model.local.User
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionResult
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlFeedGroup
 import dev.sasikanth.rss.reader.data.opml.OpmlManager
@@ -90,6 +93,7 @@ class SettingsViewModel(
   private val refreshPolicy: RefreshPolicy,
   private val imageLoader: ImageLoader,
   private val blockedWordsRepository: BlockedWordsRepository,
+  private val localNetworkPermissionManager: LocalNetworkPermissionManager,
   val availableProviders: Set<CloudServiceProvider>,
 ) : ViewModel() {
 
@@ -337,6 +341,19 @@ class SettingsViewModel(
         _state.update { it.copy(showFreeFeedLimitWarning = false) }
       }
       is SettingsEvent.OnDefaultSourceChanged -> onDefaultSourceChanged(event.sourceId)
+      SettingsEvent.ShowLocalNetworkPermissionPrompt -> {
+        _state.update {
+          it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale)
+        }
+      }
+      SettingsEvent.RequestLocalNetworkPermission -> requestLocalNetworkPermission()
+      SettingsEvent.OpenLocalNetworkSettings -> {
+        _state.update { it.copy(localNetworkPermissionPrompt = null) }
+        localNetworkPermissionManager.openAppSettings()
+      }
+      SettingsEvent.DismissLocalNetworkPermission -> {
+        _state.update { it.copy(localNetworkPermissionPrompt = null) }
+      }
     }
   }
 
@@ -383,10 +400,35 @@ class SettingsViewModel(
     viewModelScope.launch {
       val isSignedIn = provider.isSignedIn().first()
       if (isSignedIn) {
-        syncCoordinator.triggerPull()
+        val serverUrl = userRepository.currentUser()?.serverUrl
+        if (
+          !serverUrl.isNullOrBlank() &&
+            localNetworkPermissionManager.requiresPermissionForUrl(serverUrl)
+        ) {
+          _state.update {
+            it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale)
+          }
+        } else {
+          syncCoordinator.triggerPull()
+        }
       } else {
         val authUrl = oAuthManager.getAuthUrl(provider.cloudService)
         _state.update { it.copy(authUrlToOpen = authUrl) }
+      }
+    }
+  }
+
+  private fun requestLocalNetworkPermission() {
+    _state.update { it.copy(localNetworkPermissionPrompt = null) }
+    viewModelScope.launch {
+      when (localNetworkPermissionManager.requestPermission()) {
+        LocalNetworkPermissionResult.Granted -> syncCoordinator.triggerPull()
+        LocalNetworkPermissionResult.Denied -> Unit
+        LocalNetworkPermissionResult.PermanentlyDenied -> {
+          _state.update {
+            it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.OpenSettings)
+          }
+        }
       }
     }
   }

@@ -65,6 +65,7 @@ import twine.shared.generated.resources.freshRssPasswordHint
 import twine.shared.generated.resources.freshRssServerUrl
 import twine.shared.generated.resources.freshRssServerUrlLabel
 import twine.shared.generated.resources.freshRssUsername
+import twine.shared.generated.resources.localNetworkPermissionDeniedError
 
 val FRESH_RSS_LOGIN_SUCCESS_KEY =
   NavResultKey<Boolean>("dev.sasikanth.twine.FRESH_RSS_LOGIN_SUCCESS")
@@ -106,6 +107,8 @@ private fun FreshRssLoginContent(
     when (val error = state.error) {
       null -> null
       FreshRssLoginError.LoginFailed -> stringResource(Res.string.freshRssErrorLoginFailed)
+      FreshRssLoginError.LocalNetworkPermissionDenied ->
+        stringResource(Res.string.localNetworkPermissionDeniedError)
       is FreshRssLoginError.Unknown ->
         error.message.ifBlank { stringResource(Res.string.freshRssErrorUnknown) }
     }
@@ -126,6 +129,14 @@ private fun FreshRssLoginContent(
     onDismissConfirmation = { onEvent(FreshRssLoginEvent.OnConfirmationDismissed) },
     goBack = goBack,
     modifier = modifier,
+    localNetworkPermissionPrompt = state.localNetworkPermissionPrompt,
+    onConfirmLocalNetworkPermission = {
+      onEvent(FreshRssLoginEvent.OnLocalNetworkPermissionConfirm)
+    },
+    onOpenLocalNetworkSettings = { onEvent(FreshRssLoginEvent.OnOpenLocalNetworkSettings) },
+    onDismissLocalNetworkPermission = {
+      onEvent(FreshRssLoginEvent.OnLocalNetworkPermissionDismissed)
+    },
   ) {
     TextField(
       value = state.url,

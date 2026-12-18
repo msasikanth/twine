@@ -21,8 +21,12 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.network.freshrss.FreshRssSource
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionResult
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
@@ -30,6 +34,7 @@ import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.freshrss.FreshRSSSyncCoordinator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.ensureTrailingSlash
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +52,7 @@ class FreshRssLoginViewModel(
   private val syncCoordinator: FreshRSSSyncCoordinator,
   private val refreshPolicy: RefreshPolicy,
   private val dispatchersProvider: DispatchersProvider,
+  private val localNetworkPermissionManager: LocalNetworkPermissionManager,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(FreshRssLoginState.DEFAULT)
@@ -65,6 +71,10 @@ class FreshRssLoginViewModel(
       FreshRssLoginEvent.OnConfirmClearDataClicked -> confirmClearData()
       FreshRssLoginEvent.OnConfirmationDismissed ->
         _state.update { it.copy(showConfirmationDialog = false) }
+      FreshRssLoginEvent.OnLocalNetworkPermissionConfirm -> onLocalNetworkPermissionConfirm()
+      FreshRssLoginEvent.OnOpenLocalNetworkSettings -> onOpenLocalNetworkSettings()
+      FreshRssLoginEvent.OnLocalNetworkPermissionDismissed ->
+        _state.update { it.copy(localNetworkPermissionPrompt = null) }
     }
   }
 
@@ -75,6 +85,16 @@ class FreshRssLoginViewModel(
       _state.update { it.copy(isLoading = true, error = null) }
       try {
         val endpoint = state.value.url.ensureTrailingSlash()
+        if (localNetworkPermissionManager.requiresPermissionForUrl(endpoint)) {
+          _state.update {
+            it.copy(
+              isLoading = false,
+              localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale,
+            )
+          }
+          return@launch
+        }
+
         val username = state.value.username.trim()
         val password = state.value.password.trim()
 
@@ -98,11 +118,43 @@ class FreshRssLoginViewModel(
           _state.update { it.copy(isLoading = false, error = FreshRssLoginError.LoginFailed) }
         }
       } catch (e: Exception) {
-        _state.update {
-          it.copy(isLoading = false, error = FreshRssLoginError.Unknown(e.message ?: ""))
+        if (e is CancellationException) throw e
+        if (e.isLocalNetworkPermissionRequired()) {
+          _state.update {
+            it.copy(
+              isLoading = false,
+              localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale,
+            )
+          }
+        } else {
+          _state.update {
+            it.copy(isLoading = false, error = FreshRssLoginError.Unknown(e.message ?: ""))
+          }
         }
       }
     }
+  }
+
+  private fun onLocalNetworkPermissionConfirm() {
+    _state.update { it.copy(localNetworkPermissionPrompt = null) }
+    viewModelScope.launch {
+      when (localNetworkPermissionManager.requestPermission()) {
+        LocalNetworkPermissionResult.Granted -> login()
+        LocalNetworkPermissionResult.Denied -> {
+          _state.update { it.copy(error = FreshRssLoginError.LocalNetworkPermissionDenied) }
+        }
+        LocalNetworkPermissionResult.PermanentlyDenied -> {
+          _state.update {
+            it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.OpenSettings)
+          }
+        }
+      }
+    }
+  }
+
+  private fun onOpenLocalNetworkSettings() {
+    _state.update { it.copy(localNetworkPermissionPrompt = null) }
+    localNetworkPermissionManager.openAppSettings()
   }
 
   private fun confirmClearData() {
@@ -155,6 +207,7 @@ data class FreshRssLoginState(
   val loginSuccess: Boolean,
   val showConfirmationDialog: Boolean,
   val error: FreshRssLoginError?,
+  val localNetworkPermissionPrompt: LocalNetworkPermissionPrompt? = null,
 ) {
   val canLogin: Boolean
     get() = !isLoading && url.isNotBlank() && username.isNotBlank() && password.isNotBlank()
@@ -169,12 +222,15 @@ data class FreshRssLoginState(
         loginSuccess = false,
         showConfirmationDialog = false,
         error = null,
+        localNetworkPermissionPrompt = null,
       )
   }
 }
 
 sealed interface FreshRssLoginError {
   data object LoginFailed : FreshRssLoginError
+
+  data object LocalNetworkPermissionDenied : FreshRssLoginError
 
   data class Unknown(val message: String) : FreshRssLoginError
 }
@@ -191,4 +247,10 @@ sealed interface FreshRssLoginEvent {
   data object OnConfirmClearDataClicked : FreshRssLoginEvent
 
   data object OnConfirmationDismissed : FreshRssLoginEvent
+
+  data object OnLocalNetworkPermissionConfirm : FreshRssLoginEvent
+
+  data object OnOpenLocalNetworkSettings : FreshRssLoginEvent
+
+  data object OnLocalNetworkPermissionDismissed : FreshRssLoginEvent
 }

@@ -28,6 +28,8 @@ sealed interface AddFeedErrorType {
 
   data object TooManyRedirects : AddFeedErrorType
 
+  data object LocalNetworkPermissionDenied : AddFeedErrorType
+
   data class UnAuthorized(val statusCode: HttpStatusCode) : AddFeedErrorType
 
   data class FeedNotFound(val statusCode: HttpStatusCode) : AddFeedErrorType

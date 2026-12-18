@@ -23,4 +23,5 @@ enum class ServiceType {
   MINIFLUX,
   GOOGLE_DRIVE,
   BAZQUX,
+  NEXTCLOUD_NEWS,
 }

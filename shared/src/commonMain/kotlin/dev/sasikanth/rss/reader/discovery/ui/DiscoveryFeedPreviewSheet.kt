@@ -127,6 +127,7 @@ import twine.shared.generated.resources.errorUnknownHttpStatus
 import twine.shared.generated.resources.errorUnsupportedFeed
 import twine.shared.generated.resources.feedOptionCopyLink
 import twine.shared.generated.resources.feedOptionWebsite
+import twine.shared.generated.resources.localNetworkPermissionDeniedError
 import twine.shared.generated.resources.removeFeed
 import twine.shared.generated.resources.removeFeedDesc
 
@@ -673,6 +674,8 @@ internal fun discoveryErrorMessage(errorType: AddFeedErrorType): String {
     is AddFeedErrorType.ServerError ->
       stringResource(Res.string.errorServer, errorType.statusCode.value)
     AddFeedErrorType.TooManyRedirects -> stringResource(Res.string.errorTooManyRedirects)
+    AddFeedErrorType.LocalNetworkPermissionDenied ->
+      stringResource(Res.string.localNetworkPermissionDeniedError)
     is AddFeedErrorType.UnAuthorized ->
       stringResource(Res.string.errorUnAuthorized, errorType.statusCode.value)
     is AddFeedErrorType.UnknownHttpStatusError ->
@@ -690,6 +693,8 @@ internal suspend fun resolveDiscoveryErrorMessage(errorType: AddFeedErrorType): 
       getString(Res.string.errorFeedNotFound, errorType.statusCode.value)
     is AddFeedErrorType.ServerError -> getString(Res.string.errorServer, errorType.statusCode.value)
     AddFeedErrorType.TooManyRedirects -> getString(Res.string.errorTooManyRedirects)
+    AddFeedErrorType.LocalNetworkPermissionDenied ->
+      getString(Res.string.localNetworkPermissionDeniedError)
     is AddFeedErrorType.UnAuthorized ->
       getString(Res.string.errorUnAuthorized, errorType.statusCode.value)
     is AddFeedErrorType.UnknownHttpStatusError ->

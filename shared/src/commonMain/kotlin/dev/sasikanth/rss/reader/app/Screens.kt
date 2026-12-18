@@ -89,6 +89,8 @@ sealed interface Screen : NavKey {
 
   @Serializable data object BazQuxLogin : Screen
 
+  @Serializable data object NextcloudNewsLogin : Screen
+
   @Serializable data object Paywall : Screen
 
   @Serializable data object OpmlImport : Screen

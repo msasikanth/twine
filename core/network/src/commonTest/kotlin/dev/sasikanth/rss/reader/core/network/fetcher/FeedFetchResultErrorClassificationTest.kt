@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.core.network.fetcher
 
 import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionRequiredException
 import dev.sasikanth.rss.reader.exceptions.XmlParsingError
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
@@ -102,6 +103,12 @@ class FeedFetchResultErrorClassificationTest {
     assertEquals(
       FeedFetchErrorType.NETWORK,
       FeedFetchResult.Error(IOException("dns lookup failed")).classifyError()?.first,
+    )
+    assertEquals(
+      FeedFetchErrorType.NETWORK,
+      FeedFetchResult.Error(LocalNetworkPermissionRequiredException("192.168.1.50"))
+        .classifyError()
+        ?.first,
     )
     assertEquals(
       FeedFetchErrorType.UNKNOWN,

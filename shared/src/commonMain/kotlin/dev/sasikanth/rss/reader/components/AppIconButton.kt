@@ -254,12 +254,7 @@ internal fun AppIconPreview(
     foregroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground)
   val wovenSpec = appIcon.wovenRssSpec()
   if (wovenSpec != null) {
-    val wovenRssPainter =
-      if (wovenSpec.glyphTint == Color.Unspecified) {
-        classicForegroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground_classic)
-      } else {
-        painterResource(Res.drawable.ic_launcher_foreground_classic_solid)
-      }
+    val wovenRssPainter = painterResource(Res.drawable.ic_launcher_foreground_classic_solid)
     Box(
       modifier = modifier.clip(shape).border(0.5.dp, hairlineColor, shape),
       contentAlignment = Alignment.Center,

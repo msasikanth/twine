@@ -107,4 +107,12 @@ sealed interface SettingsEvent {
   data object MarkFreeFeedLimitWarningAsDone : SettingsEvent
 
   data class OnDefaultSourceChanged(val sourceId: String?) : SettingsEvent
+
+  data object ShowLocalNetworkPermissionPrompt : SettingsEvent
+
+  data object RequestLocalNetworkPermission : SettingsEvent
+
+  data object OpenLocalNetworkSettings : SettingsEvent
+
+  data object DismissLocalNetworkPermission : SettingsEvent
 }

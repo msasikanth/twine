@@ -16,7 +16,6 @@
  */
 package dev.sasikanth.rss.reader
 
-import android.Manifest
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
@@ -43,34 +42,21 @@ class MainActivity : ComponentActivity() {
 
   private val permissionLauncher =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-      val result =
-        if (granted) {
-          PermissionRequestBridge.PermissionResult.Granted
-        } else {
-          val shouldShowRationale =
-            shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
-          if (shouldShowRationale) {
-            PermissionRequestBridge.PermissionResult.Denied
-          } else {
-            PermissionRequestBridge.PermissionResult.PermanentlyDenied
-          }
-        }
-      currentPermissionDeferred?.complete(result)
+      PermissionRequestBridge.onPermissionResult(granted) { permission ->
+        shouldShowRequestPermissionRationale(permission)
+      }
     }
 
-  private var currentPermissionDeferred:
-    kotlinx.coroutines.CompletableDeferred<PermissionRequestBridge.PermissionResult>? =
-    null
+  private val permissionRequestAction: (String) -> Unit = { permission ->
+    runOnUiThread { permissionLauncher.launch(permission) }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
     FileKit.init(this)
 
-    PermissionRequestBridge.register { deferred ->
-      currentPermissionDeferred = deferred
-      permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
+    PermissionRequestBridge.register(permissionRequestAction)
 
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -121,7 +107,10 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onDestroy() {
-    PermissionRequestBridge.unregister()
+    PermissionRequestBridge.unregister(permissionRequestAction)
+    if (!isChangingConfigurations) {
+      PermissionRequestBridge.cancelPending()
+    }
     super.onDestroy()
   }
 }

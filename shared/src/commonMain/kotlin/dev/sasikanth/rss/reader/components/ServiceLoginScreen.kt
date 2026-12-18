@@ -95,6 +95,10 @@ internal fun ServiceLoginScreen(
   onDismissConfirmation: () -> Unit,
   goBack: () -> Unit,
   modifier: Modifier = Modifier,
+  localNetworkPermissionPrompt: LocalNetworkPermissionPrompt? = null,
+  onConfirmLocalNetworkPermission: () -> Unit = {},
+  onOpenLocalNetworkSettings: () -> Unit = {},
+  onDismissLocalNetworkPermission: () -> Unit = {},
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -109,6 +113,13 @@ internal fun ServiceLoginScreen(
       onDismiss = onDismissConfirmation,
     )
   }
+
+  LocalNetworkPermissionDialog(
+    prompt = localNetworkPermissionPrompt,
+    onConfirm = onConfirmLocalNetworkPermission,
+    onOpenSettings = onOpenLocalNetworkSettings,
+    onDismiss = onDismissLocalNetworkPermission,
+  )
 
   Scaffold(
     modifier = modifier,

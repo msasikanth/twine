@@ -93,7 +93,8 @@ class AndroidNotifier(private val context: Context) : Notifier {
         PermissionChecker.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
 
       if (status != PermissionChecker.PERMISSION_GRANTED) {
-        val result = PermissionRequestBridge.requestPermission()?.await()
+        val result =
+          PermissionRequestBridge.requestPermission(Manifest.permission.POST_NOTIFICATIONS)?.await()
         if (result == PermissionRequestBridge.PermissionResult.PermanentlyDenied) {
           openSettings()
         }

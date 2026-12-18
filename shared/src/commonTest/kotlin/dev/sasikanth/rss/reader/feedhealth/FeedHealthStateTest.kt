@@ -19,8 +19,11 @@ package dev.sasikanth.rss.reader.feedhealth
 
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthItem
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
+import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -114,6 +117,14 @@ class FeedHealthStateTest {
       listOf("firehose", "tied-a", "tied-b", "quiet-recent"),
       healthyMostActiveState.filteredItems.map { it.id },
     )
+  }
+
+  @Test
+  fun nextcloudNewsAllowsRetryAndHealthButDisablesPause() {
+    val state = FeedHealthState(serviceType = ServiceType.NEXTCLOUD_NEWS)
+    assertFalse(state.isServerManagedWithoutHealth)
+    assertTrue(state.canRetryFeeds)
+    assertFalse(state.canPauseFeeds)
   }
 
   private fun healthItem(

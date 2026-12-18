@@ -22,7 +22,9 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Check Spotless
         run: ./gradlew spotlessCheck
@@ -37,14 +39,58 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: DB Migrations Check
         run: |
           ./gradlew generateCommonMainReaderDatabaseSchema;
           ./gradlew verifySqlDelightMigration
 
-  common-tests:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: 21
+          distribution: zulu
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Desktop Build
+        run: ./gradlew :desktopApp:compileKotlinJvm
+
+      - name: Android Full Build
+        run: ./gradlew :androidApp:assembleFullDebug
+
+      - name: Android FOSS Build
+        run: ./gradlew :androidApp:assembleFossDebug -Ptwine.isFoss=true
+
+  jvm-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: 21
+          distribution: zulu
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: JVM and Android Host Tests
+        run: ./gradlew jvmTest testAndroidHostTest -x :shared:testAndroidHostTest
+
+  ios-tests:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -55,10 +101,12 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
 
-      - name: Common Tests
-        run: ./gradlew :core:base:allTests :core:network:allTests :core:data:allTests
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: iOS Tests
+        run: ./gradlew iosSimulatorArm64Test
 
   android-tests:
     runs-on: ubuntu-latest
@@ -77,12 +125,14 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
 
-      - name: Android Integration Tests
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Android Device Tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 31
           arch: x86_64
           disable-animations: true
-          script: ./gradlew :shared:connectedAndroidTest
+          script: ./gradlew :core:data:connectedAndroidDeviceTest

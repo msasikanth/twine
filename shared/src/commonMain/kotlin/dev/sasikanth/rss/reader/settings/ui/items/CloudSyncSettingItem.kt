@@ -51,6 +51,7 @@ import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ProBadge
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
@@ -59,6 +60,7 @@ import dev.sasikanth.rss.reader.resources.icons.Dropbox
 import dev.sasikanth.rss.reader.resources.icons.Freshrss
 import dev.sasikanth.rss.reader.resources.icons.GoogleDrive
 import dev.sasikanth.rss.reader.resources.icons.Miniflux
+import dev.sasikanth.rss.reader.resources.icons.NextcloudNews
 import dev.sasikanth.rss.reader.resources.icons.Sync
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.settings.SettingsState
@@ -74,10 +76,12 @@ import twine.shared.generated.resources.settingsSyncDropbox
 import twine.shared.generated.resources.settingsSyncFreshRSS
 import twine.shared.generated.resources.settingsSyncGoogleDrive
 import twine.shared.generated.resources.settingsSyncMiniflux
+import twine.shared.generated.resources.settingsSyncNextcloudNews
 import twine.shared.generated.resources.settingsSyncSignIn
 import twine.shared.generated.resources.settingsSyncSignOut
 import twine.shared.generated.resources.settingsSyncStatusFailure
 import twine.shared.generated.resources.settingsSyncStatusIdle
+import twine.shared.generated.resources.settingsSyncStatusLocalNetworkRequired
 import twine.shared.generated.resources.settingsSyncStatusSessionExpired
 import twine.shared.generated.resources.settingsSyncStatusSuccess
 import twine.shared.generated.resources.settingsSyncStatusSyncing
@@ -101,6 +105,7 @@ internal fun CloudSyncSettingItem(
         ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
         ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
         ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
+        ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
       }
     val isSignedIn by provider.isSignedIn().collectAsStateWithLifecycle(false)
     val verticalPadding by animateDpAsState(if (isSignedIn) 16.dp else 12.dp)
@@ -128,6 +133,7 @@ internal fun CloudSyncSettingItem(
             ServiceType.DROPBOX -> TwineIcons.Dropbox
             ServiceType.GOOGLE_DRIVE -> TwineIcons.GoogleDrive
             ServiceType.BAZQUX -> TwineIcons.Bazqux
+            ServiceType.NEXTCLOUD_NEWS -> TwineIcons.NextcloudNews
           }
 
         Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
@@ -171,10 +177,12 @@ internal fun CloudSyncSettingItem(
                 )
 
               is SettingsState.SyncProgress.Failure ->
-                if (syncProgress.exception is OAuthSessionExpiredException) {
-                  stringResource(Res.string.settingsSyncStatusSessionExpired)
-                } else {
-                  stringResource(Res.string.settingsSyncStatusFailure)
+                when {
+                  syncProgress.exception is OAuthSessionExpiredException ->
+                    stringResource(Res.string.settingsSyncStatusSessionExpired)
+                  syncProgress.exception.isLocalNetworkPermissionRequired() ->
+                    stringResource(Res.string.settingsSyncStatusLocalNetworkRequired)
+                  else -> stringResource(Res.string.settingsSyncStatusFailure)
                 }
 
               else -> {

@@ -114,6 +114,7 @@ import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.NavigationDrawerContent
 import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
+import dev.sasikanth.rss.reader.nextcloudnews.NextcloudNewsLoginViewModel
 import dev.sasikanth.rss.reader.onboarding.OnboardingPlansViewModel
 import dev.sasikanth.rss.reader.onboarding.OnboardingViewModel
 import dev.sasikanth.rss.reader.opmlimport.OpmlImportViewModel
@@ -246,6 +247,7 @@ fun App(
   freshRssLoginViewModel: () -> FreshRssLoginViewModel,
   minifluxLoginViewModel: () -> MinifluxLoginViewModel,
   bazQuxLoginViewModel: () -> BazQuxLoginViewModel,
+  nextcloudNewsLoginViewModel: () -> NextcloudNewsLoginViewModel,
   blockedWordsViewModel: () -> BlockedWordsViewModel,
   statisticsViewModel: () -> StatisticsViewModel,
   discoveryViewModel: () -> DiscoveryViewModel,
@@ -856,6 +858,12 @@ fun App(
             bazQuxLoginScreen(
               modifier = screenModifier,
               bazQuxLoginViewModel = bazQuxLoginViewModel,
+              navigator = navigator,
+            )
+
+            nextcloudNewsLoginScreen(
+              modifier = screenModifier,
+              nextcloudNewsLoginViewModel = nextcloudNewsLoginViewModel,
               navigator = navigator,
             )
 

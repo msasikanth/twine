@@ -423,6 +423,19 @@
   <string name="bazQuxClearDataPositive">Proceed</string>
   <string name="bazQuxErrorLoginFailed">Login failed. Please check your username and password, and make sure your BazQux subscription is active.</string>
   <string name="bazQuxErrorUnknown">An unknown error occurred</string>
+  <string name="settingsSyncNextcloudNews" translatable="false">Nextcloud News</string>
+  <string name="nextcloudNewsLoginTitle" translatable="false">Nextcloud News</string>
+  <string name="nextcloudNewsLoginSubtitle">Connect your Nextcloud News server with your username and an app password.</string>
+  <string name="nextcloudNewsServerUrl">Server URL</string>
+  <string name="nextcloudNewsUrlPlaceholder" translatable="false">https://cloud.example.com</string>
+  <string name="nextcloudNewsUsername">Username</string>
+  <string name="nextcloudNewsPassword">Password</string>
+  <string name="nextcloudNewsPasswordHint">Recommended: create an app password in Nextcloud Settings &gt; Security &gt; Devices &amp; sessions</string>
+  <string name="nextcloudNewsClearDataTitle">Sign in with Nextcloud News?</string>
+  <string name="nextcloudNewsClearDataDesc">Twine will remove all data before proceeding. This includes all feeds, articles and bookmarks.</string>
+  <string name="nextcloudNewsClearDataPositive">Proceed</string>
+  <string name="nextcloudNewsErrorLoginFailed">Login failed. Please check your credentials, server URL, and that the Nextcloud News app is installed.</string>
+  <string name="nextcloudNewsErrorUnknown">An unknown error occurred</string>
   <string name="switchServiceTitle">Sign in with %1$s?</string>
   <string name="switchServiceDescription">Twine will remove all %1$s data before proceeding. This includes all articles and bookmarks associated with %1$s.</string>
   <string name="settingsNotificationWarningAndroid">Having notification issues? Your device may be closing the app in background. Tap here to find out how to fix it.</string>
@@ -441,7 +454,7 @@
   <string name="onboardingPlansFeatureFeedsFree">Up to %1$d</string>
   <string name="onboardingPlansFeatureFeedsPro">Unlimited</string>
   <string name="onboardingPlansFeatureSyncTitle">Cloud sync</string>
-  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux &amp; Google Drive</string>
+  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS &amp; more</string>
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">All services</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Customization</string>
@@ -556,6 +569,12 @@
   <string name="discoveryCopied">Copied</string>
   <string name="discoveryAddFeedFull">Add feed</string>
   <string name="discoveryFeedError">Couldn't add %1$s: %2$s</string>
+  <string name="discoveryCollectionsTitle">Collections</string>
+  <string name="discoveryCollectionAddedProgress">%1$d of %2$d added</string>
+  <string name="discoveryCollectionAllAdded">All added</string>
+  <string name="discoveryCollectionAddingProgress">Adding %1$d of %2$d…</string>
+  <string name="discoveryUnlockPro">Unlock Twine Pro</string>
+  <string name="discoveryCollectionPartialError">Added %1$d feeds, %2$d failed</string>
 
   <string name="accountSelectionTitle">Choose your account</string>
   <string name="accountSelectionSubtitle">Select where you want to store your feeds and bookmarks.</string>
@@ -633,6 +652,26 @@
   <plurals name="discoveryCadenceMonthly">
     <item quantity="one">~%1$d post/month</item>
     <item quantity="other">~%1$d posts/month</item>
+  </plurals>
+
+  <plurals name="discoveryCollectionFeedCount">
+    <item quantity="one">%1$d feed</item>
+    <item quantity="other">%1$d feeds</item>
+  </plurals>
+
+  <plurals name="discoveryCollectionAddFeeds">
+    <item quantity="one">Add %1$d feed</item>
+    <item quantity="other">Add %1$d feeds</item>
+  </plurals>
+
+  <plurals name="discoveryFreeSlotsRemaining">
+    <item quantity="one">%1$d free slot left</item>
+    <item quantity="other">%1$d free slots left</item>
+  </plurals>
+
+  <plurals name="discoveryCollectionFailedOnly">
+    <item quantity="one">Couldn't add %1$d feed</item>
+    <item quantity="other">Couldn't add %1$d feeds</item>
   </plurals>
 
   <plurals name="postsMarkedAsRead">
@@ -793,4 +832,11 @@
   <string name="feedEditUrlSave">Save</string>
   <string name="feedEditUrlInvalid">Enter a valid feed URL</string>
   <string name="feedEditUrlDuplicate">You are already subscribed to this feed URL</string>
+  <string name="localNetworkPermissionTitle">Local network access</string>
+  <string name="localNetworkPermissionRationale">Android requires the Nearby devices permission to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionSettingsDesc">Allow Nearby devices in App settings to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionContinue">Continue</string>
+  <string name="localNetworkPermissionOpenSettings">Open settings</string>
+  <string name="localNetworkPermissionDeniedError">Local network access is required to connect to this server.</string>
+  <string name="settingsSyncStatusLocalNetworkRequired">Local network access required</string>
 </resources>

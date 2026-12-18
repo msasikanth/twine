@@ -52,10 +52,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.AlertDialog
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionDialog
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
@@ -99,6 +101,7 @@ import twine.shared.generated.resources.settingsSyncDropbox
 import twine.shared.generated.resources.settingsSyncFreshRSS
 import twine.shared.generated.resources.settingsSyncGoogleDrive
 import twine.shared.generated.resources.settingsSyncMiniflux
+import twine.shared.generated.resources.settingsSyncNextcloudNews
 import twine.shared.generated.resources.settingsSyncSessionExpiredMessage
 import twine.shared.generated.resources.settingsSyncSignIn
 import twine.shared.generated.resources.settingsSyncStatusFailure
@@ -114,6 +117,7 @@ internal fun SettingsServicesScreen(
   openFreshRssLogin: () -> Unit,
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
+  openNextcloudNewsLogin: () -> Unit,
   modifier: Modifier = Modifier,
   showNavigationIcon: Boolean = true,
 ) {
@@ -147,6 +151,7 @@ internal fun SettingsServicesScreen(
     openFreshRssLogin = openFreshRssLogin,
     openMinifluxLogin = openMinifluxLogin,
     openBazQuxLogin = openBazQuxLogin,
+    openNextcloudNewsLogin = openNextcloudNewsLogin,
     modifier = modifier,
     showNavigationIcon = showNavigationIcon,
   )
@@ -162,6 +167,7 @@ private fun SettingsServicesContent(
   openFreshRssLogin: () -> Unit,
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
+  openNextcloudNewsLogin: () -> Unit,
   modifier: Modifier = Modifier,
   showNavigationIcon: Boolean = true,
 ) {
@@ -193,6 +199,13 @@ private fun SettingsServicesContent(
     )
   }
 
+  LocalNetworkPermissionDialog(
+    prompt = state.localNetworkPermissionPrompt,
+    onConfirm = { dispatch(SettingsEvent.RequestLocalNetworkPermission) },
+    onOpenSettings = { dispatch(SettingsEvent.OpenLocalNetworkSettings) },
+    onDismiss = { dispatch(SettingsEvent.DismissLocalNetworkPermission) },
+  )
+
   if (showSwitchServiceDialog != null) {
     val toProvider = showSwitchServiceDialog!!
     val signedInService = state.signedInService
@@ -211,6 +224,7 @@ private fun SettingsServicesContent(
               ServiceType.FRESH_RSS -> openFreshRssLogin()
               ServiceType.MINIFLUX -> openMinifluxLogin()
               ServiceType.BAZQUX -> openBazQuxLogin()
+              ServiceType.NEXTCLOUD_NEWS -> openNextcloudNewsLogin()
               else -> {
                 // Unknown service type
               }
@@ -288,6 +302,7 @@ private fun SettingsServicesContent(
                   ServiceType.FRESH_RSS -> openFreshRssLogin()
                   ServiceType.MINIFLUX -> openMinifluxLogin()
                   ServiceType.BAZQUX -> openBazQuxLogin()
+                  ServiceType.NEXTCLOUD_NEWS -> openNextcloudNewsLogin()
                   else -> {
                     throw IllegalStateException(
                       "Unknown cloud service type: ${provider.cloudService}"
@@ -312,7 +327,13 @@ private fun SettingsServicesContent(
                 onSyncClicked = onSyncClicked,
                 onAPIServiceClicked = onAPIServiceClicked,
                 onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
-                onSyncErrorClicked = { showSyncErrorDialog = it },
+                onSyncErrorClicked = { exception ->
+                  if (exception.isLocalNetworkPermissionRequired()) {
+                    dispatch(SettingsEvent.ShowLocalNetworkPermissionPrompt)
+                  } else {
+                    showSyncErrorDialog = exception
+                  }
+                },
               )
             }
           }
@@ -331,7 +352,13 @@ private fun SettingsServicesContent(
                 onSyncClicked = onSyncClicked,
                 onAPIServiceClicked = onAPIServiceClicked,
                 onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
-                onSyncErrorClicked = { showSyncErrorDialog = it },
+                onSyncErrorClicked = { exception ->
+                  if (exception.isLocalNetworkPermissionRequired()) {
+                    dispatch(SettingsEvent.ShowLocalNetworkPermissionPrompt)
+                  } else {
+                    showSyncErrorDialog = exception
+                  }
+                },
               )
             }
           }
@@ -450,6 +477,7 @@ private fun serviceName(serviceType: ServiceType?): String {
     ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
     ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
     ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
+    ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
     null -> ""
   }
 }
@@ -479,6 +507,7 @@ private fun SettingsServicesPreview() {
       openFreshRssLogin = {},
       openMinifluxLogin = {},
       openBazQuxLogin = {},
+      openNextcloudNewsLogin = {},
     )
   }
 }
