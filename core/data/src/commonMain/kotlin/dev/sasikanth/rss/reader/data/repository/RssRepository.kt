@@ -1676,6 +1676,32 @@ class RssRepository(
     }
   }
 
+  suspend fun restorePinnedSources(sources: Collection<Source>) {
+    val sourcesSnapshot = sources.toList()
+    if (sourcesSnapshot.isEmpty()) return
+
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        val now = Clock.System.now()
+        sourcesSnapshot.forEach { source ->
+          val pinnedAt = source.pinnedAt ?: now
+          feedQueries.updatePinnedAt(id = source.id, pinnedAt = pinnedAt, lastUpdatedAt = now)
+          feedQueries.updatedPinnedPosition(
+            pinnedPosition = source.pinnedPosition,
+            id = source.id,
+            lastUpdatedAt = now,
+          )
+          feedGroupQueries.updatePinnedAt(id = source.id, pinnedAt = pinnedAt, updatedAt = now)
+          feedGroupQueries.updatedPinnedPosition(
+            pinnedPosition = source.pinnedPosition,
+            id = source.id,
+            updatedAt = now,
+          )
+        }
+      }
+    }
+  }
+
   suspend fun markSourcesAsDeleted(sources: Set<Source>) {
     val sourcesSnapshot = sources.toList()
     withContext(dispatchersProvider.databaseWrite) {

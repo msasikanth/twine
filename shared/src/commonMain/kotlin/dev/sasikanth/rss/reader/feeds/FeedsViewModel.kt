@@ -51,8 +51,11 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -147,6 +150,10 @@ class FeedsViewModel(
   val state: StateFlow<FeedsState>
     get() = _state
 
+  private val _effects = MutableSharedFlow<FeedsEffect>(extraBufferCapacity = 4)
+  val effects: SharedFlow<FeedsEffect>
+    get() = _effects.asSharedFlow()
+
   init {
     _state.update { it.copy(sources = allSourcesFlow, feedsSearchResults = feedsSearchResultsFlow) }
     init()
@@ -174,6 +181,7 @@ class FeedsViewModel(
       FeedsEvent.DeleteSelectedSourcesClicked -> onDeleteSelectedSourcesClicked()
       FeedsEvent.PinSelectedSources -> onPinSelectedSources()
       FeedsEvent.UnPinSelectedSources -> onUnpinSelectedSources()
+      is FeedsEvent.UndoUnpinSources -> onUndoUnpinSources(event.sources)
       is FeedsEvent.OnCreateGroup -> onCreateGroup(event.name)
       is FeedsEvent.OnGroupsSelected -> onGroupsSelected(event.groupIds)
       FeedsEvent.OnNewFeedClicked -> {
@@ -307,9 +315,24 @@ class FeedsViewModel(
   }
 
   private fun onUnpinSelectedSources() {
+    val selectedSources = _state.value.selectedSources
+    val pinnedSnapshots =
+      selectedSources.mapNotNull { source ->
+        _state.value.pinnedSources.find { it.id == source.id }
+          ?: source.takeIf { it.pinnedAt != null }
+      }
     viewModelScope
-      .launch { rssRepository.unpinSources(_state.value.selectedSources) }
+      .launch {
+        rssRepository.unpinSources(selectedSources)
+        if (pinnedSnapshots.isNotEmpty()) {
+          _effects.tryEmit(FeedsEffect.ShowUnpinUndoSnackbar(pinnedSnapshots))
+        }
+      }
       .invokeOnCompletion { dispatch(FeedsEvent.CancelSourcesSelection) }
+  }
+
+  private fun onUndoUnpinSources(sources: List<Source>) {
+    viewModelScope.launch { rssRepository.restorePinnedSources(sources) }
   }
 
   private fun onPinSelectedSources() {
@@ -393,7 +416,15 @@ class FeedsViewModel(
   }
 
   private fun onSourcePinClicked(source: Source) {
-    viewModelScope.launch { rssRepository.toggleSourcePinStatus(source) }
+    val pinnedSnapshot =
+      _state.value.pinnedSources.find { it.id == source.id }
+        ?: source.takeIf { it.pinnedAt != null }
+    viewModelScope.launch {
+      rssRepository.toggleSourcePinStatus(source)
+      if (pinnedSnapshot != null) {
+        _effects.tryEmit(FeedsEffect.ShowUnpinUndoSnackbar(listOf(pinnedSnapshot)))
+      }
+    }
   }
 
   private fun onFeedNameUpdated(newFeedName: String, feedId: String) {

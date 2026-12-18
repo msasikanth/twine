@@ -59,6 +59,8 @@ sealed interface FeedsEvent {
 
   data object UnPinSelectedSources : FeedsEvent
 
+  data class UndoUnpinSources(val sources: List<Source>) : FeedsEvent
+
   data object DeleteSelectedSourcesClicked : FeedsEvent
 
   data class OnCreateGroup(val name: String) : FeedsEvent

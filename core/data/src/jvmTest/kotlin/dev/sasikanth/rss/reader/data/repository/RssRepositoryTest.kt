@@ -2380,6 +2380,76 @@ class RssRepositoryTest {
     )
   }
 
+  @Test
+  fun restorePinnedSourcesShouldRestorePinnedOrderForFeedsAndGroups() = runTest {
+    val createdAt = Instant.fromEpochMilliseconds(1_000)
+    database.feedQueries.upsert(
+      id = "feed-1",
+      name = "Feed 1",
+      icon = "icon-1",
+      description = "desc",
+      homepageLink = "https://example.com/1",
+      createdAt = createdAt,
+      link = "https://example.com/1/rss",
+      alwaysFetchSourceArticle = false,
+      showFeedFavIcon = false,
+      lastUpdatedAt = createdAt,
+      enableNotifications = true,
+      coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
+    )
+    database.feedQueries.upsert(
+      id = "feed-2",
+      name = "Feed 2",
+      icon = "icon-2",
+      description = "desc",
+      homepageLink = "https://example.com/2",
+      createdAt = createdAt,
+      link = "https://example.com/2/rss",
+      alwaysFetchSourceArticle = false,
+      showFeedFavIcon = false,
+      lastUpdatedAt = createdAt,
+      enableNotifications = true,
+      coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
+    )
+    val groupId = repository.createGroup("Group 1")
+
+    val feed1 = repository.source(id = "feed-1").first()!!
+    val feed2 = repository.source(id = "feed-2").first()!!
+    val group1 = repository.source(id = groupId).first()!!
+
+    repository.pinSources(setOf(feed1, feed2, group1))
+    repository.updatedSourcePinnedPosition(listOf(feed2, group1, feed1))
+
+    val initialPinned =
+      repository
+        .pinnedSources(postsAfter = Instant.DISTANT_PAST, postsUpperBound = Instant.DISTANT_FUTURE)
+        .first()
+    assertEquals(listOf("feed-2", groupId, "feed-1"), initialPinned.map { it.id })
+
+    val unpinnedGroup = initialPinned[1]
+    repository.toggleSourcePinStatus(unpinnedGroup)
+
+    val afterUnpin =
+      repository
+        .pinnedSources(postsAfter = Instant.DISTANT_PAST, postsUpperBound = Instant.DISTANT_FUTURE)
+        .first()
+    assertEquals(listOf("feed-2", "feed-1"), afterUnpin.map { it.id })
+
+    repository.restorePinnedSources(listOf(unpinnedGroup))
+
+    val afterRestore =
+      repository
+        .pinnedSources(postsAfter = Instant.DISTANT_PAST, postsUpperBound = Instant.DISTANT_FUTURE)
+        .first()
+    assertEquals(listOf("feed-2", groupId, "feed-1"), afterRestore.map { it.id })
+    assertEquals(unpinnedGroup.pinnedPosition, afterRestore[1].pinnedPosition)
+    assertEquals(unpinnedGroup.pinnedAt, afterRestore[1].pinnedAt)
+  }
+
   private fun insertPost(
     id: String,
     sourceId: String,
