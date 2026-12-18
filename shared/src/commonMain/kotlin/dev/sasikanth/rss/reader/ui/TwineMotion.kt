@@ -675,6 +675,8 @@ internal val LocalEdgeFadeSurfaceColor = compositionLocalOf { Color.Unspecified 
 internal fun Modifier.verticalAlphaEdgeFade(
   topFadeSolidPx: Float = 0f,
   topFadeDistancePx: Float = 0f,
+  topFadeSolidPxProvider: (() -> Float)? = null,
+  topFadeDistancePxProvider: (() -> Float)? = null,
   topAlphaProvider: () -> Float = { 0f },
   bottomFadeHeightPx: Float = 0f,
   bottomAlphaProvider: () -> Float = { 0f },
@@ -695,11 +697,13 @@ internal fun Modifier.verticalAlphaEdgeFade(
 
   return this.graphicsLayer {
       val topAlpha = topAlphaProvider().coerceIn(0f, 1f)
+      val resolvedTopSolidPx = topFadeSolidPxProvider?.invoke() ?: topFadeSolidPx
+      val resolvedTopFadePx = topFadeDistancePxProvider?.invoke() ?: topFadeDistancePx
       val useAlphaTop =
         useAlphaCutoutTopProvider != null &&
           useAlphaCutoutTopProvider() &&
           topAlpha > 0.001f &&
-          (topFadeSolidPx + topFadeDistancePx) > 0f
+          (resolvedTopSolidPx + resolvedTopFadePx) > 0f
       compositingStrategy =
         if (useAlphaTop) {
           CompositingStrategy.Offscreen
@@ -711,6 +715,8 @@ internal fun Modifier.verticalAlphaEdgeFade(
       VerticalEdgeFadeElement(
         topFadeSolidPx = topFadeSolidPx,
         topFadeDistancePx = topFadeDistancePx,
+        topFadeSolidPxProvider = topFadeSolidPxProvider,
+        topFadeDistancePxProvider = topFadeDistancePxProvider,
         topAlphaProvider = topAlphaProvider,
         bottomFadeHeightPx = bottomFadeHeightPx,
         bottomAlphaProvider = bottomAlphaProvider,
@@ -723,6 +729,8 @@ internal fun Modifier.verticalAlphaEdgeFade(
 private class VerticalEdgeFadeElement(
   private val topFadeSolidPx: Float,
   private val topFadeDistancePx: Float,
+  private val topFadeSolidPxProvider: (() -> Float)?,
+  private val topFadeDistancePxProvider: (() -> Float)?,
   private val topAlphaProvider: () -> Float,
   private val bottomFadeHeightPx: Float,
   private val bottomAlphaProvider: () -> Float,
@@ -733,6 +741,8 @@ private class VerticalEdgeFadeElement(
     VerticalEdgeFadeNode(
       topFadeSolidPx = topFadeSolidPx,
       topFadeDistancePx = topFadeDistancePx,
+      topFadeSolidPxProvider = topFadeSolidPxProvider,
+      topFadeDistancePxProvider = topFadeDistancePxProvider,
       topAlphaProvider = topAlphaProvider,
       bottomFadeHeightPx = bottomFadeHeightPx,
       bottomAlphaProvider = bottomAlphaProvider,
@@ -743,6 +753,8 @@ private class VerticalEdgeFadeElement(
   override fun update(node: VerticalEdgeFadeNode) {
     node.topFadeSolidPx = topFadeSolidPx
     node.topFadeDistancePx = topFadeDistancePx
+    node.topFadeSolidPxProvider = topFadeSolidPxProvider
+    node.topFadeDistancePxProvider = topFadeDistancePxProvider
     node.topAlphaProvider = topAlphaProvider
     node.bottomFadeHeightPx = bottomFadeHeightPx
     node.bottomAlphaProvider = bottomAlphaProvider
@@ -759,6 +771,8 @@ private class VerticalEdgeFadeElement(
     if (other !is VerticalEdgeFadeElement) return false
     return topFadeSolidPx == other.topFadeSolidPx &&
       topFadeDistancePx == other.topFadeDistancePx &&
+      topFadeSolidPxProvider == other.topFadeSolidPxProvider &&
+      topFadeDistancePxProvider == other.topFadeDistancePxProvider &&
       topAlphaProvider == other.topAlphaProvider &&
       bottomFadeHeightPx == other.bottomFadeHeightPx &&
       bottomAlphaProvider == other.bottomAlphaProvider &&
@@ -769,6 +783,8 @@ private class VerticalEdgeFadeElement(
   override fun hashCode(): Int {
     var result = topFadeSolidPx.hashCode()
     result = 31 * result + topFadeDistancePx.hashCode()
+    result = 31 * result + (topFadeSolidPxProvider?.hashCode() ?: 0)
+    result = 31 * result + (topFadeDistancePxProvider?.hashCode() ?: 0)
     result = 31 * result + topAlphaProvider.hashCode()
     result = 31 * result + bottomFadeHeightPx.hashCode()
     result = 31 * result + bottomAlphaProvider.hashCode()
@@ -781,6 +797,8 @@ private class VerticalEdgeFadeElement(
 private class VerticalEdgeFadeNode(
   var topFadeSolidPx: Float,
   var topFadeDistancePx: Float,
+  var topFadeSolidPxProvider: (() -> Float)?,
+  var topFadeDistancePxProvider: (() -> Float)?,
   var topAlphaProvider: () -> Float,
   var bottomFadeHeightPx: Float,
   var bottomAlphaProvider: () -> Float,
@@ -797,14 +815,17 @@ private class VerticalEdgeFadeNode(
     val bottomAlpha = bottomAlphaProvider().coerceIn(0f, 1f)
     val surfaceColor = fadeColorProvider()
 
-    val topTotal = (topFadeSolidPx + topFadeDistancePx).coerceAtLeast(0f)
+    val resolvedTopSolidPx = (topFadeSolidPxProvider?.invoke() ?: topFadeSolidPx).coerceAtLeast(0f)
+    val resolvedTopFadePx =
+      (topFadeDistancePxProvider?.invoke() ?: topFadeDistancePx).coerceAtLeast(0f)
+    val topTotal = (resolvedTopSolidPx + resolvedTopFadePx).coerceAtLeast(0f)
     if (topAlpha > 0.001f && topTotal > 0f) {
       val useAlphaTop = useAlphaCutoutTopProvider?.invoke() == true
       if (useAlphaTop) {
         val topMaskBrush =
           cache.getOrCreateTopMask(
-            solidPx = topFadeSolidPx,
-            fadePx = topFadeDistancePx,
+            solidPx = resolvedTopSolidPx,
+            fadePx = resolvedTopFadePx,
             fadeAlpha = topAlpha,
           )
         drawRect(
@@ -816,8 +837,8 @@ private class VerticalEdgeFadeNode(
       } else if (surfaceColor != Color.Unspecified && surfaceColor.alpha > 0f) {
         val topScrimBrush =
           cache.getOrCreateTopScrim(
-            solidPx = topFadeSolidPx,
-            fadePx = topFadeDistancePx,
+            solidPx = resolvedTopSolidPx,
+            fadePx = resolvedTopFadePx,
             fadeAlpha = topAlpha,
             surfaceColor = surfaceColor,
           )

@@ -22,6 +22,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
@@ -81,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
@@ -882,13 +884,49 @@ internal fun ReaderScreen(
         }
 
       val edgeFadeSurfaceColor = if (isFloatingPane) readerContainerColor else Color.Unspecified
+      val chromeScrollState = rememberReaderChromeScrollState()
+      val isChromeVisible =
+        chromeScrollState.isChromeVisible ||
+          state.isPanelExpanded ||
+          !hasInitialTransitionSettled ||
+          pagerState.isScrollInProgress ||
+          snackbarHostState.currentSnackbarData != null
+      val chromeVisibilityProgress =
+        animateFloatAsState(
+          targetValue = if (isChromeVisible) 1f else 0f,
+          animationSpec = floatingSpatialSpring(visibilityThreshold = 0.005f),
+          label = "readerChromeVisibility",
+        )
+      val chromeController =
+        remember(chromeScrollState, chromeVisibilityProgress) {
+          ReaderChromeController(
+            scrollState = chromeScrollState,
+            visibilityProvider = { chromeVisibilityProgress.value },
+          )
+        }
 
-      CompositionLocalProvider(LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor) {
+      LaunchedEffect(pagerState.currentPage, settledPost?.id) { chromeScrollState.show() }
+      LaunchedEffect(state.isPanelExpanded) {
+        if (state.isPanelExpanded) {
+          chromeScrollState.show()
+        }
+      }
+
+      CompositionLocalProvider(
+        LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor,
+        LocalReaderChromeController provides chromeController,
+      ) {
         Scaffold(
-          modifier = modifier.fillMaxSize().then(interactionModifier),
+          modifier = modifier.fillMaxSize().clipToBounds().then(interactionModifier),
           topBar = {
             CenterAlignedTopAppBar(
-              modifier = rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled),
+              modifier =
+                rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled)
+                  .graphicsLayer {
+                    val visibility = chromeVisibilityProgress.value
+                    translationY = -(1f - visibility) * size.height
+                    alpha = visibility.coerceIn(0f, 1f)
+                  },
               expandedHeight = 72.dp,
               colors =
                 TopAppBarDefaults.topAppBarColors(
@@ -1245,7 +1283,12 @@ internal fun ReaderScreen(
               ReaderSettledActionsPanel(
                 modifier =
                   Modifier.align(Alignment.BottomCenter)
-                    .padding(start = startInset, end = endInset),
+                    .padding(start = startInset, end = endInset)
+                    .graphicsLayer {
+                      val visibility = chromeVisibilityProgress.value
+                      translationY = (1f - visibility) * (size.height + 24.dp.toPx())
+                      alpha = visibility.coerceIn(0f, 1f)
+                    },
                 sharedPillTransition =
                   rememberFloatingBottomBarSharedTransition(enabled = isReaderSharedChromeEnabled),
                 settledPost = settledPost,
