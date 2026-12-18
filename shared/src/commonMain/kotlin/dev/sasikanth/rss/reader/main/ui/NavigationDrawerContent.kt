@@ -973,7 +973,7 @@ private fun CollapsedDrawerContent(
     NavigationRailItemDefaults.colors(
       selectedIconColor = colorScheme.settledPrimary,
       unselectedIconColor = colorScheme.settledOnSurfaceVariant,
-      indicatorColor = Color.Transparent,
+      indicatorColor = colorScheme.settledOnSurface.copy(alpha = 0.08f),
     )
 
   LazyColumn(
