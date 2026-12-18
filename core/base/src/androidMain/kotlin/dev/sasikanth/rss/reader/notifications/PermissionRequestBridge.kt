@@ -20,25 +20,63 @@ package dev.sasikanth.rss.reader.notifications
 import kotlinx.coroutines.CompletableDeferred
 
 object PermissionRequestBridge {
-  private var requestAction: ((CompletableDeferred<PermissionResult>) -> Unit)? = null
+  private var requestAction: ((String) -> Unit)? = null
+  private var pendingPermission: String? = null
+  private var pendingDeferred: CompletableDeferred<PermissionResult>? = null
 
-  fun register(action: (CompletableDeferred<PermissionResult>) -> Unit) {
+  @Synchronized
+  fun register(action: (String) -> Unit) {
     requestAction = action
   }
 
-  fun unregister() {
-    requestAction = null
+  @Synchronized
+  fun unregister(action: (String) -> Unit) {
+    if (requestAction === action) {
+      requestAction = null
+    }
   }
 
-  fun requestPermission(): CompletableDeferred<PermissionResult>? {
-    val deferred = CompletableDeferred<PermissionResult>()
-    val action = requestAction
-    return if (action != null) {
-      action(deferred)
-      deferred
-    } else {
-      null
+  fun requestPermission(permission: String): CompletableDeferred<PermissionResult>? {
+    val action: (String) -> Unit
+    val deferred: CompletableDeferred<PermissionResult>
+    synchronized(this) {
+      action = requestAction ?: return null
+      pendingDeferred?.cancel()
+      deferred = CompletableDeferred()
+      pendingPermission = permission
+      pendingDeferred = deferred
     }
+    action(permission)
+    return deferred
+  }
+
+  fun onPermissionResult(granted: Boolean, shouldShowRationale: (String) -> Boolean) {
+    val permission: String?
+    val deferred: CompletableDeferred<PermissionResult>?
+    synchronized(this) {
+      permission = pendingPermission
+      deferred = pendingDeferred
+      pendingPermission = null
+      pendingDeferred = null
+    }
+    if (deferred == null || permission == null) return
+
+    val result =
+      if (granted) {
+        PermissionResult.Granted
+      } else if (shouldShowRationale(permission)) {
+        PermissionResult.Denied
+      } else {
+        PermissionResult.PermanentlyDenied
+      }
+    deferred.complete(result)
+  }
+
+  @Synchronized
+  fun cancelPending() {
+    pendingDeferred?.cancel()
+    pendingPermission = null
+    pendingDeferred = null
   }
 
   sealed interface PermissionResult {
