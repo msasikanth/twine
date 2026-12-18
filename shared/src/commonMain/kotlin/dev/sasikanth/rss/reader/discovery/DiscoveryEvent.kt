@@ -45,6 +45,12 @@ sealed interface DiscoveryEvent {
 
   data object HideFeedPreview : DiscoveryEvent
 
+  data class ShowCollectionPreview(val collection: ResolvedDiscoveryCollection) : DiscoveryEvent
+
+  data object HideCollectionPreview : DiscoveryEvent
+
+  data class AddCollectionFeeds(val feeds: List<DiscoveryFeed>) : DiscoveryEvent
+
   data class LookupCustomFeed(val query: String) : DiscoveryEvent
 
   data object RefreshSubscription : DiscoveryEvent

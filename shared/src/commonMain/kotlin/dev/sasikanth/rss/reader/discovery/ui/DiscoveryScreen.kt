@@ -114,6 +114,7 @@ import dev.sasikanth.rss.reader.discovery.DiscoveryFeedPreviewState
 import dev.sasikanth.rss.reader.discovery.DiscoveryPreviewPost
 import dev.sasikanth.rss.reader.discovery.DiscoveryState
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
+import dev.sasikanth.rss.reader.discovery.ResolvedDiscoveryCollection
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Menu
@@ -137,12 +138,15 @@ import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.time.Clock
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.discoveryAllCategories
+import twine.shared.generated.resources.discoveryCollectionFailedOnly
+import twine.shared.generated.resources.discoveryCollectionPartialError
 import twine.shared.generated.resources.discoveryFeedError
 import twine.shared.generated.resources.discoveryFreeLimitReached
 import twine.shared.generated.resources.discoveryImportOpmlShort
@@ -188,6 +192,23 @@ fun DiscoveryScreen(
         is DiscoveryEffect.ShowError -> {
           val detail = resolveDiscoveryErrorMessage(effect.errorType)
           val message = getString(Res.string.discoveryFeedError, effect.feedName, detail)
+          snackbarHostState.showSnackbar(message)
+        }
+        is DiscoveryEffect.ShowCollectionAddPartialError -> {
+          val message =
+            if (effect.addedCount > 0) {
+              getString(
+                Res.string.discoveryCollectionPartialError,
+                effect.addedCount,
+                effect.failedCount,
+              )
+            } else {
+              getPluralString(
+                Res.plurals.discoveryCollectionFailedOnly,
+                effect.failedCount,
+                effect.failedCount,
+              )
+            }
           snackbarHostState.showSnackbar(message)
         }
       }
@@ -317,6 +338,20 @@ private fun DiscoveryContent(
                 bottom = bottomContentPadding,
               ),
           ) {
+            if (state.showCollectionsShelf) {
+              item(key = "DiscoveryCollectionsShelf", contentType = "CollectionsShelf") {
+                DiscoveryCollectionsShelf(
+                  collections = state.collections,
+                  addedCountProvider = state::addedCountForCollection,
+                  isFullyAddedProvider = state::isCollectionFullyAdded,
+                  onCollectionClick = { collection ->
+                    dispatch(DiscoveryEvent.ShowCollectionPreview(collection))
+                  },
+                  modifier = Modifier.animateItem(),
+                )
+              }
+            }
+
             filteredGroups.forEach { group ->
               if (state.selectedCategory == null) {
                 item(key = "header:${group.name}", contentType = "CategoryHeader") {
@@ -421,6 +456,17 @@ private fun DiscoveryContent(
       },
       onRetryPreview = { dispatch(DiscoveryEvent.RetryFeedPreview) },
       dismiss = { dispatch(DiscoveryEvent.HideFeedPreview) },
+    )
+  }
+
+  val selectedCollection = state.selectedCollection
+  if (selectedCollection != null) {
+    DiscoveryCollectionPreviewSheet(
+      collection = selectedCollection,
+      state = state,
+      onAddFeeds = { feeds -> dispatch(DiscoveryEvent.AddCollectionFeeds(feeds)) },
+      onUpgradeClick = openPaywall,
+      dismiss = { dispatch(DiscoveryEvent.HideCollectionPreview) },
     )
   }
 
@@ -1052,6 +1098,22 @@ private fun previewDiscoveryGroups() =
   )
 
 private fun previewDiscoveryState(addedCount: Int = 2): DiscoveryState {
+  val groups = previewDiscoveryGroups()
+  val collections =
+    persistentListOf(
+      ResolvedDiscoveryCollection(
+        id = "tech-pulse",
+        name = "Tech Pulse",
+        description = "Daily coverage of gadgets, platforms, and tech culture",
+        feeds = persistentListOf(groups[0].feeds[0], groups[0].feeds[1], groups[0].feeds[2]),
+      ),
+      ResolvedDiscoveryCollection(
+        id = "software-craft",
+        name = "Software Craft",
+        description = "Engineering deep dives, security, and developer blogs",
+        feeds = persistentListOf(groups[1].feeds[0], groups[1].feeds[1]),
+      ),
+    )
   val addedLinks =
     persistentMapOf(
       "https://www.theverge.com/rss/index.xml" to "id-verge",
@@ -1059,7 +1121,8 @@ private fun previewDiscoveryState(addedCount: Int = 2): DiscoveryState {
       "https://www.smashingmagazine.com/feed" to "id-smashing",
     )
   return DiscoveryState.DEFAULT.copy(
-    groups = previewDiscoveryGroups(),
+    groups = groups,
+    collections = collections,
     addedFeedIdByLink = addedLinks,
     addedFeedCount = addedCount,
   )

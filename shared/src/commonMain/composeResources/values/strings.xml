@@ -569,6 +569,12 @@
   <string name="discoveryCopied">Copied</string>
   <string name="discoveryAddFeedFull">Add feed</string>
   <string name="discoveryFeedError">Couldn't add %1$s: %2$s</string>
+  <string name="discoveryCollectionsTitle">Collections</string>
+  <string name="discoveryCollectionAddedProgress">%1$d of %2$d added</string>
+  <string name="discoveryCollectionAllAdded">All added</string>
+  <string name="discoveryCollectionAddingProgress">Adding %1$d of %2$d…</string>
+  <string name="discoveryUnlockPro">Unlock Twine Pro</string>
+  <string name="discoveryCollectionPartialError">Added %1$d feeds, %2$d failed</string>
 
   <string name="accountSelectionTitle">Choose your account</string>
   <string name="accountSelectionSubtitle">Select where you want to store your feeds and bookmarks.</string>
@@ -646,6 +652,26 @@
   <plurals name="discoveryCadenceMonthly">
     <item quantity="one">~%1$d post/month</item>
     <item quantity="other">~%1$d posts/month</item>
+  </plurals>
+
+  <plurals name="discoveryCollectionFeedCount">
+    <item quantity="one">%1$d feed</item>
+    <item quantity="other">%1$d feeds</item>
+  </plurals>
+
+  <plurals name="discoveryCollectionAddFeeds">
+    <item quantity="one">Add %1$d feed</item>
+    <item quantity="other">Add %1$d feeds</item>
+  </plurals>
+
+  <plurals name="discoveryFreeSlotsRemaining">
+    <item quantity="one">%1$d free slot left</item>
+    <item quantity="other">%1$d free slots left</item>
+  </plurals>
+
+  <plurals name="discoveryCollectionFailedOnly">
+    <item quantity="one">Couldn't add %1$d feed</item>
+    <item quantity="other">Couldn't add %1$d feeds</item>
   </plurals>
 
   <plurals name="postsMarkedAsRead">

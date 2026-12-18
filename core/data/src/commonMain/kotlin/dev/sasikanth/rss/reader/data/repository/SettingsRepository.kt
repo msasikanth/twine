@@ -87,6 +87,9 @@ class SettingsRepository(
   private val isOnboardingDoneKey = booleanPreferencesKey("is_onboarding_done_v2")
   private val discoveryFeedsLastFetchTimeKey = longPreferencesKey("discovery_feeds_last_fetch_time")
   private val discoveryFeedsCacheKey = stringPreferencesKey("discovery_feeds_cache")
+  private val discoveryCollectionsLastFetchTimeKey =
+    longPreferencesKey("discovery_collections_last_fetch_time")
+  private val discoveryCollectionsCacheKey = stringPreferencesKey("discovery_collections_cache")
   private val showPinnedSourcesKey = booleanPreferencesKey("show_pinned_sources")
   private val showFeaturedSectionKey = booleanPreferencesKey("show_featured_section")
   private val lastSeenChangelogVersionKey = stringPreferencesKey("last_seen_changelog_version")
@@ -300,6 +303,16 @@ class SettingsRepository(
       }
       .distinctUntilChanged()
 
+  val discoveryCollectionsCache: Flow<Pair<Instant?, String?>> =
+    dataStore.data
+      .map { preferences ->
+        val lastFetchTime =
+          preferences[discoveryCollectionsLastFetchTimeKey]?.let(Instant::fromEpochMilliseconds)
+        val cache = preferences[discoveryCollectionsCacheKey]
+        lastFetchTime to cache
+      }
+      .distinctUntilChanged()
+
   val lastSeenChangelogVersion: Flow<String?> =
     dataStore.data
       .map { preferences -> preferences[lastSeenChangelogVersionKey] }
@@ -492,6 +505,13 @@ class SettingsRepository(
     }
   }
 
+  suspend fun updateDiscoveryCollectionsCache(cache: String, lastFetchTime: Instant) {
+    dataStore.edit { preferences ->
+      preferences[discoveryCollectionsCacheKey] = cache
+      preferences[discoveryCollectionsLastFetchTimeKey] = lastFetchTime.toEpochMilliseconds()
+    }
+  }
+
   suspend fun updateLastSeenChangelogVersion(versionName: String) {
     dataStore.edit { preferences -> preferences[lastSeenChangelogVersionKey] = versionName }
   }
@@ -526,6 +546,8 @@ class SettingsRepository(
     dataStore.edit { preferences ->
       preferences.remove(discoveryFeedsCacheKey)
       preferences.remove(discoveryFeedsLastFetchTimeKey)
+      preferences.remove(discoveryCollectionsCacheKey)
+      preferences.remove(discoveryCollectionsLastFetchTimeKey)
     }
   }
 
