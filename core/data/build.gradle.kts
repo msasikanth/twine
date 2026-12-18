@@ -103,6 +103,8 @@ kotlin {
       implementation(libs.jna.platform)
     }
 
+    jvmTest.dependencies { implementation(libs.ktor.client.okhttp) }
+
     getByName("androidHostTest").dependencies { implementation(libs.kotlin.test) }
 
     getByName("androidDeviceTest").dependencies {

@@ -49,6 +49,7 @@ import dev.sasikanth.rss.reader.data.sync.dropbox.DropboxCloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.freshrss.FreshRssSyncProvider
 import dev.sasikanth.rss.reader.data.sync.google.GoogleDriveCloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.miniflux.MinifluxSyncProvider
+import dev.sasikanth.rss.reader.data.sync.nextcloudnews.NextcloudNewsSyncProvider
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import io.ktor.client.HttpClient
 import me.tatarka.inject.annotations.Provides
@@ -204,12 +205,14 @@ interface DataComponent :
     freshRssSyncProvider: FreshRssSyncProvider,
     minifluxSyncProvider: MinifluxSyncProvider,
     bazQuxSyncProvider: BazQuxSyncProvider,
+    nextcloudNewsSyncProvider: NextcloudNewsSyncProvider,
     appInfo: AppInfo,
   ): Set<CloudServiceProvider> {
     return buildSet {
       add(minifluxSyncProvider)
       add(freshRssSyncProvider)
       add(bazQuxSyncProvider)
+      add(nextcloudNewsSyncProvider)
       if (appInfo.isGoogleDriveSupported) {
         add(googleDriveSyncProvider)
       }

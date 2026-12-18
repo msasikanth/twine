@@ -107,6 +107,7 @@ class AccountSelectionViewModel(
           ServiceType.FRESH_RSS -> _effects.emit(AccountSelectionEffect.OpenFreshRssLogin)
           ServiceType.MINIFLUX -> _effects.emit(AccountSelectionEffect.OpenMinifluxLogin)
           ServiceType.BAZQUX -> _effects.emit(AccountSelectionEffect.OpenBazQuxLogin)
+          ServiceType.NEXTCLOUD_NEWS -> _effects.emit(AccountSelectionEffect.OpenNextcloudNewsLogin)
           else -> {
             throw IllegalStateException("Unknown cloud service type: ${provider.cloudService}")
           }

@@ -69,6 +69,7 @@ import dev.sasikanth.rss.reader.resources.icons.Freshrss
 import dev.sasikanth.rss.reader.resources.icons.GoogleDrive
 import dev.sasikanth.rss.reader.resources.icons.Home
 import dev.sasikanth.rss.reader.resources.icons.Miniflux
+import dev.sasikanth.rss.reader.resources.icons.NextcloudNews
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
@@ -93,6 +94,7 @@ import twine.shared.generated.resources.settingsSyncDropbox
 import twine.shared.generated.resources.settingsSyncFreshRSS
 import twine.shared.generated.resources.settingsSyncGoogleDrive
 import twine.shared.generated.resources.settingsSyncMiniflux
+import twine.shared.generated.resources.settingsSyncNextcloudNews
 
 @Composable
 internal fun AccountSelectionScreen(
@@ -103,6 +105,7 @@ internal fun AccountSelectionScreen(
   openFreshRssLogin: () -> Unit,
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
+  openNextcloudNewsLogin: () -> Unit,
   goBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -121,6 +124,7 @@ internal fun AccountSelectionScreen(
         AccountSelectionEffect.OpenFreshRssLogin -> openFreshRssLogin()
         AccountSelectionEffect.OpenMinifluxLogin -> openMinifluxLogin()
         AccountSelectionEffect.OpenBazQuxLogin -> openBazQuxLogin()
+        AccountSelectionEffect.OpenNextcloudNewsLogin -> openNextcloudNewsLogin()
       }
     }
   }
@@ -228,6 +232,7 @@ private fun AccountSelectionContent(
             ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
             ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
             ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
+            ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
           }
 
         val subtitle =
@@ -244,6 +249,7 @@ private fun AccountSelectionContent(
             ServiceType.MINIFLUX -> TwineIcons.Miniflux
             ServiceType.GOOGLE_DRIVE -> TwineIcons.GoogleDrive
             ServiceType.BAZQUX -> TwineIcons.Bazqux
+            ServiceType.NEXTCLOUD_NEWS -> TwineIcons.NextcloudNews
           }
 
         AccountItem(
@@ -343,6 +349,7 @@ private fun AccountSelectionPreview() {
       previewProvider(ServiceType.FRESH_RSS, isPremium = true),
       previewProvider(ServiceType.MINIFLUX, isPremium = true),
       previewProvider(ServiceType.BAZQUX, isPremium = true),
+      previewProvider(ServiceType.NEXTCLOUD_NEWS, isPremium = true),
       previewProvider(ServiceType.GOOGLE_DRIVE, isPremium = true),
     )
   AppTheme(useDarkTheme = false) {

@@ -99,6 +99,7 @@ import twine.shared.generated.resources.settingsSyncDropbox
 import twine.shared.generated.resources.settingsSyncFreshRSS
 import twine.shared.generated.resources.settingsSyncGoogleDrive
 import twine.shared.generated.resources.settingsSyncMiniflux
+import twine.shared.generated.resources.settingsSyncNextcloudNews
 import twine.shared.generated.resources.settingsSyncSessionExpiredMessage
 import twine.shared.generated.resources.settingsSyncSignIn
 import twine.shared.generated.resources.settingsSyncStatusFailure
@@ -114,6 +115,7 @@ internal fun SettingsServicesScreen(
   openFreshRssLogin: () -> Unit,
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
+  openNextcloudNewsLogin: () -> Unit,
   modifier: Modifier = Modifier,
   showNavigationIcon: Boolean = true,
 ) {
@@ -147,6 +149,7 @@ internal fun SettingsServicesScreen(
     openFreshRssLogin = openFreshRssLogin,
     openMinifluxLogin = openMinifluxLogin,
     openBazQuxLogin = openBazQuxLogin,
+    openNextcloudNewsLogin = openNextcloudNewsLogin,
     modifier = modifier,
     showNavigationIcon = showNavigationIcon,
   )
@@ -162,6 +165,7 @@ private fun SettingsServicesContent(
   openFreshRssLogin: () -> Unit,
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
+  openNextcloudNewsLogin: () -> Unit,
   modifier: Modifier = Modifier,
   showNavigationIcon: Boolean = true,
 ) {
@@ -211,6 +215,7 @@ private fun SettingsServicesContent(
               ServiceType.FRESH_RSS -> openFreshRssLogin()
               ServiceType.MINIFLUX -> openMinifluxLogin()
               ServiceType.BAZQUX -> openBazQuxLogin()
+              ServiceType.NEXTCLOUD_NEWS -> openNextcloudNewsLogin()
               else -> {
                 // Unknown service type
               }
@@ -288,6 +293,7 @@ private fun SettingsServicesContent(
                   ServiceType.FRESH_RSS -> openFreshRssLogin()
                   ServiceType.MINIFLUX -> openMinifluxLogin()
                   ServiceType.BAZQUX -> openBazQuxLogin()
+                  ServiceType.NEXTCLOUD_NEWS -> openNextcloudNewsLogin()
                   else -> {
                     throw IllegalStateException(
                       "Unknown cloud service type: ${provider.cloudService}"
@@ -450,6 +456,7 @@ private fun serviceName(serviceType: ServiceType?): String {
     ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
     ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
     ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
+    ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
     null -> ""
   }
 }
@@ -479,6 +486,7 @@ private fun SettingsServicesPreview() {
       openFreshRssLogin = {},
       openMinifluxLogin = {},
       openBazQuxLogin = {},
+      openNextcloudNewsLogin = {},
     )
   }
 }
