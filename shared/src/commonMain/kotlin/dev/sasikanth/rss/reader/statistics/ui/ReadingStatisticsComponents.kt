@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,7 +34,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -53,9 +53,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.SelectablePillChip
 import dev.sasikanth.rss.reader.components.TranslucentButton
@@ -538,6 +543,15 @@ private fun ReadingActivityBarChart(
   }
 }
 
+private val DefaultHeatmapCellSize = 12.dp
+private val MinHeatmapCellSize = 10.dp
+private val MaxHeatmapCellSize = 18.dp
+private val DefaultHeatmapCellSpacing = 4.dp
+private val MinHeatmapCellSpacing = 3.dp
+private val HeatmapDayLabelGap = 8.dp
+private val HeatmapMonthLabelGap = 8.dp
+private val HeatmapMinMonthLabelSpacing = 6.dp
+
 @Composable
 private fun ReadingHeatmap(
   period: StatisticsPeriod,
@@ -581,6 +595,8 @@ private fun ReadingHeatmap(
       dates
     }
   val weeks = remember(allDates) { allDates.chunked(7) }
+  if (weeks.isEmpty()) return
+
   val monthLabels =
     remember(weeks) {
       val labels = mutableMapOf<Int, String>()
@@ -606,85 +622,196 @@ private fun ReadingHeatmap(
       }
       labels
     }
+  val orderedMonthLabels = remember(monthLabels) { monthLabels.entries.sortedBy { it.key } }
 
   val scrollState = rememberScrollState()
+  val density = LocalDensity.current
+  val labelStyle = MaterialTheme.typography.labelSmall
+  val textMeasurer = rememberTextMeasurer()
 
-  Column(modifier = Modifier.fillMaxWidth()) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-      Column(
-        modifier = Modifier.padding(top = 24.dp, end = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        for (rowIdx in 0..6) {
-          val dayLabel =
-            when (rowIdx) {
-              1 -> "M"
-              3 -> "W"
-              5 -> "F"
-              else -> ""
-            }
-          Box(modifier = Modifier.height(12.dp), contentAlignment = Alignment.CenterStart) {
-            if (dayLabel.isNotEmpty()) {
-              Text(
-                text = dayLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = AppTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
+  val dayLabelColumnWidthPx =
+    remember(textMeasurer, labelStyle) {
+      listOf("M", "W", "F").maxOf { textMeasurer.measure(it, style = labelStyle).size.width }
+    }
+  val monthLabelHeightPx =
+    remember(textMeasurer, labelStyle) {
+      textMeasurer.measure("Aug", style = labelStyle).size.height
+    }
+  val dayLabelColumnWidth = with(density) { dayLabelColumnWidthPx.toDp() }
+  val monthLabelHeight = with(density) { monthLabelHeightPx.toDp() }
+
+  BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    val dayLabelGapPx = with(density) { HeatmapDayLabelGap.roundToPx() }
+    val defaultCellPx = with(density) { DefaultHeatmapCellSize.roundToPx() }
+    val minCellPx = with(density) { MinHeatmapCellSize.roundToPx() }
+    val maxCellPx = with(density) { MaxHeatmapCellSize.roundToPx() }
+    val defaultGapPx = with(density) { DefaultHeatmapCellSpacing.roundToPx() }
+    val minGapPx = with(density) { MinHeatmapCellSpacing.roundToPx() }
+    val minMonthLabelSpacingPx = with(density) { HeatmapMinMonthLabelSpacing.roundToPx() }
+
+    val availableGridWidthPx =
+      if (constraints.hasBoundedWidth) {
+        (constraints.maxWidth - dayLabelColumnWidthPx - dayLabelGapPx).coerceAtLeast(0)
+      } else {
+        Int.MAX_VALUE
+      }
+    val weekCount = weeks.size
+    val gapCount = (weekCount - 1).coerceAtLeast(0)
+
+    val fitsWithDefaultGap =
+      weekCount * defaultCellPx + gapCount * defaultGapPx <= availableGridWidthPx
+    val fitsWithTightLayout = weekCount * minCellPx + gapCount * minGapPx <= availableGridWidthPx
+
+    val isScrollable: Boolean
+    val cellSizePx: Int
+    val cellSpacingPx: Int
+
+    when {
+      fitsWithDefaultGap -> {
+        isScrollable = false
+        cellSpacingPx = defaultGapPx
+        val rawCellPx = (availableGridWidthPx - gapCount * defaultGapPx) / weekCount
+        cellSizePx = rawCellPx.coerceIn(defaultCellPx, maxCellPx)
+      }
+      fitsWithTightLayout -> {
+        isScrollable = false
+        val spacingForDefaultCell =
+          if (gapCount > 0) (availableGridWidthPx - weekCount * defaultCellPx) / gapCount
+          else defaultGapPx
+        if (spacingForDefaultCell >= minGapPx) {
+          cellSpacingPx = spacingForDefaultCell.coerceIn(minGapPx, defaultGapPx)
+          cellSizePx = defaultCellPx
+        } else {
+          cellSpacingPx = minGapPx
+          val rawCellPx = (availableGridWidthPx - gapCount * minGapPx) / weekCount
+          cellSizePx = rawCellPx.coerceIn(minCellPx, defaultCellPx)
         }
       }
-
-      Column(
-        modifier =
-          Modifier.weight(1f)
-            .scrollOnMouseWheel(scrollState)
-            .horizontalScroll(scrollState, reverseScrolling = true)
-      ) {
-        Row(modifier = Modifier.height(16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          weeks.forEachIndexed { index, _ ->
-            val monthName = monthLabels[index]
-            Box(modifier = Modifier.width(12.dp)) {
-              if (monthName != null) {
-                Text(
-                  modifier = Modifier.requiredWidth(40.dp),
-                  text = monthName,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = AppTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                )
-              }
-            }
-          }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          weeks.forEach { week ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              week.forEach { date ->
-                val count = trendsMap[date] ?: 0L
-                HeatmapCell(
-                  count = count,
-                  isSelected = selectedDate == date,
-                  onClick = { onSelectDate(date) },
-                )
-              }
-            }
-          }
-        }
+      else -> {
+        isScrollable = true
+        cellSizePx = defaultCellPx
+        cellSpacingPx = defaultGapPx
       }
     }
 
-    Spacer(modifier = Modifier.height(16.dp))
+    val cellSize = with(density) { cellSizePx.toDp() }
+    val cellSpacing = with(density) { cellSpacingPx.toDp() }
+    val totalGridWidthPx = weekCount * cellSizePx + gapCount * cellSpacingPx
+    val totalGridWidth = with(density) { totalGridWidthPx.toDp() }
+    val contentWidth =
+      if (isScrollable) maxWidth
+      else with(density) { (dayLabelColumnWidthPx + dayLabelGapPx + totalGridWidthPx).toDp() }
 
-    HeatmapLegend()
+    Column(modifier = Modifier.width(contentWidth)) {
+      Row(modifier = Modifier.fillMaxWidth()) {
+        Column(
+          modifier =
+            Modifier.width(dayLabelColumnWidth + HeatmapDayLabelGap)
+              .padding(top = monthLabelHeight + HeatmapMonthLabelGap, end = HeatmapDayLabelGap),
+          verticalArrangement = Arrangement.spacedBy(cellSpacing),
+        ) {
+          for (rowIdx in 0..6) {
+            val dayLabel =
+              when (rowIdx) {
+                1 -> "M"
+                3 -> "W"
+                5 -> "F"
+                else -> ""
+              }
+            Box(modifier = Modifier.height(cellSize), contentAlignment = Alignment.CenterStart) {
+              if (dayLabel.isNotEmpty()) {
+                Text(
+                  text = dayLabel,
+                  style = labelStyle,
+                  color = AppTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  softWrap = false,
+                )
+              }
+            }
+          }
+        }
+
+        val gridModifier =
+          if (isScrollable) {
+            Modifier.weight(1f)
+              .scrollOnMouseWheel(scrollState)
+              .horizontalScroll(scrollState, reverseScrolling = true)
+          } else {
+            Modifier.width(totalGridWidth)
+          }
+
+        Column(modifier = gridModifier) {
+          Layout(
+            content = {
+              orderedMonthLabels.forEach { (_, monthName) ->
+                Text(
+                  text = monthName,
+                  style = labelStyle,
+                  color = AppTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  softWrap = false,
+                )
+              }
+            },
+            modifier = Modifier.width(totalGridWidth),
+          ) { measurables, _ ->
+            val unconstrained = Constraints(minWidth = 0, maxWidth = Constraints.Infinity)
+            val placeables = measurables.map { it.measure(unconstrained) }
+            val layoutHeight = maxOf(monthLabelHeightPx, placeables.maxOfOrNull { it.height } ?: 0)
+            val columnStepPx = cellSizePx + cellSpacingPx
+
+            layout(width = totalGridWidthPx, height = layoutHeight) {
+              var lastRightPx = Int.MIN_VALUE
+              placeables.forEachIndexed { idx, placeable ->
+                val weekIndex = orderedMonthLabels[idx].key
+                val idealX = weekIndex * columnStepPx
+                val clampedX =
+                  idealX.coerceIn(0, (totalGridWidthPx - placeable.width).coerceAtLeast(0))
+                val hasRoom =
+                  lastRightPx == Int.MIN_VALUE || clampedX >= lastRightPx + minMonthLabelSpacingPx
+                if (hasRoom) {
+                  placeable.placeRelative(x = clampedX, y = 0)
+                  lastRightPx = clampedX + placeable.width
+                }
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(HeatmapMonthLabelGap))
+
+          Row(horizontalArrangement = Arrangement.spacedBy(cellSpacing)) {
+            weeks.forEach { week ->
+              Column(verticalArrangement = Arrangement.spacedBy(cellSpacing)) {
+                week.forEach { date ->
+                  val count = trendsMap[date] ?: 0L
+                  HeatmapCell(
+                    count = count,
+                    size = cellSize,
+                    isSelected = selectedDate == date,
+                    onClick = { onSelectDate(date) },
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(16.dp))
+
+      HeatmapLegend()
+    }
   }
 }
 
 @Composable
-private fun HeatmapCell(count: Long, isSelected: Boolean = false, onClick: (() -> Unit)? = null) {
+private fun HeatmapCell(
+  count: Long,
+  size: Dp = DefaultHeatmapCellSize,
+  isSelected: Boolean = false,
+  onClick: (() -> Unit)? = null,
+) {
   val colorScheme = AppTheme.colorScheme
   val color =
     when {
@@ -694,11 +821,11 @@ private fun HeatmapCell(count: Long, isSelected: Boolean = false, onClick: (() -
       count < 10L -> colorScheme.primary.copy(alpha = 0.8f)
       else -> colorScheme.primary
     }
-  val shape = RoundedCornerShape(3.dp)
+  val shape = RoundedCornerShape((size / 4f).coerceIn(2.5.dp, 4.dp))
 
   Box(
     modifier =
-      Modifier.requiredSize(12.dp)
+      Modifier.requiredSize(size)
         .clip(shape)
         .background(color)
         .let { if (isSelected) it.border(1.5.dp, colorScheme.onSurface, shape) else it }
