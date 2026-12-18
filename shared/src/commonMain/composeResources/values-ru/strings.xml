@@ -227,6 +227,13 @@
   <string name="feedsBottomBarNewFeed">Новый канал</string>
   <string name="actionPin">Закрепить</string>
   <string name="actionUnpin">Открепить</string>
+  <string name="unpinnedSourceSnackbar">Unpinned %1$s</string>
+  <plurals name="unpinnedSourcesSnackbar">
+    <item quantity="one">Unpinned %1$d source</item>
+    <item quantity="few">Unpinned %1$d sources</item>
+    <item quantity="many">Unpinned %1$d sources</item>
+    <item quantity="other">Unpinned %1$d sources</item>
+  </plurals>
   <string name="actionSelect">Выбрать</string>
   <string name="actionDelete">Удалить</string>
   <string name="actionAddTo">Добавить к</string>
