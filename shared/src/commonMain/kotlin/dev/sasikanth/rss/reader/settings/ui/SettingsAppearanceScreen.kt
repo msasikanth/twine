@@ -313,7 +313,7 @@ private fun SettingsAppearanceContent(
             }
           }
 
-          if (platform !is Platform.Desktop) {
+          if (state.canChangeAppIcon) {
             item(key = "app-icon", contentType = "app-icon") {
               AppIconSettingItem(
                 selectedAppIcon = state.appIcon,
