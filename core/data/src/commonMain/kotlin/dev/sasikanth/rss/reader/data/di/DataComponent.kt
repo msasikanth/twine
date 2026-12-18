@@ -16,6 +16,8 @@
  */
 package dev.sasikanth.rss.reader.data.di
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.db.AfterVersion
 import app.cash.sqldelight.db.SqlDriver
@@ -36,8 +38,10 @@ import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.DefaultSyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
+import dev.sasikanth.rss.reader.data.sync.auth.DataStorePendingOAuthStore
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthManager
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthTokenProvider
+import dev.sasikanth.rss.reader.data.sync.auth.PendingOAuthStore
 import dev.sasikanth.rss.reader.data.sync.auth.RealOAuthManager
 import dev.sasikanth.rss.reader.data.sync.auth.RealOAuthTokenProvider
 import dev.sasikanth.rss.reader.data.sync.bazqux.BazQuxSyncProvider
@@ -150,13 +154,19 @@ interface DataComponent :
 
   @Provides
   @AppScope
+  fun providesPendingOAuthStore(dataStore: DataStore<Preferences>): PendingOAuthStore =
+    DataStorePendingOAuthStore(dataStore)
+
+  @Provides
+  @AppScope
   fun providesOAuthManager(
     httpClient: HttpClient,
     tokenProvider: OAuthTokenProvider,
     userRepository: UserRepository,
+    pendingStore: PendingOAuthStore,
     providers: Set<CloudServiceProvider>,
   ): OAuthManager =
-    RealOAuthManager(httpClient, tokenProvider, userRepository) { serviceType ->
+    RealOAuthManager(httpClient, tokenProvider, userRepository, pendingStore) { serviceType ->
       providers.firstOrNull { it.cloudService == serviceType }?.signOut()
     }
 

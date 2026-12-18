@@ -187,6 +187,9 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import me.tatarka.inject.annotations.Assisted
 import me.tatarka.inject.annotations.Inject
+import org.jetbrains.compose.resources.getString
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.settingsSyncSignInFailed
 
 /**
  * Window-scoped [CoroutineScope] provided at the root of [App].
@@ -462,6 +465,10 @@ fun App(
 
       appViewModel.navigateToReader
         .onEach { args -> navigator.navigateToReader(args) }
+        .launchIn(this)
+
+      appViewModel.authError
+        .onEach { snackbarHostState.showSnackbar(getString(Res.string.settingsSyncSignInFailed)) }
         .launchIn(this)
 
       launch {

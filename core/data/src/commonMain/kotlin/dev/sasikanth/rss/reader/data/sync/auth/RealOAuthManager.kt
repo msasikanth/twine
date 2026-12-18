@@ -24,9 +24,12 @@ import dev.sasikanth.rss.reader.data.utils.generateSecureRandomBytes
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.forms.submitForm
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.Parameters
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
+import io.ktor.http.isSuccess
+import io.ktor.http.parseQueryString
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -58,31 +61,44 @@ class RealOAuthManager(
   private val httpClient: HttpClient,
   private val tokenProvider: OAuthTokenProvider,
   private val userRepository: UserRepository,
+  private val pendingStore: PendingOAuthStore,
   private val signOutFromService: suspend (ServiceType) -> Unit,
 ) : OAuthManager {
 
   private val redirectServer = OAuthRedirectServer()
-  private var activeRedirectUri: String? = null
-  private var codeVerifier: String? = null
-
-  private var pendingServiceType: ServiceType? = null
+  private var pendingState: PendingOAuthState? = null
 
   private val _loopbackRedirects = MutableSharedFlow<String>(extraBufferCapacity = 1)
   override val loopbackRedirects: SharedFlow<String> = _loopbackRedirects
 
-  override fun getAuthUrl(serviceType: ServiceType): String {
+  override suspend fun getAuthUrl(serviceType: ServiceType): String {
     if (serviceType != ServiceType.DROPBOX && serviceType != ServiceType.GOOGLE_DRIVE) {
       return ""
     }
 
     val loopbackRedirectUri = redirectServer.start { uri -> _loopbackRedirects.tryEmit(uri) }
+    val verifier = generateRandomUrlSafeToken()
+    val codeChallenge = generateCodeChallenge(verifier)
+    val state = generateRandomUrlSafeToken()
+
+    val redirectUri =
+      when (serviceType) {
+        ServiceType.DROPBOX -> loopbackRedirectUri ?: TWINE_REDIRECT_URI
+        ServiceType.GOOGLE_DRIVE -> loopbackRedirectUri ?: GOOGLE_DRIVE_REDIRECT_URI
+      }
+
+    val pending =
+      PendingOAuthState(
+        serviceType = serviceType,
+        codeVerifier = verifier,
+        redirectUri = redirectUri,
+        state = state,
+      )
+    pendingState = pending
+    pendingStore.save(pending)
 
     return when (serviceType) {
       ServiceType.DROPBOX -> {
-        codeVerifier = generateCodeVerifier()
-        val codeChallenge = generateCodeChallenge(codeVerifier!!)
-        val redirectUri = loopbackRedirectUri ?: TWINE_REDIRECT_URI
-        activeRedirectUri = redirectUri
         URLBuilder("https://www.dropbox.com/oauth2/authorize")
           .apply {
             parameters.append("client_id", DROPBOX_CLIENT_ID)
@@ -92,14 +108,11 @@ class RealOAuthManager(
             parameters.append("token_access_type", "offline")
             parameters.append("code_challenge", codeChallenge)
             parameters.append("code_challenge_method", "S256")
+            parameters.append("state", state)
           }
           .buildString()
       }
       ServiceType.GOOGLE_DRIVE -> {
-        codeVerifier = generateCodeVerifier()
-        val codeChallenge = generateCodeChallenge(codeVerifier!!)
-        val redirectUri = loopbackRedirectUri ?: GOOGLE_DRIVE_REDIRECT_URI
-        activeRedirectUri = redirectUri
         URLBuilder("https://accounts.google.com/o/oauth2/v2/auth")
           .apply {
             parameters.append("client_id", GOOGLE_DRIVE_CLIENT_ID)
@@ -110,102 +123,157 @@ class RealOAuthManager(
             parameters.append("prompt", "consent")
             parameters.append("code_challenge", codeChallenge)
             parameters.append("code_challenge_method", "S256")
+            parameters.append("state", state)
           }
           .buildString()
       }
     }
   }
 
-  override fun setPendingProvider(serviceType: ServiceType) {
-    pendingServiceType = serviceType
-  }
-
-  override suspend fun handleRedirect(uri: String): Boolean {
-    val url = Url(uri.replace("#", "?"))
-    val code = url.parameters["code"]
-    if (code != null && pendingServiceType != null && codeVerifier != null) {
-      val serviceType = pendingServiceType!!
-      val verifier = codeVerifier!!
-      try {
-        val (accessToken, refreshToken) =
-          when (serviceType) {
-            ServiceType.GOOGLE_DRIVE -> {
-              val response: GoogleTokenResponse =
-                httpClient
-                  .submitForm(
-                    url = "https://oauth2.googleapis.com/token",
-                    formParameters =
-                      Parameters.build {
-                        append("code", code)
-                        append("grant_type", "authorization_code")
-                        append("client_id", GOOGLE_DRIVE_CLIENT_ID)
-                        GOOGLE_DRIVE_CLIENT_SECRET?.let { append("client_secret", it) }
-                        append("redirect_uri", activeRedirectUri ?: GOOGLE_DRIVE_REDIRECT_URI)
-                        append("code_verifier", verifier)
-                      },
-                  )
-                  .body()
-              response.accessToken to response.refreshToken
-            }
-            else -> {
-              val response: DropboxTokenResponse =
-                httpClient
-                  .submitForm(
-                    url = "https://api.dropboxapi.com/oauth2/token",
-                    formParameters =
-                      Parameters.build {
-                        append("code", code)
-                        append("grant_type", "authorization_code")
-                        append("client_id", DROPBOX_CLIENT_ID)
-                        append("redirect_uri", activeRedirectUri ?: TWINE_REDIRECT_URI)
-                        append("code_verifier", verifier)
-                      },
-                  )
-                  .body()
-              response.accessToken to response.refreshToken
-            }
-          }
-
-        val previousServiceType = userRepository.currentUser()?.serviceType
-        if (previousServiceType != null && previousServiceType != serviceType) {
-          signOutFromService(previousServiceType)
+  override suspend fun handleRedirect(uri: String): OAuthResult {
+    val params =
+      runCatching { parseOAuthRedirectParameters(uri) }
+        .getOrElse { e ->
+          Logger.e(e) { "Failed to parse OAuth redirect URI" }
+          return OAuthResult.Failure(serviceType = null)
         }
 
-        // Placeholder user data, replace if providers approve getting user info via API
-        val (placeholderName, placeholderEmail) =
-          when (serviceType) {
-            ServiceType.GOOGLE_DRIVE -> "Google Drive User" to "user@googledrive"
-            else -> "Dropbox User" to "user@dropbox"
-          }
-        userRepository.saveUser(
-          id = "1",
-          name = placeholderName,
-          email = placeholderEmail,
-          avatarUrl = "",
-          token = accessToken,
-          refreshToken = refreshToken ?: "",
-          serviceType = serviceType,
-        )
+    val pending = pendingState ?: pendingStore.load()
+    if (pending == null) {
+      Logger.w { "Received OAuth redirect without pending auth state" }
+      return OAuthResult.Failure(serviceType = null)
+    }
 
-        tokenProvider.saveAccessToken(serviceType, accessToken)
-        if (refreshToken != null) {
-          tokenProvider.saveRefreshToken(serviceType, refreshToken)
-        }
-        pendingServiceType = null
-        codeVerifier = null
-        activeRedirectUri = null
+    val returnedState = params["state"]
+    if (returnedState != null && returnedState != pending.state) {
+      Logger.w { "Ignoring OAuth redirect with mismatched state for ${pending.serviceType}" }
+      return OAuthResult.Failure(serviceType = pending.serviceType)
+    }
 
-        return true
-      } catch (e: Exception) {
-        Logger.e("AuthError", e)
+    val error = params["error"]
+    if (!error.isNullOrBlank()) {
+      clearPendingState()
+      val description = params["error_description"]
+      Logger.w { "OAuth authorization error for ${pending.serviceType}: $error ($description)" }
+      return if (error == "access_denied") {
+        OAuthResult.Cancelled
+      } else {
+        OAuthResult.Failure(serviceType = pending.serviceType, message = description ?: error)
       }
     }
 
-    return false
+    if (returnedState == null) {
+      Logger.w { "Rejecting OAuth redirect missing state parameter for ${pending.serviceType}" }
+      return OAuthResult.Failure(serviceType = pending.serviceType)
+    }
+
+    val code = params["code"]
+    if (code.isNullOrBlank()) {
+      clearPendingState()
+      Logger.w { "OAuth redirect missing authorization code for ${pending.serviceType}" }
+      return OAuthResult.Failure(serviceType = pending.serviceType)
+    }
+
+    clearPendingState()
+
+    return try {
+      val (accessToken, refreshToken) =
+        when (pending.serviceType) {
+          ServiceType.GOOGLE_DRIVE -> {
+            val httpResponse =
+              httpClient.submitForm(
+                url = "https://oauth2.googleapis.com/token",
+                formParameters =
+                  Parameters.build {
+                    append("code", code)
+                    append("grant_type", "authorization_code")
+                    append("client_id", GOOGLE_DRIVE_CLIENT_ID)
+                    GOOGLE_DRIVE_CLIENT_SECRET?.let { append("client_secret", it) }
+                    append("redirect_uri", pending.redirectUri)
+                    append("code_verifier", pending.codeVerifier)
+                  },
+              )
+            if (!httpResponse.status.isSuccess()) {
+              val errorBody = httpResponse.bodyAsText()
+              Logger.e {
+                "Google Drive token exchange failed: ${httpResponse.status}. Body: $errorBody"
+              }
+              return OAuthResult.Failure(serviceType = pending.serviceType)
+            }
+            val response: GoogleTokenResponse = httpResponse.body()
+            response.accessToken to response.refreshToken
+          }
+          else -> {
+            val httpResponse =
+              httpClient.submitForm(
+                url = "https://api.dropboxapi.com/oauth2/token",
+                formParameters =
+                  Parameters.build {
+                    append("code", code)
+                    append("grant_type", "authorization_code")
+                    append("client_id", DROPBOX_CLIENT_ID)
+                    append("redirect_uri", pending.redirectUri)
+                    append("code_verifier", pending.codeVerifier)
+                  },
+              )
+            if (!httpResponse.status.isSuccess()) {
+              val errorBody = httpResponse.bodyAsText()
+              Logger.e { "Dropbox token exchange failed: ${httpResponse.status}. Body: $errorBody" }
+              return OAuthResult.Failure(serviceType = pending.serviceType)
+            }
+            val response: DropboxTokenResponse = httpResponse.body()
+            response.accessToken to response.refreshToken
+          }
+        }
+
+      val existingUser = userRepository.currentUser()
+      val previousServiceType = existingUser?.serviceType
+      if (previousServiceType != null && previousServiceType != pending.serviceType) {
+        signOutFromService(previousServiceType)
+      }
+
+      val effectiveRefreshToken =
+        refreshToken
+          ?: existingUser?.refreshToken?.takeIf {
+            previousServiceType == pending.serviceType && it.isNotBlank()
+          }
+          ?: ""
+
+      // Placeholder user data, replace if providers approve getting user info via API
+      val (placeholderName, placeholderEmail) =
+        when (pending.serviceType) {
+          ServiceType.GOOGLE_DRIVE -> "Google Drive User" to "user@googledrive"
+          else -> "Dropbox User" to "user@dropbox"
+        }
+      userRepository.saveUser(
+        id = "1",
+        name = placeholderName,
+        email = placeholderEmail,
+        avatarUrl = "",
+        token = accessToken,
+        refreshToken = effectiveRefreshToken,
+        serviceType = pending.serviceType,
+      )
+
+      tokenProvider.saveAccessToken(pending.serviceType, accessToken)
+      if (effectiveRefreshToken.isNotBlank()) {
+        tokenProvider.saveRefreshToken(pending.serviceType, effectiveRefreshToken)
+      }
+
+      OAuthResult.Success
+    } catch (e: Exception) {
+      Logger.e("AuthError", e)
+      OAuthResult.Failure(serviceType = pending.serviceType, message = e.message)
+    }
+  }
+
+  private suspend fun clearPendingState() {
+    pendingState = null
+    pendingStore.clear()
   }
 
   @OptIn(ExperimentalEncodingApi::class)
-  private fun generateCodeVerifier(): String {
+  private fun generateRandomUrlSafeToken(): String {
     val bytes = generateSecureRandomBytes(32)
     return Base64.UrlSafe.encode(bytes).trimEnd('=')
   }
@@ -214,6 +282,29 @@ class RealOAuthManager(
   private fun generateCodeChallenge(verifier: String): String {
     val hash = verifier.encodeUtf8().sha256().toByteArray()
     return Base64.UrlSafe.encode(hash).trimEnd('=')
+  }
+}
+
+internal fun parseOAuthRedirectParameters(uri: String): Map<String, String> {
+  val parsedUrl = Url(uri)
+  val queryParams = buildMap {
+    parsedUrl.parameters.forEach { key, values -> values.firstOrNull()?.let { put(key, it) } }
+  }
+  if (queryParams.containsKey("code") || queryParams.containsKey("error")) {
+    return queryParams
+  }
+
+  val fragment = parsedUrl.fragment
+  if (fragment.isBlank()) return queryParams
+
+  val fragmentParams = parseQueryString(fragment)
+  return buildMap {
+    putAll(queryParams)
+    fragmentParams.forEach { key, values ->
+      if (!containsKey(key)) {
+        values.firstOrNull()?.let { put(key, it) }
+      }
+    }
   }
 }
 

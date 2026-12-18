@@ -345,6 +345,9 @@
   <string name="settingsSyncStatusSyncing">Sync in progress</string>
   <string name="settingsSyncStatusSuccess">Synced • %1$s ago</string>
   <string name="settingsSyncStatusFailure">Sync failed</string>
+  <string name="settingsSyncStatusSessionExpired">Session expired</string>
+  <string name="settingsSyncSessionExpiredMessage">Sign in again to resume syncing.</string>
+  <string name="settingsSyncSignInFailed">Sign-in failed. Please try again.</string>
   <string name="settingSyncLabel">Sync</string>
   <string name="settingsSyncSignIn">Sign in</string>
   <string name="settingsSyncSignOut">Sign out</string>

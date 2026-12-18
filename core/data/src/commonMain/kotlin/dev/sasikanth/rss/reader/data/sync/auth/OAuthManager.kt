@@ -20,6 +20,14 @@ package dev.sasikanth.rss.reader.data.sync.auth
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import kotlinx.coroutines.flow.SharedFlow
 
+sealed interface OAuthResult {
+  data object Success : OAuthResult
+
+  data object Cancelled : OAuthResult
+
+  data class Failure(val serviceType: ServiceType?, val message: String? = null) : OAuthResult
+}
+
 interface OAuthManager {
   /**
    * Redirect URIs captured by the loopback server on platforms that can't receive custom-scheme
@@ -27,9 +35,7 @@ interface OAuthManager {
    */
   val loopbackRedirects: SharedFlow<String>
 
-  fun getAuthUrl(serviceType: ServiceType): String
+  suspend fun getAuthUrl(serviceType: ServiceType): String
 
-  fun setPendingProvider(serviceType: ServiceType)
-
-  suspend fun handleRedirect(uri: String): Boolean
+  suspend fun handleRedirect(uri: String): OAuthResult
 }

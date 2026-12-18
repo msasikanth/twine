@@ -17,6 +17,7 @@
 package dev.sasikanth.rss.reader.settings
 
 import dev.sasikanth.rss.reader.app.AppIcon
+import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.repository.AppFont
@@ -86,6 +87,8 @@ sealed interface SettingsEvent {
   data class ToggleDownloadFullContent(val value: Boolean) : SettingsEvent
 
   data class SyncClicked(val provider: CloudServiceProvider) : SettingsEvent
+
+  data class ReauthenticateClicked(val serviceType: ServiceType) : SettingsEvent
 
   data object TriggerSync : SettingsEvent
 

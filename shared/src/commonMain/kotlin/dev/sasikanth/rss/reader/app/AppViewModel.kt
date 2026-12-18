@@ -35,6 +35,7 @@ import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthManager
+import dev.sasikanth.rss.reader.data.sync.auth.OAuthResult
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.debug.toKermitSeverity
 import dev.sasikanth.rss.reader.platform.LinkHandler
@@ -81,6 +82,9 @@ class AppViewModel(
 
   private val _navigateToReader = MutableSharedFlow<ReaderScreenArgs>()
   val navigateToReader: SharedFlow<ReaderScreenArgs> = _navigateToReader.asSharedFlow()
+
+  private val _authError = MutableSharedFlow<OAuthResult.Failure>()
+  val authError: SharedFlow<OAuthResult.Failure> = _authError.asSharedFlow()
 
   init {
     refreshFeedsIfExpired()
@@ -264,9 +268,10 @@ class AppViewModel(
   }
 
   private suspend fun completeSignIn(uri: String) {
-    val signInSucceeded = oAuthManager.handleRedirect(uri)
-    if (signInSucceeded) {
-      syncCoordinator.triggerPush()
+    when (val result = oAuthManager.handleRedirect(uri)) {
+      OAuthResult.Success -> syncCoordinator.triggerPush()
+      OAuthResult.Cancelled -> Unit
+      is OAuthResult.Failure -> _authError.emit(result)
     }
   }
 
