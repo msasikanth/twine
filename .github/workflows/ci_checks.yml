@@ -90,7 +90,7 @@ jobs:
       - name: JVM and Android Host Tests
         run: ./gradlew jvmTest testAndroidHostTest -x :shared:testAndroidHostTest
 
-  common-tests:
+  ios-tests:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
