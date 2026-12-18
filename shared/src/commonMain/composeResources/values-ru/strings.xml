@@ -406,7 +406,7 @@
   <string name="onboardingPlansFeatureFeedsFree">До %1$d</string>
   <string name="onboardingPlansFeatureFeedsPro">Без ограничений</string>
   <string name="onboardingPlansFeatureSyncTitle">Облачная синхронизация</string>
-  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux, Nextcloud News &amp; Google Drive</string>
+  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS и другие</string>
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">Все сервисы</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Персонализация</string>
@@ -519,6 +519,12 @@
   <string name="discoveryCopied">Скопировано</string>
   <string name="discoveryAddFeedFull">Добавить ленту</string>
   <string name="discoveryFeedError">Не удалось добавить %1$s: %2$s</string>
+  <string name="discoveryCollectionsTitle">Collections</string>
+  <string name="discoveryCollectionAddedProgress">%1$d of %2$d added</string>
+  <string name="discoveryCollectionAllAdded">All added</string>
+  <string name="discoveryCollectionAddingProgress">Adding %1$d of %2$d…</string>
+  <string name="discoveryUnlockPro">Unlock Twine Pro</string>
+  <string name="discoveryCollectionPartialError">Added %1$d feeds, %2$d failed</string>
   <string name="accountSelectionTitle">Выберите учетную запись</string>
   <string name="accountSelectionSubtitle">Выберите, где вы хотите хранить ваши ленты и закладки.</string>
   <string name="accountSelectionLocal">Локально</string>
@@ -601,6 +607,30 @@
     <item quantity="few">~%1$d поста/месяц</item>
     <item quantity="many">~%1$d постов/месяц</item>
     <item quantity="other">~%1$d постов/месяц</item>
+  </plurals>
+  <plurals name="discoveryCollectionFeedCount">
+    <item quantity="one">%1$d feed</item>
+    <item quantity="few">%1$d feeds</item>
+    <item quantity="many">%1$d feeds</item>
+    <item quantity="other">%1$d feeds</item>
+  </plurals>
+  <plurals name="discoveryCollectionAddFeeds">
+    <item quantity="one">Add %1$d feed</item>
+    <item quantity="few">Add %1$d feeds</item>
+    <item quantity="many">Add %1$d feeds</item>
+    <item quantity="other">Add %1$d feeds</item>
+  </plurals>
+  <plurals name="discoveryFreeSlotsRemaining">
+    <item quantity="one">%1$d free slot left</item>
+    <item quantity="few">%1$d free slots left</item>
+    <item quantity="many">%1$d free slots left</item>
+    <item quantity="other">%1$d free slots left</item>
+  </plurals>
+  <plurals name="discoveryCollectionFailedOnly">
+    <item quantity="one">Couldn't add %1$d feed</item>
+    <item quantity="few">Couldn't add %1$d feeds</item>
+    <item quantity="many">Couldn't add %1$d feeds</item>
+    <item quantity="other">Couldn't add %1$d feeds</item>
   </plurals>
   <plurals name="postsMarkedAsRead">
     <item quantity="one">%1$d статья отмечена прочитанной</item>
@@ -772,4 +802,11 @@
   <string name="feedEditUrlSave">Сохранить</string>
   <string name="feedEditUrlInvalid">Введите корректный URL ленты</string>
   <string name="feedEditUrlDuplicate">Вы уже подписаны на этот URL ленты</string>
+  <string name="localNetworkPermissionTitle">Local network access</string>
+  <string name="localNetworkPermissionRationale">Android requires the Nearby devices permission to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionSettingsDesc">Allow Nearby devices in App settings to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionContinue">Continue</string>
+  <string name="localNetworkPermissionOpenSettings">Open settings</string>
+  <string name="localNetworkPermissionDeniedError">Local network access is required to connect to this server.</string>
+  <string name="settingsSyncStatusLocalNetworkRequired">Local network access required</string>
 </resources>
