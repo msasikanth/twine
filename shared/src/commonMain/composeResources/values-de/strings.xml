@@ -241,6 +241,8 @@
   <string name="createFeed">Feed hinzufügen</string>
   <string name="groupNameHint">Name</string>
   <string name="feedGroupNoFeeds">Keine Feeds</string>
+  <string name="feedGroupExpand">Expand group</string>
+  <string name="feedGroupCollapse">Collapse group</string>
   <string name="actionGroupsTooltip">Gruppen können nicht innerhalb anderer Gruppen sein.</string>
   <string name="groupAddNew">Neue hinzufügen</string>
   <string name="appBarAllFeeds">Alle Feeds</string>
