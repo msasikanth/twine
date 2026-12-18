@@ -77,7 +77,12 @@ class MainActivity : ComponentActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
 
-    intent.data?.let { ExternalUriHandler.onNewUri(it.toString()) }
+    if (savedInstanceState == null) {
+      intent.data?.let {
+        ExternalUriHandler.onNewUri(it.toString())
+        intent.data = null
+      }
+    }
 
     val activityComponent = ActivityComponent::class.create(activity = this)
 
@@ -103,7 +108,11 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: android.content.Intent) {
     super.onNewIntent(intent)
-    intent.data?.let { ExternalUriHandler.onNewUri(it.toString()) }
+    setIntent(intent)
+    intent.data?.let {
+      ExternalUriHandler.onNewUri(it.toString())
+      intent.data = null
+    }
   }
 
   override fun onPause() {

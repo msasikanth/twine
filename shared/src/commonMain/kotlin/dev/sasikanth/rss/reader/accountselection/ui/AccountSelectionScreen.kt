@@ -69,7 +69,9 @@ import dev.sasikanth.rss.reader.resources.icons.Freshrss
 import dev.sasikanth.rss.reader.resources.icons.GoogleDrive
 import dev.sasikanth.rss.reader.resources.icons.Home
 import dev.sasikanth.rss.reader.resources.icons.Miniflux
+import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.Constants
@@ -125,7 +127,7 @@ internal fun AccountSelectionScreen(
 
   LaunchedEffect(state.authUrlToOpen) {
     state.authUrlToOpen?.let { url ->
-      linkHandler.openLink(url, useInAppBrowser = true)
+      linkHandler.openLink(url, useInAppBrowser = platform is Platform.Apple)
       viewModel.dispatch(AccountSelectionEvent.ClearAuthUrl)
     }
   }

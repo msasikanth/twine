@@ -67,9 +67,13 @@ class IOSLinkHandler(
 
   override suspend fun close() {
     dispatch_async(dispatch_get_main_queue()) {
-      val viewController = uiViewControllerProvider()
-      if (viewController is SFSafariViewController) {
-        viewController.dismissViewControllerAnimated(flag = true, completion = null)
+      var current: UIViewController? = uiViewControllerProvider()
+      while (current != null) {
+        if (current is SFSafariViewController) {
+          current.dismissViewControllerAnimated(flag = true, completion = null)
+          break
+        }
+        current = current.presentedViewController
       }
     }
   }
