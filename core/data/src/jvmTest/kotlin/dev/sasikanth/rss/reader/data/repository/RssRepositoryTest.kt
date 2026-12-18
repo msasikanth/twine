@@ -1017,6 +1017,126 @@ class RssRepositoryTest {
   }
 
   @Test
+  fun feedGroupsShouldReturnActiveGroupsWithUnreadCountsAndRespectOrderAndUnreadOnly() = runTest {
+    insertFeed(id = "feed-unread", name = "Unread Feed")
+    insertFeed(id = "feed-read", name = "Read Feed")
+
+    insertGroup(id = "group-b", name = "Beta", feedIds = listOf("feed-unread"))
+    insertGroup(id = "group-a", name = "Alpha", feedIds = listOf("feed-read"))
+    insertGroup(id = "group-deleted", name = "Deleted", feedIds = listOf("feed-unread"))
+    database.feedGroupQueries.markAsDeleted(
+      id = "group-deleted",
+      updatedAt = Instant.fromEpochMilliseconds(0),
+    )
+
+    insertPost(id = "post-unread", sourceId = "feed-unread", postDate = postDate)
+    insertPost(id = "post-read", sourceId = "feed-read", postDate = postDate)
+    markPostAsRead("post-read")
+
+    val allGroups =
+      repository
+        .feedGroups(
+          postsAfter = postsAfter,
+          postsUpperBound = postsUpperBound,
+          orderBy = FeedsOrderBy.Alphabetical,
+          unreadOnly = false,
+        )
+        .first()
+    val unreadGroups =
+      repository
+        .feedGroups(
+          postsAfter = postsAfter,
+          postsUpperBound = postsUpperBound,
+          orderBy = FeedsOrderBy.Alphabetical,
+          unreadOnly = true,
+        )
+        .first()
+
+    assertEquals(listOf("group-a", "group-b"), allGroups.map { it.id })
+    assertEquals(0L, allGroups[0].numberOfUnreadPosts)
+    assertEquals(1L, allGroups[1].numberOfUnreadPosts)
+    assertEquals(listOf("group-b"), unreadGroups.map { it.id })
+  }
+
+  @Test
+  fun feedsShouldReturnOnlyFeedsAndRespectHideGroupedFeedsAndUnreadOnly() = runTest {
+    insertFeed(id = "feed-grouped-unread", name = "Grouped Unread")
+    insertFeed(id = "feed-ungrouped-unread", name = "Ungrouped Unread")
+    insertFeed(id = "feed-ungrouped-read", name = "Ungrouped Read")
+
+    insertGroup(id = "group-1", name = "Group 1", feedIds = listOf("feed-grouped-unread"))
+
+    insertPost(id = "post-1", sourceId = "feed-grouped-unread", postDate = postDate)
+    insertPost(id = "post-2", sourceId = "feed-ungrouped-unread", postDate = postDate)
+    insertPost(id = "post-3", sourceId = "feed-ungrouped-read", postDate = postDate)
+    markPostAsRead("post-3")
+
+    val allFeeds = loadFeeds(unreadOnly = false, hideGroupedFeeds = false)
+    val ungroupedFeeds = loadFeeds(unreadOnly = false, hideGroupedFeeds = true)
+    val ungroupedUnreadFeeds = loadFeeds(unreadOnly = true, hideGroupedFeeds = true)
+
+    assertEquals(
+      setOf("feed-grouped-unread", "feed-ungrouped-unread", "feed-ungrouped-read"),
+      allFeeds.map { it.id }.toSet(),
+    )
+    assertEquals(
+      setOf("feed-ungrouped-unread", "feed-ungrouped-read"),
+      ungroupedFeeds.map { it.id }.toSet(),
+    )
+    assertEquals(listOf("feed-ungrouped-unread"), ungroupedUnreadFeeds.map { it.id })
+  }
+
+  @Test
+  fun feedsInGroupsShouldReturnGroupedFeedsWithUnreadCountsRespectingSortAndUnreadOnly() = runTest {
+    insertFeed(id = "feed-z", name = "Zeta")
+    insertFeed(id = "feed-a", name = "Alpha")
+    insertFeed(id = "feed-shared", name = "Shared")
+
+    insertGroup(
+      id = "group-1",
+      name = "Group 1",
+      feedIds = listOf("feed-z", "feed-a", "feed-shared"),
+    )
+    insertGroup(id = "group-2", name = "Group 2", feedIds = listOf("feed-shared"))
+
+    insertPost(id = "post-a", sourceId = "feed-a", postDate = postDate)
+    insertPost(id = "post-shared", sourceId = "feed-shared", postDate = postDate)
+    insertPost(id = "post-z", sourceId = "feed-z", postDate = postDate)
+    markPostAsRead("post-z")
+
+    assertEquals(emptyMap(), repository.feedsInGroups(groupIds = emptySet()).first())
+
+    val allExpanded =
+      repository
+        .feedsInGroups(
+          groupIds = setOf("group-1", "group-2"),
+          postsAfter = postsAfter,
+          postsUpperBound = postsUpperBound,
+          orderBy = FeedsOrderBy.Alphabetical,
+          unreadOnly = false,
+        )
+        .first()
+    val unreadExpanded =
+      repository
+        .feedsInGroups(
+          groupIds = setOf("group-1", "group-2"),
+          postsAfter = postsAfter,
+          postsUpperBound = postsUpperBound,
+          orderBy = FeedsOrderBy.Alphabetical,
+          unreadOnly = true,
+        )
+        .first()
+
+    assertEquals(listOf("feed-a", "feed-shared", "feed-z"), allExpanded["group-1"]?.map { it.id })
+    assertEquals(listOf("feed-shared"), allExpanded["group-2"]?.map { it.id })
+    assertEquals(1L, allExpanded["group-1"]?.first { it.id == "feed-a" }?.numberOfUnreadPosts)
+    assertEquals(0L, allExpanded["group-1"]?.first { it.id == "feed-z" }?.numberOfUnreadPosts)
+
+    assertEquals(listOf("feed-a", "feed-shared"), unreadExpanded["group-1"]?.map { it.id })
+    assertEquals(listOf("feed-shared"), unreadExpanded["group-2"]?.map { it.id })
+  }
+
+  @Test
   fun coverArtUrlShouldPersistAndProjectOntoFeedAndResolvedPostWithoutPollutingFeaturedPosts() =
     runTest {
       val podcastFeedLink = "https://podcast.example.com/feed.xml"
@@ -1834,6 +1954,25 @@ class RssRepositoryTest {
   ): List<SourceModel> {
     val pagingSource =
       repository.sources(
+        postsAfter = postsAfter,
+        postsUpperBound = postsUpperBound,
+        orderBy = FeedsOrderBy.Latest,
+        unreadOnly = unreadOnly,
+        hideGroupedFeeds = hideGroupedFeeds,
+      )
+    val result =
+      pagingSource.load(
+        PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+      )
+    return (result as PagingSource.LoadResult.Page).data
+  }
+
+  private suspend fun loadFeeds(
+    unreadOnly: Boolean,
+    hideGroupedFeeds: Boolean = false,
+  ): List<dev.sasikanth.rss.reader.core.model.local.Feed> {
+    val pagingSource =
+      repository.feeds(
         postsAfter = postsAfter,
         postsUpperBound = postsUpperBound,
         orderBy = FeedsOrderBy.Latest,

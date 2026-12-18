@@ -1764,6 +1764,52 @@ class RssRepository(
     )
   }
 
+  fun feedGroups(
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
+    unreadOnly: Boolean = false,
+  ): Flow<List<FeedGroup>> {
+    return sourceRepository.feedGroups(
+      postsAfter = postsAfter,
+      postsUpperBound = postsUpperBound,
+      orderBy = orderBy,
+      unreadOnly = unreadOnly,
+    )
+  }
+
+  fun feeds(
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
+    unreadOnly: Boolean = false,
+    hideGroupedFeeds: Boolean = false,
+  ): PagingSource<Int, Feed> {
+    return sourceRepository.feeds(
+      postsAfter = postsAfter,
+      postsUpperBound = postsUpperBound,
+      orderBy = orderBy,
+      unreadOnly = unreadOnly,
+      hideGroupedFeeds = hideGroupedFeeds,
+    )
+  }
+
+  fun feedsInGroups(
+    groupIds: Set<String>,
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
+    unreadOnly: Boolean = false,
+  ): Flow<Map<String, List<Feed>>> {
+    return sourceRepository.feedsInGroups(
+      groupIds = groupIds,
+      postsAfter = postsAfter,
+      postsUpperBound = postsUpperBound,
+      orderBy = orderBy,
+      unreadOnly = unreadOnly,
+    )
+  }
+
   fun source(
     id: String,
     postsAfter: Instant = Instant.DISTANT_PAST,
