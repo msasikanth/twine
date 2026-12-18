@@ -128,13 +128,6 @@ class FeedGroupRepository(
       .mapToList(dispatchersProvider.databaseRead)
   }
 
-  fun groupById(groupId: String): Flow<FeedGroup> {
-    return feedGroupQueries
-      .groupsByIds(ids = setOf(groupId), mapper = ::mapToFeedGroupFromGroupsByIds)
-      .asFlow()
-      .mapToOne(dispatchersProvider.databaseRead)
-  }
-
   suspend fun feedGroupByRemoteId(remoteId: String): FeedGroup? {
     return withContext(dispatchersProvider.databaseRead) {
       feedGroupQueries

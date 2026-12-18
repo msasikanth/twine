@@ -1834,17 +1834,6 @@ class RssRepository(
     return feedGroupRepository.groupsByIdsFlow(ids)
   }
 
-  fun groupById(groupId: String): Flow<FeedGroup> {
-    return feedGroupRepository.groupById(groupId)
-  }
-
-  fun feedsInGroup(
-    feedIds: List<String>,
-    orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
-  ): PagingSource<Int, Feed> {
-    return feedRepository.feedsInGroup(feedIds, orderBy)
-  }
-
   suspend fun updatedSourcePinnedPosition(sources: List<Source>) {
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {

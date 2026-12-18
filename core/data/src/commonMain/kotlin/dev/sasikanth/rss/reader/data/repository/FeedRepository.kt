@@ -329,25 +329,6 @@ class FeedRepository(
     }
   }
 
-  fun feedsInGroup(
-    feedIds: List<String>,
-    orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
-  ): PagingSource<Int, Feed> {
-    return ReadOnlyQueryPagingSource(
-      countQuery = feedQueries.feedsInGroupPaginatedCount(feedIds),
-      context = dispatchersProvider.databaseRead,
-      queryProvider = { limit, offset ->
-        feedQueries.feedsInGroupPaginated(
-          feedIds = feedIds,
-          orderBy = orderBy.value,
-          limit = limit,
-          offset = offset,
-          mapper = ::mapToFeedWithUnreadCount,
-        )
-      },
-    )
-  }
-
   private fun sanitizeSearchQuery(searchQuery: String): String {
     return searchQuery.replace("\"", "\"\"").run { "\"$this\"" }
   }
