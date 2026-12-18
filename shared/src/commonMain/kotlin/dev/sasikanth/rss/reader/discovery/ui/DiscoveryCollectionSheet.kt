@@ -22,6 +22,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +34,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -54,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +70,8 @@ import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.shaders.HalftoneBackdrop
+import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.discovery.DiscoveryState
 import dev.sasikanth.rss.reader.discovery.ResolvedDiscoveryCollection
@@ -75,11 +82,11 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
-import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.compose.resources.pluralStringResource
@@ -97,7 +104,7 @@ import twine.shared.generated.resources.discoveryFreeSlotsRemaining
 import twine.shared.generated.resources.discoveryUnlockPro
 import twine.shared.generated.resources.discoveryUnlockUnlimited
 
-private val CollectionCardShape = SmoothRoundedCornerShape(20.dp)
+private val CollectionCardShape = SmoothRoundedCornerShape(24.dp)
 private val CollectionIconShape = SmoothRoundedCornerShape(25)
 
 @Composable
@@ -110,23 +117,35 @@ internal fun DiscoveryCollectionsShelf(
 ) {
   val listState = rememberLazyListState()
 
-  Column(modifier = modifier.fillMaxWidth()) {
-    SubHeader(text = stringResource(Res.string.discoveryCollectionsTitle))
+  BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val horizontalEdgePadding =
+      ((maxWidth - Constants.MAX_CONTENT_WIDTH) / 2f).coerceAtLeast(0.dp) + 24.dp
 
-    LazyRow(
-      modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(listState),
-      state = listState,
-      contentPadding = PaddingValues(horizontal = 24.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      items(items = collections, key = { it.id }, contentType = { "CollectionCard" }) { collection
-        ->
-        DiscoveryCollectionCard(
-          collection = collection,
-          addedCount = addedCountProvider(collection),
-          isFullyAdded = isFullyAddedProvider(collection),
-          onClick = { onCollectionClick(collection) },
-        )
+    Column(modifier = Modifier.fillMaxWidth()) {
+      SubHeader(
+        text = stringResource(Res.string.discoveryCollectionsTitle),
+        modifier =
+          Modifier.fillMaxWidth()
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = Constants.MAX_CONTENT_WIDTH)
+            .fillMaxWidth(),
+      )
+
+      LazyRow(
+        modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(listState),
+        state = listState,
+        contentPadding = PaddingValues(horizontal = horizontalEdgePadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        items(items = collections, key = { it.id }, contentType = { "CollectionCard" }) { collection
+          ->
+          DiscoveryCollectionCard(
+            collection = collection,
+            addedCount = addedCountProvider(collection),
+            isFullyAdded = isFullyAddedProvider(collection),
+            onClick = { onCollectionClick(collection) },
+          )
+        }
       }
     }
   }
@@ -142,99 +161,114 @@ private fun DiscoveryCollectionCard(
 ) {
   val colorScheme = AppTheme.colorScheme
 
-  Column(
+  Box(
     modifier =
       modifier
-        .width(228.dp)
+        .width(248.dp)
         .clip(CollectionCardShape)
-        .background(colorScheme.surfaceContainerLow, CollectionCardShape)
         .border(1.dp, colorScheme.outlineVariant, CollectionCardShape)
         .clickable(onClick = onClick)
-        .padding(16.dp)
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
+    HalftoneBackdrop(
+      modifier = Modifier.matchParentSize(),
+      config = HalftoneConfig.CollectionCard,
+      surfaceColor = colorScheme.surfaceContainerLow,
+    )
+
+    Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
       Row(
-        horizontalArrangement = Arrangement.spacedBy((-8).dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        val previewFeeds = remember(collection.feeds) { collection.feeds.take(4) }
-        previewFeeds.forEachIndexed { index, feed ->
-          FeedIcon(
-            icon = feed.icon,
-            homepageLink = feed.homepageLink,
-            showFeedFavIcon = !feed.useFeedIcon,
+        Row(
+          horizontalArrangement = Arrangement.spacedBy((-10).dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          val previewFeeds = remember(collection.feeds) { collection.feeds.take(4) }
+          previewFeeds.forEachIndexed { index, feed ->
+            FeedIcon(
+              icon = feed.icon,
+              homepageLink = feed.homepageLink,
+              showFeedFavIcon = !feed.useFeedIcon,
+              contentDescription = null,
+              modifier =
+                Modifier.zIndex((previewFeeds.size - index).toFloat())
+                  .requiredSize(36.dp)
+                  .drawCollectionIconHalo(colorScheme.surfaceContainerLow)
+                  .border(1.dp, colorScheme.outlineVariant, CollectionIconShape),
+            )
+          }
+        }
+
+        if (isFullyAdded) {
+          Icon(
+            imageVector = TwineIcons.Check,
             contentDescription = null,
-            modifier =
-              Modifier.zIndex((previewFeeds.size - index).toFloat())
-                .requiredSize(28.dp)
-                .background(colorScheme.surfaceContainerLow, CollectionIconShape)
-                .border(1.dp, colorScheme.outlineVariant, CollectionIconShape),
+            tint = colorScheme.primary,
+            modifier = Modifier.requiredSize(18.dp),
           )
         }
       }
 
-      if (isFullyAdded) {
-        Icon(
-          imageVector = TwineIcons.Check,
-          contentDescription = null,
-          tint = colorScheme.primary,
-          modifier = Modifier.requiredSize(18.dp),
-        )
-      }
+      Spacer(Modifier.height(14.dp))
+
+      Text(
+        text = collection.name,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      Spacer(Modifier.height(4.dp))
+
+      Text(
+        text = collection.description,
+        style = MaterialTheme.typography.bodySmall,
+        color = colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        minLines = 2,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      Spacer(Modifier.height(12.dp))
+
+      val metadataLabel =
+        when {
+          isFullyAdded -> stringResource(Res.string.discoveryAdded)
+          addedCount > 0 ->
+            stringResource(
+              Res.string.discoveryCollectionAddedProgress,
+              addedCount,
+              collection.feeds.size,
+            )
+          else ->
+            pluralStringResource(
+              Res.plurals.discoveryCollectionFeedCount,
+              collection.feeds.size,
+              collection.feeds.size,
+            )
+        }
+
+      Text(
+        text = metadataLabel,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Medium,
+        color = if (isFullyAdded) colorScheme.primary else colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
-
-    Spacer(Modifier.height(12.dp))
-
-    Text(
-      text = collection.name,
-      style = MaterialTheme.typography.titleMedium,
-      color = colorScheme.onSurface,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
-
-    Spacer(Modifier.height(4.dp))
-
-    Text(
-      text = collection.description,
-      style = MaterialTheme.typography.bodySmall,
-      color = colorScheme.onSurfaceVariant,
-      maxLines = 2,
-      minLines = 2,
-      overflow = TextOverflow.Ellipsis,
-    )
-
-    Spacer(Modifier.height(10.dp))
-
-    val metadataLabel =
-      when {
-        isFullyAdded -> stringResource(Res.string.discoveryAdded)
-        addedCount > 0 ->
-          stringResource(
-            Res.string.discoveryCollectionAddedProgress,
-            addedCount,
-            collection.feeds.size,
-          )
-        else ->
-          pluralStringResource(
-            Res.plurals.discoveryCollectionFeedCount,
-            collection.feeds.size,
-            collection.feeds.size,
-          )
-      }
-
-    Text(
-      text = metadataLabel,
-      style = MaterialTheme.typography.labelMedium,
-      color = colorScheme.onSurfaceVariant,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
   }
+}
+
+private fun Modifier.drawCollectionIconHalo(haloColor: Color): Modifier = drawWithCache {
+  val spread = 2.dp.toPx()
+  val haloPath =
+    buildSmoothRectPath(size = size, radiusPx = size.minDimension * 0.25f, inset = -spread)
+  onDrawBehind { drawPath(path = haloPath, color = haloColor) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -525,26 +559,14 @@ private fun CollectionFeedItem(
         Modifier.requiredSize(40.dp).border(1.dp, colorScheme.outlineVariant, CollectionIconShape),
     )
 
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(
-        text = feed.name,
-        style = MaterialTheme.typography.titleSmall,
-        color = colorScheme.onSurface,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-
-      val displayDescription = remember(feed.description) { feed.description.truncateForDisplay() }
-      if (displayDescription.isNotBlank()) {
-        Text(
-          text = displayDescription,
-          style = MaterialTheme.typography.bodySmall,
-          color = colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-    }
+    Text(
+      text = feed.name,
+      style = MaterialTheme.typography.titleSmall,
+      color = colorScheme.onSurface,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f),
+    )
 
     when {
       isInProgress -> {
@@ -619,4 +641,78 @@ private fun DiscoveryCollectionSheetPreview() {
       modifier = Modifier.background(AppTheme.colorScheme.surfaceContainerLow),
     )
   }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=280dp,dpi=420")
+@Composable
+private fun DiscoveryCollectionsShelfLightPreview() {
+  AppTheme(useDarkTheme = false) { DiscoveryCollectionsShelfPreviewContent() }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=280dp,dpi=420")
+@Composable
+private fun DiscoveryCollectionsShelfDarkPreview() {
+  AppTheme(useDarkTheme = true) { DiscoveryCollectionsShelfPreviewContent() }
+}
+
+@Composable
+private fun DiscoveryCollectionsShelfPreviewContent() {
+  val sampleFeeds =
+    persistentListOf(
+      DiscoveryFeed(
+        name = "The Verge",
+        link = "https://www.theverge.com/rss/index.xml",
+        description = "Technology, science, art, and culture.",
+        homepageLink = "https://www.theverge.com",
+        icon = "",
+        useFeedIcon = false,
+      ),
+      DiscoveryFeed(
+        name = "Ars Technica",
+        link = "https://arstechnica.com/feed/",
+        description = "Serving the technologist since 1998.",
+        homepageLink = "https://arstechnica.com",
+        icon = "",
+        useFeedIcon = false,
+      ),
+      DiscoveryFeed(
+        name = "404 Media",
+        link = "https://www.404media.co/rss/",
+        description = "Independent journalism on technology.",
+        homepageLink = "https://www.404media.co",
+        icon = "",
+        useFeedIcon = false,
+      ),
+      DiscoveryFeed(
+        name = "WIRED",
+        link = "https://www.wired.com/feed/rss",
+        description = "The latest from WIRED.",
+        homepageLink = "https://www.wired.com",
+        icon = "",
+        useFeedIcon = false,
+      ),
+    )
+  val collections =
+    persistentListOf(
+      ResolvedDiscoveryCollection(
+        id = "tech-pulse",
+        name = "Tech Pulse",
+        description = "Daily coverage of gadgets, platforms, and tech culture",
+        feeds = sampleFeeds,
+      ),
+      ResolvedDiscoveryCollection(
+        id = "indie-web",
+        name = "Indie Web",
+        description = "Independent writers and personal blogs across the open web",
+        feeds = sampleFeeds,
+      ),
+    )
+
+  DiscoveryCollectionsShelf(
+    collections = collections,
+    addedCountProvider = { if (it.id == "indie-web") 4 else 2 },
+    isFullyAddedProvider = { it.id == "indie-web" },
+    onCollectionClick = {},
+    modifier = Modifier.background(AppTheme.colorScheme.backdrop).padding(bottom = 16.dp),
+  )
 }

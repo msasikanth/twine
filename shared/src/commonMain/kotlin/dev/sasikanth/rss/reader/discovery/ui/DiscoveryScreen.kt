@@ -132,7 +132,6 @@ import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.Constants
-import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.time.Clock
@@ -322,9 +321,15 @@ private fun DiscoveryContent(
               paddingValues.calculateBottomPadding() + 80.dp
             }
 
+          val itemWidthModifier =
+            Modifier.fillMaxWidth()
+              .wrapContentWidth(Alignment.CenterHorizontally)
+              .widthIn(max = Constants.MAX_CONTENT_WIDTH)
+              .fillMaxWidth()
+
           LazyColumn(
             modifier =
-              Modifier.restrictContentWidth()
+              Modifier.fillMaxSize()
                 .edgeToEdgeBottomFade(
                   scrollableState = listState,
                   includeNavigationBarInset = !showDoneButton,
@@ -355,7 +360,7 @@ private fun DiscoveryContent(
             filteredGroups.forEach { group ->
               if (state.selectedCategory == null) {
                 item(key = "header:${group.name}", contentType = "CategoryHeader") {
-                  SubHeader(text = group.name, modifier = Modifier.animateItem())
+                  SubHeader(text = group.name, modifier = itemWidthModifier.animateItem())
                 }
               }
 
@@ -382,7 +387,7 @@ private fun DiscoveryContent(
                   onFeedClick = {
                     dispatch(DiscoveryEvent.ShowFeedPreview(feed = feed, category = group.name))
                   },
-                  modifier = Modifier.animateItem(),
+                  modifier = itemWidthModifier.animateItem(),
                 )
               }
             }
@@ -392,7 +397,7 @@ private fun DiscoveryContent(
                 DiscoveryEmptyState(
                   hasCategoryFilter = state.selectedCategory != null,
                   onClearCategory = { dispatch(DiscoveryEvent.CategorySelected(null)) },
-                  modifier = Modifier.animateItem(),
+                  modifier = itemWidthModifier.animateItem(),
                 )
               }
             }
@@ -404,7 +409,7 @@ private fun DiscoveryContent(
                   isLoading = state.isLookingUpCustomFeed,
                   showTopDivider = filteredGroups.isNotEmpty(),
                   onClick = { dispatch(DiscoveryEvent.LookupCustomFeed(state.searchQuery.text)) },
-                  modifier = Modifier.animateItem(),
+                  modifier = itemWidthModifier.animateItem(),
                 )
               }
             }
