@@ -260,12 +260,13 @@ internal fun DailyReadingGoalSection(
   dailyReadingGoal: Int,
   onEditClick: () -> Unit,
   modifier: Modifier = Modifier,
+  contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
 ) {
   val colorScheme = AppTheme.colorScheme
 
   if (dailyReadingGoal <= 0) {
     Row(
-      modifier = modifier.fillMaxWidth().clickable(onClick = onEditClick),
+      modifier = modifier.fillMaxWidth().clickable(onClick = onEditClick).padding(contentPadding),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -287,7 +288,9 @@ internal fun DailyReadingGoalSection(
     val animatedProgress by animateFloatAsState(progress)
     val goalReached = readTodayCount >= dailyReadingGoal
 
-    Column(modifier = modifier.fillMaxWidth().clickable(onClick = onEditClick)) {
+    Column(
+      modifier = modifier.fillMaxWidth().clickable(onClick = onEditClick).padding(contentPadding)
+    ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,

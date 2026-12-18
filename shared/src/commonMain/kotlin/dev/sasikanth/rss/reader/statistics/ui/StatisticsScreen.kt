@@ -189,7 +189,7 @@ private fun StatisticsContent(
                 readTodayCount = statistics.readTodayCount,
                 dailyReadingGoal = state.dailyReadingGoal,
                 onEditClick = { showGoalSheet = true },
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
               )
             }
 
