@@ -403,7 +403,7 @@
   <string name="onboardingPlansFeatureFeedsFree">Up to %1$d</string>
   <string name="onboardingPlansFeatureFeedsPro">Unlimited</string>
   <string name="onboardingPlansFeatureSyncTitle">Cloud sync</string>
-  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux, Nextcloud News &amp; Google Drive</string>
+  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS &amp; more</string>
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">All services</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Customization</string>
@@ -516,6 +516,12 @@
   <string name="discoveryCopied">Copied</string>
   <string name="discoveryAddFeedFull">Add feed</string>
   <string name="discoveryFeedError">Couldn't add %1$s: %2$s</string>
+  <string name="discoveryCollectionsTitle">Collections</string>
+  <string name="discoveryCollectionAddedProgress">%1$d of %2$d added</string>
+  <string name="discoveryCollectionAllAdded">All added</string>
+  <string name="discoveryCollectionAddingProgress">Adding %1$d of %2$d…</string>
+  <string name="discoveryUnlockPro">Unlock Twine Pro</string>
+  <string name="discoveryCollectionPartialError">Added %1$d feeds, %2$d failed</string>
   <string name="accountSelectionTitle">选择你的账户</string>
   <string name="accountSelectionSubtitle">选择你想用于存储订阅源和收藏的位置。</string>
   <string name="accountSelectionLocal">本地</string>
@@ -571,6 +577,18 @@
   </plurals>
   <plurals name="discoveryCadenceMonthly">
     <item quantity="other">~%1$d posts/month</item>
+  </plurals>
+  <plurals name="discoveryCollectionFeedCount">
+    <item quantity="other">%1$d feeds</item>
+  </plurals>
+  <plurals name="discoveryCollectionAddFeeds">
+    <item quantity="other">Add %1$d feeds</item>
+  </plurals>
+  <plurals name="discoveryFreeSlotsRemaining">
+    <item quantity="other">%1$d free slots left</item>
+  </plurals>
+  <plurals name="discoveryCollectionFailedOnly">
+    <item quantity="other">Couldn't add %1$d feeds</item>
   </plurals>
   <plurals name="postsMarkedAsRead">
     <item quantity="other">%1$d articles marked as read</item>
@@ -715,4 +733,11 @@
   <string name="feedEditUrlSave">Save</string>
   <string name="feedEditUrlInvalid">Enter a valid feed URL</string>
   <string name="feedEditUrlDuplicate">You are already subscribed to this feed URL</string>
+  <string name="localNetworkPermissionTitle">Local network access</string>
+  <string name="localNetworkPermissionRationale">Android requires the Nearby devices permission to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionSettingsDesc">Allow Nearby devices in App settings to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionContinue">Continue</string>
+  <string name="localNetworkPermissionOpenSettings">Open settings</string>
+  <string name="localNetworkPermissionDeniedError">Local network access is required to connect to this server.</string>
+  <string name="settingsSyncStatusLocalNetworkRequired">Local network access required</string>
 </resources>
