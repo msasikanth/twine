@@ -241,6 +241,8 @@
   <string name="createFeed">Akış ekle</string>
   <string name="groupNameHint">Grup adı</string>
   <string name="feedGroupNoFeeds">Akış bulunmuyor</string>
+  <string name="feedGroupExpand">Expand group</string>
+  <string name="feedGroupCollapse">Collapse group</string>
   <string name="actionGroupsTooltip">Bir grup başka bir grubun içine yerleştirilemez.</string>
   <string name="groupAddNew">Yeni ekle</string>
   <string name="appBarAllFeeds">Tüm akışlar</string>
