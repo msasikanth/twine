@@ -53,6 +53,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.localNetworkPermissionDeniedError
 import twine.shared.generated.resources.nextcloudNewsClearDataDesc
 import twine.shared.generated.resources.nextcloudNewsClearDataPositive
 import twine.shared.generated.resources.nextcloudNewsClearDataTitle
@@ -107,6 +108,8 @@ private fun NextcloudNewsLoginContent(
       null -> null
       NextcloudNewsLoginError.LoginFailed ->
         stringResource(Res.string.nextcloudNewsErrorLoginFailed)
+      NextcloudNewsLoginError.LocalNetworkPermissionDenied ->
+        stringResource(Res.string.localNetworkPermissionDeniedError)
       is NextcloudNewsLoginError.Unknown ->
         error.message.ifBlank { stringResource(Res.string.nextcloudNewsErrorUnknown) }
     }
@@ -127,6 +130,14 @@ private fun NextcloudNewsLoginContent(
     onDismissConfirmation = { onEvent(NextcloudNewsLoginEvent.OnConfirmationDismissed) },
     goBack = goBack,
     modifier = modifier,
+    localNetworkPermissionPrompt = state.localNetworkPermissionPrompt,
+    onConfirmLocalNetworkPermission = {
+      onEvent(NextcloudNewsLoginEvent.OnLocalNetworkPermissionConfirm)
+    },
+    onOpenLocalNetworkSettings = { onEvent(NextcloudNewsLoginEvent.OnOpenLocalNetworkSettings) },
+    onDismissLocalNetworkPermission = {
+      onEvent(NextcloudNewsLoginEvent.OnLocalNetworkPermissionDismissed)
+    },
   ) {
     TextField(
       value = state.url,

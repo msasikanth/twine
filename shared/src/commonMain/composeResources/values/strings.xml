@@ -806,4 +806,11 @@
   <string name="feedEditUrlSave">Save</string>
   <string name="feedEditUrlInvalid">Enter a valid feed URL</string>
   <string name="feedEditUrlDuplicate">You are already subscribed to this feed URL</string>
+  <string name="localNetworkPermissionTitle">Local network access</string>
+  <string name="localNetworkPermissionRationale">Android requires the Nearby devices permission to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionSettingsDesc">Allow Nearby devices in App settings to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionContinue">Continue</string>
+  <string name="localNetworkPermissionOpenSettings">Open settings</string>
+  <string name="localNetworkPermissionDeniedError">Local network access is required to connect to this server.</string>
+  <string name="settingsSyncStatusLocalNetworkRequired">Local network access required</string>
 </resources>

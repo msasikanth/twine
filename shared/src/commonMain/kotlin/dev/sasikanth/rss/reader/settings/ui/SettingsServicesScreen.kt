@@ -52,10 +52,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.AlertDialog
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionDialog
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
@@ -197,6 +199,13 @@ private fun SettingsServicesContent(
     )
   }
 
+  LocalNetworkPermissionDialog(
+    prompt = state.localNetworkPermissionPrompt,
+    onConfirm = { dispatch(SettingsEvent.RequestLocalNetworkPermission) },
+    onOpenSettings = { dispatch(SettingsEvent.OpenLocalNetworkSettings) },
+    onDismiss = { dispatch(SettingsEvent.DismissLocalNetworkPermission) },
+  )
+
   if (showSwitchServiceDialog != null) {
     val toProvider = showSwitchServiceDialog!!
     val signedInService = state.signedInService
@@ -318,7 +327,13 @@ private fun SettingsServicesContent(
                 onSyncClicked = onSyncClicked,
                 onAPIServiceClicked = onAPIServiceClicked,
                 onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
-                onSyncErrorClicked = { showSyncErrorDialog = it },
+                onSyncErrorClicked = { exception ->
+                  if (exception.isLocalNetworkPermissionRequired()) {
+                    dispatch(SettingsEvent.ShowLocalNetworkPermissionPrompt)
+                  } else {
+                    showSyncErrorDialog = exception
+                  }
+                },
               )
             }
           }
@@ -337,7 +352,13 @@ private fun SettingsServicesContent(
                 onSyncClicked = onSyncClicked,
                 onAPIServiceClicked = onAPIServiceClicked,
                 onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
-                onSyncErrorClicked = { showSyncErrorDialog = it },
+                onSyncErrorClicked = { exception ->
+                  if (exception.isLocalNetworkPermissionRequired()) {
+                    dispatch(SettingsEvent.ShowLocalNetworkPermissionPrompt)
+                  } else {
+                    showSyncErrorDialog = exception
+                  }
+                },
               )
             }
           }

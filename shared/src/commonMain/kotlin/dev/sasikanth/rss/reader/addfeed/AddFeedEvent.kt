@@ -42,4 +42,10 @@ sealed interface AddFeedEvent {
   data object DoneClicked : AddFeedEvent
 
   data object MarkErrorAsShown : AddFeedEvent
+
+  data object OnLocalNetworkPermissionConfirm : AddFeedEvent
+
+  data object OnOpenLocalNetworkSettings : AddFeedEvent
+
+  data object OnLocalNetworkPermissionDismissed : AddFeedEvent
 }

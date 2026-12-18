@@ -20,6 +20,7 @@ import androidx.compose.runtime.Immutable
 import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.billing.SubscriptionResult
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
@@ -75,6 +76,7 @@ data class SettingsState(
   val showFreeFeedLimitWarning: Boolean,
   val blockedWordsCount: Int,
   val defaultSource: Source?,
+  val localNetworkPermissionPrompt: LocalNetworkPermissionPrompt? = null,
 ) {
 
   val isSubscribed: Boolean
@@ -133,6 +135,7 @@ data class SettingsState(
         showFreeFeedLimitWarning = false,
         blockedWordsCount = 0,
         defaultSource = null,
+        localNetworkPermissionPrompt = null,
       )
   }
 }

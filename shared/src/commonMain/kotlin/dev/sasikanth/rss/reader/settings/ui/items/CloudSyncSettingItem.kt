@@ -51,6 +51,7 @@ import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ProBadge
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
@@ -80,6 +81,7 @@ import twine.shared.generated.resources.settingsSyncSignIn
 import twine.shared.generated.resources.settingsSyncSignOut
 import twine.shared.generated.resources.settingsSyncStatusFailure
 import twine.shared.generated.resources.settingsSyncStatusIdle
+import twine.shared.generated.resources.settingsSyncStatusLocalNetworkRequired
 import twine.shared.generated.resources.settingsSyncStatusSessionExpired
 import twine.shared.generated.resources.settingsSyncStatusSuccess
 import twine.shared.generated.resources.settingsSyncStatusSyncing
@@ -175,10 +177,12 @@ internal fun CloudSyncSettingItem(
                 )
 
               is SettingsState.SyncProgress.Failure ->
-                if (syncProgress.exception is OAuthSessionExpiredException) {
-                  stringResource(Res.string.settingsSyncStatusSessionExpired)
-                } else {
-                  stringResource(Res.string.settingsSyncStatusFailure)
+                when {
+                  syncProgress.exception is OAuthSessionExpiredException ->
+                    stringResource(Res.string.settingsSyncStatusSessionExpired)
+                  syncProgress.exception.isLocalNetworkPermissionRequired() ->
+                    stringResource(Res.string.settingsSyncStatusLocalNetworkRequired)
+                  else -> stringResource(Res.string.settingsSyncStatusFailure)
                 }
 
               else -> {

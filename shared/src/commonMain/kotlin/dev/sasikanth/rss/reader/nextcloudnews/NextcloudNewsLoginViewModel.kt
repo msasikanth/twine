@@ -21,12 +21,17 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionResult
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.core.network.nextcloudnews.NextcloudNewsSource
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +47,7 @@ class NextcloudNewsLoginViewModel(
   private val rssRepository: RssRepository,
   private val refreshPolicy: RefreshPolicy,
   private val dispatchersProvider: DispatchersProvider,
+  private val localNetworkPermissionManager: LocalNetworkPermissionManager,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(NextcloudNewsLoginState.DEFAULT)
@@ -61,6 +67,10 @@ class NextcloudNewsLoginViewModel(
       NextcloudNewsLoginEvent.OnConfirmClearDataClicked -> confirmClearData()
       NextcloudNewsLoginEvent.OnConfirmationDismissed ->
         _state.update { it.copy(showConfirmationDialog = false) }
+      NextcloudNewsLoginEvent.OnLocalNetworkPermissionConfirm -> onLocalNetworkPermissionConfirm()
+      NextcloudNewsLoginEvent.OnOpenLocalNetworkSettings -> onOpenLocalNetworkSettings()
+      NextcloudNewsLoginEvent.OnLocalNetworkPermissionDismissed ->
+        _state.update { it.copy(localNetworkPermissionPrompt = null) }
     }
   }
 
@@ -72,6 +82,16 @@ class NextcloudNewsLoginViewModel(
       _state.update { it.copy(isLoading = true, error = null) }
       try {
         val endpoint = NextcloudNewsSource.normalizeServerUrl(currentState.url)
+        if (localNetworkPermissionManager.requiresPermissionForUrl(endpoint)) {
+          _state.update {
+            it.copy(
+              isLoading = false,
+              localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale,
+            )
+          }
+          return@launch
+        }
+
         val username = currentState.username.trim()
         val password = currentState.password
 
@@ -92,11 +112,43 @@ class NextcloudNewsLoginViewModel(
           _state.update { it.copy(isLoading = false, error = NextcloudNewsLoginError.LoginFailed) }
         }
       } catch (e: Exception) {
-        _state.update {
-          it.copy(isLoading = false, error = NextcloudNewsLoginError.Unknown(e.message ?: ""))
+        if (e is CancellationException) throw e
+        if (e.isLocalNetworkPermissionRequired()) {
+          _state.update {
+            it.copy(
+              isLoading = false,
+              localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale,
+            )
+          }
+        } else {
+          _state.update {
+            it.copy(isLoading = false, error = NextcloudNewsLoginError.Unknown(e.message ?: ""))
+          }
         }
       }
     }
+  }
+
+  private fun onLocalNetworkPermissionConfirm() {
+    _state.update { it.copy(localNetworkPermissionPrompt = null) }
+    viewModelScope.launch {
+      when (localNetworkPermissionManager.requestPermission()) {
+        LocalNetworkPermissionResult.Granted -> login()
+        LocalNetworkPermissionResult.Denied -> {
+          _state.update { it.copy(error = NextcloudNewsLoginError.LocalNetworkPermissionDenied) }
+        }
+        LocalNetworkPermissionResult.PermanentlyDenied -> {
+          _state.update {
+            it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.OpenSettings)
+          }
+        }
+      }
+    }
+  }
+
+  private fun onOpenLocalNetworkSettings() {
+    _state.update { it.copy(localNetworkPermissionPrompt = null) }
+    localNetworkPermissionManager.openAppSettings()
   }
 
   private fun confirmClearData() {
@@ -149,6 +201,7 @@ data class NextcloudNewsLoginState(
   val loginSuccess: Boolean,
   val showConfirmationDialog: Boolean,
   val error: NextcloudNewsLoginError?,
+  val localNetworkPermissionPrompt: LocalNetworkPermissionPrompt? = null,
 ) {
   val canLogin: Boolean
     get() =
@@ -168,12 +221,15 @@ data class NextcloudNewsLoginState(
         loginSuccess = false,
         showConfirmationDialog = false,
         error = null,
+        localNetworkPermissionPrompt = null,
       )
   }
 }
 
 sealed interface NextcloudNewsLoginError {
   data object LoginFailed : NextcloudNewsLoginError
+
+  data object LocalNetworkPermissionDenied : NextcloudNewsLoginError
 
   data class Unknown(val message: String) : NextcloudNewsLoginError
 }
@@ -190,4 +246,10 @@ sealed interface NextcloudNewsLoginEvent {
   data object OnConfirmClearDataClicked : NextcloudNewsLoginEvent
 
   data object OnConfirmationDismissed : NextcloudNewsLoginEvent
+
+  data object OnLocalNetworkPermissionConfirm : NextcloudNewsLoginEvent
+
+  data object OnOpenLocalNetworkSettings : NextcloudNewsLoginEvent
+
+  data object OnLocalNetworkPermissionDismissed : NextcloudNewsLoginEvent
 }
