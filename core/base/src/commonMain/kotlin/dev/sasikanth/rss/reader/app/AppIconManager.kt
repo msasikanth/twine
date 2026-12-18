@@ -18,8 +18,14 @@
 package dev.sasikanth.rss.reader.app
 
 interface AppIconManager {
+  val isSupported: Boolean
+    get() = true
+
   suspend fun setIcon(icon: AppIcon): Boolean
 
   suspend fun migrateLegacyIcon(legacyIcon: LegacyAppIcon): AppIcon? =
     if (setIcon(legacyIcon.replacement)) legacyIcon.replacement else null
+
+  /** Reapplies the selected icon on launch, for platforms that don't persist it themselves. */
+  suspend fun restoreIcon(icon: AppIcon) {}
 }

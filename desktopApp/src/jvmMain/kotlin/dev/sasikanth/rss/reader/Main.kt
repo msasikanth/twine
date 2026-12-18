@@ -13,12 +13,11 @@ package dev.sasikanth.rss.reader
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import dev.sasikanth.rss.reader.di.ApplicationComponent
 import dev.sasikanth.rss.reader.di.DesktopComponent
 import dev.sasikanth.rss.reader.di.create
@@ -28,11 +27,17 @@ import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.ShortcutDispatcher
 import java.awt.Color
 import java.awt.Desktop
+import java.awt.Dimension
 import java.awt.Image
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.runBlocking
 
+@OptIn(FlowPreview::class)
 fun main() {
   useBundledJnaLibrary()
   useBundledFfmpegLibraries()
@@ -50,12 +55,28 @@ fun main() {
     println("setOpenURIHandler is unsupported")
   }
 
+  val windowStateStore = WindowStateStore(applicationComponent.dataStore)
+  val initialWindowState = runBlocking { windowStateStore.restore() }
+
   application {
     val shortcutDispatcher = remember { ShortcutDispatcher() }
+    val windowState = remember { initialWindowState }
+
+    LaunchedEffect(windowState) {
+      snapshotFlow { if (windowState.isMinimized) null else windowStateStore.snapshot(windowState) }
+        .filterNotNull()
+        .debounce(500)
+        .collect { snapshot -> windowStateStore.save(snapshot) }
+    }
 
     Window(
-      state = rememberWindowState(size = DpSize(1200.dp, 800.dp)),
-      onCloseRequest = ::exitApplication,
+      state = windowState,
+      onCloseRequest = {
+        if (!windowState.isMinimized) {
+          runBlocking { windowStateStore.save(windowStateStore.snapshot(windowState)) }
+        }
+        exitApplication()
+      },
       title = "",
       // Dispatched after the focused component has had the event, so text fields keep their
       // own input instead of losing single-letter keys to shortcuts.
@@ -65,6 +86,8 @@ fun main() {
       // platforms ignore the client property.
       DisposableEffect(Unit) {
         window.iconImages = AppIcon.images
+        window.minimumSize =
+          Dimension(WindowStateStore.MIN_WIDTH.toInt(), WindowStateStore.MIN_HEIGHT.toInt())
         window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
         DesktopWindowChrome.listener = { argb -> window.background = Color(argb, true) }
         onDispose { DesktopWindowChrome.listener = null }

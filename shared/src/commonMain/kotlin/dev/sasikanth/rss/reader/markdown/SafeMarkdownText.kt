@@ -89,6 +89,7 @@ import com.mikepenz.markdown.model.ReferenceLinkHandler
 import com.mikepenz.markdown.utils.MARKDOWN_TAG_IMAGE_URL
 import com.mikepenz.markdown.utils.codeSpanStyle
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
+import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.snipme.highlights.Highlights
@@ -618,6 +619,7 @@ private fun SafeMarkdownHighlightedCode(
   val codeChunks = remember(codeHighlights) { chunkCodeAnnotatedString(codeHighlights) }
   val codeShape =
     remember(codeBackgroundCornerSize) { SmoothRoundedCornerShape(codeBackgroundCornerSize) }
+  val scrollState = rememberScrollState()
   MarkdownCodeBackground(
     color = backgroundCodeColor,
     shape = codeShape,
@@ -626,21 +628,28 @@ private fun SafeMarkdownHighlightedCode(
     language = language,
     code = code,
   ) {
-    if (codeChunks.size == 1) {
-      BasicText(
-        text = codeChunks[0],
-        style = style,
-        color = colorProducer,
-        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(codeBlockPadding),
-      )
-    } else {
-      Column(
-        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(codeBlockPadding)
-      ) {
-        codeChunks.forEach { chunk ->
-          BasicText(text = chunk, style = style, color = colorProducer)
+    Column(modifier = Modifier.fillMaxWidth()) {
+      if (codeChunks.size == 1) {
+        BasicText(
+          text = codeChunks[0],
+          style = style,
+          color = colorProducer,
+          modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState).padding(codeBlockPadding),
+        )
+      } else {
+        Column(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState).padding(codeBlockPadding)
+        ) {
+          codeChunks.forEach { chunk ->
+            BasicText(text = chunk, style = style, color = colorProducer)
+          }
         }
       }
+
+      HorizontalScrollbar(
+        scrollState = scrollState,
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+      )
     }
   }
 }

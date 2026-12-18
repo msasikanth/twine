@@ -205,6 +205,7 @@ kotlin {
     jvmMain.dependencies {
       implementation(libs.ktor.client.okhttp)
       implementation(libs.htmlunit)
+      implementation(libs.jna)
       implementation(libs.bytedeco.ffmpeg)
       runtimeOnly(
         "org.bytedeco:ffmpeg:${libs.versions.bytedeco.ffmpeg.get()}:$hostJavacppClassifier"

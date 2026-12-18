@@ -105,7 +105,10 @@ class SettingsViewModel(
       .cachedIn(viewModelScope)
   }
 
-  private val _state = MutableStateFlow(SettingsState.default(appInfo))
+  private val _state =
+    MutableStateFlow(
+      SettingsState.default(appInfo).copy(canChangeAppIcon = appIconManager.isSupported)
+    )
   val state: StateFlow<SettingsState>
     get() = _state
 

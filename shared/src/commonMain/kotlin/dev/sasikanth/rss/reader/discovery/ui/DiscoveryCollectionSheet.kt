@@ -67,6 +67,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.sasikanth.rss.reader.components.Button
+import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.image.FeedIcon
@@ -147,6 +148,13 @@ internal fun DiscoveryCollectionsShelf(
           )
         }
       }
+
+      HorizontalScrollbar(
+        listState = listState,
+        modifier =
+          Modifier.fillMaxWidth()
+            .padding(start = horizontalEdgePadding, top = 8.dp, end = horizontalEdgePadding),
+      )
     }
   }
 }

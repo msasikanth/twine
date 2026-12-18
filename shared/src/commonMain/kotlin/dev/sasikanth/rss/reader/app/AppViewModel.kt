@@ -90,6 +90,7 @@ class AppViewModel(
     refreshFeedsIfExpired()
     setupSessionTracking()
     migrateLegacyAppIcon()
+    restoreAppIcon()
     backfillFeedFavIconDefaults()
 
     viewModelScope.launch { oAuthManager.loopbackRedirects.collect { uri -> completeSignIn(uri) } }
@@ -302,6 +303,10 @@ class AppViewModel(
       val migratedIcon = appIconManager.migrateLegacyIcon(legacyIcon) ?: return@launch
       settingsRepository.updateAppIcon(migratedIcon)
     }
+  }
+
+  private fun restoreAppIcon() {
+    viewModelScope.launch { appIconManager.restoreIcon(settingsRepository.appIcon.first()) }
   }
 
   private fun refreshFeedsIfExpired() {

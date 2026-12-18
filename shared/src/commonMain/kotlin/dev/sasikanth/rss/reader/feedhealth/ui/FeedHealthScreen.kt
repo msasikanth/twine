@@ -134,6 +134,7 @@ import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
+import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -534,8 +535,11 @@ private fun FeedHealthFilterRow(
       }
     }
 
+  val filterListState = rememberLazyListState()
+
   LazyRow(
-    modifier = modifier.fillMaxWidth(),
+    state = filterListState,
+    modifier = modifier.fillMaxWidth().scrollOnMouseWheel(filterListState),
     contentPadding = PaddingValues(horizontal = 24.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
