@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,6 +58,7 @@ import coil3.compose.AsyncImage
 import dev.sasikanth.rss.reader.about.Person
 import dev.sasikanth.rss.reader.about.Social
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.GitHub
 import dev.sasikanth.rss.reader.resources.icons.Threads
@@ -164,6 +166,14 @@ private fun AboutContent(persons: List<Person>, goBack: () -> Unit, modifier: Mo
         ) {
           items(persons) { person -> AboutListItem(person) }
         }
+
+        VerticalScrollbar(
+          listState = listState,
+          modifier =
+            Modifier.align(Alignment.CenterEnd)
+              .fillMaxHeight()
+              .padding(top = 4.dp, bottom = padding.calculateBottomPadding() + 8.dp, end = 4.dp),
+        )
       }
     },
     containerColor = Color.Transparent,

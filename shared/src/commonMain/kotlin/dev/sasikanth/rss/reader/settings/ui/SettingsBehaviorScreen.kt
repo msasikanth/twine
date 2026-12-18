@@ -21,9 +21,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -54,6 +58,7 @@ import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.BrowserType
 import dev.sasikanth.rss.reader.resources.icons.Platform
@@ -212,118 +217,134 @@ private fun SettingsBehaviorContent(
         )
       }
 
-      LazyColumn(
-        state = listState,
-        modifier =
-          Modifier.restrictContentWidth()
-            .padding(top = padding.calculateTopPadding())
-            .edgeToEdgeBottomFade(scrollableState = listState),
-        contentPadding =
-          PaddingValues(
-            start = padding.calculateStartPadding(layoutDirection),
-            top = 8.dp,
-            end = padding.calculateEndPadding(layoutDirection),
-            bottom = padding.calculateBottomPadding() + 80.dp,
-          ),
-      ) {
-        item { SubHeader(text = stringResource(Res.string.settingsHeaderReadingAndBrowsing)) }
+      Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+          state = listState,
+          modifier =
+            Modifier.restrictContentWidth()
+              .padding(top = padding.calculateTopPadding())
+              .edgeToEdgeBottomFade(scrollableState = listState),
+          contentPadding =
+            PaddingValues(
+              start = padding.calculateStartPadding(layoutDirection),
+              top = 8.dp,
+              end = padding.calculateEndPadding(layoutDirection),
+              bottom = padding.calculateBottomPadding() + 80.dp,
+            ),
+        ) {
+          item { SubHeader(text = stringResource(Res.string.settingsHeaderReadingAndBrowsing)) }
 
-        item {
-          SettingsSwitchItem(
-            title = stringResource(Res.string.settingsShowReaderViewTitle),
-            subtitle = stringResource(Res.string.settingsShowReaderViewSubtitle),
-            checked = state.showReaderView,
-            onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleShowReaderView(newValue)) },
-          )
-        }
-
-        item {
-          AnimatedVisibility(
-            visible = state.showReaderView,
-            enter =
-              fadeIn(animationSpec = FloatingEnterEffectSpec) +
-                expandVertically(animationSpec = floatingSpatialSpring()),
-            exit =
-              fadeOut(animationSpec = FloatingExitEffectSpec) +
-                shrinkVertically(animationSpec = floatingSpatialSpring()),
-          ) {
-            SettingsSwitchItem(
-              title = stringResource(Res.string.settingsAlwaysFetchSourceArticleTitle),
-              subtitle = stringResource(Res.string.settingsAlwaysFetchSourceArticleSubtitle),
-              checked = state.alwaysFetchSourceArticle,
-              onValueChanged = { newValue ->
-                dispatch(SettingsEvent.ToggleAlwaysFetchSourceArticle(newValue))
-              },
-            )
-          }
-        }
-
-        if (platform !is Platform.Desktop) {
           item {
             SettingsSwitchItem(
-              title = stringResource(Res.string.settingsBrowserTypeTitle),
-              subtitle = stringResource(Res.string.settingsBrowserTypeSubtitle),
-              checked = state.browserType == BrowserType.InApp,
-              onValueChanged = { useInAppBrowser ->
-                val newBrowserType =
-                  if (useInAppBrowser) {
-                    BrowserType.InApp
-                  } else {
-                    BrowserType.Default
-                  }
-                dispatch(SettingsEvent.UpdateBrowserType(newBrowserType))
+              title = stringResource(Res.string.settingsShowReaderViewTitle),
+              subtitle = stringResource(Res.string.settingsShowReaderViewSubtitle),
+              checked = state.showReaderView,
+              onValueChanged = { newValue ->
+                dispatch(SettingsEvent.ToggleShowReaderView(newValue))
               },
             )
           }
-        }
 
-        item { SubHeader(text = stringResource(Res.string.settingsHeaderBehaviour)) }
+          item {
+            AnimatedVisibility(
+              visible = state.showReaderView,
+              enter =
+                fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                  expandVertically(animationSpec = floatingSpatialSpring()),
+              exit =
+                fadeOut(animationSpec = FloatingExitEffectSpec) +
+                  shrinkVertically(animationSpec = floatingSpatialSpring()),
+            ) {
+              SettingsSwitchItem(
+                title = stringResource(Res.string.settingsAlwaysFetchSourceArticleTitle),
+                subtitle = stringResource(Res.string.settingsAlwaysFetchSourceArticleSubtitle),
+                checked = state.alwaysFetchSourceArticle,
+                onValueChanged = { newValue ->
+                  dispatch(SettingsEvent.ToggleAlwaysFetchSourceArticle(newValue))
+                },
+              )
+            }
+          }
 
-        item {
-          DefaultSourceSettingItem(
-            defaultSource = state.defaultSource,
-            onClick = { showDefaultSourcePicker = true },
-          )
-        }
+          if (platform !is Platform.Desktop) {
+            item {
+              SettingsSwitchItem(
+                title = stringResource(Res.string.settingsBrowserTypeTitle),
+                subtitle = stringResource(Res.string.settingsBrowserTypeSubtitle),
+                checked = state.browserType == BrowserType.InApp,
+                onValueChanged = { useInAppBrowser ->
+                  val newBrowserType =
+                    if (useInAppBrowser) {
+                      BrowserType.InApp
+                    } else {
+                      BrowserType.Default
+                    }
+                  dispatch(SettingsEvent.UpdateBrowserType(newBrowserType))
+                },
+              )
+            }
+          }
 
-        item {
-          SettingsSwitchItem(
-            title = stringResource(Res.string.settingsConfirmMarkAllAsReadTitle),
-            subtitle = stringResource(Res.string.settingsConfirmMarkAllAsReadSubtitle),
-            checked = state.confirmMarkAllAsRead,
-            onValueChanged = { newValue ->
-              dispatch(SettingsEvent.ToggleConfirmMarkAllAsRead(newValue))
-            },
-          )
-        }
+          item { SubHeader(text = stringResource(Res.string.settingsHeaderBehaviour)) }
 
-        item {
-          MarkAsReadOnSettingItem(articleMarkAsReadOn = state.markAsReadOn) {
-            dispatch(SettingsEvent.MarkAsReadOnChanged(it))
+          item {
+            DefaultSourceSettingItem(
+              defaultSource = state.defaultSource,
+              onClick = { showDefaultSourcePicker = true },
+            )
+          }
+
+          item {
+            SettingsSwitchItem(
+              title = stringResource(Res.string.settingsConfirmMarkAllAsReadTitle),
+              subtitle = stringResource(Res.string.settingsConfirmMarkAllAsReadSubtitle),
+              checked = state.confirmMarkAllAsRead,
+              onValueChanged = { newValue ->
+                dispatch(SettingsEvent.ToggleConfirmMarkAllAsRead(newValue))
+              },
+            )
+          }
+
+          item {
+            MarkAsReadOnSettingItem(articleMarkAsReadOn = state.markAsReadOn) {
+              dispatch(SettingsEvent.MarkAsReadOnChanged(it))
+            }
+          }
+
+          item {
+            AudioMarkAsReadThresholdSettingItem(
+              threshold = state.audioMarkAsReadThreshold,
+              onThresholdChanged = { dispatch(SettingsEvent.AudioMarkAsReadThresholdChanged(it)) },
+            )
+          }
+
+          item {
+            PostsDeletionPeriodSettingItem(
+              postsDeletionPeriod = state.postsDeletionPeriod,
+              onValueChanged = { newValue ->
+                dispatch(SettingsEvent.PostsDeletionPeriodChanged(newValue))
+              },
+            )
+          }
+
+          item {
+            BlockedWordsSettingItem(blockedWordsCount = state.blockedWordsCount) {
+              openBlockedWords()
+            }
           }
         }
 
-        item {
-          AudioMarkAsReadThresholdSettingItem(
-            threshold = state.audioMarkAsReadThreshold,
-            onThresholdChanged = { dispatch(SettingsEvent.AudioMarkAsReadThresholdChanged(it)) },
-          )
-        }
-
-        item {
-          PostsDeletionPeriodSettingItem(
-            postsDeletionPeriod = state.postsDeletionPeriod,
-            onValueChanged = { newValue ->
-              dispatch(SettingsEvent.PostsDeletionPeriodChanged(newValue))
-            },
-          )
-        }
-
-        item {
-          BlockedWordsSettingItem(blockedWordsCount = state.blockedWordsCount) {
-            openBlockedWords()
-          }
-        }
+        VerticalScrollbar(
+          listState = listState,
+          modifier =
+            Modifier.align(Alignment.CenterEnd)
+              .fillMaxHeight()
+              .padding(
+                top = padding.calculateTopPadding() + 4.dp,
+                bottom = padding.calculateBottomPadding() + 8.dp,
+                end = 4.dp,
+              ),
+        )
       }
     },
   )

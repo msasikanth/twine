@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -102,6 +103,7 @@ import dev.sasikanth.rss.reader.components.SelectablePillChip
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.core.model.DiscoveryGroup
@@ -372,6 +374,18 @@ private fun DiscoveryContent(
               }
             }
           }
+
+          VerticalScrollbar(
+            listState = listState,
+            modifier =
+              Modifier.align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .padding(
+                  top = 4.dp,
+                  bottom = paddingValues.calculateBottomPadding() + 8.dp,
+                  end = 4.dp,
+                ),
+          )
         }
 
         NewArticlesScrollToTopButton(

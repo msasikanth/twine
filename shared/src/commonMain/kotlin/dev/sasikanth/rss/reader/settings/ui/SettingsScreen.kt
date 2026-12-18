@@ -21,9 +21,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -44,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.resources.icons.Appearance
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Behaviors
@@ -171,95 +175,109 @@ private fun SettingsContent(
       )
     },
     content = { padding ->
-      LazyColumn(
-        state = listState,
-        modifier =
-          Modifier.fillMaxSize()
-            .padding(top = padding.calculateTopPadding())
-            .edgeToEdgeBottomFade(scrollableState = listState),
-        contentPadding =
-          PaddingValues(
-            start = padding.calculateStartPadding(layoutDirection) + horizontalPadding,
-            top = 8.dp,
-            end = padding.calculateEndPadding(layoutDirection) + horizontalPadding,
-            bottom = padding.calculateBottomPadding() + 80.dp,
-          ),
-      ) {
-        item {
-          SettingsNavigationItem(
-            title = stringResource(Res.string.settingsAppearanceAndLayout),
-            subtitle = stringResource(Res.string.settingsAppearanceAndLayoutSubtitle),
-            icon = TwineIcons.Appearance,
-            selected = isTwoPane && selectedSection == SettingsSection.Appearance,
-            onClick = openAppearanceSettings,
-          )
-        }
-
-        item {
-          SettingsNavigationItem(
-            title = stringResource(Res.string.settingsFeaturesAndBehaviors),
-            subtitle = stringResource(Res.string.settingsFeaturesAndBehaviorsSubtitle),
-            icon = TwineIcons.Behaviors,
-            selected = isTwoPane && selectedSection == SettingsSection.Behavior,
-            onClick = openBehaviorSettings,
-          )
-        }
-
-        item {
-          SettingsNavigationItem(
-            title = stringResource(Res.string.settingsServicesAndSync),
-            subtitle = stringResource(Res.string.settingsServicesAndSyncSubtitle),
-            icon = TwineIcons.Sync,
-            selected = isTwoPane && selectedSection == SettingsSection.Services,
-            onClick = openServicesSettings,
-          )
-        }
-
-        item {
-          SettingsNavigationItem(
-            title = stringResource(Res.string.settingsAppInfoAndFeedback),
-            subtitle = null,
-            icon = TwineIcons.Changelog,
-            selected = isTwoPane && selectedSection == SettingsSection.AppInfo,
-            onClick = openAppInfoSettings,
-          )
-        }
-
-        if (state.appInfo.isDebugBuild) {
+      Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+          state = listState,
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(top = padding.calculateTopPadding())
+              .edgeToEdgeBottomFade(scrollableState = listState),
+          contentPadding =
+            PaddingValues(
+              start = padding.calculateStartPadding(layoutDirection) + horizontalPadding,
+              top = 8.dp,
+              end = padding.calculateEndPadding(layoutDirection) + horizontalPadding,
+              bottom = padding.calculateBottomPadding() + 80.dp,
+            ),
+        ) {
           item {
             SettingsNavigationItem(
-              title = "Developer Settings",
-              subtitle = "FPS overlay, caches, sync & diagnostics",
-              icon = TwineIcons.Tune,
-              selected = isTwoPane && selectedSection == SettingsSection.Debug,
-              onClick = openDebugSettings,
+              title = stringResource(Res.string.settingsAppearanceAndLayout),
+              subtitle = stringResource(Res.string.settingsAppearanceAndLayoutSubtitle),
+              icon = TwineIcons.Appearance,
+              selected = isTwoPane && selectedSection == SettingsSection.Appearance,
+              onClick = openAppearanceSettings,
             )
+          }
+
+          item {
+            SettingsNavigationItem(
+              title = stringResource(Res.string.settingsFeaturesAndBehaviors),
+              subtitle = stringResource(Res.string.settingsFeaturesAndBehaviorsSubtitle),
+              icon = TwineIcons.Behaviors,
+              selected = isTwoPane && selectedSection == SettingsSection.Behavior,
+              onClick = openBehaviorSettings,
+            )
+          }
+
+          item {
+            SettingsNavigationItem(
+              title = stringResource(Res.string.settingsServicesAndSync),
+              subtitle = stringResource(Res.string.settingsServicesAndSyncSubtitle),
+              icon = TwineIcons.Sync,
+              selected = isTwoPane && selectedSection == SettingsSection.Services,
+              onClick = openServicesSettings,
+            )
+          }
+
+          item {
+            SettingsNavigationItem(
+              title = stringResource(Res.string.settingsAppInfoAndFeedback),
+              subtitle = null,
+              icon = TwineIcons.Changelog,
+              selected = isTwoPane && selectedSection == SettingsSection.AppInfo,
+              onClick = openAppInfoSettings,
+            )
+          }
+
+          if (state.appInfo.isDebugBuild) {
+            item {
+              SettingsNavigationItem(
+                title = "Developer Settings",
+                subtitle = "FPS overlay, caches, sync & diagnostics",
+                icon = TwineIcons.Tune,
+                selected = isTwoPane && selectedSection == SettingsSection.Debug,
+                onClick = openDebugSettings,
+              )
+            }
+          }
+
+          item {
+            if (!state.appInfo.isFoss && state.subscriptionResult != null) {
+              SettingsDivider(horizontalInsets = 24.dp)
+            }
+          }
+
+          item {
+            AnimatedVisibility(
+              visible = !state.appInfo.isFoss && state.subscriptionResult != null,
+              enter =
+                fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                  expandVertically(animationSpec = floatingSpatialSpring()),
+              exit =
+                fadeOut(animationSpec = FloatingExitEffectSpec) +
+                  shrinkVertically(animationSpec = floatingSpatialSpring()),
+            ) {
+              TwinePremiumBanner(
+                modifier = Modifier.animateItem(),
+                subscriptionResult = state.subscriptionResult,
+                onClick = { openPaywall() },
+              )
+            }
           }
         }
 
-        item {
-          if (!state.appInfo.isFoss && state.subscriptionResult != null) {
-            SettingsDivider(horizontalInsets = 24.dp)
-          }
-        }
-
-        item {
-          AnimatedVisibility(
-            visible = !state.appInfo.isFoss && state.subscriptionResult != null,
-            enter =
-              fadeIn(animationSpec = FloatingEnterEffectSpec) +
-                expandVertically(animationSpec = floatingSpatialSpring()),
-            exit =
-              fadeOut(animationSpec = FloatingExitEffectSpec) +
-                shrinkVertically(animationSpec = floatingSpatialSpring()),
-          ) {
-            TwinePremiumBanner(
-              modifier = Modifier.animateItem(),
-              subscriptionResult = state.subscriptionResult,
-              onClick = { openPaywall() },
-            )
-          }
-        }
+        VerticalScrollbar(
+          listState = listState,
+          modifier =
+            Modifier.align(Alignment.CenterEnd)
+              .fillMaxHeight()
+              .padding(
+                top = padding.calculateTopPadding() + 4.dp,
+                bottom = padding.calculateBottomPadding() + 8.dp,
+                end = 4.dp,
+              ),
+        )
       }
     },
     containerColor = Color.Transparent,

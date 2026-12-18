@@ -21,10 +21,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -50,6 +54,7 @@ import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.AlertDialog
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
@@ -223,165 +228,185 @@ private fun SettingsServicesContent(
       }
 
       val listState = rememberLazyListState()
-      LazyColumn(
-        state = listState,
-        modifier =
-          Modifier.restrictContentWidth()
-            .padding(top = padding.calculateTopPadding())
-            .edgeToEdgeBottomFade(scrollableState = listState),
-        contentPadding =
-          PaddingValues(
-            start = padding.calculateStartPadding(layoutDirection),
-            top = 8.dp,
-            end = padding.calculateEndPadding(layoutDirection),
-            bottom = padding.calculateBottomPadding() + 80.dp,
-          ),
-      ) {
-        val cloudStorageProviders = availableProviders.filter { it !is APIServiceProvider }
-        val feedServiceProviders = availableProviders.filterIsInstance<APIServiceProvider>()
+      Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+          state = listState,
+          modifier =
+            Modifier.restrictContentWidth()
+              .padding(top = padding.calculateTopPadding())
+              .edgeToEdgeBottomFade(scrollableState = listState),
+          contentPadding =
+            PaddingValues(
+              start = padding.calculateStartPadding(layoutDirection),
+              top = 8.dp,
+              end = padding.calculateEndPadding(layoutDirection),
+              bottom = padding.calculateBottomPadding() + 80.dp,
+            ),
+        ) {
+          val cloudStorageProviders = availableProviders.filter { it !is APIServiceProvider }
+          val feedServiceProviders = availableProviders.filterIsInstance<APIServiceProvider>()
 
-        val onSyncClicked: (CloudServiceProvider) -> Unit = { provider ->
-          if (provider.isPremium && !state.isSubscribed) {
-            openPaywall()
-          } else {
-            if (state.hasCloudServiceSignedIn && state.signedInService != provider.cloudService) {
-              showSwitchServiceDialog = provider
+          val onSyncClicked: (CloudServiceProvider) -> Unit = { provider ->
+            if (provider.isPremium && !state.isSubscribed) {
+              openPaywall()
             } else {
-              dispatch(SettingsEvent.SyncClicked(provider))
+              if (state.hasCloudServiceSignedIn && state.signedInService != provider.cloudService) {
+                showSwitchServiceDialog = provider
+              } else {
+                dispatch(SettingsEvent.SyncClicked(provider))
+              }
             }
           }
-        }
 
-        val onAPIServiceClicked: (APIServiceProvider) -> Unit = { provider ->
-          if (provider.isPremium && !state.isSubscribed) {
-            openPaywall()
-          } else {
-            if (state.hasCloudServiceSignedIn && state.signedInService != provider.cloudService) {
-              showSwitchServiceDialog = provider
+          val onAPIServiceClicked: (APIServiceProvider) -> Unit = { provider ->
+            if (provider.isPremium && !state.isSubscribed) {
+              openPaywall()
             } else {
-              when (provider.cloudService) {
-                ServiceType.FRESH_RSS -> openFreshRssLogin()
-                ServiceType.MINIFLUX -> openMinifluxLogin()
-                ServiceType.BAZQUX -> openBazQuxLogin()
-                else -> {
-                  throw IllegalStateException(
-                    "Unknown cloud service type: ${provider.cloudService}"
-                  )
+              if (state.hasCloudServiceSignedIn && state.signedInService != provider.cloudService) {
+                showSwitchServiceDialog = provider
+              } else {
+                when (provider.cloudService) {
+                  ServiceType.FRESH_RSS -> openFreshRssLogin()
+                  ServiceType.MINIFLUX -> openMinifluxLogin()
+                  ServiceType.BAZQUX -> openBazQuxLogin()
+                  else -> {
+                    throw IllegalStateException(
+                      "Unknown cloud service type: ${provider.cloudService}"
+                    )
+                  }
                 }
               }
             }
           }
-        }
 
-        if (cloudStorageProviders.isNotEmpty()) {
-          item { ServiceGroupHeader(title = stringResource(Res.string.settingsHeaderCloudStorage)) }
+          if (cloudStorageProviders.isNotEmpty()) {
+            item {
+              ServiceGroupHeader(title = stringResource(Res.string.settingsHeaderCloudStorage))
+            }
 
-          item {
-            CloudSyncSettingItem(
-              syncProgress = state.syncProgress,
-              lastSyncedAt = state.lastSyncedAt,
-              availableProviders = cloudStorageProviders,
-              isSubscribed = state.isSubscribed,
-              onSyncClicked = onSyncClicked,
-              onAPIServiceClicked = onAPIServiceClicked,
-              onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
-              onSyncErrorClicked = { showSyncErrorDialog = it },
-            )
-          }
-        }
-
-        if (feedServiceProviders.isNotEmpty()) {
-          item { ServiceGroupHeader(title = stringResource(Res.string.settingsHeaderFeedServices)) }
-
-          item {
-            CloudSyncSettingItem(
-              syncProgress = state.syncProgress,
-              lastSyncedAt = state.lastSyncedAt,
-              availableProviders = feedServiceProviders,
-              isSubscribed = state.isSubscribed,
-              onSyncClicked = onSyncClicked,
-              onAPIServiceClicked = onAPIServiceClicked,
-              onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
-              onSyncErrorClicked = { showSyncErrorDialog = it },
-            )
-          }
-        }
-
-        item { SettingsDivider(24.dp) }
-
-        item {
-          OPMLSettingItem(
-            opmlResult = state.opmlResult,
-            onImportClicked = { dispatch(SettingsEvent.ImportOpmlClicked) },
-            onExportClicked = { dispatch(SettingsEvent.ExportOpmlClicked) },
-            onCancelClicked = { dispatch(SettingsEvent.CancelOpmlImportOrExport) },
-          )
-        }
-
-        item { SubHeader(text = stringResource(Res.string.settingsHeaderData)) }
-
-        item {
-          SettingsSwitchItem(
-            title = stringResource(Res.string.enableAutoSyncTitle),
-            subtitle = stringResource(Res.string.enableAutoSyncDesc),
-            checked = state.enableAutoSync,
-            onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleAutoSync(newValue)) },
-          )
-        }
-
-        if (isNotificationsSupported) {
-          item {
-            SettingsSwitchItem(
-              title = stringResource(Res.string.settingsEnableNotificationsTitle),
-              subtitle = stringResource(Res.string.settingsEnableNotificationsSubtitle),
-              checked = state.enableNotifications,
-              onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleNotifications(newValue)) },
-            )
-          }
-
-          item {
-            AnimatedVisibility(
-              visible = state.enableNotifications,
-              enter =
-                fadeIn(animationSpec = FloatingEnterEffectSpec) +
-                  expandVertically(animationSpec = floatingSpatialSpring()),
-              exit =
-                fadeOut(animationSpec = FloatingExitEffectSpec) +
-                  shrinkVertically(animationSpec = floatingSpatialSpring()),
-            ) {
-              SettingsSwitchItem(
-                title = stringResource(Res.string.settingsGroupByFeedNotificationsTitle),
-                subtitle = stringResource(Res.string.settingsGroupByFeedNotificationsSubtitle),
-                checked = state.groupByFeedNotifications,
-                onValueChanged = { newValue ->
-                  dispatch(SettingsEvent.ToggleGroupByFeedNotifications(newValue))
-                },
+            item {
+              CloudSyncSettingItem(
+                syncProgress = state.syncProgress,
+                lastSyncedAt = state.lastSyncedAt,
+                availableProviders = cloudStorageProviders,
+                isSubscribed = state.isSubscribed,
+                onSyncClicked = onSyncClicked,
+                onAPIServiceClicked = onAPIServiceClicked,
+                onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
+                onSyncErrorClicked = { showSyncErrorDialog = it },
               )
             }
           }
+
+          if (feedServiceProviders.isNotEmpty()) {
+            item {
+              ServiceGroupHeader(title = stringResource(Res.string.settingsHeaderFeedServices))
+            }
+
+            item {
+              CloudSyncSettingItem(
+                syncProgress = state.syncProgress,
+                lastSyncedAt = state.lastSyncedAt,
+                availableProviders = feedServiceProviders,
+                isSubscribed = state.isSubscribed,
+                onSyncClicked = onSyncClicked,
+                onAPIServiceClicked = onAPIServiceClicked,
+                onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
+                onSyncErrorClicked = { showSyncErrorDialog = it },
+              )
+            }
+          }
+
+          item { SettingsDivider(24.dp) }
+
+          item {
+            OPMLSettingItem(
+              opmlResult = state.opmlResult,
+              onImportClicked = { dispatch(SettingsEvent.ImportOpmlClicked) },
+              onExportClicked = { dispatch(SettingsEvent.ExportOpmlClicked) },
+              onCancelClicked = { dispatch(SettingsEvent.CancelOpmlImportOrExport) },
+            )
+          }
+
+          item { SubHeader(text = stringResource(Res.string.settingsHeaderData)) }
+
+          item {
+            SettingsSwitchItem(
+              title = stringResource(Res.string.enableAutoSyncTitle),
+              subtitle = stringResource(Res.string.enableAutoSyncDesc),
+              checked = state.enableAutoSync,
+              onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleAutoSync(newValue)) },
+            )
+          }
+
+          if (isNotificationsSupported) {
+            item {
+              SettingsSwitchItem(
+                title = stringResource(Res.string.settingsEnableNotificationsTitle),
+                subtitle = stringResource(Res.string.settingsEnableNotificationsSubtitle),
+                checked = state.enableNotifications,
+                onValueChanged = { newValue ->
+                  dispatch(SettingsEvent.ToggleNotifications(newValue))
+                },
+              )
+            }
+
+            item {
+              AnimatedVisibility(
+                visible = state.enableNotifications,
+                enter =
+                  fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                    expandVertically(animationSpec = floatingSpatialSpring()),
+                exit =
+                  fadeOut(animationSpec = FloatingExitEffectSpec) +
+                    shrinkVertically(animationSpec = floatingSpatialSpring()),
+              ) {
+                SettingsSwitchItem(
+                  title = stringResource(Res.string.settingsGroupByFeedNotificationsTitle),
+                  subtitle = stringResource(Res.string.settingsGroupByFeedNotificationsSubtitle),
+                  checked = state.groupByFeedNotifications,
+                  onValueChanged = { newValue ->
+                    dispatch(SettingsEvent.ToggleGroupByFeedNotifications(newValue))
+                  },
+                )
+              }
+            }
+          }
+
+          item { SettingsDivider(horizontalInsets = 24.dp) }
+
+          item {
+            SettingsSwitchItem(
+              title = stringResource(Res.string.settingsBlockImagesTitle),
+              subtitle = stringResource(Res.string.settingsBlockImagesSubtitle),
+              checked = state.blockImages,
+              onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleBlockImages(newValue)) },
+            )
+          }
+
+          item {
+            SettingsSwitchItem(
+              title = stringResource(Res.string.settingsDownloadFullContentTitle),
+              subtitle = stringResource(Res.string.settingsDownloadFullContentSubtitle),
+              checked = state.downloadFullContent,
+              onValueChanged = { newValue ->
+                dispatch(SettingsEvent.ToggleDownloadFullContent(newValue))
+              },
+            )
+          }
         }
 
-        item { SettingsDivider(horizontalInsets = 24.dp) }
-
-        item {
-          SettingsSwitchItem(
-            title = stringResource(Res.string.settingsBlockImagesTitle),
-            subtitle = stringResource(Res.string.settingsBlockImagesSubtitle),
-            checked = state.blockImages,
-            onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleBlockImages(newValue)) },
-          )
-        }
-
-        item {
-          SettingsSwitchItem(
-            title = stringResource(Res.string.settingsDownloadFullContentTitle),
-            subtitle = stringResource(Res.string.settingsDownloadFullContentSubtitle),
-            checked = state.downloadFullContent,
-            onValueChanged = { newValue ->
-              dispatch(SettingsEvent.ToggleDownloadFullContent(newValue))
-            },
-          )
-        }
+        VerticalScrollbar(
+          listState = listState,
+          modifier =
+            Modifier.align(Alignment.CenterEnd)
+              .fillMaxHeight()
+              .padding(
+                top = padding.calculateTopPadding() + 4.dp,
+                bottom = padding.calculateBottomPadding() + 8.dp,
+                end = 4.dp,
+              ),
+        )
       }
     },
   )

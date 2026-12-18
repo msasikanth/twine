@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -49,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.FeedReadCount
 import dev.sasikanth.rss.reader.core.model.local.HourlyReadingActivity
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
@@ -149,114 +151,129 @@ private fun StatisticsContent(
             modifier = Modifier.restrictContentWidth().padding(padding).padding(horizontal = 24.dp)
           )
         } else {
-          LazyColumn(
-            state = listState,
-            modifier =
-              Modifier.restrictContentWidth()
-                .padding(top = padding.calculateTopPadding())
-                .edgeToEdgeBottomFade(scrollableState = listState),
-            contentPadding =
-              PaddingValues(
-                start = padding.calculateStartPadding(layoutDirection),
-                top = 8.dp,
-                end = padding.calculateEndPadding(layoutDirection),
-                bottom = padding.calculateBottomPadding() + 80.dp,
-              ),
-          ) {
-            item(key = "period-selector") {
-              StatisticsPeriodSelector(
-                selectedPeriod = state.selectedPeriod,
-                onSelectPeriod = { period -> dispatch(StatisticsEvent.SelectPeriod(period)) },
-              )
-            }
-
-            item(key = "overview-stats") {
-              OverviewStatsSection(
-                statistics = statistics,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-              )
-            }
-
-            item(key = "divider-goal") {
-              HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 24.dp),
-                color = AppTheme.colorScheme.outlineVariant,
-              )
-            }
-
-            item(key = "daily-goal") {
-              DailyReadingGoalSection(
-                readTodayCount = statistics.readTodayCount,
-                dailyReadingGoal = state.dailyReadingGoal,
-                onEditClick = { showGoalSheet = true },
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
-              )
-            }
-
-            item(key = "divider-activity") {
-              HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 24.dp),
-                color = AppTheme.colorScheme.outlineVariant,
-              )
-            }
-
-            if (statistics.totalReadCount == 0L) {
-              item(key = "empty-period") {
-                Box(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(
-                    text = stringResource(Res.string.statisticsNoDataForPeriod),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = AppTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                  )
-                }
+          Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+              state = listState,
+              modifier =
+                Modifier.restrictContentWidth()
+                  .padding(top = padding.calculateTopPadding())
+                  .edgeToEdgeBottomFade(scrollableState = listState),
+              contentPadding =
+                PaddingValues(
+                  start = padding.calculateStartPadding(layoutDirection),
+                  top = 8.dp,
+                  end = padding.calculateEndPadding(layoutDirection),
+                  bottom = padding.calculateBottomPadding() + 80.dp,
+                ),
+            ) {
+              item(key = "period-selector") {
+                StatisticsPeriodSelector(
+                  selectedPeriod = state.selectedPeriod,
+                  onSelectPeriod = { period -> dispatch(StatisticsEvent.SelectPeriod(period)) },
+                )
               }
-            } else {
-              item(key = "reading-activity") {
-                ReadingActivitySection(
-                  period = state.selectedPeriod,
-                  readingTrends = statistics.readingTrends,
-                  firstReadingDate = statistics.firstReadingDate,
+
+              item(key = "overview-stats") {
+                OverviewStatsSection(
+                  statistics = statistics,
                   modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
                 )
               }
 
-              item(key = "divider-hours") {
+              item(key = "divider-goal") {
                 HorizontalDivider(
                   modifier = Modifier.padding(horizontal = 24.dp),
                   color = AppTheme.colorScheme.outlineVariant,
                 )
               }
 
-              item(key = "active-hours") {
-                ActiveHoursSection(
-                  period = state.selectedPeriod,
-                  hourlyActivity = statistics.hourlyActivity,
-                  peakHour = statistics.peakHour,
-                  modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+              item(key = "daily-goal") {
+                DailyReadingGoalSection(
+                  readTodayCount = statistics.readTodayCount,
+                  dailyReadingGoal = state.dailyReadingGoal,
+                  onEditClick = { showGoalSheet = true },
+                  contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
                 )
               }
 
-              if (statistics.topFeeds.isNotEmpty()) {
-                item(key = "divider-top-feeds") {
+              item(key = "divider-activity") {
+                HorizontalDivider(
+                  modifier = Modifier.padding(horizontal = 24.dp),
+                  color = AppTheme.colorScheme.outlineVariant,
+                )
+              }
+
+              if (statistics.totalReadCount == 0L) {
+                item(key = "empty-period") {
+                  Box(
+                    modifier =
+                      Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = stringResource(Res.string.statisticsNoDataForPeriod),
+                      style = MaterialTheme.typography.bodyLarge,
+                      color = AppTheme.colorScheme.onSurfaceVariant,
+                      textAlign = TextAlign.Center,
+                    )
+                  }
+                }
+              } else {
+                item(key = "reading-activity") {
+                  ReadingActivitySection(
+                    period = state.selectedPeriod,
+                    readingTrends = statistics.readingTrends,
+                    firstReadingDate = statistics.firstReadingDate,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                  )
+                }
+
+                item(key = "divider-hours") {
                   HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     color = AppTheme.colorScheme.outlineVariant,
                   )
                 }
 
-                item(key = "top-feeds") {
-                  TopFeedsSection(
+                item(key = "active-hours") {
+                  ActiveHoursSection(
                     period = state.selectedPeriod,
-                    topFeeds = statistics.topFeeds,
+                    hourlyActivity = statistics.hourlyActivity,
+                    peakHour = statistics.peakHour,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
                   )
                 }
+
+                if (statistics.topFeeds.isNotEmpty()) {
+                  item(key = "divider-top-feeds") {
+                    HorizontalDivider(
+                      modifier = Modifier.padding(horizontal = 24.dp),
+                      color = AppTheme.colorScheme.outlineVariant,
+                    )
+                  }
+
+                  item(key = "top-feeds") {
+                    TopFeedsSection(
+                      period = state.selectedPeriod,
+                      topFeeds = statistics.topFeeds,
+                      modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    )
+                  }
+                }
               }
             }
+
+            VerticalScrollbar(
+              listState = listState,
+              modifier =
+                Modifier.align(Alignment.CenterEnd)
+                  .fillMaxHeight()
+                  .padding(
+                    top = padding.calculateTopPadding() + 4.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                    end = 4.dp,
+                  ),
+            )
           }
         }
       }
