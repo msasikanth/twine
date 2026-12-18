@@ -227,6 +227,11 @@
   <string name="feedsBottomBarNewFeed">Yeni akış</string>
   <string name="actionPin">Sabitle</string>
   <string name="actionUnpin">Sabitlemeyi kaldır</string>
+  <string name="unpinnedSourceSnackbar">Unpinned %1$s</string>
+  <plurals name="unpinnedSourcesSnackbar">
+    <item quantity="one">Unpinned %1$d source</item>
+    <item quantity="other">Unpinned %1$d sources</item>
+  </plurals>
   <string name="actionSelect">Seç</string>
   <string name="actionDelete">Sil</string>
   <string name="actionAddTo">Ekle</string>
