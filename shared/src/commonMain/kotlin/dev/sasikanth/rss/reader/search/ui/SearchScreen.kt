@@ -79,7 +79,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
@@ -989,11 +988,7 @@ private fun SortDropdownMenu(
   onDismiss: () -> Unit,
   onSortOrderChanged: (SearchSortOrder) -> Unit,
 ) {
-  DropdownMenu(
-    expanded = isDropdownExpanded,
-    onDismissRequest = onDismiss,
-    offset = DpOffset(x = 0.dp, y = 8.dp),
-  ) {
+  DropdownMenu(expanded = isDropdownExpanded, onDismissRequest = onDismiss) {
     if (showRelevanceOption) {
       DropdownMenuItem(
         text = stringResource(Res.string.searchSortMostRelevant),

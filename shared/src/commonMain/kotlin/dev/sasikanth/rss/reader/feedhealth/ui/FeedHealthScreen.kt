@@ -93,7 +93,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -872,11 +871,7 @@ private fun FeedHealthSortButton(
       onClick = { showSortDropdown = true },
     )
 
-    DropdownMenu(
-      expanded = showSortDropdown,
-      onDismissRequest = { showSortDropdown = false },
-      offset = DpOffset(x = 0.dp, y = 8.dp),
-    ) {
+    DropdownMenu(expanded = showSortDropdown, onDismissRequest = { showSortDropdown = false }) {
       Text(
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 4.dp),
         text = stringResource(Res.string.feedHealthSortBy),

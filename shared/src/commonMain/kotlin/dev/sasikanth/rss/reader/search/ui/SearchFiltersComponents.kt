@@ -66,7 +66,6 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
@@ -272,11 +271,7 @@ private fun StatusFilterChip(
         },
     )
 
-    DropdownMenu(
-      expanded = expanded,
-      onDismissRequest = { expanded = false },
-      offset = DpOffset(x = 0.dp, y = 8.dp),
-    ) {
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
       DropdownMenuItem(
         text = stringResource(Res.string.postsAll),
         selected = readStatus == SearchReadStatus.All,
@@ -340,11 +335,7 @@ private fun DateFilterChip(
         },
     )
 
-    DropdownMenu(
-      expanded = expanded,
-      onDismissRequest = { expanded = false },
-      offset = DpOffset(x = 0.dp, y = 8.dp),
-    ) {
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
       DropdownMenuItem(
         text = stringResource(Res.string.searchFilterDateAny),
         selected = dateRange == SearchDateRange.Any,
@@ -427,11 +418,7 @@ private fun ContentTypeFilterChip(
         },
     )
 
-    DropdownMenu(
-      expanded = expanded,
-      onDismissRequest = { expanded = false },
-      offset = DpOffset(x = 0.dp, y = 8.dp),
-    ) {
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
       DropdownMenuItem(
         text = stringResource(Res.string.postsAll),
         selected = contentType == SearchContentType.All,

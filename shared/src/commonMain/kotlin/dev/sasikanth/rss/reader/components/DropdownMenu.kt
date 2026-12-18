@@ -51,7 +51,7 @@ internal fun DropdownMenu(
   expanded: Boolean,
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
-  offset: DpOffset = DpOffset.Zero,
+  offset: DpOffset = DpOffset(x = 0.dp, y = 8.dp),
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val tracker = remember { DropdownExpandTracker(expanded) }
