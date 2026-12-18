@@ -237,6 +237,8 @@
   <string name="actionAddTo">Hinzufügen zu</string>
   <string name="actionMoveTo">Verschieben nach</string>
   <string name="actionUngroup">Entgruppieren</string>
+  <string name="actionRename">Rename</string>
+  <string name="renameGroupTitle">Rename group</string>
   <string name="createGroup">Gruppe erstellen</string>
   <string name="createFeed">Feed hinzufügen</string>
   <string name="groupNameHint">Name</string>
