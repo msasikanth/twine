@@ -44,6 +44,22 @@ jobs:
           ./gradlew generateCommonMainReaderDatabaseSchema;
           ./gradlew verifySqlDelightMigration
 
+  desktop-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: 21
+          distribution: zulu
+          cache: 'gradle'
+
+      - name: Desktop Build
+        run: ./gradlew :desktopApp:compileKotlinJvm
+
   common-tests:
     runs-on: xcode-27
     timeout-minutes: 30
