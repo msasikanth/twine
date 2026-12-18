@@ -326,6 +326,9 @@
   <string name="settingsSyncStatusSyncing">Synchronisation...</string>
   <string name="settingsSyncStatusSuccess">Synchronisé • il y a %1$s</string>
   <string name="settingsSyncStatusFailure">Échec de la synchronisation</string>
+  <string name="settingsSyncStatusSessionExpired">Session expired</string>
+  <string name="settingsSyncSessionExpiredMessage">Sign in again to resume syncing.</string>
+  <string name="settingsSyncSignInFailed">Sign-in failed. Please try again.</string>
   <string name="settingSyncLabel">Synchroniser</string>
   <string name="settingsSyncSignIn">Se connecter</string>
   <string name="settingsSyncSignOut">Se déconnecter</string>
