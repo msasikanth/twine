@@ -58,8 +58,11 @@ import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
+import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.notifications.isNotificationsSupported
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.settings.SettingsEvent
 import dev.sasikanth.rss.reader.settings.SettingsState
 import dev.sasikanth.rss.reader.settings.SettingsViewModel
@@ -96,7 +99,10 @@ import twine.shared.generated.resources.settingsSyncDropbox
 import twine.shared.generated.resources.settingsSyncFreshRSS
 import twine.shared.generated.resources.settingsSyncGoogleDrive
 import twine.shared.generated.resources.settingsSyncMiniflux
+import twine.shared.generated.resources.settingsSyncSessionExpiredMessage
+import twine.shared.generated.resources.settingsSyncSignIn
 import twine.shared.generated.resources.settingsSyncStatusFailure
+import twine.shared.generated.resources.settingsSyncStatusSessionExpired
 import twine.shared.generated.resources.switchServiceDescription
 import twine.shared.generated.resources.switchServiceTitle
 
@@ -116,7 +122,7 @@ internal fun SettingsServicesScreen(
 
   LaunchedEffect(state.authUrlToOpen) {
     state.authUrlToOpen?.let { url ->
-      linkHandler.openLink(url, useInAppBrowser = true)
+      linkHandler.openLink(url, useInAppBrowser = platform is Platform.Apple)
       viewModel.dispatch(SettingsEvent.ClearAuthUrl)
     }
   }
@@ -164,10 +170,23 @@ private fun SettingsServicesContent(
   var showSwitchServiceDialog by remember { mutableStateOf<CloudServiceProvider?>(null) }
   var showSyncErrorDialog by remember { mutableStateOf<Exception?>(null) }
 
-  if (showSyncErrorDialog != null) {
+  val syncError = showSyncErrorDialog
+  if (syncError is OAuthSessionExpiredException) {
+    AlertDialog(
+      title = stringResource(Res.string.settingsSyncStatusSessionExpired),
+      text = stringResource(Res.string.settingsSyncSessionExpiredMessage),
+      confirmText = stringResource(Res.string.settingsSyncSignIn),
+      dismissText = stringResource(Res.string.buttonCancel),
+      onConfirm = {
+        showSyncErrorDialog = null
+        dispatch(SettingsEvent.ReauthenticateClicked(syncError.serviceType))
+      },
+      onDismiss = { showSyncErrorDialog = null },
+    )
+  } else if (syncError != null) {
     AlertDialog(
       title = stringResource(Res.string.settingsSyncStatusFailure),
-      text = showSyncErrorDialog!!.message ?: stringResource(Res.string.freshRssErrorUnknown),
+      text = syncError.message ?: stringResource(Res.string.freshRssErrorUnknown),
       confirmText = stringResource(Res.string.buttonCancel),
       onConfirm = { showSyncErrorDialog = null },
       onDismiss = { showSyncErrorDialog = null },

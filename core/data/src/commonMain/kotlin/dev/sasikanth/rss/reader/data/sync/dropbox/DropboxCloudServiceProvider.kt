@@ -22,6 +22,7 @@ import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.data.sync.FileCloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.auth.DROPBOX_CLIENT_ID
 import dev.sasikanth.rss.reader.data.sync.auth.DropboxTokenResponse
+import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthTokenProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -36,7 +37,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -57,6 +62,8 @@ class DropboxCloudServiceProvider(
 
   override val cloudService = ServiceType.DROPBOX
 
+  private val refreshMutex = Mutex()
+
   override fun isSignedIn(): Flow<Boolean> = tokenProvider.isSignedIn(cloudService)
 
   override suspend fun isSignedInImmediate(): Boolean =
@@ -66,12 +73,21 @@ class DropboxCloudServiceProvider(
     onSignOut()
   }
 
-  private suspend fun refreshAccessToken(): String? {
-    val refreshToken = tokenProvider.getRefreshToken(cloudService) ?: return null
-    return try {
-      val response: DropboxTokenResponse =
-        httpClient
-          .submitForm(
+  private suspend fun refreshAccessToken(failedToken: String): String? =
+    refreshMutex.withLock {
+      val currentToken = tokenProvider.getAccessToken(cloudService)
+      if (!currentToken.isNullOrBlank() && currentToken != failedToken) {
+        return@withLock currentToken
+      }
+
+      val refreshToken = tokenProvider.getRefreshToken(cloudService)
+      if (refreshToken.isNullOrBlank()) {
+        throw OAuthSessionExpiredException(cloudService)
+      }
+
+      try {
+        val httpResponse =
+          httpClient.submitForm(
             url = "https://api.dropboxapi.com/oauth2/token",
             formParameters =
               Parameters.build {
@@ -80,30 +96,47 @@ class DropboxCloudServiceProvider(
                 append("client_id", DROPBOX_CLIENT_ID)
               },
           )
-          .body()
 
-      tokenProvider.saveAccessToken(cloudService, response.accessToken)
-      if (response.refreshToken != null) {
-        tokenProvider.saveRefreshToken(cloudService, response.refreshToken)
+        if (!httpResponse.status.isSuccess()) {
+          val errorBody = httpResponse.bodyAsText()
+          Logger.e {
+            "Failed to refresh Dropbox access token: ${httpResponse.status}. Body: $errorBody"
+          }
+          if (
+            (httpResponse.status == HttpStatusCode.BadRequest ||
+              httpResponse.status == HttpStatusCode.Unauthorized) &&
+              errorBody.contains("invalid_grant")
+          ) {
+            throw OAuthSessionExpiredException(cloudService)
+          }
+          return@withLock null
+        }
+
+        val response: DropboxTokenResponse = httpResponse.body()
+        tokenProvider.saveAccessToken(cloudService, response.accessToken)
+        if (response.refreshToken != null) {
+          tokenProvider.saveRefreshToken(cloudService, response.refreshToken)
+        }
+        response.accessToken
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: OAuthSessionExpiredException) {
+        throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Failed to refresh Dropbox access token" }
+        null
       }
-      response.accessToken
-    } catch (e: Exception) {
-      Logger.e(e) { "Failed to refresh Dropbox access token" }
-      null
     }
-  }
 
   private suspend fun executeWithToken(block: suspend (String) -> HttpResponse): HttpResponse {
-    val token = tokenProvider.getAccessToken(cloudService) ?: throw Exception("Not signed in")
+    val token =
+      tokenProvider.getAccessToken(cloudService) ?: throw OAuthSessionExpiredException(cloudService)
     var response = block(token)
 
     if (response.status == HttpStatusCode.Unauthorized) {
-      val errorBody = response.bodyAsText()
-      if (errorBody.contains("expired_access_token")) {
-        val newToken = refreshAccessToken()
-        if (newToken != null) {
-          response = block(newToken)
-        }
+      val newToken = refreshAccessToken(failedToken = token)
+      if (newToken != null) {
+        response = block(newToken)
       }
     }
     return response
@@ -135,6 +168,10 @@ class DropboxCloudServiceProvider(
       }
 
       response.status == HttpStatusCode.OK
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: OAuthSessionExpiredException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Dropbox upload failed for $fileName" }
       false
@@ -162,6 +199,10 @@ class DropboxCloudServiceProvider(
         }
         null
       }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: OAuthSessionExpiredException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Dropbox download failed for $fileName" }
       null
@@ -198,6 +239,10 @@ class DropboxCloudServiceProvider(
         Logger.e { "Dropbox listFiles failed: ${response.status}. Body: $errorBody" }
         emptyList()
       }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: OAuthSessionExpiredException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Dropbox listFiles failed" }
       emptyList()
@@ -220,6 +265,10 @@ class DropboxCloudServiceProvider(
       }
 
       response.status == HttpStatusCode.OK
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: OAuthSessionExpiredException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Dropbox deleteFile failed for $fileName" }
       false
