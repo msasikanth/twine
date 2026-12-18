@@ -236,6 +236,8 @@
   <string name="actionAddTo">添加至</string>
   <string name="actionMoveTo">移动至</string>
   <string name="actionUngroup">取消分组</string>
+  <string name="actionRename">Rename</string>
+  <string name="renameGroupTitle">Rename group</string>
   <string name="createGroup">创建分组</string>
   <string name="createFeed">添加来源</string>
   <string name="groupNameHint">名称</string>
