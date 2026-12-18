@@ -20,6 +20,8 @@ package dev.sasikanth.rss.reader.data.repository
 import androidx.paging.PagingSource
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.EnumColumnAdapter
+import app.cash.sqldelight.Query
+import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchContentType
@@ -457,7 +459,7 @@ class PostSearchFullTextTest {
       0,
     )
 
-    ReaderDatabase.Schema.migrate(migDriver, 73, 75)
+    ReaderDatabase.Schema.migrate(migDriver, 73, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)
     val tx = TransactionRunner(migratedDb)
@@ -928,7 +930,7 @@ class PostSearchFullTextTest {
       0,
     )
 
-    ReaderDatabase.Schema.migrate(migDriver, 74, 75)
+    ReaderDatabase.Schema.migrate(migDriver, 74, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)
     val tx = TransactionRunner(migratedDb)
@@ -1116,6 +1118,309 @@ class PostSearchFullTextTest {
           dispatchersProvider = testDispatchersProvider,
         ),
     )
+  }
+
+  @Test
+  fun backfillDoesNotInvalidatePostOrPostContentQueriesWhenContentTypeUnchanged() = runTest {
+    val now = Instant.fromEpochSeconds(1_700_000_000)
+    insertFeed(id = "feed-1", createdAt = now)
+
+    listOf("p1" to "quantum", "p2" to "nebula").forEachIndexed { idx, (id, token) ->
+      val ts = now - idx.hours
+      insertPost(
+        id = id,
+        sourceId = "feed-1",
+        title = "Title $id",
+        description = "Summary",
+        postDate = ts,
+      )
+      database.postContentQueries.upsert(
+        id = id,
+        feedContent = "<p>Body $token</p>",
+        feedContentLen = 15L,
+        articleContent = null,
+        createdAt = ts,
+        feedContentReadingTime = 1L,
+        articleContentReadingTime = null,
+        chaptersUrl = null,
+        chaptersJson = null,
+        authors = encodePostAuthors(listOf("Author $token")),
+        searchIndexVersion = 0L,
+        articleContentUnavailable = false,
+      )
+    }
+
+    var postInvalidations = 0
+    var postContentInvalidations = 0
+    val postQuery = database.postQueries.countPostsForFeed("feed-1")
+    val postContentQuery = database.postContentQueries.getByPostId("p1")
+    val postListener = Query.Listener { postInvalidations++ }
+    val postContentListener = Query.Listener { postContentInvalidations++ }
+    postQuery.addListener(postListener)
+    postContentQuery.addListener(postContentListener)
+
+    try {
+      assertEquals(2, backfillCoordinator.backfillAll(batchSize = 1L, interBatchDelayMs = 0L))
+    } finally {
+      postQuery.removeListener(postListener)
+      postContentQuery.removeListener(postContentListener)
+    }
+
+    assertEquals(0, postInvalidations)
+    assertEquals(0, postContentInvalidations)
+    assertEquals(listOf("p1"), search("quantum").map { it.id })
+    assertEquals(listOf("p2"), search("nebula").map { it.id })
+  }
+
+  @Test
+  fun migration77To78PreservesFtsRowsAndUsesIndexedRowIdUpdates() = runTest {
+    val migDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    val nowMs = 1_700_000_000_000L
+
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE feed (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        description TEXT NOT NULL,
+        link TEXT NOT NULL,
+        homepageLink TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        pinnedAt INTEGER,
+        lastCleanUpAt INTEGER,
+        alwaysFetchSourceArticle INTEGER NOT NULL DEFAULT 0,
+        lastUpdatedAt INTEGER,
+        refreshInterval TEXT NOT NULL DEFAULT '1h',
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        hideFromAllFeeds INTEGER NOT NULL DEFAULT 0,
+        showFeedFavIcon INTEGER NOT NULL DEFAULT 1,
+        enableNotifications INTEGER NOT NULL DEFAULT 1,
+        pinnedPosition REAL NOT NULL DEFAULT 0.0,
+        remoteId TEXT,
+        consecutiveFetchErrors INTEGER NOT NULL DEFAULT 0,
+        syncError TEXT,
+        coverArtUrl TEXT,
+        lastFetchAttemptAt INTEGER,
+        lastSuccessfulFetchAt INTEGER,
+        lastFetchErrorType TEXT,
+        lastFetchErrorMessage TEXT,
+        isPaused INTEGER NOT NULL DEFAULT 0
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE post (
+        id TEXT NOT NULL,
+        sourceId TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        imageUrl TEXT,
+        postDate INTEGER NOT NULL,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        syncedAt INTEGER NOT NULL,
+        link TEXT NOT NULL,
+        commentsLink TEXT DEFAULT NULL,
+        flags INTEGER NOT NULL DEFAULT 0,
+        remoteId TEXT,
+        audioUrl TEXT,
+        seedColor INTEGER,
+        audioProgress INTEGER NOT NULL DEFAULT 0,
+        audioDuration INTEGER NOT NULL DEFAULT 0,
+        contentType INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (id, sourceId)
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE postContent (
+        id TEXT NOT NULL PRIMARY KEY,
+        feedContent TEXT,
+        articleContent TEXT,
+        feedContentLen INTEGER,
+        createdAt INTEGER NOT NULL,
+        feedContentReadingTime INTEGER DEFAULT NULL,
+        articleContentReadingTime INTEGER DEFAULT NULL,
+        chaptersUrl TEXT,
+        chaptersJson TEXT,
+        authors TEXT,
+        searchIndexVersion INTEGER NOT NULL DEFAULT 0,
+        articleContentUnavailable INTEGER NOT NULL DEFAULT 0
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      "CREATE INDEX post_content_search_index_pending ON postContent(createdAt DESC) WHERE searchIndexVersion < 2",
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE VIRTUAL TABLE post_search USING FTS5(
+        id UNINDEXED,
+        title,
+        description,
+        authors,
+        body,
+        link,
+        tokenize="unicode61 remove_diacritics 2",
+        prefix='2 3'
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE postAuthor (
+        postId TEXT NOT NULL,
+        name TEXT NOT NULL,
+        normalizedName TEXT NOT NULL,
+        PRIMARY KEY (postId, normalizedName)
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+
+    migDriver.execute(
+      null,
+      "INSERT INTO feed(id, name, icon, description, link, homepageLink, createdAt) VALUES ('f1', 'Feed 1', '', '', 'https://example.com/1', 'https://example.com', $nowMs)",
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO feed(id, name, icon, description, link, homepageLink, createdAt) VALUES ('f2', 'Feed 2', '', '', 'https://example.com/2', 'https://example.com', $nowMs)",
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO post(id, sourceId, title, description, postDate, createdAt, updatedAt, syncedAt, link) VALUES ('indexed-1', 'f1', 'Indexed Title', 'Desc', $nowMs, $nowMs, $nowMs, $nowMs, 'https://example.com/1')",
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO post(id, sourceId, title, description, postDate, createdAt, updatedAt, syncedAt, link) VALUES ('pending-1', 'f1', 'Pending Title', 'Desc', $nowMs, $nowMs, $nowMs, $nowMs, 'https://example.com/2')",
+      0,
+    )
+    migDriver.execute(
+      null,
+      """INSERT INTO postContent(id, feedContent, articleContent, feedContentLen, createdAt, authors, searchIndexVersion) VALUES ('indexed-1', '<p>Already indexed body</p>', NULL, 27, $nowMs, '["Grace Hopper"]', 2)""",
+      0,
+    )
+    migDriver.execute(
+      null,
+      """INSERT INTO postContent(id, feedContent, articleContent, feedContentLen, createdAt, authors, searchIndexVersion) VALUES ('pending-1', '<p>Needs backfill stardust</p>', NULL, 30, $nowMs, '["Alan Turing"]', 0)""",
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO post_search(id, title, description, authors, body, link) VALUES ('indexed-1', 'Indexed Title', 'Desc', 'Grace Hopper', 'Already indexed body', 'https://example.com/1')",
+      0,
+    )
+    migDriver.execute(
+      null,
+      "INSERT INTO post_search(id, title, description, authors, body, link) VALUES ('pending-1', 'Pending Title', 'Desc', '', '', 'https://example.com/2')",
+      0,
+    )
+
+    ReaderDatabase.Schema.migrate(migDriver, 77, ReaderDatabase.Schema.version)
+
+    val migratedDb = createDatabase(migDriver)
+    val tx = TransactionRunner(migratedDb)
+    val calc = ReadingTimeCalculator(testDispatchersProvider)
+    val migratedRepo = createRepository(migratedDb, tx, calc)
+    val migratedBackfill =
+      SearchIndexBackfillCoordinator(
+        postContentQueries = migratedDb.postContentQueries,
+        postSearchFTSQueries = migratedDb.postSearchFTSQueries,
+        transactionRunner = tx,
+        sqlDriver = migDriver,
+        readingTimeCalculator = calc,
+        dispatchersProvider = testDispatchersProvider,
+      )
+
+    // Preserved progress: only pending-1 needs backfill; indexed-1 is already searchable.
+    assertEquals(
+      1L,
+      migratedDb.postContentQueries
+        .countPendingSearchIndex(CURRENT_SEARCH_INDEX_VERSION)
+        .executeAsOne(),
+    )
+    assertEquals(1, migratedBackfill.backfillAll(batchSize = 50L, interBatchDelayMs = 0L))
+
+    val planLines =
+      migDriver
+        .executeQuery(
+          identifier = null,
+          sql =
+            "EXPLAIN QUERY PLAN UPDATE post_search SET authors = ?, body = ? WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = ?)",
+          mapper = { cursor ->
+            val lines = mutableListOf<String>()
+            while (cursor.next().value) {
+              lines += cursor.getString(3).orEmpty()
+            }
+            QueryResult.Value(lines)
+          },
+          parameters = 3,
+          binders = {
+            bindString(0, "a")
+            bindString(1, "b")
+            bindString(2, "indexed-1")
+          },
+        )
+        .value
+    assertTrue(
+      planLines.any { it.contains("postSearchRow") && it.contains("SEARCH") },
+      "Expected postSearchRow index lookup in query plan: $planLines",
+    )
+    assertTrue(
+      planLines.any { it.contains("INDEX 0:=") },
+      "Expected FTS5 rowid equality lookup (INDEX 0:=) in query plan: $planLines",
+    )
+
+    // Cross-feed duplicate post.id insert + partial delete keeps FTS entry alive; final delete
+    // removes it.
+    migDriver.execute(
+      null,
+      "INSERT INTO post(id, sourceId, title, description, postDate, createdAt, updatedAt, syncedAt, link) VALUES ('pending-1', 'f2', 'Pending Title', 'Desc', $nowMs, $nowMs, $nowMs, $nowMs, 'https://example.com/2')",
+      0,
+    )
+    migDriver.execute(null, "DELETE FROM post WHERE id = 'pending-1' AND sourceId = 'f2'", 0)
+    val afterPartialDelete =
+      (migratedRepo
+          .search(searchQuery = "stardust", sortOrder = SearchSortOrder.Relevance)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("pending-1"), afterPartialDelete.map { it.id })
+
+    migDriver.execute(null, "DELETE FROM post WHERE id = 'pending-1' AND sourceId = 'f1'", 0)
+    val afterFinalDelete =
+      (migratedRepo
+          .search(searchQuery = "stardust", sortOrder = SearchSortOrder.Relevance)
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertTrue(afterFinalDelete.isEmpty())
+
+    migDriver.close()
   }
 
   private fun insertFeed(id: String, createdAt: Instant) {

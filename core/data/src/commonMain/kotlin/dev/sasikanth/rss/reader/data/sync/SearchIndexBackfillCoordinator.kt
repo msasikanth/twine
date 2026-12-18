@@ -131,14 +131,17 @@ class SearchIndexBackfillCoordinator(
             val body = readingTimeCalculator.extract(bodySource).plainText
             val authors = formatAuthorsForSearchIndex(row.authors)
             val media = mediaMetadataById[row.id]
-            val contentType =
-              media?.let { resolvePostContentType(audioUrl = it.audioUrl, link = it.link) }
+            val contentTypeToUpdate =
+              media?.let {
+                val resolved = resolvePostContentType(audioUrl = it.audioUrl, link = it.link)
+                resolved.takeIf { type -> type != it.contentType }
+              }
             IndexedPostContent(
               id = row.id,
               encodedAuthors = row.authors,
               authors = authors,
               body = body,
-              contentType = contentType,
+              contentTypeToUpdate = contentTypeToUpdate,
             )
           }
         }
@@ -156,9 +159,9 @@ class SearchIndexBackfillCoordinator(
               postId = item.id,
               encodedAuthors = item.encodedAuthors,
             )
-            if (item.contentType != null) {
+            if (item.contentTypeToUpdate != null) {
               postSearchFTSQueries.updatePostContentType(
-                contentType = item.contentType,
+                contentType = item.contentTypeToUpdate,
                 id = item.id,
               )
             }
@@ -180,7 +183,11 @@ class SearchIndexBackfillCoordinator(
     if (totalIndexed > 0) {
       withContext(dispatchersProvider.databaseWrite) {
         runCatching {
-          sqlDriver.execute(null, "INSERT INTO post_search(post_search) VALUES('optimize')", 0)
+          sqlDriver.execute(
+            null,
+            "INSERT INTO post_search(post_search, rank) VALUES('merge', 16)",
+            0,
+          )
         }
       }
     }
@@ -193,11 +200,11 @@ class SearchIndexBackfillCoordinator(
     val encodedAuthors: String?,
     val authors: String,
     val body: String,
-    val contentType: Long?,
+    val contentTypeToUpdate: Long?,
   )
 
   companion object {
     const val DEFAULT_BATCH_SIZE = 50L
-    const val DEFAULT_INTER_BATCH_DELAY_MS = 50L
+    const val DEFAULT_INTER_BATCH_DELAY_MS = 100L
   }
 }

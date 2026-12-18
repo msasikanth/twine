@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -87,6 +88,7 @@ import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.TypefacePickerRow
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.APP_FONT_SCALE_MAX
@@ -247,132 +249,54 @@ private fun SettingsAppearanceContent(
         )
       }
 
-      LazyColumn(
-        state = listState,
-        modifier =
-          Modifier.restrictContentWidth()
-            .padding(top = padding.calculateTopPadding())
-            .edgeToEdgeBottomFade(scrollableState = listState),
-        contentPadding =
-          PaddingValues(
-            start = padding.calculateStartPadding(layoutDirection),
-            top = 8.dp,
-            end = padding.calculateEndPadding(layoutDirection),
-            bottom = padding.calculateBottomPadding() + 80.dp,
-          ),
-      ) {
-        item(key = "header-theme", contentType = "sub-header") {
-          SubHeader(text = stringResource(Res.string.settingsHeaderTheme))
-        }
+      Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+          state = listState,
+          modifier =
+            Modifier.restrictContentWidth()
+              .padding(top = padding.calculateTopPadding())
+              .edgeToEdgeBottomFade(scrollableState = listState),
+          contentPadding =
+            PaddingValues(
+              start = padding.calculateStartPadding(layoutDirection),
+              top = 8.dp,
+              end = padding.calculateEndPadding(layoutDirection),
+              bottom = padding.calculateBottomPadding() + 80.dp,
+            ),
+        ) {
+          item(key = "header-theme", contentType = "sub-header") {
+            SubHeader(text = stringResource(Res.string.settingsHeaderTheme))
+          }
 
-        item(key = "theme-mode", contentType = "theme-mode") {
-          ThemeModeSelection(
-            selectedThemeVariant = state.themeVariant,
-            appThemeMode = state.appThemeMode,
-            onAppThemeModeChanged = { dispatch(SettingsEvent.OnAppThemeModeChanged(it)) },
-          )
-        }
-
-        item(key = "theme-variant", contentType = "theme-variant") {
-          ThemeVariantSettingItem(
-            selectedThemeVariant = state.themeVariant,
-            isSubscribed = state.isSubscribed,
-            useDarkTheme = AppTheme.isDark,
-            onThemeVariantChanged = {
-              if (it.isPremium && !state.isSubscribed) {
-                openPaywall()
-              } else {
-                dispatch(SettingsEvent.OnThemeVariantChanged(it))
-              }
-            },
-          )
-        }
-
-        item(key = "amoled", contentType = "amoled-switch") {
-          AnimatedVisibility(
-            visible =
-              AppTheme.isDark &&
-                !state.themeVariant.isDarkModeOnly &&
-                !state.themeVariant.isLightModeOnly,
-            enter =
-              fadeIn(animationSpec = FloatingEnterEffectSpec) +
-                expandVertically(animationSpec = floatingSpatialSpring()),
-            exit =
-              fadeOut(animationSpec = FloatingExitEffectSpec) +
-                shrinkVertically(animationSpec = floatingSpatialSpring()),
-          ) {
-            SettingsSwitchItem(
-              title = stringResource(Res.string.settingsAmoledTitle),
-              subtitle = stringResource(Res.string.settingsAmoledSubtitle),
-              checked = state.useAmoled,
-              onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleAmoled(newValue)) },
+          item(key = "theme-mode", contentType = "theme-mode") {
+            ThemeModeSelection(
+              selectedThemeVariant = state.themeVariant,
+              appThemeMode = state.appThemeMode,
+              onAppThemeModeChanged = { dispatch(SettingsEvent.OnAppThemeModeChanged(it)) },
             )
           }
-        }
 
-        if (platform !is Platform.Desktop) {
-          item(key = "app-icon", contentType = "app-icon") {
-            AppIconSettingItem(
-              selectedAppIcon = state.appIcon,
-              onClick = { showAppIconPicker = true },
-            )
-          }
-        }
-
-        item(key = "header-typography", contentType = "sub-header") {
-          SubHeader(text = stringResource(Res.string.settingsHeaderTypography))
-        }
-
-        item(key = "typeface-picker", contentType = "typeface-picker") {
-          TypefacePickerRow(
-            selectedFont = state.appFont,
-            isSubscribed = state.isSubscribed,
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-            onFontSelected = { font ->
-              if (font != null) {
-                if (font.isPremium && !state.isSubscribed) {
+          item(key = "theme-variant", contentType = "theme-variant") {
+            ThemeVariantSettingItem(
+              selectedThemeVariant = state.themeVariant,
+              isSubscribed = state.isSubscribed,
+              useDarkTheme = AppTheme.isDark,
+              onThemeVariantChanged = {
+                if (it.isPremium && !state.isSubscribed) {
                   openPaywall()
                 } else {
-                  dispatch(SettingsEvent.OnAppFontChanged(font))
+                  dispatch(SettingsEvent.OnThemeVariantChanged(it))
                 }
-              }
-            },
-          )
-        }
+              },
+            )
+          }
 
-        item(key = "font-scale-slider", contentType = "font-scale-slider") {
-          FontScaleSlider(
-            value = previewAppFontScaleState.floatValue,
-            valueRange = APP_FONT_SCALE_MIN..APP_FONT_SCALE_MAX,
-            steps = 4,
-            horizontalPadding = 24.dp,
-            onValueChange = { previewAppFontScaleState.floatValue = (it * 10f).roundToInt() / 10f },
-            onValueChangeFinished = {
-              dispatch(SettingsEvent.OnAppFontScaleChanged(previewAppFontScaleState.floatValue))
-            },
-          )
-        }
-
-        item(key = "header-layout", contentType = "sub-header") {
-          SubHeader(text = stringResource(Res.string.homeViewMode))
-        }
-
-        item(key = "layout-selection", contentType = "layout-selection") {
-          LayoutSelection(
-            homeViewMode = state.homeViewMode,
-            previewFontScale = previewAppFontScaleState.floatValue,
-            onLayoutChanged = { dispatch(SettingsEvent.ChangeHomeViewMode(it)) },
-          )
-        }
-
-        item(key = "header-other", contentType = "sub-header") {
-          SubHeader(text = stringResource(Res.string.other))
-        }
-
-        if (isFeaturedSectionSupported) {
-          item(key = "featured-section-switch", contentType = "switch") {
+          item(key = "amoled", contentType = "amoled-switch") {
             AnimatedVisibility(
-              visible = state.homeViewMode != HomeViewMode.Expanded,
+              visible =
+                AppTheme.isDark &&
+                  !state.themeVariant.isDarkModeOnly &&
+                  !state.themeVariant.isLightModeOnly,
               enter =
                 fadeIn(animationSpec = FloatingEnterEffectSpec) +
                   expandVertically(animationSpec = floatingSpatialSpring()),
@@ -381,43 +305,137 @@ private fun SettingsAppearanceContent(
                   shrinkVertically(animationSpec = floatingSpatialSpring()),
             ) {
               SettingsSwitchItem(
-                title = stringResource(Res.string.settingsShowFeaturedSectionTitle),
-                subtitle = stringResource(Res.string.settingsShowFeaturedSectionSubtitle),
-                checked = state.showFeaturedSection,
-                onValueChanged = { dispatch(SettingsEvent.ToggleShowFeaturedSection(it)) },
+                title = stringResource(Res.string.settingsAmoledTitle),
+                subtitle = stringResource(Res.string.settingsAmoledSubtitle),
+                checked = state.useAmoled,
+                onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleAmoled(newValue)) },
               )
             }
           }
-        }
 
-        if (platform !is Platform.Desktop && !hasInlineNavigation) {
-          item(key = "pinned-sources-switch", contentType = "switch") {
+          if (platform !is Platform.Desktop) {
+            item(key = "app-icon", contentType = "app-icon") {
+              AppIconSettingItem(
+                selectedAppIcon = state.appIcon,
+                onClick = { showAppIconPicker = true },
+              )
+            }
+          }
+
+          item(key = "header-typography", contentType = "sub-header") {
+            SubHeader(text = stringResource(Res.string.settingsHeaderTypography))
+          }
+
+          item(key = "typeface-picker", contentType = "typeface-picker") {
+            TypefacePickerRow(
+              selectedFont = state.appFont,
+              isSubscribed = state.isSubscribed,
+              contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+              onFontSelected = { font ->
+                if (font != null) {
+                  if (font.isPremium && !state.isSubscribed) {
+                    openPaywall()
+                  } else {
+                    dispatch(SettingsEvent.OnAppFontChanged(font))
+                  }
+                }
+              },
+            )
+          }
+
+          item(key = "font-scale-slider", contentType = "font-scale-slider") {
+            FontScaleSlider(
+              value = previewAppFontScaleState.floatValue,
+              valueRange = APP_FONT_SCALE_MIN..APP_FONT_SCALE_MAX,
+              steps = 4,
+              horizontalPadding = 24.dp,
+              onValueChange = {
+                previewAppFontScaleState.floatValue = (it * 10f).roundToInt() / 10f
+              },
+              onValueChangeFinished = {
+                dispatch(SettingsEvent.OnAppFontScaleChanged(previewAppFontScaleState.floatValue))
+              },
+            )
+          }
+
+          item(key = "header-layout", contentType = "sub-header") {
+            SubHeader(text = stringResource(Res.string.homeViewMode))
+          }
+
+          item(key = "layout-selection", contentType = "layout-selection") {
+            LayoutSelection(
+              homeViewMode = state.homeViewMode,
+              previewFontScale = previewAppFontScaleState.floatValue,
+              onLayoutChanged = { dispatch(SettingsEvent.ChangeHomeViewMode(it)) },
+            )
+          }
+
+          item(key = "header-other", contentType = "sub-header") {
+            SubHeader(text = stringResource(Res.string.other))
+          }
+
+          if (isFeaturedSectionSupported) {
+            item(key = "featured-section-switch", contentType = "switch") {
+              AnimatedVisibility(
+                visible = state.homeViewMode != HomeViewMode.Expanded,
+                enter =
+                  fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                    expandVertically(animationSpec = floatingSpatialSpring()),
+                exit =
+                  fadeOut(animationSpec = FloatingExitEffectSpec) +
+                    shrinkVertically(animationSpec = floatingSpatialSpring()),
+              ) {
+                SettingsSwitchItem(
+                  title = stringResource(Res.string.settingsShowFeaturedSectionTitle),
+                  subtitle = stringResource(Res.string.settingsShowFeaturedSectionSubtitle),
+                  checked = state.showFeaturedSection,
+                  onValueChanged = { dispatch(SettingsEvent.ToggleShowFeaturedSection(it)) },
+                )
+              }
+            }
+          }
+
+          if (platform !is Platform.Desktop && !hasInlineNavigation) {
+            item(key = "pinned-sources-switch", contentType = "switch") {
+              SettingsSwitchItem(
+                title = stringResource(Res.string.settingsShowPinnedSourcesTitle),
+                subtitle = stringResource(Res.string.settingsShowPinnedSourcesSubtitle),
+                checked = state.showPinnedSources,
+                onValueChanged = { dispatch(SettingsEvent.ToggleShowPinnedSources(it)) },
+              )
+            }
+          }
+
+          item(key = "unread-count-switch", contentType = "switch") {
             SettingsSwitchItem(
-              title = stringResource(Res.string.settingsShowPinnedSourcesTitle),
-              subtitle = stringResource(Res.string.settingsShowPinnedSourcesSubtitle),
-              checked = state.showPinnedSources,
-              onValueChanged = { dispatch(SettingsEvent.ToggleShowPinnedSources(it)) },
+              title = stringResource(Res.string.settingsShowUnreadCountTitle),
+              subtitle = stringResource(Res.string.settingsShowUnreadCountSubtitle),
+              checked = state.showUnreadPostsCount,
+              onValueChanged = { dispatch(SettingsEvent.ToggleShowUnreadPostsCount(it)) },
+            )
+          }
+
+          item(key = "feed-favicon-switch", contentType = "switch") {
+            SettingsSwitchItem(
+              title = stringResource(Res.string.showFeedFavIconTitle),
+              subtitle = stringResource(Res.string.showFeedFavIconDesc),
+              checked = state.showFeedFavIcon,
+              onValueChanged = { dispatch(SettingsEvent.ToggleShowFeedFavIcon(it)) },
             )
           }
         }
 
-        item(key = "unread-count-switch", contentType = "switch") {
-          SettingsSwitchItem(
-            title = stringResource(Res.string.settingsShowUnreadCountTitle),
-            subtitle = stringResource(Res.string.settingsShowUnreadCountSubtitle),
-            checked = state.showUnreadPostsCount,
-            onValueChanged = { dispatch(SettingsEvent.ToggleShowUnreadPostsCount(it)) },
-          )
-        }
-
-        item(key = "feed-favicon-switch", contentType = "switch") {
-          SettingsSwitchItem(
-            title = stringResource(Res.string.showFeedFavIconTitle),
-            subtitle = stringResource(Res.string.showFeedFavIconDesc),
-            checked = state.showFeedFavIcon,
-            onValueChanged = { dispatch(SettingsEvent.ToggleShowFeedFavIcon(it)) },
-          )
-        }
+        VerticalScrollbar(
+          listState = listState,
+          modifier =
+            Modifier.align(Alignment.CenterEnd)
+              .fillMaxHeight()
+              .padding(
+                top = padding.calculateTopPadding() + 4.dp,
+                bottom = padding.calculateBottomPadding() + 8.dp,
+                end = 4.dp,
+              ),
+        )
       }
     },
   )

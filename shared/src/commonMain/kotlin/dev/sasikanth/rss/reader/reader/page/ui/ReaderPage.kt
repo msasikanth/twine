@@ -19,9 +19,11 @@ package dev.sasikanth.rss.reader.reader.page.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -96,7 +98,10 @@ import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.LocalOnImageClick
+import dev.sasikanth.rss.reader.reader.ui.LocalReaderChromeController
+import dev.sasikanth.rss.reader.reader.ui.LocalReaderIsCurrentPageProvider
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
+import dev.sasikanth.rss.reader.reader.ui.readerChromeNestedScroll
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
@@ -154,6 +159,7 @@ internal fun ReaderPage(
   contentPaddingValues: PaddingValues = PaddingValues(),
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
+  onScrollStateChanged: (LazyListState?) -> Unit = {},
   onResolvedCoverArtUrlChanged: (String?) -> Unit = {},
   onVideoClick: (MarkdownVideo) -> Unit = {},
 ) {
@@ -189,97 +195,104 @@ internal fun ReaderPage(
     }
   }
 
+  val isCurrentPageProvider = remember(pagerState, page) { { pagerState.currentPage == page } }
+
   ProvideReaderMarkdownLocals(
     markdownComponents = markdownComponents,
     onImageClick = onImageClick,
     onVideoClick = onVideoClick,
   ) { updateContentWidth ->
-    Box(modifier = modifier.clipToBounds()) {
-      when (contentType) {
-        ReaderContentType.Article -> {
-          ArticleReaderPage(
-            modifier = Modifier.fillMaxSize(),
-            readerPost = readerPost,
-            showFullArticle = showFullArticle,
-            page = page,
-            pagerState = pagerState,
-            markdownContentState = markdownContentState,
-            contentParsingProgress = contentParsingProgress,
-            markdownComponents = markdownComponents,
-            isDarkTheme = isDarkTheme,
-            themeVariant = themeVariant,
-            fromScreen = fromScreen,
-            contentPaddingValues = contentPaddingValues,
-            onBookmarkClick = onBookmarkClick,
-            onCommentsClick = onCommentsClick,
-            onMarkAsUnread = onMarkAsUnread,
-            onOpenWebsite = onOpenWebsite,
-            onImageClick = onImageClick,
-            onContentWidthChanged = updateContentWidth,
-            authors = authors,
-            sharedElementScope = sharedElementScope,
-            onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
-          )
-        }
-        is ReaderContentType.Podcast -> {
-          PodcastReaderPage(
-            modifier = Modifier.fillMaxSize(),
-            readerPost = readerPost,
-            contentType = contentType,
-            resolvedCoverArtUrl = resolvedCoverArtUrl,
-            chapters = chapters,
-            markdownContentState = markdownContentState,
-            contentParsingProgress = contentParsingProgress,
-            markdownComponents = markdownComponents,
-            playbackStateFlow = playbackStateFlow,
-            audioPlayerInstallationHint = pageViewModel.audioPlayer.installationHint,
-            fromScreen = fromScreen,
-            contentPaddingValues = contentPaddingValues,
-            onBookmarkClick = onBookmarkClick,
-            onCommentsClick = onCommentsClick,
-            onTogglePostRead = onTogglePostRead,
-            onImageClick = onImageClick,
-            onPlayClick = pageViewModel::playAudio,
-            onPlayAtClick = pageViewModel::playAudioAt,
-            onChapterClick = pageViewModel::playChapter,
-            onPauseClick = onPauseAudio,
-            onResumeClick = onResumeAudio,
-            onSeek = onSeekAudio,
-            onSeekForward = onSeekForward,
-            onSeekBackward = onSeekBackward,
-            seekForwardDuration = seekForwardDuration,
-            seekBackwardDuration = seekBackwardDuration,
-            onSeekForwardDurationChange = onSeekForwardDurationChange,
-            onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-            onPlaybackSpeedChange = onPlaybackSpeedChange,
-            onOpenSleepTimer = onOpenSleepTimer,
-            onOpenWebsite = onOpenWebsite,
-            onHeroVisibilityChanged = onHeroVisibilityChanged,
-            onContentWidthChanged = updateContentWidth,
-            authors = authors,
-            sharedElementScope = sharedElementScope,
-            onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
-          )
-        }
-        is ReaderContentType.Video -> {
-          VideoReaderPage(
-            modifier = Modifier.fillMaxSize(),
-            readerPost = readerPost,
-            contentType = contentType,
-            markdownContentState = markdownContentState,
-            contentParsingProgress = contentParsingProgress,
-            markdownComponents = markdownComponents,
-            fromScreen = fromScreen,
-            contentPaddingValues = contentPaddingValues,
-            onWatchVideo = onWatchVideo,
-            onBookmarkClick = onBookmarkClick,
-            onCommentsClick = onCommentsClick,
-            onMarkAsUnread = onMarkAsUnread,
-            onContentWidthChanged = updateContentWidth,
-            authors = authors,
-            sharedElementScope = sharedElementScope,
-            onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
-          )
+    CompositionLocalProvider(LocalReaderIsCurrentPageProvider provides isCurrentPageProvider) {
+      Box(modifier = modifier.clipToBounds()) {
+        when (contentType) {
+          ReaderContentType.Article -> {
+            ArticleReaderPage(
+              modifier = Modifier.fillMaxSize(),
+              readerPost = readerPost,
+              showFullArticle = showFullArticle,
+              page = page,
+              pagerState = pagerState,
+              markdownContentState = markdownContentState,
+              contentParsingProgress = contentParsingProgress,
+              markdownComponents = markdownComponents,
+              isDarkTheme = isDarkTheme,
+              themeVariant = themeVariant,
+              fromScreen = fromScreen,
+              contentPaddingValues = contentPaddingValues,
+              onBookmarkClick = onBookmarkClick,
+              onCommentsClick = onCommentsClick,
+              onMarkAsUnread = onMarkAsUnread,
+              onOpenWebsite = onOpenWebsite,
+              onImageClick = onImageClick,
+              onContentWidthChanged = updateContentWidth,
+              authors = authors,
+              sharedElementScope = sharedElementScope,
+              onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
+              onScrollStateChanged = onScrollStateChanged,
+            )
+          }
+          is ReaderContentType.Podcast -> {
+            PodcastReaderPage(
+              modifier = Modifier.fillMaxSize(),
+              readerPost = readerPost,
+              contentType = contentType,
+              resolvedCoverArtUrl = resolvedCoverArtUrl,
+              chapters = chapters,
+              markdownContentState = markdownContentState,
+              contentParsingProgress = contentParsingProgress,
+              markdownComponents = markdownComponents,
+              playbackStateFlow = playbackStateFlow,
+              audioPlayerInstallationHint = pageViewModel.audioPlayer.installationHint,
+              fromScreen = fromScreen,
+              contentPaddingValues = contentPaddingValues,
+              onBookmarkClick = onBookmarkClick,
+              onCommentsClick = onCommentsClick,
+              onTogglePostRead = onTogglePostRead,
+              onImageClick = onImageClick,
+              onPlayClick = pageViewModel::playAudio,
+              onPlayAtClick = pageViewModel::playAudioAt,
+              onChapterClick = pageViewModel::playChapter,
+              onPauseClick = onPauseAudio,
+              onResumeClick = onResumeAudio,
+              onSeek = onSeekAudio,
+              onSeekForward = onSeekForward,
+              onSeekBackward = onSeekBackward,
+              seekForwardDuration = seekForwardDuration,
+              seekBackwardDuration = seekBackwardDuration,
+              onSeekForwardDurationChange = onSeekForwardDurationChange,
+              onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+              onPlaybackSpeedChange = onPlaybackSpeedChange,
+              onOpenSleepTimer = onOpenSleepTimer,
+              onOpenWebsite = onOpenWebsite,
+              onHeroVisibilityChanged = onHeroVisibilityChanged,
+              onContentWidthChanged = updateContentWidth,
+              authors = authors,
+              sharedElementScope = sharedElementScope,
+              onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
+              onScrollStateChanged = onScrollStateChanged,
+            )
+          }
+          is ReaderContentType.Video -> {
+            VideoReaderPage(
+              modifier = Modifier.fillMaxSize(),
+              readerPost = readerPost,
+              contentType = contentType,
+              markdownContentState = markdownContentState,
+              contentParsingProgress = contentParsingProgress,
+              markdownComponents = markdownComponents,
+              fromScreen = fromScreen,
+              contentPaddingValues = contentPaddingValues,
+              onWatchVideo = onWatchVideo,
+              onBookmarkClick = onBookmarkClick,
+              onCommentsClick = onCommentsClick,
+              onMarkAsUnread = onMarkAsUnread,
+              onContentWidthChanged = updateContentWidth,
+              authors = authors,
+              sharedElementScope = sharedElementScope,
+              onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
+              onScrollStateChanged = onScrollStateChanged,
+            )
+          }
         }
       }
     }
@@ -407,9 +420,37 @@ internal fun Modifier.readerContentWidthAndScrims(
   backdropVisibilityProvider: (() -> Float)? = null,
 ): Modifier {
   val density = LocalDensity.current
+  val isFloatingPane = LocalIsFloatingPane.current
+  val chromeController = LocalReaderChromeController.current
+  val isCurrentPageProvider = LocalReaderIsCurrentPageProvider.current
+  val chromeVisibilityProvider = chromeController?.visibilityProvider
+  val statusBarTopPx = if (isFloatingPane) 0f else WindowInsets.statusBars.getTop(density).toFloat()
   val topScrimSolidPx = with(density) { topPadding.toPx() }
-  val topScrimFadePx = with(density) { 72.dp.toPx() }
-  val bottomScrimHeightPx = with(density) { 96.dp.toPx() }
+  val topScrimFadePx = with(density) { 56.dp.toPx() }
+  val hiddenTopFadePx = if (statusBarTopPx > 0f) with(density) { 24.dp.toPx() } else 0f
+  val bottomScrimHeightPx = with(density) { 80.dp.toPx() }
+  val topFadeSolidPxProvider =
+    remember(statusBarTopPx, topScrimSolidPx, chromeVisibilityProvider) {
+      if (chromeVisibilityProvider == null) {
+        null
+      } else {
+        {
+          val v = chromeVisibilityProvider().coerceIn(0f, 1f)
+          statusBarTopPx + (topScrimSolidPx - statusBarTopPx) * v
+        }
+      }
+    }
+  val topFadeDistancePxProvider =
+    remember(hiddenTopFadePx, topScrimFadePx, chromeVisibilityProvider) {
+      if (chromeVisibilityProvider == null) {
+        null
+      } else {
+        {
+          val v = chromeVisibilityProvider().coerceIn(0f, 1f)
+          hiddenTopFadePx + (topScrimFadePx - hiddenTopFadePx) * v
+        }
+      }
+    }
   val topScrimAlphaProvider =
     remember(listState) {
       {
@@ -420,8 +461,17 @@ internal fun Modifier.readerContentWidthAndScrims(
         }
       }
     }
+  val bottomScrimAlphaProvider =
+    remember(listState, chromeVisibilityProvider) {
+      {
+        if (listState.canScrollForward) {
+          chromeVisibilityProvider?.invoke()?.coerceIn(0f, 1f) ?: 1f
+        } else {
+          0f
+        }
+      }
+    }
 
-  val isFloatingPane = LocalIsFloatingPane.current
   val isDarkTheme = AppTheme.isDark
   val useAmoled = LocalAmoledSetting.current
   val colorScheme = AppTheme.colorScheme
@@ -452,16 +502,23 @@ internal fun Modifier.readerContentWidthAndScrims(
       }
     }
 
-  return this.onSizeChanged { intSize ->
+  return this.readerChromeNestedScroll(
+      listState = listState,
+      chromeScrollState = chromeController?.scrollState,
+      isCurrentPageProvider = isCurrentPageProvider,
+    )
+    .onSizeChanged { intSize ->
       val widthDp = with(density) { (intSize.width.toDp() - horizontalPadding).coerceAtLeast(0.dp) }
       onContentWidthChanged(widthDp)
     }
     .verticalAlphaEdgeFade(
       topFadeSolidPx = topScrimSolidPx,
       topFadeDistancePx = topScrimFadePx,
+      topFadeSolidPxProvider = topFadeSolidPxProvider,
+      topFadeDistancePxProvider = topFadeDistancePxProvider,
       topAlphaProvider = topScrimAlphaProvider,
       bottomFadeHeightPx = bottomScrimHeightPx,
-      bottomAlphaProvider = { 1f },
+      bottomAlphaProvider = bottomScrimAlphaProvider,
       fadeColor = Color.Unspecified,
       fadeColorProvider = fadeColorProvider,
       useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,

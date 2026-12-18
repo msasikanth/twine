@@ -77,8 +77,6 @@ import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.freshrss.ui.FRESH_RSS_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.freshrss.ui.FreshRssLoginScreen
-import dev.sasikanth.rss.reader.group.GroupViewModel
-import dev.sasikanth.rss.reader.group.ui.GroupScreen
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionSheet
 import dev.sasikanth.rss.reader.groupselection.ui.SELECTED_GROUPS_KEY
@@ -288,6 +286,12 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
             top.isPrimarySettingsDetailRoute()
         }
       }
+    val isReaderDetailOpen by
+      remember(navigator) {
+        derivedStateOf {
+          navigator.backStack.lastOrNull { !it.isBottomSheetOverlay() } is Screen.Reader
+        }
+      }
     val floatingPaneEnabled = isFloatingPaneLayout.value
     val floatingDrawerEnabled = hasFloatingDrawerDeck.value
     val twoPaneActive = isTwoPane.value
@@ -353,10 +357,15 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 .map { it.activeSource?.id }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect {
+                .collect { activeSourceId ->
                   foldablePaneHostState.lastAutoSelectedKey = null
                   foldablePaneHostState.isAutoSelectedReader = false
-                  if (navigator.backStack.lastOrNull() is Screen.Reader) {
+                  val top = navigator.backStack.lastOrNull()
+                  if (
+                    top is Screen.Reader &&
+                      !(activeSourceId == null &&
+                        top.readerScreenArgs.fromScreen == FromScreen.AudioPlayer)
+                  ) {
                     navigator.goBack()
                   }
                 }
@@ -394,6 +403,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   "home:${homeState.activeSource?.id}:${homeState.postsType}:${homeState.postsSortOrder}",
                 )
               },
+              showNowPlaying = !(twoPaneActive && isReaderDetailOpen),
             )
           },
           searchContent = { goBack ->
@@ -529,7 +539,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           },
           openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
           openFeedHealth = { navigator.navigate(Screen.FeedHealth) },
-          openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
           openGroupSelectionSheet = { feedsViewModel.dispatch(FeedsEvent.OnAddToGroupClicked) },
           openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
           openPaywall = { navigator.navigate(Screen.Paywall) },
@@ -754,6 +763,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
   readerViewModel: (SavedStateHandle) -> ReaderViewModel,
   readerPageViewModel: (ResolvedPost) -> ReaderPageViewModel,
   navigator: AppNavigator,
+  openCurrentlyPlaying: () -> Unit,
   toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
   toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
   modifier: Modifier = Modifier,
@@ -830,6 +840,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
             navigator.goBack()
           },
           openPaywall = { navigator.navigate(Screen.Paywall) },
+          openCurrentlyPlaying = openCurrentlyPlaying,
           onImageClick = { event ->
             postSharedTransitionState.onImageViewerOpened(event.sharedElementKey)
             navigator.navigate(
@@ -944,19 +955,6 @@ fun EntryProviderScope<NavKey>.aboutScreen(
     ) {
       AboutScreen(modifier = modifier, goBack = { navigator.goBack() })
     }
-  }
-}
-
-fun EntryProviderScope<NavKey>.feedGroupScreen(
-  groupViewModel: (SavedStateHandle) -> GroupViewModel,
-  navigator: AppNavigator,
-) {
-  entry<Screen.FeedGroup>(metadata = BottomSheetSceneStrategy.bottomSheet()) { feedGroupRoute ->
-    val viewModel = viewModel {
-      groupViewModel(SavedStateHandle(mapOf("id" to feedGroupRoute.groupId)))
-    }
-
-    GroupScreen(viewModel = viewModel, dismiss = { navigator.goBack() })
   }
 }
 

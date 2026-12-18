@@ -22,6 +22,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +50,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -81,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
@@ -118,6 +122,7 @@ import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.PageIndicatorState
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -216,6 +221,7 @@ internal fun ReaderScreen(
   pageViewModelFactory: @Composable (ResolvedPost) -> ReaderPageViewModel,
   onBack: () -> Unit,
   openPaywall: () -> Unit,
+  openCurrentlyPlaying: () -> Unit = {},
   onImageClick: (ImageClickEvent) -> Unit,
   toggleLightStatusBar: (Boolean) -> Unit,
   toggleLightNavBar: (Boolean) -> Unit,
@@ -245,6 +251,7 @@ internal fun ReaderScreen(
   val shouldBlockImage = LocalBlockImage.current
   val podcastHeroVisibility = remember { mutableStateMapOf<String, Boolean>() }
   val pageBackdropVisibilityProviders = remember { mutableStateMapOf<String, () -> Float>() }
+  val pageScrollStates = remember { mutableStateMapOf<String, LazyListState>() }
   val enrichedPodcastArtworkUrls = remember { mutableStateMapOf<String, String>() }
 
   val defaultLightValues =
@@ -882,13 +889,49 @@ internal fun ReaderScreen(
         }
 
       val edgeFadeSurfaceColor = if (isFloatingPane) readerContainerColor else Color.Unspecified
+      val chromeScrollState = rememberReaderChromeScrollState()
+      val isChromeVisible =
+        chromeScrollState.isChromeVisible ||
+          state.isPanelExpanded ||
+          !hasInitialTransitionSettled ||
+          pagerState.isScrollInProgress ||
+          snackbarHostState.currentSnackbarData != null
+      val chromeVisibilityProgress =
+        animateFloatAsState(
+          targetValue = if (isChromeVisible) 1f else 0f,
+          animationSpec = floatingSpatialSpring(visibilityThreshold = 0.005f),
+          label = "readerChromeVisibility",
+        )
+      val chromeController =
+        remember(chromeScrollState, chromeVisibilityProgress) {
+          ReaderChromeController(
+            scrollState = chromeScrollState,
+            visibilityProvider = { chromeVisibilityProgress.value },
+          )
+        }
 
-      CompositionLocalProvider(LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor) {
+      LaunchedEffect(pagerState.currentPage, settledPost?.id) { chromeScrollState.show() }
+      LaunchedEffect(state.isPanelExpanded) {
+        if (state.isPanelExpanded) {
+          chromeScrollState.show()
+        }
+      }
+
+      CompositionLocalProvider(
+        LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor,
+        LocalReaderChromeController provides chromeController,
+      ) {
         Scaffold(
-          modifier = modifier.fillMaxSize().then(interactionModifier),
+          modifier = modifier.fillMaxSize().clipToBounds().then(interactionModifier),
           topBar = {
             CenterAlignedTopAppBar(
-              modifier = rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled),
+              modifier =
+                rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled)
+                  .graphicsLayer {
+                    val visibility = chromeVisibilityProgress.value
+                    translationY = -(1f - visibility) * size.height
+                    alpha = visibility.coerceIn(0f, 1f)
+                  },
               expandedHeight = 72.dp,
               colors =
                 TopAppBarDefaults.topAppBarColors(
@@ -1138,6 +1181,7 @@ internal fun ReaderScreen(
                         onDispose {
                           podcastHeroVisibility.remove(readerPost.id)
                           pageBackdropVisibilityProviders.remove(readerPost.id)
+                          pageScrollStates.remove(readerPost.id)
                           enrichedPodcastArtworkUrls.remove(readerPost.id)
                         }
                       }
@@ -1216,6 +1260,13 @@ internal fun ReaderScreen(
                             pageBackdropVisibilityProviders.remove(readerPost.id)
                           }
                         },
+                        onScrollStateChanged = { listState ->
+                          if (listState != null) {
+                            pageScrollStates[readerPost.id] = listState
+                          } else {
+                            pageScrollStates.remove(readerPost.id)
+                          }
+                        },
                         onResolvedCoverArtUrlChanged = { url ->
                           if (!url.isNullOrBlank()) {
                             enrichedPodcastArtworkUrls[readerPost.id] = url
@@ -1225,6 +1276,21 @@ internal fun ReaderScreen(
                         },
                       )
                     }
+                  }
+
+                  val activeScrollState = settledPost?.id?.let { pageScrollStates[it] }
+                  if (activeScrollState != null) {
+                    VerticalScrollbar(
+                      listState = activeScrollState,
+                      modifier =
+                        Modifier.align(Alignment.CenterEnd)
+                          .fillMaxHeight()
+                          .padding(
+                            top = readerContentPadding.calculateTopPadding() + 4.dp,
+                            bottom = readerContentPadding.calculateBottomPadding() + 8.dp,
+                            end = 3.dp,
+                          ),
+                    )
                   }
                 }
               }
@@ -1245,12 +1311,18 @@ internal fun ReaderScreen(
               ReaderSettledActionsPanel(
                 modifier =
                   Modifier.align(Alignment.BottomCenter)
-                    .padding(start = startInset, end = endInset),
+                    .padding(start = startInset, end = endInset)
+                    .graphicsLayer {
+                      val visibility = chromeVisibilityProgress.value
+                      translationY = (1f - visibility) * (size.height + 24.dp.toPx())
+                      alpha = visibility.coerceIn(0f, 1f)
+                    },
                 sharedPillTransition =
                   rememberFloatingBottomBarSharedTransition(enabled = isReaderSharedChromeEnabled),
                 settledPost = settledPost,
                 settledPageViewModel = settledPageViewModel,
                 viewModel = viewModel,
+                openCurrentlyPlaying = openCurrentlyPlaying,
                 isHeroVisible = podcastHeroVisibility[settledPost.id] ?: true,
                 isParentThemeDark = isParentThemeDark,
                 isDarkTheme = isDarkTheme,
@@ -1342,6 +1414,7 @@ private fun ReaderSettledActionsPanel(
   settledPost: ResolvedPost,
   settledPageViewModel: ReaderPageViewModel,
   viewModel: ReaderViewModel,
+  openCurrentlyPlaying: () -> Unit,
   isHeroVisible: Boolean,
   isParentThemeDark: Boolean,
   isDarkTheme: Boolean,
@@ -1395,6 +1468,7 @@ private fun ReaderSettledActionsPanel(
     openReaderViewSettings = {
       viewModel.dispatch(ReaderEvent.ShowPanelContent(ReaderPanelContent.Customizations))
     },
+    openCurrentlyPlaying = openCurrentlyPlaying,
     openPlayer = { targetPostId ->
       viewModel.dispatch(ReaderEvent.ShowPanelContent(ReaderPanelContent.Player(targetPostId)))
     },
@@ -1461,6 +1535,7 @@ private fun ReaderActionsPanel(
   loadFullArticleClick: () -> Unit,
   watchVideoClick: () -> Unit,
   openReaderViewSettings: () -> Unit,
+  openCurrentlyPlaying: () -> Unit,
   openPlayer: (targetPostId: String) -> Unit,
   openSleepTimer: (targetPostId: String, openedFromPlayer: Boolean) -> Unit,
   collapsePanel: () -> Unit,
@@ -1592,7 +1667,7 @@ private fun ReaderActionsPanel(
               isPlaying = activeAudio.isPlaying,
               isBuffering = activeAudio.isBuffering,
               progress = activeProgress,
-              onOpenClick = { playingPostId?.let { openPlayer(it) } },
+              onOpenClick = openCurrentlyPlaying,
               onPlayPauseClick = {
                 if (activeAudio.isPlaying) {
                   onPauseClick()

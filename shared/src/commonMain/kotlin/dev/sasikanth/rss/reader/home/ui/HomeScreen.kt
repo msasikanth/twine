@@ -25,11 +25,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -102,6 +104,7 @@ import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -228,6 +231,7 @@ internal fun HomeScreen(
   onPostsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
+  showNowPlaying: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val initialPinnedSourceIds =
@@ -358,6 +362,7 @@ internal fun HomeScreen(
       activeReaderPostId = activeReaderPostId,
       playbackState = viewModel.playbackState,
       hasActiveTrack = hasActiveTrack,
+      showNowPlaying = showNowPlaying,
       onTogglePlayback = viewModel::togglePlayback,
       onOpenCurrentlyPlaying = openCurrentlyPlaying,
       onStopPlayback = viewModel::stopPlayback,
@@ -391,6 +396,7 @@ private fun HomeContent(
   onMenuClicked: (() -> Unit)?,
   playbackState: StateFlow<PlaybackState>,
   hasActiveTrack: Boolean,
+  showNowPlaying: Boolean = true,
   onTogglePlayback: () -> Unit,
   onOpenCurrentlyPlaying: () -> Unit,
   onStopPlayback: () -> Unit,
@@ -452,9 +458,10 @@ private fun HomeContent(
     remember(state.themeVariant, systemDynamicDarkColors) {
       systemDynamicDarkColors ?: state.themeVariant.getOverriddenColorScheme(true)
     }
+  val showNowPlayingTrack = showNowPlaying && hasActiveTrack
   val bottomBarScrollState =
     rememberPinnedSourcesBottomBarScrollBehavior(
-      canScroll = { canShowBottomBar && !hasActiveTrack }
+      canScroll = { canShowBottomBar && !showNowPlayingTrack }
     )
 
   LaunchedEffect(canShowBottomBar) {
@@ -463,8 +470,8 @@ private fun HomeContent(
     }
   }
 
-  LaunchedEffect(hasActiveTrack) {
-    if (hasActiveTrack && bottomBarScrollState.state.heightOffset != 0f) {
+  LaunchedEffect(showNowPlayingTrack) {
+    if (showNowPlayingTrack && bottomBarScrollState.state.heightOffset != 0f) {
       animate(initialValue = bottomBarScrollState.state.heightOffset, targetValue = 0f) { value, _
         ->
         bottomBarScrollState.state.heightOffset = value
@@ -676,6 +683,7 @@ private fun HomeContent(
     bottomBar = {
       HomeBottomBar(
         canShowBottomBar = canShowBottomBar,
+        showNowPlaying = showNowPlaying,
         hasActiveTrack = hasActiveTrack,
         overriddenDarkColorScheme = overriddenDarkColorScheme,
         feedsStateFlow = feedsStateFlow,
@@ -1088,6 +1096,18 @@ private fun HomeContent(
                   onScrollStateChanged = onScrollStateChanged,
                   modifier = listScrimModifier,
                 )
+
+                VerticalScrollbar(
+                  listState = postsListState,
+                  modifier =
+                    Modifier.align(Alignment.CenterEnd)
+                      .fillMaxHeight()
+                      .padding(
+                        top = topPadding + 4.dp,
+                        bottom = paddingValues.calculateBottomPadding() + 8.dp,
+                        end = 3.dp,
+                      ),
+                )
               }
             }
           }
@@ -1121,14 +1141,14 @@ private fun HomeContent(
       val bottomOverlayModifier =
         remember(
           canShowBottomBar,
-          hasActiveTrack,
+          showNowPlayingTrack,
           bottomBarScrollState,
           floatingBottomBarExtraPadding,
         ) {
           Modifier.navigationBarsPadding()
             .padding(
               bottom =
-                (if (canShowBottomBar || hasActiveTrack) PINNED_SOURCES_BOTTOM_BAR_HEIGHT
+                (if (canShowBottomBar || showNowPlayingTrack) PINNED_SOURCES_BOTTOM_BAR_HEIGHT
                 else 0.dp) + floatingBottomBarExtraPadding
             )
             .graphicsLayer {
@@ -1196,6 +1216,7 @@ private fun HomeContent(
 @Composable
 private fun HomeBottomBar(
   canShowBottomBar: Boolean,
+  showNowPlaying: Boolean,
   hasActiveTrack: Boolean,
   overriddenDarkColorScheme: AppColorScheme?,
   feedsStateFlow: StateFlow<FeedsState>,
@@ -1218,7 +1239,7 @@ private fun HomeBottomBar(
 
   val bottomBarModifier =
     remember(scaffoldBottomPadding) { Modifier.padding(bottom = scaffoldBottomPadding) }
-  val isVisible = canShowBottomBar || hasActiveTrack
+  val isVisible = canShowBottomBar || (showNowPlaying && hasActiveTrack)
   val isBottomBarExpanded by
     remember(bottomBarScrollState) {
       derivedStateOf { bottomBarScrollState.state.collapsedFraction < 0.05f }
@@ -1259,6 +1280,7 @@ private fun HomeBottomBar(
                   onHomeSelected = onHomeSelected,
                   onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
                   playbackState = playbackState,
+                  showNowPlaying = showNowPlaying,
                   onTogglePlayback = onTogglePlayback,
                   onOpenCurrentlyPlaying = onOpenCurrentlyPlaying,
                   onStopPlayback = onStopPlayback,
@@ -1287,6 +1309,7 @@ private fun RowScope.PinnedSourcesBottomBarHost(
   onHomeSelected: () -> Unit,
   onPinnedSourceOrderChanged: (List<Source>) -> Unit,
   playbackState: StateFlow<PlaybackState>,
+  showNowPlaying: Boolean,
   onTogglePlayback: () -> Unit,
   onOpenCurrentlyPlaying: () -> Unit,
   onStopPlayback: () -> Unit,
@@ -1311,6 +1334,7 @@ private fun RowScope.PinnedSourcesBottomBarHost(
         onPlayPauseClick = onTogglePlayback,
         onOpenClick = onOpenCurrentlyPlaying,
         onStopClick = onStopPlayback,
+        visible = showNowPlaying,
       )
     },
   )
@@ -1322,7 +1346,7 @@ private fun PullToRefreshContent(
   isRefreshing: Boolean,
   paddingValues: PaddingValues,
   onRefresh: () -> Unit,
-  content: @Composable () -> Unit,
+  content: @Composable BoxScope.() -> Unit,
 ) {
   PullToRefreshBox(
     state = pullToRefreshState,

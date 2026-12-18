@@ -106,6 +106,7 @@ internal fun NowPlayingChip(
   onStopClick: () -> Unit,
   modifier: Modifier = Modifier,
   expanded: Boolean = false,
+  visible: Boolean = true,
 ) {
   val chipState by
     remember(playbackState) {
@@ -139,7 +140,7 @@ internal fun NowPlayingChip(
       .collectAsStateWithLifecycle(0f)
 
   AnimatedVisibility(
-    visible = chipState.hasTrack,
+    visible = visible && chipState.hasTrack,
     enter =
       fadeIn(animationSpec = FloatingEnterEffectSpec) +
         expandHorizontally(animationSpec = floatingSpatialSpring(), expandFrom = Alignment.Start),

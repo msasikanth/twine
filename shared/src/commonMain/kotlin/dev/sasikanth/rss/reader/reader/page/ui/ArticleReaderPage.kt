@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.text.selection.DisableSelection
@@ -81,8 +82,13 @@ internal fun ArticleReaderPage(
   authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
+  onScrollStateChanged: (LazyListState?) -> Unit = {},
 ) {
   val listState = rememberLazyListState()
+  DisposableEffect(readerPost.id, listState) {
+    onScrollStateChanged(listState)
+    onDispose { onScrollStateChanged(null) }
+  }
   val fadeDistancePx = with(LocalDensity.current) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
   val backdropVisibilityProvider =
     remember(listState, fadeDistancePx) {

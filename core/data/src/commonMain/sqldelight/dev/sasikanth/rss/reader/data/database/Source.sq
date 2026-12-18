@@ -385,3 +385,155 @@ FROM (
   WHERE fg.id = :id AND fg.isDeleted = 0
   GROUP BY fg.id
 );
+
+feedGroups:
+WITH ranked_feeds AS (
+  SELECT
+    gf.feedGroupId,
+    gf.feedId,
+    f.homepageLink,
+    f.icon,
+    CASE
+      WHEN f.showFeedFavIcon IS NULL THEN 'null'
+      WHEN f.showFeedFavIcon = 1 THEN 'true'
+      ELSE 'false'
+    END AS showFeedFavIconStr,
+    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.rowid) AS rn
+  FROM feedGroupFeed gf
+  JOIN feed f ON gf.feedId = f.id
+  WHERE f.isDeleted = 0
+),
+feed_group_metadata AS (
+  SELECT
+    feedGroupId,
+    GROUP_CONCAT(feedId, '::') AS feedIds,
+    COALESCE(GROUP_CONCAT(CASE WHEN rn <= 4 THEN homepageLink END, '::'), '') AS feedHomepageLinks,
+    COALESCE(GROUP_CONCAT(CASE WHEN rn <= 4 THEN icon END, '::'), '') AS feedIcons,
+    COALESCE(GROUP_CONCAT(CASE WHEN rn <= 4 THEN showFeedFavIconStr END, '::'), '') AS feedShowFavIconSettings
+  FROM ranked_feeds
+  GROUP BY feedGroupId
+)
+SELECT
+  fg.id,
+  fg.name,
+  fg.createdAt,
+  fg.pinnedAt,
+  COUNT(p.id) AS numberOfUnreadPosts,
+  fgm.feedIds,
+  fgm.feedHomepageLinks,
+  fgm.feedIcons,
+  fgm.feedShowFavIconSettings,
+  fg.updatedAt,
+  fg.pinnedPosition
+FROM feedGroup fg
+LEFT JOIN feedGroupFeed gf ON fg.id = gf.feedGroupId
+LEFT JOIN feed f ON gf.feedId = f.id AND f.isDeleted = 0
+LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
+LEFT JOIN feed_group_metadata fgm ON fg.id = fgm.feedGroupId
+WHERE fg.isDeleted = 0
+GROUP BY fg.id
+HAVING :unreadOnly = 0 OR COUNT(p.id) > 0
+ORDER BY
+  CASE WHEN :orderBy = 'latest' THEN fg.createdAt END DESC,
+  CASE WHEN :orderBy = 'oldest' THEN fg.createdAt END ASC,
+  CASE WHEN :orderBy = 'alphabetical' THEN fg.name END ASC,
+  CASE WHEN :orderBy = 'pinned' THEN fg.pinnedAt END DESC,
+  fg.createdAt DESC;
+
+feedsCount:
+SELECT COUNT(*) FROM feed f
+WHERE f.isDeleted = 0
+  AND (
+    :hideGroupedFeeds = 0
+    OR NOT EXISTS (
+      SELECT 1 FROM feedGroupFeed gf
+      JOIN feedGroup fg ON gf.feedGroupId = fg.id
+      WHERE gf.feedId = f.id
+        AND fg.isDeleted = 0
+    )
+  )
+  AND (
+    :unreadOnly = 0
+    OR EXISTS (
+      SELECT 1 FROM post p
+      WHERE p.sourceId = f.id
+        AND p.postDate > :postsAfter
+        AND p.createdAt < :postsUpperBound
+        AND (p.flags & 2) == 0
+        AND (p.flags & 4) == 0
+    )
+  );
+
+feeds:
+SELECT
+  f.id,
+  f.name,
+  f.icon,
+  f.description,
+  f.link,
+  f.homepageLink,
+  f.createdAt,
+  f.pinnedAt,
+  f.lastCleanUpAt,
+  COUNT(p.id) AS numberOfUnreadPosts,
+  f.pinnedPosition,
+  f.showFeedFavIcon,
+  f.remoteId,
+  f.syncError,
+  f.consecutiveFetchErrors,
+  f.isPaused
+FROM feed f
+LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
+WHERE f.isDeleted = 0
+  AND (
+    :hideGroupedFeeds = 0
+    OR NOT EXISTS (
+      SELECT 1 FROM feedGroupFeed gf
+      JOIN feedGroup fg ON gf.feedGroupId = fg.id
+      WHERE gf.feedId = f.id
+        AND fg.isDeleted = 0
+    )
+  )
+GROUP BY f.id
+HAVING :unreadOnly = 0 OR COUNT(p.id) > 0
+ORDER BY
+  CASE WHEN :orderBy = 'latest' THEN f.createdAt END DESC,
+  CASE WHEN :orderBy = 'oldest' THEN f.createdAt END ASC,
+  CASE WHEN :orderBy = 'alphabetical' THEN f.name END ASC,
+  CASE WHEN :orderBy = 'pinned' THEN f.pinnedAt END DESC,
+  f.createdAt DESC
+LIMIT :limit OFFSET :offset;
+
+feedsInGroups:
+SELECT
+  fg.id AS feedGroupId,
+  f.id,
+  f.name,
+  f.icon,
+  f.description,
+  f.link,
+  f.homepageLink,
+  f.createdAt,
+  f.pinnedAt,
+  f.lastCleanUpAt,
+  COUNT(p.id) AS numberOfUnreadPosts,
+  f.pinnedPosition,
+  f.showFeedFavIcon,
+  f.remoteId,
+  f.syncError,
+  f.consecutiveFetchErrors,
+  f.isPaused
+FROM feedGroupFeed gf
+JOIN feedGroup fg ON gf.feedGroupId = fg.id AND fg.isDeleted = 0
+JOIN feed f ON gf.feedId = f.id AND f.isDeleted = 0
+LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
+WHERE gf.feedGroupId IN :groupIds
+GROUP BY fg.id, f.id
+HAVING :unreadOnly = 0 OR COUNT(p.id) > 0
+ORDER BY
+  fg.id ASC,
+  CASE WHEN :orderBy = 'latest' THEN f.createdAt END DESC,
+  CASE WHEN :orderBy = 'oldest' THEN f.createdAt END ASC,
+  CASE WHEN :orderBy = 'alphabetical' THEN f.name END ASC,
+  CASE WHEN :orderBy = 'pinned' THEN f.pinnedAt END DESC,
+  f.createdAt DESC;

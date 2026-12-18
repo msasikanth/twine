@@ -112,7 +112,6 @@ class AccountSelectionViewModel(
           }
         }
       } else {
-        oAuthManager.setPendingProvider(provider.cloudService)
         val authUrl = oAuthManager.getAuthUrl(provider.cloudService)
         _state.update { it.copy(authUrlToOpen = authUrl) }
       }

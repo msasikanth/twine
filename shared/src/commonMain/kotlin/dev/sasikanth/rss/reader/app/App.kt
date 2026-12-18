@@ -108,7 +108,6 @@ import dev.sasikanth.rss.reader.feedhealth.FeedHealthViewModel
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
-import dev.sasikanth.rss.reader.group.GroupViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.main.ui.MainDestination
@@ -188,6 +187,9 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import me.tatarka.inject.annotations.Assisted
 import me.tatarka.inject.annotations.Inject
+import org.jetbrains.compose.resources.getString
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.settingsSyncSignInFailed
 
 /**
  * Window-scoped [CoroutineScope] provided at the root of [App].
@@ -244,7 +246,6 @@ fun App(
   freshRssLoginViewModel: () -> FreshRssLoginViewModel,
   minifluxLoginViewModel: () -> MinifluxLoginViewModel,
   bazQuxLoginViewModel: () -> BazQuxLoginViewModel,
-  groupViewModel: (SavedStateHandle) -> GroupViewModel,
   blockedWordsViewModel: () -> BlockedWordsViewModel,
   statisticsViewModel: () -> StatisticsViewModel,
   discoveryViewModel: () -> DiscoveryViewModel,
@@ -464,6 +465,10 @@ fun App(
 
       appViewModel.navigateToReader
         .onEach { args -> navigator.navigateToReader(args) }
+        .launchIn(this)
+
+      appViewModel.authError
+        .onEach { snackbarHostState.showSnackbar(getString(Res.string.settingsSyncSignInFailed)) }
         .launchIn(this)
 
       launch {
@@ -858,6 +863,7 @@ fun App(
               readerViewModel = readerViewModel,
               readerPageViewModel = readerPageViewModel,
               navigator = navigator,
+              openCurrentlyPlaying = openCurrentlyPlaying,
               toggleLightStatusBar = toggleLightStatusBar,
               toggleLightNavBar = toggleLightNavBar,
               modifier = screenModifier,
@@ -893,8 +899,6 @@ fun App(
               isTwoPane = isTwoPaneState,
               detailPaneSizeClass = readerPaneSizeClassState,
             )
-
-            feedGroupScreen(groupViewModel = groupViewModel, navigator = navigator)
 
             feedHealthScreen(
               feedHealthViewModel = feedHealthViewModel,
@@ -1248,7 +1252,6 @@ fun App(
                       foldablePaneHostState.isDrawerOpen = false
                       navigator.navigate(Screen.FeedHealth)
                     },
-                    openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
                     openGroupSelectionSheet = { feedsVm.dispatch(FeedsEvent.OnAddToGroupClicked) },
                     openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
                     openPaywall = { navigator.navigate(Screen.Paywall) },

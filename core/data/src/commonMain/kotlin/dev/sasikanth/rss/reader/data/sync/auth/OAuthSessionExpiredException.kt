@@ -15,13 +15,11 @@
  *
  */
 
-package dev.sasikanth.rss.reader.feeds
+package dev.sasikanth.rss.reader.data.sync.auth
 
-import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.core.model.local.ServiceType
 
-sealed interface SourceListItem {
-
-  data class SourceItem(val source: Source) : SourceListItem
-
-  data object Separator : SourceListItem
-}
+class OAuthSessionExpiredException(
+  val serviceType: ServiceType,
+  message: String = "Session expired. Please sign in again.",
+) : Exception(message)

@@ -18,8 +18,10 @@
 package dev.sasikanth.rss.reader.data.sync
 
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthTokenProvider
 import dev.sasikanth.rss.reader.data.sync.dropbox.DropboxCloudServiceProvider
+import dev.sasikanth.rss.reader.data.sync.google.GoogleDriveCloudServiceProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -31,6 +33,11 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -87,6 +94,154 @@ class DropboxTokenRefreshTest {
     assertEquals("new_token", tokenProvider.accessToken)
     assertEquals("new_refresh_token", tokenProvider.refreshToken)
     assertEquals(3, requestCount)
+  }
+
+  @Test
+  fun should_coalesce_concurrent_dropbox_401_refreshes_with_mutex() = runTest {
+    val tokenProvider = FakeTokenProvider()
+    var refreshCallCount = 0
+
+    val mockEngine = MockEngine { request ->
+      when (request.url.toString()) {
+        "https://api.dropboxapi.com/oauth2/token" -> {
+          refreshCallCount++
+          delay(50)
+          respond(
+            content = """{"access_token": "fresh_token"}""",
+            status = HttpStatusCode.OK,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+          )
+        }
+        "https://content.dropboxapi.com/2/files/download" -> {
+          if (request.headers[HttpHeaders.Authorization] == "Bearer old_token") {
+            respond(
+              content = """{"error_summary": "invalid_access_token/."}""",
+              status = HttpStatusCode.Unauthorized,
+              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+          } else {
+            respond(content = "ok", status = HttpStatusCode.OK)
+          }
+        }
+        else -> respond(content = "not found", status = HttpStatusCode.NotFound)
+      }
+    }
+
+    val httpClient = HttpClient(mockEngine) { install(ContentNegotiation) { json(json) } }
+    val provider =
+      DropboxCloudServiceProvider(
+        httpClient = httpClient,
+        tokenProvider = tokenProvider,
+        onSignOut = {},
+      )
+
+    val results =
+      listOf(async { provider.download("a.json") }, async { provider.download("b.json") })
+        .awaitAll()
+
+    assertEquals(listOf("ok", "ok"), results)
+    assertEquals(1, refreshCallCount)
+  }
+
+  @Test
+  fun should_throw_session_expired_on_dropbox_invalid_grant() = runTest {
+    val tokenProvider = FakeTokenProvider()
+
+    val mockEngine = MockEngine { request ->
+      when (request.url.toString()) {
+        "https://api.dropboxapi.com/oauth2/token" -> {
+          respond(
+            content =
+              """{"error": "invalid_grant", "error_description": "refresh token is invalid"}""",
+            status = HttpStatusCode.BadRequest,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+          )
+        }
+        "https://content.dropboxapi.com/2/files/download" -> {
+          respond(
+            content = """{"error_summary": "expired_access_token/."}""",
+            status = HttpStatusCode.Unauthorized,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+          )
+        }
+        else -> respond(content = "not found", status = HttpStatusCode.NotFound)
+      }
+    }
+
+    val httpClient = HttpClient(mockEngine) { install(ContentNegotiation) { json(json) } }
+    val provider =
+      DropboxCloudServiceProvider(
+        httpClient = httpClient,
+        tokenProvider = tokenProvider,
+        onSignOut = {},
+      )
+
+    val exception = assertFailsWith<OAuthSessionExpiredException> { provider.download("test.json") }
+    assertEquals(ServiceType.DROPBOX, exception.serviceType)
+  }
+
+  @Test
+  fun should_not_throw_session_expired_on_transient_refresh_500() = runTest {
+    val tokenProvider = FakeTokenProvider()
+
+    val mockEngine = MockEngine { request ->
+      when (request.url.toString()) {
+        "https://api.dropboxapi.com/oauth2/token" -> {
+          respond(content = "internal error", status = HttpStatusCode.InternalServerError)
+        }
+        "https://content.dropboxapi.com/2/files/download" -> {
+          respond(
+            content = """{"error_summary": "expired_access_token/."}""",
+            status = HttpStatusCode.Unauthorized,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+          )
+        }
+        else -> respond(content = "not found", status = HttpStatusCode.NotFound)
+      }
+    }
+
+    val httpClient = HttpClient(mockEngine) { install(ContentNegotiation) { json(json) } }
+    val provider =
+      DropboxCloudServiceProvider(
+        httpClient = httpClient,
+        tokenProvider = tokenProvider,
+        onSignOut = {},
+      )
+
+    assertNull(provider.download("test.json"))
+  }
+
+  @Test
+  fun should_throw_session_expired_on_google_drive_invalid_grant() = runTest {
+    val tokenProvider = FakeTokenProvider()
+
+    val mockEngine = MockEngine { request ->
+      when {
+        request.url.toString() == "https://oauth2.googleapis.com/token" -> {
+          respond(
+            content =
+              """{"error": "invalid_grant", "error_description": "Token has been expired or revoked."}""",
+            status = HttpStatusCode.BadRequest,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+          )
+        }
+        request.url.toString().startsWith("https://www.googleapis.com/drive/v3/files") -> {
+          respond(content = "unauthorized", status = HttpStatusCode.Unauthorized)
+        }
+        else -> respond(content = "not found", status = HttpStatusCode.NotFound)
+      }
+    }
+
+    val httpClient = HttpClient(mockEngine) { install(ContentNegotiation) { json(json) } }
+    val provider =
+      GoogleDriveCloudServiceProvider(
+        httpClient = httpClient,
+        tokenProvider = tokenProvider,
+        onSignOut = {},
+      )
+
+    val exception = assertFailsWith<OAuthSessionExpiredException> { provider.download("test.json") }
+    assertEquals(ServiceType.GOOGLE_DRIVE, exception.serviceType)
   }
 }
 

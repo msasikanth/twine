@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.app.LocalAppCoroutineScope
@@ -463,6 +464,7 @@ internal fun PostActionsContextMenu(
     modifier = modifier.width(IntrinsicSize.Min),
     expanded = expanded,
     onDismissRequest = onDismissRequest,
+    offset = DpOffset.Zero,
   ) {
     PostActionsMenuItems(
       postLink = postLink,

@@ -53,6 +53,7 @@ import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
+import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.resources.icons.Bazqux
 import dev.sasikanth.rss.reader.resources.icons.Dropbox
 import dev.sasikanth.rss.reader.resources.icons.Freshrss
@@ -77,6 +78,7 @@ import twine.shared.generated.resources.settingsSyncSignIn
 import twine.shared.generated.resources.settingsSyncSignOut
 import twine.shared.generated.resources.settingsSyncStatusFailure
 import twine.shared.generated.resources.settingsSyncStatusIdle
+import twine.shared.generated.resources.settingsSyncStatusSessionExpired
 import twine.shared.generated.resources.settingsSyncStatusSuccess
 import twine.shared.generated.resources.settingsSyncStatusSyncing
 
@@ -169,7 +171,11 @@ internal fun CloudSyncSettingItem(
                 )
 
               is SettingsState.SyncProgress.Failure ->
-                stringResource(Res.string.settingsSyncStatusFailure)
+                if (syncProgress.exception is OAuthSessionExpiredException) {
+                  stringResource(Res.string.settingsSyncStatusSessionExpired)
+                } else {
+                  stringResource(Res.string.settingsSyncStatusFailure)
+                }
 
               else -> {
                 ""

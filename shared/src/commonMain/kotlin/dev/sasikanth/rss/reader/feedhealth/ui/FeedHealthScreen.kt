@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -93,7 +94,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -104,6 +104,7 @@ import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.SelectablePillChip
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthItem
@@ -332,100 +333,116 @@ internal fun FeedHealthContent(
       }
     val bottomAlphaProvider = remember(listState) { { if (listState.canScrollForward) 1f else 0f } }
 
-    Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .verticalAlphaEdgeFade(
-            topFadeSolidPx = topFadeSolidPx,
-            topFadeDistancePx = topFadeDistancePx,
-            topAlphaProvider = topAlphaProvider,
-            bottomFadeHeightPx = bottomFadeHeightPx,
-            bottomAlphaProvider = bottomAlphaProvider,
-          ),
-      contentAlignment = Alignment.TopCenter,
-    ) {
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().restrictContentWidth(),
-        state = listState,
-        contentPadding =
-          PaddingValues(
-            top = innerPadding.calculateTopPadding() + 8.dp,
-            bottom = navBarBottomPadding + 32.dp,
-          ),
+    Box(modifier = Modifier.fillMaxSize()) {
+      Box(
+        modifier =
+          Modifier.fillMaxSize()
+            .verticalAlphaEdgeFade(
+              topFadeSolidPx = topFadeSolidPx,
+              topFadeDistancePx = topFadeDistancePx,
+              topAlphaProvider = topAlphaProvider,
+              bottomFadeHeightPx = bottomFadeHeightPx,
+              bottomAlphaProvider = bottomAlphaProvider,
+            ),
+        contentAlignment = Alignment.TopCenter,
       ) {
-        if (state.items.isNotEmpty()) {
-          item(key = "SummaryHeader", contentType = "SummaryHeader") {
-            FeedHealthSummaryHeader(
-              state = state,
-              onRetryAllClick = { onEvent(FeedHealthEvent.RetryAllIssues) },
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-            )
-          }
+        LazyColumn(
+          modifier = Modifier.fillMaxSize().restrictContentWidth(),
+          state = listState,
+          contentPadding =
+            PaddingValues(
+              top = innerPadding.calculateTopPadding() + 8.dp,
+              bottom = navBarBottomPadding + 32.dp,
+            ),
+        ) {
+          if (state.items.isNotEmpty()) {
+            item(key = "SummaryHeader", contentType = "SummaryHeader") {
+              FeedHealthSummaryHeader(
+                state = state,
+                onRetryAllClick = { onEvent(FeedHealthEvent.RetryAllIssues) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+              )
+            }
 
-          if (state.isServerManagedWithoutHealth) {
-            item(key = "ServerManagedNotice", contentType = "Notice") {
-              Text(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
-                text = stringResource(Res.string.feedHealthServerManagedNotice),
-                style = MaterialTheme.typography.bodySmall,
-                color = AppTheme.colorScheme.onSurfaceVariant,
+            if (state.isServerManagedWithoutHealth) {
+              item(key = "ServerManagedNotice", contentType = "Notice") {
+                Text(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
+                  text = stringResource(Res.string.feedHealthServerManagedNotice),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = AppTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+
+            item(key = "FilterChips", contentType = "FilterChips") {
+              FeedHealthFilterRow(
+                state = state,
+                onSelectFilter = { onEvent(FeedHealthEvent.SelectFilter(it)) },
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
               )
             }
           }
 
-          item(key = "FilterChips", contentType = "FilterChips") {
-            FeedHealthFilterRow(
-              state = state,
-              onSelectFilter = { onEvent(FeedHealthEvent.SelectFilter(it)) },
-              modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-            )
-          }
-        }
-
-        val filteredItems = state.filteredItems
-        if (state.isLoaded && filteredItems.isEmpty()) {
-          item(key = "EmptyState", contentType = "EmptyState") {
-            FeedHealthEmptyState(
-              filter = state.selectedFilter,
-              hasAnyFeeds = state.items.isNotEmpty(),
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
-            )
-          }
-        } else {
-          itemsIndexed(
-            items = filteredItems,
-            key = { _, item -> item.id },
-            contentType = { _, _ -> "FeedHealthItem" },
-          ) { index, item ->
-            Column(modifier = Modifier.fillMaxWidth().animateItem()) {
-              FeedHealthRow(
-                item = item,
-                isRetrying = item.id in state.retryingFeedIds,
-                canRetry = state.canRetryFeeds,
-                canPause = state.canPauseFeeds,
-                onClick = { openFeedInfoSheet(item.id) },
-                onRetryClick = { onEvent(FeedHealthEvent.RetryFeed(item.id)) },
-                onTogglePauseClick = {
-                  onEvent(
-                    FeedHealthEvent.TogglePauseFeed(feedId = item.id, isPaused = !item.isPaused)
-                  )
-                },
-                onRemoveClick = {
-                  onEvent(FeedHealthEvent.RequestRemoveFeed(feedId = item.id, feedName = item.name))
-                },
-                modifier = Modifier.fillMaxWidth(),
+          val filteredItems = state.filteredItems
+          if (state.isLoaded && filteredItems.isEmpty()) {
+            item(key = "EmptyState", contentType = "EmptyState") {
+              FeedHealthEmptyState(
+                filter = state.selectedFilter,
+                hasAnyFeeds = state.items.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
               )
-
-              if (index < filteredItems.lastIndex) {
-                HorizontalDivider(
-                  modifier = Modifier.padding(horizontal = 24.dp),
-                  color = AppTheme.colorScheme.outlineVariant,
+            }
+          } else {
+            itemsIndexed(
+              items = filteredItems,
+              key = { _, item -> item.id },
+              contentType = { _, _ -> "FeedHealthItem" },
+            ) { index, item ->
+              Column(modifier = Modifier.fillMaxWidth().animateItem()) {
+                FeedHealthRow(
+                  item = item,
+                  isRetrying = item.id in state.retryingFeedIds,
+                  canRetry = state.canRetryFeeds,
+                  canPause = state.canPauseFeeds,
+                  onClick = { openFeedInfoSheet(item.id) },
+                  onRetryClick = { onEvent(FeedHealthEvent.RetryFeed(item.id)) },
+                  onTogglePauseClick = {
+                    onEvent(
+                      FeedHealthEvent.TogglePauseFeed(feedId = item.id, isPaused = !item.isPaused)
+                    )
+                  },
+                  onRemoveClick = {
+                    onEvent(
+                      FeedHealthEvent.RequestRemoveFeed(feedId = item.id, feedName = item.name)
+                    )
+                  },
+                  modifier = Modifier.fillMaxWidth(),
                 )
+
+                if (index < filteredItems.lastIndex) {
+                  HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    color = AppTheme.colorScheme.outlineVariant,
+                  )
+                }
               }
             }
           }
         }
       }
+
+      VerticalScrollbar(
+        listState = listState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(
+              top = innerPadding.calculateTopPadding() + 4.dp,
+              bottom = navBarBottomPadding + 8.dp,
+              end = 4.dp,
+            ),
+      )
     }
   }
 }
@@ -872,11 +889,7 @@ private fun FeedHealthSortButton(
       onClick = { showSortDropdown = true },
     )
 
-    DropdownMenu(
-      expanded = showSortDropdown,
-      onDismissRequest = { showSortDropdown = false },
-      offset = DpOffset(x = 0.dp, y = 8.dp),
-    ) {
+    DropdownMenu(expanded = showSortDropdown, onDismissRequest = { showSortDropdown = false }) {
       Text(
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 4.dp),
         text = stringResource(Res.string.feedHealthSortBy),

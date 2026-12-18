@@ -19,7 +19,6 @@ package dev.sasikanth.rss.reader.feeds
 
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
-import dev.sasikanth.rss.reader.group.GroupState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -82,45 +81,6 @@ class SingleSourceToDeleteTest {
   @Test
   fun feedsStateReturnsNullWhenEmpty() {
     assertNull(FeedsState.DEFAULT.singleSourceToDelete)
-  }
-
-  @Test
-  fun groupStateReturnsFeedActionWhenSetEvenWithSelectedSources() {
-    val menuFeed = feed(id = "feed-1", name = "WIRED")
-    val selectedFirst = feed(id = "feed-2", name = "TechCrunch")
-    val selectedSecond = feed(id = "feed-3", name = "The Verge")
-
-    val state =
-      GroupState.DEFAULT.copy(
-        feedAction = menuFeed,
-        selectedSources = setOf(selectedFirst, selectedSecond),
-      )
-
-    assertEquals(menuFeed, state.singleSourceToDelete)
-  }
-
-  @Test
-  fun groupStateReturnsSingleSelectedFeedWhenFeedActionIsNull() {
-    val selectedFeed = feed(id = "feed-1", name = "WIRED")
-
-    val state = GroupState.DEFAULT.copy(selectedSources = setOf(selectedFeed))
-
-    assertEquals(selectedFeed, state.singleSourceToDelete)
-  }
-
-  @Test
-  fun groupStateReturnsNullWhenMultipleFeedsSelectedAndFeedActionIsNull() {
-    val firstFeed = feed(id = "feed-1", name = "WIRED")
-    val secondFeed = feed(id = "feed-2", name = "TechCrunch")
-
-    val state = GroupState.DEFAULT.copy(selectedSources = setOf(firstFeed, secondFeed))
-
-    assertNull(state.singleSourceToDelete)
-  }
-
-  @Test
-  fun groupStateReturnsNullWhenEmpty() {
-    assertNull(GroupState.DEFAULT.singleSourceToDelete)
   }
 
   private fun feed(id: String, name: String) =

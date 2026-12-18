@@ -18,12 +18,14 @@ package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.paging.compose.LazyPagingItems
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
+import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
@@ -208,6 +211,7 @@ internal fun PostsList(
     contentPadding =
       PaddingValues(
         top = topContentPadding,
+        end = DesktopScrollbarContentEndPadding,
         bottom = PINNED_SOURCES_BOTTOM_BAR_HEIGHT + 120.dp + paddingValues.calculateBottomPadding(),
       ),
   ) {
@@ -232,12 +236,25 @@ internal fun PostsList(
 
     val posts = posts.invoke()
     val itemCount = posts.itemCount
+    val placeholderHeight =
+      when (homeViewMode) {
+        HomeViewMode.Compact -> 56.dp
+        HomeViewMode.Simple -> 116.dp
+        HomeViewMode.Default -> 144.dp
+        HomeViewMode.Expanded -> 320.dp
+      }
     items(
       count = itemCount,
       key = { index -> posts.peek(index)?.let(PostListKey::encode) ?: index },
-      contentType = { postItemContentType(homeViewMode) },
+      contentType = { index ->
+        if (posts.peek(index) == null) "PostListPlaceholder" else postItemContentType(homeViewMode)
+      },
     ) { index ->
-      val post = posts[index] ?: return@items
+      val post = posts[index]
+      if (post == null) {
+        Spacer(Modifier.requiredHeight(placeholderHeight))
+        return@items
+      }
       val highlighted = post.id == activeReaderPostId || index == selectedPostIndex
       val itemModifier = if (itemAnimationsEnabled) animatePostItem() else Modifier
       val markAboveCallback =

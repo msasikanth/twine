@@ -23,6 +23,7 @@ import dev.sasikanth.rss.reader.data.sync.FileCloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.auth.GOOGLE_DRIVE_CLIENT_ID
 import dev.sasikanth.rss.reader.data.sync.auth.GOOGLE_DRIVE_CLIENT_SECRET
 import dev.sasikanth.rss.reader.data.sync.auth.GoogleTokenResponse
+import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthTokenProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -42,7 +43,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -67,6 +71,8 @@ class GoogleDriveCloudServiceProvider(
 
   override val isPremium: Boolean = true
 
+  private val refreshMutex = Mutex()
+
   override fun isSignedIn(): Flow<Boolean> = tokenProvider.isSignedIn(cloudService)
 
   override suspend fun isSignedInImmediate(): Boolean =
@@ -76,12 +82,21 @@ class GoogleDriveCloudServiceProvider(
     onSignOut()
   }
 
-  private suspend fun refreshAccessToken(): String? {
-    val refreshToken = tokenProvider.getRefreshToken(cloudService) ?: return null
-    return try {
-      val response: GoogleTokenResponse =
-        httpClient
-          .submitForm(
+  private suspend fun refreshAccessToken(failedToken: String): String? =
+    refreshMutex.withLock {
+      val currentToken = tokenProvider.getAccessToken(cloudService)
+      if (!currentToken.isNullOrBlank() && currentToken != failedToken) {
+        return@withLock currentToken
+      }
+
+      val refreshToken = tokenProvider.getRefreshToken(cloudService)
+      if (refreshToken.isNullOrBlank()) {
+        throw OAuthSessionExpiredException(cloudService)
+      }
+
+      try {
+        val httpResponse =
+          httpClient.submitForm(
             url = "https://oauth2.googleapis.com/token",
             formParameters =
               Parameters.build {
@@ -91,25 +106,45 @@ class GoogleDriveCloudServiceProvider(
                 GOOGLE_DRIVE_CLIENT_SECRET?.let { append("client_secret", it) }
               },
           )
-          .body()
 
-      tokenProvider.saveAccessToken(cloudService, response.accessToken)
-      if (response.refreshToken != null) {
-        tokenProvider.saveRefreshToken(cloudService, response.refreshToken)
+        if (!httpResponse.status.isSuccess()) {
+          val errorBody = httpResponse.bodyAsText()
+          Logger.e {
+            "Failed to refresh Google Drive access token: ${httpResponse.status}. Body: $errorBody"
+          }
+          if (
+            (httpResponse.status == HttpStatusCode.BadRequest ||
+              httpResponse.status == HttpStatusCode.Unauthorized) &&
+              errorBody.contains("invalid_grant")
+          ) {
+            throw OAuthSessionExpiredException(cloudService)
+          }
+          return@withLock null
+        }
+
+        val response: GoogleTokenResponse = httpResponse.body()
+        tokenProvider.saveAccessToken(cloudService, response.accessToken)
+        if (response.refreshToken != null) {
+          tokenProvider.saveRefreshToken(cloudService, response.refreshToken)
+        }
+        response.accessToken
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: OAuthSessionExpiredException) {
+        throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Failed to refresh Google Drive access token" }
+        null
       }
-      response.accessToken
-    } catch (e: Exception) {
-      Logger.e(e) { "Failed to refresh Google Drive access token" }
-      null
     }
-  }
 
   private suspend fun executeWithToken(block: suspend (String) -> HttpResponse): HttpResponse {
-    val token = tokenProvider.getAccessToken(cloudService) ?: throw Exception("Not signed in")
+    val token =
+      tokenProvider.getAccessToken(cloudService) ?: throw OAuthSessionExpiredException(cloudService)
     var response = block(token)
 
     if (response.status == HttpStatusCode.Unauthorized) {
-      val newToken = refreshAccessToken()
+      val newToken = refreshAccessToken(failedToken = token)
       if (newToken != null) {
         response = block(newToken)
       }
@@ -187,6 +222,10 @@ class GoogleDriveCloudServiceProvider(
       }
 
       response.status.isSuccess()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: OAuthSessionExpiredException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Google Drive upload failed for $fileName" }
       false
@@ -214,6 +253,10 @@ class GoogleDriveCloudServiceProvider(
         }
         null
       }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: OAuthSessionExpiredException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Google Drive download failed for $fileName" }
       null
@@ -244,6 +287,10 @@ class GoogleDriveCloudServiceProvider(
         Logger.e { "Google Drive listFiles failed: ${response.status}. Body: $errorBody" }
         emptyList()
       }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: OAuthSessionExpiredException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Google Drive listFiles failed" }
       emptyList()
@@ -267,6 +314,10 @@ class GoogleDriveCloudServiceProvider(
       }
 
       response.status.isSuccess()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: OAuthSessionExpiredException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Google Drive deleteFile failed for $fileName" }
       false

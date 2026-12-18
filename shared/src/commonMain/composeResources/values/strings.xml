@@ -232,15 +232,24 @@
   <string name="feedsBottomBarNewFeed">New feed</string>
   <string name="actionPin">Pin</string>
   <string name="actionUnpin">Unpin</string>
+  <string name="unpinnedSourceSnackbar">Unpinned %1$s</string>
+  <plurals name="unpinnedSourcesSnackbar">
+    <item quantity="one">Unpinned %1$d source</item>
+    <item quantity="other">Unpinned %1$d sources</item>
+  </plurals>
   <string name="actionSelect">Select</string>
   <string name="actionDelete">Delete</string>
   <string name="actionAddTo">Add to</string>
   <string name="actionMoveTo">Move to</string>
   <string name="actionUngroup">Ungroup</string>
+  <string name="actionRename">Rename</string>
+  <string name="renameGroupTitle">Rename group</string>
   <string name="createGroup">Create group</string>
   <string name="createFeed">Add feed</string>
   <string name="groupNameHint">Name</string>
   <string name="feedGroupNoFeeds">No feeds</string>
+  <string name="feedGroupExpand">Expand group</string>
+  <string name="feedGroupCollapse">Collapse group</string>
   <string name="actionGroupsTooltip">Groups cannot be inside other groups.</string>
   <string name="groupAddNew">Add new</string>
   <string name="appBarAllFeeds">All feeds</string>
@@ -336,6 +345,9 @@
   <string name="settingsSyncStatusSyncing">Sync in progress</string>
   <string name="settingsSyncStatusSuccess">Synced • %1$s ago</string>
   <string name="settingsSyncStatusFailure">Sync failed</string>
+  <string name="settingsSyncStatusSessionExpired">Session expired</string>
+  <string name="settingsSyncSessionExpiredMessage">Sign in again to resume syncing.</string>
+  <string name="settingsSyncSignInFailed">Sign-in failed. Please try again.</string>
   <string name="settingSyncLabel">Sync</string>
   <string name="settingsSyncSignIn">Sign in</string>
   <string name="settingsSyncSignOut">Sign out</string>

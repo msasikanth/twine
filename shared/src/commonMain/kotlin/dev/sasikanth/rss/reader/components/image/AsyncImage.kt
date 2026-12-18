@@ -76,6 +76,7 @@ internal fun AsyncImage(
   crossfade: Boolean = true,
   placeholderMemoryCacheKey: MemoryCache.Key? = null,
   onSuccess: (() -> Unit)? = null,
+  onError: ((Throwable) -> Unit)? = null,
 ) {
   val context = LocalPlatformContext.current
   val shouldBlockImage = LocalBlockImage.current
@@ -97,9 +98,17 @@ internal fun AsyncImage(
           .build()
       }
     val onState: ((AsyncImagePainter.State) -> Unit)? =
-      remember(onSuccess) {
-        onSuccess?.let { callback ->
-          { state -> if (state is AsyncImagePainter.State.Success) callback() }
+      remember(onSuccess, onError) {
+        if (onSuccess == null && onError == null) {
+          null
+        } else {
+          { state ->
+            when (state) {
+              is AsyncImagePainter.State.Success -> onSuccess?.invoke()
+              is AsyncImagePainter.State.Error -> onError?.invoke(state.result.throwable)
+              else -> Unit
+            }
+          }
         }
       }
     coil3.compose.AsyncImage(

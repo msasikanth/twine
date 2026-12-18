@@ -17,8 +17,7 @@
 
 package dev.sasikanth.rss.reader.main.ui
 
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -37,6 +36,8 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,6 +52,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -66,9 +68,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -83,6 +85,7 @@ import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.app.AppNavigator
 import dev.sasikanth.rss.reader.app.FloatingPaneContainer
 import dev.sasikanth.rss.reader.app.FoldablePaneHostState
+import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.Screen
 import dev.sasikanth.rss.reader.app.inlineNavContentPanePadding
 import dev.sasikanth.rss.reader.app.inlineNavigationPaneWidth
@@ -92,6 +95,7 @@ import dev.sasikanth.rss.reader.app.rememberContentWashNavDecorator
 import dev.sasikanth.rss.reader.app.twineWashPopTransitionSpec
 import dev.sasikanth.rss.reader.app.twineWashPredictivePopTransitionSpec
 import dev.sasikanth.rss.reader.app.twineWashTransitionSpec
+import dev.sasikanth.rss.reader.feeds.FeedsEffect
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.resources.icons.Platform
@@ -105,6 +109,7 @@ import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -112,6 +117,12 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import kotlinx.serialization.modules.subclassesOfSealed
+import org.jetbrains.compose.resources.getPluralString
+import org.jetbrains.compose.resources.getString
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.undo
+import twine.shared.generated.resources.unpinnedSourceSnackbar
+import twine.shared.generated.resources.unpinnedSourcesSnackbar
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalSerializationApi::class)
 @Composable
@@ -125,7 +136,6 @@ internal fun MainScreen(
   insightsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
   openFeedHealth: () -> Unit,
-  openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   openAddFeedScreen: () -> Unit,
   openPaywall: () -> Unit,
@@ -200,6 +210,45 @@ internal fun MainScreen(
     }
 
   val focusManager = LocalFocusManager.current
+  val snackbarHostState = LocalSnackbarHostState.current
+
+  LaunchedEffect(feedsViewModel, snackbarHostState) {
+    var undoSnackbarJob: Job? = null
+    feedsViewModel.effects.collect { effect ->
+      when (effect) {
+        is FeedsEffect.ShowUnpinUndoSnackbar -> {
+          val activeSnackbar = snackbarHostState.currentSnackbarData
+          if (activeSnackbar != null) {
+            activeSnackbar.dismiss()
+          } else {
+            undoSnackbarJob?.cancel()
+          }
+          undoSnackbarJob = launch {
+            val message =
+              if (effect.sources.size == 1) {
+                getString(Res.string.unpinnedSourceSnackbar, effect.sources.first().name)
+              } else {
+                getPluralString(
+                  Res.plurals.unpinnedSourcesSnackbar,
+                  effect.sources.size,
+                  effect.sources.size,
+                )
+              }
+            val actionLabel = getString(Res.string.undo)
+            val result =
+              snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                duration = SnackbarDuration.Short,
+              )
+            if (result == SnackbarResult.ActionPerformed) {
+              feedsViewModel.dispatch(FeedsEvent.UndoUnpinSources(effect.sources))
+            }
+          }
+        }
+      }
+    }
+  }
 
   LaunchedEffect(drawerState.currentValue) {
     if (drawerState.currentValue == DrawerValue.Closed) {
@@ -325,7 +374,7 @@ internal fun MainScreen(
   }
 
   val drawerContent =
-    @Composable { isExpanded: Boolean ->
+    @Composable { isExpanded: Boolean, expansionProgress: (() -> Float)? ->
       val showCloseIcon = !hasInlineNavigation
       val dismissOnSelection = !hasInlineNavigation
 
@@ -362,7 +411,6 @@ internal fun MainScreen(
         },
         openFeedInfoSheet = openFeedInfoSheet,
         openFeedHealth = openFeedHealth,
-        openGroupScreen = openGroupScreen,
         openGroupSelectionSheet = openGroupSelectionSheet,
         openAddFeedScreen = openAddFeedScreen,
         openPaywall = openPaywall,
@@ -377,6 +425,7 @@ internal fun MainScreen(
           }
         },
         expanded = isExpanded,
+        expansionProgress = expansionProgress,
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
         wrapExpandedInFloatingPane = hasInlineNavigation && foldablePaneHostState != null,
@@ -411,26 +460,34 @@ internal fun MainScreen(
               onExpandedChange = setSideNavigationExpanded,
             )
       ) {
-        val sideNavigationWidthState =
-          animateDpAsState(
-            targetValue =
-              inlineNavigationPaneWidth(
-                isSideNavigationExpanded = isSideNavigationExpanded,
-                hasFloatingPane = hasFloatingPane,
-              ),
-            animationSpec = screenTransitionSpring(Dp.VisibilityThreshold),
+        val collapsedWidth =
+          inlineNavigationPaneWidth(
+            isSideNavigationExpanded = false,
+            hasFloatingPane = hasFloatingPane,
+          )
+        val expandedWidth =
+          inlineNavigationPaneWidth(
+            isSideNavigationExpanded = true,
+            hasFloatingPane = hasFloatingPane,
+          )
+        val expansionProgressState =
+          animateFloatAsState(
+            targetValue = if (isSideNavigationExpanded) 1f else 0f,
+            animationSpec = screenTransitionSpring(visibilityThreshold = 0.0005f),
           )
 
         Box(
           modifier =
-            Modifier.layout { measurable, constraints ->
-              val widthPx = (startSystemInset + sideNavigationWidthState.value).roundToPx()
+            Modifier.clipToBounds().layout { measurable, constraints ->
+              val progress = expansionProgressState.value.coerceIn(0f, 1f)
+              val currentWidth = lerp(collapsedWidth, expandedWidth, progress)
+              val widthPx = (startSystemInset + currentWidth).roundToPx()
               val placeable =
                 measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
               layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
             }
         ) {
-          drawerContent(isSideNavigationExpanded)
+          drawerContent(isSideNavigationExpanded) { expansionProgressState.value }
         }
 
         FloatingPaneContainer(
@@ -499,7 +556,7 @@ internal fun MainScreen(
               ) {
                 Box(modifier = Modifier.size(0.dp).focusable(true))
 
-                drawerContent(true)
+                drawerContent(true, null)
               }
             }
           },

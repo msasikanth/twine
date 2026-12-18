@@ -80,6 +80,8 @@ fun FeaturedImage(
   isActiveAndSettled: () -> Boolean = { true },
   sharedElementKey: String? = null,
   externalCornerRadiusProvider: (() -> Dp)? = null,
+  onSuccess: (() -> Unit)? = null,
+  onError: ((Throwable) -> Unit)? = null,
 ) {
   val sizeClass = LocalWindowSizeClass.current
   val imageMaxHeight =
@@ -161,16 +163,25 @@ fun FeaturedImage(
       }
 
     val onState: ((AsyncImagePainter.State) -> Unit)? =
-      remember(urlMayBeAnimated, shouldDisableAnimation, lastLoadedCacheKey) {
-        if (!urlMayBeAnimated) {
+      remember(urlMayBeAnimated, shouldDisableAnimation, lastLoadedCacheKey, onSuccess, onError) {
+        if (!urlMayBeAnimated && onSuccess == null && onError == null) {
           null
         } else {
           { state ->
-            if (state is AsyncImagePainter.State.Success) {
-              lastLoadedCacheKey.key = state.result.memoryCacheKey
-              if (!shouldDisableAnimation && state.result.image is BitmapImage) {
-                confirmedStatic = true
+            when (state) {
+              is AsyncImagePainter.State.Success -> {
+                if (urlMayBeAnimated) {
+                  lastLoadedCacheKey.key = state.result.memoryCacheKey
+                  if (!shouldDisableAnimation && state.result.image is BitmapImage) {
+                    confirmedStatic = true
+                  }
+                }
+                onSuccess?.invoke()
               }
+              is AsyncImagePainter.State.Error -> {
+                onError?.invoke(state.result.throwable)
+              }
+              else -> Unit
             }
           }
         }

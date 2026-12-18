@@ -323,6 +323,7 @@ class SettingsViewModel(
       is SettingsEvent.ToggleGroupByFeedNotifications -> toggleGroupByFeedNotifications(event.value)
       is SettingsEvent.ToggleDownloadFullContent -> toggleDownloadFullContent(event.value)
       is SettingsEvent.SyncClicked -> syncClicked(event.provider)
+      is SettingsEvent.ReauthenticateClicked -> reauthenticateClicked(event.serviceType)
       SettingsEvent.TriggerSync -> triggerSync()
       is SettingsEvent.SignOutClicked -> signOutClicked()
       SettingsEvent.ClearAuthUrl -> _state.update { it.copy(authUrlToOpen = null) }
@@ -384,8 +385,16 @@ class SettingsViewModel(
       if (isSignedIn) {
         syncCoordinator.triggerPull()
       } else {
-        oAuthManager.setPendingProvider(provider.cloudService)
         val authUrl = oAuthManager.getAuthUrl(provider.cloudService)
+        _state.update { it.copy(authUrlToOpen = authUrl) }
+      }
+    }
+  }
+
+  private fun reauthenticateClicked(serviceType: ServiceType) {
+    viewModelScope.launch {
+      val authUrl = oAuthManager.getAuthUrl(serviceType)
+      if (authUrl.isNotBlank()) {
         _state.update { it.copy(authUrlToOpen = authUrl) }
       }
     }
