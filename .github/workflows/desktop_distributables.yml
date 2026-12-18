@@ -18,7 +18,7 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.app_store_only && 'app-store' || 'all' }}
   cancel-in-progress: true
 
 permissions:
