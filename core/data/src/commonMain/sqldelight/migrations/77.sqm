@@ -1,0 +1,67 @@
+DROP INDEX IF EXISTS post_content_search_index_pending;
+
+DROP TRIGGER IF EXISTS post_search_fts_BEFORE_DELETE;
+DROP TRIGGER IF EXISTS post_search_fts_AFTER_UPDATE;
+DROP TRIGGER IF EXISTS post_search_fts_AFTER_INSERT;
+DROP TRIGGER IF EXISTS post_search_row_reset_on_article_clear;
+
+CREATE TABLE IF NOT EXISTS postSearchRow (
+  ftsRowId INTEGER PRIMARY KEY AUTOINCREMENT,
+  postId TEXT NOT NULL UNIQUE,
+  searchIndexVersion INTEGER NOT NULL DEFAULT 0,
+  createdAt INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT OR IGNORE INTO postSearchRow(ftsRowId, postId, searchIndexVersion, createdAt)
+SELECT
+  ps.rowid,
+  ps.id,
+  COALESCE(pc.searchIndexVersion, 2),
+  COALESCE(pc.createdAt, 0)
+FROM post_search ps
+LEFT JOIN postContent pc ON pc.id = ps.id;
+
+CREATE INDEX IF NOT EXISTS post_search_row_pending_index
+ON postSearchRow(createdAt DESC)
+WHERE searchIndexVersion < 2;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_fts_BEFORE_DELETE
+BEFORE DELETE ON post
+WHEN (SELECT COUNT(*) FROM post WHERE id = old.id) = 1
+BEGIN
+  DELETE FROM post_search
+  WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = old.id);
+  DELETE FROM postSearchRow WHERE postId = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_fts_AFTER_UPDATE
+AFTER UPDATE OF title, description, link ON post
+WHEN old.title != new.title OR old.description != new.description OR old.link != new.link
+BEGIN
+  UPDATE OR IGNORE post_search
+  SET title = new.title, description = new.description, link = new.link
+  WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = new.id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_fts_AFTER_INSERT
+AFTER INSERT ON post
+WHEN NOT EXISTS (SELECT 1 FROM postSearchRow WHERE postId = new.id)
+BEGIN
+  INSERT INTO postSearchRow(postId, createdAt)
+  VALUES (new.id, new.createdAt);
+  INSERT INTO post_search(rowid, id, title, description, authors, body, link)
+  VALUES (last_insert_rowid(), new.id, new.title, new.description, '', '', new.link);
+END;
+
+CREATE TRIGGER IF NOT EXISTS
+post_search_row_reset_on_article_clear
+AFTER UPDATE OF articleContent ON postContent
+WHEN old.articleContent IS NOT NULL AND new.articleContent IS NULL
+BEGIN
+  UPDATE postSearchRow
+  SET searchIndexVersion = 0
+  WHERE postId = new.id;
+END;

@@ -355,6 +355,17 @@ class RssRepository(
             )
           }
         }
+
+        preparedPosts
+          .map { it.postId }
+          .distinct()
+          .chunked(SQLITE_BATCH_SIZE)
+          .forEach { chunk ->
+            postContentQueries.markSearchIndexed(
+              version = CURRENT_SEARCH_INDEX_VERSION,
+              ids = chunk,
+            )
+          }
       }
     }
   }

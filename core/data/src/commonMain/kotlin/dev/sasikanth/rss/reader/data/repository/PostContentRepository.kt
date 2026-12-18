@@ -94,7 +94,9 @@ class PostContentRepository(
           resetSearchIndex = if (shouldBackfill) 1L else 0L,
           id = postId,
         )
-        if (!shouldBackfill) {
+        if (shouldBackfill) {
+          postContentQueries.markSearchIndexed(version = 0L, ids = listOf(postId))
+        } else {
           postSearchFTSQueries.updateSearchBody(body = extracted.plainText, id = postId)
         }
       }
@@ -184,6 +186,10 @@ class PostContentRepository(
             encodedAuthors = effectiveEncodedAuthors,
           )
         }
+        postContentQueries.markSearchIndexed(
+          version = CURRENT_SEARCH_INDEX_VERSION,
+          ids = listOf(postId),
+        )
       }
     }
   }

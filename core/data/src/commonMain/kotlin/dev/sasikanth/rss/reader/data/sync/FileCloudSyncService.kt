@@ -475,6 +475,17 @@ class FileCloudSyncService(
               )
             }
           }
+
+          contentUpserts
+            .map { it.remotePost.id }
+            .distinct()
+            .chunked(SQLITE_BATCH_SIZE)
+            .forEach { chunk ->
+              postContentQueries.markSearchIndexed(
+                version = CURRENT_SEARCH_INDEX_VERSION,
+                ids = chunk,
+              )
+            }
         }
       }
     }
