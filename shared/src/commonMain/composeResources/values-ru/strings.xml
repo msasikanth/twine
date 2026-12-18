@@ -239,6 +239,8 @@
   <string name="actionAddTo">Добавить к</string>
   <string name="actionMoveTo">Перейти к</string>
   <string name="actionUngroup">Разгруппировать</string>
+  <string name="actionRename">Rename</string>
+  <string name="renameGroupTitle">Rename group</string>
   <string name="createGroup">Создать группу</string>
   <string name="createFeed">Добавить канал</string>
   <string name="groupNameHint">Имя</string>
