@@ -43,7 +43,9 @@ jobs:
           echo "{\"version_code\": $ORG_GRADLE_PROJECT_VERSION_CODE, \"version_name\": \"$ORG_GRADLE_PROJECT_VERSION_NAME\"}" > foss_release.json
 
       - name: Decrypt secrets
-        run: gpg --batch --yes --quiet --decrypt --passphrase=${{ secrets.KEYSTORE_ENCRYPT_KEY }} --output release/reader.jks release/reader.gpg
+        env:
+          KEYSTORE_ENCRYPT_KEY: ${{ secrets.KEYSTORE_ENCRYPT_KEY }}
+        run: gpg --batch --yes --quiet --decrypt --passphrase="$KEYSTORE_ENCRYPT_KEY" --output release/reader.jks release/reader.gpg
 
       - name: Build FOSS release artifact
         run: ./gradlew --no-daemon androidApp:assembleFossRelease -Ptwine.isFoss=true
