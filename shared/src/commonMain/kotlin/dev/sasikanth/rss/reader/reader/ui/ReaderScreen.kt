@@ -218,6 +218,7 @@ internal fun ReaderScreen(
   pageViewModelFactory: @Composable (ResolvedPost) -> ReaderPageViewModel,
   onBack: () -> Unit,
   openPaywall: () -> Unit,
+  openCurrentlyPlaying: () -> Unit = {},
   onImageClick: (ImageClickEvent) -> Unit,
   toggleLightStatusBar: (Boolean) -> Unit,
   toggleLightNavBar: (Boolean) -> Unit,
@@ -1294,6 +1295,7 @@ internal fun ReaderScreen(
                 settledPost = settledPost,
                 settledPageViewModel = settledPageViewModel,
                 viewModel = viewModel,
+                openCurrentlyPlaying = openCurrentlyPlaying,
                 isHeroVisible = podcastHeroVisibility[settledPost.id] ?: true,
                 isParentThemeDark = isParentThemeDark,
                 isDarkTheme = isDarkTheme,
@@ -1385,6 +1387,7 @@ private fun ReaderSettledActionsPanel(
   settledPost: ResolvedPost,
   settledPageViewModel: ReaderPageViewModel,
   viewModel: ReaderViewModel,
+  openCurrentlyPlaying: () -> Unit,
   isHeroVisible: Boolean,
   isParentThemeDark: Boolean,
   isDarkTheme: Boolean,
@@ -1438,6 +1441,7 @@ private fun ReaderSettledActionsPanel(
     openReaderViewSettings = {
       viewModel.dispatch(ReaderEvent.ShowPanelContent(ReaderPanelContent.Customizations))
     },
+    openCurrentlyPlaying = openCurrentlyPlaying,
     openPlayer = { targetPostId ->
       viewModel.dispatch(ReaderEvent.ShowPanelContent(ReaderPanelContent.Player(targetPostId)))
     },
@@ -1504,6 +1508,7 @@ private fun ReaderActionsPanel(
   loadFullArticleClick: () -> Unit,
   watchVideoClick: () -> Unit,
   openReaderViewSettings: () -> Unit,
+  openCurrentlyPlaying: () -> Unit,
   openPlayer: (targetPostId: String) -> Unit,
   openSleepTimer: (targetPostId: String, openedFromPlayer: Boolean) -> Unit,
   collapsePanel: () -> Unit,
@@ -1635,7 +1640,7 @@ private fun ReaderActionsPanel(
               isPlaying = activeAudio.isPlaying,
               isBuffering = activeAudio.isBuffering,
               progress = activeProgress,
-              onOpenClick = { playingPostId?.let { openPlayer(it) } },
+              onOpenClick = openCurrentlyPlaying,
               onPlayPauseClick = {
                 if (activeAudio.isPlaying) {
                   onPauseClick()

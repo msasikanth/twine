@@ -858,6 +858,7 @@ fun App(
               readerViewModel = readerViewModel,
               readerPageViewModel = readerPageViewModel,
               navigator = navigator,
+              openCurrentlyPlaying = openCurrentlyPlaying,
               toggleLightStatusBar = toggleLightStatusBar,
               toggleLightNavBar = toggleLightNavBar,
               modifier = screenModifier,

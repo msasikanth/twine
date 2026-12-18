@@ -359,10 +359,15 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 .map { it.activeSource?.id }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect {
+                .collect { activeSourceId ->
                   foldablePaneHostState.lastAutoSelectedKey = null
                   foldablePaneHostState.isAutoSelectedReader = false
-                  if (navigator.backStack.lastOrNull() is Screen.Reader) {
+                  val top = navigator.backStack.lastOrNull()
+                  if (
+                    top is Screen.Reader &&
+                      !(activeSourceId == null &&
+                        top.readerScreenArgs.fromScreen == FromScreen.AudioPlayer)
+                  ) {
                     navigator.goBack()
                   }
                 }
@@ -761,6 +766,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
   readerViewModel: (SavedStateHandle) -> ReaderViewModel,
   readerPageViewModel: (ResolvedPost) -> ReaderPageViewModel,
   navigator: AppNavigator,
+  openCurrentlyPlaying: () -> Unit,
   toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
   toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
   modifier: Modifier = Modifier,
@@ -837,6 +843,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
             navigator.goBack()
           },
           openPaywall = { navigator.navigate(Screen.Paywall) },
+          openCurrentlyPlaying = openCurrentlyPlaying,
           onImageClick = { event ->
             postSharedTransitionState.onImageViewerOpened(event.sharedElementKey)
             navigator.navigate(
