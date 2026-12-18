@@ -326,6 +326,9 @@
   <string name="settingsSyncStatusSyncing">Eşzamanlanıyor…</string>
   <string name="settingsSyncStatusSuccess">Eşzamanlandı • %1$s önce</string>
   <string name="settingsSyncStatusFailure">Eşzamanlama başarısız</string>
+  <string name="settingsSyncStatusSessionExpired">Session expired</string>
+  <string name="settingsSyncSessionExpiredMessage">Sign in again to resume syncing.</string>
+  <string name="settingsSyncSignInFailed">Sign-in failed. Please try again.</string>
   <string name="settingSyncLabel">Eşzamanla</string>
   <string name="settingsSyncSignIn">Giriş yap</string>
   <string name="settingsSyncSignOut">Çıkış yap</string>
