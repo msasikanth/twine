@@ -227,6 +227,11 @@
   <string name="feedsBottomBarNewFeed">New feed</string>
   <string name="actionPin">Pin</string>
   <string name="actionUnpin">Unpin</string>
+  <string name="unpinnedSourceSnackbar">Unpinned %1$s</string>
+  <plurals name="unpinnedSourcesSnackbar">
+    <item quantity="one">Unpinned %1$d source</item>
+    <item quantity="other">Unpinned %1$d sources</item>
+  </plurals>
   <string name="actionSelect">चुनें</string>
   <string name="actionDelete">Delete</string>
   <string name="actionAddTo">Add to</string>
