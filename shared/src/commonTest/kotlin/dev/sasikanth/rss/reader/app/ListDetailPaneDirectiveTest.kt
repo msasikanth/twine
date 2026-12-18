@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.main.ui.inlineNavigationTransitionAlphas
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsSection
@@ -757,5 +758,35 @@ class ListDetailPaneDirectiveTest {
         velocityThresholdPx = velocityThreshold,
       )
     )
+  }
+
+  @Test
+  fun inlineNavigationTransitionAlphas_separatesCollapsedAndExpandedPhases() {
+    val collapsed = inlineNavigationTransitionAlphas(0f)
+    assertEquals(1f, collapsed.collapsedAlpha)
+    assertEquals(0f, collapsed.expandedSurfaceAlpha)
+    assertEquals(0f, collapsed.expandedContentAlpha)
+
+    val expanded = inlineNavigationTransitionAlphas(1f)
+    assertEquals(0f, expanded.collapsedAlpha)
+    assertEquals(1f, expanded.expandedSurfaceAlpha)
+    assertEquals(1f, expanded.expandedContentAlpha)
+
+    assertEquals(collapsed, inlineNavigationTransitionAlphas(-0.2f))
+    assertEquals(expanded, inlineNavigationTransitionAlphas(1.2f))
+
+    var prevCollapsed = 1f
+    var prevSurface = 0f
+    var prevContent = 0f
+    for (step in 0..100) {
+      val alphas = inlineNavigationTransitionAlphas(step / 100f)
+      assertTrue(alphas.collapsedAlpha <= prevCollapsed + 1e-6f)
+      assertTrue(alphas.expandedSurfaceAlpha >= prevSurface - 1e-6f)
+      assertTrue(alphas.expandedContentAlpha >= prevContent - 1e-6f)
+      assertTrue(minOf(alphas.collapsedAlpha, alphas.expandedContentAlpha) < 0.2f)
+      prevCollapsed = alphas.collapsedAlpha
+      prevSurface = alphas.expandedSurfaceAlpha
+      prevContent = alphas.expandedContentAlpha
+    }
   }
 }

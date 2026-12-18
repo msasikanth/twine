@@ -17,8 +17,7 @@
 
 package dev.sasikanth.rss.reader.main.ui
 
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -53,6 +52,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -68,9 +68,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -375,7 +375,7 @@ internal fun MainScreen(
   }
 
   val drawerContent =
-    @Composable { isExpanded: Boolean ->
+    @Composable { isExpanded: Boolean, expansionProgress: (() -> Float)? ->
       val showCloseIcon = !hasInlineNavigation
       val dismissOnSelection = !hasInlineNavigation
 
@@ -427,6 +427,7 @@ internal fun MainScreen(
           }
         },
         expanded = isExpanded,
+        expansionProgress = expansionProgress,
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
         wrapExpandedInFloatingPane = hasInlineNavigation && foldablePaneHostState != null,
@@ -461,26 +462,34 @@ internal fun MainScreen(
               onExpandedChange = setSideNavigationExpanded,
             )
       ) {
-        val sideNavigationWidthState =
-          animateDpAsState(
-            targetValue =
-              inlineNavigationPaneWidth(
-                isSideNavigationExpanded = isSideNavigationExpanded,
-                hasFloatingPane = hasFloatingPane,
-              ),
-            animationSpec = screenTransitionSpring(Dp.VisibilityThreshold),
+        val collapsedWidth =
+          inlineNavigationPaneWidth(
+            isSideNavigationExpanded = false,
+            hasFloatingPane = hasFloatingPane,
+          )
+        val expandedWidth =
+          inlineNavigationPaneWidth(
+            isSideNavigationExpanded = true,
+            hasFloatingPane = hasFloatingPane,
+          )
+        val expansionProgressState =
+          animateFloatAsState(
+            targetValue = if (isSideNavigationExpanded) 1f else 0f,
+            animationSpec = screenTransitionSpring(visibilityThreshold = 0.0005f),
           )
 
         Box(
           modifier =
-            Modifier.layout { measurable, constraints ->
-              val widthPx = (startSystemInset + sideNavigationWidthState.value).roundToPx()
+            Modifier.clipToBounds().layout { measurable, constraints ->
+              val progress = expansionProgressState.value.coerceIn(0f, 1f)
+              val currentWidth = lerp(collapsedWidth, expandedWidth, progress)
+              val widthPx = (startSystemInset + currentWidth).roundToPx()
               val placeable =
                 measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
               layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
             }
         ) {
-          drawerContent(isSideNavigationExpanded)
+          drawerContent(isSideNavigationExpanded) { expansionProgressState.value }
         }
 
         FloatingPaneContainer(
@@ -549,7 +558,7 @@ internal fun MainScreen(
               ) {
                 Box(modifier = Modifier.size(0.dp).focusable(true))
 
-                drawerContent(true)
+                drawerContent(true, null)
               }
             }
           },
