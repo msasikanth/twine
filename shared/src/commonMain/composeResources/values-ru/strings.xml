@@ -328,6 +328,9 @@
   <string name="settingsSyncStatusSyncing">Синхронизация...</string>
   <string name="settingsSyncStatusSuccess">Синхронизировано • %1$s назад</string>
   <string name="settingsSyncStatusFailure">Ошибка синхронизации</string>
+  <string name="settingsSyncStatusSessionExpired">Session expired</string>
+  <string name="settingsSyncSessionExpiredMessage">Sign in again to resume syncing.</string>
+  <string name="settingsSyncSignInFailed">Sign-in failed. Please try again.</string>
   <string name="settingSyncLabel">Синхронизация</string>
   <string name="settingsSyncSignIn">Войти</string>
   <string name="settingsSyncSignOut">Выйти</string>
