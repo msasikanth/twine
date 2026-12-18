@@ -382,7 +382,7 @@
   <string name="onboardingPlansFeatureFeedsFree">До %1$d</string>
   <string name="onboardingPlansFeatureFeedsPro">Без ограничений</string>
   <string name="onboardingPlansFeatureSyncTitle">Облачная синхронизация</string>
-  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux &amp; Google Drive</string>
+  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux, Nextcloud News &amp; Google Drive</string>
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">Все сервисы</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Персонализация</string>

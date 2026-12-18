@@ -87,6 +87,9 @@ import dev.sasikanth.rss.reader.main.ui.MainScreen
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
 import dev.sasikanth.rss.reader.miniflux.ui.MINIFLUX_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.miniflux.ui.MinifluxLoginScreen
+import dev.sasikanth.rss.reader.nextcloudnews.NextcloudNewsLoginViewModel
+import dev.sasikanth.rss.reader.nextcloudnews.ui.NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY
+import dev.sasikanth.rss.reader.nextcloudnews.ui.NextcloudNewsLoginScreen
 import dev.sasikanth.rss.reader.onboarding.OnboardingPlansViewModel
 import dev.sasikanth.rss.reader.onboarding.OnboardingViewModel
 import dev.sasikanth.rss.reader.onboarding.ui.OnboardingPlansScreen
@@ -205,6 +208,7 @@ fun EntryProviderScope<NavKey>.accountSelectionScreen(
       openFreshRssLogin = { navigator.navigate(Screen.FreshRssLogin) },
       openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
       openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
+      openNextcloudNewsLogin = { navigator.navigate(Screen.NextcloudNewsLogin) },
       goBack = { navigator.goBack() },
     )
   }
@@ -474,6 +478,14 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   navigator.consumeResult(BAZQUX_LOGIN_SUCCESS_KEY)
                 }
                 .launchIn(this)
+              navigator
+                .result(NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY)
+                .filter { it }
+                .onEach {
+                  viewModel.dispatch(SettingsEvent.TriggerSync)
+                  navigator.consumeResult(NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY)
+                }
+                .launchIn(this)
             }
 
             val selectedSection =
@@ -634,6 +646,7 @@ fun EntryProviderScope<NavKey>.settingsServicesScreen(
         openFreshRssLogin = { navigator.navigate(Screen.FreshRssLogin) },
         openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
         openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
+        openNextcloudNewsLogin = { navigator.navigate(Screen.NextcloudNewsLogin) },
         showNavigationIcon = !twoPaneActive,
       )
     }
@@ -751,6 +764,25 @@ fun EntryProviderScope<NavKey>.bazQuxLoginScreen(
       viewModel = viewModel,
       onLoginSuccess = {
         navigator.setResult(BAZQUX_LOGIN_SUCCESS_KEY, true)
+        navigator.goBack()
+      },
+      goBack = { navigator.goBack() },
+    )
+  }
+}
+
+fun EntryProviderScope<NavKey>.nextcloudNewsLoginScreen(
+  nextcloudNewsLoginViewModel: () -> NextcloudNewsLoginViewModel,
+  navigator: AppNavigator,
+  modifier: Modifier = Modifier,
+) {
+  entry<Screen.NextcloudNewsLogin> {
+    val viewModel = viewModel { nextcloudNewsLoginViewModel() }
+    NextcloudNewsLoginScreen(
+      modifier = modifier,
+      viewModel = viewModel,
+      onLoginSuccess = {
+        navigator.setResult(NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY, true)
         navigator.goBack()
       },
       goBack = { navigator.goBack() },
