@@ -288,6 +288,12 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
             top.isPrimarySettingsDetailRoute()
         }
       }
+    val isReaderDetailOpen by
+      remember(navigator) {
+        derivedStateOf {
+          navigator.backStack.lastOrNull { !it.isBottomSheetOverlay() } is Screen.Reader
+        }
+      }
     val floatingPaneEnabled = isFloatingPaneLayout.value
     val floatingDrawerEnabled = hasFloatingDrawerDeck.value
     val twoPaneActive = isTwoPane.value
@@ -394,6 +400,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   "home:${homeState.activeSource?.id}:${homeState.postsType}:${homeState.postsSortOrder}",
                 )
               },
+              showNowPlaying = !(twoPaneActive && isReaderDetailOpen),
             )
           },
           searchContent = { goBack ->
