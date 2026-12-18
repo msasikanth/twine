@@ -29,6 +29,7 @@ import dev.sasikanth.rss.reader.core.model.remote.nextcloudnews.NextcloudNewsSta
 import dev.sasikanth.rss.reader.core.model.remote.nextcloudnews.NextcloudNewsUser
 import dev.sasikanth.rss.reader.core.model.remote.nextcloudnews.NextcloudNewsVersionPayload
 import dev.sasikanth.rss.reader.core.model.remote.nextcloudnews.NextcloudOcsUserResponse
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -48,6 +49,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -178,6 +180,9 @@ class NextcloudNewsSource(
           version = versionPayload.version,
         )
       } catch (e: Exception) {
+        if (e is CancellationException || e.isLocalNetworkPermissionRequired()) {
+          throw e
+        }
         null
       }
     }

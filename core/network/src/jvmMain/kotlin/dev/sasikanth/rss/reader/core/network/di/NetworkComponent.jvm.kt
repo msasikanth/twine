@@ -12,6 +12,8 @@
 package dev.sasikanth.rss.reader.core.network.di
 
 import dev.sasikanth.rss.reader.app.AppInfo
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
+import dev.sasikanth.rss.reader.core.network.localnetwork.NoOpLocalNetworkPermissionManager
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -20,6 +22,10 @@ import me.tatarka.inject.annotations.Provides
 import okhttp3.Protocol
 
 actual interface NetworkComponent {
+
+  @Provides
+  @AppScope
+  fun NoOpLocalNetworkPermissionManager.bind(): LocalNetworkPermissionManager = this
 
   @Provides
   @AppScope
