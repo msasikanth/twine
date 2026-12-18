@@ -126,21 +126,21 @@ internal class WindowStateStore(private val dataStore: DataStore<Preferences>) {
     }
   }
 
-  private companion object {
-    val KEY_X = floatPreferencesKey("desktop_window_x")
-    val KEY_Y = floatPreferencesKey("desktop_window_y")
-    val KEY_WIDTH = floatPreferencesKey("desktop_window_width")
-    val KEY_HEIGHT = floatPreferencesKey("desktop_window_height")
-    val KEY_PLACEMENT = stringPreferencesKey("desktop_window_placement")
+  companion object {
+    private val KEY_X = floatPreferencesKey("desktop_window_x")
+    private val KEY_Y = floatPreferencesKey("desktop_window_y")
+    private val KEY_WIDTH = floatPreferencesKey("desktop_window_width")
+    private val KEY_HEIGHT = floatPreferencesKey("desktop_window_height")
+    private val KEY_PLACEMENT = stringPreferencesKey("desktop_window_placement")
 
-    const val DEFAULT_WIDTH = 1200f
-    const val DEFAULT_HEIGHT = 800f
+    private const val DEFAULT_WIDTH = 1200f
+    private const val DEFAULT_HEIGHT = 800f
     const val MIN_WIDTH = 480f
     const val MIN_HEIGHT = 360f
 
     // How much of the window's top edge must land on a screen for the saved position to be
     // reused, so the title bar stays reachable.
-    const val MIN_VISIBLE_TITLE_BAR_WIDTH = 100
-    const val TITLE_BAR_HEIGHT = 32
+    private const val MIN_VISIBLE_TITLE_BAR_WIDTH = 100
+    private const val TITLE_BAR_HEIGHT = 32
   }
 }

@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.ShortcutDispatcher
 import java.awt.Color
 import java.awt.Desktop
+import java.awt.Dimension
 import java.awt.Image
 import java.awt.image.BufferedImage
 import java.io.File
@@ -85,6 +86,8 @@ fun main() {
       // platforms ignore the client property.
       DisposableEffect(Unit) {
         window.iconImages = AppIcon.images
+        window.minimumSize =
+          Dimension(WindowStateStore.MIN_WIDTH.toInt(), WindowStateStore.MIN_HEIGHT.toInt())
         window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
         DesktopWindowChrome.listener = { argb -> window.background = Color(argb, true) }
         onDispose { DesktopWindowChrome.listener = null }
