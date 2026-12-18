@@ -118,6 +118,7 @@ import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
+import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.collections.immutable.ImmutableList
@@ -177,11 +178,14 @@ internal fun ActiveSearchFilterChips(
   onClearAuthorClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val scrollState = rememberScrollState()
+
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .horizontalScroll(rememberScrollState())
+        .scrollOnMouseWheel(scrollState)
+        .horizontalScroll(scrollState)
         .padding(horizontal = 16.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,

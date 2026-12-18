@@ -52,6 +52,7 @@ import dev.sasikanth.rss.reader.resources.icons.Palette
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.availableThemeVariants
+import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -94,6 +95,7 @@ internal fun ReaderCustomizationsContent(
 
     LazyRow(
       state = themeVariantListState,
+      modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(themeVariantListState),
       contentPadding = ThemeVariantRowPadding,
       horizontalArrangement = Arrangement.spacedBy(16.dp),
       verticalAlignment = Alignment.Top,

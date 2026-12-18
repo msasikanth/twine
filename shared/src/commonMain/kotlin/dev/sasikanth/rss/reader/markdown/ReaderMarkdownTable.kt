@@ -67,6 +67,7 @@ import com.mikepenz.markdown.compose.LocalMarkdownDimens
 import com.mikepenz.markdown.compose.LocalMarkdownInlineContent
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.compose.elements.MarkdownDivider
+import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.findChildOfType
@@ -122,6 +123,7 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
     if (cellWidth < CompactTableCellWidth) CompactTableCellPadding else dimens.tableCellPadding
   val tableWidth = columnCount * cellWidth
   val scrollable = maxWidth <= tableWidth
+  val scrollState = if (scrollable) rememberScrollState() else null
   val tableShape =
     remember(dimens.tableCornerSize) { SmoothRoundedCornerShape(dimens.tableCornerSize) }
 
@@ -134,44 +136,53 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
         }
   ) {
     val columnModifier =
-      if (scrollable) {
-        Modifier.horizontalScroll(rememberScrollState()).requiredWidth(tableWidth)
+      if (scrollState != null) {
+        Modifier.horizontalScroll(scrollState).requiredWidth(tableWidth)
       } else {
         Modifier.fillMaxWidth()
       }
 
-    Column(modifier = columnModifier) {
-      var rowIndex = 1
-      model.node.children.forEach { child ->
-        when (child.type) {
-          GFMElementTypes.HEADER ->
-            ReaderTableRow(
-              content = model.content,
-              row = child,
-              tableWidth = tableWidth,
-              style = model.typography.table,
-              cellPadding = cellPadding,
-              alignments = alignments,
-              weights = weights,
-              rowIndex = 0,
-              annotatorSettings = annotatorSettings,
-            )
-          GFMElementTypes.ROW -> {
-            ReaderTableRow(
-              content = model.content,
-              row = child,
-              tableWidth = tableWidth,
-              style = model.typography.table,
-              cellPadding = cellPadding,
-              alignments = alignments,
-              weights = weights,
-              rowIndex = rowIndex,
-              annotatorSettings = annotatorSettings,
-            )
-            rowIndex++
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Column(modifier = columnModifier) {
+        var rowIndex = 1
+        model.node.children.forEach { child ->
+          when (child.type) {
+            GFMElementTypes.HEADER ->
+              ReaderTableRow(
+                content = model.content,
+                row = child,
+                tableWidth = tableWidth,
+                style = model.typography.table,
+                cellPadding = cellPadding,
+                alignments = alignments,
+                weights = weights,
+                rowIndex = 0,
+                annotatorSettings = annotatorSettings,
+              )
+            GFMElementTypes.ROW -> {
+              ReaderTableRow(
+                content = model.content,
+                row = child,
+                tableWidth = tableWidth,
+                style = model.typography.table,
+                cellPadding = cellPadding,
+                alignments = alignments,
+                weights = weights,
+                rowIndex = rowIndex,
+                annotatorSettings = annotatorSettings,
+              )
+              rowIndex++
+            }
+            GFMTokenTypes.TABLE_SEPARATOR -> MarkdownDivider()
           }
-          GFMTokenTypes.TABLE_SEPARATOR -> MarkdownDivider()
         }
+      }
+
+      if (scrollState != null) {
+        HorizontalScrollbar(
+          scrollState = scrollState,
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        )
       }
     }
   }

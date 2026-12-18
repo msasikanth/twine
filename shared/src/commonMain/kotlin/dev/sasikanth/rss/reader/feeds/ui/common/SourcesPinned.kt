@@ -52,6 +52,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -62,6 +63,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
+import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -89,35 +91,44 @@ internal fun LazyListScope.pinnedSources(
           },
         )
 
-      LazyRow(
-        state = lazyListState,
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).animateItem(),
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).animateItem()
       ) {
-        items(
-          items = pinnedSources,
-          key = { "PinnedSource: ${it.id}" },
-          contentType = { it.sourceType },
-        ) { source ->
-          ReorderableItem(state = reorderableLazyRowState, key = "PinnedSource: ${source.id}") {
-            isDragging ->
-            val interactionSource = remember { MutableInteractionSource() }
+        LazyRow(
+          state = lazyListState,
+          contentPadding = PaddingValues(horizontal = 16.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(lazyListState),
+        ) {
+          items(
+            items = pinnedSources,
+            key = { "PinnedSource: ${it.id}" },
+            contentType = { it.sourceType },
+          ) { source ->
+            ReorderableItem(state = reorderableLazyRowState, key = "PinnedSource: ${source.id}") {
+              isDragging ->
+              val interactionSource = remember { MutableInteractionSource() }
 
-            PinnedSourceItem(
-              source = source,
-              selected = activeSource?.id == source.id,
-              onSourceClick = onSourceClick,
-              onRemoveClick = onPinClick,
-              isDragging = isDragging,
-              modifier =
-                Modifier.longPressDraggableHandle(
-                  onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                  interactionSource = interactionSource,
-                ),
-            )
+              PinnedSourceItem(
+                source = source,
+                selected = activeSource?.id == source.id,
+                onSourceClick = onSourceClick,
+                onRemoveClick = onPinClick,
+                isDragging = isDragging,
+                modifier =
+                  Modifier.longPressDraggableHandle(
+                    onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    interactionSource = interactionSource,
+                  ),
+              )
+            }
           }
         }
+
+        HorizontalScrollbar(
+          listState = lazyListState,
+          modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 16.dp),
+        )
       }
     }
   }

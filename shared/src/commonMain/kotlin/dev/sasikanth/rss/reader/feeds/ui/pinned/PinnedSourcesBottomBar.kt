@@ -58,6 +58,7 @@ import dev.sasikanth.rss.reader.ui.FloatingBottomBarSharedTransition
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.utils.BOTTOM_BAR_MAX_WIDTH
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
+import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlinx.collections.immutable.ImmutableList
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -215,7 +216,7 @@ internal fun RowScope.PinnedSourcesBottomBarContent(
   LazyRow(
     state = lazyListState,
     modifier =
-      Modifier.weight(1f).fillMaxHeight().drawWithCache {
+      Modifier.weight(1f).fillMaxHeight().scrollOnMouseWheel(lazyListState).drawWithCache {
         val fadeWidth = BOTTOM_BAR_FADE_WIDTH.toPx()
         val fadeSize = size.copy(width = fadeWidth)
         val startMask =

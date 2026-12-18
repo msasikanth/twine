@@ -19,7 +19,9 @@ package dev.sasikanth.rss.reader.components
 
 import androidx.compose.foundation.ScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar as DesktopVerticalScrollbar
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.v2.ScrollbarAdapter
@@ -38,28 +40,34 @@ internal actual fun VerticalScrollbar(
   reverseLayout: Boolean,
 ) {
   val adapter = remember(listState) { MeasuredLazyListScrollbarAdapter(listState) }
-  val onSurfaceVariant = AppTheme.colorScheme.onSurfaceVariant
-  val style =
-    remember(onSurfaceVariant) {
-      ScrollbarStyle(
-        minimalHeight = 32.dp,
-        thickness = 6.dp,
-        shape = RoundedCornerShape(percent = 50),
-        hoverDurationMillis = 200,
-        unhoverColor = onSurfaceVariant.copy(alpha = 0.24f),
-        hoverColor = onSurfaceVariant.copy(alpha = 0.56f),
-      )
-    }
 
   DesktopVerticalScrollbar(
     adapter = adapter,
     modifier = modifier,
     reverseLayout = reverseLayout,
-    style = style,
+    style = rememberTwineScrollbarStyle(),
   )
 }
 
-private class MeasuredLazyListScrollbarAdapter(private val listState: LazyListState) :
+@Composable
+internal fun rememberTwineScrollbarStyle(): ScrollbarStyle {
+  val onSurfaceVariant = AppTheme.colorScheme.onSurfaceVariant
+  return remember(onSurfaceVariant) {
+    ScrollbarStyle(
+      minimalHeight = 32.dp,
+      thickness = 6.dp,
+      shape = RoundedCornerShape(percent = 50),
+      hoverDurationMillis = 200,
+      unhoverColor = onSurfaceVariant.copy(alpha = 0.24f),
+      hoverColor = onSurfaceVariant.copy(alpha = 0.56f),
+    )
+  }
+}
+
+private val LazyListLayoutInfo.mainAxisViewportSize: Int
+  get() = if (orientation == Orientation.Vertical) viewportSize.height else viewportSize.width
+
+internal class MeasuredLazyListScrollbarAdapter(private val listState: LazyListState) :
   ScrollbarAdapter {
 
   private val heightCache = LazyListHeightCache()
@@ -80,7 +88,7 @@ private class MeasuredLazyListScrollbarAdapter(private val listState: LazyListSt
       firstVisibleItemIndex = listState.firstVisibleItemIndex,
       firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
       visibleItems = visibleItems,
-      viewportHeight = layoutInfo.viewportSize.height,
+      viewportHeight = layoutInfo.mainAxisViewportSize,
       beforeContentPadding = layoutInfo.beforeContentPadding,
       afterContentPadding = layoutInfo.afterContentPadding,
       mainAxisItemSpacing = layoutInfo.mainAxisItemSpacing,
@@ -115,10 +123,10 @@ private class MeasuredLazyListScrollbarAdapter(private val listState: LazyListSt
       is ScrollbarScrollTarget.Jump -> {
         listState.scrollToItem(target.index, target.offsetPx)
         if (target.scrollToEnd && listState.canScrollForward) {
-          val viewportHeight = listState.layoutInfo.viewportSize.height.coerceAtLeast(1)
+          val viewportMainAxis = listState.layoutInfo.mainAxisViewportSize.coerceAtLeast(1)
           val lastItemSize =
-            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.size ?: viewportHeight
-          listState.scrollBy((lastItemSize + viewportHeight).toFloat())
+            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.size ?: viewportMainAxis
+          listState.scrollBy((lastItemSize + viewportMainAxis).toFloat())
         }
       }
     }
