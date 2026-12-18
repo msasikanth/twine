@@ -378,6 +378,16 @@
   <string name="bazQuxClearDataPositive">Продолжить</string>
   <string name="bazQuxErrorLoginFailed">Не удалось войти. Проверьте имя пользователя и пароль, а также убедитесь, что подписка BazQux активна.</string>
   <string name="bazQuxErrorUnknown">Произошла неизвестная ошибка</string>
+  <string name="nextcloudNewsLoginSubtitle">Connect your Nextcloud News server with your username and an app password.</string>
+  <string name="nextcloudNewsServerUrl">Server URL</string>
+  <string name="nextcloudNewsUsername">Username</string>
+  <string name="nextcloudNewsPassword">Password</string>
+  <string name="nextcloudNewsPasswordHint">Recommended: create an app password in Nextcloud Settings &gt; Security &gt; Devices &amp; sessions</string>
+  <string name="nextcloudNewsClearDataTitle">Sign in with Nextcloud News?</string>
+  <string name="nextcloudNewsClearDataDesc">Twine will remove all data before proceeding. This includes all feeds, articles and bookmarks.</string>
+  <string name="nextcloudNewsClearDataPositive">Proceed</string>
+  <string name="nextcloudNewsErrorLoginFailed">Login failed. Please check your credentials, server URL, and that the Nextcloud News app is installed.</string>
+  <string name="nextcloudNewsErrorUnknown">An unknown error occurred</string>
   <string name="switchServiceTitle">Войти с помощью %1$s?</string>
   <string name="switchServiceDescription">Twine удалит все %1$s данные перед продолжением. Это включает все статьи и закладки, связанные с %1$s.</string>
   <string name="settingsNotificationWarningAndroid">Проблемы с уведомлениями? Ваше устройство может закрывать приложение в фоновом режиме. Нажмите здесь, чтобы узнать, как это исправить.</string>
@@ -396,7 +406,7 @@
   <string name="onboardingPlansFeatureFeedsFree">До %1$d</string>
   <string name="onboardingPlansFeatureFeedsPro">Без ограничений</string>
   <string name="onboardingPlansFeatureSyncTitle">Облачная синхронизация</string>
-  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux &amp; Google Drive</string>
+  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux, Nextcloud News &amp; Google Drive</string>
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">Все сервисы</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Персонализация</string>
