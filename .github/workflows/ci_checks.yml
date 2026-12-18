@@ -22,7 +22,9 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Check Spotless
         run: ./gradlew spotlessCheck
@@ -37,7 +39,9 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: DB Migrations Check
         run: |
@@ -55,7 +59,9 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Desktop Build
         run: ./gradlew :desktopApp:compileKotlinJvm
@@ -77,7 +83,9 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: JVM and Android Host Tests
         run: ./gradlew jvmTest testAndroidHostTest -x :shared:testAndroidHostTest
@@ -93,7 +101,9 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: iOS Tests
         run: ./gradlew iosSimulatorArm64Test
@@ -115,7 +125,9 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Android Device Tests
         uses: reactivecircus/android-emulator-runner@v2

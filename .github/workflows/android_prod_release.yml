@@ -44,7 +44,9 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Decrypt secrets
         env:

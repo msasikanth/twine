@@ -76,7 +76,8 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
       - name: Import Developer ID signing certificate
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
@@ -131,7 +132,8 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
       - name: Import Mac App Store signing certificate
         env:
           MAS_CERTIFICATE_P12: ${{ secrets.MAS_CERTIFICATE_P12 }}
@@ -251,7 +253,8 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
       - name: Build MSI
         run: ./gradlew :desktopApp:packageReleaseMsi --no-daemon
       - name: Upload MSI
@@ -280,7 +283,8 @@ jobs:
         with:
           java-version: 21
           distribution: zulu
-          cache: 'gradle'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
       - name: Build DEB
         run: ./gradlew :desktopApp:packageReleaseDeb --no-daemon
       - name: Upload DEB
