@@ -256,14 +256,6 @@
         "useFeedIcon": false
       },
       {
-        "name": "Washington Post",
-        "link": "https://www.washingtonpost.com/arcio/rss/",
-        "description": "Washington Post News Feed",
-        "homepageLink": "https://www.washingtonpost.com",
-        "icon": "https://icon.horse/icon/www.washingtonpost.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "TIME",
         "link": "https://time.com/feed/",
         "description": "Breaking news and analysis from time.com. Politics, world news, photos, video, tech reviews, health, science, and entertainment news.",
@@ -469,14 +461,6 @@
         "useFeedIcon": false
       },
       {
-        "name": "Psychology Today: The Latest",
-        "link": "https://www.psychologytoday.com/us/front/feed",
-        "description": "The latest blog posts from Psychology Today",
-        "homepageLink": "https://www.psychologytoday.com/us",
-        "icon": "https://icon.horse/icon/www.psychologytoday.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "Undark Magazine",
         "link": "https://www.undark.org/feed/",
         "description": "Truth, Beauty, Science.",
@@ -642,14 +626,6 @@
         "useFeedIcon": false
       },
       {
-        "name": "DualShockers",
-        "link": "https://www.dualshockers.com/feed/",
-        "description": "DualShockers is the definitive destination for video game fans. From gaming news to in-depth guides, we\u2019ve got you covered with our expert coverage.",
-        "homepageLink": "https://www.dualshockers.com",
-        "icon": "https://icon.horse/icon/www.dualshockers.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "gamedeveloper",
         "link": "https://www.gamedeveloper.com/rss.xml",
         "description": "Public RSS feed",
@@ -735,17 +711,9 @@
         "useFeedIcon": false
       },
       {
-        "name": "Techworld",
-        "link": "https://www.techworld.com/rss",
-        "description": "",
-        "homepageLink": "https://www.techworld.com/rss",
-        "icon": "https://icon.horse/icon/www.techworld.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "The Hacker News",
         "link": "https://feeds.feedburner.com/TheHackersNews",
-        "description": "Most trusted, widely-read independent cybersecurity news source for everyone; supported by hackers and IT professionals \u2014 Send TIPs to admin@thehackernews.com",
+        "description": "Most trusted, widely-read independent cybersecurity news source for everyone; supported by hackers and IT professionals — Send TIPs to admin@thehackernews.com",
         "homepageLink": "https://thehackernews.com",
         "icon": "https://icon.horse/icon/thehackernews.com",
         "useFeedIcon": false
@@ -825,7 +793,7 @@
       {
         "name": "Netflix TechBlog",
         "link": "https://netflixtechblog.com/feed",
-        "description": "Learn about Netflix\u2019s world class engineering efforts, company culture, product developments and more. - Medium",
+        "description": "Learn about Netflix’s world class engineering efforts, company culture, product developments and more. - Medium",
         "homepageLink": "https://netflixtechblog.com?source=rss----2615bd06b42e---4",
         "icon": "https://cdn-images-1.medium.com/proxy/1*TGH72Nnw24QL3iV9IOm4VA.png",
         "useFeedIcon": false
@@ -902,7 +870,7 @@
       {
         "name": "Smashing Magazine",
         "link": "https://www.smashingmagazine.com/feed/",
-        "description": "Recent content in Articles on Smashing Magazine \u2014 For Web Designers And Developers",
+        "description": "Recent content in Articles on Smashing Magazine — For Web Designers And Developers",
         "homepageLink": "https://www.smashingmagazine.com/",
         "icon": "https://www.smashingmagazine.com/images/favicon/app-icon-512x512.png",
         "useFeedIcon": false
@@ -985,14 +953,6 @@
         "description": "A creative community that embraces every attendee, validates your work, and empowers you to do great things.",
         "homepageLink": "https://www.printmag.com/",
         "icon": "https://i0.wp.com/www.printmag.com/wp-content/uploads/2023/08/cropped-print-favicon.png?fit=32%2C32&quality=80&ssl=1",
-        "useFeedIcon": false
-      },
-      {
-        "name": "HOW Design Live",
-        "link": "https://www.howdesign.com/feed",
-        "description": "Conference & Expo for Creative Professionals",
-        "homepageLink": "https://howdesignlive.com",
-        "icon": "https://icon.horse/icon/howdesignlive.com",
         "useFeedIcon": false
       },
       {
@@ -1113,14 +1073,6 @@
         "useFeedIcon": false
       },
       {
-        "name": "Financial Times",
-        "link": "https://www.ft.com/rss/home/",
-        "description": "UK homepage",
-        "homepageLink": "https://www.ft.com",
-        "icon": "https://icon.horse/icon/www.ft.com",
-        "useFeedIcon": false
-      },
-      {
         "name": "Inc",
         "link": "https://www.inc.com/rss",
         "description": "Inc.com, the daily resource for entrepreneurs.",
@@ -1179,14 +1131,6 @@
         "description": "Music Charts, News, Photos & Video",
         "homepageLink": "https://www.billboard.com",
         "icon": "https://icon.horse/icon/www.billboard.com",
-        "useFeedIcon": false
-      },
-      {
-        "name": "Pitchfork",
-        "link": "https://www.pitchfork.com/rss/all",
-        "description": "The latest from pitchfork.com",
-        "homepageLink": "https://pitchfork.com",
-        "icon": "https://icon.horse/icon/pitchfork.com",
         "useFeedIcon": false
       },
       {
@@ -1317,7 +1261,7 @@
       {
         "name": "Camille Styles",
         "link": "https://camillestyles.com/feed/",
-        "description": "Create your most beautiful life\u2014design, food, & gatherings.",
+        "description": "Create your most beautiful life—design, food, & gatherings.",
         "homepageLink": "https://camillestyles.com/",
         "icon": "https://camillestyles.com/wp-content/uploads/2023/11/cropped-camille-styles-favicon-1-32x32.png",
         "useFeedIcon": false
@@ -1453,7 +1397,7 @@
         "useFeedIcon": false
       },
       {
-        "name": "Bon App\u00e9tit",
+        "name": "Bon Appétit",
         "link": "https://www.bonappetit.com/feed/rss",
         "description": "The latest from www.bonappetit.com",
         "homepageLink": "https://www.bonappetit.com",
@@ -1498,7 +1442,7 @@
         "useFeedIcon": false
       },
       {
-        "name": "Cond\u00e9 Nast Traveler",
+        "name": "Condé Nast Traveler",
         "link": "https://www.cntraveler.com/feed/rss",
         "description": "The latest from www.cntraveler.com",
         "homepageLink": "https://www.cntraveler.com",
@@ -1561,7 +1505,7 @@
       {
         "name": "99% Invisible",
         "link": "https://feeds.simplecast.com/BqbsxVfO",
-        "description": "99% Invisible is about all the thought that goes into the things we don\u2019t think about \u2014 the unnoticed architecture and design that shape our world.",
+        "description": "99% Invisible is about all the thought that goes into the things we don’t think about — the unnoticed architecture and design that shape our world.",
         "homepageLink": "https://99percentinvisible.org/",
         "icon": "https://image.simplecastcdn.com/images/8436e3c1-2479-4466-ac48-fa58259960bb/a6d5b177-ab5d-430d-b3f2-b393a09d8101/3000x3000/sxm-cover-99percentinvisible-r2025-3000x3000-final.jpg?aid=rss_feed",
         "useFeedIcon": true
@@ -1577,17 +1521,9 @@
       {
         "name": "Science Vs",
         "link": "https://feeds.megaphone.fm/sciencevs",
-        "description": "There are a lot of strong opinions, but then there\u2019s SCIENCE. Science Vs takes on fads, wizardry, and the internet to find out what\u2019s fact, what\u2019s not, and what\u2019s somewhere in between.",
+        "description": "There are a lot of strong opinions, but then there’s SCIENCE. Science Vs takes on fads, wizardry, and the internet to find out what’s fact, what’s not, and what’s somewhere in between.",
         "homepageLink": "https://gimletmedia.com/shows/science-vs",
         "icon": "https://megaphone.imgix.net/podcasts/f521b120-2c30-11e6-b5f3-63ee984ee1a4/image/e7470287efbfa0aff068175bb6c31805.jpg?ixlib=rails-4.3.1&max-w=3000&max-h=3000&fit=crop&auto=format,compress",
-        "useFeedIcon": true
-      },
-      {
-        "name": "The Tim Ferriss Show",
-        "link": "https://tim.blog/feed/podcast/",
-        "description": "The Tim Ferriss Show is often the #1 business podcast on all of Apple Podcasts. It is the first business/interview podcast to pass 1,000,000,000 downloads.",
-        "homepageLink": "https://tim.blog/podcast/",
-        "icon": "https://icon.horse/icon/tim.blog",
         "useFeedIcon": true
       },
       {
@@ -1625,7 +1561,7 @@
       {
         "name": "Decoder with Nilay Patel",
         "link": "https://feeds.megaphone.fm/recodedecode",
-        "description": "A show about big ideas \u2014 and other problems. Hosted by Nilay Patel, Decoder features interviews with leaders in tech, business, and policy.",
+        "description": "A show about big ideas — and other problems. Hosted by Nilay Patel, Decoder features interviews with leaders in tech, business, and policy.",
         "homepageLink": "https://www.theverge.com/decoder-podcast-with-nilay-patel",
         "icon": "https://megaphone.imgix.net/podcasts/5c6a4f4a-e69c-11e8-8066-17a10182e4c8/image/The_Verge_Decoder_Tileart_3000.jpg?ixlib=rails-4.3.1&max-w=3000&max-h=3000&fit=crop&auto=format,compress",
         "useFeedIcon": true
@@ -1689,14 +1625,6 @@
         "description": "The intersection of big tech and democracy. By Casey Newton.",
         "homepageLink": "https://www.platformer.news",
         "icon": "https://www.platformer.news/favicon.png",
-        "useFeedIcon": true
-      },
-      {
-        "name": "Garbage Day",
-        "link": "https://garbageday.substack.com/feed",
-        "description": "A newsletter about having fun on the internet. By Ryan Broderick.",
-        "homepageLink": "https://www.garbageday.email",
-        "icon": "https://substackcdn.com/image/fetch/$s_!SglS!,w_256,c_limit,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F15a0a2fa-1c51-449c-a524-dd4267ca18cd_512x512.png",
         "useFeedIcon": true
       },
       {
