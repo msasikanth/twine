@@ -111,7 +111,9 @@ import dev.sasikanth.rss.reader.app.inlineNavExpandedDrawerPanePadding
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ContextActionItem
 import dev.sasikanth.rss.reader.components.ContextActionsBottomBar
+import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -580,7 +582,11 @@ private fun ExpandedDrawerContent(
           Modifier.fillMaxSize().imePadding().edgeToEdgeVerticalFade(listState = lazyListState),
         state = lazyListState,
         contentPadding =
-          PaddingValues(top = statusBarTopPadding, bottom = navBarBottomPadding + 100.dp),
+          PaddingValues(
+            top = statusBarTopPadding,
+            end = DesktopScrollbarContentEndPadding,
+            bottom = navBarBottomPadding + 100.dp,
+          ),
         overscrollEffect = null,
       ) {
         if (showCloseIcon) {
@@ -826,6 +832,18 @@ private fun ExpandedDrawerContent(
           }
         }
       }
+
+      VerticalScrollbar(
+        listState = lazyListState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(
+              top = statusBarTopPadding + 8.dp,
+              bottom = navBarBottomPadding + 8.dp,
+              end = 2.dp,
+            ),
+      )
 
       Box(modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
         androidx.compose.animation.AnimatedVisibility(

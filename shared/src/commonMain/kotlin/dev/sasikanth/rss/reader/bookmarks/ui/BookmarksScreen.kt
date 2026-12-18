@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -55,8 +56,10 @@ import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.bookmarks.BookmarksEvent
 import dev.sasikanth.rss.reader.bookmarks.BookmarksState
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
+import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
@@ -196,7 +199,11 @@ private fun BookmarksContent(
         Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
           LazyColumn(
             modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 80.dp),
+            contentPadding =
+              PaddingValues(
+                end = DesktopScrollbarContentEndPadding,
+                bottom = padding.calculateBottomPadding() + 80.dp,
+              ),
             state = listState,
           ) {
             val itemCount = bookmarks.itemCount
@@ -223,6 +230,8 @@ private fun BookmarksContent(
                   blockImages = blockImages,
                   sharedElementScope = PostSharedElementScope.Bookmarks,
                 )
+              } else {
+                Spacer(Modifier.requiredHeight(144.dp))
               }
             }
           }
@@ -239,6 +248,14 @@ private fun BookmarksContent(
           ) {
             listState.animateScrollToItem(0)
           }
+
+          VerticalScrollbar(
+            listState = listState,
+            modifier =
+              Modifier.align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .padding(top = 4.dp, bottom = padding.calculateBottomPadding() + 8.dp, end = 3.dp),
+          )
         }
       } else {
         Box(

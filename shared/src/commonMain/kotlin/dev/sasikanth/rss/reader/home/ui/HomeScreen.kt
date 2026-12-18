@@ -25,11 +25,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -102,6 +104,7 @@ import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -1093,6 +1096,18 @@ private fun HomeContent(
                   onScrollStateChanged = onScrollStateChanged,
                   modifier = listScrimModifier,
                 )
+
+                VerticalScrollbar(
+                  listState = postsListState,
+                  modifier =
+                    Modifier.align(Alignment.CenterEnd)
+                      .fillMaxHeight()
+                      .padding(
+                        top = topPadding + 4.dp,
+                        bottom = paddingValues.calculateBottomPadding() + 8.dp,
+                        end = 3.dp,
+                      ),
+                )
               }
             }
           }
@@ -1331,7 +1346,7 @@ private fun PullToRefreshContent(
   isRefreshing: Boolean,
   paddingValues: PaddingValues,
   onRefresh: () -> Unit,
-  content: @Composable () -> Unit,
+  content: @Composable BoxScope.() -> Unit,
 ) {
   PullToRefreshBox(
     state = pullToRefreshState,

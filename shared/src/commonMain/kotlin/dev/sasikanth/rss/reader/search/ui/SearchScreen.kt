@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
@@ -103,6 +104,7 @@ import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
 import dev.sasikanth.rss.reader.components.ConnectedIconButton
 import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
 import dev.sasikanth.rss.reader.components.ConnectedLabelButton
+import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
@@ -111,6 +113,7 @@ import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.TextField as TwineTextField
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -391,6 +394,7 @@ private fun SearchContent(
               contentPadding =
                 PaddingValues(
                   top = padding.calculateTopPadding(),
+                  end = DesktopScrollbarContentEndPadding,
                   bottom = padding.calculateBottomPadding() + 80.dp,
                 ),
               onSavedSearchClick = { savedSearch ->
@@ -405,6 +409,18 @@ private fun SearchContent(
                 Modifier.fillMaxSize()
                   .edgeToEdgeBottomFade(scrollableState = savedSearchesListState),
             )
+
+            VerticalScrollbar(
+              listState = savedSearchesListState,
+              modifier =
+                Modifier.align(Alignment.CenterEnd)
+                  .fillMaxHeight()
+                  .padding(
+                    top = padding.calculateTopPadding() + 4.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                    end = 3.dp,
+                  ),
+            )
           }
           else -> {
             LazyColumn(
@@ -412,7 +428,11 @@ private fun SearchContent(
                 Modifier.fillMaxSize()
                   .padding(top = padding.calculateTopPadding())
                   .edgeToEdgeBottomFade(scrollableState = listState),
-              contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 80.dp),
+              contentPadding =
+                PaddingValues(
+                  end = DesktopScrollbarContentEndPadding,
+                  bottom = padding.calculateBottomPadding() + 80.dp,
+                ),
               state = listState,
             ) {
               val itemCount = searchResults.itemCount
@@ -476,6 +496,8 @@ private fun SearchContent(
                     blockImages = blockImages,
                     sharedElementScope = PostSharedElementScope.Search,
                   )
+                } else {
+                  Spacer(Modifier.requiredHeight(144.dp))
                 }
               }
             }
@@ -492,6 +514,18 @@ private fun SearchContent(
             ) {
               listState.animateScrollToItem(0)
             }
+
+            VerticalScrollbar(
+              listState = listState,
+              modifier =
+                Modifier.align(Alignment.CenterEnd)
+                  .fillMaxHeight()
+                  .padding(
+                    top = padding.calculateTopPadding() + 4.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                    end = 3.dp,
+                  ),
+            )
           }
         }
       }
