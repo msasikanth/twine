@@ -31,13 +31,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -90,6 +94,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -99,6 +104,9 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
@@ -140,6 +148,7 @@ import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalLiquidGlassEnabled
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
@@ -155,6 +164,7 @@ import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
@@ -463,6 +473,10 @@ private fun HomeContent(
     rememberPinnedSourcesBottomBarScrollBehavior(
       canScroll = { canShowBottomBar && !showNowPlayingTrack }
     )
+  val useLiquidGlass = LocalLiquidGlassEnabled.current
+  val homeHazeState = if (useLiquidGlass) rememberHazeState() else null
+  val isAppDarkTheme = AppTheme.isDark
+  val screenColorScheme = AppTheme.colorScheme
 
   LaunchedEffect(canShowBottomBar) {
     if (canShowBottomBar) {
@@ -695,6 +709,7 @@ private fun HomeContent(
         onTogglePlayback = onTogglePlayback,
         onOpenCurrentlyPlaying = onOpenCurrentlyPlaying,
         onStopPlayback = onStopPlayback,
+        hazeState = homeHazeState,
       )
     },
   ) { scaffoldPadding ->
@@ -711,7 +726,7 @@ private fun HomeContent(
       val latestFeaturedPosts by rememberUpdatedState(featuredPosts)
 
       HomeScreenContentScaffold(
-        modifier = Modifier.then(nestedScrollModifier),
+        modifier = nestedScrollModifier,
         bottomPadding = scaffoldPadding.calculateBottomPadding(),
         homeTopAppBar = {
           HomeTopAppBar(
@@ -725,6 +740,7 @@ private fun HomeContent(
             showBackButton =
               !hasInlineNavigation && !isFoldablePaneLayout && latestState.activeSource != null,
             isDrawerOpen = isDrawerOpen,
+            hazeState = homeHazeState,
             onMenuClicked = onMenuClicked,
             onBackClicked = onHomeSelected,
             onShowPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(true)) },
@@ -1003,111 +1019,143 @@ private fun HomeContent(
             currentOnAutoSelectFirstPost(0, firstPost)
           }
 
-          when {
-            state.hasFeeds == null || posts == null -> {
-              // no-op
-            }
-            !state.hasFeeds -> {
-              NoFeeds { onMenuClicked?.invoke() }
-            }
-            showEmptyState && hasNoContent -> {
-              PullToRefreshContent(
-                pullToRefreshState = pullToRefreshState,
-                isRefreshing = state.isSyncing,
-                paddingValues = paddingValues,
-                onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
-              ) {
-                NoNewPosts()
+          Box(
+            modifier =
+              Modifier.fillMaxSize()
+                .then(if (homeHazeState != null) Modifier.hazeSource(homeHazeState) else Modifier)
+          ) {
+            when {
+              state.hasFeeds == null || posts == null -> {
+                // no-op
               }
-            }
-            else -> {
-              PullToRefreshContent(
-                pullToRefreshState = pullToRefreshState,
-                isRefreshing = state.isSyncing,
-                paddingValues = paddingValues,
-                onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
-              ) {
-                val topFadeDistancePx = with(density) { 56.dp.toPx() }
-                val bottomFadeHeightPx = with(density) { 96.dp.toPx() }
-                val topAlphaProvider =
-                  remember(postsListState) {
-                    {
-                      if (postsListState.firstVisibleItemIndex == 0) {
-                        (postsListState.firstVisibleItemScrollOffset / 200f).coerceIn(0f, 1f)
-                      } else {
-                        1f
+              !state.hasFeeds -> {
+                NoFeeds { onMenuClicked?.invoke() }
+              }
+              showEmptyState && hasNoContent -> {
+                PullToRefreshContent(
+                  pullToRefreshState = pullToRefreshState,
+                  isRefreshing = state.isSyncing,
+                  paddingValues = paddingValues,
+                  onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
+                ) {
+                  NoNewPosts()
+                }
+              }
+              else -> {
+                PullToRefreshContent(
+                  pullToRefreshState = pullToRefreshState,
+                  isRefreshing = state.isSyncing,
+                  paddingValues = paddingValues,
+                  onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
+                ) {
+                  val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
+                  val topBarHeightPx = (topOffset.toFloat() - statusBarTopPx).coerceAtLeast(0f)
+                  val topFadeSolidPx =
+                    if (useLiquidGlass) statusBarTopPx + topBarHeightPx * 0.40f
+                    else topOffset.toFloat()
+                  val topFadeDistancePx =
+                    if (useLiquidGlass) {
+                      topBarHeightPx * 0.60f + with(density) { 40.dp.toPx() }
+                    } else {
+                      with(density) { 56.dp.toPx() }
+                    }
+                  val isGlassBottomBarVisible =
+                    useLiquidGlass && (canShowBottomBar || showNowPlayingTrack)
+                  val bottomFadeHeightPx =
+                    if (isGlassBottomBarVisible) {
+                      WindowInsets.navigationBars.getBottom(density).toFloat() +
+                        with(density) { 16.dp.toPx() }
+                    } else {
+                      with(density) { 96.dp.toPx() }
+                    }
+                  val bottomAlphaProvider =
+                    remember(isGlassBottomBarVisible) {
+                      { if (isGlassBottomBarVisible) 0.65f else 1f }
+                    }
+                  val topAlphaProvider =
+                    remember(postsListState) {
+                      {
+                        if (postsListState.firstVisibleItemIndex == 0) {
+                          (postsListState.firstVisibleItemScrollOffset / 200f).coerceIn(0f, 1f)
+                        } else {
+                          1f
+                        }
                       }
                     }
-                  }
-                val isFloatingPane = LocalIsFloatingPane.current
-                val hasFeaturedPosts = featuredPosts.isNotEmpty()
-                val useAlphaCutoutTopProvider =
-                  remember(isFloatingPane, hasFeaturedPosts, homeScrollVisibilityProvider) {
-                    {
-                      !isFloatingPane && hasFeaturedPosts && homeScrollVisibilityProvider() > 0.001f
+                  val isFloatingPane = LocalIsFloatingPane.current
+                  val hasFeaturedPosts = featuredPosts.isNotEmpty()
+                  val useAlphaCutoutTopProvider =
+                    remember(isFloatingPane, hasFeaturedPosts, homeScrollVisibilityProvider) {
+                      {
+                        !isFloatingPane &&
+                          hasFeaturedPosts &&
+                          homeScrollVisibilityProvider() > 0.001f
+                      }
                     }
-                  }
-                val listScrimModifier =
-                  Modifier.fillMaxSize()
-                    .verticalAlphaEdgeFade(
-                      topFadeSolidPx = topOffset.toFloat(),
-                      topFadeDistancePx = topFadeDistancePx,
-                      topAlphaProvider = topAlphaProvider,
-                      bottomFadeHeightPx = bottomFadeHeightPx,
-                      bottomAlphaProvider = { 1f },
-                      useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
-                    )
-                PostsList(
-                  paddingValues = paddingValues,
-                  featuredPosts = featuredPosts,
-                  listState = postsListState,
-                  featuredPostsPagerState = featuredPostsPagerState,
-                  homeViewMode = state.homeViewMode,
-                  postsType = state.postsType,
-                  postsSortOrder = state.postsSortOrder,
-                  activeSourceId = state.activeSource?.id,
-                  markAsReadOn = state.markAsReadOn,
-                  posts = { posts },
-                  markFeaturedPostAsReadOnScroll = {
-                    dispatch(HomeEvent.MarkFeaturedPostsAsRead(it))
-                  },
-                  onVisiblePostsChanged = { visiblePosts, firstVisibleItemIndex ->
-                    dispatch(
-                      HomeEvent.OnVisiblePostsChanged(
-                        visiblePosts = visiblePosts,
-                        firstVisibleItemIndex = firstVisibleItemIndex,
+                  val listScrimModifier =
+                    Modifier.fillMaxSize()
+                      .verticalAlphaEdgeFade(
+                        topFadeSolidPx = topFadeSolidPx,
+                        topFadeDistancePx = topFadeDistancePx,
+                        topAlphaProvider = topAlphaProvider,
+                        bottomFadeHeightPx = bottomFadeHeightPx,
+                        bottomAlphaProvider = bottomAlphaProvider,
+                        useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
                       )
-                    )
-                  },
-                  onPostClicked = { post, _ -> dispatch(HomeEvent.OnPostClicked(post)) },
-                  onFeaturedPostClicked = { post -> dispatch(HomeEvent.OnPostClicked(post)) },
-                  onPostBookmarkClick = { dispatch(HomeEvent.OnPostBookmarkClick(it)) },
-                  onPostCommentsClick = { commentsLink ->
-                    coroutineScope.launch { linkHandler.openLink(commentsLink) }
-                  },
-                  onPostSourceClick = { feedId -> dispatch(HomeEvent.OnPostSourceClicked(feedId)) },
-                  updateReadStatus = { postId, updatedReadStatus ->
-                    dispatch(HomeEvent.UpdatePostReadStatus(postId, updatedReadStatus))
-                  },
-                  onMarkAboveAsRead = { post -> dispatch(HomeEvent.MarkPostsAboveAsRead(post)) },
-                  onMarkBelowAsRead = { post -> dispatch(HomeEvent.MarkPostsBelowAsRead(post)) },
-                  activeReaderPostId = if (isExpandedWidth) activeReaderPostId else null,
-                  selectedPostIndex = selectedPostIndex,
-                  onScrollStateChanged = onScrollStateChanged,
-                  modifier = listScrimModifier,
-                )
+                  PostsList(
+                    paddingValues = paddingValues,
+                    featuredPosts = featuredPosts,
+                    listState = postsListState,
+                    featuredPostsPagerState = featuredPostsPagerState,
+                    homeViewMode = state.homeViewMode,
+                    postsType = state.postsType,
+                    postsSortOrder = state.postsSortOrder,
+                    activeSourceId = state.activeSource?.id,
+                    markAsReadOn = state.markAsReadOn,
+                    posts = { posts },
+                    markFeaturedPostAsReadOnScroll = {
+                      dispatch(HomeEvent.MarkFeaturedPostsAsRead(it))
+                    },
+                    onVisiblePostsChanged = { visiblePosts, firstVisibleItemIndex ->
+                      dispatch(
+                        HomeEvent.OnVisiblePostsChanged(
+                          visiblePosts = visiblePosts,
+                          firstVisibleItemIndex = firstVisibleItemIndex,
+                        )
+                      )
+                    },
+                    onPostClicked = { post, _ -> dispatch(HomeEvent.OnPostClicked(post)) },
+                    onFeaturedPostClicked = { post -> dispatch(HomeEvent.OnPostClicked(post)) },
+                    onPostBookmarkClick = { dispatch(HomeEvent.OnPostBookmarkClick(it)) },
+                    onPostCommentsClick = { commentsLink ->
+                      coroutineScope.launch { linkHandler.openLink(commentsLink) }
+                    },
+                    onPostSourceClick = { feedId ->
+                      dispatch(HomeEvent.OnPostSourceClicked(feedId))
+                    },
+                    updateReadStatus = { postId, updatedReadStatus ->
+                      dispatch(HomeEvent.UpdatePostReadStatus(postId, updatedReadStatus))
+                    },
+                    onMarkAboveAsRead = { post -> dispatch(HomeEvent.MarkPostsAboveAsRead(post)) },
+                    onMarkBelowAsRead = { post -> dispatch(HomeEvent.MarkPostsBelowAsRead(post)) },
+                    activeReaderPostId = if (isExpandedWidth) activeReaderPostId else null,
+                    selectedPostIndex = selectedPostIndex,
+                    onScrollStateChanged = onScrollStateChanged,
+                    modifier = listScrimModifier,
+                  )
 
-                VerticalScrollbar(
-                  listState = postsListState,
-                  modifier =
-                    Modifier.align(Alignment.CenterEnd)
-                      .fillMaxHeight()
-                      .padding(
-                        top = topPadding + 4.dp,
-                        bottom = paddingValues.calculateBottomPadding() + 8.dp,
-                        end = 3.dp,
-                      ),
-                )
+                  VerticalScrollbar(
+                    listState = postsListState,
+                    modifier =
+                      Modifier.align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .padding(
+                          top = topPadding + 4.dp,
+                          bottom = paddingValues.calculateBottomPadding() + 8.dp,
+                          end = 3.dp,
+                        ),
+                  )
+                }
               }
             }
           }
@@ -1144,6 +1192,7 @@ private fun HomeContent(
           showNowPlayingTrack,
           bottomBarScrollState,
           floatingBottomBarExtraPadding,
+          useLiquidGlass,
         ) {
           Modifier.navigationBarsPadding()
             .padding(
@@ -1151,16 +1200,32 @@ private fun HomeContent(
                 (if (canShowBottomBar || showNowPlayingTrack) PINNED_SOURCES_BOTTOM_BAR_HEIGHT
                 else 0.dp) + floatingBottomBarExtraPadding
             )
-            .graphicsLayer {
-              translationY =
-                if (canShowBottomBar) {
-                  bottomBarScrollState.state.heightOffset
-                    .unaryMinus()
-                    .coerceAtMost(PINNED_SOURCES_BOTTOM_BAR_HEIGHT.toPx())
-                } else {
-                  0f
+            .then(
+              if (useLiquidGlass) {
+                Modifier.offset {
+                  val translationY =
+                    if (canShowBottomBar) {
+                      bottomBarScrollState.state.heightOffset
+                        .unaryMinus()
+                        .coerceAtMost(PINNED_SOURCES_BOTTOM_BAR_HEIGHT.toPx())
+                    } else {
+                      0f
+                    }
+                  IntOffset(0, translationY.roundToInt())
                 }
-            }
+              } else {
+                Modifier.graphicsLayer {
+                  translationY =
+                    if (canShowBottomBar) {
+                      bottomBarScrollState.state.heightOffset
+                        .unaryMinus()
+                        .coerceAtMost(PINNED_SOURCES_BOTTOM_BAR_HEIGHT.toPx())
+                    } else {
+                      0f
+                    }
+                }
+              }
+            )
         }
 
       NewArticlesScrollToTopButton(
@@ -1168,6 +1233,9 @@ private fun HomeContent(
         canShowScrollToTop = showScrollToTop,
         suppress = { snackbarHostState.currentSnackbarData != null },
         modifier = bottomOverlayModifier,
+        hazeState = homeHazeState,
+        isDarkTheme = isAppDarkTheme,
+        backdropColorScheme = screenColorScheme,
         onLoadNewArticlesClick = {
           revealTopOfList()
           dispatch(HomeEvent.LoadNewArticlesClick)
@@ -1228,6 +1296,7 @@ private fun HomeBottomBar(
   onTogglePlayback: () -> Unit,
   onOpenCurrentlyPlaying: () -> Unit,
   onStopPlayback: () -> Unit,
+  hazeState: HazeState? = null,
 ) {
   val isFloatingPane = LocalIsFloatingPane.current
   val scaffoldBottomPadding =
@@ -1247,57 +1316,67 @@ private fun HomeBottomBar(
   val canSharePill = isVisible && isBottomBarExpanded
 
   val isAppDarkTheme = AppTheme.isDark
+  val screenColorScheme = AppTheme.colorScheme
+  val useLiquidGlass = hazeState != null && LocalLiquidGlassEnabled.current
 
-  Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-    AppTheme(useDarkTheme = true, overriddenColorScheme = overriddenDarkColorScheme) {
-      AnimatedVisibility(
-        visible = isVisible,
-        enter = lightEnterVertical(),
-        exit = lightExitVertical(),
+  val bottomBarContent: @Composable () -> Unit = {
+    AnimatedVisibility(
+      visible = isVisible,
+      enter = lightEnterVertical(),
+      exit = lightExitVertical(),
+    ) {
+      val sharedPillTransition = rememberFloatingBottomBarSharedTransition(enabled = canSharePill)
+
+      FloatingBottomBarPill(
+        modifier = bottomBarModifier,
+        sharedTransition = sharedPillTransition,
+        isDarkTheme = isAppDarkTheme,
+        backdropColorScheme = screenColorScheme,
+        scrollBehavior = if (canShowBottomBar) bottomBarScrollState else null,
+        hazeState = hazeState,
       ) {
-        val sharedPillTransition = rememberFloatingBottomBarSharedTransition(enabled = canSharePill)
-
-        FloatingBottomBarPill(
-          modifier = bottomBarModifier,
-          sharedTransition = sharedPillTransition,
-          isDarkTheme = isAppDarkTheme,
-          scrollBehavior = if (canShowBottomBar) bottomBarScrollState else null,
-        ) {
-          AnimatedContent(
-            targetState = canShowBottomBar,
-            transitionSpec = {
-              fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
-                fadeOut(animationSpec = FloatingExitEffectSpec)
-            },
-            label = "HomeBottomBarMode",
-            modifier = Modifier.fillMaxSize(),
-          ) { showPinnedSources ->
-            Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-              if (showPinnedSources) {
-                PinnedSourcesBottomBarHost(
-                  feedsStateFlow = feedsStateFlow,
-                  onSourceClick = onSourceClick,
-                  onHomeSelected = onHomeSelected,
-                  onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
-                  playbackState = playbackState,
-                  showNowPlaying = showNowPlaying,
-                  onTogglePlayback = onTogglePlayback,
-                  onOpenCurrentlyPlaying = onOpenCurrentlyPlaying,
-                  onStopPlayback = onStopPlayback,
-                )
-              } else {
-                NowPlayingChip(
-                  playbackState = playbackState,
-                  onPlayPauseClick = onTogglePlayback,
-                  onOpenClick = onOpenCurrentlyPlaying,
-                  onStopClick = onStopPlayback,
-                  expanded = true,
-                )
-              }
+        AnimatedContent(
+          targetState = canShowBottomBar,
+          transitionSpec = {
+            fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
+              fadeOut(animationSpec = FloatingExitEffectSpec)
+          },
+          label = "HomeBottomBarMode",
+          modifier = Modifier.fillMaxSize(),
+        ) { showPinnedSources ->
+          Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            if (showPinnedSources) {
+              PinnedSourcesBottomBarHost(
+                feedsStateFlow = feedsStateFlow,
+                onSourceClick = onSourceClick,
+                onHomeSelected = onHomeSelected,
+                onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
+                playbackState = playbackState,
+                showNowPlaying = showNowPlaying,
+                onTogglePlayback = onTogglePlayback,
+                onOpenCurrentlyPlaying = onOpenCurrentlyPlaying,
+                onStopPlayback = onStopPlayback,
+                useGlassSurface = useLiquidGlass,
+              )
+            } else {
+              NowPlayingChip(
+                playbackState = playbackState,
+                onPlayPauseClick = onTogglePlayback,
+                onOpenClick = onOpenCurrentlyPlaying,
+                onStopClick = onStopPlayback,
+                expanded = true,
+                useGlassSurface = useLiquidGlass,
+              )
             }
           }
         }
       }
+    }
+  }
+
+  Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+    AppTheme(useDarkTheme = true, overriddenColorScheme = overriddenDarkColorScheme) {
+      bottomBarContent()
     }
   }
 }
@@ -1313,6 +1392,7 @@ private fun RowScope.PinnedSourcesBottomBarHost(
   onTogglePlayback: () -> Unit,
   onOpenCurrentlyPlaying: () -> Unit,
   onStopPlayback: () -> Unit,
+  useGlassSurface: Boolean = false,
 ) {
   val initialBarState = remember(feedsStateFlow) { feedsStateFlow.value.toHomePinnedBarState() }
   val barState by
@@ -1328,6 +1408,7 @@ private fun RowScope.PinnedSourcesBottomBarHost(
     onSourceClick = onSourceClick,
     onHomeSelected = onHomeSelected,
     onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
+    useGlassSurface = useGlassSurface,
     nowPlayingChip = {
       NowPlayingChip(
         playbackState = playbackState,
@@ -1335,6 +1416,7 @@ private fun RowScope.PinnedSourcesBottomBarHost(
         onOpenClick = onOpenCurrentlyPlaying,
         onStopClick = onStopPlayback,
         visible = showNowPlaying,
+        useGlassSurface = useGlassSurface,
       )
     },
   )

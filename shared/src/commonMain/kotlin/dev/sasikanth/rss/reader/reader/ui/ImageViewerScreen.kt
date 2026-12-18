@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
@@ -61,6 +62,10 @@ import coil3.size.Size as CoilSize
 import com.skydoves.landscapist.zoomable.ZoomableConfig
 import com.skydoves.landscapist.zoomable.ZoomablePlugin
 import com.skydoves.landscapist.zoomable.rememberZoomableState
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -74,10 +79,14 @@ import dev.sasikanth.rss.reader.ui.AnimatedRoundedRectShape
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
 import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
+import dev.sasikanth.rss.reader.ui.LocalLiquidGlassEnabled
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
+import dev.sasikanth.rss.reader.ui.ProvideGlassAccessibility
 import dev.sasikanth.rss.reader.ui.animatedRoundedCornerClip
+import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
+import dev.sasikanth.rss.reader.ui.rememberMediaOverlayGlassStyle
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -316,9 +325,16 @@ private fun ImageViewerContent(
     remember(zoomableState, isSharedTransitionActive) {
       ZoomablePlugin(state = zoomableState, enabled = !isSharedTransitionActive)
     }
+  val useLiquidGlass = LocalLiquidGlassEnabled.current
+  val imageHazeState = if (useLiquidGlass) rememberHazeState() else null
+  val overlayGlassStyle = if (useLiquidGlass) rememberMediaOverlayGlassStyle() else null
 
   Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+      modifier =
+        Modifier.fillMaxSize()
+          .then(if (imageHazeState != null) Modifier.hazeSource(imageHazeState) else Modifier)
+    ) {
       zoomablePlugin.compose {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
           Image(
@@ -347,20 +363,54 @@ private fun ImageViewerContent(
           label = stringResource(Res.string.buttonGoBack),
           backgroundColor = ImageViewerButtonScrim,
           contentColor = Color.White,
+          hazeState = imageHazeState,
+          glassStyle = overlayGlassStyle,
+          glassFallbackColor = Color.Black,
+          glassShadowAlpha = 0.35f,
           onClick = onBack,
         )
       },
       actions = {
         if (isDownloading) {
-          Box(
-            modifier = Modifier.size(40.dp).background(ImageViewerButtonScrim, CircleShape),
-            contentAlignment = Alignment.Center,
-          ) {
-            CircularProgressIndicator(
-              modifier = Modifier.size(20.dp),
-              color = Color.White,
-              strokeWidth = 2.dp,
-            )
+          val activeGlass =
+            if (imageHazeState != null && overlayGlassStyle != null) {
+              imageHazeState to overlayGlassStyle
+            } else {
+              null
+            }
+          val loadingSpinnerBox: @Composable () -> Unit = {
+            Box(
+              modifier =
+                Modifier.size(40.dp)
+                  .then(
+                    if (activeGlass != null) {
+                      Modifier.floatingSurfaceDropShadow(
+                          shape = CircleShape,
+                          isDarkTheme = true,
+                          alphaProvider = { 0.35f },
+                        )
+                        .hazeGlass(
+                          input = HazeInput.Sources(activeGlass.first),
+                          style = activeGlass.second,
+                        )
+                        .clip(CircleShape)
+                    } else {
+                      Modifier.background(ImageViewerButtonScrim, CircleShape)
+                    }
+                  ),
+              contentAlignment = Alignment.Center,
+            ) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                color = Color.White,
+                strokeWidth = 2.dp,
+              )
+            }
+          }
+          if (activeGlass != null) {
+            ProvideGlassAccessibility(fallbackColor = Color.Black) { loadingSpinnerBox() }
+          } else {
+            loadingSpinnerBox()
           }
         } else {
           CircularIconButton(
@@ -369,6 +419,10 @@ private fun ImageViewerContent(
             enabled = imageUrl.isNotBlank(),
             backgroundColor = ImageViewerButtonScrim,
             contentColor = Color.White,
+            hazeState = imageHazeState,
+            glassStyle = overlayGlassStyle,
+            glassFallbackColor = Color.Black,
+            glassShadowAlpha = 0.35f,
             onClick = onDownloadClick,
           )
         }

@@ -145,6 +145,7 @@ import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalPlatformGlassAccessibilityFlags
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
@@ -157,6 +158,7 @@ import dev.sasikanth.rss.reader.ui.lightAppColorScheme
 import dev.sasikanth.rss.reader.ui.rememberAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
 import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
+import dev.sasikanth.rss.reader.ui.rememberPlatformGlassAccessibilityFlags
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.utils.ExternalUriHandler
 import dev.sasikanth.rss.reader.utils.InAppRating
@@ -293,6 +295,7 @@ fun App(
     LocalAmoledSetting provides appState.useAmoled,
     LocalAppFont provides appState.appFont,
     LocalAppFontScale provides appState.appFontScaleFactor,
+    LocalPlatformGlassAccessibilityFlags provides rememberPlatformGlassAccessibilityFlags(),
   ) {
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val useDarkTheme =

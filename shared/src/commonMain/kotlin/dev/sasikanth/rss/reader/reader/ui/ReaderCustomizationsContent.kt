@@ -75,12 +75,19 @@ internal fun ReaderCustomizationsContent(
   onThemeVariantChange: (ThemeVariant) -> Unit,
   onFontScaleFactorChange: (Float) -> Unit,
   onFontLineHeightFactorChange: (Float) -> Unit,
+  useTransparentBackground: Boolean = false,
 ) {
   val colorScheme = AppTheme.colorScheme
   Column(
     modifier =
       Modifier.fillMaxWidth()
-        .drawBehind { drawRect(colorScheme.bottomSheet) }
+        .then(
+          if (useTransparentBackground) {
+            Modifier
+          } else {
+            Modifier.drawBehind { drawRect(colorScheme.bottomSheet) }
+          }
+        )
         .padding(vertical = 16.dp)
   ) {
     ColorSchemeHeader()

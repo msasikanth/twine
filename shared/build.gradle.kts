@@ -155,6 +155,8 @@ kotlin {
       api(libs.compose.material3.adaptive.navigation3)
       api(libs.jetbrains.lifecycle.viewmodelNavigation3)
       implementation(libs.material.kolor)
+      implementation(libs.haze)
+      implementation(libs.haze.glass)
     }
     commonTest.dependencies {
       implementation(libs.kotlin.test)

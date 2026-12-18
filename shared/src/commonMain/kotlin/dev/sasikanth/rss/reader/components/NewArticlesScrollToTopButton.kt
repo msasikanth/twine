@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
@@ -60,17 +62,28 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.hazeGlass
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.resources.icons.ArrowUp
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
+import dev.sasikanth.rss.reader.ui.LocalLiquidGlassEnabled
+import dev.sasikanth.rss.reader.ui.ProvideGlassAccessibility
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
+import dev.sasikanth.rss.reader.ui.rememberFloatingGlassStyle
+import dev.sasikanth.rss.reader.ui.resolveFloatingGlassShadowAlpha
+import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -83,6 +96,9 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
   canShowScrollToTop: Boolean,
   modifier: Modifier = Modifier,
   suppress: () -> Boolean = { false },
+  hazeState: HazeState? = null,
+  isDarkTheme: Boolean = AppTheme.isDark,
+  backdropColorScheme: AppColorScheme = AppTheme.colorScheme,
   onLoadNewArticlesClick: () -> Unit,
   onScrollToTopClick: suspend () -> Unit,
 ) {
@@ -91,6 +107,10 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
     val shape = CircleShape
     val hasNewArticles = unreadSinceLastSync.hasNewArticles
     val isVisible = (hasNewArticles || canShowScrollToTop) && !suppress()
+    val activeHazeState = if (LocalLiquidGlassEnabled.current) hazeState else null
+    val useLiquidGlass = activeHazeState != null
+    val isAmoled = LocalAmoledSetting.current
+    val edgeFadeSurfaceColor = LocalEdgeFadeSurfaceColor.current
 
     AppTheme(useDarkTheme = true) {
       val colorScheme = AppTheme.colorScheme
@@ -135,38 +155,7 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
         val showScrollToTop = lastVisibleState.showScrollToTop
         val displayedUnreadSinceLastSync = lastVisibleState.unreadSinceLastSync
 
-        Row(
-          modifier =
-            Modifier.dropShadow(shape = shape) {
-                color = Color.Black.copy(alpha = 0.4f * alphaState.value)
-                offset = Offset(0f, 16.dp.toPx())
-                radius = 32.dp.toPx()
-                spread = 0f
-              }
-              .dropShadow(shape = shape) {
-                color = Color.Black.copy(alpha = 0.016f * alphaState.value)
-                offset = Offset(0f, 4.dp.toPx())
-                radius = 8.dp.toPx()
-                spread = 0f
-              }
-              .graphicsLayer { alpha = alphaState.value }
-              .drawWithCache {
-                val outline = shape.createOutline(size, layoutDirection, this)
-                val borderStroke = Stroke(width = 1.dp.toPx())
-                onDrawWithContent {
-                  drawOutline(outline = outline, color = colorScheme.bottomSheet)
-                  drawContent()
-                  drawOutline(
-                    outline = outline,
-                    color = colorScheme.bottomSheetBorder,
-                    style = borderStroke,
-                  )
-                }
-              }
-              .padding(4.dp)
-              .height(IntrinsicSize.Min),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val pillBody: @Composable () -> Unit = {
           AnimatedVisibility(
             visible = showNewArticles,
             enter =
@@ -201,6 +190,7 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
                       feedHomepageLinks = feedHomepageLinks,
                       feedIcons = feedIcons,
                       feedShowFavIconSettings = feedShowFavIconSettings,
+                      useGlassSurface = useLiquidGlass,
                     )
                   }
 
@@ -220,7 +210,15 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
             enter = fadeIn(FloatingEnterEffectSpec),
             exit = fadeOut(FloatingExitEffectSpec),
           ) {
-            VerticalDivider(modifier = Modifier.fillMaxHeight().padding(vertical = 16.dp))
+            VerticalDivider(
+              modifier = Modifier.fillMaxHeight().padding(vertical = 16.dp),
+              color =
+                if (useLiquidGlass) {
+                  colorScheme.onSurface.copy(alpha = 0.16f)
+                } else {
+                  DividerDefaults.color
+                },
+            )
           }
 
           AnimatedVisibility(
@@ -255,6 +253,76 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
             )
           }
         }
+
+        if (activeHazeState != null) {
+          ProvideGlassAccessibility(fallbackColor = colorScheme.surfaceContainerLow) {
+            val glassStyle =
+              rememberFloatingGlassStyle(
+                shape = shape,
+                isDarkTheme = isDarkTheme,
+                isAmoled = isAmoled,
+                colorScheme = colorScheme,
+                edgeFadeSurfaceColor = edgeFadeSurfaceColor,
+                backdropColorScheme = backdropColorScheme,
+                alphaProvider = { alphaState.value },
+              )
+            Box(
+              modifier =
+                Modifier.floatingSurfaceDropShadow(
+                    shape = shape,
+                    isDarkTheme = isDarkTheme,
+                    alphaProvider = { resolveFloatingGlassShadowAlpha(alphaState.value) },
+                  )
+                  .hazeGlass(input = HazeInput.Sources(activeHazeState), style = glassStyle)
+                  .clip(shape)
+            ) {
+              Row(
+                modifier =
+                  Modifier.graphicsLayer { alpha = alphaState.value }
+                    .padding(4.dp)
+                    .height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                pillBody()
+              }
+            }
+          }
+        } else {
+          Row(
+            modifier =
+              Modifier.dropShadow(shape = shape) {
+                  color = Color.Black.copy(alpha = 0.4f * alphaState.value)
+                  offset = Offset(0f, 16.dp.toPx())
+                  radius = 32.dp.toPx()
+                  spread = 0f
+                }
+                .dropShadow(shape = shape) {
+                  color = Color.Black.copy(alpha = 0.016f * alphaState.value)
+                  offset = Offset(0f, 4.dp.toPx())
+                  radius = 8.dp.toPx()
+                  spread = 0f
+                }
+                .graphicsLayer { alpha = alphaState.value }
+                .drawWithCache {
+                  val outline = shape.createOutline(size, layoutDirection, this)
+                  val borderStroke = Stroke(width = 1.dp.toPx())
+                  onDrawWithContent {
+                    drawOutline(outline = outline, color = colorScheme.bottomSheet)
+                    drawContent()
+                    drawOutline(
+                      outline = outline,
+                      color = colorScheme.bottomSheetBorder,
+                      style = borderStroke,
+                    )
+                  }
+                }
+                .padding(4.dp)
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            pillBody()
+          }
+        }
       }
     }
   }
@@ -265,10 +333,13 @@ private fun OverlappedFeedIcons(
   feedHomepageLinks: List<String>,
   feedIcons: List<String>,
   feedShowFavIconSettings: List<Boolean>,
+  useGlassSurface: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   val extraSmallShape = MaterialTheme.shapes.extraSmall
+  val cutoutColor =
+    if (useGlassSurface) colorScheme.surface.copy(alpha = 0.72f) else colorScheme.bottomSheet
 
   Layout(
     modifier = modifier,
@@ -284,7 +355,7 @@ private fun OverlappedFeedIcons(
             modifier =
               Modifier.drawWithCache {
                   val outline = extraSmallShape.createOutline(size, layoutDirection, this)
-                  onDrawBehind { drawOutline(outline, colorScheme.bottomSheet) }
+                  onDrawBehind { drawOutline(outline, cutoutColor) }
                 }
                 .padding(horizontal = 2.dp, vertical = 1.dp)
           ) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyListScope
@@ -104,6 +105,7 @@ import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.reader.ui.readerChromeNestedScroll
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
+import dev.sasikanth.rss.reader.ui.LocalLiquidGlassEnabled
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
@@ -421,14 +423,30 @@ internal fun Modifier.readerContentWidthAndScrims(
 ): Modifier {
   val density = LocalDensity.current
   val isFloatingPane = LocalIsFloatingPane.current
+  val useLiquidGlass = LocalLiquidGlassEnabled.current
   val chromeController = LocalReaderChromeController.current
   val isCurrentPageProvider = LocalReaderIsCurrentPageProvider.current
   val chromeVisibilityProvider = chromeController?.visibilityProvider
   val statusBarTopPx = if (isFloatingPane) 0f else WindowInsets.statusBars.getTop(density).toFloat()
-  val topScrimSolidPx = with(density) { topPadding.toPx() }
-  val topScrimFadePx = with(density) { 56.dp.toPx() }
+  val navBarBottomPx =
+    if (isFloatingPane) 0f else WindowInsets.navigationBars.getBottom(density).toFloat()
+  val topPaddingPx = with(density) { topPadding.toPx() }
+  val topBarHeightPx = (topPaddingPx - statusBarTopPx).coerceAtLeast(0f)
+  val topScrimSolidPx =
+    if (useLiquidGlass) statusBarTopPx + topBarHeightPx * 0.45f else topPaddingPx
+  val topScrimFadePx =
+    if (useLiquidGlass) {
+      topBarHeightPx * 0.55f + with(density) { 44.dp.toPx() }
+    } else {
+      with(density) { 56.dp.toPx() }
+    }
   val hiddenTopFadePx = if (statusBarTopPx > 0f) with(density) { 24.dp.toPx() } else 0f
-  val bottomScrimHeightPx = with(density) { 80.dp.toPx() }
+  val bottomScrimHeightPx =
+    if (useLiquidGlass) {
+      navBarBottomPx + with(density) { 16.dp.toPx() }
+    } else {
+      with(density) { 80.dp.toPx() }
+    }
   val topFadeSolidPxProvider =
     remember(statusBarTopPx, topScrimSolidPx, chromeVisibilityProvider) {
       if (chromeVisibilityProvider == null) {
@@ -462,10 +480,11 @@ internal fun Modifier.readerContentWidthAndScrims(
       }
     }
   val bottomScrimAlphaProvider =
-    remember(listState, chromeVisibilityProvider) {
+    remember(listState, chromeVisibilityProvider, useLiquidGlass) {
+      val maxAlpha = if (useLiquidGlass) 0.65f else 1f
       {
         if (listState.canScrollForward) {
-          chromeVisibilityProvider?.invoke()?.coerceIn(0f, 1f) ?: 1f
+          (chromeVisibilityProvider?.invoke()?.coerceIn(0f, 1f) ?: 1f) * maxAlpha
         } else {
           0f
         }

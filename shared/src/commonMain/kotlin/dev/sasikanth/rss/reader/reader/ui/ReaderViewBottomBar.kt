@@ -176,8 +176,10 @@ internal fun ReaderActionPill(
   onMiniPlayPauseClick: () -> Unit,
   onExpandPlayerClick: () -> Unit,
   modifier: Modifier = Modifier,
+  useGlassSurface: Boolean = false,
 ) {
   val colorScheme = selectedAppColorScheme ?: AppTheme.colorScheme
+  val isDarkTheme = AppTheme.isDark
   val shareHandler = LocalShareHandler.current
   val snackbarHostState = LocalSnackbarHostState.current
   val coroutineScope = rememberCoroutineScope()
@@ -258,7 +260,13 @@ internal fun ReaderActionPill(
             label = stringResource(Res.string.openWebsite),
             icon = TwineIcons.OpenBrowser,
             onClick = openInBrowserClick,
-            contentColor = { colorScheme.onSurfaceVariant },
+            contentColor = {
+              if (useGlassSurface) {
+                colorScheme.onSurface.copy(alpha = 0.88f)
+              } else {
+                colorScheme.onSurfaceVariant
+              }
+            },
           )
         }
         PillStartSlot.Share -> {
@@ -266,7 +274,13 @@ internal fun ReaderActionPill(
             label = stringResource(Res.string.share),
             icon = TwineIcons.Share,
             onClick = onShareClick,
-            contentColor = { colorScheme.onSurfaceVariant },
+            contentColor = {
+              if (useGlassSurface) {
+                colorScheme.onSurface.copy(alpha = 0.88f)
+              } else {
+                colorScheme.onSurfaceVariant
+              }
+            },
           )
         }
         PillStartSlot.MiniPlayerArtwork -> {
@@ -347,13 +361,19 @@ internal fun ReaderActionPill(
         enabled = isCenterEnabled,
         verticalPadding = { toggleVerticalPaddingState.value },
         backgroundColor = {
+          val inactiveBackgroundColor =
+            if (useGlassSurface) {
+              colorScheme.onSurface.copy(alpha = if (isDarkTheme) 0.14f else 0.08f)
+            } else {
+              colorScheme.surfaceContainerHighest
+            }
           val base =
             lerpColor(
-              colorScheme.surfaceContainerHighest,
+              inactiveBackgroundColor,
               colorScheme.primaryContainer,
               toggleProgressState.value,
             )
-          if (isCenterEnabled) base else base.copy(alpha = 0.5f)
+          if (isCenterEnabled) base else base.copy(alpha = base.alpha * 0.5f)
         },
         contentColor = {
           val base =
@@ -386,7 +406,13 @@ internal fun ReaderActionPill(
           label = stringResource(Res.string.readerSettings),
           icon = TwineIcons.Settings,
           onClick = openReaderViewSettings,
-          contentColor = { colorScheme.onSurfaceVariant },
+          contentColor = {
+            if (useGlassSurface) {
+              colorScheme.onSurface.copy(alpha = 0.88f)
+            } else {
+              colorScheme.onSurfaceVariant
+            }
+          },
         )
       }
     }
@@ -424,6 +450,7 @@ internal fun DockedNowPlayingStrip(
   onPlayPauseClick: () -> Unit,
   onStopClick: () -> Unit,
   modifier: Modifier = Modifier,
+  useGlassSurface: Boolean = false,
 ) {
   val colorScheme = AppTheme.colorScheme
   val openLabel = stringResource(Res.string.readerOpenCurrentEpisode)
@@ -532,7 +559,13 @@ internal fun DockedNowPlayingStrip(
         Modifier.fillMaxWidth()
           .padding(horizontal = 20.dp)
           .height(1.dp)
-          .background(colorScheme.bottomSheetBorder)
+          .background(
+            if (useGlassSurface) {
+              colorScheme.outlineVariant.copy(alpha = 0.45f)
+            } else {
+              colorScheme.bottomSheetBorder
+            }
+          )
     )
   }
 }

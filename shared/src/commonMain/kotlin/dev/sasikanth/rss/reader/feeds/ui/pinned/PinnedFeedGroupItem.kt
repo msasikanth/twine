@@ -49,6 +49,7 @@ internal fun PinnedFeedGroupItem(
   hasActiveSource: Boolean = false,
   selected: Boolean = false,
   isDragging: Boolean = false,
+  useGlassSurface: Boolean = false,
 ) {
   val colorScheme = AppTheme.colorScheme
   Box(
@@ -84,8 +85,9 @@ internal fun PinnedFeedGroupItem(
         contentAlignment = Alignment.Center,
       ) {
         val groupCutoutColor =
-          remember(colorScheme) {
-            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(colorScheme.bottomSheet) }
+          remember(colorScheme, useGlassSurface) {
+            val baseColor = if (useGlassSurface) colorScheme.surface else colorScheme.bottomSheet
+            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(baseColor) }
           }
         FeedGroupIconGrid(
           feedHomepageLinks = feedGroup.feedHomepageLinks,

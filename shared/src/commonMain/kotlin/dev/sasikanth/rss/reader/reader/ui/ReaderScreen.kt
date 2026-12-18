@@ -54,6 +54,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.LocalRippleConfiguration
@@ -97,6 +98,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -114,6 +116,12 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.markdownComponents
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
+import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
@@ -166,21 +174,27 @@ import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.LocalIsDarkTheme
+import dev.sasikanth.rss.reader.ui.LocalLiquidGlassEnabled
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.ProvideGlassAccessibility
 import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.TranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
+import dev.sasikanth.rss.reader.ui.rememberAdaptiveGlassStyle
 import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
 import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedTransition
+import dev.sasikanth.rss.reader.ui.rememberFloatingGlassStyle
 import dev.sasikanth.rss.reader.ui.rememberReaderTopBarOverlayModifier
+import dev.sasikanth.rss.reader.ui.resolveFloatingGlassShadowAlpha
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.ui.toFontFamily
 import dev.sasikanth.rss.reader.ui.toSharedElementScope
@@ -211,6 +225,7 @@ import twine.shared.generated.resources.readerExpandScreen
 import twine.shared.generated.resources.readerPageCount
 
 private val ReaderActionsPanelShape = SmoothRoundedCornerShape(36.dp)
+private val ReaderActionsPanelGlassShape = ContinuousRoundedCornerShape(36.dp)
 private val PanelDarkMaterialColorScheme = darkColorScheme()
 private val PanelSizeTransformSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
 
@@ -816,6 +831,8 @@ internal fun ReaderScreen(
       val colorScheme = AppTheme.colorScheme
       val readerSharedScope = state.fromScreen.toSharedElementScope()
       val isReaderSharedChromeEnabled = readerSharedScope != null
+      val useLiquidGlass = LocalLiquidGlassEnabled.current
+      val readerHazeState = if (useLiquidGlass) rememberHazeState() else null
 
       if (useRootAmbientLayer) {
         val pagedItemCount = posts.itemCount
@@ -921,17 +938,43 @@ internal fun ReaderScreen(
         LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor,
         LocalReaderChromeController provides chromeController,
       ) {
+        val topBarGlassStyle =
+          if (readerHazeState != null) {
+            rememberAdaptiveGlassStyle(
+              shape = CircleShape,
+              isDarkTheme = isDarkTheme,
+              isAmoled = LocalAmoledSetting.current,
+              colorScheme = colorScheme,
+              edgeFadeSurfaceColor = LocalEdgeFadeSurfaceColor.current,
+            )
+          } else {
+            null
+          }
+        val topBarChromeModifier =
+          if (useLiquidGlass) {
+            Modifier.layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints)
+              layout(placeable.width, placeable.height) {
+                val visibility = chromeVisibilityProgress.value
+                val yOffset = (-(1f - visibility) * placeable.height).roundToInt()
+                placeable.placeWithLayer(0, yOffset) { alpha = visibility.coerceIn(0f, 1f) }
+              }
+            }
+          } else {
+            Modifier.graphicsLayer {
+              val visibility = chromeVisibilityProgress.value
+              translationY = -(1f - visibility) * size.height
+              alpha = visibility.coerceIn(0f, 1f)
+            }
+          }
+
         Scaffold(
           modifier = modifier.fillMaxSize().clipToBounds().then(interactionModifier),
           topBar = {
             CenterAlignedTopAppBar(
               modifier =
                 rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled)
-                  .graphicsLayer {
-                    val visibility = chromeVisibilityProgress.value
-                    translationY = -(1f - visibility) * size.height
-                    alpha = visibility.coerceIn(0f, 1f)
-                  },
+                  .then(topBarChromeModifier),
               expandedHeight = 72.dp,
               colors =
                 TopAppBarDefaults.topAppBarColors(
@@ -946,6 +989,10 @@ internal fun ReaderScreen(
                       modifier = Modifier.padding(start = 12.dp),
                       icon = TwineIcons.ArrowBack,
                       label = stringResource(Res.string.buttonGoBack),
+                      hazeState = readerHazeState,
+                      glassStyle = topBarGlassStyle,
+                      glassFallbackColor = colorScheme.surfaceContainerHigh,
+                      glassShadowAlpha = 0.28f,
                       onClick = onBack,
                     )
                   }
@@ -954,6 +1001,10 @@ internal fun ReaderScreen(
                       modifier = Modifier.padding(start = 12.dp),
                       icon = TwineIcons.Close,
                       label = stringResource(Res.string.buttonClose),
+                      hazeState = readerHazeState,
+                      glassStyle = topBarGlassStyle,
+                      glassFallbackColor = colorScheme.surfaceContainerHigh,
+                      glassShadowAlpha = 0.28f,
                       onClick = onClose,
                     )
                   }
@@ -980,6 +1031,10 @@ internal fun ReaderScreen(
                           Res.string.readerExpandScreen
                         }
                       ),
+                    hazeState = readerHazeState,
+                    glassStyle = topBarGlassStyle,
+                    glassFallbackColor = colorScheme.surfaceContainerHigh,
+                    glassShadowAlpha = 0.28f,
                     onClick = toggleReaderPaneExpanded,
                   )
                 }
@@ -1116,7 +1171,13 @@ internal fun ReaderScreen(
                 )
               }
 
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+              modifier =
+                Modifier.fillMaxSize()
+                  .then(
+                    if (readerHazeState != null) Modifier.hazeSource(readerHazeState) else Modifier
+                  )
+            ) {
               if (effectivePageCount > 0) {
                 if (!useRootAmbientLayer) {
                   val backdropHeight =
@@ -1308,15 +1369,29 @@ internal fun ReaderScreen(
             }
 
             if (settledPost != null && settledPageViewModel != null) {
+              val actionsPanelChromeModifier =
+                if (useLiquidGlass) {
+                  Modifier.layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                      val visibility = chromeVisibilityProgress.value
+                      val yOffset =
+                        ((1f - visibility) * (placeable.height + 24.dp.toPx())).roundToInt()
+                      placeable.placeWithLayer(0, yOffset) { alpha = visibility.coerceIn(0f, 1f) }
+                    }
+                  }
+                } else {
+                  Modifier.graphicsLayer {
+                    val visibility = chromeVisibilityProgress.value
+                    translationY = (1f - visibility) * (size.height + 24.dp.toPx())
+                    alpha = visibility.coerceIn(0f, 1f)
+                  }
+                }
               ReaderSettledActionsPanel(
                 modifier =
                   Modifier.align(Alignment.BottomCenter)
                     .padding(start = startInset, end = endInset)
-                    .graphicsLayer {
-                      val visibility = chromeVisibilityProgress.value
-                      translationY = (1f - visibility) * (size.height + 24.dp.toPx())
-                      alpha = visibility.coerceIn(0f, 1f)
-                    },
+                    .then(actionsPanelChromeModifier),
                 sharedPillTransition =
                   rememberFloatingBottomBarSharedTransition(enabled = isReaderSharedChromeEnabled),
                 settledPost = settledPost,
@@ -1336,6 +1411,7 @@ internal fun ReaderScreen(
                 audioSeekForwardDuration = state.audioSeekForwardDuration,
                 audioSeekBackwardDuration = state.audioSeekBackwardDuration,
                 overriddenDarkColorScheme = overriddenDarkColorScheme,
+                hazeState = readerHazeState,
               )
             }
           }
@@ -1428,6 +1504,7 @@ private fun ReaderSettledActionsPanel(
   audioSeekForwardDuration: AudioSeekDuration,
   audioSeekBackwardDuration: AudioSeekDuration,
   overriddenDarkColorScheme: AppColorScheme?,
+  hazeState: HazeState? = null,
   modifier: Modifier = Modifier,
   sharedPillTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
 ) {
@@ -1457,6 +1534,7 @@ private fun ReaderSettledActionsPanel(
     fontLineHeightFactor = fontLineHeightFactor,
     isSubscribed = isSubscribed,
     overriddenColorScheme = overriddenDarkColorScheme,
+    hazeState = hazeState,
     openInBrowserClick = { coroutineScope.launch { linkHandler.openLink(settledPost.link) } },
     loadFullArticleClick = { settledPageViewModel.toggleFullArticle() },
     watchVideoClick = {
@@ -1559,9 +1637,12 @@ private fun ReaderActionsPanel(
   modifier: Modifier = Modifier,
   sharedPillTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
   overriddenColorScheme: AppColorScheme? = null,
+  hazeState: HazeState? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   val settledPostId = settledPost.id
+  val useLiquidGlass = hazeState != null && LocalLiquidGlassEnabled.current
+  val panelShape = if (useLiquidGlass) ReaderActionsPanelGlassShape else ReaderActionsPanelShape
 
   val initialActiveInfo = remember(playbackState) { playbackState.value.toActiveAudioSnapshot() }
   val activeAudio by
@@ -1580,245 +1661,295 @@ private fun ReaderActionsPanel(
     contentAlignment = Alignment.BottomCenter,
   ) {
     val isPanelExpanded = panelContent != ReaderPanelContent.Actions
+    val expandedFractionState =
+      animateFloatAsState(
+        targetValue = if (isPanelExpanded) 1f else 0f,
+        animationSpec = floatingQuickSpring(),
+        label = "ReaderActionsPanelGlassExpanded",
+      )
     val playingPostId = activeAudio.playingPostId
     val showDockedStrip =
       playingPostId != null &&
         playingPostId != settledPostId &&
         panelContent == ReaderPanelContent.Actions
 
-    Box(
-      modifier =
-        Modifier.padding(bottom = readerActionsPanelBottomInset())
-          .padding(horizontal = 16.dp)
-          .widthIn(max = 640.dp)
-          .then(sharedPillTransition.modifier)
-          .floatingSurfaceDropShadow(
-            shape = ReaderActionsPanelShape,
-            isDarkTheme = isDarkTheme,
-            alphaProvider = sharedPillTransition.shadowAlphaProvider,
-          )
-          .clip(ReaderActionsPanelShape)
-          .pointerInput(Unit) {}
-          .then(
-            if (isPanelExpanded) {
-              Modifier.pointerInput(collapsePanel) {
-                var dragTotal = 0f
-                val threshold = 24.dp.toPx()
-                detectVerticalDragGestures(
-                  onDragStart = { dragTotal = 0f },
-                  onDragEnd = {
-                    if (dragTotal > threshold) {
-                      collapsePanel()
-                    }
-                  },
-                ) { _, dragAmount ->
-                  dragTotal += dragAmount
-                }
-              }
-            } else {
-              Modifier
-            }
-          )
-          .drawWithCache {
-            val outline = ReaderActionsPanelShape.createOutline(size, layoutDirection, this)
-            val borderStroke = Stroke(width = 1.dp.toPx())
-            onDrawWithContent {
-              val surfaceAlpha = sharedPillTransition.surfaceAlphaProvider()
-              if (surfaceAlpha > 0.001f) {
-                drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
-              }
-              drawContent()
-              if (surfaceAlpha > 0.001f) {
-                drawOutline(
-                  outline = outline,
-                  color = colorScheme.bottomSheetBorder.copy(alpha = surfaceAlpha),
-                  style = borderStroke,
-                )
-              }
-            }
-          }
-    ) {
-      ReaderActionsPanelTheme(overriddenColorScheme = overriddenColorScheme) {
-        Column(
-          modifier = Modifier.graphicsLayer { alpha = sharedPillTransition.contentAlphaProvider() },
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          AnimatedVisibility(
-            visible = showDockedStrip,
-            enter =
-              fadeIn(tween(durationMillis = 180, delayMillis = 60)) +
-                expandIn(
-                  animationSpec = PanelSizeTransformSpec,
-                  expandFrom = Alignment.BottomCenter,
-                  initialSize = { fullSize -> IntSize((fullSize.width * 0.6f).roundToInt(), 0) },
-                ),
-            exit =
-              fadeOut(tween(durationMillis = 100)) +
-                shrinkOut(
-                  animationSpec = PanelSizeTransformSpec,
-                  shrinkTowards = Alignment.BottomCenter,
-                  targetSize = { fullSize -> IntSize((fullSize.width * 0.6f).roundToInt(), 0) },
-                ),
-          ) {
-            DockedNowPlayingStrip(
-              coverUrl = activeAudio.coverUrl,
-              title = activeAudio.title,
-              artist = activeAudio.artist,
-              isPlaying = activeAudio.isPlaying,
-              isBuffering = activeAudio.isBuffering,
-              progress = activeProgress,
-              onOpenClick = openCurrentlyPlaying,
-              onPlayPauseClick = {
-                if (activeAudio.isPlaying) {
-                  onPauseClick()
-                } else {
-                  onResumeClick()
-                }
-              },
-              onStopClick = onStopClick,
-            )
-          }
-
-          val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-          AnimatedContent(
-            modifier = Modifier.requiredHeightIn(min = READER_ACTIONS_PANEL_COLLAPSED_HEIGHT),
-            contentAlignment = Alignment.BottomCenter,
-            targetState = panelContent,
-            transitionSpec = {
-              val isPlayerToSleepTimer =
-                (initialState is ReaderPanelContent.Player &&
-                  targetState is ReaderPanelContent.SleepTimer) ||
-                  (initialState is ReaderPanelContent.SleepTimer &&
-                    targetState is ReaderPanelContent.Player)
-              if (isPlayerToSleepTimer) {
-                horizontalStepTransform(
-                  forward = targetState is ReaderPanelContent.SleepTimer,
-                  isRtl = isRtl,
-                )
-              } else {
-                fadeIn(tween(durationMillis = 200, delayMillis = 50)) togetherWith
-                  fadeOut(FloatingExitEffectSpec) using
-                  SizeTransform(clip = true) { _, _ -> PanelSizeTransformSpec }
+    val dragToCollapseModifier =
+      if (isPanelExpanded) {
+        Modifier.pointerInput(collapsePanel) {
+          var dragTotal = 0f
+          val threshold = 24.dp.toPx()
+          detectVerticalDragGestures(
+            onDragStart = { dragTotal = 0f },
+            onDragEnd = {
+              if (dragTotal > threshold) {
+                collapsePanel()
               }
             },
-          ) { targetState ->
-            when (targetState) {
-              ReaderPanelContent.Customizations -> {
-                ReaderCustomizationsContent(
-                  selectedFont = selectedFont,
-                  appFont = appFont,
-                  selectedThemeVariant = selectedThemeVariant,
-                  fontScaleFactor = fontScaleFactor,
-                  fontLineHeightFactor = fontLineHeightFactor,
-                  isSubscribed = isSubscribed,
-                  isParentThemeDark = isParentThemeDark,
-                  onFontChange = onFontChange,
-                  onThemeVariantChange = onThemeVariantChange,
-                  onFontScaleFactorChange = onFontScaleFactorChange,
-                  onFontLineHeightFactorChange = onFontLineHeightFactorChange,
-                )
+          ) { _, dragAmount ->
+            dragTotal += dragAmount
+          }
+        }
+      } else {
+        Modifier
+      }
+
+    val panelBody: @Composable () -> Unit = {
+      Column(
+        modifier = Modifier.graphicsLayer { alpha = sharedPillTransition.contentAlphaProvider() },
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        AnimatedVisibility(
+          visible = showDockedStrip,
+          enter =
+            fadeIn(tween(durationMillis = 180, delayMillis = 60)) +
+              expandIn(
+                animationSpec = PanelSizeTransformSpec,
+                expandFrom = Alignment.BottomCenter,
+                initialSize = { fullSize -> IntSize((fullSize.width * 0.6f).roundToInt(), 0) },
+              ),
+          exit =
+            fadeOut(tween(durationMillis = 100)) +
+              shrinkOut(
+                animationSpec = PanelSizeTransformSpec,
+                shrinkTowards = Alignment.BottomCenter,
+                targetSize = { fullSize -> IntSize((fullSize.width * 0.6f).roundToInt(), 0) },
+              ),
+        ) {
+          DockedNowPlayingStrip(
+            coverUrl = activeAudio.coverUrl,
+            title = activeAudio.title,
+            artist = activeAudio.artist,
+            isPlaying = activeAudio.isPlaying,
+            isBuffering = activeAudio.isBuffering,
+            progress = activeProgress,
+            onOpenClick = openCurrentlyPlaying,
+            onPlayPauseClick = {
+              if (activeAudio.isPlaying) {
+                onPauseClick()
+              } else {
+                onResumeClick()
               }
-              is ReaderPanelContent.Player -> {
-                ReaderPanelPlayer(
-                  playbackState = playbackState,
-                  targetPostId = targetState.targetPostId,
-                  settledPostId = settledPostId,
-                  onPlayClick = onPlayClick,
-                  onPauseClick = onPauseClick,
-                  onResumeClick = onResumeClick,
-                  onSeek = onSeek,
-                  onSeekForward = onSeekForward,
-                  onSeekBackward = onSeekBackward,
-                  seekForwardDuration = seekForwardDuration,
-                  seekBackwardDuration = seekBackwardDuration,
-                  onSeekForwardDurationChange = onSeekForwardDurationChange,
-                  onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-                  onPlaybackSpeedChange = onPlaybackSpeedChange,
-                  onOpenSleepTimer = { openSleepTimer(targetState.targetPostId, true) },
-                  onCollapsePanel = collapsePanel,
-                )
-              }
-              is ReaderPanelContent.SleepTimer -> {
-                ReaderPanelSleepTimer(
-                  playbackState = playbackState,
-                  targetPostId = targetState.targetPostId,
-                  onSleepTimerOptionSelected = { option ->
-                    onSleepTimerOptionSelected(option)
-                    if (targetState.openedFromPlayer) {
-                      openPlayer(targetState.targetPostId)
+            },
+            onStopClick = onStopClick,
+            useGlassSurface = useLiquidGlass,
+          )
+        }
+
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        AnimatedContent(
+          modifier = Modifier.requiredHeightIn(min = READER_ACTIONS_PANEL_COLLAPSED_HEIGHT),
+          contentAlignment = Alignment.BottomCenter,
+          targetState = panelContent,
+          transitionSpec = {
+            val isPlayerToSleepTimer =
+              (initialState is ReaderPanelContent.Player &&
+                targetState is ReaderPanelContent.SleepTimer) ||
+                (initialState is ReaderPanelContent.SleepTimer &&
+                  targetState is ReaderPanelContent.Player)
+            if (isPlayerToSleepTimer) {
+              horizontalStepTransform(
+                forward = targetState is ReaderPanelContent.SleepTimer,
+                isRtl = isRtl,
+              )
+            } else {
+              fadeIn(tween(durationMillis = 200, delayMillis = 50)) togetherWith
+                fadeOut(FloatingExitEffectSpec) using
+                SizeTransform(clip = true) { _, _ -> PanelSizeTransformSpec }
+            }
+          },
+        ) { targetState ->
+          when (targetState) {
+            ReaderPanelContent.Customizations -> {
+              ReaderCustomizationsContent(
+                selectedFont = selectedFont,
+                appFont = appFont,
+                selectedThemeVariant = selectedThemeVariant,
+                fontScaleFactor = fontScaleFactor,
+                fontLineHeightFactor = fontLineHeightFactor,
+                isSubscribed = isSubscribed,
+                isParentThemeDark = isParentThemeDark,
+                onFontChange = onFontChange,
+                onThemeVariantChange = onThemeVariantChange,
+                onFontScaleFactorChange = onFontScaleFactorChange,
+                onFontLineHeightFactorChange = onFontLineHeightFactorChange,
+                useTransparentBackground = useLiquidGlass,
+              )
+            }
+            is ReaderPanelContent.Player -> {
+              ReaderPanelPlayer(
+                playbackState = playbackState,
+                targetPostId = targetState.targetPostId,
+                settledPostId = settledPostId,
+                onPlayClick = onPlayClick,
+                onPauseClick = onPauseClick,
+                onResumeClick = onResumeClick,
+                onSeek = onSeek,
+                onSeekForward = onSeekForward,
+                onSeekBackward = onSeekBackward,
+                seekForwardDuration = seekForwardDuration,
+                seekBackwardDuration = seekBackwardDuration,
+                onSeekForwardDurationChange = onSeekForwardDurationChange,
+                onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+                onPlaybackSpeedChange = onPlaybackSpeedChange,
+                onOpenSleepTimer = { openSleepTimer(targetState.targetPostId, true) },
+                onCollapsePanel = collapsePanel,
+              )
+            }
+            is ReaderPanelContent.SleepTimer -> {
+              ReaderPanelSleepTimer(
+                playbackState = playbackState,
+                targetPostId = targetState.targetPostId,
+                onSleepTimerOptionSelected = { option ->
+                  onSleepTimerOptionSelected(option)
+                  if (targetState.openedFromPlayer) {
+                    openPlayer(targetState.targetPostId)
+                  } else {
+                    collapsePanel()
+                  }
+                },
+                onBack = {
+                  if (targetState.openedFromPlayer) {
+                    openPlayer(targetState.targetPostId)
+                  } else {
+                    collapsePanel()
+                  }
+                },
+                onCollapsePanel = collapsePanel,
+              )
+            }
+            ReaderPanelContent.Actions -> {
+              val isSettledLoaded = activeAudio.playingPostId == settledPostId
+              val pillMode =
+                when (contentType) {
+                  ReaderContentType.Article ->
+                    ReaderPillMode.Article(
+                      loadFullArticle = showFullArticle,
+                      canLoadFullArticle = canLoadFullArticle,
+                    )
+                  is ReaderContentType.Podcast -> {
+                    if (contentType.isPlayerAvailable && !isHeroVisible) {
+                      val fallbackProgress =
+                        if (settledPost.audioDuration > 0L) {
+                          (settledPost.audioProgress.toFloat() / settledPost.audioDuration)
+                            .coerceIn(0f, 1f)
+                        } else {
+                          0f
+                        }
+                      ReaderPillMode.PodcastMiniPlayer(
+                        coverUrl = resolvedCoverArtUrl,
+                        isPlaying = isSettledLoaded && activeAudio.isPlaying,
+                        isBuffering = isSettledLoaded && activeAudio.isBuffering,
+                        progress = if (isSettledLoaded) activeProgress else fallbackProgress,
+                      )
                     } else {
-                      collapsePanel()
-                    }
-                  },
-                  onBack = {
-                    if (targetState.openedFromPlayer) {
-                      openPlayer(targetState.targetPostId)
-                    } else {
-                      collapsePanel()
-                    }
-                  },
-                  onCollapsePanel = collapsePanel,
-                )
-              }
-              ReaderPanelContent.Actions -> {
-                val isSettledLoaded = activeAudio.playingPostId == settledPostId
-                val pillMode =
-                  when (contentType) {
-                    ReaderContentType.Article ->
-                      ReaderPillMode.Article(
-                        loadFullArticle = showFullArticle,
+                      ReaderPillMode.PodcastUtility(
+                        showFullArticle = showFullArticle,
                         canLoadFullArticle = canLoadFullArticle,
                       )
-                    is ReaderContentType.Podcast -> {
-                      if (contentType.isPlayerAvailable && !isHeroVisible) {
-                        val fallbackProgress =
-                          if (settledPost.audioDuration > 0L) {
-                            (settledPost.audioProgress.toFloat() / settledPost.audioDuration)
-                              .coerceIn(0f, 1f)
-                          } else {
-                            0f
-                          }
-                        ReaderPillMode.PodcastMiniPlayer(
-                          coverUrl = resolvedCoverArtUrl,
-                          isPlaying = isSettledLoaded && activeAudio.isPlaying,
-                          isBuffering = isSettledLoaded && activeAudio.isBuffering,
-                          progress = if (isSettledLoaded) activeProgress else fallbackProgress,
-                        )
-                      } else {
-                        ReaderPillMode.PodcastUtility(
-                          showFullArticle = showFullArticle,
-                          canLoadFullArticle = canLoadFullArticle,
-                        )
-                      }
                     }
-                    is ReaderContentType.Video -> ReaderPillMode.Video
                   }
+                  is ReaderContentType.Video -> ReaderPillMode.Video
+                }
 
-                ReaderActionPill(
-                  mode = pillMode,
-                  postLink = settledPost.link,
-                  selectedAppColorScheme = overriddenColorScheme,
-                  openInBrowserClick = openInBrowserClick,
-                  loadFullArticleClick = loadFullArticleClick,
-                  watchVideoClick = watchVideoClick,
-                  openReaderViewSettings = openReaderViewSettings,
-                  onMiniPlayPauseClick = {
-                    if (isSettledLoaded) {
-                      if (activeAudio.isPlaying) {
-                        onPauseClick()
-                      } else {
-                        onResumeClick()
-                      }
+              ReaderActionPill(
+                mode = pillMode,
+                postLink = settledPost.link,
+                selectedAppColorScheme = overriddenColorScheme,
+                openInBrowserClick = openInBrowserClick,
+                loadFullArticleClick = loadFullArticleClick,
+                watchVideoClick = watchVideoClick,
+                openReaderViewSettings = openReaderViewSettings,
+                onMiniPlayPauseClick = {
+                  if (isSettledLoaded) {
+                    if (activeAudio.isPlaying) {
+                      onPauseClick()
                     } else {
-                      onPlayClick()
+                      onResumeClick()
                     }
-                  },
-                  onExpandPlayerClick = { openPlayer(settledPostId) },
-                )
-              }
+                  } else {
+                    onPlayClick()
+                  }
+                },
+                onExpandPlayerClick = { openPlayer(settledPostId) },
+                useGlassSurface = useLiquidGlass,
+              )
             }
           }
         }
+      }
+    }
+
+    if (useLiquidGlass) {
+      ReaderActionsPanelTheme(overriddenColorScheme = overriddenColorScheme) {
+        ProvideGlassAccessibility(fallbackColor = AppTheme.colorScheme.surfaceContainerLow) {
+          val glassStyle =
+            rememberFloatingGlassStyle(
+              shape = ReaderActionsPanelGlassShape,
+              isDarkTheme = isDarkTheme,
+              isAmoled = LocalAmoledSetting.current,
+              colorScheme = AppTheme.colorScheme,
+              edgeFadeSurfaceColor = LocalEdgeFadeSurfaceColor.current,
+              backdropColorScheme = colorScheme,
+              alphaProvider = sharedPillTransition.surfaceAlphaProvider,
+              expandedFractionProvider = { expandedFractionState.value },
+            )
+          Box(
+            modifier =
+              Modifier.padding(bottom = readerActionsPanelBottomInset())
+                .padding(horizontal = 16.dp)
+                .widthIn(max = 640.dp)
+                .then(sharedPillTransition.modifier)
+                .floatingSurfaceDropShadow(
+                  shape = panelShape,
+                  isDarkTheme = isDarkTheme,
+                  alphaProvider = {
+                    resolveFloatingGlassShadowAlpha(sharedPillTransition.shadowAlphaProvider())
+                  },
+                )
+                .hazeGlass(input = HazeInput.Sources(hazeState), style = glassStyle)
+                .clip(panelShape)
+                .pointerInput(Unit) {}
+                .then(dragToCollapseModifier)
+          ) {
+            panelBody()
+          }
+        }
+      }
+    } else {
+      Box(
+        modifier =
+          Modifier.padding(bottom = readerActionsPanelBottomInset())
+            .padding(horizontal = 16.dp)
+            .widthIn(max = 640.dp)
+            .then(sharedPillTransition.modifier)
+            .floatingSurfaceDropShadow(
+              shape = panelShape,
+              isDarkTheme = isDarkTheme,
+              alphaProvider = sharedPillTransition.shadowAlphaProvider,
+            )
+            .clip(panelShape)
+            .pointerInput(Unit) {}
+            .then(dragToCollapseModifier)
+            .drawWithCache {
+              val outline = panelShape.createOutline(size, layoutDirection, this)
+              val borderStroke = Stroke(width = 1.dp.toPx())
+              onDrawWithContent {
+                val surfaceAlpha = sharedPillTransition.surfaceAlphaProvider()
+                if (surfaceAlpha > 0.001f) {
+                  drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
+                }
+                drawContent()
+                if (surfaceAlpha > 0.001f) {
+                  drawOutline(
+                    outline = outline,
+                    color = colorScheme.bottomSheetBorder.copy(alpha = surfaceAlpha),
+                    style = borderStroke,
+                  )
+                }
+              }
+            }
+      ) {
+        ReaderActionsPanelTheme(overriddenColorScheme = overriddenColorScheme) { panelBody() }
       }
     }
   }

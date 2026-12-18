@@ -64,6 +64,7 @@ androidx_media3 = "1.11.1"
 bytedeco-ffmpeg = "6.1.1-1.5.10"
 bytedeco-javacpp = "1.5.10"
 jna = "5.19.1"
+haze = "2.2.0"
 
 [libraries]
 bytedeco-ffmpeg = { module = "org.bytedeco:ffmpeg", version.ref = "bytedeco-ffmpeg" }
@@ -169,6 +170,8 @@ androidx_media3_session = { module = "androidx.media3:media3-session", version.r
 androidx_media3_ui = { module = "androidx.media3:media3-ui", version.ref = "androidx_media3" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-glass = { module = "dev.chrisbanes.haze:haze-glass", version.ref = "haze" }
 
 [plugins]
 android_application = { id = "com.android.application", version.ref = "android_gradle_plugin" }

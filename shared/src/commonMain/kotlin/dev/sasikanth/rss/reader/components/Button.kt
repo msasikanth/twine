@@ -28,6 +28,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
@@ -71,11 +73,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.hazeGlass
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalLiquidGlassEnabled
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.ProvideGlassAccessibility
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 
 @Composable
@@ -114,87 +123,146 @@ fun TranslucentButton(
   trailingIcon: ImageVector? = null,
   backgroundColor: Color? = null,
   backgroundColorProvider: (() -> Color)? = null,
+  hazeState: HazeState? = null,
+  glassStyle: GlassStyle? = null,
+  glassFallbackColor: Color = Color.Unspecified,
+  glassShadowAlpha: Float = 0f,
   onClick: () -> Unit,
 ) {
   val translucentStyle = LocalTranslucentStyles.current
   val colorScheme = AppTheme.colorScheme
+  val isDarkTheme = AppTheme.isDark
+  val interactionSource = remember { MutableInteractionSource() }
+  val activeGlass =
+    if (hazeState != null && glassStyle != null && LocalLiquidGlassEnabled.current) {
+      hazeState to glassStyle
+    } else {
+      null
+    }
 
-  Box(
-    modifier =
-      modifier
-        .requiredHeightIn(min = 40.dp)
-        .clip(CircleShape)
-        .drawBehind {
-          drawRect(
-            backgroundColorProvider?.invoke()
-              ?: backgroundColor
-              ?: translucentStyle.default.background
+  val buttonContent: @Composable () -> Unit = {
+    Box(
+      modifier =
+        modifier
+          .requiredHeightIn(min = 40.dp)
+          .then(
+            if (activeGlass != null && glassShadowAlpha > 0f) {
+              Modifier.floatingSurfaceDropShadow(
+                shape = CircleShape,
+                isDarkTheme = isDarkTheme,
+                alphaProvider = { glassShadowAlpha },
+              )
+            } else {
+              Modifier
+            }
           )
-        }
-        .clickable(enabled = enabled) { onClick() }
-        .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
-    contentAlignment = Alignment.Center,
-  ) {
-    val startPadding = if (leadingIcon == null) 20.dp else 16.dp
-    val endPadding = if (trailingIcon == null) 20.dp else 16.dp
-
-    Row(
-      modifier = Modifier.padding(start = startPadding, end = endPadding),
-      verticalAlignment = Alignment.CenterVertically,
+          .then(
+            if (activeGlass != null) {
+              Modifier.hazeGlass(
+                input = HazeInput.Sources(activeGlass.first),
+                style = activeGlass.second,
+                interactionSource = interactionSource,
+              )
+            } else {
+              Modifier
+            }
+          )
+          .clip(CircleShape)
+          .then(
+            if (activeGlass == null) {
+              Modifier.drawBehind {
+                drawRect(
+                  backgroundColorProvider?.invoke()
+                    ?: backgroundColor
+                    ?: translucentStyle.default.background
+                )
+              }
+            } else {
+              Modifier
+            }
+          )
+          .clickable(
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+            enabled = enabled,
+          ) {
+            onClick()
+          }
+          .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
+      contentAlignment = Alignment.Center,
     ) {
-      if (leadingIcon != null) {
-        DrawPhaseIcon(
-          modifier = Modifier.requiredSize(20.dp),
-          imageVector = leadingIcon,
-          contentDescription = null,
-          colorProvider = { colorScheme.onSurface },
-        )
+      val startPadding = if (leadingIcon == null) 20.dp else 16.dp
+      val endPadding = if (trailingIcon == null) 20.dp else 16.dp
 
-        Spacer(Modifier.width(8.dp))
-      }
+      Row(
+        modifier = Modifier.padding(start = startPadding, end = endPadding),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (leadingIcon != null) {
+          DrawPhaseIcon(
+            modifier = Modifier.requiredSize(20.dp),
+            imageVector = leadingIcon,
+            contentDescription = null,
+            colorProvider = { colorScheme.onSurface },
+          )
 
-      AnimatedContent(
-        modifier = Modifier.weight(1f, fill = false),
-        targetState = text,
-        contentAlignment = Alignment.Center,
-        transitionSpec = {
-          (fadeIn(animationSpec = FloatingEnterEffectSpec) +
-              slideInVertically(
-                animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
-              ) {
-                -it
-              })
-            .togetherWith(
-              fadeOut(animationSpec = FloatingExitEffectSpec) +
-                slideOutVertically(
+          Spacer(Modifier.width(8.dp))
+        }
+
+        AnimatedContent(
+          modifier = Modifier.weight(1f, fill = false),
+          targetState = text,
+          contentAlignment = Alignment.Center,
+          transitionSpec = {
+            (fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                slideInVertically(
                   animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
                 ) {
-                  it
-                }
-            )
-        },
-        label = "ButtonText($text)",
-      ) { targetText ->
-        Text(
-          text = targetText,
-          style = MaterialTheme.typography.labelLarge,
-          maxLines = 1,
-          overflow = TextOverflow.MiddleEllipsis,
-          color = { colorScheme.onSurface },
-        )
-      }
+                  -it
+                })
+              .togetherWith(
+                fadeOut(animationSpec = FloatingExitEffectSpec) +
+                  slideOutVertically(
+                    animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
+                  ) {
+                    it
+                  }
+              )
+          },
+          label = "ButtonText($text)",
+        ) { targetText ->
+          Text(
+            text = targetText,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.MiddleEllipsis,
+            color = { colorScheme.onSurface },
+          )
+        }
 
-      if (trailingIcon != null) {
-        Spacer(Modifier.width(8.dp))
+        if (trailingIcon != null) {
+          Spacer(Modifier.width(8.dp))
 
-        DrawPhaseIcon(
-          modifier = Modifier.requiredSize(20.dp),
-          imageVector = trailingIcon,
-          contentDescription = null,
-          colorProvider = { colorScheme.onSurface },
-        )
+          DrawPhaseIcon(
+            modifier = Modifier.requiredSize(20.dp),
+            imageVector = trailingIcon,
+            contentDescription = null,
+            colorProvider = { colorScheme.onSurface },
+          )
+        }
       }
     }
+  }
+
+  if (activeGlass != null) {
+    ProvideGlassAccessibility(
+      fallbackColor =
+        glassFallbackColor.takeIf { it.isSpecified } ?: colorScheme.surfaceContainerHigh
+    ) {
+      buttonContent()
+    }
+  } else {
+    buttonContent()
   }
 }
 
@@ -345,6 +413,10 @@ fun CircularIconButton(
   contentColor: Color? = null,
   backgroundColorProvider: (() -> Color)? = null,
   contentColorProvider: (() -> Color)? = null,
+  hazeState: HazeState? = null,
+  glassStyle: GlassStyle? = null,
+  glassFallbackColor: Color = Color.Unspecified,
+  glassShadowAlpha: Float = 0f,
   onClick: () -> Unit,
 ) {
   val targetAlpha = if (enabled) 1.0f else 0.12f
@@ -365,6 +437,7 @@ fun CircularIconButton(
 
   val translucentStyle = LocalTranslucentStyles.current
   val colorScheme = AppTheme.colorScheme
+  val isDarkTheme = AppTheme.isDark
   val interactionSource = remember { MutableInteractionSource() }
   val indication =
     remember(contentColor, contentColorProvider, colorScheme) {
@@ -372,60 +445,109 @@ fun CircularIconButton(
         color = { contentColorProvider?.invoke() ?: contentColor ?: colorScheme.primary }
       )
     }
-
-  Box(
-    modifier =
-      modifier
-        .requiredSize(40.dp)
-        .clip(CircleShape)
-        .clickable(
-          enabled = enabled,
-          indication = indication,
-          interactionSource = interactionSource,
-        ) {
-          onClick()
-        }
-        .drawBehind {
-          drawCircle(
-            backgroundColorProvider?.invoke()
-              ?: backgroundColor
-              ?: translucentStyle.default.background
-          )
-        }
-        .then(
-          if (borderColor == null || borderColor == Color.Transparent) {
-            Modifier
-          } else {
-            Modifier.border(width = 1.dp, color = borderColor, shape = CircleShape)
-          }
-        )
-        .semantics {
-          contentDescription = label
-          role = Role.Button
-        }
-        .graphicsLayer { alpha = alphaState.floatValue },
-    contentAlignment = Alignment.Center,
-  ) {
-    AnimatedContent(
-      targetState = icon,
-      contentAlignment = Alignment.Center,
-      transitionSpec = {
-        (fadeIn(animationSpec = FloatingEnterEffectSpec) +
-            scaleIn(animationSpec = floatingQuickSpring()))
-          .togetherWith(
-            fadeOut(animationSpec = FloatingExitEffectSpec) +
-              scaleOut(animationSpec = floatingQuickSpring())
-          )
-      },
-      label = "CircularIconButtonIcon",
-    ) { targetIcon ->
-      DrawPhaseIcon(
-        modifier = Modifier.requiredSize(20.dp),
-        imageVector = targetIcon,
-        contentDescription = null,
-        colorProvider = { contentColorProvider?.invoke() ?: contentColor ?: colorScheme.onSurface },
-      )
+  val activeGlass =
+    if (hazeState != null && glassStyle != null && LocalLiquidGlassEnabled.current) {
+      hazeState to glassStyle
+    } else {
+      null
     }
+
+  val buttonContent: @Composable () -> Unit = {
+    Box(
+      modifier =
+        modifier
+          .requiredSize(40.dp)
+          .then(
+            if (activeGlass != null && glassShadowAlpha > 0f) {
+              Modifier.floatingSurfaceDropShadow(
+                shape = CircleShape,
+                isDarkTheme = isDarkTheme,
+                alphaProvider = { glassShadowAlpha * alphaState.floatValue },
+              )
+            } else {
+              Modifier
+            }
+          )
+          .then(
+            if (activeGlass != null) {
+              Modifier.hazeGlass(
+                input = HazeInput.Sources(activeGlass.first),
+                style = activeGlass.second,
+                interactionSource = interactionSource,
+              )
+            } else {
+              Modifier
+            }
+          )
+          .clip(CircleShape)
+          .clickable(
+            enabled = enabled,
+            indication = indication,
+            interactionSource = interactionSource,
+          ) {
+            onClick()
+          }
+          .then(
+            if (activeGlass == null) {
+              Modifier.drawBehind {
+                drawCircle(
+                  backgroundColorProvider?.invoke()
+                    ?: backgroundColor
+                    ?: translucentStyle.default.background
+                )
+              }
+            } else {
+              Modifier
+            }
+          )
+          .then(
+            if (activeGlass != null || borderColor == null || borderColor == Color.Transparent) {
+              Modifier
+            } else {
+              Modifier.border(width = 1.dp, color = borderColor, shape = CircleShape)
+            }
+          )
+          .semantics {
+            contentDescription = label
+            role = Role.Button
+          }
+          .graphicsLayer { alpha = alphaState.floatValue },
+      contentAlignment = Alignment.Center,
+    ) {
+      AnimatedContent(
+        targetState = icon,
+        contentAlignment = Alignment.Center,
+        transitionSpec = {
+          (fadeIn(animationSpec = FloatingEnterEffectSpec) +
+              scaleIn(animationSpec = floatingQuickSpring()))
+            .togetherWith(
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                scaleOut(animationSpec = floatingQuickSpring())
+            )
+        },
+        label = "CircularIconButtonIcon",
+      ) { targetIcon ->
+        DrawPhaseIcon(
+          modifier = Modifier.requiredSize(20.dp),
+          imageVector = targetIcon,
+          contentDescription = null,
+          colorProvider = {
+            contentColorProvider?.invoke() ?: contentColor ?: colorScheme.onSurface
+          },
+        )
+      }
+    }
+  }
+
+  if (activeGlass != null) {
+    ProvideGlassAccessibility(
+      fallbackColor =
+        glassFallbackColor.takeIf { it.isSpecified } ?: colorScheme.surfaceContainerHigh
+    ) {
+      buttonContent()
+    }
+  } else {
+    buttonContent()
   }
 }
 

@@ -107,6 +107,7 @@ internal fun NowPlayingChip(
   modifier: Modifier = Modifier,
   expanded: Boolean = false,
   visible: Boolean = true,
+  useGlassSurface: Boolean = false,
 ) {
   val chipState by
     remember(playbackState) {
@@ -158,11 +159,14 @@ internal fun NowPlayingChip(
     val openLabel = stringResource(Res.string.nowPlayingOpenEpisode)
     val stopLabel = stringResource(Res.string.nowPlayingStop)
 
+    val isDarkTheme = AppTheme.isDark
     val transition = updateTransition(chipState.isPlaying)
     val containerColor by
       transition.animateColor(transitionSpec = { floatingQuickSpring() }) {
         if (it) {
           AppTheme.colorScheme.primaryContainer
+        } else if (useGlassSurface) {
+          AppTheme.colorScheme.onSurface.copy(alpha = if (isDarkTheme) 0.14f else 0.08f)
         } else {
           AppTheme.colorScheme.surfaceContainerHighest
         }

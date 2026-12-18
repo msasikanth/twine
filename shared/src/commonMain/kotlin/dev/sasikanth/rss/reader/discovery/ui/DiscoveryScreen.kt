@@ -93,6 +93,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ConfirmFeedDeleteDialog
@@ -126,6 +128,7 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalLiquidGlassEnabled
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
@@ -230,6 +233,9 @@ private fun DiscoveryContent(
   val pullToRefreshState = rememberPullToRefreshState()
   val showScrollToTop by
     remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
+  val useLiquidGlass = LocalLiquidGlassEnabled.current
+  val isDarkTheme = AppTheme.isDark
+  val discoveryHazeState = if (useLiquidGlass) rememberHazeState() else null
 
   LaunchedEffect(state.selectedCategory) { listState.scrollToItem(0) }
 
@@ -279,6 +285,12 @@ private fun DiscoveryContent(
             )
       ) {
         PullToRefreshBox(
+          modifier =
+            if (discoveryHazeState != null) {
+              Modifier.hazeSource(discoveryHazeState)
+            } else {
+              Modifier
+            },
           state = pullToRefreshState,
           isRefreshing = state.isRefreshing,
           onRefresh = { dispatch(DiscoveryEvent.Refresh) },
@@ -396,6 +408,9 @@ private fun DiscoveryContent(
               end = paddingValues.calculateEndPadding(layoutDirection) + 16.dp,
               bottom = if (showDoneButton) 16.dp else paddingValues.calculateBottomPadding() + 16.dp,
             ),
+          hazeState = discoveryHazeState,
+          isDarkTheme = isDarkTheme,
+          backdropColorScheme = colorScheme,
           onLoadNewArticlesClick = {},
         ) {
           listState.animateScrollToItem(0)

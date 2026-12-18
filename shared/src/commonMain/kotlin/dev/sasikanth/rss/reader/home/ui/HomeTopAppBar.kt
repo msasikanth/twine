@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.GlassStyle
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.Feed
@@ -69,7 +72,12 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
+import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
+import dev.sasikanth.rss.reader.ui.LocalLiquidGlassEnabled
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.ui.rememberAdaptiveGlassStyle
+import dev.sasikanth.rss.reader.ui.rememberInverseGlassStyle
+import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -99,6 +107,7 @@ internal fun HomeTopAppBar(
   modifier: Modifier = Modifier,
   showBackButton: Boolean = false,
   isDrawerOpen: Boolean = false,
+  hazeState: HazeState? = null,
   onMenuClicked: (() -> Unit)? = null,
   onBackClicked: () -> Unit = {},
   onShowPostsSortFilter: () -> Unit,
@@ -110,6 +119,33 @@ internal fun HomeTopAppBar(
   var showConfirmDialog by remember { mutableStateOf(false) }
 
   val colorScheme = AppTheme.colorScheme
+  val useLiquidGlass = hazeState != null && LocalLiquidGlassEnabled.current
+  val isDarkTheme = AppTheme.isDark
+  val isAmoled = LocalAmoledSetting.current
+  val edgeFadeSurfaceColor = LocalEdgeFadeSurfaceColor.current
+  val adaptiveGlassStyle =
+    if (useLiquidGlass) {
+      rememberAdaptiveGlassStyle(
+        shape = CircleShape,
+        isDarkTheme = isDarkTheme,
+        isAmoled = isAmoled,
+        colorScheme = colorScheme,
+        edgeFadeSurfaceColor = edgeFadeSurfaceColor,
+      )
+    } else {
+      null
+    }
+  val inverseGlassStyle =
+    if (useLiquidGlass) {
+      rememberInverseGlassStyle(
+        shape = CircleShape,
+        isDarkTheme = isDarkTheme,
+        colorScheme = colorScheme,
+        edgeFadeSurfaceColor = edgeFadeSurfaceColor,
+      )
+    } else {
+      null
+    }
   TopAppBar(
     expandedHeight =
       TopAppBarDefaults.TopAppBarExpandedHeight * LocalAppFontScale.current.coerceAtLeast(1f),
@@ -135,6 +171,10 @@ internal fun HomeTopAppBar(
           modifier = Modifier.padding(start = 12.dp),
           icon = icon,
           label = label,
+          hazeState = hazeState,
+          glassStyle = adaptiveGlassStyle,
+          glassFallbackColor = colorScheme.surfaceContainerHigh,
+          glassShadowAlpha = 0.28f,
           onClick = {
             if (showBackButton) {
               onBackClicked()
@@ -155,7 +195,13 @@ internal fun HomeTopAppBar(
         Spacer(Modifier.width(12.dp))
 
         Box {
-          PostTypePill(postsType = postsType, onClick = onShowPostsSortFilter)
+          PostTypePill(
+            postsType = postsType,
+            hazeState = hazeState,
+            glassStyle = adaptiveGlassStyle,
+            glassFallbackColor = colorScheme.surfaceContainerHigh,
+            onClick = onShowPostsSortFilter,
+          )
 
           if (isExpandedWidth) {
             PostsPreferencesPopover(
@@ -187,6 +233,10 @@ internal fun HomeTopAppBar(
               backgroundColorProvider = { colorScheme.inverseSurface },
               contentColorProvider = { colorScheme.inverseOnSurface },
               borderColor = Color.Transparent,
+              hazeState = hazeState,
+              glassStyle = inverseGlassStyle,
+              glassFallbackColor = colorScheme.inverseSurface,
+              glassShadowAlpha = 0.28f,
               onClick = {
                 if (confirmMarkAllAsRead) {
                   showConfirmDialog = true
@@ -290,11 +340,22 @@ private fun SourceInfo(source: Source?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PostTypePill(postsType: PostsType, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PostTypePill(
+  postsType: PostsType,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  hazeState: HazeState? = null,
+  glassStyle: GlassStyle? = null,
+  glassFallbackColor: Color = Color.Unspecified,
+) {
   TranslucentButton(
     modifier = modifier,
     text = getPostTypeLabel(postsType),
     trailingIcon = TwineIcons.ArrowDown,
+    hazeState = hazeState,
+    glassStyle = glassStyle,
+    glassFallbackColor = glassFallbackColor,
+    glassShadowAlpha = 0.28f,
     onClick = onClick,
   )
 }
