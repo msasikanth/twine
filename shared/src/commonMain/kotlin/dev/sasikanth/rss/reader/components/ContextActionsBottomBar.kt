@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
@@ -195,10 +196,10 @@ internal fun ContextActionItem(
   onClick: () -> Unit,
 ) {
   Box(
-    Modifier.clip(MaterialTheme.shapes.large)
+    modifier
+      .clip(MaterialTheme.shapes.large)
       .clickable(enabled = enabled) { onClick() }
-      .padding(12.dp)
-      .then(modifier)
+      .padding(horizontal = 4.dp, vertical = 12.dp)
   ) {
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
       val color =
@@ -217,7 +218,13 @@ internal fun ContextActionItem(
 
       Spacer(Modifier.requiredHeight(4.dp))
 
-      Text(text = label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
   }
 }
