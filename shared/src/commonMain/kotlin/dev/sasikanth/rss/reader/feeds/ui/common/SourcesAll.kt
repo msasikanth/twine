@@ -99,6 +99,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.actionAddTo
+import twine.shared.generated.resources.actionMoveTo
+import twine.shared.generated.resources.actionRename
 import twine.shared.generated.resources.actionSelect
 import twine.shared.generated.resources.actionUngroup
 import twine.shared.generated.resources.allFeeds
@@ -296,10 +298,12 @@ internal fun LazyListScope.allSources(
   haptic: HapticFeedback? = null,
   onSourceClick: (Source) -> Unit,
   onToggleGroupExpanded: (String) -> Unit,
-  onToggleSourceSelection: (Source) -> Unit,
+  onToggleSourceSelection: (Source, String?) -> Unit,
   onPinClick: (Source) -> Unit,
-  onSourceEditClick: (Source) -> Unit,
+  onFeedEditClick: (Feed) -> Unit,
+  onRenameGroupClick: (FeedGroup) -> Unit,
   onAddToGroupClick: (Source) -> Unit,
+  onMoveToGroupClick: (Feed, String) -> Unit,
   onUngroupFeedClick: (feedId: String, groupId: String) -> Unit,
   onRemoveSourceClick: (Source) -> Unit,
   onMarkAsReadClick: (Source) -> Unit,
@@ -333,7 +337,7 @@ internal fun LazyListScope.allSources(
           } else {
             activeSource?.id == group.id
           },
-        onFeedGroupSelected = onToggleSourceSelection,
+        onFeedGroupSelected = { onToggleSourceSelection(it, null) },
         onFeedGroupClick = onSourceClick,
         onPinClick = onPinClick,
         isExpanded = isExpanded,
@@ -362,10 +366,10 @@ internal fun LazyListScope.allSources(
           )
 
           DropdownMenuItem(
-            text = stringResource(Res.string.edit),
+            text = stringResource(Res.string.actionRename),
             leadingIcon = TwineIcons.Edit,
             onClick = {
-              onSourceEditClick(group)
+              onRenameGroupClick(group)
               onDismiss()
             },
           )
@@ -374,7 +378,7 @@ internal fun LazyListScope.allSources(
             text = stringResource(Res.string.actionSelect),
             leadingIcon = TwineIcons.Check,
             onClick = {
-              onToggleSourceSelection(group)
+              onToggleSourceSelection(group, null)
               onDismiss()
             },
           )
@@ -418,9 +422,9 @@ internal fun LazyListScope.allSources(
               activeSource?.id == feed.id
             },
           onFeedClick = onSourceClick,
-          onFeedSelected = onToggleSourceSelection,
+          onFeedSelected = { onToggleSourceSelection(it, group.id) },
           onPinClick = onPinClick,
-          onSyncErrorClick = onSourceEditClick,
+          onSyncErrorClick = onFeedEditClick,
           haptic = haptic ?: LocalHapticFeedback.current,
           modifier =
             Modifier.groupChildReveal {
@@ -436,10 +440,11 @@ internal fun LazyListScope.allSources(
             FeedDropdownMenuItems(
               feed = feed,
               onMarkAsReadClick = onMarkAsReadClick,
-              onAddToGroupClick = onAddToGroupClick,
+              onAddToGroupClick = null,
+              onMoveToGroupClick = { onMoveToGroupClick(feed, group.id) },
               onUngroupClick = { onUngroupFeedClick(feed.id, group.id) },
-              onSourceEditClick = onSourceEditClick,
-              onToggleSourceSelection = onToggleSourceSelection,
+              onFeedEditClick = onFeedEditClick,
+              onToggleSourceSelection = { onToggleSourceSelection(it, group.id) },
               onRemoveSourceClick = onRemoveSourceClick,
               onDismiss = onDismiss,
             )
@@ -487,9 +492,9 @@ internal fun LazyListScope.allSources(
               activeSource?.id == feed.id
             },
           onFeedClick = onSourceClick,
-          onFeedSelected = onToggleSourceSelection,
+          onFeedSelected = { onToggleSourceSelection(it, null) },
           onPinClick = onPinClick,
-          onSyncErrorClick = onSourceEditClick,
+          onSyncErrorClick = onFeedEditClick,
           haptic = haptic ?: LocalHapticFeedback.current,
           modifier =
             Modifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = bottomPadding)
@@ -503,9 +508,10 @@ internal fun LazyListScope.allSources(
               feed = feed,
               onMarkAsReadClick = onMarkAsReadClick,
               onAddToGroupClick = onAddToGroupClick,
+              onMoveToGroupClick = null,
               onUngroupClick = null,
-              onSourceEditClick = onSourceEditClick,
-              onToggleSourceSelection = onToggleSourceSelection,
+              onFeedEditClick = onFeedEditClick,
+              onToggleSourceSelection = { onToggleSourceSelection(it, null) },
               onRemoveSourceClick = onRemoveSourceClick,
               onDismiss = onDismiss,
             )
@@ -529,9 +535,10 @@ internal fun LazyListScope.allSources(
 private fun ColumnScope.FeedDropdownMenuItems(
   feed: Feed,
   onMarkAsReadClick: (Source) -> Unit,
-  onAddToGroupClick: (Source) -> Unit,
+  onAddToGroupClick: ((Source) -> Unit)?,
+  onMoveToGroupClick: (() -> Unit)?,
   onUngroupClick: (() -> Unit)?,
-  onSourceEditClick: (Source) -> Unit,
+  onFeedEditClick: (Feed) -> Unit,
   onToggleSourceSelection: (Source) -> Unit,
   onRemoveSourceClick: (Source) -> Unit,
   onDismiss: () -> Unit,
@@ -546,14 +553,25 @@ private fun ColumnScope.FeedDropdownMenuItems(
     },
   )
 
-  DropdownMenuItem(
-    text = stringResource(Res.string.actionAddTo),
-    leadingIcon = TwineIcons.NewGroup,
-    onClick = {
-      onAddToGroupClick(feed)
-      onDismiss()
-    },
-  )
+  if (onMoveToGroupClick != null) {
+    DropdownMenuItem(
+      text = stringResource(Res.string.actionMoveTo),
+      leadingIcon = TwineIcons.NewGroup,
+      onClick = {
+        onMoveToGroupClick()
+        onDismiss()
+      },
+    )
+  } else if (onAddToGroupClick != null) {
+    DropdownMenuItem(
+      text = stringResource(Res.string.actionAddTo),
+      leadingIcon = TwineIcons.NewGroup,
+      onClick = {
+        onAddToGroupClick(feed)
+        onDismiss()
+      },
+    )
+  }
 
   if (onUngroupClick != null) {
     DropdownMenuItem(
@@ -570,7 +588,7 @@ private fun ColumnScope.FeedDropdownMenuItems(
     text = stringResource(Res.string.edit),
     leadingIcon = TwineIcons.Edit,
     onClick = {
-      onSourceEditClick(feed)
+      onFeedEditClick(feed)
       onDismiss()
     },
   )

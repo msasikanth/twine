@@ -508,12 +508,7 @@ class ListDetailPaneDirectiveTest {
   @Test
   fun isBottomSheetOverlay_matchesSheetRoutesOnly() {
     val sheetRoutes =
-      listOf(
-        Modals.FeedInfo("feed-1"),
-        Modals.GroupSelection(listOf("group-1")),
-        Screen.AddFeed,
-        Screen.FeedGroup("group-1"),
-      )
+      listOf(Modals.FeedInfo("feed-1"), Modals.GroupSelection(listOf("group-1")), Screen.AddFeed)
     sheetRoutes.forEach { route -> assertTrue(route.isBottomSheetOverlay()) }
 
     val nonSheetRoutes =
@@ -538,12 +533,8 @@ class ListDetailPaneDirectiveTest {
     assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Modals.FeedInfo("feed-1"))))
     assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Modals.GroupSelection())))
     assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.AddFeed)))
-    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.FeedGroup("group-1"))))
     assertTrue(
       isFloatingDeckHostBackStack(listOf(Screen.Main(), reader, Modals.FeedInfo("feed-1")))
-    )
-    assertTrue(
-      isFloatingDeckHostBackStack(listOf(Screen.Main(), reader, Screen.FeedGroup("group-1")))
     )
     assertTrue(
       isFloatingDeckHostBackStack(
@@ -551,9 +542,7 @@ class ListDetailPaneDirectiveTest {
       )
     )
     assertTrue(
-      isFloatingDeckHostBackStack(
-        listOf(Screen.Main(), Screen.FeedGroup("group-1"), Modals.GroupSelection())
-      )
+      isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.AddFeed, Modals.GroupSelection()))
     )
 
     assertFalse(isFloatingDeckHostBackStack(emptyList()))

@@ -108,7 +108,6 @@ import dev.sasikanth.rss.reader.feedhealth.FeedHealthViewModel
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
-import dev.sasikanth.rss.reader.group.GroupViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.main.ui.MainDestination
@@ -244,7 +243,6 @@ fun App(
   freshRssLoginViewModel: () -> FreshRssLoginViewModel,
   minifluxLoginViewModel: () -> MinifluxLoginViewModel,
   bazQuxLoginViewModel: () -> BazQuxLoginViewModel,
-  groupViewModel: (SavedStateHandle) -> GroupViewModel,
   blockedWordsViewModel: () -> BlockedWordsViewModel,
   statisticsViewModel: () -> StatisticsViewModel,
   discoveryViewModel: () -> DiscoveryViewModel,
@@ -895,8 +893,6 @@ fun App(
               detailPaneSizeClass = readerPaneSizeClassState,
             )
 
-            feedGroupScreen(groupViewModel = groupViewModel, navigator = navigator)
-
             feedHealthScreen(
               feedHealthViewModel = feedHealthViewModel,
               navigator = navigator,
@@ -1249,7 +1245,6 @@ fun App(
                       foldablePaneHostState.isDrawerOpen = false
                       navigator.navigate(Screen.FeedHealth)
                     },
-                    openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
                     openGroupSelectionSheet = { feedsVm.dispatch(FeedsEvent.OnAddToGroupClicked) },
                     openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
                     openPaywall = { navigator.navigate(Screen.Paywall) },

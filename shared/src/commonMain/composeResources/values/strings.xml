@@ -242,6 +242,8 @@
   <string name="actionAddTo">Add to</string>
   <string name="actionMoveTo">Move to</string>
   <string name="actionUngroup">Ungroup</string>
+  <string name="actionRename">Rename</string>
+  <string name="renameGroupTitle">Rename group</string>
   <string name="createGroup">Create group</string>
   <string name="createFeed">Add feed</string>
   <string name="groupNameHint">Name</string>

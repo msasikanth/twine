@@ -77,8 +77,6 @@ import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.freshrss.ui.FRESH_RSS_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.freshrss.ui.FreshRssLoginScreen
-import dev.sasikanth.rss.reader.group.GroupViewModel
-import dev.sasikanth.rss.reader.group.ui.GroupScreen
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionSheet
 import dev.sasikanth.rss.reader.groupselection.ui.SELECTED_GROUPS_KEY
@@ -541,7 +539,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           },
           openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
           openFeedHealth = { navigator.navigate(Screen.FeedHealth) },
-          openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
           openGroupSelectionSheet = { feedsViewModel.dispatch(FeedsEvent.OnAddToGroupClicked) },
           openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
           openPaywall = { navigator.navigate(Screen.Paywall) },
@@ -958,19 +955,6 @@ fun EntryProviderScope<NavKey>.aboutScreen(
     ) {
       AboutScreen(modifier = modifier, goBack = { navigator.goBack() })
     }
-  }
-}
-
-fun EntryProviderScope<NavKey>.feedGroupScreen(
-  groupViewModel: (SavedStateHandle) -> GroupViewModel,
-  navigator: AppNavigator,
-) {
-  entry<Screen.FeedGroup>(metadata = BottomSheetSceneStrategy.bottomSheet()) { feedGroupRoute ->
-    val viewModel = viewModel {
-      groupViewModel(SavedStateHandle(mapOf("id" to feedGroupRoute.groupId)))
-    }
-
-    GroupScreen(viewModel = viewModel, dismiss = { navigator.goBack() })
   }
 }
 

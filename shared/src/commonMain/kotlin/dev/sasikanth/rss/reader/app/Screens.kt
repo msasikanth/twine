@@ -79,8 +79,6 @@ sealed interface Screen : NavKey {
     const val ROUTE = "twine://add"
   }
 
-  @Serializable data class FeedGroup(val groupId: String) : Screen
-
   @Serializable data object FeedHealth : Screen
 
   @Serializable data object BlockedWords : Screen

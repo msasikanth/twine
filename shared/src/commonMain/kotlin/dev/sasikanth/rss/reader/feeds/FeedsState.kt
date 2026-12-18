@@ -47,12 +47,14 @@ data class FeedsState(
   val hideGroupedFeeds: Boolean,
   val isPinnedSectionExpanded: Boolean,
   val selectedSources: Set<Source>,
+  val selectedFeedGroupContext: Map<String, Set<String>> = emptyMap(),
   val numberOfFeeds: Int,
   val numberOfFeedsWithUnreadPosts: Int,
   val numberOfFeedGroups: Int,
   val issueFeedsCount: Int = 0,
   val sourceToDelete: Source? = null,
   val sourceToAddToGroup: Source? = null,
+  val moveFromGroupId: String? = null,
   val showDeleteConfirmation: Boolean,
   val openPaywall: Boolean,
   val openAddFeedScreen: Boolean,
@@ -62,6 +64,13 @@ data class FeedsState(
 
   val isInMultiSelectMode: Boolean
     get() = selectedSources.isNotEmpty()
+
+  val areAllSelectedSourcesGroupedFeeds: Boolean
+    get() =
+      selectedSources.isNotEmpty() &&
+        selectedSources.all { source ->
+          source is Feed && !selectedFeedGroupContext[source.id].isNullOrEmpty()
+        }
 
   val singleSourceToDelete: Source?
     get() = sourceToDelete ?: selectedSources.singleOrNull()

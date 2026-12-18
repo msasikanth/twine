@@ -122,6 +122,7 @@ import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsState
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
+import dev.sasikanth.rss.reader.feeds.ui.RenameGroupSheet
 import dev.sasikanth.rss.reader.feeds.ui.common.AllFeedsHeader
 import dev.sasikanth.rss.reader.feeds.ui.common.allSources
 import dev.sasikanth.rss.reader.feeds.ui.common.pinnedSources
@@ -136,6 +137,7 @@ import dev.sasikanth.rss.reader.resources.icons.NewGroup
 import dev.sasikanth.rss.reader.resources.icons.Pin
 import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.UnGroup
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
@@ -151,7 +153,10 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.actionAddTo
 import twine.shared.generated.resources.actionDelete
 import twine.shared.generated.resources.actionGroupsTooltip
+import twine.shared.generated.resources.actionMoveTo
 import twine.shared.generated.resources.actionPin
+import twine.shared.generated.resources.actionRename
+import twine.shared.generated.resources.actionUngroup
 import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.edit
@@ -190,7 +195,6 @@ internal fun NavigationDrawerContent(
   onDestinationSelected: (MainDestination) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
   openFeedHealth: () -> Unit,
-  openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   openAddFeedScreen: () -> Unit,
   openPaywall: () -> Unit,
@@ -232,7 +236,6 @@ internal fun NavigationDrawerContent(
     dispatch = feedsViewModel::dispatch,
     openFeedInfoSheet = openFeedInfoSheet,
     openFeedHealth = openFeedHealth,
-    openGroupScreen = openGroupScreen,
     openGroupSelectionSheet = openGroupSelectionSheet,
     closeDrawer = closeDrawerWithFocusClear,
     modifier = modifier,
@@ -259,7 +262,6 @@ internal fun NavigationDrawerContent(
   dispatch: (FeedsEvent) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
   openFeedHealth: () -> Unit,
-  openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   closeDrawer: () -> Unit,
   modifier: Modifier = Modifier,
@@ -282,7 +284,6 @@ internal fun NavigationDrawerContent(
         dispatch = dispatch,
         openFeedInfoSheet = openFeedInfoSheet,
         openFeedHealth = openFeedHealth,
-        openGroupScreen = openGroupScreen,
         openGroupSelectionSheet = openGroupSelectionSheet,
         closeDrawer = closeDrawer,
         showCloseIcon = showCloseIcon,
@@ -437,7 +438,6 @@ private fun ExpandedDrawerContent(
   dispatch: (FeedsEvent) -> Unit,
   openFeedInfoSheet: (id: String) -> Unit,
   openFeedHealth: () -> Unit,
-  openGroupScreen: (id: String) -> Unit,
   openGroupSelectionSheet: () -> Unit,
   closeDrawer: () -> Unit,
   showCloseIcon: Boolean,
@@ -472,6 +472,7 @@ private fun ExpandedDrawerContent(
         }
       val selectedSourceIds =
         remember(state.selectedSources) { state.selectedSources.mapTo(mutableSetOf()) { it.id } }
+      var groupToRename by remember { mutableStateOf<FeedGroup?>(null) }
       val groupExpansionMotionState =
         rememberGroupExpansionMotionState(
           feedGroups = state.feedGroups,
@@ -773,12 +774,7 @@ private fun ExpandedDrawerContent(
               },
               onToggleSourceSelection = { dispatch(FeedsEvent.OnToggleFeedSelection(it)) },
               onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
-              onSourceEditClick = {
-                when (it.sourceType) {
-                  SourceType.Feed -> openFeedInfoSheet(it.id)
-                  SourceType.FeedGroup -> openGroupScreen(it.id)
-                }
-              },
+              onSourceEditClick = { openFeedInfoSheet(it.id) },
               onAddToGroupClick = { dispatch(FeedsEvent.OnSourceAddToGroupClicked(it)) },
               onRemoveSourceClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(it)) },
               onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(it)) },
@@ -811,15 +807,16 @@ private fun ExpandedDrawerContent(
               onToggleGroupExpanded = { groupId ->
                 dispatch(FeedsEvent.OnToggleGroupExpanded(groupId))
               },
-              onToggleSourceSelection = { dispatch(FeedsEvent.OnToggleFeedSelection(it)) },
-              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
-              onSourceEditClick = {
-                when (it.sourceType) {
-                  SourceType.Feed -> openFeedInfoSheet(it.id)
-                  SourceType.FeedGroup -> openGroupScreen(it.id)
-                }
+              onToggleSourceSelection = { source, groupId ->
+                dispatch(FeedsEvent.OnToggleFeedSelection(source, groupId))
               },
+              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
+              onFeedEditClick = { openFeedInfoSheet(it.id) },
+              onRenameGroupClick = { groupToRename = it },
               onAddToGroupClick = { dispatch(FeedsEvent.OnSourceAddToGroupClicked(it)) },
+              onMoveToGroupClick = { feed, fromGroupId ->
+                dispatch(FeedsEvent.OnSourceMoveToGroupClicked(feed, fromGroupId))
+              },
               onUngroupFeedClick = { feedId, groupId ->
                 dispatch(FeedsEvent.OnUngroupFeedClicked(feedId, groupId))
               },
@@ -854,6 +851,7 @@ private fun ExpandedDrawerContent(
             onDismissDeleteConfirmation = { dispatch(FeedsEvent.DismissDeleteConfirmation) },
           ) {
             val areSelectedFeedsPinned = state.selectedSources.all { it.pinnedAt != null }
+            val areAllGroupedFeeds = state.areAllSelectedSourcesGroupedFeeds
 
             val pinActionLabel =
               if (areSelectedFeedsPinned) stringResource(Res.string.actionUnpin)
@@ -875,7 +873,12 @@ private fun ExpandedDrawerContent(
             ContextActionItem(
               modifier = Modifier.weight(1f),
               icon = TwineIcons.NewGroup,
-              label = stringResource(Res.string.actionAddTo),
+              label =
+                if (areAllGroupedFeeds) {
+                  stringResource(Res.string.actionMoveTo)
+                } else {
+                  stringResource(Res.string.actionAddTo)
+                },
               enabled = !areGroupsSelected,
               onClick = { openGroupSelectionSheet() },
             )
@@ -887,28 +890,29 @@ private fun ExpandedDrawerContent(
               onClick = { dispatch(FeedsEvent.DeleteSelectedSourcesClicked) },
             )
 
-            if (state.selectedSources.size == 1) {
-              val editIcon =
-                if (state.selectedSources.first().sourceType == SourceType.FeedGroup) {
-                  TwineIcons.Edit
-                } else {
-                  TwineIcons.Tune
-                }
-              val editLabel = stringResource(Res.string.edit)
+            if (areAllGroupedFeeds) {
+              ContextActionItem(
+                modifier = Modifier.weight(1f),
+                icon = TwineIcons.UnGroup,
+                label = stringResource(Res.string.actionUngroup),
+                onClick = { dispatch(FeedsEvent.UngroupSelectedFeeds) },
+              )
+            } else if (state.selectedSources.size == 1) {
+              val selectedSource = state.selectedSources.first()
+              val isGroup = selectedSource is FeedGroup
+              val editIcon = if (isGroup) TwineIcons.Edit else TwineIcons.Tune
+              val editLabel =
+                if (isGroup) stringResource(Res.string.actionRename)
+                else stringResource(Res.string.edit)
 
               ContextActionItem(
                 modifier = Modifier.weight(1f),
                 icon = editIcon,
                 label = editLabel,
                 onClick = {
-                  val selectedSource = state.selectedSources.first()
-                  when (selectedSource.sourceType) {
-                    SourceType.Feed -> {
-                      openFeedInfoSheet(selectedSource.id)
-                    }
-                    SourceType.FeedGroup -> {
-                      openGroupScreen(selectedSource.id)
-                    }
+                  when (selectedSource) {
+                    is Feed -> openFeedInfoSheet(selectedSource.id)
+                    is FeedGroup -> groupToRename = selectedSource
                   }
 
                   dispatch(FeedsEvent.CancelSourcesSelection)
@@ -917,6 +921,20 @@ private fun ExpandedDrawerContent(
             }
           }
         }
+      }
+
+      val renameTarget = groupToRename
+      if (renameTarget != null) {
+        RenameGroupSheet(
+          feedGroup = renameTarget,
+          onRename = { newName ->
+            dispatch(
+              FeedsEvent.OnGroupNameUpdated(newGroupName = newName, groupId = renameTarget.id)
+            )
+            groupToRename = null
+          },
+          onDismiss = { groupToRename = null },
+        )
       }
     }
   }
@@ -1472,7 +1490,6 @@ private fun NavigationDrawerPreview() {
       dispatch = {},
       openFeedInfoSheet = {},
       openFeedHealth = {},
-      openGroupScreen = {},
       openGroupSelectionSheet = {},
       closeDrawer = {},
     )

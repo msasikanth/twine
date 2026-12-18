@@ -158,17 +158,21 @@ class FeedsViewModel(
   fun dispatch(event: FeedsEvent) {
     when (event) {
       is FeedsEvent.OnDeleteFeed -> onDeleteFeed(event.feed)
-      is FeedsEvent.OnToggleFeedSelection -> onToggleSourceSelection(event.source)
+      is FeedsEvent.OnToggleFeedSelection -> onToggleSourceSelection(event.source, event.groupId)
       is FeedsEvent.OnSourceAddToGroupClicked -> onSourceAddToGroupClicked(event.source)
+      is FeedsEvent.OnSourceMoveToGroupClicked ->
+        onSourceMoveToGroupClicked(event.source, event.fromGroupId)
       is FeedsEvent.OnDeleteSourceClicked -> onDeleteSourceClicked(event.source)
       is FeedsEvent.OnMarkSourceAsReadClicked -> onMarkSourceAsReadClicked(event.source)
       is FeedsEvent.OnFeedNameUpdated -> onFeedNameUpdated(event.newFeedName, event.feedId)
+      is FeedsEvent.OnGroupNameUpdated -> onGroupNameUpdated(event.newGroupName, event.groupId)
       is FeedsEvent.OnSourcePinClicked -> onSourcePinClicked(event.source)
       FeedsEvent.ClearSearchQuery -> clearSearchQuery()
       is FeedsEvent.SearchQueryChanged -> onSearchQueryChanged(event.searchQuery)
       is FeedsEvent.OnSourceClick -> onSourceClicked(event.source)
       is FeedsEvent.OnToggleGroupExpanded -> onToggleGroupExpanded(event.groupId)
       is FeedsEvent.OnUngroupFeedClicked -> onUngroupFeedClicked(event.feedId, event.groupId)
+      FeedsEvent.UngroupSelectedFeeds -> onUngroupSelectedFeeds()
       FeedsEvent.TogglePinnedSection -> onTogglePinnedSection()
       is FeedsEvent.OnFeedSortOrderChanged -> onFeedSortOrderChanged(event.feedsOrderBy)
       is FeedsEvent.OnHideFeedsWithoutUnreadPostsChanged ->
@@ -213,11 +217,16 @@ class FeedsViewModel(
 
   private fun onAddToGroupClicked() {
     viewModelScope.launch {
-      val sourceToAddToGroup = _state.value.sourceToAddToGroup
-      val selectedSources = _state.value.selectedSources
+      val currentState = _state.value
+      val sourceToAddToGroup = currentState.sourceToAddToGroup
+      val selectedSources = currentState.selectedSources
+      val isMovingFromGroup =
+        currentState.moveFromGroupId != null ||
+          (sourceToAddToGroup == null && currentState.areAllSelectedSourcesGroupedFeeds)
 
       val groupIds =
         when {
+          isMovingFromGroup -> emptySet()
           sourceToAddToGroup != null -> {
             rssRepository.groupIdsForFeed(sourceToAddToGroup.id).toSet()
           }
@@ -234,7 +243,12 @@ class FeedsViewModel(
   }
 
   private fun onSourceAddToGroupClicked(source: Source) {
-    _state.update { it.copy(sourceToAddToGroup = source) }
+    _state.update { it.copy(sourceToAddToGroup = source, moveFromGroupId = null) }
+    onAddToGroupClicked()
+  }
+
+  private fun onSourceMoveToGroupClicked(source: Source, fromGroupId: String) {
+    _state.update { it.copy(sourceToAddToGroup = source, moveFromGroupId = fromGroupId) }
     onAddToGroupClicked()
   }
 
@@ -277,8 +291,10 @@ class FeedsViewModel(
     _state.update {
       it.copy(
         selectedSources = emptySet(),
+        selectedFeedGroupContext = emptyMap(),
         expandedGroupIds = expandedGroupIdsFlow.value.toImmutableSet(),
         sourceToAddToGroup = null,
+        moveFromGroupId = null,
         sourceToDelete = null,
         showDeleteConfirmation = false,
       )
@@ -294,15 +310,39 @@ class FeedsViewModel(
 
   private fun onGroupsSelected(groupIds: Set<String>) {
     viewModelScope.launch {
+      val currentState = _state.value
+      val singleSource = currentState.sourceToAddToGroup
+      val moveFromGroupId = currentState.moveFromGroupId
       val sourcesToAdd =
-        if (_state.value.sourceToAddToGroup != null) {
-          setOf(_state.value.sourceToAddToGroup!!)
+        if (singleSource != null) {
+          setOf(singleSource)
         } else {
-          _state.value.selectedSources
+          currentState.selectedSources
         }
+
+      if (singleSource != null && moveFromGroupId != null) {
+        rssRepository.removeFeedIdsFromGroups(
+          groupIds = setOf(moveFromGroupId),
+          feedIds = listOf(singleSource.id),
+        )
+      } else if (singleSource == null && currentState.areAllSelectedSourcesGroupedFeeds) {
+        removeFeedsFromGroupContext(currentState.selectedFeedGroupContext)
+      }
 
       rssRepository.addFeedIdsToGroups(groupIds = groupIds, feedIds = sourcesToAdd.map { it.id })
       dispatch(FeedsEvent.CancelSourcesSelection)
+    }
+  }
+
+  private suspend fun removeFeedsFromGroupContext(feedGroupContext: Map<String, Set<String>>) {
+    val feedIdsByGroup = mutableMapOf<String, MutableList<String>>()
+    feedGroupContext.forEach { (feedId, groupIds) ->
+      groupIds.forEach { groupId ->
+        feedIdsByGroup.getOrPut(groupId) { mutableListOf() }.add(feedId)
+      }
+    }
+    feedIdsByGroup.forEach { (groupId, feedIds) ->
+      rssRepository.removeFeedIdsFromGroups(groupIds = setOf(groupId), feedIds = feedIds)
     }
   }
 
@@ -328,6 +368,15 @@ class FeedsViewModel(
   private fun onUngroupFeedClicked(feedId: String, groupId: String) {
     viewModelScope.launch {
       rssRepository.removeFeedIdsFromGroups(groupIds = setOf(groupId), feedIds = listOf(feedId))
+    }
+  }
+
+  private fun onUngroupSelectedFeeds() {
+    val feedGroupContext = _state.value.selectedFeedGroupContext
+    if (feedGroupContext.isEmpty()) return
+    viewModelScope.launch {
+      removeFeedsFromGroupContext(feedGroupContext)
+      dispatch(FeedsEvent.CancelSourcesSelection)
     }
   }
 
@@ -389,7 +438,9 @@ class FeedsViewModel(
     _state.update {
       it.copy(
         selectedSources = emptySet(),
+        selectedFeedGroupContext = emptyMap(),
         sourceToAddToGroup = null,
+        moveFromGroupId = null,
         sourceToDelete = null,
         showDeleteConfirmation = false,
       )
@@ -448,6 +499,10 @@ class FeedsViewModel(
     viewModelScope.launch { rssRepository.updateFeedName(newFeedName, feedId) }
   }
 
+  private fun onGroupNameUpdated(newGroupName: String, groupId: String) {
+    viewModelScope.launch { rssRepository.updateGroupName(groupId = groupId, name = newGroupName) }
+  }
+
   private fun onDeleteFeed(feed: Feed) {
     viewModelScope.launch {
       rssRepository.removeFeed(feed.id)
@@ -457,16 +512,30 @@ class FeedsViewModel(
     }
   }
 
-  private fun onToggleSourceSelection(source: Source) {
-    _state.update {
-      val selectedFeeds = _state.value.selectedSources
+  private fun onToggleSourceSelection(source: Source, groupId: String?) {
+    _state.update { current ->
+      val selectedFeeds = current.selectedSources
       if (selectedFeeds.any { selectedFeed -> selectedFeed.id == source.id }) {
-        it.copy(
+        current.copy(
           selectedSources = selectedFeeds.filterNot { feed -> feed.id == source.id }.toSet(),
+          selectedFeedGroupContext = current.selectedFeedGroupContext - source.id,
           sourceToAddToGroup = null,
+          moveFromGroupId = null,
         )
       } else {
-        it.copy(selectedSources = selectedFeeds + setOf(source), sourceToAddToGroup = null)
+        val updatedContext =
+          if (source is Feed && groupId != null) {
+            val existingGroups = current.selectedFeedGroupContext[source.id].orEmpty()
+            current.selectedFeedGroupContext + (source.id to (existingGroups + groupId))
+          } else {
+            current.selectedFeedGroupContext
+          }
+        current.copy(
+          selectedSources = selectedFeeds + setOf(source),
+          selectedFeedGroupContext = updatedContext,
+          sourceToAddToGroup = null,
+          moveFromGroupId = null,
+        )
       }
     }
   }
