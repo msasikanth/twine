@@ -77,6 +77,8 @@ import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.statisticsNoData
 import twine.shared.generated.resources.statisticsNoDataForPeriod
 
+private val StatisticsMaxContentWidth = 920.dp
+
 @Composable
 internal fun StatisticsScreen(
   viewModel: StatisticsViewModel,
@@ -155,7 +157,7 @@ private fun StatisticsContent(
             LazyColumn(
               state = listState,
               modifier =
-                Modifier.restrictContentWidth()
+                Modifier.restrictContentWidth(maxWidth = StatisticsMaxContentWidth)
                   .padding(top = padding.calculateTopPadding())
                   .edgeToEdgeBottomFade(scrollableState = listState),
               contentPadding =

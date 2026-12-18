@@ -84,13 +84,13 @@ import twine.shared.generated.resources.unit_seconds
 expect fun String.toClipEntry(): ClipEntry
 
 /**
- * Fills the available space while capping the content width to [Constants.MAX_CONTENT_WIDTH] and
- * centering it, so full-window screens don't stretch on wide windows.
+ * Fills the available space while capping the content width to [maxWidth] and centering it, so
+ * full-window screens don't stretch on wide windows.
  */
-fun Modifier.restrictContentWidth(): Modifier =
+fun Modifier.restrictContentWidth(maxWidth: Dp = Constants.MAX_CONTENT_WIDTH): Modifier =
   fillMaxSize()
     .wrapContentWidth(Alignment.CenterHorizontally)
-    .widthIn(max = Constants.MAX_CONTENT_WIDTH)
+    .widthIn(max = maxWidth)
     .fillMaxWidth()
 
 fun Modifier.ignoreHorizontalParentPadding(horizontal: Dp): Modifier {
