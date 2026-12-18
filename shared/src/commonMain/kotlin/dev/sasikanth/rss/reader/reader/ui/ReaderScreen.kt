@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +50,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -120,6 +122,7 @@ import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.PageIndicatorState
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -248,6 +251,7 @@ internal fun ReaderScreen(
   val shouldBlockImage = LocalBlockImage.current
   val podcastHeroVisibility = remember { mutableStateMapOf<String, Boolean>() }
   val pageBackdropVisibilityProviders = remember { mutableStateMapOf<String, () -> Float>() }
+  val pageScrollStates = remember { mutableStateMapOf<String, LazyListState>() }
   val enrichedPodcastArtworkUrls = remember { mutableStateMapOf<String, String>() }
 
   val defaultLightValues =
@@ -1177,6 +1181,7 @@ internal fun ReaderScreen(
                         onDispose {
                           podcastHeroVisibility.remove(readerPost.id)
                           pageBackdropVisibilityProviders.remove(readerPost.id)
+                          pageScrollStates.remove(readerPost.id)
                           enrichedPodcastArtworkUrls.remove(readerPost.id)
                         }
                       }
@@ -1255,6 +1260,13 @@ internal fun ReaderScreen(
                             pageBackdropVisibilityProviders.remove(readerPost.id)
                           }
                         },
+                        onScrollStateChanged = { listState ->
+                          if (listState != null) {
+                            pageScrollStates[readerPost.id] = listState
+                          } else {
+                            pageScrollStates.remove(readerPost.id)
+                          }
+                        },
                         onResolvedCoverArtUrlChanged = { url ->
                           if (!url.isNullOrBlank()) {
                             enrichedPodcastArtworkUrls[readerPost.id] = url
@@ -1264,6 +1276,21 @@ internal fun ReaderScreen(
                         },
                       )
                     }
+                  }
+
+                  val activeScrollState = settledPost?.id?.let { pageScrollStates[it] }
+                  if (activeScrollState != null) {
+                    VerticalScrollbar(
+                      listState = activeScrollState,
+                      modifier =
+                        Modifier.align(Alignment.CenterEnd)
+                          .fillMaxHeight()
+                          .padding(
+                            top = readerContentPadding.calculateTopPadding() + 4.dp,
+                            bottom = readerContentPadding.calculateBottomPadding() + 8.dp,
+                            end = 3.dp,
+                          ),
+                    )
                   }
                 }
               }

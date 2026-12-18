@@ -159,6 +159,7 @@ internal fun ReaderPage(
   contentPaddingValues: PaddingValues = PaddingValues(),
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
+  onScrollStateChanged: (LazyListState?) -> Unit = {},
   onResolvedCoverArtUrlChanged: (String?) -> Unit = {},
   onVideoClick: (MarkdownVideo) -> Unit = {},
 ) {
@@ -227,6 +228,7 @@ internal fun ReaderPage(
               authors = authors,
               sharedElementScope = sharedElementScope,
               onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
+              onScrollStateChanged = onScrollStateChanged,
             )
           }
           is ReaderContentType.Podcast -> {
@@ -267,6 +269,7 @@ internal fun ReaderPage(
               authors = authors,
               sharedElementScope = sharedElementScope,
               onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
+              onScrollStateChanged = onScrollStateChanged,
             )
           }
           is ReaderContentType.Video -> {
@@ -287,6 +290,7 @@ internal fun ReaderPage(
               authors = authors,
               sharedElementScope = sharedElementScope,
               onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
+              onScrollStateChanged = onScrollStateChanged,
             )
           }
         }

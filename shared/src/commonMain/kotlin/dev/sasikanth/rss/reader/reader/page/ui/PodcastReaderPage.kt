@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -163,6 +164,7 @@ internal fun PodcastReaderPage(
   authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
+  onScrollStateChanged: (LazyListState?) -> Unit = {},
 ) {
   val sizeClass = LocalWindowSizeClass.current
   val isWideLayout = sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
@@ -243,6 +245,10 @@ internal fun PodcastReaderPage(
     }
 
     val notesListState = rememberLazyListState()
+    DisposableEffect(readerPost.id, notesListState) {
+      onScrollStateChanged(notesListState)
+      onDispose { onScrollStateChanged(null) }
+    }
     val notesPadding =
       remember(topPadding, bottomPadding) {
         PaddingValues(top = topPadding + 16.dp, bottom = bottomPadding + 24.dp)
@@ -337,6 +343,10 @@ internal fun PodcastReaderPage(
     }
   } else {
     val listState = rememberLazyListState()
+    DisposableEffect(readerPost.id, listState) {
+      onScrollStateChanged(listState)
+      onDispose { onScrollStateChanged(null) }
+    }
     val backdropVisibilityProvider =
       remember(listState, fadeDistancePx) {
         {
