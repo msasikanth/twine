@@ -243,6 +243,8 @@
   <string name="createFeed">Добавить канал</string>
   <string name="groupNameHint">Имя</string>
   <string name="feedGroupNoFeeds">Нет каналов</string>
+  <string name="feedGroupExpand">Expand group</string>
+  <string name="feedGroupCollapse">Collapse group</string>
   <string name="actionGroupsTooltip">Группы не могут находиться внутри других групп.</string>
   <string name="groupAddNew">Добавить новую</string>
   <string name="appBarAllFeeds">Все каналы</string>
