@@ -234,6 +234,68 @@ class ScrollReadPostsBufferTest {
   }
 
   @Test
+  fun programmaticScrollUpdatesBaselineWithoutMarkingHiddenItemsRead() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scope = TestScope(dispatcher)
+    val batches = mutableListOf<Set<String>>()
+    val buffer =
+      ScrollReadPostsBuffer(
+        scope = scope,
+        flushInterval = 300.milliseconds,
+        markAsReadOnProvider = { MarkAsReadOn.Scroll },
+        markPostsAsRead = { batches += it },
+      )
+
+    buffer.onVisiblePostsChanged(mapOf("post-1" to 1, "post-2" to 2, "post-3" to 3), 1)
+    buffer.onVisiblePostsChanged(
+      visiblePosts = mapOf("post-10" to 10, "post-11" to 11),
+      firstVisibleItemIndex = 10,
+      isProgrammaticScroll = true,
+    )
+
+    advanceTimeBy(500)
+    runCurrent()
+    assertTrue(batches.isEmpty())
+
+    buffer.onVisiblePostsChanged(mapOf("post-11" to 11, "post-12" to 12), 11)
+    advanceTimeBy(300)
+    runCurrent()
+    assertEquals(listOf(setOf("post-10")), batches)
+
+    scope.cancel()
+  }
+
+  @Test
+  fun syncVisiblePostsResetsBaselineWithoutDiscardingPendingIds() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scope = TestScope(dispatcher)
+    val batches = mutableListOf<Set<String>>()
+    val buffer =
+      ScrollReadPostsBuffer(
+        scope = scope,
+        flushInterval = 300.milliseconds,
+        markAsReadOnProvider = { MarkAsReadOn.Scroll },
+        markPostsAsRead = { batches += it },
+      )
+
+    buffer.onVisiblePostsChanged(mapOf("post-1" to 1, "post-2" to 2, "post-3" to 3), 1)
+    buffer.enqueue("post-1")
+    buffer.syncVisiblePosts(emptyMap())
+    buffer.onVisiblePostsChanged(mapOf("post-10" to 10, "post-11" to 11), 10)
+
+    advanceTimeBy(300)
+    runCurrent()
+    assertEquals(listOf(setOf("post-1")), batches)
+
+    buffer.onVisiblePostsChanged(mapOf("post-11" to 11, "post-12" to 12), 11)
+    advanceTimeBy(300)
+    runCurrent()
+    assertEquals(listOf(setOf("post-1"), setOf("post-10")), batches)
+
+    scope.cancel()
+  }
+
+  @Test
   fun postItemContentTypeIncludesHomeViewMode() {
     val contentTypes = HomeViewMode.entries.map(::postItemContentType).toSet()
     assertEquals(HomeViewMode.entries.size, contentTypes.size)

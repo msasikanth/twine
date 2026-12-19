@@ -56,7 +56,10 @@ sealed interface HomeEvent {
   data class OnVisiblePostsChanged(
     val visiblePosts: Map<String, Int>,
     val firstVisibleItemIndex: Int,
+    val isProgrammaticScroll: Boolean = false,
   ) : HomeEvent
+
+  data class SyncVisiblePosts(val visiblePosts: Map<String, Int>) : HomeEvent
 
   data class ChangeHomeViewMode(val homeViewMode: HomeViewMode) : HomeEvent
 

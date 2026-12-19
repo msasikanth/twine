@@ -89,7 +89,10 @@ internal fun PostsList(
   markAsReadOn: MarkAsReadOn,
   posts: () -> LazyPagingItems<ResolvedPost>,
   markFeaturedPostAsReadOnScroll: (String) -> Unit,
-  onVisiblePostsChanged: (visiblePosts: Map<String, Int>, firstVisibleItemIndex: Int) -> Unit,
+  onVisiblePostsChanged:
+    (
+      visiblePosts: Map<String, Int>, firstVisibleItemIndex: Int, isProgrammaticScroll: Boolean,
+    ) -> Unit,
   onPostClicked: (post: ResolvedPost, postIndex: Int) -> Unit,
   onFeaturedPostClicked: (post: ResolvedPost) -> Unit,
   onPostBookmarkClick: (ResolvedPost) -> Unit,
@@ -101,6 +104,7 @@ internal fun PostsList(
   modifier: Modifier = Modifier,
   activeReaderPostId: String? = null,
   selectedPostIndex: Int = -1,
+  isProgrammaticScroll: () -> Boolean = { false },
   onScrollStateChanged: (Boolean) -> Unit = {},
 ) {
   val itemAnimationsEnabled =
@@ -150,6 +154,7 @@ internal fun PostsList(
   val hasNonFeaturedPosts by remember(posts) { computedStateOf { posts().itemCount > 0 } }
 
   val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
+  val currentIsProgrammaticScroll by rememberUpdatedState(isProgrammaticScroll)
 
   LaunchedEffect(listState, featuredPostsPagerState, markAsReadOn) {
     if (markAsReadOn != MarkAsReadOn.Scroll) {
@@ -181,24 +186,14 @@ internal fun PostsList(
         }
         .distinctUntilChanged()
         .collect {
-          val currentPage = featuredPostsPagerState.currentPage
-          val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
           val firstVisibleItemIndex = listState.firstVisibleItemIndex
           val visibleItems =
-            buildMap(visibleItemsInfo.size) {
-              visibleItemsInfo.fastForEach { itemInfo ->
-                val keyString = itemInfo.key as? String
-                when {
-                  keyString.isNullOrBlank() -> Unit
-                  keyString == FEATURED_ITEMS_KEY -> {
-                    val post = currentFeaturedPosts.getOrNull(currentPage)
-                    post?.resolvedPost?.id?.let { put(it, itemInfo.index) }
-                  }
-                  else -> PostListKey.decodePostId(keyString)?.let { put(it, itemInfo.index) }
-                }
-              }
-            }
-          onVisiblePostsChanged(visibleItems, firstVisibleItemIndex)
+            extractVisiblePosts(
+              listState = listState,
+              featuredPosts = currentFeaturedPosts,
+              featuredPostsPagerState = featuredPostsPagerState,
+            )
+          onVisiblePostsChanged(visibleItems, firstVisibleItemIndex, currentIsProgrammaticScroll())
         }
     } finally {
       onScrollStateChanged(false)
@@ -387,6 +382,28 @@ private fun LazyItemScope.animatePostItem(): Modifier =
     placementSpec = PostPlacementSpec,
     fadeOutSpec = PostFadeOutSpec,
   )
+
+internal fun extractVisiblePosts(
+  listState: LazyListState,
+  featuredPosts: ImmutableList<FeaturedPostItem>,
+  featuredPostsPagerState: PagerState,
+): Map<String, Int> {
+  val currentPage = featuredPostsPagerState.currentPage
+  val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
+  return buildMap(visibleItemsInfo.size) {
+    visibleItemsInfo.fastForEach { itemInfo ->
+      val keyString = itemInfo.key as? String
+      when {
+        keyString.isNullOrBlank() -> Unit
+        keyString == FEATURED_ITEMS_KEY -> {
+          val post = featuredPosts.getOrNull(currentPage)
+          post?.resolvedPost?.id?.let { put(it, itemInfo.index) }
+        }
+        else -> PostListKey.decodePostId(keyString)?.let { put(it, itemInfo.index) }
+      }
+    }
+  }
+}
 
 internal fun postItemContentType(homeViewMode: HomeViewMode): String =
   "${POST_ITEM_CONTENT_TYPE}_${homeViewMode.name}"
