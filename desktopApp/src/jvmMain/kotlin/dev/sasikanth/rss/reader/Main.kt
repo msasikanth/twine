@@ -29,9 +29,12 @@ import java.awt.Color
 import java.awt.Desktop
 import java.awt.Dimension
 import java.awt.Image
+import java.awt.color.ICC_ColorSpace
+import java.awt.color.ICC_Profile
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
+import kotlin.math.roundToInt
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
@@ -89,7 +92,7 @@ fun main() {
         window.minimumSize =
           Dimension(WindowStateStore.MIN_WIDTH.toInt(), WindowStateStore.MIN_HEIGHT.toInt())
         window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
-        DesktopWindowChrome.listener = { argb -> window.background = Color(argb, true) }
+        DesktopWindowChrome.listener = { argb -> window.background = windowBackgroundColor(argb) }
         onDispose { DesktopWindowChrome.listener = null }
       }
 
@@ -123,6 +126,33 @@ private fun useBundledFfmpegLibraries() {
   System.setProperty("java.library.path", updatedLibraryPath)
   System.setProperty("org.bytedeco.javacpp.pathsFirst", "true")
   System.setProperty("org.bytedeco.javacpp.cacheLibraries", "false")
+}
+
+private const val MACOS_GENERIC_RGB_PROFILE =
+  "/System/Library/ColorSync/Profiles/Generic RGB Profile.icc"
+
+// AWT on macOS constructs NSWindow.backgroundColor with colorWithCalibratedRed: (Generic RGB),
+// while Compose/Skiko renders in sRGB.
+private val macOsGenericRgbColorSpace: ICC_ColorSpace? by lazy {
+  if (!System.getProperty("os.name").orEmpty().startsWith("Mac")) {
+    return@lazy null
+  }
+  runCatching { ICC_ColorSpace(ICC_Profile.getInstance(MACOS_GENERIC_RGB_PROFILE)) }.getOrNull()
+}
+
+private fun windowBackgroundColor(argb: Int): Color {
+  val colorSpace = macOsGenericRgbColorSpace ?: return Color(argb, true)
+  val alpha = (argb ushr 24) and 0xFF
+  val r = ((argb ushr 16) and 0xFF) / 255f
+  val g = ((argb ushr 8) and 0xFF) / 255f
+  val b = (argb and 0xFF) / 255f
+  val calibrated = colorSpace.fromRGB(floatArrayOf(r, g, b))
+  return Color(
+    (calibrated[0] * 255f).roundToInt().coerceIn(0, 255),
+    (calibrated[1] * 255f).roundToInt().coerceIn(0, 255),
+    (calibrated[2] * 255f).roundToInt().coerceIn(0, 255),
+    alpha,
+  )
 }
 
 private object AppIcon {
