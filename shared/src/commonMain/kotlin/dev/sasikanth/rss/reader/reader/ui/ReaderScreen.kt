@@ -893,10 +893,8 @@ internal fun ReaderScreen(
       val chromeScrollState = rememberReaderChromeScrollState()
       val isChromeVisible =
         chromeScrollState.isChromeVisible ||
-          state.isPanelExpanded ||
           !hasInitialTransitionSettled ||
-          pagerState.isScrollInProgress ||
-          snackbarHostState.currentSnackbarData != null
+          pagerState.isScrollInProgress
       val chromeVisibilityProgress =
         animateFloatAsState(
           targetValue = if (isChromeVisible) 1f else 0f,
@@ -912,11 +910,6 @@ internal fun ReaderScreen(
         }
 
       LaunchedEffect(pagerState.currentPage, settledPost?.id) { chromeScrollState.show() }
-      LaunchedEffect(state.isPanelExpanded) {
-        if (state.isPanelExpanded) {
-          chromeScrollState.show()
-        }
-      }
 
       CompositionLocalProvider(
         LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor,
@@ -1312,12 +1305,7 @@ internal fun ReaderScreen(
               ReaderSettledActionsPanel(
                 modifier =
                   Modifier.align(Alignment.BottomCenter)
-                    .padding(start = startInset, end = endInset)
-                    .graphicsLayer {
-                      val visibility = chromeVisibilityProgress.value
-                      translationY = (1f - visibility) * (size.height + 24.dp.toPx())
-                      alpha = visibility.coerceIn(0f, 1f)
-                    },
+                    .padding(start = startInset, end = endInset),
                 sharedPillTransition =
                   rememberFloatingBottomBarSharedTransition(enabled = isReaderSharedChromeEnabled),
                 settledPost = settledPost,
