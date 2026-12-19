@@ -433,6 +433,10 @@
   <string name="sleep_timer_off">Выключено</string>
   <string name="sleep_timer_end_of_track">Конец трека</string>
   <string name="sleep_timer_minutes">%1$d минуты</string>
+  <string name="sleep_timer_minutes_short">%1$d min</string>
+  <string name="sleep_timer_turn_off">Turn off</string>
+  <string name="sleep_timer_subtract_minutes">-%1$d min</string>
+  <string name="sleep_timer_add_minutes">+%1$d min</string>
   <string name="media_player_unavailable_title">Воспроизведение аудио недоступно</string>
   <string name="media_player_unavailable_message">Не удалось запустить воспроизведение аудио на этом устройстве.</string>
   <string name="media_player_unavailable_copied">Скопировано</string>
