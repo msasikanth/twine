@@ -31,13 +31,18 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +50,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,12 +69,20 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.image.AsyncImage
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
+import dev.sasikanth.rss.reader.media.SleepTimerOption
+import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
+import dev.sasikanth.rss.reader.reader.page.ui.ReaderSleepTimerContent
+import dev.sasikanth.rss.reader.reader.page.ui.SleepTimerUiState
+import dev.sasikanth.rss.reader.reader.page.ui.toSleepTimerUiState
+import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.RSS
@@ -75,9 +90,12 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -87,60 +105,103 @@ import twine.shared.generated.resources.nowPlayingOpenEpisode
 import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.pause
 import twine.shared.generated.resources.play
+import twine.shared.generated.resources.readerExpandPlayer
+import twine.shared.generated.resources.readerNowPlaying
+
+internal enum class HomePlayerPanelMode {
+  Collapsed,
+  Player,
+  SleepTimer,
+}
 
 @Immutable
-private data class NowPlayingChipState(
-  val hasTrack: Boolean = false,
+private data class NowPlayingTrackSnapshot(
+  val postId: String? = null,
   val isPlaying: Boolean = false,
   val isBuffering: Boolean = false,
   val coverUrl: String? = null,
   val title: String? = null,
   val artist: String? = null,
-)
+) {
+  val hasTrack: Boolean
+    get() = postId != null
+}
+
+private fun PlaybackState.toTrackSnapshot(): NowPlayingTrackSnapshot =
+  NowPlayingTrackSnapshot(
+    postId = playingPostId,
+    isPlaying = isPlaying,
+    isBuffering = buffering,
+    coverUrl = coverUrl,
+    title = title,
+    artist = artist,
+  )
 
 @Composable
-internal fun NowPlayingChip(
+private fun rememberTrackSnapshot(
+  playbackState: StateFlow<PlaybackState>
+): NowPlayingTrackSnapshot {
+  val initial = remember(playbackState) { playbackState.value.toTrackSnapshot() }
+  val live by
+    remember(playbackState) { playbackState.map { it.toTrackSnapshot() }.distinctUntilChanged() }
+      .collectAsStateWithLifecycle(initial)
+  var lastActive by remember { mutableStateOf(initial.takeIf { it.hasTrack }) }
+  if (live.hasTrack) {
+    lastActive = live
+  }
+  return if (live.hasTrack) live else (lastActive ?: live)
+}
+
+@Composable
+private fun rememberHasTrack(playbackState: StateFlow<PlaybackState>): Boolean {
+  val initial = remember(playbackState) { playbackState.value.playingPostId != null }
+  return remember(playbackState) {
+      playbackState.map { it.playingPostId != null }.distinctUntilChanged()
+    }
+    .collectAsStateWithLifecycle(initial)
+    .value
+}
+
+@Composable
+private fun rememberProgressState(playbackState: StateFlow<PlaybackState>): State<Float> {
+  val initial =
+    remember(playbackState) {
+      val state = playbackState.value
+      if (state.duration > 0L) {
+        (state.currentPosition.toFloat() / state.duration).coerceIn(0f, 1f)
+      } else {
+        0f
+      }
+    }
+  return remember(playbackState) {
+      playbackState
+        .map {
+          if (it.duration > 0L) {
+            (it.currentPosition.toFloat() / it.duration).coerceIn(0f, 1f)
+          } else {
+            0f
+          }
+        }
+        .distinctUntilChanged()
+    }
+    .collectAsStateWithLifecycle(initial)
+}
+
+@Composable
+internal fun CompactNowPlayingSlot(
   playbackState: StateFlow<PlaybackState>,
   onPlayPauseClick: () -> Unit,
-  onOpenClick: () -> Unit,
+  onExpandClick: () -> Unit,
   onStopClick: () -> Unit,
   modifier: Modifier = Modifier,
-  expanded: Boolean = false,
   visible: Boolean = true,
 ) {
-  val chipState by
-    remember(playbackState) {
-        playbackState
-          .map {
-            NowPlayingChipState(
-              hasTrack = it.playingPostId != null,
-              isPlaying = it.isPlaying,
-              isBuffering = it.buffering,
-              coverUrl = it.coverUrl,
-              title = it.title,
-              artist = it.artist,
-            )
-          }
-          .distinctUntilChanged()
-      }
-      .collectAsStateWithLifecycle(NowPlayingChipState())
-
-  val progress =
-    remember(playbackState) {
-        playbackState
-          .map {
-            if (it.duration > 0L) {
-              (it.currentPosition.toFloat() / it.duration).coerceIn(0f, 1f)
-            } else {
-              0f
-            }
-          }
-          .distinctUntilChanged()
-      }
-      .collectAsStateWithLifecycle(0f)
+  val hasTrack = rememberHasTrack(playbackState)
+  val snapshot = rememberTrackSnapshot(playbackState)
+  val progress = rememberProgressState(playbackState)
 
   AnimatedVisibility(
-    visible = visible && chipState.hasTrack,
+    visible = visible && hasTrack,
     enter =
       fadeIn(animationSpec = FloatingEnterEffectSpec) +
         expandHorizontally(animationSpec = floatingSpatialSpring(), expandFrom = Alignment.Start),
@@ -153,135 +214,155 @@ internal fun NowPlayingChip(
     modifier = modifier,
   ) {
     val haptic = LocalHapticFeedback.current
+    val isActive = snapshot.isPlaying || snapshot.isBuffering
     val controlLabel =
-      if (chipState.isPlaying) stringResource(Res.string.pause) else stringResource(Res.string.play)
-    val openLabel = stringResource(Res.string.nowPlayingOpenEpisode)
+      if (isActive) stringResource(Res.string.pause) else stringResource(Res.string.play)
+    val expandLabel = stringResource(Res.string.readerExpandPlayer)
     val stopLabel = stringResource(Res.string.nowPlayingStop)
 
-    val transition = updateTransition(chipState.isPlaying)
-    val containerColor by
-      transition.animateColor(transitionSpec = { floatingQuickSpring() }) {
-        if (it) {
-          AppTheme.colorScheme.primaryContainer
-        } else {
-          AppTheme.colorScheme.surfaceContainerHighest
-        }
-      }
-    val contentColor by
-      transition.animateColor(transitionSpec = { floatingQuickSpring() }) {
-        if (it) {
-          AppTheme.colorScheme.onPrimaryContainer
-        } else {
-          AppTheme.colorScheme.onSurface
-        }
-      }
-
-    val artwork =
-      @Composable {
-        Artwork(
-          coverUrl = chipState.coverUrl,
-          isBuffering = chipState.isBuffering,
+    Row(
+      modifier = Modifier.padding(start = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      ActionTooltip(label = expandLabel) {
+        NowPlayingProgressArtwork(
+          coverUrl = snapshot.coverUrl,
+          isBuffering = snapshot.isBuffering,
           progress = progress,
-          interactive = !expanded,
-          ringColor = if (expanded) containerColor else contentColor,
-          trackColor =
-            if (expanded) {
-              AppTheme.colorScheme.onSurfaceVariant.copy(alpha = RING_TRACK_ALPHA)
-            } else {
-              contentColor.copy(alpha = RING_TRACK_ALPHA)
-            },
-          openLabel = openLabel,
-          stopLabel = stopLabel,
-          onOpenClick = onOpenClick,
-          onStopClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onStopClick()
-          },
+          slotSize = COMPACT_ARTWORK_SLOT_SIZE,
+          artworkSize = COMPACT_ARTWORK_SIZE,
+          fallbackIconSize = 18.dp,
+          modifier =
+            Modifier.clip(CircleShape)
+              .combinedClickable(
+                onClick = onExpandClick,
+                onLongClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onStopClick()
+                },
+                onLongClickLabel = stopLabel,
+              )
+              .semantics {
+                role = Role.Button
+                contentDescription = expandLabel
+              },
         )
       }
 
-    if (expanded) {
-      Row(
+      Spacer(Modifier.width(8.dp))
+
+      ActionTooltip(label = controlLabel) {
+        NowPlayingPlayPauseButton(
+          isPlaying = isActive,
+          label = controlLabel,
+          onClick = onPlayPauseClick,
+        )
+      }
+
+      Spacer(Modifier.width(10.dp))
+
+      Box(
         modifier =
-          Modifier.fillMaxSize()
-            .combinedClickable(
-              onClick = onOpenClick,
-              onLongClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onStopClick()
-              },
-              onLongClickLabel = stopLabel,
-            )
-            .semantics {
-              role = Role.Button
-              contentDescription = openLabel
-            }
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        artwork()
+          Modifier.width(1.dp).height(32.dp).background(AppTheme.colorScheme.bottomSheetBorder)
+      )
+    }
+  }
+}
 
-        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-          val title = chipState.title
-          if (!title.isNullOrBlank()) {
-            Text(
-              modifier =
-                if (chipState.isPlaying) {
-                  Modifier.basicMarquee(iterations = Int.MAX_VALUE)
-                } else {
-                  Modifier
-                },
-              text = title,
-              style = MaterialTheme.typography.labelLarge,
-              color = AppTheme.colorScheme.onSurface,
-              textAlign = TextAlign.Center,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+@Composable
+internal fun StandaloneNowPlayingBar(
+  playbackState: StateFlow<PlaybackState>,
+  onPlayPauseClick: () -> Unit,
+  onExpandClick: () -> Unit,
+  onStopClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val snapshot = rememberTrackSnapshot(playbackState)
+  val progress = rememberProgressState(playbackState)
+  val isActive = snapshot.isPlaying || snapshot.isBuffering
+  val controlLabel =
+    if (isActive) stringResource(Res.string.pause) else stringResource(Res.string.play)
+  val expandLabel = stringResource(Res.string.readerExpandPlayer)
+  val stopLabel = stringResource(Res.string.nowPlayingStop)
+  val fallbackTitle = stringResource(Res.string.readerNowPlaying)
+
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .height(NOW_PLAYING_BOTTOM_BAR_HEIGHT)
+        .padding(start = 11.dp, end = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Row(
+      modifier =
+        Modifier.weight(1f)
+          .clip(MaterialTheme.shapes.large)
+          .clickable(onClick = onExpandClick)
+          .semantics {
+            role = Role.Button
+            contentDescription = expandLabel
           }
+          .padding(vertical = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      NowPlayingProgressArtwork(
+        coverUrl = snapshot.coverUrl,
+        isBuffering = snapshot.isBuffering,
+        progress = progress,
+        slotSize = STANDALONE_ARTWORK_SLOT_SIZE,
+        artworkSize = STANDALONE_ARTWORK_SIZE,
+        fallbackIconSize = 16.dp,
+      )
 
-          val artist = chipState.artist
-          if (!artist.isNullOrBlank()) {
-            Text(
-              text = artist,
-              style = MaterialTheme.typography.labelSmall,
-              color = AppTheme.colorScheme.onSurfaceVariant,
-              textAlign = TextAlign.Center,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
+      Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+        Text(
+          modifier =
+            if (snapshot.isPlaying) {
+              Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+            } else {
+              Modifier
+            },
+          text = snapshot.title?.takeIf { it.isNotBlank() } ?: fallbackTitle,
+          style = MaterialTheme.typography.labelLarge,
+          color = AppTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
 
-        Box(modifier = Modifier.size(ARTWORK_SLOT_SIZE), contentAlignment = Alignment.Center) {
-          PlayPauseButton(
-            isPlaying = chipState.isPlaying,
-            contentColor = contentColor,
-            backgroundColor = containerColor,
-            label = controlLabel,
-            onClick = onPlayPauseClick,
+        val artist = snapshot.artist
+        if (!artist.isNullOrBlank()) {
+          Text(
+            text = artist,
+            style = MaterialTheme.typography.labelSmall,
+            color = AppTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }
-    } else {
-      Row(
-        modifier =
-          Modifier.padding(horizontal = 8.dp)
-            .clip(CircleShape)
-            .background(containerColor)
-            .padding(CONTAINER_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        artwork()
+    }
 
-        PlayPauseButton(
-          isPlaying = chipState.isPlaying,
-          contentColor = contentColor,
-          backgroundColor = null,
+    Row(
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      ActionTooltip(label = controlLabel) {
+        NowPlayingPlayPauseButton(
+          isPlaying = isActive,
           label = controlLabel,
           onClick = onPlayPauseClick,
+        )
+      }
+
+      ActionTooltip(label = stopLabel) {
+        NowPlayingCloseButton(
+          label = stopLabel,
+          buttonSize = 36.dp,
+          iconSize = 18.dp,
+          onClick = onStopClick,
         )
       }
     }
@@ -289,21 +370,172 @@ internal fun NowPlayingChip(
 }
 
 @Composable
-private fun Artwork(
+internal fun HomeExpandedPlayerPanel(
+  playbackState: StateFlow<PlaybackState>,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onOpenEpisodeClick: () -> Unit,
+  onStopClick: () -> Unit,
+  onPauseClick: () -> Unit,
+  onResumeClick: () -> Unit,
+  onSeek: (Long) -> Unit,
+  onSeekForward: () -> Unit,
+  onSeekBackward: () -> Unit,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
+  onPlaybackSpeedChange: (Float) -> Unit,
+  onOpenSleepTimer: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val snapshot = rememberTrackSnapshot(playbackState)
+  val targetPostId = snapshot.postId.orEmpty()
+  val openLabel = stringResource(Res.string.nowPlayingOpenEpisode)
+  val stopLabel = stringResource(Res.string.nowPlayingStop)
+  val fallbackTitle = stringResource(Res.string.readerNowPlaying)
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    Row(
+      modifier =
+        Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 12.dp, bottom = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Row(
+        modifier =
+          Modifier.weight(1f)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onOpenEpisodeClick)
+            .semantics {
+              role = Role.Button
+              contentDescription = openLabel
+            }
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        ExpandedPanelArtwork(coverUrl = snapshot.coverUrl, isBuffering = snapshot.isBuffering)
+
+        Column(
+          modifier = Modifier.weight(1f),
+          horizontalAlignment = Alignment.Start,
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          Text(
+            modifier =
+              if (snapshot.isPlaying) {
+                Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+              } else {
+                Modifier
+              },
+            text = snapshot.title?.takeIf { it.isNotBlank() } ?: fallbackTitle,
+            style = MaterialTheme.typography.titleSmall,
+            color = AppTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+
+          val artist = snapshot.artist
+          if (!artist.isNullOrBlank()) {
+            Text(
+              text = artist,
+              style = MaterialTheme.typography.labelSmall,
+              color = AppTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
+
+      ActionTooltip(label = stopLabel) {
+        NowPlayingCloseButton(
+          label = stopLabel,
+          buttonSize = 40.dp,
+          iconSize = 20.dp,
+          onClick = onStopClick,
+        )
+      }
+    }
+
+    HorizontalDivider(
+      modifier = Modifier.padding(horizontal = 20.dp),
+      color = AppTheme.colorScheme.bottomSheetBorder,
+    )
+
+    MediaControls(
+      playbackStateFlow = playbackState,
+      settledPostId = targetPostId,
+      seekForwardDuration = seekForwardDuration,
+      seekBackwardDuration = seekBackwardDuration,
+      onPlayClick = onResumeClick,
+      onPauseClick = onPauseClick,
+      onSeek = onSeek,
+      onSeekForward = onSeekForward,
+      onSeekBackward = onSeekBackward,
+      onSeekForwardDurationChange = onSeekForwardDurationChange,
+      onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+      onPlaybackSpeedChange = onPlaybackSpeedChange,
+      onSleepTimerClick = onOpenSleepTimer,
+      contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 20.dp),
+    )
+  }
+}
+
+@Composable
+internal fun HomeExpandedSleepTimerPanel(
+  playbackState: StateFlow<PlaybackState>,
+  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
+  onAdjustSleepTimer: (Long) -> Unit,
+  onReturnToPlayer: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val snapshot = rememberTrackSnapshot(playbackState)
+  val targetPostId = snapshot.postId.orEmpty()
+  val initialSleepTimerState =
+    remember(playbackState, targetPostId) {
+      if (targetPostId.isEmpty()) SleepTimerUiState()
+      else playbackState.value.toSleepTimerUiState(targetPostId)
+    }
+  val sleepTimerState by
+    remember(playbackState, targetPostId) {
+        playbackState
+          .map { state ->
+            if (targetPostId.isEmpty()) SleepTimerUiState()
+            else state.toSleepTimerUiState(targetPostId)
+          }
+          .distinctUntilChanged()
+      }
+      .collectAsStateWithLifecycle(initialSleepTimerState)
+
+  ReaderSleepTimerContent(
+    sleepTimerState = sleepTimerState,
+    onOptionSelected = { option ->
+      onSleepTimerOptionSelected(option)
+      onReturnToPlayer()
+    },
+    onAdjustTimer = onAdjustSleepTimer,
+    onBack = onReturnToPlayer,
+    modifier = modifier,
+  )
+}
+
+@Composable
+private fun NowPlayingProgressArtwork(
   coverUrl: String?,
   isBuffering: Boolean,
   progress: State<Float>,
-  interactive: Boolean,
-  ringColor: Color,
-  trackColor: Color,
-  openLabel: String,
-  stopLabel: String,
-  onOpenClick: () -> Unit,
-  onStopClick: () -> Unit,
+  slotSize: Dp,
+  artworkSize: Dp,
+  fallbackIconSize: Dp,
+  modifier: Modifier = Modifier,
 ) {
+  val colorScheme = AppTheme.colorScheme
+  val ringColor = colorScheme.primary
+  val trackColor = colorScheme.onSurfaceVariant.copy(alpha = RING_TRACK_ALPHA)
+
   Box(
     modifier =
-      Modifier.size(ARTWORK_SLOT_SIZE).drawWithCache {
+      modifier.size(slotSize).drawWithCache {
         val strokeWidth = RING_STROKE_WIDTH.toPx()
         val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
         val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
@@ -320,7 +552,7 @@ private fun Artwork(
             style = stroke,
           )
 
-          val sweep = progress.value * 360f
+          val sweep = progress.value.coerceIn(0f, 1f) * 360f
           if (sweep > 0f) {
             drawArc(
               color = ringColor,
@@ -336,75 +568,117 @@ private fun Artwork(
       },
     contentAlignment = Alignment.Center,
   ) {
-    Box(
-      modifier =
-        Modifier.requiredSize(ARTWORK_SIZE)
-          .clip(CircleShape)
-          .then(
-            if (interactive) {
-              Modifier.combinedClickable(
-                  onClick = onOpenClick,
-                  onLongClick = onStopClick,
-                  onLongClickLabel = stopLabel,
-                )
-                .semantics {
-                  role = Role.Button
-                  contentDescription = openLabel
-                }
-            } else {
-              Modifier
-            }
-          ),
-      contentAlignment = Alignment.Center,
-    ) {
-      if (!coverUrl.isNullOrBlank() && !LocalBlockImage.current) {
-        AsyncImage(
-          url = coverUrl,
-          contentDescription = null,
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.requiredSize(ARTWORK_SIZE),
-        )
-      } else {
-        Box(
-          modifier =
-            Modifier.requiredSize(ARTWORK_SIZE)
-              .background(AppTheme.colorScheme.surfaceContainerHigh),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            modifier = Modifier.requiredSize(20.dp),
-            imageVector = TwineIcons.RSS,
-            contentDescription = null,
-            tint = AppTheme.colorScheme.onSurfaceVariant,
+    ArtworkImage(
+      coverUrl = coverUrl,
+      isBuffering = isBuffering,
+      size = artworkSize,
+      fallbackIconSize = fallbackIconSize,
+      shape = CircleShape,
+      spinnerSize = 16.dp,
+    )
+  }
+}
+
+@Composable
+private fun ExpandedPanelArtwork(coverUrl: String?, isBuffering: Boolean) {
+  val borderColor = AppTheme.colorScheme.outlineVariant
+  Box(
+    modifier =
+      Modifier.drawWithCache {
+        val strokeWidth = 1.dp.toPx()
+        val halfStroke = strokeWidth / 2f
+        val borderStroke = Stroke(width = strokeWidth)
+        val borderPath =
+          buildSmoothRectPath(
+            size = size,
+            radiusPx = EXPANDED_ARTWORK_CORNER_RADIUS.toPx(),
+            inset = halfStroke,
           )
+        onDrawWithContent {
+          drawContent()
+          drawPath(path = borderPath, color = borderColor, style = borderStroke)
         }
       }
+  ) {
+    ArtworkImage(
+      coverUrl = coverUrl,
+      isBuffering = isBuffering,
+      size = EXPANDED_ARTWORK_SIZE,
+      fallbackIconSize = 18.dp,
+      shape = ExpandedArtworkShape,
+      spinnerSize = 18.dp,
+    )
+  }
+}
 
-      if (isBuffering) {
-        Box(modifier = Modifier.requiredSize(ARTWORK_SIZE).background(SCRIM))
-        CircularProgressIndicator(
-          modifier = Modifier.requiredSize(20.dp),
-          color = Color.White,
-          strokeWidth = 2.dp,
+@Composable
+private fun ArtworkImage(
+  coverUrl: String?,
+  isBuffering: Boolean,
+  size: Dp,
+  fallbackIconSize: Dp,
+  shape: androidx.compose.ui.graphics.Shape,
+  spinnerSize: Dp,
+) {
+  Box(modifier = Modifier.requiredSize(size).clip(shape), contentAlignment = Alignment.Center) {
+    if (!coverUrl.isNullOrBlank() && !LocalBlockImage.current) {
+      AsyncImage(
+        url = coverUrl,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.requiredSize(size),
+      )
+    } else {
+      Box(
+        modifier =
+          Modifier.requiredSize(size).background(AppTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          modifier = Modifier.requiredSize(fallbackIconSize),
+          imageVector = TwineIcons.RSS,
+          contentDescription = null,
+          tint = AppTheme.colorScheme.onSurfaceVariant,
         )
       }
+    }
+
+    if (isBuffering) {
+      Box(modifier = Modifier.requiredSize(size).background(SCRIM))
+      CircularProgressIndicator(
+        modifier = Modifier.requiredSize(spinnerSize),
+        color = Color.White,
+        strokeWidth = 2.dp,
+      )
     }
   }
 }
 
 @Composable
-private fun PlayPauseButton(
-  isPlaying: Boolean,
-  contentColor: Color,
-  backgroundColor: Color?,
-  label: String,
-  onClick: () -> Unit,
-) {
+private fun NowPlayingPlayPauseButton(isPlaying: Boolean, label: String, onClick: () -> Unit) {
+  val transition = updateTransition(isPlaying, label = "NowPlayingPlayPause")
+  val containerColor by
+    transition.animateColor(transitionSpec = { floatingQuickSpring() }) { playing ->
+      if (playing) {
+        AppTheme.colorScheme.primaryContainer
+      } else {
+        AppTheme.colorScheme.surfaceContainerHighest
+      }
+    }
+  val contentColor by
+    transition.animateColor(transitionSpec = { floatingQuickSpring() }) { playing ->
+      if (playing) {
+        AppTheme.colorScheme.onPrimaryContainer
+      } else {
+        AppTheme.colorScheme.onSurface
+      }
+    }
+
   Box(
     modifier =
-      Modifier.requiredSize(44.dp)
+      Modifier.requiredSize(PLAY_PAUSE_BUTTON_SIZE)
         .clip(CircleShape)
-        .then(if (backgroundColor != null) Modifier.background(backgroundColor) else Modifier)
+        .background(containerColor)
         .clickable(onClick = onClick)
         .semantics {
           role = Role.Button
@@ -413,7 +687,7 @@ private fun PlayPauseButton(
     contentAlignment = Alignment.Center,
   ) {
     Icon(
-      modifier = Modifier.requiredSize(if (isPlaying) 22.dp else 26.dp),
+      modifier = Modifier.requiredSize(if (isPlaying) 20.dp else 22.dp),
       imageVector = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
       contentDescription = null,
       tint = contentColor,
@@ -421,9 +695,45 @@ private fun PlayPauseButton(
   }
 }
 
+@Composable
+private fun NowPlayingCloseButton(
+  label: String,
+  buttonSize: Dp,
+  iconSize: Dp,
+  onClick: () -> Unit,
+) {
+  val haptic = LocalHapticFeedback.current
+  Box(
+    modifier =
+      Modifier.requiredSize(buttonSize)
+        .clip(CircleShape)
+        .clickable {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onClick()
+        }
+        .semantics {
+          role = Role.Button
+          contentDescription = label
+        },
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      modifier = Modifier.requiredSize(iconSize),
+      imageVector = TwineIcons.Close,
+      contentDescription = null,
+      tint = AppTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
 private val SCRIM = Color.Black.copy(alpha = 0.45f)
-private val CONTAINER_PADDING = 4.dp
-private val ARTWORK_SIZE = 48.dp
-private val ARTWORK_SLOT_SIZE = 54.dp
+private val EXPANDED_ARTWORK_CORNER_RADIUS = 16.dp
+private val ExpandedArtworkShape = SmoothRoundedCornerShape(EXPANDED_ARTWORK_CORNER_RADIUS)
+private val COMPACT_ARTWORK_SIZE = 42.dp
+private val COMPACT_ARTWORK_SLOT_SIZE = 48.dp
+private val STANDALONE_ARTWORK_SIZE = 36.dp
+private val STANDALONE_ARTWORK_SLOT_SIZE = 42.dp
+private val EXPANDED_ARTWORK_SIZE = 48.dp
+private val PLAY_PAUSE_BUTTON_SIZE = 40.dp
 private val RING_STROKE_WIDTH = 2.dp
-private const val RING_TRACK_ALPHA = 0.3f
+private const val RING_TRACK_ALPHA = 0.25f
