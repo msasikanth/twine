@@ -146,13 +146,13 @@ internal fun NavigationDrawerConfigContent(
     Row(
       modifier =
         Modifier.fillMaxWidth()
-          .heightIn(min = 48.dp)
           .padding(
             start = 24.dp,
             end = 12.dp,
             top = if (platform is Platform.Desktop) 0.dp else 4.dp,
             bottom = 8.dp,
-          ),
+          )
+          .heightIn(min = 48.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(

@@ -22,7 +22,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,8 +70,6 @@ import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.image.FeedIcon
-import dev.sasikanth.rss.reader.components.shaders.HalftoneBackdrop
-import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.discovery.DiscoveryState
 import dev.sasikanth.rss.reader.discovery.ResolvedDiscoveryCollection
@@ -169,106 +166,100 @@ private fun DiscoveryCollectionCard(
 ) {
   val colorScheme = AppTheme.colorScheme
 
-  Box(
+  Column(
     modifier =
       modifier
         .width(248.dp)
         .clip(CollectionCardShape)
+        .background(colorScheme.surfaceContainerLow, CollectionCardShape)
         .border(1.dp, colorScheme.outlineVariant, CollectionCardShape)
         .clickable(onClick = onClick)
+        .padding(18.dp)
   ) {
-    HalftoneBackdrop(
-      modifier = Modifier.matchParentSize(),
-      config = HalftoneConfig.CollectionCard,
-      surfaceColor = colorScheme.surfaceContainerLow,
-    )
-
-    Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy((-10).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Row(
-          horizontalArrangement = Arrangement.spacedBy((-10).dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          val previewFeeds = remember(collection.feeds) { collection.feeds.take(4) }
-          previewFeeds.forEachIndexed { index, feed ->
-            FeedIcon(
-              icon = feed.icon,
-              homepageLink = feed.homepageLink,
-              showFeedFavIcon = !feed.useFeedIcon,
-              contentDescription = null,
-              modifier =
-                Modifier.zIndex((previewFeeds.size - index).toFloat())
-                  .requiredSize(36.dp)
-                  .drawCollectionIconHalo(colorScheme.surfaceContainerLow)
-                  .border(1.dp, colorScheme.outlineVariant, CollectionIconShape),
-            )
-          }
-        }
-
-        if (isFullyAdded) {
-          Icon(
-            imageVector = TwineIcons.Check,
+        val previewFeeds = remember(collection.feeds) { collection.feeds.take(4) }
+        previewFeeds.forEachIndexed { index, feed ->
+          FeedIcon(
+            icon = feed.icon,
+            homepageLink = feed.homepageLink,
+            showFeedFavIcon = !feed.useFeedIcon,
             contentDescription = null,
-            tint = colorScheme.primary,
-            modifier = Modifier.requiredSize(18.dp),
+            modifier =
+              Modifier.zIndex((previewFeeds.size - index).toFloat())
+                .requiredSize(36.dp)
+                .drawCollectionIconHalo(colorScheme.surfaceContainerLow)
+                .border(1.dp, colorScheme.outlineVariant, CollectionIconShape),
           )
         }
       }
 
-      Spacer(Modifier.height(14.dp))
-
-      Text(
-        text = collection.name,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = colorScheme.onSurface,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-
-      Spacer(Modifier.height(4.dp))
-
-      Text(
-        text = collection.description,
-        style = MaterialTheme.typography.bodySmall,
-        color = colorScheme.onSurfaceVariant,
-        maxLines = 2,
-        minLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
-
-      Spacer(Modifier.height(12.dp))
-
-      val metadataLabel =
-        when {
-          isFullyAdded -> stringResource(Res.string.discoveryAdded)
-          addedCount > 0 ->
-            stringResource(
-              Res.string.discoveryCollectionAddedProgress,
-              addedCount,
-              collection.feeds.size,
-            )
-          else ->
-            pluralStringResource(
-              Res.plurals.discoveryCollectionFeedCount,
-              collection.feeds.size,
-              collection.feeds.size,
-            )
-        }
-
-      Text(
-        text = metadataLabel,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Medium,
-        color = if (isFullyAdded) colorScheme.primary else colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
+      if (isFullyAdded) {
+        Icon(
+          imageVector = TwineIcons.Check,
+          contentDescription = null,
+          tint = colorScheme.primary,
+          modifier = Modifier.requiredSize(18.dp),
+        )
+      }
     }
+
+    Spacer(Modifier.height(14.dp))
+
+    Text(
+      text = collection.name,
+      style = MaterialTheme.typography.titleMedium,
+      fontWeight = FontWeight.SemiBold,
+      color = colorScheme.onSurface,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+
+    Spacer(Modifier.height(4.dp))
+
+    Text(
+      text = collection.description,
+      style = MaterialTheme.typography.bodySmall,
+      color = colorScheme.onSurfaceVariant,
+      maxLines = 2,
+      minLines = 2,
+      overflow = TextOverflow.Ellipsis,
+    )
+
+    Spacer(Modifier.height(12.dp))
+
+    val metadataLabel =
+      when {
+        isFullyAdded -> stringResource(Res.string.discoveryAdded)
+        addedCount > 0 ->
+          stringResource(
+            Res.string.discoveryCollectionAddedProgress,
+            addedCount,
+            collection.feeds.size,
+          )
+        else ->
+          pluralStringResource(
+            Res.plurals.discoveryCollectionFeedCount,
+            collection.feeds.size,
+            collection.feeds.size,
+          )
+      }
+
+    Text(
+      text = metadataLabel,
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.Medium,
+      color = if (isFullyAdded) colorScheme.primary else colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 

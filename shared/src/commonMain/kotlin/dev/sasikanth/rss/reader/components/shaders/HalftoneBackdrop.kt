@@ -188,19 +188,6 @@ internal data class HalftoneConfig(
         inkAlpha = 0.68f,
         animate = false,
       )
-
-    val CollectionCard =
-      HalftoneConfig(
-        cellDp = 5.2f,
-        rampStart = -0.10f,
-        rampEnd = 0.54f,
-        peakTone = 0.56f,
-        slopeX = 0.85f,
-        slopeY = 0.72f,
-        waveAmp = 0.02f,
-        inkAlpha = 0.52f,
-        animate = false,
-      )
   }
 }
 
