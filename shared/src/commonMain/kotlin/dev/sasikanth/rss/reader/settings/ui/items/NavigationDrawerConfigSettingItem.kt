@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
@@ -72,6 +73,7 @@ import sh.calvin.reorderable.ReorderableColumn
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdDragToReorder
 import twine.shared.generated.resources.edit
+import twine.shared.generated.resources.settingsNavigationDrawerAllShown
 import twine.shared.generated.resources.settingsNavigationDrawerHiddenCount
 import twine.shared.generated.resources.settingsNavigationDrawerReset
 import twine.shared.generated.resources.settingsNavigationDrawerTitle
@@ -96,7 +98,7 @@ internal fun NavigationDrawerConfigSettingItem(
           hiddenCount,
         )
       } else {
-        null
+        stringResource(Res.string.settingsNavigationDrawerAllShown)
       },
     onClick = onClick,
     action = { TranslucentButton(text = stringResource(Res.string.edit), onClick = onClick) },
@@ -144,8 +146,13 @@ internal fun NavigationDrawerConfigContent(
     Row(
       modifier =
         Modifier.fillMaxWidth()
-          .padding(horizontal = 24.dp)
-          .padding(top = if (platform is Platform.Desktop) 0.dp else 4.dp, bottom = 12.dp),
+          .heightIn(min = 48.dp)
+          .padding(
+            start = 24.dp,
+            end = 12.dp,
+            top = if (platform is Platform.Desktop) 0.dp else 4.dp,
+            bottom = 8.dp,
+          ),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
