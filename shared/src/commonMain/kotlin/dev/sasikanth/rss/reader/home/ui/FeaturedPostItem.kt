@@ -217,6 +217,7 @@ internal fun FeaturedPostItem(
       remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
         item.resolveDurationMetadata()
       }
+    val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
     PostActionBar(
       feedName = item.feedName,
       feedIcon = item.feedIcon,
@@ -239,6 +240,8 @@ internal fun FeaturedPostItem(
       onSourceClick = onSourceClick,
       onMarkAboveAsRead = onMarkAboveAsRead,
       onMarkBelowAsRead = onMarkBelowAsRead,
+      audioDownloadStatus = audioDownloadStatus,
+      onAudioDownloadAction = onAudioDownloadAction,
     )
   }
 }

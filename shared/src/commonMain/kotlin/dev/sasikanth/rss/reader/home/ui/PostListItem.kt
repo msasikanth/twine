@@ -105,6 +105,7 @@ import dev.sasikanth.rss.reader.components.image.FailedImageUrlCache
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.components.image.asyncImageMemoryCacheKey
 import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
+import dev.sasikanth.rss.reader.core.model.local.AudioDownloadStatus
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_END
@@ -204,6 +205,8 @@ private inline fun ContextMenuHost(
   noinline onTogglePostRead: () -> Unit,
   noinline onMarkAboveAsRead: (() -> Unit)? = null,
   noinline onMarkBelowAsRead: (() -> Unit)? = null,
+  audioDownloadStatus: AudioDownloadStatus? = null,
+  noinline onAudioDownloadAction: (() -> Unit)? = null,
   content: @Composable (Modifier) -> Unit,
 ) {
   if (enabled) {
@@ -223,6 +226,8 @@ private inline fun ContextMenuHost(
             togglePostReadClick = onTogglePostRead,
             onMarkAboveAsRead = onMarkAboveAsRead,
             onMarkBelowAsRead = onMarkBelowAsRead,
+            audioDownloadStatus = audioDownloadStatus,
+            onAudioDownloadAction = onAudioDownloadAction,
           )
         }
       }
@@ -253,6 +258,7 @@ internal fun ExpandedPostListItem(
   onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
   val readAlpha =
     rememberLazyAnimatedFloat(
       key = item.id,
@@ -316,6 +322,8 @@ internal fun ExpandedPostListItem(
     },
     onMarkAboveAsRead = onMarkAboveAsRead,
     onMarkBelowAsRead = onMarkBelowAsRead,
+    audioDownloadStatus = audioDownloadStatus,
+    onAudioDownloadAction = onAudioDownloadAction,
   ) { itemModifier ->
     Column(
       modifier =
@@ -473,6 +481,8 @@ internal fun ExpandedPostListItem(
         unreadIndicatorCutoutColor = unreadCutoutColor,
         onMarkAboveAsRead = onMarkAboveAsRead,
         onMarkBelowAsRead = onMarkBelowAsRead,
+        audioDownloadStatus = audioDownloadStatus,
+        onAudioDownloadAction = onAudioDownloadAction,
       )
     }
   }
@@ -497,8 +507,11 @@ internal fun PostListItem(
   sharedElementScope: PostSharedElementScope? = null,
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
+  audioFileSizeLabel: String? = null,
+  showAudioDownloadIndicator: Boolean = true,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
   val readAlpha =
     rememberLazyAnimatedFloat(
       key = item.id,
@@ -562,6 +575,8 @@ internal fun PostListItem(
     },
     onMarkAboveAsRead = onMarkAboveAsRead,
     onMarkBelowAsRead = onMarkBelowAsRead,
+    audioDownloadStatus = audioDownloadStatus,
+    onAudioDownloadAction = onAudioDownloadAction,
   ) { itemModifier ->
     Column(
       modifier =
@@ -705,6 +720,10 @@ internal fun PostListItem(
         unreadIndicatorCutoutColor = unreadCutoutColor,
         onMarkAboveAsRead = onMarkAboveAsRead,
         onMarkBelowAsRead = onMarkBelowAsRead,
+        audioDownloadStatus = audioDownloadStatus,
+        onAudioDownloadAction = onAudioDownloadAction,
+        audioFileSizeLabel = audioFileSizeLabel,
+        showAudioDownloadIndicator = showAudioDownloadIndicator,
       )
     }
   }
@@ -731,6 +750,7 @@ internal fun SimplePostListItem(
   onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
   val readAlpha =
     rememberLazyAnimatedFloat(
       key = item.id,
@@ -794,6 +814,8 @@ internal fun SimplePostListItem(
     },
     onMarkAboveAsRead = onMarkAboveAsRead,
     onMarkBelowAsRead = onMarkBelowAsRead,
+    audioDownloadStatus = audioDownloadStatus,
+    onAudioDownloadAction = onAudioDownloadAction,
   ) { itemModifier ->
     Column(
       modifier =
@@ -902,6 +924,8 @@ internal fun SimplePostListItem(
         unreadIndicatorCutoutColor = unreadCutoutColor,
         onMarkAboveAsRead = onMarkAboveAsRead,
         onMarkBelowAsRead = onMarkBelowAsRead,
+        audioDownloadStatus = audioDownloadStatus,
+        onAudioDownloadAction = onAudioDownloadAction,
       )
     }
   }
@@ -925,6 +949,7 @@ internal fun CompactPostListItem(
   onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
   val readAlpha =
     rememberLazyAnimatedFloat(
       key = item.id,
@@ -985,6 +1010,8 @@ internal fun CompactPostListItem(
     },
     onMarkAboveAsRead = onMarkAboveAsRead,
     onMarkBelowAsRead = onMarkBelowAsRead,
+    audioDownloadStatus = audioDownloadStatus,
+    onAudioDownloadAction = onAudioDownloadAction,
   ) { itemModifier ->
     Row(
       verticalAlignment = Alignment.CenterVertically,
@@ -1095,6 +1122,8 @@ internal fun CompactPostListItem(
         actionLabels = actionLabels,
         onMarkAboveAsRead = onMarkAboveAsRead,
         onMarkBelowAsRead = onMarkBelowAsRead,
+        audioDownloadStatus = audioDownloadStatus,
+        onAudioDownloadAction = onAudioDownloadAction,
       ) {
         readStatus = !readStatus
         updatePostReadStatus(readStatus)
