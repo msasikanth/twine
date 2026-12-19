@@ -128,6 +128,13 @@
   <string name="settingsShowUnreadCountSubtitle">Zeigt die Anzahl der Beiträge in der Feed-Liste an</string>
   <string name="settingsShowPinnedSourcesTitle">Angepinnte Feeds auf der Startseite anzeigen</string>
   <string name="settingsShowPinnedSourcesSubtitle">Zeigt unten eine Leiste mit allen angepinnten Feeds an</string>
+  <string name="settingsNavigationDrawerTitle">Navigation drawer</string>
+  <string name="settingsNavigationDrawerReset">Reset</string>
+  <string name="cdDragToReorder">Drag to reorder</string>
+  <plurals name="settingsNavigationDrawerHiddenCount">
+    <item quantity="one">%1$d hidden</item>
+    <item quantity="other">%1$d hidden</item>
+  </plurals>
   <string name="settingsReportIssue">Ein Problem melden</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">Über</string>
