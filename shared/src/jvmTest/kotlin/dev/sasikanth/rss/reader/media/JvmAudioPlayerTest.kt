@@ -270,6 +270,53 @@ class JvmAudioPlayerTest {
   }
 
   @Test
+  fun playsDownloadedLocalFileWithoutHttpRequestAndPreservesRemoteUrl() {
+    val wavFile = createTestWavFile(durationSeconds = 0.5, frequencyHz = 440.0)
+    val output = RecordingAudioOutput()
+    val httpRequests = AtomicInteger(0)
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/episode.wav") { exchange ->
+      httpRequests.incrementAndGet()
+      exchange.sendResponseHeaders(500, -1)
+      exchange.close()
+    }
+    server.start()
+    val remoteUrl = "http://127.0.0.1:${server.address.port}/episode.wav"
+    val httpClient = HttpClient(OkHttp) { followRedirects = false }
+    try {
+      val player =
+        JvmAudioPlayer(
+          dispatchersProvider = dispatchers,
+          httpClient = httpClient,
+          resolveLocalAudioFilePath = { postId, url ->
+            if (postId == "post-local" && url == remoteUrl) wavFile.absolutePath else null
+          },
+          audioOutputFactory = { _, _, _ -> output },
+        )
+
+      player.play(
+        url = remoteUrl,
+        title = "Offline Episode",
+        artist = "Twine Cast",
+        coverUrl = null,
+        postId = "post-local",
+      )
+
+      assertEquals(remoteUrl, player.playbackState.value.playingUrl)
+      assertTrue(
+        output.drainedLatch.await(10, TimeUnit.SECONDS),
+        "Local file playback should complete",
+      )
+      assertEquals(0, httpRequests.get(), "Should not hit HTTP server when local file is available")
+      assertTrue(output.hasNonZeroSamples.get())
+    } finally {
+      httpClient.close()
+      server.stop(0)
+      wavFile.delete()
+    }
+  }
+
+  @Test
   fun setAndAdjustSleepTimerUpdatesStateAndClearsWhenZeroOrBelow() {
     val httpClient = HttpClient(OkHttp)
     val player = JvmAudioPlayer(dispatchers, httpClient) { _, _, _ -> RecordingAudioOutput() }

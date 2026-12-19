@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.media
 
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.RssRepository
@@ -46,6 +47,8 @@ internal constructor(
   private val audioMarkAsReadThreshold: Flow<AudioMarkAsReadThreshold> =
     flowOf(AudioMarkAsReadThreshold.Fifty),
   private val markPostAsRead: suspend (postId: String) -> Unit = {},
+  private val autoDeletePlayedDownloads: Flow<Boolean> = flowOf(false),
+  private val deleteDownloadedAudio: suspend (postId: String) -> Unit = {},
 ) {
 
   @Inject
@@ -54,6 +57,7 @@ internal constructor(
     postRepository: PostRepository,
     rssRepository: RssRepository,
     settingsRepository: SettingsRepository,
+    audioDownloadManager: AudioDownloadManager,
     dispatchersProvider: DispatchersProvider,
   ) : this(
     audioPlayer = audioPlayer,
@@ -72,6 +76,8 @@ internal constructor(
         rssRepository.updatePostReadStatus(read = true, id = postId)
       }
     },
+    autoDeletePlayedDownloads = settingsRepository.autoDeletePlayedAudioDownloads,
+    deleteDownloadedAudio = { postId -> audioDownloadManager.removeDownload(postId) },
   )
 
   private var observeJob: Job? = null
@@ -87,12 +93,14 @@ internal constructor(
         var hasPlayedCurrentTrack = false
         var hasAutoMarkedCurrentTrack = false
 
-        combine(audioPlayer.playbackState, audioMarkAsReadThreshold.distinctUntilChanged()) {
-            state,
-            threshold ->
-            state to threshold
+        combine(
+            audioPlayer.playbackState,
+            audioMarkAsReadThreshold.distinctUntilChanged(),
+            autoDeletePlayedDownloads.distinctUntilChanged(),
+          ) { state, threshold, autoDelete ->
+            Triple(state, threshold, autoDelete)
           }
-          .collect { (state, threshold) ->
+          .collect { (state, threshold, autoDelete) ->
             val previous = lastActive
             val currentPostId = state.playingPostId
             val switchedPost = previous != null && previous.postId != currentPostId
@@ -110,6 +118,12 @@ internal constructor(
                 trackToSaveBeforeSwitch.hasReachedThreshold(threshold)
             ) {
               markPostAsReadAsync(trackToSaveBeforeSwitch.postId)
+            }
+
+            if (
+              trackToSaveBeforeSwitch != null && autoDelete && trackToSaveBeforeSwitch.isCompleted()
+            ) {
+              deleteDownloadedAudioAsync(trackToSaveBeforeSwitch.postId)
             }
 
             if (switchedPost) {
@@ -202,6 +216,18 @@ internal constructor(
     }
   }
 
+  private fun deleteDownloadedAudioAsync(postId: String) {
+    scope.launch {
+      try {
+        deleteDownloadedAudio(postId)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Failed to auto-delete downloaded audio for post=$postId" }
+      }
+    }
+  }
+
   private fun saveTrackProgressAsync(track: ActiveTrack) {
     if (track.position <= 0L) return
     scope.launch { saveTrackProgress(track) }
@@ -221,9 +247,18 @@ internal constructor(
   private fun ActiveTrack.hasReachedThreshold(threshold: AudioMarkAsReadThreshold): Boolean =
     duration > 0L && position > 0L && (position.toFloat() / duration.toFloat()) >= threshold.value
 
+  private fun ActiveTrack.isCompleted(): Boolean {
+    if (duration <= 0L || position <= 0L) return false
+    val nearEnd = position >= (duration - COMPLETION_TOLERANCE_MILLIS).coerceAtLeast(0L)
+    val reachedRatio = (position.toFloat() / duration.toFloat()) >= COMPLETION_RATIO_THRESHOLD
+    return nearEnd || reachedRatio
+  }
+
   private data class ActiveTrack(val postId: String, val position: Long, val duration: Long)
 
   companion object {
     private val PROGRESS_SAVE_INTERVAL = 10.seconds
+    private const val COMPLETION_TOLERANCE_MILLIS = 10_000L
+    private const val COMPLETION_RATIO_THRESHOLD = 0.95f
   }
 }

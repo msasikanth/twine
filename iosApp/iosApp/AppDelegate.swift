@@ -175,6 +175,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                     feedIds: feedsDeletedFrom,
                     lastCleanUpAt: KotlinInstant.companion.currentMoment()
                 )
+                try? await applicationComponent.audioDownloadManager.pruneOrphanFiles()
                 WidgetCenter.shared.reloadAllTimelines()
             }
             return true

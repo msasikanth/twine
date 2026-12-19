@@ -19,14 +19,17 @@ package dev.sasikanth.rss.reader.media
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -39,13 +42,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.tatarka.inject.annotations.Inject
+
+private const val EXTRA_ORIGINAL_AUDIO_URL = "dev.sasikanth.rss.reader.EXTRA_ORIGINAL_AUDIO_URL"
 
 @Inject
 @AppScope
 class AndroidAudioPlayer(
   private val context: Context,
   private val dispatchersProvider: DispatchersProvider,
+  private val audioDownloadRepository: AudioDownloadRepository,
 ) : AudioPlayer {
 
   private val _playbackState = MutableStateFlow(PlaybackState.Idle)
@@ -112,15 +119,21 @@ class AndroidAudioPlayer(
     playJob?.cancel()
     playJob =
       scope.launch {
+        val localPath =
+          withContext(dispatchersProvider.io) {
+            audioDownloadRepository.completedLocalFilePath(postId = postId, audioUrl = url)
+          }
+        val mediaUri = if (localPath != null) File(localPath).toUri() else url.toUri()
         val mediaItem =
           MediaItem.Builder()
             .setMediaId(postId ?: url)
-            .setUri(url)
+            .setUri(mediaUri)
             .setMediaMetadata(
               MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
                 .setArtworkUri(coverUrl?.toUri())
+                .setExtras(Bundle().apply { putString(EXTRA_ORIGINAL_AUDIO_URL, url) })
                 .build()
             )
             .build()
@@ -223,7 +236,10 @@ class AndroidAudioPlayer(
         isPlaying = player.isPlaying,
         currentPosition = player.currentPosition,
         duration = player.duration.coerceAtLeast(0),
-        playingUrl = player.currentMediaItem?.localConfiguration?.uri?.toString(),
+        playingUrl =
+          player.currentMediaItem?.mediaMetadata?.extras?.getString(EXTRA_ORIGINAL_AUDIO_URL)
+            ?: player.mediaMetadata.extras?.getString(EXTRA_ORIGINAL_AUDIO_URL)
+            ?: player.currentMediaItem?.localConfiguration?.uri?.toString(),
         playingPostId = player.currentMediaItem?.mediaId,
         title = player.mediaMetadata.title?.toString(),
         artist = player.mediaMetadata.artist?.toString(),

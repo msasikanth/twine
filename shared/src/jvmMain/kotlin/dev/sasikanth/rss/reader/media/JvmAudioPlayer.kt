@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.media
 
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
@@ -143,6 +144,10 @@ class JvmAudioPlayer
 internal constructor(
   private val dispatchersProvider: DispatchersProvider,
   private val httpClient: HttpClient,
+  private val resolveLocalAudioFilePath: suspend (postId: String?, url: String) -> String? =
+    { _, _ ->
+      null
+    },
   private val audioOutputFactory: AudioOutputFactory,
 ) : AudioPlayer {
 
@@ -150,7 +155,15 @@ internal constructor(
   constructor(
     dispatchersProvider: DispatchersProvider,
     httpClient: HttpClient,
-  ) : this(dispatchersProvider, httpClient, JavaSoundAudioOutputFactory())
+    audioDownloadRepository: AudioDownloadRepository,
+  ) : this(
+    dispatchersProvider = dispatchersProvider,
+    httpClient = httpClient,
+    resolveLocalAudioFilePath = { postId, url ->
+      audioDownloadRepository.completedLocalFilePath(postId = postId, audioUrl = url)
+    },
+    audioOutputFactory = JavaSoundAudioOutputFactory(),
+  )
 
   companion object {
     private const val MAX_REDIRECTS = 10
@@ -268,7 +281,10 @@ internal constructor(
 
     resolveJob =
       scope.launch {
-        val resolvedUrl = withContext(dispatchersProvider.io) { resolveRedirects(url) }
+        val resolvedUrl =
+          withContext(dispatchersProvider.io) {
+            resolveLocalAudioFilePath(postId, url) ?: resolveRedirects(url)
+          }
         if (sessionCounter.get() != sessionId) return@launch
 
         val session =

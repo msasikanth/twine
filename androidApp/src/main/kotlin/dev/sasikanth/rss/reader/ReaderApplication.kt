@@ -82,6 +82,7 @@ class ReaderApplication : Application(), Configuration.Provider {
                     workerParameters = workerParameters,
                     rssRepository = appComponent.rssRepository,
                     settingsRepository = appComponent.settingsRepository,
+                    audioDownloadManager = appComponent.audioDownloadManager,
                   )
                 }
                 else -> null
@@ -105,6 +106,7 @@ class ReaderApplication : Application(), Configuration.Provider {
 
     AudioCacheProvider.cache = appComponent.audioCache.cache
     MediaServiceDependencies.settingsRepository = appComponent.settingsRepository
+    MediaServiceDependencies.imageLoader = appComponent.imageLoader
 
     appComponent.initializers.forEach { it.initialize() }
   }
