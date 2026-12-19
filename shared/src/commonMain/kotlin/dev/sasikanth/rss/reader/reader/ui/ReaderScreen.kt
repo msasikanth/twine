@@ -1660,7 +1660,7 @@ private fun ReaderActionsPanel(
               progress = activeProgress,
               onOpenClick = openCurrentlyPlaying,
               onPlayPauseClick = {
-                if (activeAudio.isPlaying) {
+                if (activeAudio.isPlaying || activeAudio.isBuffering) {
                   onPauseClick()
                 } else {
                   onResumeClick()

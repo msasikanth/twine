@@ -77,8 +77,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -90,15 +92,18 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.ActionTooltip
+import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
+import dev.sasikanth.rss.reader.components.ConnectedIconButton
+import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.resources.icons.ArticleShortcut
-import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.RSS
 import dev.sasikanth.rss.reader.resources.icons.Settings
 import dev.sasikanth.rss.reader.resources.icons.Share
+import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareResult
@@ -426,8 +431,10 @@ internal fun DockedNowPlayingStrip(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val haptic = LocalHapticFeedback.current
+  val isActive = isPlaying || isBuffering
   val openLabel = stringResource(Res.string.readerOpenCurrentEpisode)
-  val playPauseLabel = stringResource(if (isPlaying) Res.string.pause else Res.string.play)
+  val playPauseLabel = stringResource(if (isActive) Res.string.pause else Res.string.play)
   val stopLabel = stringResource(Res.string.nowPlayingStop)
 
   val nowPlayingFallback = stringResource(Res.string.readerNowPlaying)
@@ -484,44 +491,35 @@ internal fun DockedNowPlayingStrip(
         overflow = TextOverflow.Ellipsis,
       )
 
-      ActionTooltip(label = playPauseLabel) {
-        Box(
-          modifier =
-            Modifier.size(36.dp)
-              .clip(CircleShape)
-              .semantics {
-                role = Role.Button
-                contentDescription = playPauseLabel
-              }
-              .clickable(onClick = onPlayPauseClick),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            modifier = Modifier.size(18.dp),
-            imageVector = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
-            contentDescription = null,
-            tint = colorScheme.onSurface,
+      ConnectedIconButtonGroup {
+        ActionTooltip(label = playPauseLabel) {
+          ConnectedIconButton(
+            icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
+            label = playPauseLabel,
+            position = ConnectedButtonPosition.Leading,
+            selected = isActive,
+            width = 38.dp,
+            height = 36.dp,
+            iconSize = 18.dp,
+            unselectedContainerColor = colorScheme.surfaceContainerHighest,
+            onClick = onPlayPauseClick,
           )
         }
-      }
 
-      ActionTooltip(label = stopLabel) {
-        Box(
-          modifier =
-            Modifier.size(36.dp)
-              .clip(CircleShape)
-              .semantics {
-                role = Role.Button
-                contentDescription = stopLabel
-              }
-              .clickable(onClick = onStopClick),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            modifier = Modifier.size(18.dp),
-            imageVector = TwineIcons.Close,
-            contentDescription = null,
-            tint = colorScheme.onSurfaceVariant,
+        ActionTooltip(label = stopLabel) {
+          ConnectedIconButton(
+            icon = TwineIcons.Stop,
+            label = stopLabel,
+            position = ConnectedButtonPosition.Trailing,
+            width = 38.dp,
+            height = 36.dp,
+            iconSize = 18.dp,
+            unselectedContainerColor = colorScheme.surfaceContainerHighest,
+            unselectedContentColor = colorScheme.onSurfaceVariant,
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onStopClick()
+            },
           )
         }
       }

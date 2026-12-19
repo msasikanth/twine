@@ -74,6 +74,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.ActionTooltip
+import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
+import dev.sasikanth.rss.reader.components.ConnectedIconButton
+import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
@@ -82,10 +85,10 @@ import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderSleepTimerContent
 import dev.sasikanth.rss.reader.reader.page.ui.SleepTimerUiState
 import dev.sasikanth.rss.reader.reader.page.ui.toSleepTimerUiState
-import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.RSS
+import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
@@ -279,6 +282,7 @@ internal fun StandaloneNowPlayingBar(
 ) {
   val snapshot = rememberTrackSnapshot(playbackState)
   val progress = rememberProgressState(playbackState)
+  val haptic = LocalHapticFeedback.current
   val isActive = snapshot.isPlaying || snapshot.isBuffering
   val controlLabel =
     if (isActive) stringResource(Res.string.pause) else stringResource(Res.string.play)
@@ -345,24 +349,29 @@ internal fun StandaloneNowPlayingBar(
       }
     }
 
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
+    ConnectedIconButtonGroup {
       ActionTooltip(label = controlLabel) {
-        NowPlayingPlayPauseButton(
-          isPlaying = isActive,
+        ConnectedIconButton(
+          icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
           label = controlLabel,
+          position = ConnectedButtonPosition.Leading,
+          selected = isActive,
+          unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
           onClick = onPlayPauseClick,
         )
       }
 
       ActionTooltip(label = stopLabel) {
-        NowPlayingCloseButton(
+        ConnectedIconButton(
+          icon = TwineIcons.Stop,
           label = stopLabel,
-          buttonSize = 36.dp,
-          iconSize = 18.dp,
-          onClick = onStopClick,
+          position = ConnectedButtonPosition.Trailing,
+          unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
+          unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onStopClick()
+          },
         )
       }
     }
@@ -388,6 +397,7 @@ internal fun HomeExpandedPlayerPanel(
   modifier: Modifier = Modifier,
 ) {
   val snapshot = rememberTrackSnapshot(playbackState)
+  val haptic = LocalHapticFeedback.current
   val targetPostId = snapshot.postId.orEmpty()
   val openLabel = stringResource(Res.string.nowPlayingOpenEpisode)
   val stopLabel = stringResource(Res.string.nowPlayingStop)
@@ -396,7 +406,7 @@ internal fun HomeExpandedPlayerPanel(
   Column(modifier = modifier.fillMaxWidth()) {
     Row(
       modifier =
-        Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 12.dp, bottom = 16.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -448,11 +458,19 @@ internal fun HomeExpandedPlayerPanel(
       }
 
       ActionTooltip(label = stopLabel) {
-        NowPlayingCloseButton(
+        ConnectedIconButton(
+          icon = TwineIcons.Stop,
           label = stopLabel,
-          buttonSize = 40.dp,
+          position = ConnectedButtonPosition.Single,
+          width = 40.dp,
+          height = 40.dp,
           iconSize = 20.dp,
-          onClick = onStopClick,
+          unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
+          unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onStopClick()
+          },
         )
       }
     }
@@ -691,37 +709,6 @@ private fun NowPlayingPlayPauseButton(isPlaying: Boolean, label: String, onClick
       imageVector = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
       contentDescription = null,
       tint = contentColor,
-    )
-  }
-}
-
-@Composable
-private fun NowPlayingCloseButton(
-  label: String,
-  buttonSize: Dp,
-  iconSize: Dp,
-  onClick: () -> Unit,
-) {
-  val haptic = LocalHapticFeedback.current
-  Box(
-    modifier =
-      Modifier.requiredSize(buttonSize)
-        .clip(CircleShape)
-        .clickable {
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          onClick()
-        }
-        .semantics {
-          role = Role.Button
-          contentDescription = label
-        },
-    contentAlignment = Alignment.Center,
-  ) {
-    Icon(
-      modifier = Modifier.requiredSize(iconSize),
-      imageVector = TwineIcons.Close,
-      contentDescription = null,
-      tint = AppTheme.colorScheme.onSurfaceVariant,
     )
   }
 }
