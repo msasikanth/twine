@@ -562,6 +562,10 @@ class FeedsViewModel(
     settingsRepository.hideGroupedFeeds
       .onEach { hide -> _state.update { it.copy(hideGroupedFeeds = hide) } }
       .launchIn(viewModelScope)
+
+    settingsRepository.navigationDrawerConfig
+      .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
+      .launchIn(viewModelScope)
   }
 
   @OptIn(ExperimentalCoroutinesApi::class)

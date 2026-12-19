@@ -21,6 +21,7 @@ import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.AudioDownloadsSummary
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
@@ -62,6 +63,7 @@ data class FeedsState(
   val openGroupSelection: Set<String>? = null,
   val readingProgress: ReadingProgressSummary = ReadingProgressSummary(),
   val audioDownloadsSummary: AudioDownloadsSummary = AudioDownloadsSummary(),
+  val navigationDrawerConfig: NavigationDrawerConfig = NavigationDrawerConfig.Default,
 ) {
 
   val isInMultiSelectMode: Boolean

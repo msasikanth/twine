@@ -579,12 +579,11 @@ private fun ExpandedDrawerContent(
       }
 
       val visibleDestinations =
-        remember(state.audioDownloadsSummary.hasAnyDownloads, selectedDestination) {
-          MainDestination.entries.filter { destination ->
-            destination != MainDestination.Downloads ||
-              state.audioDownloadsSummary.hasAnyDownloads ||
-              selectedDestination == MainDestination.Downloads
-          }
+        remember(state.navigationDrawerConfig, selectedDestination) {
+          resolveDrawerDestinations(
+            config = state.navigationDrawerConfig,
+            selectedDestination = selectedDestination,
+          )
         }
 
       LazyColumn(
@@ -642,16 +641,19 @@ private fun ExpandedDrawerContent(
 
           NavigationDrawerItem(
             modifier =
-              Modifier.requiredHeightIn(min = 44.dp).padding(end = 16.dp).drawWithCache {
-                val outline = NavigationItemShape.createOutline(size, layoutDirection, this)
-                onDrawBehind {
-                  val alpha = selectionAlpha.value
-                  if (alpha > 0f) {
-                    val color = translucentStyle.default.background
-                    drawOutline(outline, color.copy(alpha = color.alpha * alpha))
+              Modifier.animateItem()
+                .requiredHeightIn(min = 44.dp)
+                .padding(end = 16.dp)
+                .drawWithCache {
+                  val outline = NavigationItemShape.createOutline(size, layoutDirection, this)
+                  onDrawBehind {
+                    val alpha = selectionAlpha.value
+                    if (alpha > 0f) {
+                      val color = translucentStyle.default.background
+                      drawOutline(outline, color.copy(alpha = color.alpha * alpha))
+                    }
                   }
-                }
-              },
+                },
             label = {
               val style =
                 if (selected) {
@@ -1010,12 +1012,11 @@ private fun CollapsedDrawerContent(
     )
 
   val visibleDestinations =
-    remember(state.audioDownloadsSummary.hasAnyDownloads, selectedDestination) {
-      MainDestination.entries.filter { destination ->
-        destination != MainDestination.Downloads ||
-          state.audioDownloadsSummary.hasAnyDownloads ||
-          selectedDestination == MainDestination.Downloads
-      }
+    remember(state.navigationDrawerConfig, selectedDestination) {
+      resolveDrawerDestinations(
+        config = state.navigationDrawerConfig,
+        selectedDestination = selectedDestination,
+      )
     }
 
   LazyColumn(
@@ -1041,6 +1042,7 @@ private fun CollapsedDrawerContent(
         }
 
       NavigationRailItem(
+        modifier = Modifier.animateItem(),
         selected = selected,
         onClick = {
           if (destination == MainDestination.Home && selectedDestination == MainDestination.Home) {
