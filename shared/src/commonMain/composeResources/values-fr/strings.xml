@@ -128,6 +128,13 @@
   <string name="settingsShowUnreadCountSubtitle">Displays a bubble above feed selections</string>
   <string name="settingsShowPinnedSourcesTitle">Show floating pinned sources</string>
   <string name="settingsShowPinnedSourcesSubtitle">Displays a floating bar with pinned sources at the bottom of the home screen</string>
+  <string name="settingsNavigationDrawerTitle">Navigation drawer</string>
+  <string name="settingsNavigationDrawerReset">Reset</string>
+  <string name="cdDragToReorder">Drag to reorder</string>
+  <plurals name="settingsNavigationDrawerHiddenCount">
+    <item quantity="one">%1$d hidden</item>
+    <item quantity="other">%1$d hidden</item>
+  </plurals>
   <string name="settingsReportIssue">Report an issue</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">About</string>
