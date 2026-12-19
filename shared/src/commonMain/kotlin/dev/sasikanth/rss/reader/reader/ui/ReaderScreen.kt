@@ -30,6 +30,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -52,6 +53,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
@@ -95,6 +97,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -154,7 +157,9 @@ import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.CollapseContent
 import dev.sasikanth.rss.reader.resources.icons.ExpandContent
+import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AmbientSourceEntry
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -1140,6 +1145,7 @@ internal fun ReaderScreen(
                 }
 
                 Box(modifier = Modifier.fillMaxSize().padding(start = startInset, end = endInset)) {
+                  val isPagerUserScrollEnabled = isReaderPagerUserScrollEnabled(platform)
                   HorizontalPager(
                     modifier =
                       Modifier.widthIn(max = readerContentMaxWidth)
@@ -1147,6 +1153,13 @@ internal fun ReaderScreen(
                         .align(Alignment.Center),
                     state = pagerState,
                     overscrollEffect = null,
+                    userScrollEnabled = isPagerUserScrollEnabled,
+                    pageNestedScrollConnection =
+                      if (isPagerUserScrollEnabled) {
+                        PagerDefaults.pageNestedScrollConnection(pagerState, Orientation.Horizontal)
+                      } else {
+                        NoOpNestedScrollConnection
+                      },
                     beyondViewportPageCount = if (hasInitialTransitionSettled) 1 else 0,
                     key = { page ->
                       resolveReaderPagePost(
@@ -2100,6 +2113,11 @@ private fun LazyPagingItems<ResolvedPost>.indexOfPost(postId: String, itemCount:
 }
 
 private val READER_ACTIONS_PANEL_COLLAPSED_HEIGHT = 64.dp
+
+private object NoOpNestedScrollConnection : NestedScrollConnection
+
+internal fun isReaderPagerUserScrollEnabled(platform: Platform): Boolean =
+  platform !is Platform.Desktop
 
 @Composable
 private fun readerActionsPanelBottomInset(): Dp =
