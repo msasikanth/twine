@@ -130,6 +130,7 @@
   <string name="settingsShowPinnedSourcesSubtitle">Displays a floating bar with pinned sources at the bottom of the home screen</string>
   <string name="settingsNavigationDrawerTitle">Navigation drawer</string>
   <string name="settingsNavigationDrawerReset">Reset</string>
+  <string name="settingsNavigationDrawerAllShown">All shown</string>
   <string name="cdDragToReorder">Drag to reorder</string>
   <plurals name="settingsNavigationDrawerHiddenCount">
     <item quantity="one">%1$d hidden</item>
