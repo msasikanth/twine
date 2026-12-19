@@ -767,4 +767,28 @@
   <string name="localNetworkPermissionOpenSettings">Open settings</string>
   <string name="localNetworkPermissionDeniedError">Local network access is required to connect to this server.</string>
   <string name="settingsSyncStatusLocalNetworkRequired">Local network access required</string>
+  <string name="downloads">Downloads</string>
+  <string name="remove">Remove</string>
+  <string name="downloadAudio">Download audio</string>
+  <string name="cancelDownload">Cancel download</string>
+  <string name="removeDownload">Remove download</string>
+  <string name="retryDownload">Retry download</string>
+  <string name="audioDownloaded">Downloaded</string>
+  <string name="audioQueued">Queued</string>
+  <string name="audioDownloadFailed">Download failed</string>
+  <string name="downloadsEmptyPlaceholder">Downloaded episodes will appear here</string>
+  <string name="downloadsClearAll">Clear all</string>
+  <string name="downloadsClearAllTitle">Clear all downloads?</string>
+  <string name="downloadsClearAllMessage">Episodes stay in your feeds and can be downloaded again.</string>
+  <string name="removeDownloadDialogTitle">Remove download?</string>
+  <string name="downloadsSectionActive">Downloading</string>
+  <string name="downloadsSectionFailed">Failed</string>
+  <plurals name="downloadsEpisodeCount">
+    <item quantity="one">%1$d episode</item>
+    <item quantity="other">%1$d episodes</item>
+  </plurals>
+  <string name="settingsDownloadedAudioTitle">Downloaded audio</string>
+  <string name="settingsDownloadedAudioEmpty">None</string>
+  <string name="settingsDownloadedAudioSummary">%1$s • %2$s</string>
+  <string name="settingsAutoDeletePlayedDownloadsTitle">Auto-delete played downloads</string>
 </resources>
