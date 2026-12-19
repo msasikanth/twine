@@ -83,6 +83,8 @@ sealed interface Screen : NavKey {
 
   @Serializable data object BlockedWords : Screen
 
+  @Serializable data object Downloads : Screen
+
   @Serializable data object FreshRssLogin : Screen
 
   @Serializable data object MinifluxLogin : Screen
@@ -111,6 +113,8 @@ sealed interface Screen : NavKey {
   @Serializable data object MainSearch : Screen
 
   @Serializable data object MainBookmarks : Screen
+
+  @Serializable data object MainDownloads : Screen
 
   @Serializable data object MainSettings : Screen
 

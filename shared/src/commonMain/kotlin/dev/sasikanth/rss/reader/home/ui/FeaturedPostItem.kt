@@ -213,6 +213,11 @@ internal fun FeaturedPostItem(
     Spacer(modifier = Modifier.requiredHeight(4.dp))
 
     val relativeTimestamp = item.date.formatRelativeTime()
+    val durationMetadata =
+      remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
+        item.resolveDurationMetadata()
+      }
+    val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
     PostActionBar(
       feedName = item.feedName,
       feedIcon = item.feedIcon,
@@ -223,7 +228,7 @@ internal fun FeaturedPostItem(
       postLink = item.link,
       postBookmarked = item.bookmarked,
       commentsLink = item.commentsLink,
-      postReadingTimeEstimate = item.feedContentReadingTime ?: 0,
+      postDurationMetadata = durationMetadata,
       onBookmarkClick = onBookmarkClick,
       onCommentsClick = onCommentsClick,
       onTogglePostReadClick = {
@@ -235,6 +240,8 @@ internal fun FeaturedPostItem(
       onSourceClick = onSourceClick,
       onMarkAboveAsRead = onMarkAboveAsRead,
       onMarkBelowAsRead = onMarkBelowAsRead,
+      audioDownloadStatus = audioDownloadStatus,
+      onAudioDownloadAction = onAudioDownloadAction,
     )
   }
 }

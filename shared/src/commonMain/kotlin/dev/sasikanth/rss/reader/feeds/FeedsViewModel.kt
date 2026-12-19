@@ -34,6 +34,7 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.RssRepository
@@ -81,6 +82,7 @@ class FeedsViewModel(
   private val observableActiveSource: ObservableActiveSource,
   private val refreshPolicy: RefreshPolicy,
   private val billingHandler: BillingHandler,
+  private val audioDownloadRepository: AudioDownloadRepository,
 ) : ViewModel() {
 
   var searchQuery by mutableStateOf(TextFieldValue())
@@ -257,6 +259,14 @@ class FeedsViewModel(
     observePreferences()
     observeShowUnreadCountPreference()
     observeReadingProgress()
+    observeAudioDownloadsSummary()
+  }
+
+  private fun observeAudioDownloadsSummary() {
+    audioDownloadRepository
+      .observeSummary()
+      .onEach { summary -> _state.update { it.copy(audioDownloadsSummary = summary) } }
+      .launchIn(viewModelScope)
   }
 
   private fun observeReadingProgress() {
@@ -551,6 +561,10 @@ class FeedsViewModel(
 
     settingsRepository.hideGroupedFeeds
       .onEach { hide -> _state.update { it.copy(hideGroupedFeeds = hide) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.navigationDrawerConfig
+      .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
       .launchIn(viewModelScope)
   }
 

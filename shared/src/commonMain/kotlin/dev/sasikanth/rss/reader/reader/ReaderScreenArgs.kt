@@ -55,6 +55,8 @@ data class ReaderScreenArgs(
 
     @Serializable data object Bookmarks : FromScreen
 
+    @Serializable data object Downloads : FromScreen
+
     @Serializable data object UnreadWidget : FromScreen
 
     @Serializable data object AudioPlayer : FromScreen

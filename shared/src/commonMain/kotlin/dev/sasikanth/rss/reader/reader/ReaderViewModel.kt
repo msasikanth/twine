@@ -28,6 +28,7 @@ import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
+import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
@@ -43,6 +44,7 @@ import dev.sasikanth.rss.reader.media.SleepTimerOption
 import dev.sasikanth.rss.reader.posts.AllPostsPager
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.AudioPlayer
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Bookmarks
+import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Downloads
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Home
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Search
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.UnreadWidget
@@ -73,6 +75,7 @@ class ReaderViewModel(
   private val postRepository: PostRepository,
   private val audioPlayer: MediaAudioPlayer,
   private val widgetDataRepository: WidgetDataRepository,
+  private val audioDownloadRepository: AudioDownloadRepository,
   private val allPostsPager: AllPostsPager,
   private val settingsRepository: SettingsRepository,
   private val billingHandler: BillingHandler,
@@ -173,6 +176,10 @@ class ReaderViewModel(
 
   fun setSleepTimer(option: SleepTimerOption) {
     audioPlayer.setSleepTimer(option)
+  }
+
+  fun adjustSleepTimer(deltaMillis: Long) {
+    audioPlayer.adjustSleepTimer(deltaMillis)
   }
 
   private fun saveAudioProgress(position: Long? = null) {
@@ -350,6 +357,9 @@ class ReaderViewModel(
                 }
                 Bookmarks -> {
                   rssRepository.bookmarks()
+                }
+                Downloads -> {
+                  audioDownloadRepository.downloadedPostsForReader(sessionPostIds = sessionPostIds)
                 }
                 UnreadWidget -> {
                   widgetDataRepository.unreadPostsPager(sessionPostIds = sessionPostIds)

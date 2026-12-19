@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS audioDownload(
+  postId TEXT NOT NULL PRIMARY KEY,
+  audioUrl TEXT NOT NULL,
+  status TEXT NOT NULL,
+  localFileName TEXT,
+  totalBytes INTEGER NOT NULL DEFAULT 0,
+  downloadedBytes INTEGER NOT NULL DEFAULT 0,
+  createdAt INTEGER NOT NULL,
+  downloadedAt INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS audio_download_status_date_index
+ON audioDownload(status, downloadedAt DESC, createdAt DESC);
+
+CREATE TRIGGER IF NOT EXISTS delete_audio_download_AFTER_DELETE
+AFTER DELETE ON post
+WHEN NOT EXISTS (SELECT 1 FROM post WHERE id = old.id)
+BEGIN
+  DELETE FROM audioDownload WHERE postId = old.id;
+END;

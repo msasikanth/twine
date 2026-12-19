@@ -20,12 +20,12 @@ package dev.sasikanth.rss.reader.feeds.ui.pinned
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,14 +46,17 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingBottomBarSharedTransition
+import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.utils.BOTTOM_BAR_MAX_WIDTH
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
@@ -63,30 +65,38 @@ import kotlinx.collections.immutable.ImmutableList
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
+internal val FloatingBottomBarShape = SmoothRoundedCornerShape(36.dp)
+
 @Composable
 internal fun FloatingBottomBarPill(
   modifier: Modifier = Modifier,
   sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
   isDarkTheme: Boolean = false,
   scrollBehavior: PinnedSourcesBottomBarScrollBehavior? = null,
+  horizontalPadding: Dp = 32.dp,
+  maxWidth: Dp = BOTTOM_BAR_MAX_WIDTH,
+  height: Dp? = PINNED_SOURCES_BOTTOM_BAR_HEIGHT,
+  onCollapseGesture: (() -> Unit)? = null,
   content: @Composable RowScope.() -> Unit,
 ) {
-  val shape = CircleShape
+  val shape = FloatingBottomBarShape
   val colorScheme = AppTheme.colorScheme
 
   Box(
     modifier =
       Modifier.onSizeChanged { size ->
-          val height = size.height.toFloat()
-          if (scrollBehavior != null && scrollBehavior.state.heightOffsetLimit != -height) {
-            scrollBehavior.state.heightOffsetLimit = -height
+          if (scrollBehavior != null) {
+            val h = size.height.toFloat()
+            if (scrollBehavior.state.heightOffsetLimit != -h) {
+              scrollBehavior.state.heightOffsetLimit = -h
+            }
           }
         }
         .graphicsLayer { translationY = -(scrollBehavior?.state?.heightOffset ?: 0f) }
         .then(modifier)
         .navigationBarsPadding()
-        .widthIn(max = BOTTOM_BAR_MAX_WIDTH)
-        .padding(horizontal = 32.dp)
+        .widthIn(max = maxWidth)
+        .padding(horizontal = horizontalPadding)
   ) {
     Box(
       modifier =
@@ -97,6 +107,27 @@ internal fun FloatingBottomBarPill(
             alphaProvider = sharedTransition.shadowAlphaProvider,
           )
           .clip(shape)
+          .pointerInput(Unit) {}
+          .then(
+            if (onCollapseGesture != null) {
+              Modifier.pointerInput(onCollapseGesture) {
+                var dragTotal = 0f
+                val threshold = 24.dp.toPx()
+                detectVerticalDragGestures(
+                  onDragStart = { dragTotal = 0f },
+                  onDragEnd = {
+                    if (dragTotal > threshold) {
+                      onCollapseGesture()
+                    }
+                  },
+                ) { _, dragAmount ->
+                  dragTotal += dragAmount
+                }
+              }
+            } else {
+              Modifier
+            }
+          )
           .drawWithCache {
             val outline = shape.createOutline(size, layoutDirection, this)
             val borderStroke = Stroke(width = 1.dp.toPx())
@@ -116,31 +147,18 @@ internal fun FloatingBottomBarPill(
             }
           }
           .fillMaxWidth()
-          .height(PINNED_SOURCES_BOTTOM_BAR_HEIGHT)
+          .then(if (height != null) Modifier.height(height) else Modifier)
     ) {
       Row(
         modifier =
-          Modifier.fillMaxSize().graphicsLayer { alpha = sharedTransition.contentAlphaProvider() },
+          Modifier.fillMaxWidth()
+            .then(if (height != null) Modifier.fillMaxHeight() else Modifier)
+            .graphicsLayer { alpha = sharedTransition.contentAlphaProvider() },
         verticalAlignment = Alignment.CenterVertically,
         content = content,
       )
     }
   }
-}
-
-@Composable
-internal fun NowPlayingBottomBar(
-  modifier: Modifier = Modifier,
-  sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
-  isDarkTheme: Boolean = false,
-  content: @Composable RowScope.() -> Unit,
-) {
-  FloatingBottomBarPill(
-    modifier = modifier,
-    sharedTransition = sharedTransition,
-    isDarkTheme = isDarkTheme,
-    content = content,
-  )
 }
 
 @Composable

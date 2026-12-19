@@ -60,10 +60,13 @@ expect interface DataStorePlatformComponent
 
 expect interface SecureStoragePlatformComponent
 
+expect interface AudioDownloadPlatformComponent
+
 interface DataComponent :
   SqlDriverPlatformComponent,
   DataStorePlatformComponent,
   SecureStoragePlatformComponent,
+  AudioDownloadPlatformComponent,
   UserDataComponent {
 
   @Provides
@@ -223,4 +226,7 @@ interface DataComponent :
   @Provides fun providesPostContentQueries(database: ReaderDatabase) = database.postContentQueries
 
   @Provides fun providesAppConfigQueries(database: ReaderDatabase) = database.appConfigQueries
+
+  @Provides
+  fun providesAudioDownloadQueries(database: ReaderDatabase) = database.audioDownloadQueries
 }

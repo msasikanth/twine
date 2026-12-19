@@ -18,9 +18,12 @@
 package dev.sasikanth.rss.reader.main.ui
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
+import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.resources.icons.Bookmark
 import dev.sasikanth.rss.reader.resources.icons.BookmarkFilled
 import dev.sasikanth.rss.reader.resources.icons.DataUsageRoundedFilled
+import dev.sasikanth.rss.reader.resources.icons.Download
 import dev.sasikanth.rss.reader.resources.icons.Home
 import dev.sasikanth.rss.reader.resources.icons.HomeFilled
 import dev.sasikanth.rss.reader.resources.icons.Newsstand
@@ -32,6 +35,7 @@ import org.jetbrains.compose.resources.StringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.bookmarks
 import twine.shared.generated.resources.discoveryTitle
+import twine.shared.generated.resources.downloads
 import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.postsSearchHint
 import twine.shared.generated.resources.screenHome
@@ -58,6 +62,11 @@ internal enum class MainDestination(
     selectedIcon = TwineIcons.BookmarkFilled,
     label = Res.string.bookmarks,
   ),
+  Downloads(
+    icon = TwineIcons.Download,
+    selectedIcon = TwineIcons.Download,
+    label = Res.string.downloads,
+  ),
   Insights(
     icon = TwineIcons.DataUsageRoundedFilled,
     selectedIcon = TwineIcons.DataUsageRoundedFilled,
@@ -68,4 +77,30 @@ internal enum class MainDestination(
     selectedIcon = TwineIcons.SettingsFilled,
     label = Res.string.settings,
   ),
+}
+
+internal fun DrawerNavigationItem.toMainDestination(): MainDestination =
+  when (this) {
+    DrawerNavigationItem.Search -> MainDestination.Search
+    DrawerNavigationItem.Discovery -> MainDestination.Discovery
+    DrawerNavigationItem.Bookmarks -> MainDestination.Bookmarks
+    DrawerNavigationItem.Downloads -> MainDestination.Downloads
+    DrawerNavigationItem.Insights -> MainDestination.Insights
+  }
+
+internal fun resolveDrawerDestinations(
+  config: NavigationDrawerConfig,
+  selectedDestination: MainDestination,
+): List<MainDestination> {
+  val normalized = config.normalized()
+  return buildList {
+    add(MainDestination.Home)
+    normalized.order.forEach { item ->
+      val destination = item.toMainDestination()
+      if (normalized.isVisible(item) || destination == selectedDestination) {
+        add(destination)
+      }
+    }
+    add(MainDestination.Settings)
+  }
 }

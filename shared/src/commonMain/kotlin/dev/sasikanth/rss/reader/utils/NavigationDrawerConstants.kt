@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.utils
 import androidx.compose.ui.unit.dp
 
 val PINNED_SOURCES_BOTTOM_BAR_HEIGHT = 80.dp
+val NOW_PLAYING_BOTTOM_BAR_HEIGHT = 64.dp
 val BOTTOM_BAR_MAX_WIDTH = 416.dp
 
 fun bottomPaddingOfSourceItem(index: Int, itemCount: Int) =

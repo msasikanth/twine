@@ -131,6 +131,7 @@ internal fun MainScreen(
   homeContent: @Composable (openDrawer: () -> Unit) -> Unit,
   searchContent: @Composable (openDrawer: () -> Unit) -> Unit,
   bookmarksContent: @Composable (openDrawer: () -> Unit) -> Unit,
+  downloadsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   settingsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   discoveryContent: @Composable (openDrawer: () -> Unit) -> Unit,
   insightsContent: @Composable (openDrawer: () -> Unit) -> Unit,
@@ -179,6 +180,7 @@ internal fun MainScreen(
       is Screen.MainHome -> MainDestination.Home
       is Screen.MainSearch -> MainDestination.Search
       is Screen.MainBookmarks -> MainDestination.Bookmarks
+      is Screen.MainDownloads -> MainDestination.Downloads
       is Screen.MainSettings -> MainDestination.Settings
       is Screen.MainDiscovery -> MainDestination.Discovery
       is Screen.MainInsights -> MainDestination.Insights
@@ -304,6 +306,7 @@ internal fun MainScreen(
           MainDestination.Home -> null
           MainDestination.Search -> Screen.MainSearch
           MainDestination.Bookmarks -> Screen.MainBookmarks
+          MainDestination.Downloads -> Screen.MainDownloads
           MainDestination.Settings -> Screen.MainSettings
           MainDestination.Discovery -> Screen.MainDiscovery
           MainDestination.Insights -> Screen.MainInsights
@@ -392,6 +395,7 @@ internal fun MainScreen(
                 MainDestination.Home -> Screen.MainHome
                 MainDestination.Search -> Screen.MainSearch
                 MainDestination.Bookmarks -> Screen.MainBookmarks
+                MainDestination.Downloads -> Screen.MainDownloads
                 MainDestination.Settings -> Screen.MainSettings
                 MainDestination.Discovery -> Screen.MainDiscovery
                 MainDestination.Insights -> Screen.MainInsights
@@ -506,6 +510,7 @@ internal fun MainScreen(
             homeContent = { homeContent(openDrawer) },
             searchContent = { searchContent(goBackToHome) },
             bookmarksContent = { bookmarksContent(goBackToHome) },
+            downloadsContent = { downloadsContent(goBackToHome) },
             settingsContent = { settingsContent(goBackToHome) },
             discoveryContent = { discoveryContent(goBackToHome) },
             insightsContent = { insightsContent(goBackToHome) },
@@ -521,6 +526,7 @@ internal fun MainScreen(
           homeContent = { homeContent(openDrawer) },
           searchContent = { searchContent(openDrawer) },
           bookmarksContent = { bookmarksContent(openDrawer) },
+          downloadsContent = { downloadsContent(openDrawer) },
           settingsContent = { settingsContent(openDrawer) },
           discoveryContent = { discoveryContent(openDrawer) },
           insightsContent = { insightsContent(openDrawer) },
@@ -577,6 +583,7 @@ internal fun MainScreen(
                 homeContent = { homeContent(openDrawer) },
                 searchContent = { searchContent(goBackToHome) },
                 bookmarksContent = { bookmarksContent(goBackToHome) },
+                downloadsContent = { downloadsContent(goBackToHome) },
                 settingsContent = { settingsContent(goBackToHome) },
                 discoveryContent = { discoveryContent(goBackToHome) },
                 insightsContent = { insightsContent(goBackToHome) },
@@ -622,6 +629,7 @@ private fun MainScreenContent(
   homeContent: @Composable () -> Unit,
   searchContent: @Composable () -> Unit,
   bookmarksContent: @Composable () -> Unit,
+  downloadsContent: @Composable () -> Unit,
   settingsContent: @Composable () -> Unit,
   discoveryContent: @Composable () -> Unit,
   insightsContent: @Composable () -> Unit,
@@ -630,6 +638,7 @@ private fun MainScreenContent(
   val currentHomeContent by rememberUpdatedState(homeContent)
   val currentSearchContent by rememberUpdatedState(searchContent)
   val currentBookmarksContent by rememberUpdatedState(bookmarksContent)
+  val currentDownloadsContent by rememberUpdatedState(downloadsContent)
   val currentSettingsContent by rememberUpdatedState(settingsContent)
   val currentDiscoveryContent by rememberUpdatedState(discoveryContent)
   val currentInsightsContent by rememberUpdatedState(insightsContent)
@@ -640,6 +649,7 @@ private fun MainScreenContent(
         entry<Screen.MainHome> { currentHomeContent() }
         entry<Screen.MainSearch> { currentSearchContent() }
         entry<Screen.MainBookmarks> { currentBookmarksContent() }
+        entry<Screen.MainDownloads> { currentDownloadsContent() }
         entry<Screen.MainSettings> { currentSettingsContent() }
         entry<Screen.MainDiscovery> { currentDiscoveryContent() }
         entry<Screen.MainInsights> { currentInsightsContent() }

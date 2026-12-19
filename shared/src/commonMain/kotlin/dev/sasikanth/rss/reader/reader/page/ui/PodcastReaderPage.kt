@@ -44,8 +44,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +58,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -74,15 +79,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.model.State
+import dev.sasikanth.rss.reader.components.ActionTooltip
+import dev.sasikanth.rss.reader.components.AlertDialog
 import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
 import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
 import dev.sasikanth.rss.reader.components.ConnectedLabelButton
+import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.core.model.local.AudioDownloadStatus
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.home.ui.PostActions
+import dev.sasikanth.rss.reader.media.LocalAudioDownloadManager
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
@@ -91,7 +102,11 @@ import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
+import dev.sasikanth.rss.reader.resources.icons.Close
+import dev.sasikanth.rss.reader.resources.icons.Download
+import dev.sasikanth.rss.reader.resources.icons.DownloadDone
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
+import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
@@ -103,17 +118,26 @@ import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
+import dev.sasikanth.rss.reader.utils.formatCompactDuration
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.buttonCancel
+import twine.shared.generated.resources.cancelDownload
+import twine.shared.generated.resources.downloadAudio
 import twine.shared.generated.resources.openWebsite
 import twine.shared.generated.resources.readerChapterSponsor
 import twine.shared.generated.resources.readerChapters
 import twine.shared.generated.resources.readerShowNotes
+import twine.shared.generated.resources.remove
+import twine.shared.generated.resources.removeDownload
+import twine.shared.generated.resources.removeDownloadDialogTitle
+import twine.shared.generated.resources.retryDownload
 
 private const val HERO_ARTWORK_KEY = "podcast-hero-artwork"
 private const val HERO_CONTROLS_KEY = "podcast-hero-controls"
@@ -575,9 +599,31 @@ private fun PodcastHeroIdentity(
           color = colorScheme.outline,
           maxLines = 1,
         )
+
+        val durationLabel = formatCompactDuration(readerPost.audioDuration)
+        if (durationLabel != null) {
+          Text(
+            modifier = Modifier.padding(horizontal = 6.dp),
+            text = Constants.BULLET_POINT,
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.outline,
+            maxLines = 1,
+          )
+
+          Text(
+            text = durationLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.outline,
+            maxLines = 1,
+          )
+        }
       }
 
       Spacer(Modifier.requiredWidth(8.dp))
+
+      PodcastAudioDownloadButton(readerPost = readerPost)
+
+      Spacer(Modifier.requiredWidth(4.dp))
 
       PostActions(
         postLink = readerPost.link,
@@ -593,6 +639,111 @@ private fun PodcastHeroIdentity(
         onCommentsClick = onCommentsClick,
         togglePostReadClick = onTogglePostRead,
       )
+    }
+  }
+}
+
+@Composable
+private fun PodcastAudioDownloadButton(readerPost: ResolvedPost) {
+  val downloadManager = LocalAudioDownloadManager.current ?: return
+  if (readerPost.audioUrl.isNullOrBlank()) return
+
+  val coroutineScope = rememberCoroutineScope()
+  val downloadFlow =
+    remember(downloadManager, readerPost.id) { downloadManager.observeDownload(readerPost.id) }
+  val download by
+    downloadFlow.collectAsStateWithLifecycle(downloadManager.downloadsByPostId.value[readerPost.id])
+  var showRemoveDialog by remember(readerPost.id) { mutableStateOf(false) }
+
+  if (showRemoveDialog) {
+    AlertDialog(
+      title = stringResource(Res.string.removeDownloadDialogTitle),
+      confirmText = stringResource(Res.string.remove),
+      dismissText = stringResource(Res.string.buttonCancel),
+      onConfirm = {
+        showRemoveDialog = false
+        coroutineScope.launch { downloadManager.removeDownload(readerPost.id) }
+      },
+      onDismiss = { showRemoveDialog = false },
+    )
+  }
+
+  val status = download?.status
+  when (status) {
+    AudioDownloadStatus.QUEUED,
+    AudioDownloadStatus.DOWNLOADING -> {
+      val label = stringResource(Res.string.cancelDownload)
+      val progress = download?.progress
+      ActionTooltip(label = label) {
+        Box(
+          modifier =
+            Modifier.requiredSize(IconButtonSize.Small.containerSize)
+              .clip(CircleShape)
+              .clickable(
+                role = Role.Button,
+                onClick = { downloadManager.cancelDownload(readerPost.id) },
+              )
+              .semantics { contentDescription = label },
+          contentAlignment = Alignment.Center,
+        ) {
+          if (progress != null && status == AudioDownloadStatus.DOWNLOADING) {
+            CircularProgressIndicator(
+              progress = { progress },
+              modifier = Modifier.requiredSize(18.dp),
+              strokeWidth = 2.dp,
+              color = AppTheme.colorScheme.primary,
+              trackColor = AppTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+            )
+          } else {
+            CircularProgressIndicator(
+              modifier = Modifier.requiredSize(18.dp),
+              strokeWidth = 2.dp,
+              color = AppTheme.colorScheme.primary,
+            )
+          }
+          Icon(
+            imageVector = TwineIcons.Close,
+            contentDescription = null,
+            tint = AppTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.requiredSize(10.dp),
+          )
+        }
+      }
+    }
+    AudioDownloadStatus.COMPLETED -> {
+      val label = stringResource(Res.string.removeDownload)
+      ActionTooltip(label = label) {
+        IconButton(
+          icon = TwineIcons.DownloadDone,
+          contentDescription = label,
+          size = IconButtonSize.Small,
+          tint = AppTheme.colorScheme.primary,
+          onClick = { showRemoveDialog = true },
+        )
+      }
+    }
+    AudioDownloadStatus.FAILED -> {
+      val label = stringResource(Res.string.retryDownload)
+      ActionTooltip(label = label) {
+        IconButton(
+          icon = TwineIcons.Refresh,
+          contentDescription = label,
+          size = IconButtonSize.Small,
+          tint = AppTheme.colorScheme.error,
+          onClick = { downloadManager.download(readerPost) },
+        )
+      }
+    }
+    null -> {
+      val label = stringResource(Res.string.downloadAudio)
+      ActionTooltip(label = label) {
+        IconButton(
+          icon = TwineIcons.Download,
+          contentDescription = label,
+          size = IconButtonSize.Small,
+          onClick = { downloadManager.download(readerPost) },
+        )
+      }
     }
   }
 }

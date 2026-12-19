@@ -19,7 +19,9 @@ package dev.sasikanth.rss.reader.media
 
 import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -27,16 +29,32 @@ import androidx.media3.common.C
 import androidx.media3.common.FlagSet
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
+import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.FileDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import coil3.ImageLoader
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import java.util.concurrent.CopyOnWriteArraySet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,6 +77,8 @@ class MediaService : MediaSessionService() {
           DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("Twine")
         )
 
+    val mediaDataSourceFactory = LocalOrCachedDataSourceFactory(cacheDataSourceFactory)
+
     val exoPlayer =
       ExoPlayer.Builder(this)
         .setSeekBackIncrementMs(AudioSeekDuration.Default.millis)
@@ -70,7 +90,7 @@ class MediaService : MediaSessionService() {
             .build(),
           true,
         )
-        .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(mediaDataSourceFactory))
         .build()
 
     val player = DynamicSeekForwardingPlayer(exoPlayer)
@@ -81,7 +101,7 @@ class MediaService : MediaSessionService() {
         resolveDeepLinkComponent(this)?.let { component = it }
       }
 
-    val session =
+    val sessionBuilder =
       MediaSession.Builder(this, player)
         .setSessionActivity(
           PendingIntent.getActivity(
@@ -97,7 +117,19 @@ class MediaService : MediaSessionService() {
             seekForwardDuration = AudioSeekDuration.Default,
           )
         )
-        .build()
+    MediaServiceDependencies.imageLoader?.let { imageLoader ->
+      sessionBuilder.setBitmapLoader(
+        CacheBitmapLoader(
+          CoilBitmapLoader(
+            context = this,
+            imageLoader = imageLoader,
+            scope = serviceScope,
+            delegate = DataSourceBitmapLoader.Builder(this).build(),
+          )
+        )
+      )
+    }
+    val session = sessionBuilder.build()
     mediaSession = session
 
     MediaServiceDependencies.settingsRepository?.let { settingsRepository ->
@@ -255,5 +287,91 @@ internal class DynamicSeekForwardingPlayer(
       }
       listener.onEvents(this, events)
     }
+  }
+}
+
+@OptIn(UnstableApi::class)
+private class LocalOrCachedDataSourceFactory(
+  private val remoteDataSourceFactory: DataSource.Factory
+) : DataSource.Factory {
+  override fun createDataSource(): DataSource = LocalOrCachedDataSource(remoteDataSourceFactory)
+}
+
+@OptIn(UnstableApi::class)
+private class LocalOrCachedDataSource(private val remoteDataSourceFactory: DataSource.Factory) :
+  DataSource {
+  private val transferListeners = mutableListOf<TransferListener>()
+  private var activeDataSource: DataSource? = null
+
+  override fun addTransferListener(transferListener: TransferListener) {
+    transferListeners.add(transferListener)
+    activeDataSource?.addTransferListener(transferListener)
+  }
+
+  override fun open(dataSpec: DataSpec): Long {
+    val dataSource =
+      if (dataSpec.uri.scheme == "file") {
+        FileDataSource()
+      } else {
+        remoteDataSourceFactory.createDataSource()
+      }
+    transferListeners.forEach { dataSource.addTransferListener(it) }
+    activeDataSource = dataSource
+    return dataSource.open(dataSpec)
+  }
+
+  override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+    return activeDataSource?.read(buffer, offset, length) ?: C.RESULT_END_OF_INPUT
+  }
+
+  override fun getUri(): Uri? = activeDataSource?.uri
+
+  override fun getResponseHeaders(): Map<String, List<String>> =
+    activeDataSource?.responseHeaders ?: emptyMap()
+
+  override fun close() {
+    try {
+      activeDataSource?.close()
+    } finally {
+      activeDataSource = null
+    }
+  }
+}
+
+@OptIn(UnstableApi::class)
+private class CoilBitmapLoader(
+  private val context: Context,
+  private val imageLoader: ImageLoader,
+  private val scope: CoroutineScope,
+  private val delegate: DataSourceBitmapLoader,
+) : BitmapLoader {
+
+  override fun supportsMimeType(mimeType: String): Boolean = delegate.supportsMimeType(mimeType)
+
+  override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = delegate.decodeBitmap(data)
+
+  override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
+    val future = SettableFuture.create<Bitmap>()
+    val uriString = uri.toString()
+    scope.launch(Dispatchers.IO) {
+      try {
+        val request =
+          ImageRequest.Builder(context)
+            .data(uriString)
+            .diskCacheKey(uriString)
+            .allowHardware(false)
+            .build()
+        when (val result = imageLoader.execute(request)) {
+          is SuccessResult -> future.set(result.image.toBitmap())
+          is ErrorResult -> future.setException(result.throwable)
+        }
+      } catch (e: CancellationException) {
+        future.cancel(false)
+        throw e
+      } catch (t: Throwable) {
+        future.setException(t)
+      }
+    }
+    return future
   }
 }

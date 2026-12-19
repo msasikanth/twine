@@ -72,7 +72,6 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import dev.sasikanth.rss.reader.app.NavResultKey
-import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.TextField
@@ -82,7 +81,6 @@ import dev.sasikanth.rss.reader.feeds.ui.FeedGroupItem
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionEvent
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.resources.icons.Add
-import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
@@ -93,7 +91,6 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonAdd
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.buttonConfirm
-import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.createGroup
 import twine.shared.generated.resources.groupAddNew
 import twine.shared.generated.resources.groupNameHint
@@ -281,23 +278,12 @@ internal fun CreateGroupStepContent(
         .verticalScroll(rememberScrollState())
         .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
   ) {
-    Row(
+    Text(
       modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      IconButton(
-        icon = TwineIcons.ArrowBack,
-        contentDescription = stringResource(Res.string.buttonGoBack),
-        onClick = onBack,
-      )
-
-      Text(
-        text = stringResource(Res.string.createGroup),
-        style = MaterialTheme.typography.titleLarge,
-        color = AppTheme.colorScheme.onSurface,
-      )
-    }
+      text = stringResource(Res.string.createGroup),
+      style = MaterialTheme.typography.titleLarge,
+      color = AppTheme.colorScheme.onSurface,
+    )
 
     TextField(
       modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),

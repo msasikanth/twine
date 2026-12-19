@@ -130,6 +130,13 @@
   <string name="settingsShowUnreadCountSubtitle">Displays a count on feed list items</string>
   <string name="settingsShowPinnedSourcesTitle">Show pinned feeds on the homepage</string>
   <string name="settingsShowPinnedSourcesSubtitle">Displays a bottom bar with all pinned feeds</string>
+  <string name="settingsNavigationDrawerTitle">Navigation drawer</string>
+  <string name="settingsNavigationDrawerReset">Reset</string>
+  <string name="cdDragToReorder">Drag to reorder</string>
+  <plurals name="settingsNavigationDrawerHiddenCount">
+    <item quantity="one">%1$d hidden</item>
+    <item quantity="other">%1$d hidden</item>
+  </plurals>
   <string name="settingsReportIssue">Report an issue</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">About</string>
@@ -481,6 +488,10 @@
   <string name="sleep_timer_off">Off</string>
   <string name="sleep_timer_end_of_track">End of track</string>
   <string name="sleep_timer_minutes">%1$d minutes</string>
+  <string name="sleep_timer_minutes_short">%1$d min</string>
+  <string name="sleep_timer_turn_off">Turn off</string>
+  <string name="sleep_timer_subtract_minutes">-%1$d min</string>
+  <string name="sleep_timer_add_minutes">+%1$d min</string>
   <string name="media_player_unavailable_title">Audio playback is unavailable</string>
   <string name="media_player_unavailable_message">Unable to initialize audio playback on this device.</string>
   <string name="media_player_unavailable_copied">Copied</string>
@@ -839,4 +850,29 @@
   <string name="localNetworkPermissionOpenSettings">Open settings</string>
   <string name="localNetworkPermissionDeniedError">Local network access is required to connect to this server.</string>
   <string name="settingsSyncStatusLocalNetworkRequired">Local network access required</string>
+
+  <string name="downloads">Downloads</string>
+  <string name="remove">Remove</string>
+  <string name="downloadAudio">Download audio</string>
+  <string name="cancelDownload">Cancel download</string>
+  <string name="removeDownload">Remove download</string>
+  <string name="retryDownload">Retry download</string>
+  <string name="audioDownloaded">Downloaded</string>
+  <string name="audioQueued">Queued</string>
+  <string name="audioDownloadFailed">Download failed</string>
+  <string name="downloadsEmptyPlaceholder">Downloaded episodes will appear here</string>
+  <string name="downloadsClearAll">Clear all</string>
+  <string name="downloadsClearAllTitle">Clear all downloads?</string>
+  <string name="downloadsClearAllMessage">Episodes stay in your feeds and can be downloaded again.</string>
+  <string name="removeDownloadDialogTitle">Remove download?</string>
+  <string name="downloadsSectionActive">Downloading</string>
+  <string name="downloadsSectionFailed">Failed</string>
+  <plurals name="downloadsEpisodeCount">
+    <item quantity="one">%1$d episode</item>
+    <item quantity="other">%1$d episodes</item>
+  </plurals>
+  <string name="settingsDownloadedAudioTitle">Downloaded audio</string>
+  <string name="settingsDownloadedAudioEmpty">None</string>
+  <string name="settingsDownloadedAudioSummary">%1$s • %2$s</string>
+  <string name="settingsAutoDeletePlayedDownloadsTitle">Auto-delete played downloads</string>
 </resources>

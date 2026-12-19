@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.media
 
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
@@ -143,6 +144,10 @@ class JvmAudioPlayer
 internal constructor(
   private val dispatchersProvider: DispatchersProvider,
   private val httpClient: HttpClient,
+  private val resolveLocalAudioFilePath: suspend (postId: String?, url: String) -> String? =
+    { _, _ ->
+      null
+    },
   private val audioOutputFactory: AudioOutputFactory,
 ) : AudioPlayer {
 
@@ -150,7 +155,15 @@ internal constructor(
   constructor(
     dispatchersProvider: DispatchersProvider,
     httpClient: HttpClient,
-  ) : this(dispatchersProvider, httpClient, JavaSoundAudioOutputFactory())
+    audioDownloadRepository: AudioDownloadRepository,
+  ) : this(
+    dispatchersProvider = dispatchersProvider,
+    httpClient = httpClient,
+    resolveLocalAudioFilePath = { postId, url ->
+      audioDownloadRepository.completedLocalFilePath(postId = postId, audioUrl = url)
+    },
+    audioOutputFactory = JavaSoundAudioOutputFactory(),
+  )
 
   companion object {
     private const val MAX_REDIRECTS = 10
@@ -268,7 +281,10 @@ internal constructor(
 
     resolveJob =
       scope.launch {
-        val resolvedUrl = withContext(dispatchersProvider.io) { resolveRedirects(url) }
+        val resolvedUrl =
+          withContext(dispatchersProvider.io) {
+            resolveLocalAudioFilePath(postId, url) ?: resolveRedirects(url)
+          }
         if (sessionCounter.get() != sessionId) return@launch
 
         val session =
@@ -421,33 +437,17 @@ internal constructor(
   override fun setSleepTimer(option: SleepTimerOption) {
     sleepTimerJob?.cancel()
     sleepTimerRemainingMillis = null
-    selectedSleepTimerOption = option
+    selectedSleepTimerOption =
+      if (option is SleepTimerOption.Custom) SleepTimerOption.None else option
 
     when (option) {
-      SleepTimerOption.None -> {
-        // No-op
-      }
+      SleepTimerOption.None,
+      SleepTimerOption.Custom -> Unit
       SleepTimerOption.EndOfTrack -> {
         sleepTimerRemainingMillis = -1L
       }
       is SleepTimerOption.Minutes -> {
-        val millis = option.minutes * 60 * 1000L
-        sleepTimerRemainingMillis = millis
-        sleepTimerJob =
-          scope.launch {
-            while ((sleepTimerRemainingMillis ?: 0L) > 0L) {
-              delay(1000.milliseconds)
-              sleepTimerRemainingMillis = (sleepTimerRemainingMillis ?: 0L) - 1000L
-              _playbackState.update {
-                it.copy(
-                  sleepTimerRemaining = sleepTimerRemainingMillis,
-                  selectedSleepTimerOption = selectedSleepTimerOption,
-                )
-              }
-            }
-            pause()
-            setSleepTimer(SleepTimerOption.None)
-          }
+        startSleepTimerCountdown(option.minutes * 60 * 1000L)
       }
     }
     _playbackState.update {
@@ -456,6 +456,46 @@ internal constructor(
         selectedSleepTimerOption = selectedSleepTimerOption,
       )
     }
+  }
+
+  override fun adjustSleepTimer(deltaMillis: Long) {
+    val currentRemaining = sleepTimerRemainingMillis ?: return
+    if (currentRemaining <= 0L) return
+
+    val updatedRemaining = currentRemaining + deltaMillis
+    if (updatedRemaining <= 0L) {
+      setSleepTimer(SleepTimerOption.None)
+      return
+    }
+
+    selectedSleepTimerOption = SleepTimerOption.Custom
+    startSleepTimerCountdown(updatedRemaining)
+    _playbackState.update {
+      it.copy(
+        sleepTimerRemaining = sleepTimerRemainingMillis,
+        selectedSleepTimerOption = selectedSleepTimerOption,
+      )
+    }
+  }
+
+  private fun startSleepTimerCountdown(durationMillis: Long) {
+    sleepTimerJob?.cancel()
+    sleepTimerRemainingMillis = durationMillis
+    sleepTimerJob =
+      scope.launch {
+        while ((sleepTimerRemainingMillis ?: 0L) > 0L) {
+          delay(1000.milliseconds)
+          sleepTimerRemainingMillis = ((sleepTimerRemainingMillis ?: 0L) - 1000L).coerceAtLeast(0L)
+          _playbackState.update {
+            it.copy(
+              sleepTimerRemaining = sleepTimerRemainingMillis,
+              selectedSleepTimerOption = selectedSleepTimerOption,
+            )
+          }
+        }
+        pause()
+        setSleepTimer(SleepTimerOption.None)
+      }
   }
 
   private class PlaybackSession(

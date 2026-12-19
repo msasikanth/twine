@@ -462,15 +462,7 @@ internal fun Modifier.readerContentWidthAndScrims(
       }
     }
   val bottomScrimAlphaProvider =
-    remember(listState, chromeVisibilityProvider) {
-      {
-        if (listState.canScrollForward) {
-          chromeVisibilityProvider?.invoke()?.coerceIn(0f, 1f) ?: 1f
-        } else {
-          0f
-        }
-      }
-    }
+    remember(listState) { { if (listState.canScrollForward) 1f else 0f } }
 
   val isDarkTheme = AppTheme.isDark
   val useAmoled = LocalAmoledSetting.current

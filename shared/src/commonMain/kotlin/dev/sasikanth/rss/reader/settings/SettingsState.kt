@@ -21,6 +21,8 @@ import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.billing.SubscriptionResult
 import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
+import dev.sasikanth.rss.reader.core.model.local.AudioDownloadsSummary
+import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
@@ -78,6 +80,9 @@ data class SettingsState(
   val blockedWordsCount: Int,
   val defaultSource: Source?,
   val localNetworkPermissionPrompt: LocalNetworkPermissionPrompt? = null,
+  val audioDownloadsSummary: AudioDownloadsSummary = AudioDownloadsSummary(),
+  val autoDeletePlayedAudioDownloads: Boolean = true,
+  val navigationDrawerConfig: NavigationDrawerConfig = NavigationDrawerConfig.Default,
 ) {
 
   val isSubscribed: Boolean

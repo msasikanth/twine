@@ -289,6 +289,7 @@ class RssRepository(
             description = postPayload.description,
             imageUrl = postPayload.imageUrl,
             audioUrl = postPayload.audioUrl,
+            audioDuration = postPayload.audioDuration,
             postDate = Instant.fromEpochMilliseconds(postPayload.date),
             createdAt = now,
             updatedAt = now,

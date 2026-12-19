@@ -29,8 +29,10 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,8 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -63,7 +67,9 @@ import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.notifications.isNotificationsSupported
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
+import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.settings.SettingsEvent
 import dev.sasikanth.rss.reader.settings.SettingsState
@@ -71,23 +77,32 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.items.CloudSyncSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.OPMLSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.OpmlFeedSelectionSheet
+import dev.sasikanth.rss.reader.settings.ui.items.SettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.utils.formatFileSize
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
+import twine.shared.generated.resources.downloadsEpisodeCount
+import twine.shared.generated.resources.downloadsSectionActive
 import twine.shared.generated.resources.enableAutoSyncDesc
 import twine.shared.generated.resources.enableAutoSyncTitle
 import twine.shared.generated.resources.freshRssClearDataPositive
 import twine.shared.generated.resources.freshRssErrorUnknown
+import twine.shared.generated.resources.settingsAutoDeletePlayedDownloadsTitle
 import twine.shared.generated.resources.settingsBlockImagesSubtitle
 import twine.shared.generated.resources.settingsBlockImagesTitle
 import twine.shared.generated.resources.settingsDownloadFullContentSubtitle
 import twine.shared.generated.resources.settingsDownloadFullContentTitle
+import twine.shared.generated.resources.settingsDownloadedAudioEmpty
+import twine.shared.generated.resources.settingsDownloadedAudioSummary
+import twine.shared.generated.resources.settingsDownloadedAudioTitle
 import twine.shared.generated.resources.settingsEnableNotificationsSubtitle
 import twine.shared.generated.resources.settingsEnableNotificationsTitle
 import twine.shared.generated.resources.settingsGroupByFeedNotificationsSubtitle
@@ -118,6 +133,7 @@ internal fun SettingsServicesScreen(
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
   openNextcloudNewsLogin: () -> Unit,
+  openDownloads: () -> Unit,
   modifier: Modifier = Modifier,
   showNavigationIcon: Boolean = true,
 ) {
@@ -152,6 +168,7 @@ internal fun SettingsServicesScreen(
     openMinifluxLogin = openMinifluxLogin,
     openBazQuxLogin = openBazQuxLogin,
     openNextcloudNewsLogin = openNextcloudNewsLogin,
+    openDownloads = openDownloads,
     modifier = modifier,
     showNavigationIcon = showNavigationIcon,
   )
@@ -168,6 +185,7 @@ private fun SettingsServicesContent(
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
   openNextcloudNewsLogin: () -> Unit,
+  openDownloads: () -> Unit,
   modifier: Modifier = Modifier,
   showNavigationIcon: Boolean = true,
 ) {
@@ -440,6 +458,53 @@ private fun SettingsServicesContent(
               },
             )
           }
+
+          item { SettingsDivider(horizontalInsets = 24.dp) }
+
+          item {
+            val summary = state.audioDownloadsSummary
+            val subtitle =
+              when {
+                summary.completedCount > 0 ->
+                  stringResource(
+                    Res.string.settingsDownloadedAudioSummary,
+                    pluralStringResource(
+                      Res.plurals.downloadsEpisodeCount,
+                      summary.completedCount,
+                      summary.completedCount,
+                    ),
+                    formatFileSize(summary.totalBytes),
+                  )
+                summary.activeCount > 0 -> stringResource(Res.string.downloadsSectionActive)
+                else -> stringResource(Res.string.settingsDownloadedAudioEmpty)
+              }
+            SettingItem(
+              title = stringResource(Res.string.settingsDownloadedAudioTitle),
+              subtitle = subtitle,
+              action = {
+                Icon(
+                  imageVector = TwineIcons.ArrowDown,
+                  contentDescription = null,
+                  tint = AppTheme.colorScheme.onSurfaceVariant,
+                  modifier =
+                    Modifier.size(20.dp).graphicsLayer {
+                      rotationZ = if (layoutDirection == LayoutDirection.Rtl) 90f else -90f
+                    },
+                )
+              },
+              onClick = openDownloads,
+            )
+          }
+
+          item {
+            SettingsSwitchItem(
+              title = stringResource(Res.string.settingsAutoDeletePlayedDownloadsTitle),
+              checked = state.autoDeletePlayedAudioDownloads,
+              onValueChanged = { newValue ->
+                dispatch(SettingsEvent.ToggleAutoDeletePlayedAudioDownloads(newValue))
+              },
+            )
+          }
         }
 
         VerticalScrollbar(
@@ -508,6 +573,7 @@ private fun SettingsServicesPreview() {
       openMinifluxLogin = {},
       openBazQuxLogin = {},
       openNextcloudNewsLogin = {},
+      openDownloads = {},
     )
   }
 }

@@ -2589,6 +2589,67 @@ class RssRepositoryTest {
     assertEquals(unpinnedGroup.pinnedAt, afterRestore[1].pinnedAt)
   }
 
+  @Test
+  fun upsertFeedWithPostsSavesBackfillsPreservesAndUpdatesAudioDuration() = runTest {
+    val feedLink = "https://duration.example.com/feed.xml"
+    val postLink = "https://duration.example.com/ep1"
+    val postId = dev.sasikanth.rss.reader.util.nameBasedUuidOf(postLink).toString()
+
+    suspend fun upsertEpisode(audioUrl: String, audioDuration: Long): String {
+      return repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Duration Podcast",
+            icon = "https://duration.example.com/icon.png",
+            description = "Desc",
+            homepageLink = "https://duration.example.com",
+            link = feedLink,
+            posts =
+              kotlinx.coroutines.flow.flowOf(
+                dev.sasikanth.rss.reader.core.model.remote.PostPayload(
+                  title = "Episode 1",
+                  link = postLink,
+                  description = "Show notes",
+                  rawContent = "<p>Show notes</p>",
+                  fullContent = null,
+                  imageUrl = null,
+                  audioUrl = audioUrl,
+                  audioDuration = audioDuration,
+                  date = 1_000L,
+                  commentsLink = null,
+                  isDateParsedCorrectly = true,
+                )
+              ),
+          )
+      )
+    }
+
+    val feedId =
+      upsertEpisode(audioUrl = "https://duration.example.com/ep1.mp3", audioDuration = 0L)
+    assertEquals(0L, database.postQueries.post(postId, feedId).executeAsOne().audioDuration)
+
+    upsertEpisode(audioUrl = "https://duration.example.com/ep1.mp3", audioDuration = 3_600_000L)
+    assertEquals(3_600_000L, database.postQueries.post(postId, feedId).executeAsOne().audioDuration)
+
+    upsertEpisode(audioUrl = "https://duration.example.com/ep1.mp3", audioDuration = 1_200_000L)
+    assertEquals(3_600_000L, database.postQueries.post(postId, feedId).executeAsOne().audioDuration)
+
+    upsertEpisode(audioUrl = "https://duration.example.com/ep1-v2.mp3", audioDuration = 2_400_000L)
+    assertEquals(2_400_000L, database.postQueries.post(postId, feedId).executeAsOne().audioDuration)
+
+    val postRepository = PostRepository(database.postQueries, testDispatchersProvider)
+    postRepository.updateAudioProgress(postId = postId, audioProgress = 10_000L, audioDuration = 0L)
+    assertEquals(2_400_000L, database.postQueries.post(postId, feedId).executeAsOne().audioDuration)
+    assertEquals(10_000L, database.postQueries.post(postId, feedId).executeAsOne().audioProgress)
+
+    postRepository.updateAudioProgress(
+      postId = postId,
+      audioProgress = 20_000L,
+      audioDuration = 2_450_000L,
+    )
+    assertEquals(2_450_000L, database.postQueries.post(postId, feedId).executeAsOne().audioDuration)
+  }
+
   private fun insertPost(
     id: String,
     sourceId: String,

@@ -95,6 +95,37 @@ class IOSAudioPlayerTest {
   }
 
   @Test
+  fun prefersLocalDownloadedFilePathAndPreservesRemotePlayingUrl() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val fakePlayer = FakePlatformAudioPlayer()
+    val remoteUrl = "https://example.invalid/downloaded-episode.mp3"
+    val localPath = "/tmp/downloaded-episode.mp3"
+    val audioPlayer =
+      IOSAudioPlayer(
+        dispatchersProvider = TestDispatchersProvider(dispatcher),
+        platformPlayer = fakePlayer,
+        resolveLocalAudioFilePath = { postId, url ->
+          if (postId == "post-dl" && url == remoteUrl) localPath else null
+        },
+      )
+
+    audioPlayer.play(
+      url = remoteUrl,
+      title = "Downloaded Episode",
+      artist = "Podcast",
+      coverUrl = null,
+      postId = "post-dl",
+      initialPosition = 0L,
+    )
+    runCurrent()
+
+    assertEquals(NSURL.fileURLWithPath(localPath), fakePlayer.lastReplacedUrl)
+    assertEquals(remoteUrl, audioPlayer.playbackState.value.playingUrl)
+
+    audioPlayer.stop()
+  }
+
+  @Test
   fun swapToLocalCacheSeekStartsPlaybackAfterCompletionWhenNotPaused() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val fakePlayer = FakePlatformAudioPlayer()
@@ -261,6 +292,9 @@ private class FakePlatformAudioPlayer : PlatformAudioPlayer {
   var forwardSkipIntervalSeconds: Double = 0.0
     private set
 
+  var lastReplacedUrl: NSURL? = null
+    private set
+
   fun triggerSkipForward(intervalSeconds: Double = forwardSkipIntervalSeconds) {
     onSkipForwardHandler?.invoke(intervalSeconds)
   }
@@ -275,6 +309,7 @@ private class FakePlatformAudioPlayer : PlatformAudioPlayer {
 
   override fun replaceCurrentItemWithUrl(url: NSURL?) {
     events.add("replaceItem")
+    lastReplacedUrl = url
     hasCurrentItem = url != null
     currentTimeSeconds = 0.0
     currentItemDurationSeconds = 0.0

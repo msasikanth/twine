@@ -517,6 +517,108 @@ class AudioProgressObserverTest {
     scope.cancel()
   }
 
+  @Test
+  fun autoDeletesCompletedDownloadOnSwitchWhenEnabled() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    val fakePlayer = FakeAudioPlayer()
+    val deleted = mutableListOf<String>()
+    val observer =
+      AudioProgressObserver(
+        audioPlayer = fakePlayer,
+        saveAudioProgress = { _, _, _ -> },
+        scope = scope,
+        autoDeletePlayedDownloads = MutableStateFlow(true),
+        deleteDownloadedAudio = { postId -> deleted += postId },
+      )
+
+    observer.observe()
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 96_000L,
+        duration = 100_000L,
+        playingPostId = "post-ratio",
+      )
+    )
+    runCurrent()
+    assertTrue(deleted.isEmpty())
+
+    fakePlayer.emit(PlaybackState.Idle)
+    runCurrent()
+    assertEquals(listOf("post-ratio"), deleted)
+
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 592_000L,
+        duration = 600_000L,
+        playingPostId = "post-near-end",
+      )
+    )
+    runCurrent()
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 0L,
+        duration = 120_000L,
+        playingPostId = "post-next",
+      )
+    )
+    runCurrent()
+    assertEquals(listOf("post-ratio", "post-near-end"), deleted)
+
+    scope.cancel()
+  }
+
+  @Test
+  fun doesNotAutoDeleteMidEpisodeOrWhenDisabled() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    val fakePlayer = FakeAudioPlayer()
+    val autoDelete = MutableStateFlow(true)
+    val deleted = mutableListOf<String>()
+    val observer =
+      AudioProgressObserver(
+        audioPlayer = fakePlayer,
+        saveAudioProgress = { _, _, _ -> },
+        scope = scope,
+        autoDeletePlayedDownloads = autoDelete,
+        deleteDownloadedAudio = { postId -> deleted += postId },
+      )
+
+    observer.observe()
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 55_000L,
+        duration = 100_000L,
+        playingPostId = "post-mid",
+      )
+    )
+    runCurrent()
+    fakePlayer.emit(PlaybackState.Idle)
+    runCurrent()
+    assertTrue(deleted.isEmpty())
+
+    autoDelete.value = false
+    runCurrent()
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 99_000L,
+        duration = 100_000L,
+        playingPostId = "post-disabled",
+      )
+    )
+    runCurrent()
+    fakePlayer.emit(PlaybackState.Idle)
+    runCurrent()
+    assertTrue(deleted.isEmpty())
+
+    scope.cancel()
+  }
+
   private data class SavedProgress(val postId: String, val progress: Long, val duration: Long)
 
   private class FakeAudioPlayer : AudioPlayer {

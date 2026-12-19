@@ -204,6 +204,7 @@ internal class FoldablePaneHostState {
   var isDrawerOpen by mutableStateOf(false)
   var homePostsAvailability by mutableStateOf(PaneContentAvailability.Loading)
   var bookmarksAvailability by mutableStateOf(PaneContentAvailability.Loading)
+  var downloadsAvailability by mutableStateOf(PaneContentAvailability.Loading)
   var feedsViewModel by mutableStateOf<FeedsViewModel?>(null)
   var onDestinationSelected: ((MainDestination) -> Unit)? by mutableStateOf(null)
   var isAutoSelectedReader by mutableStateOf(false)
@@ -223,9 +224,11 @@ internal fun resolveReaderNavIcon(
   twoPaneActive: Boolean,
   isReaderPaneExpanded: Boolean,
   fromScreen: FromScreen,
+  hasSettingsDetailParent: Boolean = false,
 ): ReaderNavIcon =
   when {
     !isSplitCapableWindow -> ReaderNavIcon.Back
+    hasSettingsDetailParent -> ReaderNavIcon.Back
     fromScreen is FromScreen.Search -> ReaderNavIcon.Close
     twoPaneActive || isReaderPaneExpanded -> ReaderNavIcon.None
     else -> ReaderNavIcon.Close
@@ -237,6 +240,7 @@ internal fun shouldForceSinglePaneOnFoldable(
   bookmarksAvailability: PaneContentAvailability,
   hasSearchReaderOnBackStack: Boolean,
   showReaderView: Boolean,
+  downloadsAvailability: PaneContentAvailability = PaneContentAvailability.Loading,
 ): Boolean {
   return when (selectedDestination) {
     MainDestination.Settings -> false
@@ -246,6 +250,8 @@ internal fun shouldForceSinglePaneOnFoldable(
       !showReaderView || homePostsAvailability == PaneContentAvailability.Empty
     MainDestination.Bookmarks ->
       !showReaderView || bookmarksAvailability == PaneContentAvailability.Empty
+    MainDestination.Downloads ->
+      !showReaderView || downloadsAvailability == PaneContentAvailability.Empty
     MainDestination.Search -> !showReaderView || !hasSearchReaderOnBackStack
   }
 }

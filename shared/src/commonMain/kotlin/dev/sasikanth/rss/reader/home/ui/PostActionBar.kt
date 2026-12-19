@@ -29,10 +29,13 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.LocalAppCoroutineScope
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.ActionTooltip
@@ -63,13 +67,22 @@ import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.core.model.local.AudioDownloadStatus
+import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
+import dev.sasikanth.rss.reader.media.LocalAudioDownloadManager
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.ArrowUp
 import dev.sasikanth.rss.reader.resources.icons.Bookmark
 import dev.sasikanth.rss.reader.resources.icons.Bookmarked
+import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Comments
+import dev.sasikanth.rss.reader.resources.icons.DeleteOutline
+import dev.sasikanth.rss.reader.resources.icons.Download
+import dev.sasikanth.rss.reader.resources.icons.DownloadDone
 import dev.sasikanth.rss.reader.resources.icons.MoreHorizFilled
+import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.Share
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Visibility
@@ -80,13 +93,18 @@ import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.utils.Constants
+import dev.sasikanth.rss.reader.utils.formatCompactDuration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.audioDownloadFailed
+import twine.shared.generated.resources.audioDownloaded
 import twine.shared.generated.resources.bookmark
+import twine.shared.generated.resources.cancelDownload
 import twine.shared.generated.resources.comments
+import twine.shared.generated.resources.downloadAudio
 import twine.shared.generated.resources.markAboveAsRead
 import twine.shared.generated.resources.markAsRead
 import twine.shared.generated.resources.markAsUnRead
@@ -94,6 +112,8 @@ import twine.shared.generated.resources.markBelowAsRead
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.openWebsite
 import twine.shared.generated.resources.readingTimeEstimate
+import twine.shared.generated.resources.removeDownload
+import twine.shared.generated.resources.retryDownload
 import twine.shared.generated.resources.share
 import twine.shared.generated.resources.shareLinkCopied
 import twine.shared.generated.resources.unBookmark
@@ -122,6 +142,64 @@ internal fun rememberPostActionLabels(): PostActionLabels {
   }
 }
 
+@Immutable
+internal sealed interface PostDurationMetadata {
+  data object None : PostDurationMetadata
+
+  data class ReadingTime(val minutes: Int) : PostDurationMetadata
+
+  data class AudioDuration(val durationMs: Long) : PostDurationMetadata
+}
+
+internal fun ResolvedPost.resolveDurationMetadata(
+  readingTimeOverride: Int? = null
+): PostDurationMetadata {
+  if (!audioUrl.isNullOrBlank()) {
+    return if (audioDuration > 0L) {
+      PostDurationMetadata.AudioDuration(audioDuration)
+    } else {
+      PostDurationMetadata.None
+    }
+  }
+  if (UrlUtils.videoProviderName(link) != null) {
+    return PostDurationMetadata.None
+  }
+  val minutes = readingTimeOverride ?: feedContentReadingTime ?: 0
+  return if (minutes > 0) PostDurationMetadata.ReadingTime(minutes) else PostDurationMetadata.None
+}
+
+@Composable
+internal fun rememberAudioDownloadActionState(
+  item: ResolvedPost
+): Pair<AudioDownloadStatus?, (() -> Unit)?> {
+  val downloadManager = LocalAudioDownloadManager.current
+  val hasAudio = !item.audioUrl.isNullOrBlank()
+  if (downloadManager == null || !hasAudio) {
+    return null to null
+  }
+  val coroutineScope = LocalAppCoroutineScope.current ?: rememberCoroutineScope()
+  val statusFlow =
+    remember(downloadManager, item.id) { downloadManager.observeDownloadStatus(item.id) }
+  val status by
+    statusFlow.collectAsStateWithLifecycle(downloadManager.currentDownloadStatus(item.id))
+  val action =
+    remember(downloadManager, item, status, coroutineScope) {
+      {
+        when (status) {
+          AudioDownloadStatus.QUEUED,
+          AudioDownloadStatus.DOWNLOADING -> downloadManager.cancelDownload(item.id)
+          AudioDownloadStatus.COMPLETED -> {
+            coroutineScope.launch { downloadManager.removeDownload(item.id) }
+          }
+          AudioDownloadStatus.FAILED,
+          null -> downloadManager.download(item)
+        }
+        Unit
+      }
+    }
+  return status to action
+}
+
 @Composable
 internal fun PostActionBar(
   feedName: String,
@@ -133,7 +211,7 @@ internal fun PostActionBar(
   postLink: String,
   postBookmarked: Boolean,
   commentsLink: String?,
-  postReadingTimeEstimate: Int,
+  postDurationMetadata: PostDurationMetadata = PostDurationMetadata.None,
   onBookmarkClick: () -> Unit,
   onCommentsClick: () -> Unit,
   onTogglePostReadClick: () -> Unit,
@@ -148,6 +226,10 @@ internal fun PostActionBar(
   unreadIndicatorCutoutColor: (() -> Color)? = null,
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
+  audioDownloadStatus: AudioDownloadStatus? = null,
+  onAudioDownloadAction: (() -> Unit)? = null,
+  audioFileSizeLabel: String? = null,
+  showAudioDownloadIndicator: Boolean = true,
 ) {
   val colorScheme = AppTheme.colorScheme
   Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +268,19 @@ internal fun PostActionBar(
         overflow = TextOverflow.Ellipsis,
       )
 
-      if (postReadingTimeEstimate > 0) {
+      val durationLabel =
+        when (postDurationMetadata) {
+          PostDurationMetadata.None -> null
+          is PostDurationMetadata.ReadingTime ->
+            if (postDurationMetadata.minutes > 0) {
+              stringResource(Res.string.readingTimeEstimate, postDurationMetadata.minutes)
+            } else {
+              null
+            }
+          is PostDurationMetadata.AudioDuration ->
+            formatCompactDuration(postDurationMetadata.durationMs)
+        }
+      if (durationLabel != null) {
         Text(
           modifier = Modifier.padding(horizontal = 8.dp).clearAndSetSemantics {},
           style = MaterialTheme.typography.labelMedium,
@@ -199,11 +293,61 @@ internal fun PostActionBar(
           modifier = Modifier.clearAndSetSemantics {},
           style = MaterialTheme.typography.labelMedium,
           maxLines = 1,
-          text = stringResource(Res.string.readingTimeEstimate, postReadingTimeEstimate),
+          text = durationLabel,
           color = { colorScheme.outline },
           textAlign = TextAlign.Start,
           overflow = TextOverflow.Ellipsis,
         )
+      }
+
+      if (audioFileSizeLabel != null) {
+        Text(
+          modifier = Modifier.padding(horizontal = 8.dp).clearAndSetSemantics {},
+          style = MaterialTheme.typography.labelMedium,
+          maxLines = 1,
+          text = Constants.BULLET_POINT,
+          color = { colorScheme.outline },
+        )
+
+        Text(
+          modifier = Modifier.clearAndSetSemantics {},
+          style = MaterialTheme.typography.labelMedium,
+          maxLines = 1,
+          text = audioFileSizeLabel,
+          color = { colorScheme.outline },
+          textAlign = TextAlign.Start,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      if (showAudioDownloadIndicator && audioDownloadStatus != null) {
+        Spacer(Modifier.requiredWidth(6.dp))
+        when (audioDownloadStatus) {
+          AudioDownloadStatus.QUEUED,
+          AudioDownloadStatus.DOWNLOADING -> {
+            CircularProgressIndicator(
+              modifier = Modifier.requiredSize(12.dp),
+              strokeWidth = 1.5.dp,
+              color = colorScheme.onSurfaceVariant,
+            )
+          }
+          AudioDownloadStatus.COMPLETED -> {
+            Icon(
+              imageVector = TwineIcons.DownloadDone,
+              contentDescription = stringResource(Res.string.audioDownloaded),
+              tint = colorScheme.onSurfaceVariant,
+              modifier = Modifier.requiredSize(14.dp),
+            )
+          }
+          AudioDownloadStatus.FAILED -> {
+            Icon(
+              imageVector = TwineIcons.Refresh,
+              contentDescription = stringResource(Res.string.audioDownloadFailed),
+              tint = colorScheme.error,
+              modifier = Modifier.requiredSize(14.dp),
+            )
+          }
+        }
       }
     }
 
@@ -223,6 +367,8 @@ internal fun PostActionBar(
       actionLabels = actionLabels,
       onMarkAboveAsRead = onMarkAboveAsRead,
       onMarkBelowAsRead = onMarkBelowAsRead,
+      audioDownloadStatus = audioDownloadStatus,
+      onAudioDownloadAction = onAudioDownloadAction,
     )
   }
 }
@@ -367,6 +513,8 @@ internal fun PostActions(
   actionLabels: PostActionLabels? = null,
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
+  audioDownloadStatus: AudioDownloadStatus? = null,
+  onAudioDownloadAction: (() -> Unit)? = null,
   togglePostReadClick: () -> Unit,
 ) {
   Row(
@@ -435,6 +583,8 @@ internal fun PostActions(
           togglePostReadClick = togglePostReadClick,
           onMarkAboveAsRead = onMarkAboveAsRead,
           onMarkBelowAsRead = onMarkBelowAsRead,
+          audioDownloadStatus = audioDownloadStatus,
+          onAudioDownloadAction = onAudioDownloadAction,
         )
       }
     }
@@ -459,6 +609,8 @@ internal fun PostActionsContextMenu(
   hideMarkAsOptions: Boolean = false,
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
+  audioDownloadStatus: AudioDownloadStatus? = null,
+  onAudioDownloadAction: (() -> Unit)? = null,
 ) {
   DropdownMenu(
     modifier = modifier.width(IntrinsicSize.Min),
@@ -476,6 +628,8 @@ internal fun PostActionsContextMenu(
       togglePostReadClick = togglePostReadClick,
       onMarkAboveAsRead = onMarkAboveAsRead,
       onMarkBelowAsRead = onMarkBelowAsRead,
+      audioDownloadStatus = audioDownloadStatus,
+      onAudioDownloadAction = onAudioDownloadAction,
     )
   }
 }
@@ -491,6 +645,8 @@ private fun PostActionsMenuItems(
   togglePostReadClick: () -> Unit,
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
+  audioDownloadStatus: AudioDownloadStatus? = null,
+  onAudioDownloadAction: (() -> Unit)? = null,
 ) {
   val coroutineScope = LocalAppCoroutineScope.current ?: rememberCoroutineScope()
   val showToggleReadUnread = config.showToggleReadUnreadOption && !hideMarkAsOptions
@@ -550,7 +706,36 @@ private fun PostActionsMenuItems(
     )
   }
 
-  if (showToggleReadUnread || showMarkAbove || showMarkBelow) {
+  if (onAudioDownloadAction != null) {
+    val downloadLabel =
+      when (audioDownloadStatus) {
+        AudioDownloadStatus.QUEUED,
+        AudioDownloadStatus.DOWNLOADING -> stringResource(Res.string.cancelDownload)
+        AudioDownloadStatus.COMPLETED -> stringResource(Res.string.removeDownload)
+        AudioDownloadStatus.FAILED -> stringResource(Res.string.retryDownload)
+        null -> stringResource(Res.string.downloadAudio)
+      }
+    val downloadIcon =
+      when (audioDownloadStatus) {
+        AudioDownloadStatus.QUEUED,
+        AudioDownloadStatus.DOWNLOADING -> TwineIcons.Close
+        AudioDownloadStatus.COMPLETED -> TwineIcons.DeleteOutline
+        AudioDownloadStatus.FAILED,
+        null -> TwineIcons.Download
+      }
+    DropdownMenuItem(
+      modifier = Modifier.fillMaxWidth(),
+      leadingIcon = downloadIcon,
+      text = downloadLabel,
+      contentDescription = downloadLabel,
+      onClick = {
+        onDropdownChange(false)
+        onAudioDownloadAction()
+      },
+    )
+  }
+
+  if (showToggleReadUnread || showMarkAbove || showMarkBelow || onAudioDownloadAction != null) {
     DropdownMenuDivider()
   }
 

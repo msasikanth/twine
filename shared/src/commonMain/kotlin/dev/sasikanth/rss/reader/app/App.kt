@@ -99,10 +99,12 @@ import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
 import dev.sasikanth.rss.reader.changelog.ui.ChangelogSheet
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.debug.DebugSettingsViewModel
 import dev.sasikanth.rss.reader.debug.ui.DebugPerformanceOverlay
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
+import dev.sasikanth.rss.reader.downloads.DownloadsViewModel
 import dev.sasikanth.rss.reader.feed.FeedViewModel
 import dev.sasikanth.rss.reader.feedhealth.FeedHealthViewModel
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
@@ -113,6 +115,7 @@ import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.NavigationDrawerContent
 import dev.sasikanth.rss.reader.media.AudioPlayer
+import dev.sasikanth.rss.reader.media.LocalAudioDownloadManager
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
 import dev.sasikanth.rss.reader.nextcloudnews.NextcloudNewsLoginViewModel
 import dev.sasikanth.rss.reader.onboarding.OnboardingPlansViewModel
@@ -220,6 +223,7 @@ typealias App =
 )
 fun App(
   audioPlayer: AudioPlayer,
+  audioDownloadManager: AudioDownloadManager,
   shareHandler: ShareHandler,
   linkHandler: LinkHandler,
   imageDownloader: ImageDownloader,
@@ -241,6 +245,7 @@ fun App(
   groupSelectionViewModel: (SavedStateHandle) -> GroupSelectionViewModel,
   searchViewModel: () -> SearchViewModel,
   bookmarksViewModel: () -> BookmarksViewModel,
+  downloadsViewModel: () -> DownloadsViewModel,
   settingsViewModel: () -> SettingsViewModel,
   debugSettingsViewModel: () -> DebugSettingsViewModel,
   accountSelectionViewModel: () -> AccountSelectionViewModel,
@@ -295,6 +300,7 @@ fun App(
     LocalAmoledSetting provides appState.useAmoled,
     LocalAppFont provides appState.appFont,
     LocalAppFontScale provides appState.appFontScaleFactor,
+    LocalAudioDownloadManager provides audioDownloadManager,
   ) {
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val useDarkTheme =
@@ -572,6 +578,7 @@ fun App(
             bookmarksAvailability = foldablePaneHostState.bookmarksAvailability,
             hasSearchReaderOnBackStack = hasSearchReaderOnBackStack,
             showReaderView = appState.showReaderView,
+            downloadsAvailability = foldablePaneHostState.downloadsAvailability,
           )
 
       LaunchedEffect(hasFloatingDrawerDeck) {
@@ -827,6 +834,7 @@ fun App(
               feedsViewModel = feedsViewModel,
               searchViewModel = searchViewModel,
               bookmarksViewModel = bookmarksViewModel,
+              downloadsViewModel = downloadsViewModel,
               settingsViewModel = settingsViewModel,
               discoveryViewModel = discoveryViewModel,
               statisticsViewModel = statisticsViewModel,
@@ -917,6 +925,16 @@ fun App(
             blockedWordsScreen(
               modifier = screenModifier,
               blockedWordsViewModel = blockedWordsViewModel,
+              navigator = navigator,
+              isFoldablePaneLayout = isFloatingPaneLayoutState,
+              isTwoPane = isTwoPaneState,
+              detailPaneSizeClass = readerPaneSizeClassState,
+            )
+
+            downloadsScreen(
+              modifier = screenModifier,
+              downloadsViewModel = downloadsViewModel,
+              openPost = openPost,
               navigator = navigator,
               isFoldablePaneLayout = isFloatingPaneLayoutState,
               isTwoPane = isTwoPaneState,
@@ -1399,6 +1417,7 @@ private fun isFloatingCanvasRoute(route: NavKey?): Boolean =
     is Screen.SettingsAppInfo,
     is Screen.SettingsDebug,
     is Screen.BlockedWords,
+    is Screen.Downloads,
     is Screen.About -> true
     else -> false
   }

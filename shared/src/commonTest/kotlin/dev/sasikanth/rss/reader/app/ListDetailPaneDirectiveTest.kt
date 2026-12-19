@@ -778,4 +778,51 @@ class ListDetailPaneDirectiveTest {
       prevContent = alphas.expandedContentAlpha
     }
   }
+
+  @Test
+  fun downloadsDestinationAndSettingsRoutesBehaveCorrectlyInTwoPaneLayout() {
+    assertTrue(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Downloads,
+        homePostsAvailability = PaneContentAvailability.HasPosts,
+        bookmarksAvailability = PaneContentAvailability.HasPosts,
+        downloadsAvailability = PaneContentAvailability.Empty,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = true,
+      )
+    )
+    assertFalse(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Downloads,
+        homePostsAvailability = PaneContentAvailability.Empty,
+        bookmarksAvailability = PaneContentAvailability.Empty,
+        downloadsAvailability = PaneContentAvailability.HasPosts,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = true,
+      )
+    )
+    assertTrue(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Downloads,
+        homePostsAvailability = PaneContentAvailability.HasPosts,
+        bookmarksAvailability = PaneContentAvailability.HasPosts,
+        downloadsAvailability = PaneContentAvailability.HasPosts,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = false,
+      )
+    )
+
+    assertTrue(Screen.Downloads.isSettingsDetailRoute())
+    assertEquals(SettingsSection.Services, Screen.Downloads.toSettingsSection())
+    assertEquals(
+      ReaderNavIcon.Back,
+      resolveReaderNavIcon(
+        isSplitCapableWindow = true,
+        twoPaneActive = true,
+        isReaderPaneExpanded = false,
+        fromScreen = FromScreen.Downloads,
+        hasSettingsDetailParent = true,
+      ),
+    )
+  }
 }

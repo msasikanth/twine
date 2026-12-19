@@ -29,18 +29,22 @@ import dev.sasikanth.rss.reader.app.AppIconManager
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
+import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
+import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.model.local.User
 import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
 import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionResult
+import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlFeedGroup
 import dev.sasikanth.rss.reader.data.opml.OpmlManager
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
+import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
 import dev.sasikanth.rss.reader.data.repository.BrowserType
@@ -94,6 +98,8 @@ class SettingsViewModel(
   private val imageLoader: ImageLoader,
   private val blockedWordsRepository: BlockedWordsRepository,
   private val localNetworkPermissionManager: LocalNetworkPermissionManager,
+  private val audioDownloadRepository: AudioDownloadRepository,
+  private val audioDownloadManager: AudioDownloadManager,
   val availableProviders: Set<CloudServiceProvider>,
 ) : ViewModel() {
 
@@ -274,6 +280,19 @@ class SettingsViewModel(
       .onEach { words -> _state.update { it.copy(blockedWordsCount = words.size) } }
       .launchIn(viewModelScope)
 
+    audioDownloadRepository
+      .observeSummary()
+      .onEach { summary -> _state.update { it.copy(audioDownloadsSummary = summary) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.autoDeletePlayedAudioDownloads
+      .onEach { enabled -> _state.update { it.copy(autoDeletePlayedAudioDownloads = enabled) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.navigationDrawerConfig
+      .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
+      .launchIn(viewModelScope)
+
     opmlManager.result
       .onEach { result -> _state.update { it.copy(opmlResult = result) } }
       .launchIn(viewModelScope)
@@ -329,6 +348,8 @@ class SettingsViewModel(
       is SettingsEvent.ToggleNotifications -> toggleNotifications(event.value)
       is SettingsEvent.ToggleGroupByFeedNotifications -> toggleGroupByFeedNotifications(event.value)
       is SettingsEvent.ToggleDownloadFullContent -> toggleDownloadFullContent(event.value)
+      is SettingsEvent.ToggleAutoDeletePlayedAudioDownloads ->
+        toggleAutoDeletePlayedAudioDownloads(event.value)
       is SettingsEvent.SyncClicked -> syncClicked(event.provider)
       is SettingsEvent.ReauthenticateClicked -> reauthenticateClicked(event.serviceType)
       SettingsEvent.TriggerSync -> triggerSync()
@@ -357,7 +378,32 @@ class SettingsViewModel(
       SettingsEvent.DismissLocalNetworkPermission -> {
         _state.update { it.copy(localNetworkPermissionPrompt = null) }
       }
+      is SettingsEvent.UpdateNavigationDrawerOrder -> updateNavigationDrawerOrder(event.order)
+      is SettingsEvent.ToggleNavigationDrawerItemVisibility ->
+        toggleNavigationDrawerItemVisibility(event.item, event.visible)
+      SettingsEvent.ResetNavigationDrawerConfig -> resetNavigationDrawerConfig()
     }
+  }
+
+  private fun updateNavigationDrawerOrder(order: List<DrawerNavigationItem>) {
+    _state.update {
+      it.copy(navigationDrawerConfig = it.navigationDrawerConfig.copy(order = order).normalized())
+    }
+    viewModelScope.launch { settingsRepository.updateNavigationDrawerOrder(order) }
+  }
+
+  private fun toggleNavigationDrawerItemVisibility(item: DrawerNavigationItem, visible: Boolean) {
+    _state.update {
+      val current = it.navigationDrawerConfig.hiddenItems
+      val updated = if (visible) current - item else current + item
+      it.copy(navigationDrawerConfig = it.navigationDrawerConfig.copy(hiddenItems = updated))
+    }
+    viewModelScope.launch { settingsRepository.toggleNavigationDrawerItemVisibility(item, visible) }
+  }
+
+  private fun resetNavigationDrawerConfig() {
+    _state.update { it.copy(navigationDrawerConfig = NavigationDrawerConfig.Default) }
+    viewModelScope.launch { settingsRepository.resetNavigationDrawerConfig() }
   }
 
   private fun onDefaultSourceChanged(sourceId: String?) {
@@ -389,6 +435,7 @@ class SettingsViewModel(
 
   private fun deleteAppData() {
     viewModelScope.launch {
+      audioDownloadManager.clearAllDownloads()
       rssRepository.deleteAllLocalData()
       userRepository.deleteUser()
       settingsRepository.clear()
@@ -461,6 +508,10 @@ class SettingsViewModel(
 
   private fun toggleDownloadFullContent(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleDownloadFullContent(value) }
+  }
+
+  private fun toggleAutoDeletePlayedAudioDownloads(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleAutoDeletePlayedAudioDownloads(value) }
   }
 
   private fun toggleNotifications(value: Boolean) {

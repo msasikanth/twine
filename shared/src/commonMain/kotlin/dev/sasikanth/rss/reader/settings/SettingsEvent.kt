@@ -17,6 +17,7 @@
 package dev.sasikanth.rss.reader.settings
 
 import dev.sasikanth.rss.reader.app.AppIcon
+import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
@@ -86,6 +87,8 @@ sealed interface SettingsEvent {
 
   data class ToggleDownloadFullContent(val value: Boolean) : SettingsEvent
 
+  data class ToggleAutoDeletePlayedAudioDownloads(val value: Boolean) : SettingsEvent
+
   data class SyncClicked(val provider: CloudServiceProvider) : SettingsEvent
 
   data class ReauthenticateClicked(val serviceType: ServiceType) : SettingsEvent
@@ -115,4 +118,13 @@ sealed interface SettingsEvent {
   data object OpenLocalNetworkSettings : SettingsEvent
 
   data object DismissLocalNetworkPermission : SettingsEvent
+
+  data class UpdateNavigationDrawerOrder(val order: List<DrawerNavigationItem>) : SettingsEvent
+
+  data class ToggleNavigationDrawerItemVisibility(
+    val item: DrawerNavigationItem,
+    val visible: Boolean,
+  ) : SettingsEvent
+
+  data object ResetNavigationDrawerConfig : SettingsEvent
 }

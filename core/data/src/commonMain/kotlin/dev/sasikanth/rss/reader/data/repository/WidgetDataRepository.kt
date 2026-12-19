@@ -23,6 +23,7 @@ import app.cash.sqldelight.coroutines.mapToList
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.WidgetPost
+import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.di.scopes.AppScope
@@ -63,10 +64,10 @@ class WidgetDataRepository(
           title: String,
           description: String,
           imageUrl: String?,
-          _: String?,
+          audioUrl: String?,
           date: Instant,
           _: Instant,
-          _: String,
+          link: String,
           _: String?,
           _: Set<PostFlag>,
           _: String?,
@@ -82,6 +83,7 @@ class WidgetDataRepository(
           _: Long,
           _: String?,
           _: String ->
+          val isArticle = audioUrl.isNullOrBlank() && UrlUtils.videoProviderName(link) == null
           WidgetPost(
             id = id,
             title = title,
@@ -90,7 +92,7 @@ class WidgetDataRepository(
             postedOn = date,
             feedName = feedName,
             feedIcon = feedIcon,
-            readingTimeEstimate = feedContentReadingTime?.toInt() ?: 0,
+            readingTimeEstimate = if (isArticle) feedContentReadingTime?.toInt() ?: 0 else 0,
           )
         },
       )
@@ -111,10 +113,10 @@ class WidgetDataRepository(
             title: String,
             description: String,
             imageUrl: String?,
-            _: String?,
+            audioUrl: String?,
             date: Instant,
             _: Instant,
-            _: String,
+            link: String,
             _: String?,
             _: Set<PostFlag>,
             _: String?,
@@ -130,6 +132,7 @@ class WidgetDataRepository(
             _: Long,
             _: String?,
             _: String ->
+            val isArticle = audioUrl.isNullOrBlank() && UrlUtils.videoProviderName(link) == null
             WidgetPost(
               id = id,
               title = title,
@@ -138,7 +141,7 @@ class WidgetDataRepository(
               postedOn = date,
               feedName = feedName,
               feedIcon = feedIcon,
-              readingTimeEstimate = feedContentReadingTime?.toInt() ?: 0,
+              readingTimeEstimate = if (isArticle) feedContentReadingTime?.toInt() ?: 0 else 0,
             )
           },
         )

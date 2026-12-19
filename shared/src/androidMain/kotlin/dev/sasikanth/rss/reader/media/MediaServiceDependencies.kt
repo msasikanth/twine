@@ -17,8 +17,10 @@
 
 package dev.sasikanth.rss.reader.media
 
+import coil3.ImageLoader
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 
 object MediaServiceDependencies {
   @Volatile var settingsRepository: SettingsRepository? = null
+  @Volatile var imageLoader: ImageLoader? = null
 }

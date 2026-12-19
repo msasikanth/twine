@@ -17,13 +17,17 @@
 
 package dev.sasikanth.rss.reader.media
 
+import coil3.ImageLoader
+import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.readValue
+import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -60,6 +64,7 @@ import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.CoreMedia.kCMTimeZero
 import platform.Foundation.NSCachesDirectory
+import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSNotificationCenter
@@ -69,6 +74,7 @@ import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionDownloadTask
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.dataTaskWithURL
+import platform.Foundation.dataWithBytes
 import platform.Foundation.downloadTaskWithURL
 import platform.Foundation.numberWithDouble
 import platform.MediaPlayer.MPChangePlaybackPositionCommandEvent
@@ -98,17 +104,40 @@ internal constructor(
   private val platformPlayer: PlatformAudioPlayer,
   private val seekForwardDuration: Flow<AudioSeekDuration> = flowOf(AudioSeekDuration.Default),
   private val seekBackwardDuration: Flow<AudioSeekDuration> = flowOf(AudioSeekDuration.Default),
+  private val resolveLocalAudioFilePath: suspend (postId: String?, url: String) -> String? =
+    { _, _ ->
+      null
+    },
+  private val loadCachedArtworkBytes: (String) -> ByteArray? = { null },
 ) : AudioPlayer {
 
   @Inject
   constructor(
     dispatchersProvider: DispatchersProvider,
     settingsRepository: SettingsRepository,
+    audioDownloadRepository: AudioDownloadRepository,
+    imageLoader: ImageLoader,
   ) : this(
     dispatchersProvider = dispatchersProvider,
     platformPlayer = AvPlatformAudioPlayer(),
     seekForwardDuration = settingsRepository.audioSeekForwardDuration,
     seekBackwardDuration = settingsRepository.audioSeekBackwardDuration,
+    resolveLocalAudioFilePath = { postId, url ->
+      audioDownloadRepository.completedLocalFilePath(postId = postId, audioUrl = url)
+    },
+    loadCachedArtworkBytes = { url ->
+      val diskCache = imageLoader.diskCache
+      if (diskCache != null) {
+        runCatching {
+            diskCache.openSnapshot(url)?.use { snapshot ->
+              diskCache.fileSystem.read(snapshot.data) { readByteArray() }
+            }
+          }
+          .getOrNull()
+      } else {
+        null
+      }
+    },
   )
 
   private val _playbackState = MutableStateFlow(PlaybackState.Idle)
@@ -196,6 +225,22 @@ internal constructor(
         playingTitle = title
         playingArtist = artist
         playingCoverUrl = coverUrl
+
+        val persistentLocalPath =
+          withContext(dispatchersProvider.io) { resolveLocalAudioFilePath(postId, url) }
+
+        if (!isActive) return@launch
+
+        if (persistentLocalPath != null) {
+          playInternal(
+            NSURL.fileURLWithPath(persistentLocalPath),
+            title,
+            artist,
+            coverUrl,
+            initialPosition,
+          )
+          return@launch
+        }
 
         val fileName = "${nameBasedUuidOf(url)}.mp3"
         val localUrl = cacheDirectory.URLByAppendingPathComponent(fileName)!!
@@ -471,29 +516,50 @@ internal constructor(
   override fun setSleepTimer(option: SleepTimerOption) {
     sleepTimerJob?.cancel()
     sleepTimerRemainingMillis = null
-    selectedSleepTimerOption = option
+    selectedSleepTimerOption =
+      if (option is SleepTimerOption.Custom) SleepTimerOption.None else option
 
     when (option) {
-      SleepTimerOption.None -> Unit
+      SleepTimerOption.None,
+      SleepTimerOption.Custom -> Unit
       SleepTimerOption.EndOfTrack -> {
         sleepTimerRemainingMillis = -1L
       }
       is SleepTimerOption.Minutes -> {
-        val millis = option.minutes * 60 * 1000L
-        sleepTimerRemainingMillis = millis
-        sleepTimerJob =
-          scope.launch {
-            while (sleepTimerRemainingMillis!! > 0) {
-              delay(1000)
-              sleepTimerRemainingMillis = sleepTimerRemainingMillis!! - 1000
-              updatePlaybackState(syncNowPlaying = false)
-            }
-            pause()
-            setSleepTimer(SleepTimerOption.None)
-          }
+        startSleepTimerCountdown(option.minutes * 60 * 1000L)
       }
     }
     updatePlaybackState(syncNowPlaying = false)
+  }
+
+  override fun adjustSleepTimer(deltaMillis: Long) {
+    val currentRemaining = sleepTimerRemainingMillis ?: return
+    if (currentRemaining <= 0L) return
+
+    val updatedRemaining = currentRemaining + deltaMillis
+    if (updatedRemaining <= 0L) {
+      setSleepTimer(SleepTimerOption.None)
+      return
+    }
+
+    selectedSleepTimerOption = SleepTimerOption.Custom
+    startSleepTimerCountdown(updatedRemaining)
+    updatePlaybackState(syncNowPlaying = false)
+  }
+
+  private fun startSleepTimerCountdown(durationMillis: Long) {
+    sleepTimerJob?.cancel()
+    sleepTimerRemainingMillis = durationMillis
+    sleepTimerJob =
+      scope.launch {
+        while ((sleepTimerRemainingMillis ?: 0L) > 0L) {
+          delay(1000)
+          sleepTimerRemainingMillis = ((sleepTimerRemainingMillis ?: 0L) - 1000L).coerceAtLeast(0L)
+          updatePlaybackState(syncNowPlaying = false)
+        }
+        pause()
+        setSleepTimer(SleepTimerOption.None)
+      }
   }
 
   private fun setupRemoteCommands() {
@@ -560,24 +626,50 @@ internal constructor(
   }
 
   private fun loadArtwork(url: String) {
-    val nsUrl = NSURL.URLWithString(url) ?: return
-    val task =
-      NSURLSession.sharedSession.dataTaskWithURL(nsUrl) { data, _, _ ->
-        if (data != null) {
-          val image = UIImage.imageWithData(data)
-          if (image != null) {
-            val artwork = MPMediaItemArtwork(image.size) { _ -> image }
-            dispatch_async(dispatch_get_main_queue()) {
-              if (playingCoverUrl != url) return@dispatch_async
-              val nowPlayingInfo =
-                (platformPlayer.getNowPlayingInfo() ?: emptyMap<Any?, Any?>()).toMutableMap()
-              nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
-              platformPlayer.setNowPlayingInfo(nowPlayingInfo)
+    scope.launch {
+      val cachedData =
+        withContext(dispatchersProvider.io) {
+          loadCachedArtworkBytes(url)?.takeIf { it.isNotEmpty() }?.toNSData()
+        }
+      if (cachedData != null) {
+        if (playingCoverUrl != url) return@launch
+        val image = UIImage.imageWithData(cachedData)
+        if (image != null) {
+          val artwork = MPMediaItemArtwork(image.size) { _ -> image }
+          val nowPlayingInfo =
+            (platformPlayer.getNowPlayingInfo() ?: emptyMap<Any?, Any?>()).toMutableMap()
+          nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
+          platformPlayer.setNowPlayingInfo(nowPlayingInfo)
+          return@launch
+        }
+      }
+
+      val nsUrl = NSURL.URLWithString(url) ?: return@launch
+      val task =
+        NSURLSession.sharedSession.dataTaskWithURL(nsUrl) { data, _, _ ->
+          if (data != null) {
+            val image = UIImage.imageWithData(data)
+            if (image != null) {
+              val artwork = MPMediaItemArtwork(image.size) { _ -> image }
+              dispatch_async(dispatch_get_main_queue()) {
+                if (playingCoverUrl != url) return@dispatch_async
+                val nowPlayingInfo =
+                  (platformPlayer.getNowPlayingInfo() ?: emptyMap<Any?, Any?>()).toMutableMap()
+                nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
+                platformPlayer.setNowPlayingInfo(nowPlayingInfo)
+              }
             }
           }
         }
-      }
-    task.resume()
+      task.resume()
+    }
+  }
+
+  private fun ByteArray.toNSData(): NSData {
+    if (isEmpty()) return NSData()
+    return usePinned { pinned ->
+      NSData.dataWithBytes(bytes = pinned.addressOf(0), length = size.toULong())
+    }
   }
 
   private fun currentPositionMillisOrZero(): Long {
