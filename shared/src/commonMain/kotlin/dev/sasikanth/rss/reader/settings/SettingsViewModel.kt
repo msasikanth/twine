@@ -29,6 +29,8 @@ import dev.sasikanth.rss.reader.app.AppIconManager
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
+import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
+import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
@@ -287,6 +289,10 @@ class SettingsViewModel(
       .onEach { enabled -> _state.update { it.copy(autoDeletePlayedAudioDownloads = enabled) } }
       .launchIn(viewModelScope)
 
+    settingsRepository.navigationDrawerConfig
+      .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
+      .launchIn(viewModelScope)
+
     opmlManager.result
       .onEach { result -> _state.update { it.copy(opmlResult = result) } }
       .launchIn(viewModelScope)
@@ -372,7 +378,32 @@ class SettingsViewModel(
       SettingsEvent.DismissLocalNetworkPermission -> {
         _state.update { it.copy(localNetworkPermissionPrompt = null) }
       }
+      is SettingsEvent.UpdateNavigationDrawerOrder -> updateNavigationDrawerOrder(event.order)
+      is SettingsEvent.ToggleNavigationDrawerItemVisibility ->
+        toggleNavigationDrawerItemVisibility(event.item, event.visible)
+      SettingsEvent.ResetNavigationDrawerConfig -> resetNavigationDrawerConfig()
     }
+  }
+
+  private fun updateNavigationDrawerOrder(order: List<DrawerNavigationItem>) {
+    _state.update {
+      it.copy(navigationDrawerConfig = it.navigationDrawerConfig.copy(order = order).normalized())
+    }
+    viewModelScope.launch { settingsRepository.updateNavigationDrawerOrder(order) }
+  }
+
+  private fun toggleNavigationDrawerItemVisibility(item: DrawerNavigationItem, visible: Boolean) {
+    _state.update {
+      val current = it.navigationDrawerConfig.hiddenItems
+      val updated = if (visible) current - item else current + item
+      it.copy(navigationDrawerConfig = it.navigationDrawerConfig.copy(hiddenItems = updated))
+    }
+    viewModelScope.launch { settingsRepository.toggleNavigationDrawerItemVisibility(item, visible) }
+  }
+
+  private fun resetNavigationDrawerConfig() {
+    _state.update { it.copy(navigationDrawerConfig = NavigationDrawerConfig.Default) }
+    viewModelScope.launch { settingsRepository.resetNavigationDrawerConfig() }
   }
 
   private fun onDefaultSourceChanged(sourceId: String?) {

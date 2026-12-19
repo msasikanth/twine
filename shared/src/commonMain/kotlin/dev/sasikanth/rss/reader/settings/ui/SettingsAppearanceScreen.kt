@@ -111,6 +111,8 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.items.AppIconPickerContent
 import dev.sasikanth.rss.reader.settings.ui.items.AppIconPickerSheet
 import dev.sasikanth.rss.reader.settings.ui.items.AppIconSettingItem
+import dev.sasikanth.rss.reader.settings.ui.items.NavigationDrawerConfigSettingItem
+import dev.sasikanth.rss.reader.settings.ui.items.NavigationDrawerConfigSheet
 import dev.sasikanth.rss.reader.settings.ui.items.ThemeVariantSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
@@ -220,6 +222,7 @@ private fun SettingsAppearanceContent(
   val previewAppFontScaleState =
     remember(state.appFontScaleFactor) { mutableFloatStateOf(state.appFontScaleFactor) }
   var showAppIconPicker by remember { mutableStateOf(false) }
+  var showNavigationDrawerConfig by remember { mutableStateOf(false) }
 
   Scaffold(
     modifier = modifier,
@@ -246,6 +249,18 @@ private fun SettingsAppearanceContent(
             }
           },
           onDismiss = { showAppIconPicker = false },
+        )
+      }
+
+      if (showNavigationDrawerConfig) {
+        NavigationDrawerConfigSheet(
+          config = state.navigationDrawerConfig,
+          onOrderChanged = { dispatch(SettingsEvent.UpdateNavigationDrawerOrder(it)) },
+          onItemVisibilityChanged = { item, visible ->
+            dispatch(SettingsEvent.ToggleNavigationDrawerItemVisibility(item, visible))
+          },
+          onReset = { dispatch(SettingsEvent.ResetNavigationDrawerConfig) },
+          onDismiss = { showNavigationDrawerConfig = false },
         )
       }
 
@@ -372,6 +387,13 @@ private fun SettingsAppearanceContent(
 
           item(key = "header-other", contentType = "sub-header") {
             SubHeader(text = stringResource(Res.string.other))
+          }
+
+          item(key = "navigation-drawer-config", contentType = "navigation-drawer-config") {
+            NavigationDrawerConfigSettingItem(
+              config = state.navigationDrawerConfig,
+              onClick = { showNavigationDrawerConfig = true },
+            )
           }
 
           if (isFeaturedSectionSupported) {
