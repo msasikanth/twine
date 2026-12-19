@@ -269,6 +269,40 @@ class JvmAudioPlayerTest {
     }
   }
 
+  @Test
+  fun setAndAdjustSleepTimerUpdatesStateAndClearsWhenZeroOrBelow() {
+    val httpClient = HttpClient(OkHttp)
+    val player = JvmAudioPlayer(dispatchers, httpClient) { _, _, _ -> RecordingAudioOutput() }
+    try {
+      player.setSleepTimer(SleepTimerOption.Minutes(10))
+      assertEquals(
+        SleepTimerOption.Minutes(10),
+        player.playbackState.value.selectedSleepTimerOption,
+      )
+      assertEquals(10 * 60 * 1000L, player.playbackState.value.sleepTimerRemaining)
+
+      player.adjustSleepTimer(5 * 60 * 1000L)
+      assertEquals(SleepTimerOption.Custom, player.playbackState.value.selectedSleepTimerOption)
+      val afterAdd = player.playbackState.value.sleepTimerRemaining ?: 0L
+      assertTrue(afterAdd in (14 * 60 * 1000L)..(15 * 60 * 1000L))
+
+      player.adjustSleepTimer(-20 * 60 * 1000L)
+      assertEquals(SleepTimerOption.None, player.playbackState.value.selectedSleepTimerOption)
+      assertNull(player.playbackState.value.sleepTimerRemaining)
+
+      player.setSleepTimer(SleepTimerOption.EndOfTrack)
+      assertEquals(SleepTimerOption.EndOfTrack, player.playbackState.value.selectedSleepTimerOption)
+      assertEquals(-1L, player.playbackState.value.sleepTimerRemaining)
+
+      player.adjustSleepTimer(5 * 60 * 1000L)
+      assertEquals(SleepTimerOption.EndOfTrack, player.playbackState.value.selectedSleepTimerOption)
+      assertEquals(-1L, player.playbackState.value.sleepTimerRemaining)
+    } finally {
+      player.setSleepTimer(SleepTimerOption.None)
+      httpClient.close()
+    }
+  }
+
   private fun awaitCondition(timeoutMs: Long, predicate: () -> Boolean) {
     val deadline = System.currentTimeMillis() + timeoutMs
     while (System.currentTimeMillis() < deadline) {

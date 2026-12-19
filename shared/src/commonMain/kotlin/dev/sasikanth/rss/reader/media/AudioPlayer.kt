@@ -50,6 +50,8 @@ interface AudioPlayer {
   fun setPlaybackSpeed(speed: Float)
 
   fun setSleepTimer(option: SleepTimerOption)
+
+  fun adjustSleepTimer(deltaMillis: Long) {}
 }
 
 sealed interface SleepTimerOption {
@@ -58,6 +60,8 @@ sealed interface SleepTimerOption {
   data object EndOfTrack : SleepTimerOption
 
   data class Minutes(val minutes: Int) : SleepTimerOption
+
+  data object Custom : SleepTimerOption
 }
 
 data class PlaybackState(

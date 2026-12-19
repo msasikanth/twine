@@ -421,33 +421,17 @@ internal constructor(
   override fun setSleepTimer(option: SleepTimerOption) {
     sleepTimerJob?.cancel()
     sleepTimerRemainingMillis = null
-    selectedSleepTimerOption = option
+    selectedSleepTimerOption =
+      if (option is SleepTimerOption.Custom) SleepTimerOption.None else option
 
     when (option) {
-      SleepTimerOption.None -> {
-        // No-op
-      }
+      SleepTimerOption.None,
+      SleepTimerOption.Custom -> Unit
       SleepTimerOption.EndOfTrack -> {
         sleepTimerRemainingMillis = -1L
       }
       is SleepTimerOption.Minutes -> {
-        val millis = option.minutes * 60 * 1000L
-        sleepTimerRemainingMillis = millis
-        sleepTimerJob =
-          scope.launch {
-            while ((sleepTimerRemainingMillis ?: 0L) > 0L) {
-              delay(1000.milliseconds)
-              sleepTimerRemainingMillis = (sleepTimerRemainingMillis ?: 0L) - 1000L
-              _playbackState.update {
-                it.copy(
-                  sleepTimerRemaining = sleepTimerRemainingMillis,
-                  selectedSleepTimerOption = selectedSleepTimerOption,
-                )
-              }
-            }
-            pause()
-            setSleepTimer(SleepTimerOption.None)
-          }
+        startSleepTimerCountdown(option.minutes * 60 * 1000L)
       }
     }
     _playbackState.update {
@@ -456,6 +440,46 @@ internal constructor(
         selectedSleepTimerOption = selectedSleepTimerOption,
       )
     }
+  }
+
+  override fun adjustSleepTimer(deltaMillis: Long) {
+    val currentRemaining = sleepTimerRemainingMillis ?: return
+    if (currentRemaining <= 0L) return
+
+    val updatedRemaining = currentRemaining + deltaMillis
+    if (updatedRemaining <= 0L) {
+      setSleepTimer(SleepTimerOption.None)
+      return
+    }
+
+    selectedSleepTimerOption = SleepTimerOption.Custom
+    startSleepTimerCountdown(updatedRemaining)
+    _playbackState.update {
+      it.copy(
+        sleepTimerRemaining = sleepTimerRemainingMillis,
+        selectedSleepTimerOption = selectedSleepTimerOption,
+      )
+    }
+  }
+
+  private fun startSleepTimerCountdown(durationMillis: Long) {
+    sleepTimerJob?.cancel()
+    sleepTimerRemainingMillis = durationMillis
+    sleepTimerJob =
+      scope.launch {
+        while ((sleepTimerRemainingMillis ?: 0L) > 0L) {
+          delay(1000.milliseconds)
+          sleepTimerRemainingMillis = ((sleepTimerRemainingMillis ?: 0L) - 1000L).coerceAtLeast(0L)
+          _playbackState.update {
+            it.copy(
+              sleepTimerRemaining = sleepTimerRemainingMillis,
+              selectedSleepTimerOption = selectedSleepTimerOption,
+            )
+          }
+        }
+        pause()
+        setSleepTimer(SleepTimerOption.None)
+      }
   }
 
   private class PlaybackSession(

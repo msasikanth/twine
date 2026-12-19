@@ -175,6 +175,10 @@ class ReaderViewModel(
     audioPlayer.setSleepTimer(option)
   }
 
+  fun adjustSleepTimer(deltaMillis: Long) {
+    audioPlayer.adjustSleepTimer(deltaMillis)
+  }
+
   private fun saveAudioProgress(position: Long? = null) {
     val playbackState = audioPlayer.playbackState.value
     val postId = playbackState.playingPostId ?: return
