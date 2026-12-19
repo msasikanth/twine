@@ -128,6 +128,12 @@
   <string name="settingsShowUnreadCountSubtitle">在订阅源列表项目上显示计数</string>
   <string name="settingsShowPinnedSourcesTitle">在主屏展示已钉选的来源</string>
   <string name="settingsShowPinnedSourcesSubtitle">将所有已钉选订阅源展示为底栏</string>
+  <string name="settingsNavigationDrawerTitle">Navigation drawer</string>
+  <string name="settingsNavigationDrawerReset">Reset</string>
+  <string name="cdDragToReorder">Drag to reorder</string>
+  <plurals name="settingsNavigationDrawerHiddenCount">
+    <item quantity="other">%1$d hidden</item>
+  </plurals>
   <string name="settingsReportIssue">报告问题</string>
   <string name="settingsVersion">%1$s（%2$s）</string>
   <string name="settingsAboutTitle">关于</string>
