@@ -80,6 +80,8 @@ class SettingsRepository(
   private val enableNotificationsKey = booleanPreferencesKey("enable_notifications")
   private val groupByFeedNotificationsKey = booleanPreferencesKey("group_by_feed_notifications")
   private val downloadFullContentKey = booleanPreferencesKey("download_full_content")
+  private val autoDeletePlayedAudioDownloadsKey =
+    booleanPreferencesKey("auto_delete_played_audio_downloads")
   private val lastReviewPromptDateKey = longPreferencesKey("last_review_prompt_date")
   private val installDateKey = longPreferencesKey("install_date")
   private val userSessionCountKey = intPreferencesKey("user_session_count")
@@ -269,6 +271,11 @@ class SettingsRepository(
   val downloadFullContent: Flow<Boolean> =
     dataStore.data
       .map { preferences -> preferences[downloadFullContentKey] ?: false }
+      .distinctUntilChanged()
+
+  val autoDeletePlayedAudioDownloads: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[autoDeletePlayedAudioDownloadsKey] ?: true }
       .distinctUntilChanged()
 
   val lastReviewPromptDate: Flow<Instant?> =
@@ -479,6 +486,10 @@ class SettingsRepository(
 
   suspend fun toggleDownloadFullContent(value: Boolean) {
     dataStore.edit { preferences -> preferences[downloadFullContentKey] = value }
+  }
+
+  suspend fun toggleAutoDeletePlayedAudioDownloads(value: Boolean) {
+    dataStore.edit { preferences -> preferences[autoDeletePlayedAudioDownloadsKey] = value }
   }
 
   suspend fun updateLastReviewPromptDate(value: Instant) {

@@ -12,6 +12,8 @@
 package dev.sasikanth.rss.reader.core.network.di
 
 import dev.sasikanth.rss.reader.app.AppInfo
+import dev.sasikanth.rss.reader.core.network.AudioDownloadHttpClient
+import dev.sasikanth.rss.reader.core.network.audioDownloadHttpClient
 import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
 import dev.sasikanth.rss.reader.core.network.localnetwork.NoOpLocalNetworkPermissionManager
 import dev.sasikanth.rss.reader.di.scopes.AppScope
@@ -41,6 +43,26 @@ actual interface NetworkComponent {
           protocols(listOf(Protocol.HTTP_1_1, Protocol.HTTP_2))
         }
       },
+    )
+  }
+
+  @Provides
+  @AppScope
+  fun providesAudioDownloadHttpClient(appInfo: AppInfo): AudioDownloadHttpClient {
+    return AudioDownloadHttpClient(
+      audioDownloadHttpClient(
+        engine = OkHttp,
+        appInfo = appInfo,
+        config = {
+          config {
+            connectTimeout(30_000, TimeUnit.MILLISECONDS)
+            readTimeout(60_000, TimeUnit.MILLISECONDS)
+            callTimeout(0, TimeUnit.MILLISECONDS)
+            retryOnConnectionFailure(true)
+            protocols(listOf(Protocol.HTTP_1_1, Protocol.HTTP_2))
+          }
+        },
+      )
     )
   }
 

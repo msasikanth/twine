@@ -1047,12 +1047,17 @@ WHERE id = :id;
 
 deleteReadPosts:
 DELETE FROM post
-WHERE (post.flags & 2) != 0 AND post.postDate < :before
+WHERE (post.flags & 2) != 0
+  AND post.postDate < :before
+  AND NOT EXISTS (SELECT 1 FROM audioDownload WHERE postId = post.id)
 RETURNING post.sourceId;
 
 deleteReadPostsForFeed:
 DELETE FROM post
-WHERE sourceId = :feedId AND (post.flags & 2) != 0 AND post.postDate < :before;
+WHERE sourceId = :feedId
+  AND (post.flags & 2) != 0
+  AND post.postDate < :before
+  AND NOT EXISTS (SELECT 1 FROM audioDownload WHERE postId = post.id);
 
 markPostsAsReadForFeed:
 UPDATE post
