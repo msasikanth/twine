@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -406,7 +405,7 @@ internal fun HomeExpandedPlayerPanel(
   Column(modifier = modifier.fillMaxWidth()) {
     Row(
       modifier =
-        Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -474,11 +473,6 @@ internal fun HomeExpandedPlayerPanel(
         )
       }
     }
-
-    HorizontalDivider(
-      modifier = Modifier.padding(horizontal = 20.dp),
-      color = AppTheme.colorScheme.bottomSheetBorder,
-    )
 
     MediaControls(
       playbackStateFlow = playbackState,
