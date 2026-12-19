@@ -43,6 +43,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,6 +98,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
 import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
 import dev.sasikanth.rss.reader.components.ConnectedLabelButton
@@ -104,6 +106,7 @@ import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
+import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Bedtime
 import dev.sasikanth.rss.reader.resources.icons.BedtimeFilled
 import dev.sasikanth.rss.reader.resources.icons.Pause
@@ -126,6 +129,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.media_player_unavailable_copied
 import twine.shared.generated.resources.media_player_unavailable_message
 import twine.shared.generated.resources.media_player_unavailable_title
@@ -252,6 +256,8 @@ internal fun MediaControls(
   onPlaybackSpeedChange: (Float) -> Unit,
   onSleepTimerClick: () -> Unit,
   modifier: Modifier = Modifier,
+  contentPadding: PaddingValues =
+    PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
 ) {
   val initialShowExtendedControls =
     remember(playbackStateFlow, settledPostId) {
@@ -266,8 +272,7 @@ internal fun MediaControls(
       .collectAsStateWithLifecycle(initialShowExtendedControls)
 
   Column(
-    modifier =
-      modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
+    modifier = modifier.fillMaxWidth().padding(contentPadding),
     verticalArrangement = Arrangement.spacedBy(if (showExtendedControls) 16.dp else 0.dp),
   ) {
     AnimatedVisibility(
@@ -835,25 +840,56 @@ internal fun ReaderSleepTimerContent(
   onOptionSelected: (SleepTimerOption) -> Unit,
   onAdjustTimer: (Long) -> Unit,
   modifier: Modifier = Modifier,
+  onBack: (() -> Unit)? = null,
 ) {
   val haptic = LocalHapticFeedback.current
   val remainingMillis = sleepTimerState.remainingMillis
   val showCountdown = sleepTimerState.isActive && remainingMillis != null && remainingMillis > 0L
 
-  Column(
-    modifier =
-      modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 24.dp)
-  ) {
+  Column(modifier = modifier.fillMaxWidth().padding(top = 20.dp, bottom = 24.dp)) {
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier =
+        Modifier.fillMaxWidth().padding(start = if (onBack != null) 16.dp else 24.dp, end = 24.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text(
-        text = stringResource(Res.string.sleep_timer),
-        style = MaterialTheme.typography.titleMedium,
-        color = AppTheme.colorScheme.onSurface,
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        if (onBack != null) {
+          val backLabel = stringResource(Res.string.buttonGoBack)
+          ActionTooltip(label = backLabel) {
+            Box(
+              modifier =
+                Modifier.requiredSize(36.dp)
+                  .clip(CircleShape)
+                  .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onBack()
+                  }
+                  .semantics {
+                    role = Role.Button
+                    contentDescription = backLabel
+                  },
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                modifier = Modifier.requiredSize(20.dp),
+                imageVector = TwineIcons.ArrowBack,
+                contentDescription = null,
+                tint = AppTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+
+        Text(
+          text = stringResource(Res.string.sleep_timer),
+          style = MaterialTheme.typography.titleMedium,
+          color = AppTheme.colorScheme.onSurface,
+        )
+      }
 
       AnimatedVisibility(
         visible = sleepTimerState.isActive,
@@ -887,7 +923,7 @@ internal fun ReaderSleepTimerContent(
       val displayedRemaining = remainingMillis ?: 0L
       val canSubtract = displayedRemaining > SLEEP_TIMER_ADJUST_STEP_MILLIS
 
-      Column(modifier = Modifier.fillMaxWidth()) {
+      Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
         Spacer(Modifier.height(12.dp))
 
         Row(
@@ -945,7 +981,10 @@ internal fun ReaderSleepTimerContent(
 
     Spacer(Modifier.height(16.dp))
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+      modifier = Modifier.padding(horizontal = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
       SleepTimerMinutes.chunked(3).forEach { rowMinutes ->
         Row(
           modifier = Modifier.fillMaxWidth(),

@@ -1755,6 +1755,12 @@ private fun ReaderActionsPanel(
                   },
                   onAdjustSleepTimer = onAdjustSleepTimer,
                   onCollapsePanel = collapsePanel,
+                  onBack =
+                    if (targetState.openedFromPlayer) {
+                      { openPlayer(targetState.targetPostId) }
+                    } else {
+                      null
+                    },
                 )
               }
               ReaderPanelContent.Actions -> {
@@ -2001,6 +2007,7 @@ private fun ReaderPanelSleepTimer(
   onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
   onAdjustSleepTimer: (Long) -> Unit,
   onCollapsePanel: () -> Unit,
+  onBack: (() -> Unit)? = null,
 ) {
   LaunchedEffect(playbackState, targetPostId) {
     if (playbackState.value.playingPostId != null) {
@@ -2029,6 +2036,7 @@ private fun ReaderPanelSleepTimer(
     sleepTimerState = sleepTimerState,
     onOptionSelected = onSleepTimerOptionSelected,
     onAdjustTimer = onAdjustSleepTimer,
+    onBack = onBack,
   )
 }
 
