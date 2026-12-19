@@ -482,32 +482,49 @@ private fun ActiveAudioDownloadRow(
         overflow = TextOverflow.Ellipsis,
       )
 
-      val metadataText =
+      val statusLabel =
         when (download.status) {
-          AudioDownloadStatus.QUEUED ->
-            "${post.feedName} ${Constants.BULLET_POINT} ${stringResource(Res.string.audioQueued)}"
-          AudioDownloadStatus.DOWNLOADING -> {
-            val statusLabel =
-              if (download.totalBytes > 0L) {
-                "${formatFileSize(download.downloadedBytes)} / ${formatFileSize(download.totalBytes)}"
-              } else if (download.downloadedBytes > 0L) {
-                formatFileSize(download.downloadedBytes)
-              } else {
-                stringResource(Res.string.audioQueued)
-              }
-            "${post.feedName} ${Constants.BULLET_POINT} $statusLabel"
-          }
+          AudioDownloadStatus.QUEUED -> stringResource(Res.string.audioQueued)
+          AudioDownloadStatus.DOWNLOADING ->
+            if (download.totalBytes > 0L) {
+              "${formatFileSize(download.downloadedBytes)} / ${formatFileSize(download.totalBytes)}"
+            } else if (download.downloadedBytes > 0L) {
+              formatFileSize(download.downloadedBytes)
+            } else {
+              stringResource(Res.string.audioQueued)
+            }
           AudioDownloadStatus.FAILED,
-          AudioDownloadStatus.COMPLETED -> post.feedName
+          AudioDownloadStatus.COMPLETED -> null
         }
 
-      Text(
-        text = metadataText,
-        style = MaterialTheme.typography.labelMedium,
-        color = colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          modifier = Modifier.weight(1f, fill = false),
+          text = post.feedName,
+          style = MaterialTheme.typography.labelMedium,
+          color = colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+
+        if (statusLabel != null) {
+          Text(
+            modifier = Modifier.padding(horizontal = 6.dp),
+            text = Constants.BULLET_POINT,
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.onSurfaceVariant,
+            maxLines = 1,
+          )
+
+          Text(
+            text = statusLabel,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            color = colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+          )
+        }
+      }
 
       if (
         download.status == AudioDownloadStatus.QUEUED ||
