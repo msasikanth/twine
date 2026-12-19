@@ -27,6 +27,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.LegacyAppIcon
+import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
+import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
@@ -97,6 +99,9 @@ class SettingsRepository(
   private val lastSeenChangelogVersionKey = stringPreferencesKey("last_seen_changelog_version")
   private val defaultSourceIdKey = stringPreferencesKey("default_source_id")
   private val dailyReadingGoalKey = intPreferencesKey("daily_reading_goal")
+  private val navigationDrawerOrderKey = stringPreferencesKey("pref_navigation_drawer_order")
+  private val navigationDrawerHiddenItemsKey =
+    stringPreferencesKey("pref_navigation_drawer_hidden_items")
 
   val browserType: Flow<BrowserType> =
     dataStore.data
@@ -333,6 +338,16 @@ class SettingsRepository(
       .map { preferences -> preferences[dailyReadingGoalKey] ?: 0 }
       .distinctUntilChanged()
 
+  val navigationDrawerConfig: Flow<NavigationDrawerConfig> =
+    dataStore.data
+      .map { preferences ->
+        mapToNavigationDrawerConfig(
+          orderPref = preferences[navigationDrawerOrderKey],
+          hiddenPref = preferences[navigationDrawerHiddenItemsKey],
+        )
+      }
+      .distinctUntilChanged()
+
   suspend fun enableAutoSyncImmediate(): Boolean {
     return enableAutoSync.first()
   }
@@ -541,6 +556,37 @@ class SettingsRepository(
     dataStore.edit { preferences -> preferences[dailyReadingGoalKey] = goal.coerceIn(0, 100) }
   }
 
+  suspend fun updateNavigationDrawerOrder(order: List<DrawerNavigationItem>) {
+    val normalized = NavigationDrawerConfig(order = order).normalized()
+    dataStore.edit { preferences ->
+      preferences[navigationDrawerOrderKey] = normalized.order.joinToString(",") { it.name }
+    }
+  }
+
+  suspend fun toggleNavigationDrawerItemVisibility(item: DrawerNavigationItem, visible: Boolean) {
+    dataStore.edit { preferences ->
+      val current =
+        mapToNavigationDrawerConfig(
+            orderPref = preferences[navigationDrawerOrderKey],
+            hiddenPref = preferences[navigationDrawerHiddenItemsKey],
+          )
+          .hiddenItems
+      val updated = if (visible) current - item else current + item
+      if (updated.isEmpty()) {
+        preferences.remove(navigationDrawerHiddenItemsKey)
+      } else {
+        preferences[navigationDrawerHiddenItemsKey] = updated.joinToString(",") { it.name }
+      }
+    }
+  }
+
+  suspend fun resetNavigationDrawerConfig() {
+    dataStore.edit { preferences ->
+      preferences.remove(navigationDrawerOrderKey)
+      preferences.remove(navigationDrawerHiddenItemsKey)
+    }
+  }
+
   suspend fun clear() {
     dataStore.edit { it.clear() }
   }
@@ -678,6 +724,33 @@ class SettingsRepository(
     return runCatching { AppIcon.valueOf(pref) }
       .recoverCatching { LegacyAppIcon.valueOf(pref).replacement }
       .getOrDefault(AppIcon.Default)
+  }
+
+  private fun mapToNavigationDrawerConfig(
+    orderPref: String?,
+    hiddenPref: String?,
+  ): NavigationDrawerConfig {
+    val parsedOrder =
+      orderPref
+        ?.split(",")
+        ?.mapNotNull { token ->
+          val trimmed = token.trim()
+          if (trimmed.isEmpty()) null
+          else runCatching { DrawerNavigationItem.valueOf(trimmed) }.getOrNull()
+        }
+        ?.takeIf { it.isNotEmpty() } ?: NavigationDrawerConfig.DefaultOrder
+
+    val parsedHidden =
+      hiddenPref
+        ?.split(",")
+        ?.mapNotNull { token ->
+          val trimmed = token.trim()
+          if (trimmed.isEmpty()) null
+          else runCatching { DrawerNavigationItem.valueOf(trimmed) }.getOrNull()
+        }
+        ?.toSet() ?: emptySet()
+
+    return NavigationDrawerConfig(order = parsedOrder, hiddenItems = parsedHidden).normalized()
   }
 }
 
