@@ -444,6 +444,10 @@ internal fun ExpandedPostListItem(
       Spacer(Modifier.requiredHeight(8.dp))
 
       val relativeTimestamp = item.date.formatRelativeTime()
+      val durationMetadata =
+        remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
+          item.resolveDurationMetadata()
+        }
       PostActionBar(
         feedName = item.feedName,
         feedIcon = item.feedIcon,
@@ -454,7 +458,7 @@ internal fun ExpandedPostListItem(
         postLink = item.link,
         postBookmarked = item.bookmarked,
         commentsLink = item.commentsLink,
-        postReadingTimeEstimate = item.feedContentReadingTime ?: 0,
+        postDurationMetadata = durationMetadata,
         onBookmarkClick = onPostBookmarkClick,
         onCommentsClick = onPostCommentsClick,
         onTogglePostReadClick = {
@@ -672,6 +676,10 @@ internal fun PostListItem(
       Spacer(Modifier.height(4.dp))
 
       val relativeTimestamp = item.date.formatRelativeTime()
+      val durationMetadata =
+        remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
+          item.resolveDurationMetadata()
+        }
       PostActionBar(
         feedName = item.feedName,
         feedIcon = item.feedIcon,
@@ -682,7 +690,7 @@ internal fun PostListItem(
         postLink = item.link,
         postBookmarked = item.bookmarked,
         commentsLink = item.commentsLink,
-        postReadingTimeEstimate = item.feedContentReadingTime ?: 0,
+        postDurationMetadata = durationMetadata,
         onBookmarkClick = onPostBookmarkClick,
         onCommentsClick = onPostCommentsClick,
         onTogglePostReadClick = {
@@ -865,6 +873,10 @@ internal fun SimplePostListItem(
       Spacer(Modifier.height(4.dp))
 
       val relativeTimestamp = item.date.formatRelativeTime()
+      val durationMetadata =
+        remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
+          item.resolveDurationMetadata()
+        }
       PostActionBar(
         feedName = item.feedName,
         feedIcon = item.feedIcon,
@@ -875,7 +887,7 @@ internal fun SimplePostListItem(
         postLink = item.link,
         postBookmarked = item.bookmarked,
         commentsLink = item.commentsLink,
-        postReadingTimeEstimate = item.feedContentReadingTime ?: 0,
+        postDurationMetadata = durationMetadata,
         onBookmarkClick = onPostBookmarkClick,
         onCommentsClick = onPostCommentsClick,
         onTogglePostReadClick = {

@@ -63,6 +63,8 @@ import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.ArrowUp
@@ -80,6 +82,7 @@ import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.utils.Constants
+import dev.sasikanth.rss.reader.utils.formatCompactDuration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -122,6 +125,32 @@ internal fun rememberPostActionLabels(): PostActionLabels {
   }
 }
 
+@Immutable
+internal sealed interface PostDurationMetadata {
+  data object None : PostDurationMetadata
+
+  data class ReadingTime(val minutes: Int) : PostDurationMetadata
+
+  data class AudioDuration(val durationMs: Long) : PostDurationMetadata
+}
+
+internal fun ResolvedPost.resolveDurationMetadata(
+  readingTimeOverride: Int? = null
+): PostDurationMetadata {
+  if (!audioUrl.isNullOrBlank()) {
+    return if (audioDuration > 0L) {
+      PostDurationMetadata.AudioDuration(audioDuration)
+    } else {
+      PostDurationMetadata.None
+    }
+  }
+  if (UrlUtils.videoProviderName(link) != null) {
+    return PostDurationMetadata.None
+  }
+  val minutes = readingTimeOverride ?: feedContentReadingTime ?: 0
+  return if (minutes > 0) PostDurationMetadata.ReadingTime(minutes) else PostDurationMetadata.None
+}
+
 @Composable
 internal fun PostActionBar(
   feedName: String,
@@ -133,7 +162,7 @@ internal fun PostActionBar(
   postLink: String,
   postBookmarked: Boolean,
   commentsLink: String?,
-  postReadingTimeEstimate: Int,
+  postDurationMetadata: PostDurationMetadata = PostDurationMetadata.None,
   onBookmarkClick: () -> Unit,
   onCommentsClick: () -> Unit,
   onTogglePostReadClick: () -> Unit,
@@ -186,7 +215,19 @@ internal fun PostActionBar(
         overflow = TextOverflow.Ellipsis,
       )
 
-      if (postReadingTimeEstimate > 0) {
+      val durationLabel =
+        when (postDurationMetadata) {
+          PostDurationMetadata.None -> null
+          is PostDurationMetadata.ReadingTime ->
+            if (postDurationMetadata.minutes > 0) {
+              stringResource(Res.string.readingTimeEstimate, postDurationMetadata.minutes)
+            } else {
+              null
+            }
+          is PostDurationMetadata.AudioDuration ->
+            formatCompactDuration(postDurationMetadata.durationMs)
+        }
+      if (durationLabel != null) {
         Text(
           modifier = Modifier.padding(horizontal = 8.dp).clearAndSetSemantics {},
           style = MaterialTheme.typography.labelMedium,
@@ -199,7 +240,7 @@ internal fun PostActionBar(
           modifier = Modifier.clearAndSetSemantics {},
           style = MaterialTheme.typography.labelMedium,
           maxLines = 1,
-          text = stringResource(Res.string.readingTimeEstimate, postReadingTimeEstimate),
+          text = durationLabel,
           color = { colorScheme.outline },
           textAlign = TextAlign.Start,
           overflow = TextOverflow.Ellipsis,

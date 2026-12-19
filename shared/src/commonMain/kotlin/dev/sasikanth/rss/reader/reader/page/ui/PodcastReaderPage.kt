@@ -103,6 +103,7 @@ import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
+import dev.sasikanth.rss.reader.utils.formatCompactDuration
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlinx.coroutines.flow.StateFlow
@@ -575,6 +576,24 @@ private fun PodcastHeroIdentity(
           color = colorScheme.outline,
           maxLines = 1,
         )
+
+        val durationLabel = formatCompactDuration(readerPost.audioDuration)
+        if (durationLabel != null) {
+          Text(
+            modifier = Modifier.padding(horizontal = 6.dp),
+            text = Constants.BULLET_POINT,
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.outline,
+            maxLines = 1,
+          )
+
+          Text(
+            text = durationLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.outline,
+            maxLines = 1,
+          )
+        }
       }
 
       Spacer(Modifier.requiredWidth(8.dp))

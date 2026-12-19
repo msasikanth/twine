@@ -49,6 +49,7 @@ import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.home.ui.FeaturedImage
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
 import dev.sasikanth.rss.reader.home.ui.featuredImageMemoryCacheKey
+import dev.sasikanth.rss.reader.home.ui.resolveDurationMetadata
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -191,6 +192,10 @@ internal fun PostHeader(
           } else {
             readerPost.feedContentReadingTime
           } ?: 0
+        val durationMetadata =
+          remember(readerPost.audioUrl, readerPost.audioDuration, readerPost.link, readingTime) {
+            readerPost.resolveDurationMetadata(readingTimeOverride = readingTime)
+          }
         var showDropdown by remember { mutableStateOf(false) }
 
         PostActionBar(
@@ -203,7 +208,7 @@ internal fun PostHeader(
           postLink = readerPost.link,
           postBookmarked = readerPost.bookmarked,
           commentsLink = readerPost.commentsLink,
-          postReadingTimeEstimate = readingTime,
+          postDurationMetadata = durationMetadata,
           onBookmarkClick = onBookmarkClick,
           onCommentsClick = onCommentsClick,
           onTogglePostReadClick = onMarkAsUnread,

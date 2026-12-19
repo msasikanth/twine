@@ -74,6 +74,7 @@ import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
+import dev.sasikanth.rss.reader.home.ui.PostDurationMetadata
 import dev.sasikanth.rss.reader.home.ui.postListImageMemoryCacheKey
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
@@ -251,7 +252,7 @@ internal fun VideoReaderPage(
             postLink = readerPost.link,
             postBookmarked = readerPost.bookmarked,
             commentsLink = readerPost.commentsLink,
-            postReadingTimeEstimate = 0,
+            postDurationMetadata = PostDurationMetadata.None,
             onBookmarkClick = onBookmarkClick,
             onCommentsClick = onCommentsClick,
             onTogglePostReadClick = onMarkAsUnread,
