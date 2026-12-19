@@ -21,6 +21,7 @@ import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.PostKey
 
@@ -84,4 +85,8 @@ sealed interface HomeEvent {
     val postsType: PostsType,
     val postsSortOrder: PostsSortOrder,
   ) : HomeEvent
+
+  data class UpdateAudioSeekForwardDuration(val duration: AudioSeekDuration) : HomeEvent
+
+  data class UpdateAudioSeekBackwardDuration(val duration: AudioSeekDuration) : HomeEvent
 }
