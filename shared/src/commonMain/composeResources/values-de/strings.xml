@@ -431,6 +431,10 @@
   <string name="sleep_timer_off">Aus</string>
   <string name="sleep_timer_end_of_track">Ende des Tracks</string>
   <string name="sleep_timer_minutes">%1$d Minuten</string>
+  <string name="sleep_timer_minutes_short">%1$d min</string>
+  <string name="sleep_timer_turn_off">Turn off</string>
+  <string name="sleep_timer_subtract_minutes">-%1$d min</string>
+  <string name="sleep_timer_add_minutes">+%1$d min</string>
   <string name="media_player_unavailable_title">Audio playback is unavailable</string>
   <string name="media_player_unavailable_message">Unable to initialize audio playback on this device.</string>
   <string name="media_player_unavailable_copied">Copied</string>
