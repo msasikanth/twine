@@ -280,7 +280,7 @@ internal fun HomeScreen(
                 snackbarHostState.showSnackbar(
                   message = message,
                   actionLabel = actionLabel,
-                  duration = SnackbarDuration.Short,
+                  duration = SnackbarDuration.Long,
                 )
               if (result == SnackbarResult.ActionPerformed) {
                 viewModel.dispatch(HomeEvent.UndoMarkPostsAsRead(effect.markedPosts))
