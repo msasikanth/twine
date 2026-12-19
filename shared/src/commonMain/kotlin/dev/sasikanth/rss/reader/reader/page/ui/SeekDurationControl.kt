@@ -128,8 +128,6 @@ internal enum class SeekDirection {
 
 internal val PlaybackSpeedOptions: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
 
-private val SeekButtonContainerSize = 48.dp
-private val SeekButtonIconSize = 26.dp
 private val SeekPickerSegmentWidth = 56.dp
 private val SpeedPickerSegmentWidth = 62.dp
 private val PickerPadding = 8.dp
@@ -236,7 +234,7 @@ internal fun SeekDurationButton(
     remember(tintProducer) {
       twineSoftPressIndication(
         bounded = false,
-        radius = SeekButtonContainerSize / 2,
+        radius = MediaTransportButtonContainerSize / 2,
         color = tintProducer,
       )
     }
@@ -261,7 +259,7 @@ internal fun SeekDurationButton(
     indication = indication,
     onTap = onSeek,
     onOptionSelected = onDurationChange,
-    modifier = modifier.requiredSize(SeekButtonContainerSize),
+    modifier = modifier.requiredSize(MediaTransportButtonContainerSize),
   ) { displayedDuration ->
     if (displayedDuration != previousDuration) {
       val valueDirection = if (displayedDuration.seconds > previousDuration.seconds) 1f else -1f
@@ -296,7 +294,9 @@ internal fun SeekDurationButton(
 
       Icon(
         modifier =
-          Modifier.requiredSize(SeekButtonIconSize).graphicsLayer { rotationZ = iconRotation },
+          Modifier.requiredSize(MediaTransportButtonIconSize).graphicsLayer {
+            rotationZ = iconRotation
+          },
         imageVector = targetDuration.iconFor(direction),
         contentDescription = null,
         tint = colorScheme.onSurfaceVariant,

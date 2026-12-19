@@ -148,6 +148,7 @@ import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderPage
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderSleepTimerContent
+import dev.sasikanth.rss.reader.reader.page.ui.toSleepTimerUiState
 import dev.sasikanth.rss.reader.reader.resolveDynamicThemeSeedUrl
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Close
@@ -1500,6 +1501,7 @@ private fun ReaderSettledActionsPanel(
     },
     onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
     onSleepTimerOptionSelected = viewModel::setSleepTimer,
+    onAdjustSleepTimer = viewModel::adjustSleepTimer,
     onFontChange = { font -> viewModel.dispatch(ReaderEvent.UpdateReaderFont(font)) },
     onThemeVariantChange = { themeVariant ->
       viewModel.dispatch(ReaderEvent.UpdateThemeVariant(themeVariant))
@@ -1552,6 +1554,7 @@ private fun ReaderActionsPanel(
   onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
+  onAdjustSleepTimer: (Long) -> Unit,
   onFontChange: (AppFont?) -> Unit,
   onThemeVariantChange: (ThemeVariant) -> Unit,
   onFontScaleFactorChange: (Float) -> Unit,
@@ -1750,13 +1753,7 @@ private fun ReaderActionsPanel(
                       collapsePanel()
                     }
                   },
-                  onBack = {
-                    if (targetState.openedFromPlayer) {
-                      openPlayer(targetState.targetPostId)
-                    } else {
-                      collapsePanel()
-                    }
-                  },
+                  onAdjustSleepTimer = onAdjustSleepTimer,
                   onCollapsePanel = collapsePanel,
                 )
               }
@@ -1942,9 +1939,6 @@ private fun ReaderActionsPanelTheme(
   }
 }
 
-private fun PlaybackState.toSelectedSleepTimerOption(targetPostId: String): SleepTimerOption =
-  if (playingPostId == targetPostId) selectedSleepTimerOption else SleepTimerOption.None
-
 @Composable
 private fun ReaderPanelPlayer(
   playbackState: StateFlow<PlaybackState>,
@@ -2005,7 +1999,7 @@ private fun ReaderPanelSleepTimer(
   playbackState: StateFlow<PlaybackState>,
   targetPostId: String,
   onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
-  onBack: () -> Unit,
+  onAdjustSleepTimer: (Long) -> Unit,
   onCollapsePanel: () -> Unit,
 ) {
   LaunchedEffect(playbackState, targetPostId) {
@@ -2021,22 +2015,20 @@ private fun ReaderPanelSleepTimer(
     }
   }
 
-  val initialSelectedOption =
-    remember(playbackState, targetPostId) {
-      playbackState.value.toSelectedSleepTimerOption(targetPostId)
-    }
-  val selectedOption by
+  val initialSleepTimerState =
+    remember(playbackState, targetPostId) { playbackState.value.toSleepTimerUiState(targetPostId) }
+  val sleepTimerState by
     remember(playbackState, targetPostId) {
         playbackState
-          .map { state -> state.toSelectedSleepTimerOption(targetPostId) }
+          .map { state -> state.toSleepTimerUiState(targetPostId) }
           .distinctUntilChanged()
       }
-      .collectAsStateWithLifecycle(initialSelectedOption)
+      .collectAsStateWithLifecycle(initialSleepTimerState)
 
   ReaderSleepTimerContent(
-    selectedOption = selectedOption,
+    sleepTimerState = sleepTimerState,
     onOptionSelected = onSleepTimerOptionSelected,
-    onBack = onBack,
+    onAdjustTimer = onAdjustSleepTimer,
   )
 }
 
