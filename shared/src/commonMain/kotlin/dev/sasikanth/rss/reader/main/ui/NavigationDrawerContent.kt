@@ -115,6 +115,7 @@ import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.core.model.local.AudioDownloadsSummary
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
@@ -577,6 +578,15 @@ private fun ExpandedDrawerContent(
         }
       }
 
+      val visibleDestinations =
+        remember(state.audioDownloadsSummary.hasAnyDownloads, selectedDestination) {
+          MainDestination.entries.filter { destination ->
+            destination != MainDestination.Downloads ||
+              state.audioDownloadsSummary.hasAnyDownloads ||
+              selectedDestination == MainDestination.Downloads
+          }
+        }
+
       LazyColumn(
         modifier =
           Modifier.fillMaxSize().imePadding().edgeToEdgeVerticalFade(listState = lazyListState),
@@ -609,7 +619,7 @@ private fun ExpandedDrawerContent(
         }
 
         items(
-          items = MainDestination.entries,
+          items = visibleDestinations,
           key = { it.name },
           contentType = { "MainDestination" },
         ) { destination ->
@@ -678,13 +688,18 @@ private fun ExpandedDrawerContent(
               )
             },
             badge =
-              if (
+              when {
+                destination == MainDestination.Downloads &&
+                  (state.audioDownloadsSummary.completedCount +
+                    state.audioDownloadsSummary.activeCount) > 0 -> {
+                  { DownloadsDrawerBadge(summary = state.audioDownloadsSummary) }
+                }
                 destination == MainDestination.Insights &&
-                  (state.readingProgress.hasGoal || state.readingProgress.currentStreakDays > 0)
-              ) {
-                { InsightsDrawerBadge(progress = state.readingProgress) }
-              } else {
-                null
+                  (state.readingProgress.hasGoal ||
+                    state.readingProgress.currentStreakDays > 0) -> {
+                  { InsightsDrawerBadge(progress = state.readingProgress) }
+                }
+                else -> null
               },
             selected = selected,
             shape = NavigationItemShape,
@@ -994,6 +1009,15 @@ private fun CollapsedDrawerContent(
       indicatorColor = colorScheme.settledOnSurface.copy(alpha = 0.08f),
     )
 
+  val visibleDestinations =
+    remember(state.audioDownloadsSummary.hasAnyDownloads, selectedDestination) {
+      MainDestination.entries.filter { destination ->
+        destination != MainDestination.Downloads ||
+          state.audioDownloadsSummary.hasAnyDownloads ||
+          selectedDestination == MainDestination.Downloads
+      }
+    }
+
   LazyColumn(
     modifier =
       Modifier.fillMaxSize()
@@ -1007,11 +1031,8 @@ private fun CollapsedDrawerContent(
       ),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    items(
-      items = MainDestination.entries,
-      key = { it.name },
-      contentType = { "MainDestination" },
-    ) { destination ->
+    items(items = visibleDestinations, key = { it.name }, contentType = { "MainDestination" }) {
+      destination ->
       val selected =
         if (destination == MainDestination.Home) {
           selectedDestination == destination && state.activeSource == null
@@ -1396,6 +1417,29 @@ private fun SearchBar(
         focusedContainerColor = containerColor,
       ),
   )
+}
+
+@Composable
+private fun DownloadsDrawerBadge(summary: AudioDownloadsSummary) {
+  val colorScheme = AppTheme.colorScheme
+  val translucentStyle = LocalTranslucentStyles.current
+  val count = summary.completedCount + summary.activeCount
+
+  Row(
+    modifier =
+      Modifier.clip(CircleShape)
+        .background(translucentStyle.default.background)
+        .padding(horizontal = 10.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = count.toString(),
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.Medium,
+      color = colorScheme.onSurfaceVariant,
+      maxLines = 1,
+    )
+  }
 }
 
 @Composable

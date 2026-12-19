@@ -86,6 +86,8 @@ sealed interface SettingsEvent {
 
   data class ToggleDownloadFullContent(val value: Boolean) : SettingsEvent
 
+  data class ToggleAutoDeletePlayedAudioDownloads(val value: Boolean) : SettingsEvent
+
   data class SyncClicked(val provider: CloudServiceProvider) : SettingsEvent
 
   data class ReauthenticateClicked(val serviceType: ServiceType) : SettingsEvent

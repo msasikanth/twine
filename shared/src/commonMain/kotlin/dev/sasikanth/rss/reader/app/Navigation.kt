@@ -68,6 +68,8 @@ import dev.sasikanth.rss.reader.debug.DebugSettingsViewModel
 import dev.sasikanth.rss.reader.debug.ui.DebugSettingsScreen
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
 import dev.sasikanth.rss.reader.discovery.ui.DiscoveryScreen
+import dev.sasikanth.rss.reader.downloads.DownloadsViewModel
+import dev.sasikanth.rss.reader.downloads.ui.DownloadsScreen
 import dev.sasikanth.rss.reader.feed.FeedViewModel
 import dev.sasikanth.rss.reader.feed.ui.FeedInfoBottomSheet
 import dev.sasikanth.rss.reader.feedhealth.FeedHealthViewModel
@@ -224,6 +226,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   feedsViewModel: () -> FeedsViewModel,
   searchViewModel: () -> SearchViewModel,
   bookmarksViewModel: () -> BookmarksViewModel,
+  downloadsViewModel: () -> DownloadsViewModel,
   settingsViewModel: () -> SettingsViewModel,
   discoveryViewModel: () -> DiscoveryViewModel,
   statisticsViewModel: () -> StatisticsViewModel,
@@ -450,6 +453,26 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               },
             )
           },
+          downloadsContent = { goBack ->
+            val viewModel = viewModel { downloadsViewModel() }
+
+            DownloadsScreen(
+              downloadsViewModel = viewModel,
+              goBack = goBack,
+              openPost = { index, post -> openPost(index, post, FromScreen.Downloads) },
+              modifier = screenModifier,
+              useMenuIcon = floatingDrawerEnabled,
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              onDownloadsAvailabilityChanged = { foldablePaneHostState.downloadsAvailability = it },
+              canAutoSelectFirstPost =
+                floatingPaneEnabled &&
+                  foldablePaneHostState.selectedDestination == MainDestination.Downloads &&
+                  !isDetailOpen,
+              onAutoSelectFirstPost = { index, post ->
+                autoSelectPost(index, post, FromScreen.Downloads, "downloads")
+              },
+            )
+          },
           settingsContent = { goBack ->
             val viewModel = viewModel { settingsViewModel() }
 
@@ -647,6 +670,7 @@ fun EntryProviderScope<NavKey>.settingsServicesScreen(
         openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
         openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
         openNextcloudNewsLogin = { navigator.navigate(Screen.NextcloudNewsLogin) },
+        openDownloads = { navigator.navigate(Screen.Downloads) },
         showNavigationIcon = !twoPaneActive,
       )
     }
@@ -894,6 +918,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
               twoPaneActive = twoPaneActive,
               isReaderPaneExpanded = isReaderPaneExpanded.value,
               fromScreen = route.readerScreenArgs.fromScreen,
+              hasSettingsDetailParent = navigator.backStack.any { it.isSettingsDetailRoute() },
             ),
           isReaderPaneExpanded = isReaderPaneExpanded.value,
           toggleReaderPaneExpanded =
@@ -1027,6 +1052,33 @@ fun EntryProviderScope<NavKey>.blockedWordsScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
+      )
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+internal fun EntryProviderScope<NavKey>.downloadsScreen(
+  modifier: Modifier = Modifier,
+  downloadsViewModel: () -> DownloadsViewModel,
+  openPost: (Int, ResolvedPost, FromScreen) -> Unit,
+  navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
+) {
+  entry<Screen.Downloads>(metadata = ListDetailSceneStrategy.detailPane()) {
+    val viewModel = viewModel { downloadsViewModel() }
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = isTwoPane.value,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
+      DownloadsScreen(
+        downloadsViewModel = viewModel,
+        goBack = { navigator.goBack() },
+        openPost = { index, post -> openPost(index, post, FromScreen.Downloads) },
+        modifier = modifier,
       )
     }
   }

@@ -18,6 +18,7 @@ package dev.sasikanth.rss.reader.feeds
 
 import androidx.compose.runtime.Immutable
 import androidx.paging.PagingData
+import dev.sasikanth.rss.reader.core.model.local.AudioDownloadsSummary
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
@@ -60,6 +61,7 @@ data class FeedsState(
   val openAddFeedScreen: Boolean,
   val openGroupSelection: Set<String>? = null,
   val readingProgress: ReadingProgressSummary = ReadingProgressSummary(),
+  val audioDownloadsSummary: AudioDownloadsSummary = AudioDownloadsSummary(),
 ) {
 
   val isInMultiSelectMode: Boolean
