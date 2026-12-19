@@ -455,6 +455,7 @@ internal class ReaderPostSessionCoordinator(
   private val sessionToken = sessionRegistry.register()
   private var activePostIndex = initialPostIndex
   private var activePostId = initialPostId
+  private var lastPublishedPostId: String? = null
 
   private val markedUnreadPostIds = mutableSetOf<String>()
   private var isExiting = false
@@ -514,8 +515,9 @@ internal class ReaderPostSessionCoordinator(
       sessionScope.launch {
         initialTransitionGate.await()
         if (shouldIgnorePageChange(postId)) return@launch
-        if (canPublishSelectedPost() && ownsActiveReaderPost()) {
+        if (canPublishSelectedPost() && ownsActiveReaderPost() && lastPublishedPostId != postId) {
           observableSelectedPost.updateSelectedPost(postIndex, postId)
+          lastPublishedPostId = postId
         }
         onSettled()
         if (shouldMarkReadImmediately && postId in _openedPostItems.value) {
@@ -546,8 +548,9 @@ internal class ReaderPostSessionCoordinator(
       sessionScope.launch {
         initialTransitionGate.await()
         if (shouldIgnorePageChange(postId)) return@launch
-        if (canPublishSelectedPost() && ownsActiveReaderPost()) {
+        if (canPublishSelectedPost() && ownsActiveReaderPost() && lastPublishedPostId != postId) {
           observableSelectedPost.updateSelectedPost(activePostIndex, postId)
+          lastPublishedPostId = postId
         }
         if (postId in _openedPostItems.value) {
           pendingMarkRead?.invoke()

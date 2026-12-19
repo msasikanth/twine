@@ -79,6 +79,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -454,6 +455,30 @@ private fun HomeContent(
   val ambientBackdropController = LocalAppAmbientBackdropController.current
   val postsListState = rememberLazyListState()
   val featuredPostsPagerState = rememberPagerState(pageCount = { featuredPosts.size })
+  val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
+  var programmaticScrollCount by remember { mutableIntStateOf(0) }
+  val runProgrammaticScroll: suspend (suspend () -> Unit) -> Unit =
+    remember(postsListState, featuredPostsPagerState, dispatch) {
+      { block ->
+        programmaticScrollCount++
+        dispatch(HomeEvent.SyncVisiblePosts(emptyMap()))
+        try {
+          block()
+          withFrameNanos {}
+        } finally {
+          dispatch(
+            HomeEvent.SyncVisiblePosts(
+              extractVisiblePosts(
+                listState = postsListState,
+                featuredPosts = currentFeaturedPosts,
+                featuredPostsPagerState = featuredPostsPagerState,
+              )
+            )
+          )
+          programmaticScrollCount--
+        }
+      }
+    }
   val showScrollToTop by
     remember(featuredPosts, posts) {
       computedStateOf {
@@ -878,21 +903,27 @@ private fun HomeContent(
                     .first()
                 }
 
-              when (destination) {
-                is AnchorScrollDestination.Featured -> {
-                  postsListState.scrollToItem(0)
-                  featuredPostsPagerState.scrollToPage(destination.page)
-                }
-                is AnchorScrollDestination.ListItem -> {
-                  if (destination.hasFeaturedPosts) {
-                    postsListState.scrollToItem(destination.listIndex, scrollOffset = -topOffset)
-                  } else if (destination.listIndex <= 1) {
-                    postsListState.scrollToItem(0)
-                  } else {
-                    postsListState.scrollToItem(destination.listIndex)
+              if (destination != null) {
+                runProgrammaticScroll {
+                  when (destination) {
+                    is AnchorScrollDestination.Featured -> {
+                      postsListState.scrollToItem(0)
+                      featuredPostsPagerState.scrollToPage(destination.page)
+                    }
+                    is AnchorScrollDestination.ListItem -> {
+                      if (destination.hasFeaturedPosts) {
+                        postsListState.scrollToItem(
+                          destination.listIndex,
+                          scrollOffset = -topOffset,
+                        )
+                      } else if (destination.listIndex <= 1) {
+                        postsListState.scrollToItem(0)
+                      } else {
+                        postsListState.scrollToItem(destination.listIndex)
+                      }
+                    }
                   }
                 }
-                null -> Unit
               }
             } finally {
               onAnchorScrollHandled(request)
@@ -950,8 +981,10 @@ private fun HomeContent(
                     targetFeaturedIndex = featuredIndexById,
                   )
                 ) {
-                  postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
-                  featuredPostsPagerState.scrollToPage(featuredIndexById)
+                  runProgrammaticScroll {
+                    postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
+                    featuredPostsPagerState.scrollToPage(featuredIndexById)
+                  }
                 }
               }
               listIndexById != null -> {
@@ -967,23 +1000,29 @@ private fun HomeContent(
                     viewportBottom = layoutInfo.viewportEndOffset,
                   )
                 ) {
-                  postsListState.scrollToItem(
-                    listIndexById,
-                    scrollOffset = -(savedScrollOffset ?: topOffset),
-                  )
+                  runProgrammaticScroll {
+                    postsListState.scrollToItem(
+                      listIndexById,
+                      scrollOffset = -(savedScrollOffset ?: topOffset),
+                    )
+                  }
                 }
               }
               targetIsFeatured -> {
-                postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
-                featuredPostsPagerState.scrollToPage(activePostIndex)
+                runProgrammaticScroll {
+                  postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
+                  featuredPostsPagerState.scrollToPage(activePostIndex)
+                }
               }
               else -> {
                 val adjustedIndex = (activePostIndex - numberOfFeaturedPosts + 1).coerceAtLeast(0)
 
-                postsListState.scrollToItem(
-                  adjustedIndex,
-                  scrollOffset = -(savedScrollOffset ?: topOffset),
-                )
+                runProgrammaticScroll {
+                  postsListState.scrollToItem(
+                    adjustedIndex,
+                    scrollOffset = -(savedScrollOffset ?: topOffset),
+                  )
+                }
               }
             }
           }
@@ -1146,11 +1185,15 @@ private fun HomeContent(
                   markFeaturedPostAsReadOnScroll = {
                     dispatch(HomeEvent.MarkFeaturedPostsAsRead(it))
                   },
-                  onVisiblePostsChanged = { visiblePosts, firstVisibleItemIndex ->
+                  onVisiblePostsChanged = {
+                    visiblePosts,
+                    firstVisibleItemIndex,
+                    isProgrammaticScroll ->
                     dispatch(
                       HomeEvent.OnVisiblePostsChanged(
                         visiblePosts = visiblePosts,
                         firstVisibleItemIndex = firstVisibleItemIndex,
+                        isProgrammaticScroll = isProgrammaticScroll,
                       )
                     )
                   },
@@ -1168,6 +1211,7 @@ private fun HomeContent(
                   onMarkBelowAsRead = { post -> dispatch(HomeEvent.MarkPostsBelowAsRead(post)) },
                   activeReaderPostId = if (isExpandedWidth) activeReaderPostId else null,
                   selectedPostIndex = selectedPostIndex,
+                  isProgrammaticScroll = { programmaticScrollCount > 0 },
                   onScrollStateChanged = onScrollStateChanged,
                   modifier = listScrimModifier,
                 )
@@ -1190,7 +1234,7 @@ private fun HomeContent(
       )
 
       val revealTopOfList =
-        remember(coroutineScope, bottomBarScrollState, postsListState) {
+        remember(coroutineScope, bottomBarScrollState, postsListState, runProgrammaticScroll) {
           {
             coroutineScope.launch {
               launch {
@@ -1200,7 +1244,7 @@ private fun HomeContent(
                   bottomBarScrollState.state.heightOffset = value
                 }
               }
-              postsListState.animateScrollToItem(0)
+              runProgrammaticScroll { postsListState.animateScrollToItem(0) }
             }
             Unit
           }

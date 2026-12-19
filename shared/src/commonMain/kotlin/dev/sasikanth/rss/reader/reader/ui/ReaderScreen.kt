@@ -298,6 +298,7 @@ internal fun ReaderScreen(
   var anchoredPostId by rememberSaveable {
     mutableStateOf(initialPostId.takeIf { it.isNotBlank() })
   }
+  var isReanchoringPager by remember { mutableStateOf(false) }
   LaunchedEffect(posts.itemCount) {
     if (!initialPageRestored && posts.itemCount > 0) {
       if (!pagerState.isScrollInProgress) {
@@ -405,7 +406,15 @@ internal fun ReaderScreen(
             posts.indexOfPostNear(postId = anchor, page = page, itemCount = itemCount)
               ?: posts.indexOfPost(postId = anchor, itemCount = itemCount)
           if (anchorIndex != null && anchorIndex != page) {
-            pagerState.scrollToPage(anchorIndex)
+            isReanchoringPager = true
+            try {
+              if (anchor == initialPostId) {
+                initialTargetPage = anchorIndex
+              }
+              pagerState.scrollToPage(anchorIndex)
+            } finally {
+              isReanchoringPager = false
+            }
           }
         }
     }
@@ -475,8 +484,19 @@ internal fun ReaderScreen(
     }
   }
 
-  LaunchedEffect(pagerState.currentPage, targetInitialPage, initialPageRestored, isAutoSelected) {
-    if (isAutoSelected && initialPageRestored && pagerState.currentPage != targetInitialPage) {
+  LaunchedEffect(
+    pagerState.currentPage,
+    targetInitialPage,
+    initialPageRestored,
+    isAutoSelected,
+    isReanchoringPager,
+  ) {
+    if (
+      isAutoSelected &&
+        initialPageRestored &&
+        !isReanchoringPager &&
+        pagerState.currentPage != targetInitialPage
+    ) {
       promoteAutoSelected()
     }
   }
