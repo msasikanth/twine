@@ -154,14 +154,19 @@ WHERE
     (post.remoteId IS NULL AND excluded.remoteId IS NOT NULL);
 
 upsertFeedPost:
-INSERT INTO post(id, sourceId, title, description, imageUrl, audioUrl, postDate, createdAt, updatedAt, syncedAt, link, commentsLink, flags, remoteId, contentType)
-VALUES (:id, :sourceId, :title, :description, :imageUrl, :audioUrl, :postDate, :createdAt, :updatedAt, :syncedAt, :link, :commentsLink, :flags, :remoteId, :contentType)
+INSERT INTO post(id, sourceId, title, description, imageUrl, audioUrl, audioDuration, postDate, createdAt, updatedAt, syncedAt, link, commentsLink, flags, remoteId, contentType)
+VALUES (:id, :sourceId, :title, :description, :imageUrl, :audioUrl, :audioDuration, :postDate, :createdAt, :updatedAt, :syncedAt, :link, :commentsLink, :flags, :remoteId, :contentType)
 ON CONFLICT(id, sourceId) DO
 UPDATE SET
     title = excluded.title,
     description = excluded.description,
     imageUrl = excluded.imageUrl,
     audioUrl = excluded.audioUrl,
+    audioDuration = CASE
+      WHEN post.audioUrl IS NOT excluded.audioUrl THEN excluded.audioDuration
+      WHEN post.audioDuration <= 0 AND excluded.audioDuration > 0 THEN excluded.audioDuration
+      ELSE post.audioDuration
+    END,
     contentType = excluded.contentType,
     postDate = CASE WHEN :isDateParsedCorrectly == 1 AND postDate < excluded.postDate THEN excluded.postDate ELSE postDate END,
     flags = (post.flags & ~4) | (excluded.flags & 4) | CASE
@@ -184,6 +189,7 @@ WHERE
     post.description != excluded.description OR
     post.imageUrl IS NOT excluded.imageUrl OR
     post.audioUrl IS NOT excluded.audioUrl OR
+    (post.audioDuration <= 0 AND excluded.audioDuration > 0) OR
     post.contentType != excluded.contentType OR
     (:isDateParsedCorrectly == 1 AND post.postDate < excluded.postDate) OR
     ((post.flags & 4) != (
@@ -1033,7 +1039,11 @@ updateSeedColor:
 UPDATE post SET seedColor = :seedColor WHERE id = :id;
 
 updateAudioProgress:
-UPDATE post SET audioProgress = :audioProgress, audioDuration = :audioDuration WHERE id = :id;
+UPDATE post
+SET
+  audioProgress = :audioProgress,
+  audioDuration = CASE WHEN :audioDuration > 0 THEN :audioDuration ELSE audioDuration END
+WHERE id = :id;
 
 deleteReadPosts:
 DELETE FROM post

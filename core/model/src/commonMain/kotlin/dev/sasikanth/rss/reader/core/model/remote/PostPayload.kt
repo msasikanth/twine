@@ -27,6 +27,7 @@ data class PostPayload(
   val fullContentUnavailable: Boolean = false,
   val imageUrl: String?,
   val audioUrl: String? = null,
+  val audioDuration: Long = 0L,
   val date: Long,
   val commentsLink: String?,
   val isDateParsedCorrectly: Boolean,

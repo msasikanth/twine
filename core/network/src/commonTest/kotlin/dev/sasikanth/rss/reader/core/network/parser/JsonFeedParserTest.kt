@@ -282,4 +282,79 @@ class JsonFeedParserTest {
     assertEquals(listOf("Legacy Author"), posts[1].authors)
     assertEquals(listOf("Feed Author"), posts[2].authors)
   }
+
+  @Test
+  fun parsesAudioAttachmentDurationInSeconds() = runTest {
+    val rawJson =
+      """
+      {
+        "version": "https://jsonfeed.org/version/1.1",
+        "title": "JSON Podcast",
+        "home_page_url": "https://example.com",
+        "feed_url": "https://example.com/feed.json",
+        "items": [
+          {
+            "id": "1",
+            "url": "https://example.com/ep1",
+            "title": "Integer Duration",
+            "attachments": [
+              {
+                "url": "https://example.com/ep1.mp3",
+                "mime_type": "audio/mpeg",
+                "duration_in_seconds": 3600
+              }
+            ]
+          },
+          {
+            "id": "2",
+            "url": "https://example.com/ep2",
+            "title": "Decimal Duration",
+            "attachments": [
+              {
+                "url": "https://example.com/ep2.mp3",
+                "mime_type": "audio/mpeg",
+                "duration_in_seconds": 90.5
+              }
+            ]
+          },
+          {
+            "id": "3",
+            "url": "https://example.com/ep3",
+            "title": "Non Positive Duration",
+            "attachments": [
+              {
+                "url": "https://example.com/ep3.mp3",
+                "mime_type": "audio/mpeg",
+                "duration_in_seconds": -5
+              }
+            ]
+          },
+          {
+            "id": "4",
+            "url": "https://example.com/ep4",
+            "title": "Non Audio Attachment",
+            "attachments": [
+              {
+                "url": "https://example.com/ep4.mp4",
+                "mime_type": "video/mp4",
+                "duration_in_seconds": 1200
+              }
+            ]
+          }
+        ]
+      }
+      """
+        .trimIndent()
+
+    val posts =
+      parser
+        .parse(ByteReadChannel(rawJson).readBuffer(), "https://example.com/feed.json")
+        .posts
+        .toList()
+
+    assertEquals(3_600_000L, posts[0].audioDuration)
+    assertEquals(90_500L, posts[1].audioDuration)
+    assertEquals(0L, posts[2].audioDuration)
+    assertEquals(0L, posts[3].audioDuration)
+  }
 }

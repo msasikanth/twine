@@ -36,6 +36,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_FEED_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_GOOGLEPLAY_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_AUTHOR
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_DURATION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_LINK
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_MEDIA_CONTENT
@@ -191,6 +192,9 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
     var featuredImage: String? = null
     var audioUrl: String? = null
     var mediaContentAudioUrl: String? = null
+    var itunesDuration: Long? = null
+    var mediaContentAudioDuration: Long? = null
+    var mediaGroupAudioDuration: Long? = null
     var commentsLink: String? = null
     var chaptersUrl: String? = null
     var chapters: List<MediaChapter> = emptyList()
@@ -272,6 +276,9 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
           if (mediaContentAudioUrl.isNullOrBlank() && !mediaContent.audioUrl.isNullOrBlank()) {
             mediaContentAudioUrl = mediaContent.audioUrl
           }
+          if (mediaContentAudioDuration == null && mediaContent.audioDuration != null) {
+            mediaContentAudioDuration = mediaContent.audioDuration
+          }
         }
         featuredImage.isNullOrBlank() && name == TAG_FEATURED_IMAGE -> {
           featuredImage = parser.nextText().trim().ifBlank { null }
@@ -286,6 +293,9 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
           }
           if (mediaGroupAudioUrl.isNullOrBlank()) {
             mediaGroupAudioUrl = mediaGroupResult.audioUrl
+          }
+          if (mediaGroupAudioDuration == null && mediaGroupResult.audioDuration != null) {
+            mediaGroupAudioDuration = mediaGroupResult.audioDuration
           }
           mediaGroupDescription =
             mediaGroupDescription.orEmpty().ifBlank { mediaGroupResult.description }
@@ -310,6 +320,12 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
         }
         name == TAG_ITUNES_AUTHOR -> {
           readAuthorElement(parser)?.let(itunesAuthors::add)
+        }
+        name == TAG_ITUNES_DURATION -> {
+          val parsedDuration = parseAudioDurationMs(parser.nextText())
+          if (itunesDuration == null && parsedDuration != null) {
+            itunesDuration = parsedDuration
+          }
         }
         else -> parser.skipSubTree()
       }
@@ -340,6 +356,7 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
       rawContent = postContent?.rawContent,
       imageUrl = resolvedImage,
       audioUrl = audioUrl ?: mediaContentAudioUrl ?: mediaGroupAudioUrl ?: postContent?.audioUrl,
+      audioDuration = itunesDuration ?: mediaContentAudioDuration ?: mediaGroupAudioDuration ?: 0L,
       date = date,
       commentsLink = commentsLink,
       hostLink = hostLink,

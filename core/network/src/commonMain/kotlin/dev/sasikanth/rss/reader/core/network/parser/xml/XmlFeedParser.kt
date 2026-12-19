@@ -102,6 +102,7 @@ class XmlFeedParser(
     internal const val TAG_AUTHOR = "author"
     internal const val TAG_DC_CREATOR = "dc:creator"
     internal const val TAG_ITUNES_AUTHOR = "itunes:author"
+    internal const val TAG_ITUNES_DURATION = "itunes:duration"
     internal const val TAG_NAME = "name"
     internal const val TAG_URI = "uri"
     internal const val TAG_ICON = "icon"
@@ -127,6 +128,7 @@ class XmlFeedParser(
     internal const val ATTR_START = "start"
     internal const val ATTR_TITLE = "title"
     internal const val ATTR_IMAGE = "image"
+    internal const val ATTR_DURATION = "duration"
 
     internal const val ATTR_VALUE_ALTERNATE = "alternate"
 
