@@ -264,6 +264,7 @@
 				CDBE05D42E129DDC00CC593E /* Embed Foundation Extensions */,
 				7555FF79242A565900829871 /* Resources */,
 				F85CB1118929364A9C6EFABC /* Frameworks */,
+				A1B2C3D42F99000600000001 /* Fix Static Framework Stub Plists */,
 				E8479EF0239AA3C1B90F902B /* Upload Bugsnag dSYM */,
 			);
 			buildRules = (
@@ -469,6 +470,28 @@
 			shellScript = "# Attempt to get the API key from an environment variable (or Xcode build setting)\napi_key = ENV[\"BUGSNAG_API_KEY\"]\n\n# If not present, attempt to lookup the value from the Info.plist\nunless api_key\n  info_plist_path = \"#{ENV[\"BUILT_PRODUCTS_DIR\"]}/#{ENV[\"INFOPLIST_PATH\"]}\"\n  plist_buddy_response = `/usr/libexec/PlistBuddy -c \"print :bugsnag:apiKey\" \"#{info_plist_path}\"`\n  plist_buddy_response = `/usr/libexec/PlistBuddy -c \"print :BugsnagAPIKey\" \"#{info_plist_path}\"` if !$?.success?\n  api_key = plist_buddy_response if $?.success?\nend\n\nfail(\"No Bugsnag API key detected - add your key to your Info.plist or BUGSNAG_API_KEY environment variable\") unless api_key\n\nif ENV['ENABLE_USER_SCRIPT_SANDBOXING'] == 'YES'\n  count = ENV['SCRIPT_INPUT_FILE_COUNT'].to_i\n  abort 'error: dSYMs must be specified as build phase \"Input Files\" because ENABLE_USER_SCRIPT_SANDBOXING is enabled' unless count > 0\n  dsyms = []\n  for i in 0 .. count - 1\n    file = ENV[\"SCRIPT_INPUT_FILE_#{i}\"]\n    next if file.end_with? '.plist'\n    if File.exist? file\n      dsyms.append file\n    else\n      abort \"error: cannot read #{file}\" unless ENV['DEBUG_INFORMATION_FORMAT'] != 'dwarf-with-dsym'\n    end\n  end\nelse\n  dsyms = Dir[\"#{ENV['DWARF_DSYM_FOLDER_PATH']}/*/Contents/Resources/DWARF/*\"]\nend\n\ndsyms.each do |dsym|\n  Process.detach Process.spawn('/usr/bin/curl', '--http1.1',\n    '-F', \"apiKey=#{api_key}\",\n    '-F', \"dsym=@#{dsym}\",\n    '-F', \"projectRoot=#{ENV['PROJECT_DIR']}\",\n    'https://upload.bugsnag.com/',\n    %i[err out] => :close\n  )\nend\n";
 			showEnvVarsInLog = 0;
 		};
+		A1B2C3D42F99000600000001 /* Fix Static Framework Stub Plists */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/onnxruntime.framework/$(STUB_FRAMEWORK_INPUT_ONNXRUNTIME)",
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/SherpaOnnxC.framework/$(STUB_FRAMEWORK_INPUT_SHERPAONNXC)",
+			);
+			name = "Fix Static Framework Stub Plists";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nFRAMEWORKS_DIR=\"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}\"\n[ -d \"${FRAMEWORKS_DIR}\" ] || exit 0\nif [ \"${PLATFORM_NAME}\" = \"iphonesimulator\" ]; then\n  SUPPORTED_PLATFORM=\"iPhoneSimulator\"\nelse\n  SUPPORTED_PLATFORM=\"iPhoneOS\"\nfi\nfor FRAMEWORK_NAME in onnxruntime.framework SherpaOnnxC.framework; do\n  FRAMEWORK_PATH=\"${FRAMEWORKS_DIR}/${FRAMEWORK_NAME}\"\n  PLIST=\"${FRAMEWORK_PATH}/Info.plist\"\n  [ -f \"${PLIST}\" ] || continue\n  /usr/libexec/PlistBuddy -c \"Set :MinimumOSVersion ${IPHONEOS_DEPLOYMENT_TARGET}\" \"${PLIST}\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :MinimumOSVersion string ${IPHONEOS_DEPLOYMENT_TARGET}\" \"${PLIST}\"\n  if ! /usr/libexec/PlistBuddy -c \"Print :CFBundleSupportedPlatforms\" \"${PLIST}\" >/dev/null 2>&1; then\n    /usr/libexec/PlistBuddy -c \"Add :CFBundleSupportedPlatforms array\" \"${PLIST}\"\n    /usr/libexec/PlistBuddy -c \"Add :CFBundleSupportedPlatforms:0 string ${SUPPORTED_PLATFORM}\" \"${PLIST}\"\n  fi\n  if [ \"${CODE_SIGNING_ALLOWED}\" != \"NO\" ] && [ -n \"${EXPANDED_CODE_SIGN_IDENTITY}\" ]; then\n    /usr/bin/codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" --timestamp=none \"${FRAMEWORK_PATH}\"\n  fi\ndone\n";
+			showEnvVarsInLog = 0;
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -656,6 +679,12 @@
 				PRODUCT_BUNDLE_IDENTIFIER = dev.sasikanth.rss.reader.debug;
 				PRODUCT_NAME = "${APP_NAME}";
 				PROVISIONING_PROFILE_SPECIFIER = "";
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME = "$(STUB_FRAMEWORK_INPUT_ONNXRUNTIME_$(CODE_SIGNING_ALLOWED))";
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME_NO = onnxruntime;
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME_YES = _CodeSignature;
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC = "$(STUB_FRAMEWORK_INPUT_SHERPAONNXC_$(CODE_SIGNING_ALLOWED))";
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC_NO = SherpaOnnxC;
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC_YES = _CodeSignature;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -699,6 +728,12 @@
 				PRODUCT_NAME = "${APP_NAME}";
 				PROVISIONING_PROFILE_SPECIFIER = "Twine Dev";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "Twine Dist";
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME = "$(STUB_FRAMEWORK_INPUT_ONNXRUNTIME_$(CODE_SIGNING_ALLOWED))";
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME_NO = onnxruntime;
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME_YES = _CodeSignature;
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC = "$(STUB_FRAMEWORK_INPUT_SHERPAONNXC_$(CODE_SIGNING_ALLOWED))";
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC_NO = SherpaOnnxC;
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC_YES = _CodeSignature;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
