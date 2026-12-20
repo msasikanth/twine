@@ -145,33 +145,23 @@ internal constructor(
           modelsRootDir.mkdirs()
           cleanupTempFiles()
           _modelState.value =
-            ArticleTtsModelState.Downloading(
-              downloadedBytes = 0L,
-              totalBytes = ArticleTtsModelSpec.ESTIMATED_DOWNLOAD_BYTES,
-            )
+            ArticleTtsModelState.Downloading(downloadedBytes = 0L, totalBytes = null)
 
           try {
-            var splitInstalledBytes = 0L
             if (!engineInstaller.isEngineInstalled()) {
-              engineInstaller.ensureEngineInstalled { downloaded, total ->
-                val safeTotal = total.coerceAtLeast(downloaded)
-                splitInstalledBytes = safeTotal
+              engineInstaller.ensureEngineInstalled { _, _ ->
                 _modelState.value =
-                  ArticleTtsModelState.Downloading(
-                    downloadedBytes = downloaded.coerceAtLeast(0L),
-                    totalBytes = safeTotal + ArticleTtsModelSpec.ESTIMATED_DOWNLOAD_BYTES,
-                  )
+                  ArticleTtsModelState.Downloading(downloadedBytes = 0L, totalBytes = null)
               }
             }
 
             if (installedModelDir() == null) {
-              downloadArchive(offsetBytes = splitInstalledBytes)
+              downloadArchive()
               val archiveBytes = tempArchiveFile.length()
-              val displayTotal = splitInstalledBytes + archiveBytes
               _modelState.value =
                 ArticleTtsModelState.Downloading(
-                  downloadedBytes = displayTotal,
-                  totalBytes = displayTotal.takeIf { it > 0L },
+                  downloadedBytes = archiveBytes,
+                  totalBytes = archiveBytes.takeIf { it > 0L },
                   isExtracting = true,
                 )
               extractArchive()
@@ -238,7 +228,7 @@ internal constructor(
       }
   }
 
-  private suspend fun downloadArchive(offsetBytes: Long) {
+  private suspend fun downloadArchive() {
     val targetFile = tempArchiveFile
     val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
     val digest = MessageDigest.getInstance("SHA-256")
@@ -250,7 +240,6 @@ internal constructor(
         throw IllegalStateException("HTTP ${response.status.value} downloading voice model")
       }
       val totalBytes = response.contentLength() ?: ArticleTtsModelSpec.ESTIMATED_DOWNLOAD_BYTES
-      val combinedTotal = offsetBytes + totalBytes
       val channel = response.bodyAsChannel()
       try {
         FileOutputStream(targetFile).buffered(DOWNLOAD_BUFFER_BYTES).use { output ->
@@ -267,8 +256,8 @@ internal constructor(
               lastEmitMs = now
               _modelState.value =
                 ArticleTtsModelState.Downloading(
-                  downloadedBytes = offsetBytes + downloaded,
-                  totalBytes = combinedTotal.takeIf { it > 0L },
+                  downloadedBytes = downloaded,
+                  totalBytes = totalBytes.takeIf { it > 0L },
                 )
             }
           }
