@@ -275,6 +275,8 @@
   <string name="cdWatchVideo">Videoyu izle</string>
   <string name="enableAutoSyncTitle">Arka planda eşzamanlama</string>
   <string name="enableAutoSyncDesc">Yeni yazılar siz uygulamada değilken de sessizce indirilir</string>
+  <string name="settingsSyncOnAppLaunchTitle">Sync on app launch</string>
+  <string name="settingsSyncOnAppLaunchSubtitle">Fetch updates whenever Twine starts</string>
   <string name="showFeedFavIconTitle">Site ikonunu göster</string>
   <string name="showFeedFavIconDesc">Açık olduğunda, standart akış ikonu yerine sitenin kendi simgesi (favicon) gösterilir.</string>
   <string name="settingsShowFeaturedSectionTitle">Öne çıkanlar bölümü</string>
