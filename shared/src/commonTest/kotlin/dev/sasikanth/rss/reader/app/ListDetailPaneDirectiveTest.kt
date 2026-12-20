@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.app
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
@@ -877,6 +878,103 @@ class ListDetailPaneDirectiveTest {
           tertiary = PaneAdaptedValue.Expanded,
         )
         .isTwoPaneExpanded()
+    )
+  }
+
+  @Test
+  fun shouldShowPaneDragHandle_hidesDuringScaffoldAndNavTransitions() {
+    val singlePane =
+      ThreePaneScaffoldValue(
+        primary = PaneAdaptedValue.Expanded,
+        secondary = PaneAdaptedValue.Hidden,
+        tertiary = PaneAdaptedValue.Hidden,
+      )
+    val twoPane =
+      ThreePaneScaffoldValue(
+        primary = PaneAdaptedValue.Expanded,
+        secondary = PaneAdaptedValue.Expanded,
+        tertiary = PaneAdaptedValue.Hidden,
+      )
+
+    assertTrue(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertTrue(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = null,
+        navTargetState = null,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = false,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = singlePane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 0.25f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertTrue(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = singlePane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 0.5f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = singlePane,
+        scaffoldMotionProgress = 0.8f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = EnterExitState.PreEnter,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.PostExit,
+      )
     )
   }
 }

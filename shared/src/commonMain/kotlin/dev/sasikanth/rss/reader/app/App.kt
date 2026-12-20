@@ -18,8 +18,7 @@ package dev.sasikanth.rss.reader.app
 
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -172,6 +171,7 @@ import dev.sasikanth.rss.reader.ui.AppAmbientBackdropLayer
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
 import dev.sasikanth.rss.reader.ui.ContentWashShaderWarmup
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppFont
@@ -1149,50 +1149,31 @@ fun App(
                   Modifier
                 }
 
-              val scaffoldAlphaState =
-                scaffoldStateTransition.animateFloat(
-                  transitionSpec = {
-                    if (targetState.isTwoPaneExpanded()) {
-                      tween(durationMillis = 160, delayMillis = 180, easing = FastOutSlowInEasing)
-                    } else {
-                      FloatingExitEffectSpec
-                    }
-                  },
-                  label = "dragHandleScaffoldAlpha",
-                ) { value ->
-                  if (value.isTwoPaneExpanded()) 1f else 0f
-                }
-
               val navTransition = LocalNavAnimatedContentScopeOrNull.current?.transition
-              val navAlphaState =
-                if (navTransition != null) {
-                  navTransition.animateFloat(
-                    transitionSpec = {
-                      if (targetState == EnterExitState.Visible) {
-                        tween(durationMillis = 180, delayMillis = 120, easing = FastOutSlowInEasing)
-                      } else {
-                        FloatingExitEffectSpec
-                      }
-                    },
-                    label = "dragHandleNavAlpha",
-                  ) { enterExitState ->
-                    if (enterExitState == EnterExitState.Visible) 1f else 0f
+              val isDragHandleVisible by
+                remember(this, scaffoldStateTransition, navTransition) {
+                  derivedStateOf {
+                    shouldShowPaneDragHandle(
+                      isTwoPane = isTwoPaneState.value,
+                      scaffoldCurrentState = scaffoldStateTransition.currentState,
+                      scaffoldTargetState = scaffoldStateTransition.targetState,
+                      scaffoldMotionProgress = motionProgress,
+                      navCurrentState = navTransition?.currentState,
+                      navTargetState = navTransition?.targetState,
+                    )
                   }
-                } else {
-                  null
                 }
+              val dragHandleAlphaState =
+                animateFloatAsState(
+                  targetValue = if (isDragHandleVisible) 1f else 0f,
+                  animationSpec =
+                    if (isDragHandleVisible) FloatingEnterEffectSpec else FloatingExitEffectSpec,
+                  label = "dragHandleAlpha",
+                )
 
               VerticalDragHandle(
                 modifier =
                   dragHandleInsetModifier
-                    .graphicsLayer {
-                      alpha =
-                        if (isTwoPaneState.value) {
-                          scaffoldAlphaState.value * (navAlphaState?.value ?: 1f)
-                        } else {
-                          0f
-                        }
-                    }
                     .pointerHoverIcon(horizontalResizePointerIcon)
                     .onPlaced { coordinates ->
                       dividerCenterRef.value =
@@ -1202,7 +1183,10 @@ fun App(
                       state = state,
                       minTouchTargetSize = LocalMinimumInteractiveComponentSize.current,
                       interactionSource = interactionSource,
-                    ),
+                    )
+                    .graphicsLayer {
+                      alpha = if (isTwoPaneState.value) dragHandleAlphaState.value else 0f
+                    },
                 colors =
                   DragHandleColors(
                     color = AppTheme.colorScheme.outlineVariant,
@@ -1894,4 +1878,23 @@ internal fun ThreePaneScaffoldValue.isTwoPaneExpanded(): Boolean {
   if (secondary == PaneAdaptedValue.Expanded) count++
   if (tertiary == PaneAdaptedValue.Expanded) count++
   return count == 2
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+internal fun shouldShowPaneDragHandle(
+  isTwoPane: Boolean,
+  scaffoldCurrentState: ThreePaneScaffoldValue,
+  scaffoldTargetState: ThreePaneScaffoldValue,
+  scaffoldMotionProgress: Float,
+  navCurrentState: EnterExitState?,
+  navTargetState: EnterExitState?,
+): Boolean {
+  if (!isTwoPane) return false
+  val isScaffoldReady =
+    scaffoldTargetState.isTwoPaneExpanded() &&
+      (scaffoldCurrentState.isTwoPaneExpanded() || scaffoldMotionProgress >= 0.5f)
+  val isNavReady =
+    navCurrentState == null ||
+      (navCurrentState == EnterExitState.Visible && navTargetState == EnterExitState.Visible)
+  return isScaffoldReady && isNavReady
 }
