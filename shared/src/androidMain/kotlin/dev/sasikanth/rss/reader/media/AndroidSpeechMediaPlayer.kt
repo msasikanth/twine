@@ -40,6 +40,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
@@ -81,6 +82,7 @@ internal class AndroidSpeechMediaPlayer(
   private val availableCommands =
     Player.Commands.Builder()
       .addAll(
+        Player.COMMAND_PREPARE,
         Player.COMMAND_PLAY_PAUSE,
         Player.COMMAND_STOP,
         Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
@@ -88,7 +90,9 @@ internal class AndroidSpeechMediaPlayer(
         Player.COMMAND_SEEK_FORWARD,
         Player.COMMAND_SET_SPEED_AND_PITCH,
         Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+        Player.COMMAND_GET_TIMELINE,
         Player.COMMAND_GET_METADATA,
+        Player.COMMAND_GET_AUDIO_ATTRIBUTES,
       )
       .build()
 
@@ -281,7 +285,7 @@ internal class AndroidSpeechMediaPlayer(
           .setExtras(extras)
           .build()
       val mediaItem = MediaItem.Builder().setMediaId(postId).setMediaMetadata(metadata).build()
-      val durationUs = if (currentDurationMs > 0L) C.msToUs(currentDurationMs) else C.TIME_UNSET
+      val durationUs = if (currentDurationMs > 0L) Util.msToUs(currentDurationMs) else C.TIME_UNSET
       val itemData =
         MediaItemData.Builder(postId)
           .setMediaItem(mediaItem)
@@ -297,6 +301,8 @@ internal class AndroidSpeechMediaPlayer(
 
     return builder.build()
   }
+
+  override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
   override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
     val session = activeSession

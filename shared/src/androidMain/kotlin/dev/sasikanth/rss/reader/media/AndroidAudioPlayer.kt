@@ -23,7 +23,9 @@ import android.os.Bundle
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
@@ -40,11 +42,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.tatarka.inject.annotations.Inject
 
 private const val EXTRA_ORIGINAL_AUDIO_URL = "dev.sasikanth.rss.reader.EXTRA_ORIGINAL_AUDIO_URL"
@@ -67,6 +71,8 @@ class AndroidAudioPlayer(
   private val scope = CoroutineScope(SupervisorJob() + dispatchersProvider.main)
   private var controller: MediaController? = null
   private val controllerDeferred = CompletableDeferred<MediaController>()
+  private val availableCommandsFlow = MutableStateFlow(Player.Commands.EMPTY)
+  private var currentSpeechVoiceId: Int? = null
   private var playJob: Job? = null
   private var progressJob: Job? = null
   private var sleepTimerJob: Job? = null
@@ -78,6 +84,7 @@ class AndroidAudioPlayer(
       val sessionToken = SessionToken(context, ComponentName(context, MediaService::class.java))
       val controller = MediaController.Builder(context, sessionToken).buildAsync().await()
       this@AndroidAudioPlayer.controller = controller
+      availableCommandsFlow.value = controller.availableCommands
       controllerDeferred.complete(controller)
 
       controller.addListener(
@@ -108,9 +115,37 @@ class AndroidAudioPlayer(
           ) {
             updatePlaybackState()
           }
+
+          override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            updatePlaybackState()
+          }
+
+          override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+            updatePlaybackState()
+          }
+
+          override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            updatePlaybackState()
+          }
+
+          override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            updatePlaybackState()
+          }
+
+          override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            updatePlaybackState()
+          }
+
+          override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+            availableCommandsFlow.value = availableCommands
+            updatePlaybackState()
+          }
         }
       )
       updatePlaybackState()
+      if (controller.isPlaying) {
+        startProgressUpdate()
+      }
     }
   }
 
@@ -144,6 +179,7 @@ class AndroidAudioPlayer(
             )
             .build()
 
+        currentSpeechVoiceId = null
         val controller = controllerDeferred.await()
         controller
           .sendCustomCommand(
@@ -151,6 +187,11 @@ class AndroidAudioPlayer(
             Bundle.EMPTY,
           )
           .await()
+        if (!controller.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM)) {
+          withTimeoutOrNull(2000L) {
+            availableCommandsFlow.first { it.contains(Player.COMMAND_SET_MEDIA_ITEM) }
+          }
+        }
         controller.setMediaItem(mediaItem)
         controller.prepare()
 
@@ -174,6 +215,7 @@ class AndroidAudioPlayer(
   ) {
     if (segments.isEmpty()) return
     playJob?.cancel()
+    currentSpeechVoiceId = voiceId
     playJob =
       scope.launch {
         val controller = controllerDeferred.await()
@@ -195,6 +237,8 @@ class AndroidAudioPlayer(
   }
 
   override fun setSpeechVoice(voiceId: Int) {
+    currentSpeechVoiceId = voiceId
+    updatePlaybackState()
     scope.launch {
       val controller = controller ?: return@launch
       val args = Bundle().apply { putInt(MediaService.ARG_VOICE_ID, voiceId) }
@@ -212,9 +256,12 @@ class AndroidAudioPlayer(
 
   override fun stop() {
     playJob?.cancel()
+    currentSpeechVoiceId = null
     stopProgressUpdate()
     controller?.stop()
-    controller?.clearMediaItems()
+    if (controller?.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS) == true) {
+      controller?.clearMediaItems()
+    }
     sleepTimerJob?.cancel()
     sleepTimerRemainingMillis = null
     selectedSleepTimerOption = SleepTimerOption.None
@@ -287,8 +334,11 @@ class AndroidAudioPlayer(
     val extras = player.currentMediaItem?.mediaMetadata?.extras ?: player.mediaMetadata.extras
     val isSpeech = extras?.getBoolean(AndroidSpeechMediaPlayer.EXTRA_IS_SPEECH, false) == true
     val speechVoiceId =
-      if (isSpeech && extras?.containsKey(AndroidSpeechMediaPlayer.EXTRA_SPEECH_VOICE_ID) == true) {
-        extras.getInt(AndroidSpeechMediaPlayer.EXTRA_SPEECH_VOICE_ID)
+      if (isSpeech) {
+        currentSpeechVoiceId
+          ?: extras
+            .takeIf { it.containsKey(AndroidSpeechMediaPlayer.EXTRA_SPEECH_VOICE_ID) }
+            ?.getInt(AndroidSpeechMediaPlayer.EXTRA_SPEECH_VOICE_ID)
       } else {
         null
       }

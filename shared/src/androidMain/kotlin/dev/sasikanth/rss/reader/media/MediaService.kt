@@ -130,21 +130,23 @@ class MediaService : MediaSessionService() {
 
     val sessionCallback =
       object : MediaSession.Callback {
-        override fun onConnect(
+        override fun onConnectAsync(
           session: MediaSession,
           controller: MediaSession.ControllerInfo,
-        ): MediaSession.ConnectionResult {
-          val baseResult = super.onConnect(session, controller)
-          val commandsBuilder =
-            baseResult.availableSessionCommands
-              .buildUpon()
-              .add(SessionCommand(CMD_PLAY_SPEECH, Bundle.EMPTY))
-              .add(SessionCommand(CMD_SET_SPEECH_VOICE, Bundle.EMPTY))
-              .add(SessionCommand(CMD_USE_EXO_PLAYER, Bundle.EMPTY))
-          return MediaSession.ConnectionResult.accept(
-            commandsBuilder.build(),
-            baseResult.availablePlayerCommands,
-          )
+        ): ListenableFuture<MediaSession.ConnectionResult> {
+          val builder = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+          if (controller.isTrusted) {
+            val baseResult = builder.build()
+            val sessionCommands =
+              baseResult.availableSessionCommands
+                .buildUpon()
+                .add(SessionCommand(CMD_PLAY_SPEECH, Bundle.EMPTY))
+                .add(SessionCommand(CMD_SET_SPEECH_VOICE, Bundle.EMPTY))
+                .add(SessionCommand(CMD_USE_EXO_PLAYER, Bundle.EMPTY))
+                .build()
+            builder.setAvailableSessionCommands(sessionCommands)
+          }
+          return Futures.immediateFuture(builder.build())
         }
 
         override fun onCustomCommand(
@@ -170,7 +172,6 @@ class MediaService : MediaSessionService() {
               val speed = args.getFloat(ARG_SPEED, 1f)
               exoPlayer.pause()
               exoPlayer.clearMediaItems()
-              session.setPlayer(activeSpeech)
               activeSpeech.startSpeech(
                 postId = postId,
                 title = title,
@@ -180,6 +181,7 @@ class MediaService : MediaSessionService() {
                 voiceId = voiceId,
                 speed = speed,
               )
+              session.setPlayer(activeSpeech)
               return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             CMD_SET_SPEECH_VOICE -> {
