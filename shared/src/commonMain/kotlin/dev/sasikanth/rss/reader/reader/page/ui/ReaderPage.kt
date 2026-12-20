@@ -83,7 +83,9 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.markdown.ActiveSpeechHighlight
 import dev.sasikanth.rss.reader.markdown.CoilMarkdownTransformer
+import dev.sasikanth.rss.reader.markdown.LocalActiveSpeechHighlight
 import dev.sasikanth.rss.reader.markdown.LocalMarkdownAnnotatorSettings
 import dev.sasikanth.rss.reader.markdown.LocalMarkdownTextColorProducer
 import dev.sasikanth.rss.reader.markdown.LocalOnVideoClick
@@ -180,6 +182,8 @@ internal fun ReaderPage(
   val resolvedCoverArtUrl by pageViewModel.resolvedCoverArtUrl.collectAsStateWithLifecycle()
   val chapters by pageViewModel.chapters.collectAsStateWithLifecycle()
   val authors by pageViewModel.authors.collectAsStateWithLifecycle()
+  val speechSegments by pageViewModel.speechSegments.collectAsStateWithLifecycle()
+  val speechSourceContent by pageViewModel.speechSourceContent.collectAsStateWithLifecycle()
 
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
@@ -264,6 +268,8 @@ internal fun ReaderPage(
               onCancelArticleTtsModelDownload = onCancelArticleTtsModelDownload,
               onArticleTtsVoiceChange = onArticleTtsVoiceChange,
               onHeroVisibilityChanged = onHeroVisibilityChanged,
+              speechSegments = speechSegments,
+              speechSourceContent = speechSourceContent,
             )
           }
           is ReaderContentType.Podcast -> {
@@ -558,14 +564,19 @@ internal fun LazyListScope.readerMarkdownItems(
   markdownComponents: MarkdownComponents,
   horizontalPadding: Dp = 24.dp,
   itemModifier: Modifier = Modifier,
+  activeSpeechBlockKey: String? = null,
+  activeSpeechHighlight: ActiveSpeechHighlight? = null,
 ) {
   items(
     items = markdownContentState.node.children,
     key = { it.markdownNodeKey() },
     contentType = { it.type.name },
   ) { node ->
+    val nodeKey = node.markdownNodeKey()
+    val itemHighlight = if (nodeKey == activeSpeechBlockKey) activeSpeechHighlight else null
     CompositionLocalProvider(
-      LocalImageSharedElementScopeKey provides "$postId:${node.markdownNodeKey()}"
+      LocalImageSharedElementScopeKey provides "$postId:$nodeKey",
+      LocalActiveSpeechHighlight provides itemHighlight,
     ) {
       Box(modifier = Modifier.padding(horizontal = horizontalPadding).then(itemModifier)) {
         MarkdownElement(
