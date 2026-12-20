@@ -20,7 +20,11 @@ package dev.sasikanth.rss.reader.media.tts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.CancellationToken
+import org.intellij.markdown.parser.MarkdownParser
 
 class ArticleSpeechTextExtractorTest {
 
@@ -110,5 +114,108 @@ class ArticleSpeechTextExtractorTest {
       )
 
     assertEquals(listOf("Post.", "Fallback — readable summary."), segments)
+  }
+
+  @Test
+  fun extractSpeechSegmentsMapsAstBlocksAndSkipsCodeFences() {
+    val markdown =
+      """
+      # Section Heading
+
+      First sentence here. Second sentence follows.
+
+      ```kotlin
+      val ignored = true
+      ```
+
+      > Quoted thought.
+
+      - Bullet one item
+      - Bullet two item
+      """
+        .trimIndent()
+
+    val parser =
+      MarkdownParser(
+        flavour = GFMFlavourDescriptor(),
+        cancellationToken = CancellationToken.NonCancellable,
+      )
+    val root = parser.buildMarkdownTreeFromString(markdown)
+
+    val segments =
+      ArticleSpeechTextExtractor.extractSpeechSegments(
+        title = "Article Title",
+        markdownNode = root,
+        markdownContent = markdown,
+        fallbackDescription = "",
+      )
+
+    assertEquals("Article Title.", segments.first().text)
+    assertIs<ArticleSpeechTarget.Title>(segments.first().target)
+    assertFalse(segments.any { it.text.contains("ignored") })
+
+    val headingSegment = segments.first { it.text.contains("Section Heading") }
+    val headingTarget = assertIs<ArticleSpeechTarget.MarkdownBlock>(headingSegment.target)
+    assertEquals(0, headingTarget.blockIndex)
+    assertTrue(headingTarget.blockKey.startsWith("ATX_1:"))
+
+    val paragraphSegments =
+      segments.filter {
+        val target = it.target as? ArticleSpeechTarget.MarkdownBlock ?: return@filter false
+        markdown.substring(target.leafStartOffset, target.leafEndOffset).contains("First sentence")
+      }
+    assertTrue(paragraphSegments.isNotEmpty())
+    val paragraphTarget =
+      assertIs<ArticleSpeechTarget.MarkdownBlock>(paragraphSegments.first().target)
+    assertEquals(paragraphTarget.leafStartOffset, paragraphTarget.leafStartOffset)
+    assertEquals(0, paragraphTarget.segmentIndexInLeaf)
+
+    val quoteSegment = segments.first { it.text.contains("Quoted thought") }
+    val quoteTarget = assertIs<ArticleSpeechTarget.MarkdownBlock>(quoteSegment.target)
+    assertTrue(quoteTarget.blockKey.startsWith("BLOCK_QUOTE:"))
+
+    val bulletOne = segments.first { it.text.contains("Bullet one item") }
+    val bulletTwo = segments.first { it.text.contains("Bullet two item") }
+    val bulletOneTarget = assertIs<ArticleSpeechTarget.MarkdownBlock>(bulletOne.target)
+    val bulletTwoTarget = assertIs<ArticleSpeechTarget.MarkdownBlock>(bulletTwo.target)
+    assertEquals(bulletOneTarget.blockKey, bulletTwoTarget.blockKey)
+    assertTrue(bulletOneTarget.leafStartOffset < bulletTwoTarget.leafStartOffset)
+  }
+
+  @Test
+  fun extractSpeechSegmentsSkipsDuplicateTitleWhenFirstAstLeafMatches() {
+    val markdown = "Kotlin 2.4 Released\n\nThis update brings faster compilation."
+    val parser =
+      MarkdownParser(
+        flavour = GFMFlavourDescriptor(),
+        cancellationToken = CancellationToken.NonCancellable,
+      )
+    val root = parser.buildMarkdownTreeFromString(markdown)
+
+    val segments =
+      ArticleSpeechTextExtractor.extractSpeechSegments(
+        title = "Kotlin 2.4 Released",
+        markdownNode = root,
+        markdownContent = markdown,
+        fallbackDescription = "",
+      )
+
+    assertEquals(1, segments.count { it.text.startsWith("Kotlin 2.4 Released") })
+    assertIs<ArticleSpeechTarget.MarkdownBlock>(segments.first().target)
+  }
+
+  @Test
+  fun extractSpeechSegmentsUsesFallbackBodyWhenAstIsNull() {
+    val segments =
+      ArticleSpeechTextExtractor.extractSpeechSegments(
+        title = "Post",
+        markdownNode = null,
+        markdownContent = "",
+        fallbackDescription = "<p>Fallback summary text.</p>",
+      )
+
+    assertEquals(2, segments.size)
+    assertIs<ArticleSpeechTarget.Title>(segments[0].target)
+    assertIs<ArticleSpeechTarget.FallbackBody>(segments[1].target)
   }
 }

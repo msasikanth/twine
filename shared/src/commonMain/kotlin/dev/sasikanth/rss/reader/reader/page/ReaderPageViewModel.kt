@@ -35,6 +35,7 @@ import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.sync.PodcastChaptersCoordinator
 import dev.sasikanth.rss.reader.data.sync.PodcastCoverArtCoordinator
 import dev.sasikanth.rss.reader.media.AudioPlayer
+import dev.sasikanth.rss.reader.media.tts.ArticleSpeechSegment
 import dev.sasikanth.rss.reader.media.tts.ArticleSpeechTextExtractor
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.canLoadFullArticle
@@ -108,6 +109,23 @@ class ReaderPageViewModel(
       }
       .flowOn(dispatchersProvider.default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), State.Loading())
+
+  val speechSegments: StateFlow<List<ArticleSpeechSegment>> =
+    contentState
+      .map { state ->
+        val success = state as? State.Success
+        ArticleSpeechTextExtractor.extractSpeechSegments(
+          title = readerPost.title,
+          markdownNode = success?.node,
+          markdownContent = success?.content ?: "",
+          fallbackDescription = readerPost.description,
+        )
+      }
+      .flowOn(dispatchersProvider.default)
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+  private val _speechSourceContent = MutableStateFlow<String?>(null)
+  val speechSourceContent: StateFlow<String?> = _speechSourceContent
 
   val chapters: StateFlow<List<MediaChapter>> =
     combine(_contentState, postContentRepository.postContent(readerPost.id)) { markdown, postContent
@@ -208,6 +226,15 @@ class ReaderPageViewModel(
         )
       }
     }
+    audioPlayer.playbackState
+      .map { it.playingPostId == readerPost.id && it.isSpeech }
+      .distinctUntilChanged()
+      .onEach { isSpeechForPost ->
+        if (!isSpeechForPost) {
+          _speechSourceContent.value = null
+        }
+      }
+      .launchIn(viewModelScope)
   }
 
   fun playChapter(chapter: MediaChapter) {
@@ -274,20 +301,23 @@ class ReaderPageViewModel(
   }
 
   fun playArticleSpeech(voiceId: Int): Boolean {
+    val successState = contentState.value as? State.Success
     val segments =
-      ArticleSpeechTextExtractor.extractSegments(
+      ArticleSpeechTextExtractor.extractSpeechSegments(
         title = readerPost.title,
-        markdownContent = _contentState.value,
+        markdownNode = successState?.node,
+        markdownContent = successState?.content ?: _contentState.value,
         fallbackDescription = readerPost.description,
       )
     if (segments.isEmpty()) return false
 
+    _speechSourceContent.value = successState?.content
     audioPlayer.playSpeech(
       postId = readerPost.id,
       title = readerPost.title,
       artist = readerPost.feedName,
       coverUrl = readerPost.resolvePostListImageUrl(),
-      segments = segments,
+      segments = segments.map { it.text },
       voiceId = voiceId,
     )
     return true

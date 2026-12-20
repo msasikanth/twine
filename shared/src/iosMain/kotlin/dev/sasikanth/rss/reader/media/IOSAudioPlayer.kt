@@ -838,6 +838,11 @@ internal constructor(
         selectedSleepTimerOption = selectedSleepTimerOption,
         isSpeech = true,
         speechVoiceId = playingSpeechVoiceId,
+        speechSegmentIndex = activeSpeech.currentSegmentIndex,
+        speechSegmentPositionMs = activeSpeech.currentSegmentPositionMs,
+        speechSegmentDurationMs = activeSpeech.currentSegmentDurationMs,
+        speechSegmentSpeechStartMs = activeSpeech.currentSegmentSpeechStartMs,
+        speechSegmentSpeechEndMs = activeSpeech.currentSegmentSpeechEndMs,
       )
     }
 
@@ -911,6 +916,11 @@ internal constructor(
         selectedSleepTimerOption = selectedSleepTimerOption,
         isSpeech = false,
         speechVoiceId = null,
+        speechSegmentIndex = null,
+        speechSegmentPositionMs = 0L,
+        speechSegmentDurationMs = 0L,
+        speechSegmentSpeechStartMs = 0L,
+        speechSegmentSpeechEndMs = 0L,
       )
     }
 

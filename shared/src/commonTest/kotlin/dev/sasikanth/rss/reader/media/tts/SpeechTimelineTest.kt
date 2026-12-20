@@ -49,4 +49,29 @@ class SpeechTimelineTest {
     assertEquals(0L, SpeechTimeline.pcm16MonoDurationMs(48000, 0))
     assertEquals(1_000L, SpeechTimeline.pcm16MonoDurationMs(48000, 24000))
   }
+
+  @Test
+  fun detectActiveSpeechWindowTrimsLeadingAndTrailingSilence() {
+    val sampleRate = 1_000
+    val samples = FloatArray(500) // 500ms total
+    for (i in 100 until 350) {
+      samples[i] = if (i % 2 == 0) 0.5f else -0.5f
+    }
+    val pcm = floatsToPcm16Le(samples)
+
+    val window = SpeechTimeline.detectActiveSpeechWindow(pcm, sampleRate)
+    assertEquals(100L, window.startMs)
+    assertEquals(350L, window.endMs)
+    assertEquals(500L, window.totalDurationMs)
+  }
+
+  @Test
+  fun detectActiveSpeechWindowFallsBackForSilentOrEmptyPcm() {
+    val empty = SpeechTimeline.detectActiveSpeechWindow(ByteArray(0), 24000)
+    assertEquals(SpeechActiveWindowMs(0L, 0L, 0L), empty)
+
+    val silent = floatsToPcm16Le(FloatArray(200) { 0f })
+    val silentWindow = SpeechTimeline.detectActiveSpeechWindow(silent, 1_000)
+    assertEquals(SpeechActiveWindowMs(0L, 200L, 200L), silentWindow)
+  }
 }

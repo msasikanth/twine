@@ -126,9 +126,19 @@ class JvmAudioPlayerSpeechTest {
       awaitCondition { player.playbackState.value.isPlaying }
       assertTrue(player.playbackState.value.isSpeech)
       assertEquals(0, player.playbackState.value.speechVoiceId)
+      assertEquals(0, player.playbackState.value.speechSegmentIndex)
+      assertTrue(player.playbackState.value.speechSegmentDurationMs > 0L)
+      assertTrue(
+        player.playbackState.value.speechSegmentSpeechEndMs >=
+          player.playbackState.value.speechSegmentSpeechStartMs
+      )
 
       player.pause()
       awaitCondition { !player.playbackState.value.isPlaying }
+
+      val estimatedSegmentDurationMs = player.playbackState.value.duration / 3L
+      player.seekTo(estimatedSegmentDurationMs + 100L)
+      awaitCondition { player.playbackState.value.speechSegmentIndex == 1 }
 
       player.setSpeechVoice(5)
       assertEquals(5, player.playbackState.value.speechVoiceId)
@@ -141,6 +151,11 @@ class JvmAudioPlayerSpeechTest {
       player.stop()
       awaitCondition { player.playbackState.value == PlaybackState.Idle }
       assertFalse(player.playbackState.value.isSpeech)
+      assertEquals(null, player.playbackState.value.speechSegmentIndex)
+      assertEquals(0L, player.playbackState.value.speechSegmentPositionMs)
+      assertEquals(0L, player.playbackState.value.speechSegmentDurationMs)
+      assertEquals(0L, player.playbackState.value.speechSegmentSpeechStartMs)
+      assertEquals(0L, player.playbackState.value.speechSegmentSpeechEndMs)
     } finally {
       httpClient.close()
     }

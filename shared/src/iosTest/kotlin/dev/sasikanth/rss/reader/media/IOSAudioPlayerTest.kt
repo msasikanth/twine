@@ -121,6 +121,10 @@ class IOSAudioPlayerTest {
     assertTrue(audioPlayer.playbackState.value.isPlaying)
     assertEquals("article-1", audioPlayer.playbackState.value.playingPostId)
     assertEquals(3, audioPlayer.playbackState.value.speechVoiceId)
+    assertEquals(0, audioPlayer.playbackState.value.speechSegmentIndex)
+    assertEquals(6_000L, audioPlayer.playbackState.value.speechSegmentDurationMs)
+    assertEquals(100L, audioPlayer.playbackState.value.speechSegmentSpeechStartMs)
+    assertEquals(5_900L, audioPlayer.playbackState.value.speechSegmentSpeechEndMs)
 
     audioPlayer.setSpeechVoice(7)
     assertEquals(7, fakeSpeech.voiceId)
@@ -132,8 +136,10 @@ class IOSAudioPlayerTest {
     audioPlayer.resume()
     assertTrue(audioPlayer.playbackState.value.isPlaying)
 
-    audioPlayer.seekTo(5_000L)
-    assertEquals(5_000L, audioPlayer.playbackState.value.currentPosition)
+    audioPlayer.seekTo(7_000L)
+    assertEquals(7_000L, audioPlayer.playbackState.value.currentPosition)
+    assertEquals(1, audioPlayer.playbackState.value.speechSegmentIndex)
+    assertEquals(1_000L, audioPlayer.playbackState.value.speechSegmentPositionMs)
 
     audioPlayer.play(
       url = "https://example.invalid/podcast.mp3",
@@ -146,6 +152,11 @@ class IOSAudioPlayerTest {
 
     assertTrue(fakeSpeech.stopCount >= 1)
     assertFalse(audioPlayer.playbackState.value.isSpeech)
+    assertEquals(null, audioPlayer.playbackState.value.speechSegmentIndex)
+    assertEquals(0L, audioPlayer.playbackState.value.speechSegmentPositionMs)
+    assertEquals(0L, audioPlayer.playbackState.value.speechSegmentDurationMs)
+    assertEquals(0L, audioPlayer.playbackState.value.speechSegmentSpeechStartMs)
+    assertEquals(0L, audioPlayer.playbackState.value.speechSegmentSpeechEndMs)
     assertEquals("pod-1", audioPlayer.playbackState.value.playingPostId)
 
     audioPlayer.stop()
@@ -431,6 +442,12 @@ private class FakeSpeechPlaybackController : SpeechPlaybackController {
   override var durationMs: Long = 12_000L
   override var speed: Float = 1.0f
   override var voiceId: Int = 0
+  override var currentSegmentIndex: Int = 0
+  override var currentSegmentPositionMs: Long = 0L
+  override var currentSegmentDurationMs: Long = 0L
+  override var currentSegmentSpeechStartMs: Long = 0L
+  override var currentSegmentSpeechEndMs: Long = 0L
+  private var segmentCount: Int = 0
   var stopCount: Int = 0
   var onFinishedCallback: (() -> Unit)? = null
   var onStateChangedCallback: (() -> Unit)? = null
@@ -444,6 +461,14 @@ private class FakeSpeechPlaybackController : SpeechPlaybackController {
   ) {
     this.voiceId = voiceId
     this.speed = speed
+    this.currentSegmentIndex = 0
+    this.segmentCount = segments.size
+    val perSegment = if (segments.isNotEmpty()) durationMs / segments.size else 0L
+    this.currentSegmentPositionMs = 0L
+    this.currentSegmentDurationMs = perSegment
+    this.currentSegmentSpeechStartMs = 100L.coerceAtMost(perSegment)
+    this.currentSegmentSpeechEndMs =
+      (perSegment - 100L).coerceAtLeast(this.currentSegmentSpeechStartMs)
     this.isPlaying = true
     this.isBuffering = false
     this.currentPositionMs = 0L
@@ -464,6 +489,13 @@ private class FakeSpeechPlaybackController : SpeechPlaybackController {
 
   override fun seekTo(positionMs: Long) {
     currentPositionMs = positionMs
+    if (segmentCount > 0 && durationMs > 0L) {
+      val perSegment = durationMs / segmentCount
+      currentSegmentIndex =
+        if (perSegment > 0L) (positionMs / perSegment).toInt().coerceIn(0, segmentCount - 1) else 0
+      currentSegmentPositionMs =
+        if (perSegment > 0L) positionMs - (currentSegmentIndex * perSegment) else 0L
+    }
     onStateChangedCallback?.invoke()
   }
 
@@ -480,5 +512,10 @@ private class FakeSpeechPlaybackController : SpeechPlaybackController {
     isPlaying = false
     isBuffering = false
     currentPositionMs = 0L
+    currentSegmentIndex = 0
+    currentSegmentPositionMs = 0L
+    currentSegmentDurationMs = 0L
+    currentSegmentSpeechStartMs = 0L
+    currentSegmentSpeechEndMs = 0L
   }
 }

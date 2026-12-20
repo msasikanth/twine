@@ -342,6 +342,36 @@ class AndroidAudioPlayer(
       } else {
         null
       }
+    val speechSegmentIndex =
+      if (isSpeech && extras.containsKey(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_INDEX)) {
+        extras.getInt(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_INDEX)
+      } else {
+        null
+      }
+    val speechSegmentPositionMs =
+      if (isSpeech) {
+        extras.getLong(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_POSITION_MS, 0L)
+      } else {
+        0L
+      }
+    val speechSegmentDurationMs =
+      if (isSpeech) {
+        extras.getLong(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_DURATION_MS, 0L)
+      } else {
+        0L
+      }
+    val speechSegmentSpeechStartMs =
+      if (isSpeech) {
+        extras.getLong(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_SPEECH_START_MS, 0L)
+      } else {
+        0L
+      }
+    val speechSegmentSpeechEndMs =
+      if (isSpeech) {
+        extras.getLong(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_SPEECH_END_MS, 0L)
+      } else {
+        0L
+      }
     _playbackState.update {
       it.copy(
         isPlaying = player.isPlaying,
@@ -365,6 +395,11 @@ class AndroidAudioPlayer(
         selectedSleepTimerOption = selectedSleepTimerOption,
         isSpeech = isSpeech,
         speechVoiceId = speechVoiceId,
+        speechSegmentIndex = speechSegmentIndex,
+        speechSegmentPositionMs = speechSegmentPositionMs,
+        speechSegmentDurationMs = speechSegmentDurationMs,
+        speechSegmentSpeechStartMs = speechSegmentSpeechStartMs,
+        speechSegmentSpeechEndMs = speechSegmentSpeechEndMs,
       )
     }
   }

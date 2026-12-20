@@ -29,15 +29,21 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +56,9 @@ import dev.sasikanth.rss.reader.home.ui.FeaturedImage
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
 import dev.sasikanth.rss.reader.home.ui.featuredImageMemoryCacheKey
 import dev.sasikanth.rss.reader.home.ui.resolveDurationMetadata
+import dev.sasikanth.rss.reader.markdown.drawTwoTierSpeechHighlight
+import dev.sasikanth.rss.reader.markdown.rememberActiveSpeechWordRangeState
+import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -61,6 +70,7 @@ import dev.sasikanth.rss.reader.utils.ParallaxAlignment
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
+import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.readerPostByline
@@ -81,6 +91,13 @@ internal fun PostHeader(
   modifier: Modifier = Modifier,
   authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
+  isTitleSpeechHighlighted: Boolean = false,
+  speechSentenceHighlightColor: Color = Color.Unspecified,
+  speechWordHighlightColor: Color = Color.Unspecified,
+  activeSpeechSegmentIndex: Int? = null,
+  playbackStateFlow: StateFlow<PlaybackState>? = null,
+  isCurrentPage: Boolean = false,
+  onTitleHighlightBoundsMeasured: ((topInRootPx: Float, bottomInRootPx: Float) -> Unit)? = null,
 ) {
   Column(modifier = Modifier.fillMaxWidth().then(modifier)) {
     val title = readerPost.title
@@ -169,14 +186,75 @@ internal fun PostHeader(
       remember(title, description) { title.ifBlank { description }.truncateForDisplay() }
 
     Column(modifier = Modifier.padding(horizontal = 24.dp).then(bodyTransitionModifier)) {
-      BasicText(
-        modifier = headlineModifier,
-        text = displayTitle,
-        style = headlineStyle,
-        color = secondaryColorProducer,
-        maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
-        overflow = TextOverflow.Ellipsis,
-      )
+      if (isTitleSpeechHighlighted && displayTitle.isNotEmpty()) {
+        val titleRange = remember(displayTitle) { 0..(displayTitle.length - 1) }
+        val activeWordRangeState =
+          rememberActiveSpeechWordRangeState(
+            renderedText = displayTitle,
+            sentenceRange = titleRange,
+            segmentIndex = activeSpeechSegmentIndex,
+            playbackStateFlow = playbackStateFlow,
+            isCurrentPage = isCurrentPage,
+          )
+        var titleLayoutResult by remember(displayTitle) { mutableStateOf<TextLayoutResult?>(null) }
+        var titleRootTopPx by remember { mutableStateOf<Float?>(null) }
+        var titleLineTopPx by remember(displayTitle) { mutableStateOf<Float?>(null) }
+        var titleLineBottomPx by remember(displayTitle) { mutableStateOf<Float?>(null) }
+
+        LaunchedEffect(
+          titleRootTopPx,
+          titleLineTopPx,
+          titleLineBottomPx,
+          onTitleHighlightBoundsMeasured,
+        ) {
+          val callback = onTitleHighlightBoundsMeasured ?: return@LaunchedEffect
+          val rootTop = titleRootTopPx ?: return@LaunchedEffect
+          val lineTop = titleLineTopPx ?: return@LaunchedEffect
+          val lineBottom = titleLineBottomPx ?: return@LaunchedEffect
+          callback(rootTop + lineTop, rootTop + lineBottom)
+        }
+
+        BasicText(
+          modifier =
+            headlineModifier
+              .drawBehind {
+                val layout = titleLayoutResult ?: return@drawBehind
+                drawTwoTierSpeechHighlight(
+                  layoutResult = layout,
+                  sentenceRange = titleRange,
+                  wordRange = activeWordRangeState.value,
+                  sentenceColor = speechSentenceHighlightColor,
+                  wordColor = speechWordHighlightColor,
+                )
+              }
+              .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                  titleRootTopPx = coords.localToRoot(Offset.Zero).y
+                }
+              },
+          text = displayTitle,
+          style = headlineStyle,
+          color = secondaryColorProducer,
+          maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
+          overflow = TextOverflow.Ellipsis,
+          onTextLayout = { result ->
+            titleLayoutResult = result
+            if (result.lineCount > 0) {
+              titleLineTopPx = result.getLineTop(0)
+              titleLineBottomPx = result.getLineBottom(result.lineCount - 1)
+            }
+          },
+        )
+      } else {
+        BasicText(
+          modifier = headlineModifier,
+          text = displayTitle,
+          style = headlineStyle,
+          color = secondaryColorProducer,
+          maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
 
       if (authors.isNotEmpty()) {
         Spacer(Modifier.requiredHeight(8.dp))
