@@ -312,7 +312,9 @@ internal fun CommandPaletteDialog(
       ) {
         Column(modifier = Modifier.fillMaxWidth()) {
           Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(
@@ -324,35 +326,48 @@ internal fun CommandPaletteDialog(
 
             Spacer(Modifier.width(12.dp))
 
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-              if (query.isEmpty()) {
-                Text(
-                  text = stringResource(Res.string.commandPalettePlaceholder),
-                  style = MaterialTheme.typography.bodyLarge,
-                  color = colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+            BasicTextField(
+              state = queryState,
+              modifier = Modifier.weight(1f).focusRequester(focusRequester),
+              lineLimits = TextFieldLineLimits.SingleLine,
+              textStyle = MaterialTheme.typography.bodyLarge.copy(color = colorScheme.onSurface),
+              cursorBrush = SolidColor(colorScheme.primary),
+              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+              decorator = { innerTextField ->
+                Box(propagateMinConstraints = true, contentAlignment = Alignment.CenterStart) {
+                  if (query.isEmpty()) {
+                    Text(
+                      text = stringResource(Res.string.commandPalettePlaceholder),
+                      style = MaterialTheme.typography.bodyLarge,
+                      color = colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+
+                  innerTextField()
+                }
+              },
+            )
+
+            Spacer(Modifier.width(8.dp))
+
+            Box(
+              modifier = Modifier.requiredSize(IconButtonSize.Small.containerSize),
+              contentAlignment = Alignment.Center,
+            ) {
+              if (query.isNotEmpty()) {
+                IconButton(
+                  icon = TwineIcons.Close,
+                  contentDescription = stringResource(Res.string.commandPaletteClear),
+                  size = IconButtonSize.Small,
+                  tint = colorScheme.onSurfaceVariant,
+                  onClick = {
+                    queryState.clearText()
+                    focusRequester.requestFocus()
+                  },
                 )
               }
-
-              BasicTextField(
-                state = queryState,
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colorScheme.onSurface),
-                cursorBrush = SolidColor(colorScheme.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-              )
-            }
-
-            if (query.isNotEmpty()) {
-              IconButton(
-                icon = TwineIcons.Close,
-                contentDescription = stringResource(Res.string.commandPaletteClear),
-                size = IconButtonSize.Small,
-                tint = colorScheme.onSurfaceVariant,
-                onClick = { queryState.clearText() },
-              )
             }
           }
 
