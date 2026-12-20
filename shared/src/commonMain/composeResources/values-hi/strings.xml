@@ -275,6 +275,8 @@
   <string name="cdWatchVideo">Watch video</string>
   <string name="enableAutoSyncTitle">Enable auto sync</string>
   <string name="enableAutoSyncDesc">When turned-on, feeds will be updated in the background</string>
+  <string name="settingsSyncOnAppLaunchTitle">Sync on app launch</string>
+  <string name="settingsSyncOnAppLaunchSubtitle">Fetch updates whenever Twine starts</string>
   <string name="showFeedFavIconTitle">Show feed fav icon</string>
   <string name="showFeedFavIconDesc">When turned-off, the feed icon will be displayed instead of the website's favicon</string>
   <string name="settingsShowFeaturedSectionTitle">चुनिंदा सेक्शन दिखाएँ</string>
