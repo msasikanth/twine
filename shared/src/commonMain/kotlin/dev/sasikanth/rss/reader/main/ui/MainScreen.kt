@@ -103,6 +103,7 @@ import dev.sasikanth.rss.reader.ui.TwineMotionScheme
 import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -575,6 +576,7 @@ internal fun MainScreen(
   }
 
   val isBackHandlingDrawer = isDrawerOpen && (hasFloatingDrawerDeck || platform !is Platform.Apple)
+  SuppressShortcuts(enabled = isDrawerOpen)
   NavigationEventHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
     isBackEnabled = !isModalOpen && (isBackHandlingDrawer || !canHandleBack || canResetActiveSource),

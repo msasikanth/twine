@@ -117,6 +117,7 @@ import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import dev.sasikanth.rss.reader.utils.formatPrimaryShortcut
 import dev.sasikanth.rss.reader.utils.matchesPrimaryShortcut
 import org.jetbrains.compose.resources.stringResource
@@ -236,6 +237,8 @@ internal fun CommandPaletteDialog(
   }
 
   val colorScheme = AppTheme.colorScheme
+
+  SuppressShortcuts()
 
   Dialog(
     onDismissRequest = onDismiss,

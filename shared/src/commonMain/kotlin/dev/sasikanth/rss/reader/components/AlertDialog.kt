@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 
 @Composable
 fun AlertDialog(
@@ -34,6 +35,8 @@ fun AlertDialog(
   text: String? = null,
   dismissText: String? = null,
 ) {
+  SuppressShortcuts()
+
   AlertDialog(
     modifier = modifier,
     onDismissRequest = onDismiss,

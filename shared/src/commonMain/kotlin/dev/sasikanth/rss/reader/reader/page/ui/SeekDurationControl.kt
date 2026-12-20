@@ -112,6 +112,7 @@ import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -576,6 +577,7 @@ private fun <T> InlineOptionPickerPopup(
   onExitFinished: () -> Unit,
 ) {
   val density = LocalDensity.current
+  SuppressShortcuts(enabled = visible && !isHoldingGesture)
   val layoutDirection = LocalLayoutDirection.current
   val isRtl = layoutDirection == LayoutDirection.Rtl
   val colorScheme = AppTheme.colorScheme

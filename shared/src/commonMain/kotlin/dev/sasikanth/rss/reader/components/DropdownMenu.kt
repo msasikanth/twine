@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 
 private class DropdownExpandTracker(var everExpanded: Boolean = false)
 
@@ -59,6 +60,8 @@ internal fun DropdownMenu(
     tracker.everExpanded = true
   }
   if (!tracker.everExpanded) return
+
+  SuppressShortcuts(enabled = expanded)
 
   androidx.compose.material3.DropdownMenu(
     expanded = expanded,
