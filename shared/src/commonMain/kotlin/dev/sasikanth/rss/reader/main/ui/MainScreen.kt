@@ -316,7 +316,9 @@ internal fun MainScreen(
 
   if (foldablePaneHostState != null) {
     SideEffect {
-      foldablePaneHostState.selectedDestination = selectedDestination
+      if (mainCommandBridge?.pendingDestination?.value == null) {
+        foldablePaneHostState.selectedDestination = selectedDestination
+      }
       foldablePaneHostState.feedsViewModel = feedsViewModel
       foldablePaneHostState.onDestinationSelected = navigateToDestination
     }

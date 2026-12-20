@@ -16,7 +16,10 @@
  */
 package dev.sasikanth.rss.reader.app
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,7 +49,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.VerticalDragHandle
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldValue
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
@@ -69,6 +74,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -166,10 +172,12 @@ import dev.sasikanth.rss.reader.ui.AppAmbientBackdropLayer
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
 import dev.sasikanth.rss.reader.ui.ContentWashShaderWarmup
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
@@ -1141,9 +1149,50 @@ fun App(
                   Modifier
                 }
 
+              val scaffoldAlphaState =
+                scaffoldStateTransition.animateFloat(
+                  transitionSpec = {
+                    if (targetState.isTwoPaneExpanded()) {
+                      tween(durationMillis = 160, delayMillis = 180, easing = FastOutSlowInEasing)
+                    } else {
+                      FloatingExitEffectSpec
+                    }
+                  },
+                  label = "dragHandleScaffoldAlpha",
+                ) { value ->
+                  if (value.isTwoPaneExpanded()) 1f else 0f
+                }
+
+              val navTransition = LocalNavAnimatedContentScopeOrNull.current?.transition
+              val navAlphaState =
+                if (navTransition != null) {
+                  navTransition.animateFloat(
+                    transitionSpec = {
+                      if (targetState == EnterExitState.Visible) {
+                        tween(durationMillis = 180, delayMillis = 120, easing = FastOutSlowInEasing)
+                      } else {
+                        FloatingExitEffectSpec
+                      }
+                    },
+                    label = "dragHandleNavAlpha",
+                  ) { enterExitState ->
+                    if (enterExitState == EnterExitState.Visible) 1f else 0f
+                  }
+                } else {
+                  null
+                }
+
               VerticalDragHandle(
                 modifier =
                   dragHandleInsetModifier
+                    .graphicsLayer {
+                      alpha =
+                        if (isTwoPaneState.value) {
+                          scaffoldAlphaState.value * (navAlphaState?.value ?: 1f)
+                        } else {
+                          0f
+                        }
+                    }
                     .pointerHoverIcon(horizontalResizePointerIcon)
                     .onPlaced { coordinates ->
                       dividerCenterRef.value =
@@ -1836,4 +1885,13 @@ internal fun calculateReaderPaneWidth(
   minReaderPaneWidth: Dp,
 ): Dp {
   return (windowWidth - partitionSpacerWidth - listPaneWidth).coerceAtLeast(minReaderPaneWidth)
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+internal fun ThreePaneScaffoldValue.isTwoPaneExpanded(): Boolean {
+  var count = 0
+  if (primary == PaneAdaptedValue.Expanded) count++
+  if (secondary == PaneAdaptedValue.Expanded) count++
+  if (tertiary == PaneAdaptedValue.Expanded) count++
+  return count == 2
 }

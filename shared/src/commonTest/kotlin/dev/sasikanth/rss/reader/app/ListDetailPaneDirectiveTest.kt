@@ -18,7 +18,9 @@
 package dev.sasikanth.rss.reader.app
 
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
@@ -823,6 +825,58 @@ class ListDetailPaneDirectiveTest {
         fromScreen = FromScreen.Downloads,
         hasSettingsDetailParent = true,
       ),
+    )
+  }
+
+  @Test
+  fun isTwoPaneExpanded_returnsTrueOnlyWhenExactlyTwoPanesAreExpanded() {
+    assertFalse(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Hidden,
+          secondary = PaneAdaptedValue.Hidden,
+          tertiary = PaneAdaptedValue.Hidden,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertFalse(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Expanded,
+          secondary = PaneAdaptedValue.Hidden,
+          tertiary = PaneAdaptedValue.Hidden,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertTrue(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Expanded,
+          secondary = PaneAdaptedValue.Expanded,
+          tertiary = PaneAdaptedValue.Hidden,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertTrue(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Hidden,
+          secondary = PaneAdaptedValue.Expanded,
+          tertiary = PaneAdaptedValue.Expanded,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertTrue(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Expanded,
+          secondary = PaneAdaptedValue.Hidden,
+          tertiary = PaneAdaptedValue.Expanded,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertFalse(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Expanded,
+          secondary = PaneAdaptedValue.Expanded,
+          tertiary = PaneAdaptedValue.Expanded,
+        )
+        .isTwoPaneExpanded()
     )
   }
 }
