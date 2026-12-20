@@ -17,6 +17,27 @@
 
 package dev.sasikanth.rss.reader.media.tts
 
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
+import org.intellij.markdown.ast.ASTNode
+
+sealed interface ArticleSpeechTarget {
+  data object Title : ArticleSpeechTarget
+
+  data class MarkdownBlock(
+    val blockKey: String,
+    val blockIndex: Int,
+    val leafStartOffset: Int,
+    val leafEndOffset: Int,
+    val leafSegments: List<String>,
+    val segmentIndexInLeaf: Int,
+  ) : ArticleSpeechTarget
+
+  data object FallbackBody : ArticleSpeechTarget
+}
+
+data class ArticleSpeechSegment(val index: Int, val text: String, val target: ArticleSpeechTarget)
+
 object ArticleSpeechTextExtractor {
 
   private const val MIN_SEGMENT_CHARS = 40
@@ -96,6 +117,139 @@ object ArticleSpeechTextExtractor {
     }
 
     return segments.map { it.trim() }.filter { it.isNotBlank() }
+  }
+
+  fun extractSpeechSegments(
+    title: String,
+    markdownNode: ASTNode?,
+    markdownContent: String,
+    fallbackDescription: String,
+  ): List<ArticleSpeechSegment> {
+    if (markdownNode == null || markdownContent.isBlank()) {
+      val cleanTitle = cleanInlineText(title)
+      val bodySource = markdownContent.takeIf { it.isNotBlank() } ?: fallbackDescription
+      val paragraphs = cleanBodyParagraphs(bodySource)
+      val firstParagraph = paragraphs.firstOrNull()
+      val titleAlreadyIncluded =
+        cleanTitle.isNotBlank() &&
+          firstParagraph != null &&
+          firstParagraph.normalizeForComparison().startsWith(cleanTitle.normalizeForComparison())
+
+      val allTexts =
+        extractSegments(
+          title = title,
+          markdownContent = markdownContent,
+          fallbackDescription = fallbackDescription,
+        )
+      val hasPrependedTitle = cleanTitle.isNotBlank() && !titleAlreadyIncluded
+      return allTexts.mapIndexed { index, text ->
+        val target =
+          if (hasPrependedTitle && index == 0) {
+            ArticleSpeechTarget.Title
+          } else {
+            ArticleSpeechTarget.FallbackBody
+          }
+        ArticleSpeechSegment(index = index, text = text, target = target)
+      }
+    }
+
+    val cleanTitle = cleanInlineText(title)
+    data class LeafExtraction(
+      val blockKey: String,
+      val blockIndex: Int,
+      val leafNode: ASTNode,
+      val firstParagraph: String,
+      val leafSegments: List<String>,
+    )
+
+    val leaves = mutableListOf<LeafExtraction>()
+    markdownNode.children.forEachIndexed { blockIndex, childNode ->
+      val blockKey = "${childNode.type.name}:${childNode.startOffset}:${childNode.endOffset}"
+      val speakableNodes = collectSpeakableLeaves(childNode)
+      for (leafNode in speakableNodes) {
+        val start = leafNode.startOffset.coerceIn(0, markdownContent.length)
+        val end = leafNode.endOffset.coerceIn(start, markdownContent.length)
+        val rawSlice = markdownContent.substring(start, end)
+        val cleanedParagraphs = cleanBodyParagraphs(rawSlice)
+        if (cleanedParagraphs.isEmpty()) continue
+
+        val leafSegments = mutableListOf<String>()
+        for (paragraph in cleanedParagraphs) {
+          val sentences = splitIntoSentences(paragraph)
+          val merged = mergeShortFragments(sentences)
+          for (sentence in merged) {
+            leafSegments += splitLongSegment(sentence)
+          }
+        }
+        val trimmedSegments = leafSegments.map { it.trim() }.filter { it.isNotBlank() }
+        if (trimmedSegments.isEmpty()) continue
+
+        leaves +=
+          LeafExtraction(
+            blockKey = blockKey,
+            blockIndex = blockIndex,
+            leafNode = leafNode,
+            firstParagraph = cleanedParagraphs.first(),
+            leafSegments = trimmedSegments,
+          )
+      }
+    }
+
+    val result = mutableListOf<ArticleSpeechSegment>()
+    val firstParagraph = leaves.firstOrNull()?.firstParagraph
+    val titleAlreadyIncluded =
+      cleanTitle.isNotBlank() &&
+        firstParagraph != null &&
+        firstParagraph.normalizeForComparison().startsWith(cleanTitle.normalizeForComparison())
+
+    if (cleanTitle.isNotBlank() && !titleAlreadyIncluded) {
+      result +=
+        ArticleSpeechSegment(
+          index = result.size,
+          text = ensureSentenceEnding(cleanTitle),
+          target = ArticleSpeechTarget.Title,
+        )
+    }
+
+    for (leaf in leaves) {
+      leaf.leafSegments.forEachIndexed { segmentIndexInLeaf, segmentText ->
+        result +=
+          ArticleSpeechSegment(
+            index = result.size,
+            text = segmentText,
+            target =
+              ArticleSpeechTarget.MarkdownBlock(
+                blockKey = leaf.blockKey,
+                blockIndex = leaf.blockIndex,
+                leafStartOffset = leaf.leafNode.startOffset,
+                leafEndOffset = leaf.leafNode.endOffset,
+                leafSegments = leaf.leafSegments,
+                segmentIndexInLeaf = segmentIndexInLeaf,
+              ),
+          )
+      }
+    }
+
+    return result
+  }
+
+  private fun collectSpeakableLeaves(node: ASTNode): List<ASTNode> {
+    return when (node.type) {
+      MarkdownElementTypes.CODE_FENCE,
+      MarkdownElementTypes.CODE_BLOCK,
+      MarkdownTokenTypes.HORIZONTAL_RULE,
+      MarkdownElementTypes.LINK_DEFINITION,
+      MarkdownTokenTypes.EOL,
+      MarkdownTokenTypes.WHITE_SPACE -> emptyList()
+      MarkdownElementTypes.BLOCK_QUOTE,
+      MarkdownElementTypes.UNORDERED_LIST,
+      MarkdownElementTypes.ORDERED_LIST -> node.children.flatMap(::collectSpeakableLeaves)
+      MarkdownElementTypes.LIST_ITEM -> {
+        val childLeaves = node.children.flatMap(::collectSpeakableLeaves)
+        childLeaves.ifEmpty { listOf(node) }
+      }
+      else -> listOf(node)
+    }
   }
 
   private fun cleanBodyParagraphs(raw: String): List<String> {
