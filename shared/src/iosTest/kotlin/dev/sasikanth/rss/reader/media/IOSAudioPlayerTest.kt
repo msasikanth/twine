@@ -95,6 +95,63 @@ class IOSAudioPlayerTest {
   }
 
   @Test
+  fun speechPlaybackSupportsControlsAndMutualExclusionWithPodcast() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val fakePlayer = FakePlatformAudioPlayer()
+    val fakeSpeech = FakeSpeechPlaybackController()
+    val audioPlayer =
+      IOSAudioPlayer(
+        dispatchersProvider = TestDispatchersProvider(dispatcher),
+        platformPlayer = fakePlayer,
+        speechPlayerFactory = { fakeSpeech },
+      )
+
+    assertTrue(audioPlayer.isSpeechAvailable)
+    audioPlayer.playSpeech(
+      postId = "article-1",
+      title = "Article Title",
+      artist = "Feed Name",
+      coverUrl = null,
+      segments = listOf("First sentence.", "Second sentence."),
+      voiceId = 3,
+    )
+    runCurrent()
+
+    assertTrue(audioPlayer.playbackState.value.isSpeech)
+    assertTrue(audioPlayer.playbackState.value.isPlaying)
+    assertEquals("article-1", audioPlayer.playbackState.value.playingPostId)
+    assertEquals(3, audioPlayer.playbackState.value.speechVoiceId)
+
+    audioPlayer.setSpeechVoice(7)
+    assertEquals(7, fakeSpeech.voiceId)
+    assertEquals(7, audioPlayer.playbackState.value.speechVoiceId)
+
+    audioPlayer.pause()
+    assertFalse(audioPlayer.playbackState.value.isPlaying)
+
+    audioPlayer.resume()
+    assertTrue(audioPlayer.playbackState.value.isPlaying)
+
+    audioPlayer.seekTo(5_000L)
+    assertEquals(5_000L, audioPlayer.playbackState.value.currentPosition)
+
+    audioPlayer.play(
+      url = "https://example.invalid/podcast.mp3",
+      title = "Podcast",
+      artist = "Show",
+      coverUrl = null,
+      postId = "pod-1",
+    )
+    runCurrent()
+
+    assertTrue(fakeSpeech.stopCount >= 1)
+    assertFalse(audioPlayer.playbackState.value.isSpeech)
+    assertEquals("pod-1", audioPlayer.playbackState.value.playingPostId)
+
+    audioPlayer.stop()
+  }
+
+  @Test
   fun prefersLocalDownloadedFilePathAndPreservesRemotePlayingUrl() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val fakePlayer = FakePlatformAudioPlayer()
@@ -364,5 +421,64 @@ private class FakePlatformAudioPlayer : PlatformAudioPlayer {
 
   override fun setNowPlayingInfo(info: Map<Any?, Any?>?) {
     nowPlayingInfo = info
+  }
+}
+
+private class FakeSpeechPlaybackController : SpeechPlaybackController {
+  override var isPlaying: Boolean = false
+  override var isBuffering: Boolean = false
+  override var currentPositionMs: Long = 0L
+  override var durationMs: Long = 12_000L
+  override var speed: Float = 1.0f
+  override var voiceId: Int = 0
+  var stopCount: Int = 0
+  var onFinishedCallback: (() -> Unit)? = null
+  var onStateChangedCallback: (() -> Unit)? = null
+
+  override fun start(
+    segments: List<String>,
+    voiceId: Int,
+    speed: Float,
+    onStateChanged: () -> Unit,
+    onFinished: () -> Unit,
+  ) {
+    this.voiceId = voiceId
+    this.speed = speed
+    this.isPlaying = true
+    this.isBuffering = false
+    this.currentPositionMs = 0L
+    this.onStateChangedCallback = onStateChanged
+    this.onFinishedCallback = onFinished
+    onStateChanged()
+  }
+
+  override fun pause() {
+    isPlaying = false
+    onStateChangedCallback?.invoke()
+  }
+
+  override fun resume() {
+    isPlaying = true
+    onStateChangedCallback?.invoke()
+  }
+
+  override fun seekTo(positionMs: Long) {
+    currentPositionMs = positionMs
+    onStateChangedCallback?.invoke()
+  }
+
+  override fun setSpeed(speed: Float) {
+    this.speed = speed
+  }
+
+  override fun setVoice(voiceId: Int) {
+    this.voiceId = voiceId
+  }
+
+  override fun stop() {
+    stopCount++
+    isPlaying = false
+    isBuffering = false
+    currentPositionMs = 0L
   }
 }

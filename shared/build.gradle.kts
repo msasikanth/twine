@@ -70,6 +70,7 @@ kotlin {
       "-linker-option", "-framework", "-linker-option", "AVFoundation",
       "-linker-option", "-framework", "-linker-option", "AVKit",
       "-linker-option", "-framework", "-linker-option", "MediaPlayer",
+      "-linker-option", "-lbz2",
     )
   // spotless:on
 
@@ -92,6 +93,10 @@ kotlin {
 
       export(projects.core.base)
       export(libs.crashkios.bugsnag)
+    }
+
+    iOSTarget.compilations.getByName("main").cinterops.create("bz2") {
+      defFile(project.file("src/nativeInterop/cinterop/bz2.def"))
     }
   }
 
