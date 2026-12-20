@@ -34,6 +34,7 @@ import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
+import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthManager
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthResult
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
@@ -88,7 +89,7 @@ class AppViewModel(
   val authError: SharedFlow<OAuthResult.Failure> = _authError.asSharedFlow()
 
   init {
-    refreshFeedsIfExpired()
+    refreshFeedsOnLaunch()
     setupSessionTracking()
     migrateLegacyAppIcon()
     restoreAppIcon()
@@ -354,10 +355,16 @@ class AppViewModel(
     viewModelScope.launch { appIconManager.restoreIcon(settingsRepository.appIcon.first()) }
   }
 
-  private fun refreshFeedsIfExpired() {
+  private fun refreshFeedsOnLaunch() {
     viewModelScope.launch {
       delay(1500.milliseconds)
-      if (refreshPolicy.hasExpired()) {
+      if (
+        shouldTriggerLaunchSync(
+          syncOnAppLaunch = settingsRepository.syncOnAppLaunch.first(),
+          hasRefreshPolicyExpired = refreshPolicy::hasExpired,
+          syncState = syncCoordinator.syncState.value,
+        )
+      ) {
         syncCoordinator.triggerPull()
       }
     }
@@ -390,3 +397,12 @@ private data class ReaderAppearanceSettings(
   val fontScaleFactor: Float,
   val lineHeightScaleFactor: Float,
 )
+
+internal suspend fun shouldTriggerLaunchSync(
+  syncOnAppLaunch: Boolean,
+  hasRefreshPolicyExpired: suspend () -> Boolean,
+  syncState: SyncState,
+): Boolean {
+  if (syncState is SyncState.InProgress) return false
+  return syncOnAppLaunch || hasRefreshPolicyExpired()
+}

@@ -63,6 +63,7 @@ class SettingsRepository(
   private val appThemeModeKey = stringPreferencesKey("pref_app_theme_mode_v2")
   private val useAmoledKey = booleanPreferencesKey("use_amoled")
   private val enableAutoSyncKey = booleanPreferencesKey("enable_auto_sync")
+  private val syncOnAppLaunchKey = booleanPreferencesKey("sync_on_app_launch")
   private val showFeedFavIconKey = booleanPreferencesKey("show_feed_fav_icon")
   private val feedFavIconDefaultsAppliedKey =
     booleanPreferencesKey("feed_fav_icon_defaults_applied")
@@ -176,6 +177,11 @@ class SettingsRepository(
   val enableAutoSync: Flow<Boolean> =
     dataStore.data
       .map { preferences -> preferences[enableAutoSyncKey] ?: true }
+      .distinctUntilChanged()
+
+  val syncOnAppLaunch: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[syncOnAppLaunchKey] ?: false }
       .distinctUntilChanged()
 
   val showFeedFavIcon: Flow<Boolean> =
@@ -423,6 +429,10 @@ class SettingsRepository(
 
   suspend fun toggleAutoSync(value: Boolean) {
     dataStore.edit { preferences -> preferences[enableAutoSyncKey] = value }
+  }
+
+  suspend fun toggleSyncOnAppLaunch(value: Boolean) {
+    dataStore.edit { preferences -> preferences[syncOnAppLaunchKey] = value }
   }
 
   suspend fun toggleShowFeedFavIcon(value: Boolean) {

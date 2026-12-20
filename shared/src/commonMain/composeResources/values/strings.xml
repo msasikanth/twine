@@ -280,6 +280,8 @@
   <string name="cdWatchVideo">Watch video</string>
   <string name="enableAutoSyncTitle">Enable background sync</string>
   <string name="enableAutoSyncDesc">Articles will be fetched in the background</string>
+  <string name="settingsSyncOnAppLaunchTitle">Sync on app launch</string>
+  <string name="settingsSyncOnAppLaunchSubtitle">Fetch updates whenever Twine starts</string>
   <string name="showFeedFavIconTitle">Use website icons for new feeds</string>
   <string name="showFeedFavIconDesc">Sets which icon newly added feeds start with. You can change it per feed at any time.</string>
   <string name="settingsShowFeaturedSectionTitle">Show featured section</string>

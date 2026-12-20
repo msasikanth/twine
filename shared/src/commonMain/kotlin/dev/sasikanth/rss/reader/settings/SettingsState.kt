@@ -88,6 +88,7 @@ data class SettingsState(
   val articleTtsModelState: ArticleTtsModelState = ArticleTtsModelState.Unsupported,
   val articleTtsModelDisplayName: String = "",
   val articleTtsEstimatedDownloadBytes: Long = 0L,
+  val syncOnAppLaunch: Boolean = false,
 ) {
 
   val isSubscribed: Boolean
