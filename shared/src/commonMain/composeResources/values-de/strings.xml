@@ -177,8 +177,6 @@
   <string name="cdLoadFullArticle">Vollständigen Beitrag laden</string>
   <string name="enableAutoSyncTitle">Hintergrundsynchronisation aktivieren</string>
   <string name="enableAutoSyncDesc">Beiträge werden im Hintergrund abgerufen</string>
-  <string name="showFeedFavIconTitle">Feed-Favoriten-Symbol anzeigen</string>
-  <string name="showFeedFavIconDesc">Wenn ausgeschaltet, wird das Feed-Symbol anstelle des Favoriten-Symbols der Website angezeigt</string>
   <string name="settingsShowFeaturedSectionTitle">Empfohlen Bereich anzeigen</string>
   <string name="settingsShowFeaturedSectionSubtitle">Zeigt ein Karussell mit den neuesten Beiträgen an</string>
   <string name="hidePostsFromHome">Auf der Startseite ausblenden</string>

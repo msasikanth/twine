@@ -73,6 +73,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -397,5 +398,37 @@ class OpmlManagerTest {
 
     val opmlLogs = logWriter.logs.filter { it.tag == "OPMLImport" }
     assertTrue(opmlLogs.isEmpty(), "Expected no OPMLImport logs on cancel, got: $opmlLogs")
+  }
+
+  @Test
+  fun importDefaultsToFeedProvidedIconForSharedFavIconHosts() = runTest {
+    val regularFeedUrl = "https://example.com/feed.xml"
+    val mastodonFeedUrl = "https://mastodon.social/@Gargron.rss"
+    val rssXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0">
+        <channel>
+          <title>Feed</title>
+          <link>https://example.com</link>
+          <description>Description</description>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val (opmlManager, rssRepository) =
+      createOpmlManager(createDispatchers(testScheduler)) { _ -> HttpStatusCode.OK to rssXml }
+
+    opmlManager.import(
+      listOf(
+        OpmlFeed(title = "Regular Feed", link = regularFeedUrl),
+        OpmlFeed(title = "Mastodon Feed", link = mastodonFeedUrl),
+      )
+    )
+
+    val feedsByLink = rssRepository.allFeedsBlocking().associateBy { it.link }
+    assertTrue(feedsByLink.getValue(regularFeedUrl).showFeedFavIcon)
+    assertFalse(feedsByLink.getValue(mastodonFeedUrl).showFeedFavIcon)
   }
 }

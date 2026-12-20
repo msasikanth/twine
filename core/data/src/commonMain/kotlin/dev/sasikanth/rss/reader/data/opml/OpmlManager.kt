@@ -22,6 +22,7 @@ import co.touchlab.stately.concurrency.AtomicInt
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
+import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.utils.Constants.BACKUP_FILE_EXTENSION
@@ -339,7 +340,7 @@ class OpmlManager(
     return rssRepository.upsertFeedWithPosts(
       feedPayload = feedFetcherResult.feedPayload,
       title = feed.title,
-      showWebsiteFavIcon = settingsRepository.showFeedFavIcon.first(),
+      showWebsiteFavIcon = !UrlUtils.prefersFeedProvidedIcon(feedFetcherResult.feedPayload.link),
       alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first(),
       updateWidgets = false,
     )

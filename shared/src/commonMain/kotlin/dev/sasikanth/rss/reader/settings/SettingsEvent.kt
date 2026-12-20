@@ -44,8 +44,6 @@ sealed interface SettingsEvent {
 
   data class ToggleSyncOnAppLaunch(val value: Boolean) : SettingsEvent
 
-  data class ToggleShowFeedFavIcon(val value: Boolean) : SettingsEvent
-
   data class ToggleShowFeaturedSection(val value: Boolean) : SettingsEvent
 
   data class ToggleShowPinnedSources(val value: Boolean) : SettingsEvent

@@ -125,7 +125,6 @@ import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.toFontFamily
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
-import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.rememberSelectionListState
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
@@ -156,8 +155,6 @@ import twine.shared.generated.resources.settingsShowUnreadCountTitle
 import twine.shared.generated.resources.settingsThemeAuto
 import twine.shared.generated.resources.settingsThemeDark
 import twine.shared.generated.resources.settingsThemeLight
-import twine.shared.generated.resources.showFeedFavIconDesc
-import twine.shared.generated.resources.showFeedFavIconTitle
 import twine.shared.generated.resources.themeVariantAmber
 import twine.shared.generated.resources.themeVariantAqua
 import twine.shared.generated.resources.themeVariantCoral
@@ -436,15 +433,6 @@ private fun SettingsAppearanceContent(
               onValueChanged = { dispatch(SettingsEvent.ToggleShowUnreadPostsCount(it)) },
             )
           }
-
-          item(key = "feed-favicon-switch", contentType = "switch") {
-            SettingsSwitchItem(
-              title = stringResource(Res.string.showFeedFavIconTitle),
-              subtitle = stringResource(Res.string.showFeedFavIconDesc),
-              checked = state.showFeedFavIcon,
-              onValueChanged = { dispatch(SettingsEvent.ToggleShowFeedFavIcon(it)) },
-            )
-          }
         }
 
         VerticalScrollbar(
@@ -571,9 +559,8 @@ private fun LayoutPickerRow(
 @Composable
 private fun LayoutPreview(homeViewMode: HomeViewMode, previewFontScale: Float) {
   val timeZone = TimeZone.currentSystemDefault()
-  val showFeedFavIcon = LocalShowFeedFavIconSetting.current
   val mockPost =
-    remember(showFeedFavIcon) {
+    remember(timeZone) {
       ResolvedPost(
         id = "1",
         sourceId = "1",
@@ -593,7 +580,7 @@ private fun LayoutPreview(homeViewMode: HomeViewMode, previewFontScale: Float) {
         feedHomepageLink =
           "https://platform.theverge.com/wp-content/uploads/sites/2/2025/01/verge-rss-large_80b47e.png?w=150&h=150&crop=1",
         alwaysFetchFullArticle = false,
-        showFeedFavIcon = showFeedFavIcon,
+        showFeedFavIcon = true,
         feedContentReadingTime = 2,
       )
     }

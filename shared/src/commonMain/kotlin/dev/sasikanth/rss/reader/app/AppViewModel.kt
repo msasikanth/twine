@@ -112,7 +112,6 @@ class AppViewModel(
           settingsRepository.appThemeMode,
           settingsRepository.useAmoled,
           settingsRepository.themeVariant,
-          settingsRepository.showFeedFavIcon,
           settingsRepository.appFontStyle,
           ::AppAppearanceSettings,
         ),
@@ -134,7 +133,6 @@ class AppViewModel(
             appThemeMode = appearanceSettings.appThemeMode,
             useAmoled = appearanceSettings.useAmoled,
             themeVariant = appearanceSettings.themeVariant,
-            showFeedFavIcon = appearanceSettings.showFeedFavIcon,
             appFont = appearanceSettings.appFont,
             appFontScaleFactor = appFontScaleFactor,
             showReaderView = showReaderView,
@@ -388,7 +386,6 @@ private data class AppAppearanceSettings(
   val appThemeMode: AppThemeMode,
   val useAmoled: Boolean,
   val themeVariant: ThemeVariant,
-  val showFeedFavIcon: Boolean,
   val appFont: AppFont,
 )
 
