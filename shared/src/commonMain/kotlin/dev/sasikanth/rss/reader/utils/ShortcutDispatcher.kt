@@ -21,9 +21,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.navigationevent.NavigationEventInput
+
+enum class ShortcutScope {
+  Global,
+  Screen,
+}
 
 /**
  * Routes shortcuts from the window rather than from whichever composable currently holds focus.
@@ -36,14 +44,53 @@ import androidx.compose.ui.input.key.KeyEvent
 @Stable
 class ShortcutDispatcher {
 
-  private val handlers = mutableListOf<(KeyEvent) -> Boolean>()
+  private data class Entry(val scope: ShortcutScope, val handler: (KeyEvent) -> Boolean)
 
-  fun register(handler: (KeyEvent) -> Boolean) {
-    handlers += handler
+  private val handlers = mutableListOf<Entry>()
+  private var modalOverlayCount by mutableIntStateOf(0)
+  private var textInputCount by mutableIntStateOf(0)
+
+  val hasActiveModalOverlay: Boolean
+    get() = modalOverlayCount > 0
+
+  val isTextInputActive: Boolean
+    get() = textInputCount > 0
+
+  fun register(
+    scope: ShortcutScope = ShortcutScope.Screen,
+    handler: (KeyEvent) -> Boolean,
+  ): () -> Unit {
+    val entry = Entry(scope = scope, handler = handler)
+    handlers += entry
+    var released = false
+    return {
+      if (!released) {
+        released = true
+        handlers.remove(entry)
+      }
+    }
   }
 
-  fun unregister(handler: (KeyEvent) -> Boolean) {
-    handlers -= handler
+  fun acquireModalOverlay(): () -> Unit {
+    modalOverlayCount++
+    var released = false
+    return {
+      if (!released) {
+        released = true
+        modalOverlayCount = (modalOverlayCount - 1).coerceAtLeast(0)
+      }
+    }
+  }
+
+  fun acquireTextInput(): () -> Unit {
+    textInputCount++
+    var released = false
+    return {
+      if (!released) {
+        released = true
+        textInputCount = (textInputCount - 1).coerceAtLeast(0)
+      }
+    }
   }
 
   /**
@@ -51,8 +98,12 @@ class ShortcutDispatcher {
    * screen — the detail pane over the list pane — gets first refusal.
    */
   fun dispatch(event: KeyEvent): Boolean {
+    if (hasActiveModalOverlay) return false
+    val textInputActive = isTextInputActive
     for (index in handlers.indices.reversed()) {
-      if (handlers[index].invoke(event)) return true
+      val entry = handlers[index]
+      if (entry.scope == ShortcutScope.Screen && textInputActive) continue
+      if (entry.handler.invoke(event)) return true
     }
     return false
   }
@@ -65,15 +116,43 @@ val LocalShortcutDispatcher = staticCompositionLocalOf<ShortcutDispatcher?> { nu
  * in the composition. No-ops on platforms that do not provide a dispatcher.
  */
 @Composable
-fun ShortcutHandler(enabled: Boolean = true, onKeyEvent: (KeyEvent) -> Boolean) {
+fun ShortcutHandler(
+  enabled: Boolean = true,
+  scope: ShortcutScope = ShortcutScope.Screen,
+  onKeyEvent: (KeyEvent) -> Boolean,
+) {
   val dispatcher = LocalShortcutDispatcher.current ?: return
+  val currentEnabled by rememberUpdatedState(enabled)
   val currentOnKeyEvent by rememberUpdatedState(onKeyEvent)
 
+  DisposableEffect(dispatcher, scope) {
+    val unregister =
+      dispatcher.register(scope = scope) { event ->
+        if (currentEnabled) currentOnKeyEvent(event) else false
+      }
+    onDispose(unregister)
+  }
+}
+
+@Composable
+fun SuppressShortcuts(enabled: Boolean = true) {
+  val dispatcher = LocalShortcutDispatcher.current ?: return
+
   DisposableEffect(dispatcher, enabled) {
-    val handler: (KeyEvent) -> Boolean = { event ->
-      if (enabled) currentOnKeyEvent(event) else false
+    if (!enabled) {
+      onDispose {}
+    } else {
+      val release = dispatcher.acquireModalOverlay()
+      onDispose(release)
     }
-    dispatcher.register(handler)
-    onDispose { dispatcher.unregister(handler) }
+  }
+}
+
+internal class EscapeKeyNavigationEventInput : NavigationEventInput() {
+
+  fun dispatchBackIfEnabled(): Boolean {
+    if (!hasEnabledHandlers) return false
+    dispatchOnBackCompleted()
+    return true
   }
 }

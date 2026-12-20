@@ -17,17 +17,21 @@
 package dev.sasikanth.rss.reader
 
 import android.app.Activity
+import android.content.Context
+import android.content.IntentSender
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import dev.sasikanth.rss.reader.app.App
 import dev.sasikanth.rss.reader.di.ApplicationComponent
 import dev.sasikanth.rss.reader.di.scopes.ActivityScope
+import dev.sasikanth.rss.reader.media.tts.AndroidTtsSplitConfirmationBridge
 import dev.sasikanth.rss.reader.notifications.PermissionRequestBridge
 import dev.sasikanth.rss.reader.platform.PlatformComponent
 import dev.sasikanth.rss.reader.share.ShareComponent
@@ -51,12 +55,27 @@ class MainActivity : ComponentActivity() {
     runOnUiThread { permissionLauncher.launch(permission) }
   }
 
+  private val splitConfirmationLauncher =
+    registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
+
+  private val splitConfirmationAction: (IntentSender) -> Unit = { intentSender ->
+    runOnUiThread {
+      splitConfirmationLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+    }
+  }
+
+  override fun attachBaseContext(newBase: Context) {
+    super.attachBaseContext(newBase)
+    SplitCompatInstaller.installActivity(this)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
     FileKit.init(this)
 
     PermissionRequestBridge.register(permissionRequestAction)
+    AndroidTtsSplitConfirmationBridge.register(splitConfirmationAction)
 
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -108,6 +127,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onDestroy() {
     PermissionRequestBridge.unregister(permissionRequestAction)
+    AndroidTtsSplitConfirmationBridge.unregister(splitConfirmationAction)
     if (!isChangingConfigurations) {
       PermissionRequestBridge.cancelPending()
     }

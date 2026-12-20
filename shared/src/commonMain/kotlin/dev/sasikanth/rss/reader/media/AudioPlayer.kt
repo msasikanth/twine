@@ -30,6 +30,9 @@ interface AudioPlayer {
   val installationHint: String?
     get() = null
 
+  val isSpeechAvailable: Boolean
+    get() = false
+
   fun play(
     url: String,
     title: String,
@@ -38,6 +41,17 @@ interface AudioPlayer {
     postId: String? = null,
     initialPosition: Long = 0L,
   )
+
+  fun playSpeech(
+    postId: String,
+    title: String,
+    artist: String,
+    coverUrl: String?,
+    segments: List<String>,
+    voiceId: Int = 0,
+  ) {}
+
+  fun setSpeechVoice(voiceId: Int) {}
 
   fun pause()
 
@@ -77,6 +91,8 @@ data class PlaybackState(
   val playbackSpeed: Float = 1f,
   val sleepTimerRemaining: Long? = null,
   val selectedSleepTimerOption: SleepTimerOption = SleepTimerOption.None,
+  val isSpeech: Boolean = false,
+  val speechVoiceId: Int? = null,
 ) {
   companion object {
     val Idle =

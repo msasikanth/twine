@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
@@ -38,6 +39,8 @@ internal fun ConfirmFeedDeleteDialog(
   dismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  SuppressShortcuts()
+
   AlertDialog(
     modifier = modifier,
     onDismissRequest = dismiss,

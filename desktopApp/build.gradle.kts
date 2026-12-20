@@ -62,6 +62,7 @@ val unpackNativeLibraries by
             "jna" to "com/sun/jna/darwin-aarch64/**",
             "javacpp" to "org/bytedeco/javacpp/macosx-arm64/*.dylib",
             "ffmpeg" to "org/bytedeco/ffmpeg/macosx-arm64/*.dylib",
+            "sherpa-onnx-native-lib-osx-aarch64" to "sherpa-onnx/native/osx-aarch64/*.dylib",
           ),
         "macos-x64" to
           listOf(
@@ -69,6 +70,7 @@ val unpackNativeLibraries by
             "jna" to "com/sun/jna/darwin-x86-64/**",
             "javacpp" to "org/bytedeco/javacpp/macosx-x86_64/*.dylib",
             "ffmpeg" to "org/bytedeco/ffmpeg/macosx-x86_64/*.dylib",
+            "sherpa-onnx-native-lib-osx-x64" to "sherpa-onnx/native/osx-x64/*.dylib",
           ),
       )
 
@@ -156,19 +158,19 @@ compose.desktop {
 // images and also contain unsigned ffmpeg/ffprobe executables and libavdevice. Keep them on
 // jvmRuntimeClasspath for local runs, but omit them from ProGuard and jpackage bundles.
 if (System.getProperty("os.name").contains("Mac")) {
-  fun File.isMacosBytedecoNativeJar(): Boolean =
+  fun File.isMacosPackagedNativeJar(): Boolean =
     name.endsWith(".jar") &&
-      (name.startsWith("ffmpeg-") || name.startsWith("javacpp-")) &&
-      name.contains("-macosx-")
+      (((name.startsWith("ffmpeg-") || name.startsWith("javacpp-")) && name.contains("-macosx-")) ||
+        name.startsWith("sherpa-onnx-native-lib-osx-"))
 
   afterEvaluate {
     tasks.withType<AbstractProguardTask>().configureEach {
       val originalInputs = inputFiles.from.toList()
-      inputFiles.setFrom(project.files(originalInputs).filter { !it.isMacosBytedecoNativeJar() })
+      inputFiles.setFrom(project.files(originalInputs).filter { !it.isMacosPackagedNativeJar() })
     }
     tasks.withType<AbstractJPackageTask>().configureEach {
       val originalFiles = files.from.toList()
-      files.setFrom(project.files(originalFiles).filter { !it.isMacosBytedecoNativeJar() })
+      files.setFrom(project.files(originalFiles).filter { !it.isMacosPackagedNativeJar() })
     }
   }
 }

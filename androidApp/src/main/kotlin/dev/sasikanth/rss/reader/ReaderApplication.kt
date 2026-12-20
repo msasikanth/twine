@@ -92,6 +92,11 @@ class ReaderApplication : Application(), Configuration.Provider {
         )
         .build()
 
+  override fun attachBaseContext(base: Context) {
+    super.attachBaseContext(base)
+    SplitCompatInstaller.installApplication(this)
+  }
+
   @OptIn(UnstableApi::class)
   override fun onCreate() {
     super.onCreate()
@@ -107,6 +112,8 @@ class ReaderApplication : Application(), Configuration.Provider {
     AudioCacheProvider.cache = appComponent.audioCache.cache
     MediaServiceDependencies.settingsRepository = appComponent.settingsRepository
     MediaServiceDependencies.imageLoader = appComponent.imageLoader
+    MediaServiceDependencies.speechSynthesizer = appComponent.speechSynthesizer
+    MediaServiceDependencies.articleTtsManager = appComponent.androidArticleTtsManager
 
     appComponent.initializers.forEach { it.initialize() }
   }

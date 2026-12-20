@@ -619,6 +619,50 @@ class AudioProgressObserverTest {
     scope.cancel()
   }
 
+  @Test
+  fun ignoresSpeechPlaybackForProgressAndAutoDelete() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    val fakePlayer = FakeAudioPlayer()
+    val saved = mutableListOf<SavedProgress>()
+    val markedRead = mutableListOf<String>()
+    val deleted = mutableListOf<String>()
+    val observer =
+      AudioProgressObserver(
+        audioPlayer = fakePlayer,
+        saveAudioProgress = { postId, progress, duration ->
+          saved += SavedProgress(postId, progress, duration)
+        },
+        scope = scope,
+        markPostAsRead = { postId -> markedRead += postId },
+        autoDeletePlayedDownloads = MutableStateFlow(true),
+        deleteDownloadedAudio = { postId -> deleted += postId },
+      )
+
+    observer.observe()
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 99_000L,
+        duration = 100_000L,
+        playingPostId = "article-1",
+        isSpeech = true,
+        speechVoiceId = 0,
+      )
+    )
+    runCurrent()
+    advanceTimeBy(15_000L)
+    runCurrent()
+    fakePlayer.emit(PlaybackState.Idle)
+    runCurrent()
+
+    assertTrue(saved.isEmpty())
+    assertTrue(markedRead.isEmpty())
+    assertTrue(deleted.isEmpty())
+
+    scope.cancel()
+  }
+
   private data class SavedProgress(val postId: String, val progress: Long, val duration: Long)
 
   private class FakeAudioPlayer : AudioPlayer {

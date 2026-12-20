@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -93,6 +94,7 @@ import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -100,8 +102,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -122,7 +126,12 @@ import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.ReaderNavIcon
 import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
+import dev.sasikanth.rss.reader.commands.AppCommand
+import dev.sasikanth.rss.reader.commands.CommandHandler
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.CircularIconButton
+import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
+import dev.sasikanth.rss.reader.components.ConnectedIconButton
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.PageIndicatorState
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
@@ -141,6 +150,7 @@ import dev.sasikanth.rss.reader.markdown.SafeMarkdownText
 import dev.sasikanth.rss.reader.markdown.safeUnescapedTextInNode
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsVoice
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.platform.LocalVideoPlayer
 import dev.sasikanth.rss.reader.reader.ReaderContentType
@@ -148,16 +158,19 @@ import dev.sasikanth.rss.reader.reader.ReaderEvent
 import dev.sasikanth.rss.reader.reader.ReaderPanelContent
 import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
+import dev.sasikanth.rss.reader.reader.page.ui.ArticleTtsVoiceMenuButton
 import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderPage
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderSleepTimerContent
 import dev.sasikanth.rss.reader.reader.page.ui.toSleepTimerUiState
 import dev.sasikanth.rss.reader.reader.resolveDynamicThemeSeedUrl
+import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.CollapseContent
 import dev.sasikanth.rss.reader.resources.icons.ExpandContent
 import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AmbientSourceEntry
@@ -195,8 +208,10 @@ import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.CollectItemTransition
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
+import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.FlowPreview
@@ -210,8 +225,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.intellij.markdown.MarkdownTokenTypes
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.articleTtsNoContent
 import twine.shared.generated.resources.buttonClose
 import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.readerCollapseScreen
 import twine.shared.generated.resources.readerExpandScreen
 import twine.shared.generated.resources.readerPageCount
@@ -242,11 +259,13 @@ internal fun ReaderScreen(
   isAutoSelected: Boolean = false,
   promoteAutoSelectedTick: Int = 0,
   onUserInteracted: () -> Unit = {},
+  shortcutsEnabled: Boolean = true,
 ) {
   val coroutineScope = rememberCoroutineScope()
   val state by viewModel.state.collectAsStateWithLifecycle()
   val posts = state.posts.collectAsLazyPagingItems()
   val linkHandler = LocalLinkHandler.current
+  val noContentLabel = stringResource(Res.string.articleTtsNoContent)
   val handleWatchVideo = rememberWatchVideoHandler(viewModel = viewModel)
   val seedColorExtractor = LocalSeedColorExtractor.current
   val appDynamicColorState = LocalDynamicColorState.current
@@ -731,112 +750,203 @@ internal fun ReaderScreen(
         }
       val settledPageViewModel = settledPost?.let { pageViewModelFactory.invoke(it) }
 
-      ShortcutHandler { event ->
-        if (event.type != KeyEventType.KeyUp) return@ShortcutHandler false
-
-        return@ShortcutHandler when (event.key) {
-          Key.DirectionRight -> {
-            coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-
-            true
-          }
-          Key.DirectionLeft -> {
-            coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-
-            true
-          }
-          Key.B if settledPost != null -> {
+      val toggleCurrentBookmark: () -> Boolean = {
+        if (settledPost != null) {
+          viewModel.dispatch(
+            ReaderEvent.TogglePostBookmark(
+              postId = settledPost.id,
+              currentBookmarkStatus = settledPost.bookmarked,
+            )
+          )
+          true
+        } else {
+          false
+        }
+      }
+      val toggleCurrentRead: () -> Boolean = {
+        if (settledPost != null) {
+          if (settledPageViewModel?.contentType is ReaderContentType.Podcast) {
             viewModel.dispatch(
-              ReaderEvent.TogglePostBookmark(
+              ReaderEvent.TogglePostReadStatus(
                 postId = settledPost.id,
-                currentBookmarkStatus = settledPost.bookmarked,
+                currentReadStatus = settledPost.read,
               )
             )
+          } else {
+            viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = settledPost.id))
+          }
+          true
+        } else {
+          false
+        }
+      }
+      val openCurrentInBrowser: () -> Boolean = {
+        if (settledPost != null) {
+          coroutineScope.launch { linkHandler.openLink(settledPost.link) }
+          true
+        } else {
+          false
+        }
+      }
+      val toggleReaderSettingsPanel: () -> Boolean = {
+        val nextPanel =
+          if (state.panelContent == ReaderPanelContent.Customizations) {
+            ReaderPanelContent.Actions
+          } else {
+            ReaderPanelContent.Customizations
+          }
+        viewModel.dispatch(ReaderEvent.ShowPanelContent(nextPanel))
+        true
+      }
 
+      CommandHandler { command ->
+        when (command) {
+          AppCommand.ReaderNextPost -> {
+            coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
             true
           }
-          Key.U if settledPost != null -> {
-            if (settledPageViewModel?.contentType is ReaderContentType.Podcast) {
-              viewModel.dispatch(
-                ReaderEvent.TogglePostReadStatus(
-                  postId = settledPost.id,
-                  currentReadStatus = settledPost.read,
-                )
-              )
-            } else {
-              viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = settledPost.id))
-            }
-
+          AppCommand.ReaderPreviousPost -> {
+            coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
             true
           }
-          Key.V if settledPost != null -> {
-            coroutineScope.launch { linkHandler.openLink(settledPost.link) }
+          AppCommand.ReaderToggleBookmark -> toggleCurrentBookmark()
+          AppCommand.ReaderToggleRead -> toggleCurrentRead()
+          AppCommand.ReaderOpenInBrowser -> openCurrentInBrowser()
+          AppCommand.ReaderToggleSettings -> toggleReaderSettingsPanel()
+          else -> false
+        }
+      }
 
-            true
-          }
-          Key.S -> {
-            val nextPanel =
-              if (state.panelContent == ReaderPanelContent.Customizations) {
-                ReaderPanelContent.Actions
+      val toggleAudioPlayback: () -> Boolean = {
+        val playback = viewModel.playbackState.value
+        when {
+          settledPost != null &&
+            settledPageViewModel != null &&
+            settledPageViewModel.contentType is ReaderContentType.Podcast &&
+            settledPageViewModel.audioPlayer.isAvailable -> {
+            if (playback.playingPostId == settledPost.id) {
+              if (playback.isPlaying || playback.buffering) {
+                viewModel.pauseAudio()
               } else {
-                ReaderPanelContent.Customizations
+                viewModel.resumeAudio()
               }
-            viewModel.dispatch(ReaderEvent.ShowPanelContent(nextPanel))
-
+            } else {
+              settledPageViewModel.playAudio()
+            }
             true
           }
-          Key.Spacebar -> {
-            val playback = viewModel.playbackState.value
-            when {
-              settledPost != null &&
-                settledPageViewModel != null &&
-                settledPageViewModel.contentType is ReaderContentType.Podcast &&
-                settledPageViewModel.audioPlayer.isAvailable -> {
-                if (playback.playingPostId == settledPost.id) {
-                  if (playback.isPlaying || playback.buffering) {
-                    viewModel.pauseAudio()
-                  } else {
-                    viewModel.resumeAudio()
-                  }
-                } else {
-                  settledPageViewModel.playAudio()
-                }
-                true
-              }
-              playback.playingPostId != null -> {
-                if (playback.isPlaying || playback.buffering) {
-                  viewModel.pauseAudio()
-                } else {
-                  viewModel.resumeAudio()
-                }
-                true
-              }
-              else -> false
-            }
-          }
-          Key.LeftBracket -> {
-            if (viewModel.playbackState.value.playingPostId != null) {
-              viewModel.seekBackward()
-              true
+          playback.playingPostId != null -> {
+            if (playback.isPlaying || playback.buffering) {
+              viewModel.pauseAudio()
             } else {
-              false
+              viewModel.resumeAudio()
             }
-          }
-          Key.RightBracket -> {
-            if (viewModel.playbackState.value.playingPostId != null) {
-              viewModel.seekForward()
-              true
-            } else {
-              false
-            }
-          }
-          Key.Escape -> {
-            onBack()
-
             true
           }
           else -> false
         }
+      }
+      val seekBackwardIfPlaying: () -> Boolean = {
+        if (viewModel.playbackState.value.playingPostId != null) {
+          viewModel.seekBackward()
+          true
+        } else {
+          false
+        }
+      }
+      val seekForwardIfPlaying: () -> Boolean = {
+        if (viewModel.playbackState.value.playingPostId != null) {
+          viewModel.seekForward()
+          true
+        } else {
+          false
+        }
+      }
+
+      var armedShortcutKey by remember { mutableStateOf<Key?>(null) }
+      val shortcutDispatcher = LocalShortcutDispatcher.current
+      val isWindowFocused = LocalWindowInfo.current.isWindowFocused
+
+      LaunchedEffect(
+        shortcutsEnabled,
+        isWindowFocused,
+        shortcutDispatcher?.hasActiveModalOverlay,
+        shortcutDispatcher?.isTextInputActive,
+      ) {
+        if (
+          !shortcutsEnabled ||
+            !isWindowFocused ||
+            shortcutDispatcher?.hasActiveModalOverlay == true ||
+            shortcutDispatcher?.isTextInputActive == true
+        ) {
+          armedShortcutKey = null
+        }
+      }
+
+      ShortcutHandler(enabled = shortcutsEnabled) { event ->
+        if (event.type == KeyEventType.KeyUp) {
+          if (armedShortcutKey == event.key) {
+            armedShortcutKey = null
+          }
+          return@ShortcutHandler false
+        }
+        if (event.type != KeyEventType.KeyDown || event.hasAnyShortcutModifierPressed) {
+          return@ShortcutHandler false
+        }
+        if (armedShortcutKey == event.key) return@ShortcutHandler true
+
+        val handled =
+          when (state.panelContent) {
+            ReaderPanelContent.Customizations ->
+              when (event.key) {
+                Key.S -> toggleReaderSettingsPanel()
+                else -> false
+              }
+            is ReaderPanelContent.Player ->
+              when (event.key) {
+                Key.Spacebar -> toggleAudioPlayback()
+                Key.LeftBracket -> seekBackwardIfPlaying()
+                Key.RightBracket -> seekForwardIfPlaying()
+                else -> false
+              }
+            is ReaderPanelContent.SleepTimer -> false
+            ReaderPanelContent.Actions ->
+              when (event.key) {
+                Key.DirectionRight -> {
+                  coroutineScope.launch {
+                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                  }
+                  true
+                }
+                Key.DirectionLeft -> {
+                  coroutineScope.launch {
+                    pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                  }
+                  true
+                }
+                Key.B -> toggleCurrentBookmark()
+                Key.U -> toggleCurrentRead()
+                Key.V -> openCurrentInBrowser()
+                Key.S -> toggleReaderSettingsPanel()
+                Key.Spacebar -> toggleAudioPlayback()
+                Key.LeftBracket -> seekBackwardIfPlaying()
+                Key.RightBracket -> seekForwardIfPlaying()
+                else -> false
+              }
+          }
+
+        if (
+          handled &&
+            (event.key == Key.B ||
+              event.key == Key.U ||
+              event.key == Key.V ||
+              event.key == Key.S ||
+              event.key == Key.Spacebar)
+        ) {
+          armedShortcutKey = event.key
+        }
+
+        return@ShortcutHandler handled
       }
 
       val colorScheme = AppTheme.colorScheme
@@ -1301,6 +1411,29 @@ internal fun ReaderScreen(
                             enrichedPodcastArtworkUrls.remove(readerPost.id)
                           }
                         },
+                        isArticleTtsSupported = state.isArticleTtsSupported,
+                        articleTtsModelState = state.articleTtsModelState,
+                        articleTtsVoiceId = state.articleTtsVoiceId,
+                        articleTtsVoices = state.articleTtsVoices,
+                        articleTtsEstimatedDownloadBytes = state.articleTtsEstimatedDownloadBytes,
+                        onListenArticleClick = {
+                          val playback = viewModel.playbackState.value
+                          if (playback.playingPostId == readerPost.id && playback.isSpeech) {
+                            viewModel.resumeAudio()
+                          } else if (!pageViewModel.playArticleSpeech(state.articleTtsVoiceId)) {
+                            coroutineScope.launch { snackbarHostState.showSnackbar(noContentLabel) }
+                          }
+                        },
+                        onStopAudio = viewModel::stopAudio,
+                        onDownloadArticleTtsModel = {
+                          viewModel.dispatch(ReaderEvent.DownloadArticleTtsModel)
+                        },
+                        onCancelArticleTtsModelDownload = {
+                          viewModel.dispatch(ReaderEvent.CancelArticleTtsModelDownload)
+                        },
+                        onArticleTtsVoiceChange = { voiceId ->
+                          viewModel.dispatch(ReaderEvent.UpdateArticleTtsVoice(voiceId))
+                        },
                       )
                     }
                   }
@@ -1357,6 +1490,9 @@ internal fun ReaderScreen(
                 isSubscribed = state.isSubscribed,
                 audioSeekForwardDuration = state.audioSeekForwardDuration,
                 audioSeekBackwardDuration = state.audioSeekBackwardDuration,
+                isArticleTtsSupported = state.isArticleTtsSupported,
+                articleTtsVoiceId = state.articleTtsVoiceId,
+                articleTtsVoices = state.articleTtsVoices,
                 overriddenDarkColorScheme = overriddenDarkColorScheme,
               )
             }
@@ -1449,6 +1585,9 @@ private fun ReaderSettledActionsPanel(
   isSubscribed: Boolean,
   audioSeekForwardDuration: AudioSeekDuration,
   audioSeekBackwardDuration: AudioSeekDuration,
+  isArticleTtsSupported: Boolean,
+  articleTtsVoiceId: Int,
+  articleTtsVoices: List<ArticleTtsVoice>,
   overriddenDarkColorScheme: AppColorScheme?,
   modifier: Modifier = Modifier,
   sharedPillTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
@@ -1456,6 +1595,8 @@ private fun ReaderSettledActionsPanel(
   val showFullArticle by settledPageViewModel.showFullArticle.collectAsStateWithLifecycle()
   val resolvedCoverArtUrl by settledPageViewModel.resolvedCoverArtUrl.collectAsStateWithLifecycle()
   val linkHandler = LocalLinkHandler.current
+  val snackbarHostState = LocalSnackbarHostState.current
+  val noContentLabel = stringResource(Res.string.articleTtsNoContent)
   val coroutineScope = rememberCoroutineScope()
   val handleWatchVideo = rememberWatchVideoHandler(viewModel = viewModel)
 
@@ -1470,6 +1611,9 @@ private fun ReaderSettledActionsPanel(
     isDarkTheme = isDarkTheme,
     showFullArticle = showFullArticle,
     canLoadFullArticle = settledPageViewModel.canLoadFullArticle,
+    isArticleTtsSupported = isArticleTtsSupported,
+    articleTtsVoiceId = articleTtsVoiceId,
+    articleTtsVoices = articleTtsVoices,
     panelContent = panelContent,
     playbackState = viewModel.playbackState,
     selectedFont = selectedFont,
@@ -1481,6 +1625,9 @@ private fun ReaderSettledActionsPanel(
     overriddenColorScheme = overriddenDarkColorScheme,
     openInBrowserClick = { coroutineScope.launch { linkHandler.openLink(settledPost.link) } },
     loadFullArticleClick = { settledPageViewModel.toggleFullArticle() },
+    onArticleTtsVoiceChange = { voiceId ->
+      viewModel.dispatch(ReaderEvent.UpdateArticleTtsVoice(voiceId))
+    },
     watchVideoClick = {
       val videoType = settledPageViewModel.contentType as? ReaderContentType.Video
       if (videoType != null) {
@@ -1505,7 +1652,15 @@ private fun ReaderSettledActionsPanel(
       )
     },
     collapsePanel = { viewModel.dispatch(ReaderEvent.CollapsePanel) },
-    onPlayClick = { settledPageViewModel.playAudio() },
+    onPlayClick = {
+      if (settledPageViewModel.contentType is ReaderContentType.Article) {
+        if (!settledPageViewModel.playArticleSpeech(articleTtsVoiceId)) {
+          coroutineScope.launch { snackbarHostState.showSnackbar(noContentLabel) }
+        }
+      } else {
+        settledPageViewModel.playAudio()
+      }
+    },
     onPauseClick = viewModel::pauseAudio,
     onResumeClick = viewModel::resumeAudio,
     onStopClick = viewModel::stopAudio,
@@ -1546,6 +1701,9 @@ private fun ReaderActionsPanel(
   isDarkTheme: Boolean,
   showFullArticle: Boolean,
   canLoadFullArticle: Boolean,
+  isArticleTtsSupported: Boolean,
+  articleTtsVoiceId: Int,
+  articleTtsVoices: List<ArticleTtsVoice>,
   panelContent: ReaderPanelContent,
   playbackState: StateFlow<PlaybackState>,
   selectedFont: AppFont?,
@@ -1556,6 +1714,7 @@ private fun ReaderActionsPanel(
   isSubscribed: Boolean,
   openInBrowserClick: () -> Unit,
   loadFullArticleClick: () -> Unit,
+  onArticleTtsVoiceChange: (Int) -> Unit,
   watchVideoClick: () -> Unit,
   openReaderViewSettings: () -> Unit,
   openCurrentlyPlaying: () -> Unit,
@@ -1747,9 +1906,13 @@ private fun ReaderActionsPanel(
                   playbackState = playbackState,
                   targetPostId = targetState.targetPostId,
                   settledPostId = settledPostId,
+                  articleTtsVoiceId = articleTtsVoiceId,
+                  articleTtsVoices = articleTtsVoices,
+                  onArticleTtsVoiceChange = onArticleTtsVoiceChange,
                   onPlayClick = onPlayClick,
                   onPauseClick = onPauseClick,
                   onResumeClick = onResumeClick,
+                  onStopClick = onStopClick,
                   onSeek = onSeek,
                   onSeekForward = onSeekForward,
                   onSeekBackward = onSeekBackward,
@@ -1788,11 +1951,26 @@ private fun ReaderActionsPanel(
                 val isSettledLoaded = activeAudio.playingPostId == settledPostId
                 val pillMode =
                   when (contentType) {
-                    ReaderContentType.Article ->
-                      ReaderPillMode.Article(
-                        loadFullArticle = showFullArticle,
-                        canLoadFullArticle = canLoadFullArticle,
-                      )
+                    ReaderContentType.Article -> {
+                      if (
+                        isArticleTtsSupported &&
+                          isSettledLoaded &&
+                          activeAudio.isSpeech &&
+                          !isHeroVisible
+                      ) {
+                        ReaderPillMode.PodcastMiniPlayer(
+                          coverUrl = settledPost.resolvePostListImageUrl(),
+                          isPlaying = activeAudio.isPlaying,
+                          isBuffering = activeAudio.isBuffering,
+                          progress = activeProgress,
+                        )
+                      } else {
+                        ReaderPillMode.Article(
+                          loadFullArticle = showFullArticle,
+                          canLoadFullArticle = canLoadFullArticle,
+                        )
+                      }
+                    }
                     is ReaderContentType.Podcast -> {
                       if (contentType.isPlayerAvailable && !isHeroVisible) {
                         val fallbackProgress =
@@ -1856,6 +2034,7 @@ private data class ActiveAudioSnapshot(
   val coverUrl: String? = null,
   val title: String? = null,
   val artist: String? = null,
+  val isSpeech: Boolean = false,
 )
 
 private fun PlaybackState.toActiveAudioSnapshot(): ActiveAudioSnapshot =
@@ -1866,6 +2045,7 @@ private fun PlaybackState.toActiveAudioSnapshot(): ActiveAudioSnapshot =
     coverUrl = coverUrl,
     title = title,
     artist = artist,
+    isSpeech = isSpeech,
   )
 
 private fun PlaybackState.toPlaybackFraction(): Float =
@@ -1971,9 +2151,13 @@ private fun ReaderPanelPlayer(
   playbackState: StateFlow<PlaybackState>,
   targetPostId: String,
   settledPostId: String,
+  articleTtsVoiceId: Int,
+  articleTtsVoices: List<ArticleTtsVoice>,
+  onArticleTtsVoiceChange: (Int) -> Unit,
   onPlayClick: () -> Unit,
   onPauseClick: () -> Unit,
   onResumeClick: () -> Unit,
+  onStopClick: () -> Unit,
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
@@ -1985,6 +2169,16 @@ private fun ReaderPanelPlayer(
   onOpenSleepTimer: () -> Unit,
   onCollapsePanel: () -> Unit,
 ) {
+  val initialIsSpeech =
+    remember(playbackState, targetPostId) {
+      playbackState.value.let { it.playingPostId == targetPostId && it.isSpeech }
+    }
+  val isSpeechForTarget by
+    remember(playbackState, targetPostId) {
+        playbackState.map { it.playingPostId == targetPostId && it.isSpeech }.distinctUntilChanged()
+      }
+      .collectAsStateWithLifecycle(initialIsSpeech)
+
   LaunchedEffect(playbackState, targetPostId, settledPostId) {
     if (targetPostId != settledPostId) {
       playbackState
@@ -1998,27 +2192,65 @@ private fun ReaderPanelPlayer(
     }
   }
 
-  MediaControls(
-    playbackStateFlow = playbackState,
-    settledPostId = targetPostId,
-    seekForwardDuration = seekForwardDuration,
-    seekBackwardDuration = seekBackwardDuration,
-    onPlayClick = {
-      if (playbackState.value.playingPostId == targetPostId) {
-        onResumeClick()
-      } else if (targetPostId == settledPostId) {
-        onPlayClick()
+  Column(modifier = Modifier.fillMaxWidth()) {
+    if (isSpeechForTarget && articleTtsVoices.isNotEmpty()) {
+      val colorScheme = AppTheme.colorScheme
+      val haptic = LocalHapticFeedback.current
+      val stopLabel = stringResource(Res.string.nowPlayingStop)
+
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        ArticleTtsVoiceMenuButton(
+          selectedVoiceId = articleTtsVoiceId,
+          voices = articleTtsVoices,
+          onVoiceSelected = onArticleTtsVoiceChange,
+        )
+
+        ActionTooltip(label = stopLabel) {
+          ConnectedIconButton(
+            icon = TwineIcons.Stop,
+            label = stopLabel,
+            position = ConnectedButtonPosition.Single,
+            width = 40.dp,
+            height = 40.dp,
+            iconSize = 20.dp,
+            unselectedContainerColor = colorScheme.surfaceContainerHighest,
+            unselectedContentColor = colorScheme.onSurfaceVariant,
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onStopClick()
+              onCollapsePanel()
+            },
+          )
+        }
       }
-    },
-    onPauseClick = onPauseClick,
-    onSeek = onSeek,
-    onSeekForward = onSeekForward,
-    onSeekBackward = onSeekBackward,
-    onSeekForwardDurationChange = onSeekForwardDurationChange,
-    onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-    onPlaybackSpeedChange = onPlaybackSpeedChange,
-    onSleepTimerClick = onOpenSleepTimer,
-  )
+    }
+
+    MediaControls(
+      playbackStateFlow = playbackState,
+      settledPostId = targetPostId,
+      seekForwardDuration = seekForwardDuration,
+      seekBackwardDuration = seekBackwardDuration,
+      onPlayClick = {
+        if (playbackState.value.playingPostId == targetPostId) {
+          onResumeClick()
+        } else if (targetPostId == settledPostId) {
+          onPlayClick()
+        }
+      },
+      onPauseClick = onPauseClick,
+      onSeek = onSeek,
+      onSeekForward = onSeekForward,
+      onSeekBackward = onSeekBackward,
+      onSeekForwardDurationChange = onSeekForwardDurationChange,
+      onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+      onPlaybackSpeedChange = onPlaybackSpeedChange,
+      onSleepTimerClick = onOpenSleepTimer,
+    )
+  }
 }
 
 @Composable

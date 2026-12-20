@@ -54,4 +54,10 @@ sealed interface ReaderEvent {
   data class UpdateAudioSeekForwardDuration(val duration: AudioSeekDuration) : ReaderEvent
 
   data class UpdateAudioSeekBackwardDuration(val duration: AudioSeekDuration) : ReaderEvent
+
+  data object DownloadArticleTtsModel : ReaderEvent
+
+  data object CancelArticleTtsModelDownload : ReaderEvent
+
+  data class UpdateArticleTtsVoice(val voiceId: Int) : ReaderEvent
 }

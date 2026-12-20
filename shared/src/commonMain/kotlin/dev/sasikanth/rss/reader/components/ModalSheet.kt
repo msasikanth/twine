@@ -43,6 +43,7 @@ import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -71,6 +72,8 @@ internal fun ModalSheet(
 ) {
   val isDesktop = platform is Platform.Desktop
   val coroutineScope = rememberCoroutineScope()
+
+  SuppressShortcuts()
 
   ModalBottomSheet(
     modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),

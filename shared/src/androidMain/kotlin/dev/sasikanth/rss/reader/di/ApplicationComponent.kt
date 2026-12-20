@@ -34,6 +34,8 @@ import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.utils.NewArticleNotifier
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.media.AndroidAudioCache
+import dev.sasikanth.rss.reader.media.tts.AndroidArticleTtsManager
+import dev.sasikanth.rss.reader.media.tts.SpeechSynthesizer
 import dev.sasikanth.rss.reader.reader.readability.AndroidReadabilityRunner
 import dev.sasikanth.rss.reader.reader.redability.ReadabilityRunner
 import me.tatarka.inject.annotations.Component
@@ -59,6 +61,10 @@ abstract class ApplicationComponent(@get:Provides val context: Context) :
   abstract val audioCache: AndroidAudioCache
 
   abstract val audioDownloadManager: AudioDownloadManager
+
+  abstract val speechSynthesizer: SpeechSynthesizer
+
+  abstract val androidArticleTtsManager: AndroidArticleTtsManager
 
   @Provides
   @AppScope

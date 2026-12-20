@@ -64,6 +64,10 @@ androidx_media3 = "1.11.1"
 bytedeco-ffmpeg = "6.1.1-1.5.10"
 bytedeco-javacpp = "1.5.10"
 jna = "5.19.1"
+sherpa-onnx = "v2.0.4"
+sherpa-onnx-android = "2.0.4"
+google-play-feature-delivery = "2.1.0"
+commons-compress = "1.27.1"
 
 [libraries]
 bytedeco-ffmpeg = { module = "org.bytedeco:ffmpeg", version.ref = "bytedeco-ffmpeg" }
@@ -169,9 +173,14 @@ androidx_media3_session = { module = "androidx.media3:media3-session", version.r
 androidx_media3_ui = { module = "androidx.media3:media3-ui", version.ref = "androidx_media3" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
+sherpa-onnx-jvm = { module = "com.github.k2-fsa.sherpa-onnx:sherpa-onnx-jvm", version.ref = "sherpa-onnx" }
+sherpa-onnx-android = { module = "com.k2fsa.sherpa.onnx.prebuilt:sherpa-onnx-static-link-onnxruntime", version.ref = "sherpa-onnx-android" }
+googlePlayFeatureDelivery = { module = "com.google.android.play:feature-delivery-ktx", version.ref = "google-play-feature-delivery" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
 
 [plugins]
 android_application = { id = "com.android.application", version.ref = "android_gradle_plugin" }
+android_dynamic_feature = { id = "com.android.dynamic-feature", version.ref = "android_gradle_plugin" }
 android_library = { id = "com.android.kotlin.multiplatform.library", version.ref = "android_gradle_plugin" }
 kotlin_multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin_parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }

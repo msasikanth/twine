@@ -17,9 +17,17 @@
 
 package dev.sasikanth.rss.reader.media
 
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsManager
+import dev.sasikanth.rss.reader.media.tts.IosArticleTtsManager
+import dev.sasikanth.rss.reader.media.tts.IosSherpaTtsEngine
+import dev.sasikanth.rss.reader.media.tts.SpeechSynthesizer
 import me.tatarka.inject.annotations.Provides
 
 actual interface MediaPlatformComponent {
 
   @Provides fun IOSAudioPlayer.bind(): AudioPlayer = this
+
+  @Provides fun IosArticleTtsManager.bind(): ArticleTtsManager = this
+
+  @Provides fun IosSherpaTtsEngine.bind(): SpeechSynthesizer = this
 }

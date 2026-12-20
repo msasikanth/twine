@@ -35,6 +35,7 @@ import dev.sasikanth.rss.reader.data.repository.BrowserType
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.repository.Period
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
 import kotlin.time.Instant
 
 @Immutable
@@ -83,6 +84,10 @@ data class SettingsState(
   val audioDownloadsSummary: AudioDownloadsSummary = AudioDownloadsSummary(),
   val autoDeletePlayedAudioDownloads: Boolean = true,
   val navigationDrawerConfig: NavigationDrawerConfig = NavigationDrawerConfig.Default,
+  val isArticleTtsSupported: Boolean = false,
+  val articleTtsModelState: ArticleTtsModelState = ArticleTtsModelState.Unsupported,
+  val articleTtsModelDisplayName: String = "",
+  val articleTtsEstimatedDownloadBytes: Long = 0L,
 ) {
 
   val isSubscribed: Boolean

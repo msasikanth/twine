@@ -19,7 +19,9 @@ package dev.sasikanth.rss.reader.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,21 +29,40 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.DropdownMenuPopupPositionProvider
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
+import kotlin.math.max
+import kotlin.math.min
 
 private class DropdownExpandTracker(var everExpanded: Boolean = false)
 
@@ -60,16 +81,145 @@ internal fun DropdownMenu(
   }
   if (!tracker.everExpanded) return
 
-  androidx.compose.material3.DropdownMenu(
+  SuppressShortcuts(enabled = expanded)
+
+  val density = LocalDensity.current
+  val scrollState = rememberScrollState()
+  val positionProvider =
+    remember(offset, density) {
+      DirectionAwareDropdownMenuPositionProvider(contentOffset = offset, density = density)
+    }
+
+  DropdownMenuPopup(
     expanded = expanded,
     onDismissRequest = onDismissRequest,
-    offset = offset,
-    shape = MaterialTheme.shapes.largeIncreased,
-    containerColor = AppTheme.colorScheme.surfaceContainerLow,
-    border = BorderStroke(1.dp, AppTheme.colorScheme.outlineVariant),
-    modifier = modifier.sizeIn(minWidth = 216.dp),
-    content = content,
-  )
+    popupPositionProvider = positionProvider,
+  ) {
+    Surface(
+      shape = MaterialTheme.shapes.largeIncreased,
+      color = AppTheme.colorScheme.surfaceContainerLow,
+      tonalElevation = MenuDefaults.TonalElevation,
+      shadowElevation = MenuDefaults.ShadowElevation,
+      border = BorderStroke(1.dp, AppTheme.colorScheme.outlineVariant),
+    ) {
+      Column(
+        modifier =
+          modifier
+            .sizeIn(minWidth = 216.dp)
+            .padding(vertical = 8.dp)
+            .width(IntrinsicSize.Max)
+            .verticalScroll(scrollState),
+        content = content,
+      )
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+internal class DirectionAwareDropdownMenuPositionProvider(
+  private val contentOffset: DpOffset,
+  private val density: Density,
+  private val verticalMargin: Int = with(density) { 48.dp.roundToPx() },
+  private val horizontalMargin: Int = with(density) { 8.dp.roundToPx() },
+) : DropdownMenuPopupPositionProvider {
+
+  override var transformOrigin by mutableStateOf(TransformOrigin.Center)
+    private set
+
+  override fun calculatePosition(
+    anchorBounds: IntRect,
+    windowSize: IntSize,
+    layoutDirection: LayoutDirection,
+    popupContentSize: IntSize,
+  ): IntOffset {
+    val offsetX =
+      with(density) {
+        contentOffset.x.roundToPx() * (if (layoutDirection == LayoutDirection.Ltr) 1 else -1)
+      }
+    val offsetY = with(density) { contentOffset.y.roundToPx() }
+
+    val startAlignedX =
+      if (layoutDirection == LayoutDirection.Ltr) {
+        anchorBounds.left + offsetX
+      } else {
+        anchorBounds.right - popupContentSize.width + offsetX
+      }
+    val endAlignedX =
+      if (layoutDirection == LayoutDirection.Ltr) {
+        anchorBounds.right - popupContentSize.width + offsetX
+      } else {
+        anchorBounds.left + offsetX
+      }
+    val xFallback =
+      if (popupContentSize.width >= windowSize.width - 2 * horizontalMargin) {
+        (windowSize.width - popupContentSize.width) / 2
+      } else if (anchorBounds.center.x < windowSize.width / 2) {
+        horizontalMargin
+      } else {
+        windowSize.width - horizontalMargin - popupContentSize.width
+      }
+    val x =
+      listOf(startAlignedX, endAlignedX).firstOrNull { candidate ->
+        candidate >= horizontalMargin &&
+          candidate + popupContentSize.width <= windowSize.width - horizontalMargin
+      } ?: xFallback
+
+    val belowY = anchorBounds.bottom + offsetY
+    val aboveY = anchorBounds.top - popupContentSize.height - offsetY
+    val centerToTopY = anchorBounds.top - popupContentSize.height / 2 + offsetY
+    val yFallback =
+      if (popupContentSize.height >= windowSize.height - 2 * verticalMargin) {
+        (windowSize.height - popupContentSize.height) / 2
+      } else if (anchorBounds.center.y < windowSize.height / 2) {
+        verticalMargin
+      } else {
+        (windowSize.height - verticalMargin - popupContentSize.height).coerceAtLeast(verticalMargin)
+      }
+    val y =
+      listOf(belowY, aboveY, centerToTopY).firstOrNull { candidate ->
+        candidate >= verticalMargin &&
+          candidate + popupContentSize.height <= windowSize.height - verticalMargin
+      } ?: yFallback
+
+    val menuOffset = IntOffset(x, y)
+    transformOrigin =
+      calculateTransformOrigin(
+        anchorBounds = anchorBounds,
+        menuBounds = IntRect(offset = menuOffset, size = popupContentSize),
+      )
+    return menuOffset
+  }
+
+  private fun calculateTransformOrigin(
+    anchorBounds: IntRect,
+    menuBounds: IntRect,
+  ): TransformOrigin {
+    val pivotX =
+      when {
+        menuBounds.left >= anchorBounds.right -> 0f
+        menuBounds.right <= anchorBounds.left -> 1f
+        menuBounds.width == 0 -> 0f
+        else -> {
+          val intersectionCenter =
+            (max(anchorBounds.left, menuBounds.left) + min(anchorBounds.right, menuBounds.right)) /
+              2
+          (intersectionCenter - menuBounds.left).toFloat() / menuBounds.width
+        }
+      }
+    val pivotY =
+      when {
+        menuBounds.top >= anchorBounds.bottom -> 0f
+        menuBounds.bottom <= anchorBounds.top -> 1f
+        menuBounds.height == 0 -> 0f
+        else -> {
+          val intersectionCenter =
+            (max(anchorBounds.top, menuBounds.top) + min(anchorBounds.bottom, menuBounds.bottom)) /
+              2
+          (intersectionCenter - menuBounds.top).toFloat() / menuBounds.height
+        }
+      }
+    return TransformOrigin(pivotX, pivotY)
+  }
 }
 
 @Composable

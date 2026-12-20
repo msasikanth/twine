@@ -102,7 +102,7 @@ internal constructor(
           }
           .collect { (state, threshold, autoDelete) ->
             val previous = lastActive
-            val currentPostId = state.playingPostId
+            val currentPostId = state.playingPostId?.takeUnless { state.isSpeech }
             val switchedPost = previous != null && previous.postId != currentPostId
 
             val trackToSaveBeforeSwitch =
@@ -187,6 +187,7 @@ internal constructor(
                   while (true) {
                     delay(PROGRESS_SAVE_INTERVAL)
                     val latestState = audioPlayer.playbackState.value
+                    if (latestState.isSpeech) continue
                     val latestPostId = latestState.playingPostId ?: continue
                     saveTrackProgress(
                       ActiveTrack(

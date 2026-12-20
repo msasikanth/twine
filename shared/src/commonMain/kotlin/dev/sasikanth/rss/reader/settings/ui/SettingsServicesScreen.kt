@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissi
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
 import dev.sasikanth.rss.reader.notifications.isNotificationsSupported
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
@@ -88,6 +90,10 @@ import dev.sasikanth.rss.reader.utils.restrictContentWidth
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.articleTtsDownloadAction
+import twine.shared.generated.resources.articleTtsDownloadFailed
+import twine.shared.generated.resources.articleTtsDownloading
+import twine.shared.generated.resources.articleTtsExtracting
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.downloadsEpisodeCount
 import twine.shared.generated.resources.downloadsSectionActive
@@ -95,6 +101,13 @@ import twine.shared.generated.resources.enableAutoSyncDesc
 import twine.shared.generated.resources.enableAutoSyncTitle
 import twine.shared.generated.resources.freshRssClearDataPositive
 import twine.shared.generated.resources.freshRssErrorUnknown
+import twine.shared.generated.resources.remove
+import twine.shared.generated.resources.retryDownload
+import twine.shared.generated.resources.settingsArticleVoiceNotDownloaded
+import twine.shared.generated.resources.settingsArticleVoiceReady
+import twine.shared.generated.resources.settingsArticleVoiceRemoveMessage
+import twine.shared.generated.resources.settingsArticleVoiceRemoveTitle
+import twine.shared.generated.resources.settingsArticleVoiceTitle
 import twine.shared.generated.resources.settingsAutoDeletePlayedDownloadsTitle
 import twine.shared.generated.resources.settingsBlockImagesSubtitle
 import twine.shared.generated.resources.settingsBlockImagesTitle
@@ -193,6 +206,21 @@ private fun SettingsServicesContent(
 
   var showSwitchServiceDialog by remember { mutableStateOf<CloudServiceProvider?>(null) }
   var showSyncErrorDialog by remember { mutableStateOf<Exception?>(null) }
+  var showRemoveArticleVoiceDialog by remember { mutableStateOf(false) }
+
+  if (showRemoveArticleVoiceDialog) {
+    AlertDialog(
+      title = stringResource(Res.string.settingsArticleVoiceRemoveTitle),
+      text = stringResource(Res.string.settingsArticleVoiceRemoveMessage),
+      confirmText = stringResource(Res.string.remove),
+      dismissText = stringResource(Res.string.buttonCancel),
+      onConfirm = {
+        showRemoveArticleVoiceDialog = false
+        dispatch(SettingsEvent.DeleteArticleTtsModel)
+      },
+      onDismiss = { showRemoveArticleVoiceDialog = false },
+    )
+  }
 
   val syncError = showSyncErrorDialog
   if (syncError is OAuthSessionExpiredException) {
@@ -504,6 +532,84 @@ private fun SettingsServicesContent(
                 dispatch(SettingsEvent.ToggleAutoDeletePlayedAudioDownloads(newValue))
               },
             )
+          }
+
+          if (state.isArticleTtsSupported) {
+            item { SettingsDivider(horizontalInsets = 24.dp) }
+
+            item {
+              val modelState = state.articleTtsModelState
+              val subtitle =
+                when (modelState) {
+                  is ArticleTtsModelState.Ready ->
+                    stringResource(
+                      Res.string.settingsArticleVoiceReady,
+                      state.articleTtsModelDisplayName,
+                      formatFileSize(modelState.sizeBytes),
+                    )
+                  is ArticleTtsModelState.Downloading ->
+                    if (modelState.isExtracting) {
+                      stringResource(Res.string.articleTtsExtracting)
+                    } else {
+                      stringResource(
+                        Res.string.articleTtsDownloading,
+                        formatFileSize(modelState.downloadedBytes),
+                        formatFileSize(
+                          modelState.totalBytes ?: state.articleTtsEstimatedDownloadBytes
+                        ),
+                      )
+                    }
+                  is ArticleTtsModelState.Error ->
+                    modelState.message ?: stringResource(Res.string.articleTtsDownloadFailed)
+                  else -> stringResource(Res.string.settingsArticleVoiceNotDownloaded)
+                }
+
+              SettingItem(
+                title = stringResource(Res.string.settingsArticleVoiceTitle),
+                subtitle = subtitle,
+                action = {
+                  when (modelState) {
+                    is ArticleTtsModelState.Ready -> {
+                      TextButton(onClick = { showRemoveArticleVoiceDialog = true }) {
+                        Text(
+                          text = stringResource(Res.string.remove),
+                          color = AppTheme.colorScheme.error,
+                        )
+                      }
+                    }
+                    is ArticleTtsModelState.Downloading -> {
+                      TextButton(
+                        onClick = { dispatch(SettingsEvent.CancelArticleTtsModelDownload) }
+                      ) {
+                        Text(text = stringResource(Res.string.buttonCancel))
+                      }
+                    }
+                    is ArticleTtsModelState.Error -> {
+                      TextButton(onClick = { dispatch(SettingsEvent.DownloadArticleTtsModel) }) {
+                        Text(text = stringResource(Res.string.retryDownload))
+                      }
+                    }
+                    else -> {
+                      TextButton(onClick = { dispatch(SettingsEvent.DownloadArticleTtsModel) }) {
+                        Text(text = stringResource(Res.string.articleTtsDownloadAction))
+                      }
+                    }
+                  }
+                },
+                onClick =
+                  when (modelState) {
+                    is ArticleTtsModelState.Ready -> {
+                      { showRemoveArticleVoiceDialog = true }
+                    }
+                    is ArticleTtsModelState.Downloading -> {
+                      { dispatch(SettingsEvent.CancelArticleTtsModelDownload) }
+                    }
+                    else -> {
+                      { dispatch(SettingsEvent.DownloadArticleTtsModel) }
+                    }
+                  },
+              )
+            }
           }
         }
 

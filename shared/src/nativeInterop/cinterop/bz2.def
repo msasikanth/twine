@@ -1,0 +1,44 @@
+package = bz2
+linkerOpts = -lbz2
+---
+#include <bzlib.h>
+#include <stdlib.h>
+
+static inline int twine_bz_ok(void) { return BZ_OK; }
+static inline int twine_bz_stream_end(void) { return BZ_STREAM_END; }
+
+static inline void* twine_bz_alloc_stream(void) {
+  return calloc(1, sizeof(bz_stream));
+}
+
+static inline void twine_bz_free_stream(void* handle) {
+  free(handle);
+}
+
+static inline int twine_bz_decompress_init(void* handle) {
+  return BZ2_bzDecompressInit((bz_stream*)handle, 0, 0);
+}
+
+static inline int twine_bz_decompress_chunk(
+    void* handle,
+    char* in_buf,
+    unsigned int in_len,
+    unsigned int* in_consumed,
+    char* out_buf,
+    unsigned int out_len,
+    unsigned int* out_produced
+) {
+  bz_stream* s = (bz_stream*)handle;
+  s->next_in = in_buf;
+  s->avail_in = in_len;
+  s->next_out = out_buf;
+  s->avail_out = out_len;
+  int rc = BZ2_bzDecompress(s);
+  *in_consumed = in_len - s->avail_in;
+  *out_produced = out_len - s->avail_out;
+  return rc;
+}
+
+static inline int twine_bz_decompress_end(void* handle) {
+  return BZ2_bzDecompressEnd((bz_stream*)handle);
+}

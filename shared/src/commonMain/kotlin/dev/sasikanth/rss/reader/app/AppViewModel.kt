@@ -38,6 +38,7 @@ import dev.sasikanth.rss.reader.data.sync.auth.OAuthManager
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthResult
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.debug.toKermitSeverity
+import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.platform.LinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
@@ -170,6 +171,50 @@ class AppViewModel(
 
   fun markPostAsRead(id: String) {
     viewModelScope.launch { rssRepository.updatePostReadStatus(read = true, id = id) }
+  }
+
+  fun refreshFeeds() {
+    viewModelScope.launch {
+      when (val activeSource = observableActiveSource.currentActiveSource) {
+        is FeedGroup -> syncCoordinator.triggerPull(activeSource.feedIds)
+        is Feed -> syncCoordinator.triggerPull(activeSource.id)
+        else -> syncCoordinator.triggerPull()
+      }
+    }
+  }
+
+  fun cycleThemeMode() {
+    viewModelScope.launch {
+      val current = settingsRepository.appThemeMode.first()
+      val next =
+        when (current) {
+          AppThemeMode.Auto -> AppThemeMode.Light
+          AppThemeMode.Light -> AppThemeMode.Dark
+          AppThemeMode.Dark -> AppThemeMode.Auto
+        }
+      settingsRepository.updateAppTheme(next)
+    }
+  }
+
+  fun seekAudio(audioPlayer: AudioPlayer, forward: Boolean) {
+    viewModelScope.launch {
+      val playback = audioPlayer.playbackState.value
+      if (playback.playingPostId == null) return@launch
+      val delta =
+        if (forward) {
+          settingsRepository.audioSeekForwardDuration.first().millis
+        } else {
+          -settingsRepository.audioSeekBackwardDuration.first().millis
+        }
+      val rawTarget = playback.currentPosition + delta
+      val target =
+        if (playback.duration > 0L) {
+          rawTarget.coerceIn(0L, playback.duration)
+        } else {
+          rawTarget.coerceAtLeast(0L)
+        }
+      audioPlayer.seekTo(target)
+    }
   }
 
   fun onChangelogDismissed() {

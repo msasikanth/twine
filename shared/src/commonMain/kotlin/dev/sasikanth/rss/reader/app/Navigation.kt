@@ -63,6 +63,7 @@ import dev.sasikanth.rss.reader.blockedwords.BlockedWordsScreen
 import dev.sasikanth.rss.reader.blockedwords.BlockedWordsViewModel
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
 import dev.sasikanth.rss.reader.bookmarks.ui.BookmarksScreen
+import dev.sasikanth.rss.reader.commands.MainCommandBridge
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.debug.DebugSettingsViewModel
 import dev.sasikanth.rss.reader.debug.ui.DebugSettingsScreen
@@ -107,6 +108,7 @@ import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.ui.ImageViewerScreen
 import dev.sasikanth.rss.reader.reader.ui.ReaderScreen
+import dev.sasikanth.rss.reader.search.SearchEvent
 import dev.sasikanth.rss.reader.search.SearchViewModel
 import dev.sasikanth.rss.reader.search.ui.SearchScreen
 import dev.sasikanth.rss.reader.settings.SettingsEvent
@@ -240,6 +242,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   hasFloatingDrawerDeck: State<Boolean>,
   isTwoPane: State<Boolean>,
   foldablePaneHostState: FoldablePaneHostState,
+  mainCommandBridge: MainCommandBridge,
   autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit,
 ) {
   entry<Screen.Main>(
@@ -349,6 +352,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           startTab = startTab,
           foldablePaneHostState = if (floatingPaneEnabled) foldablePaneHostState else null,
           isTwoPane = twoPaneActive,
+          mainCommandBridge = mainCommandBridge,
           onLeaveDestination = {
             navigator.popUpTo(Screen.Main::class, inclusive = false)
             foldablePaneHostState.isAutoSelectedReader = false
@@ -411,10 +415,20 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 )
               },
               showNowPlaying = !(twoPaneActive && isReaderDetailOpen),
+              shortcutsEnabled = isMainActive,
             )
           },
           searchContent = { goBack ->
             val viewModel = viewModel { searchViewModel() }
+
+            LaunchedEffect(mainCommandBridge, viewModel) {
+              mainCommandBridge.pendingSavedSearch.collect { request ->
+                if (request != null) {
+                  viewModel.dispatch(SearchEvent.ApplySavedSearch(request.savedSearch))
+                  mainCommandBridge.consumePendingSavedSearch(request.token)
+                }
+              }
+            }
 
             SearchScreen(
               searchViewModel = viewModel,
@@ -864,6 +878,8 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
       )
     val floatingPaneEnabled = isFoldablePaneLayout.value
     val twoPaneActive = isTwoPane.value
+    val isTopReader by
+      remember(navigator) { derivedStateOf { navigator.backStack.lastOrNull() is Screen.Reader } }
 
     CompositionLocalProvider(
       LocalWindowSizeClass provides readerPaneSizeClass.value,
@@ -933,6 +949,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
           isAutoSelected = route.readerScreenArgs.isAutoSelected,
           promoteAutoSelectedTick = foldablePaneHostState.promoteAutoSelectedReaderTick,
           onUserInteracted = { foldablePaneHostState.isAutoSelectedReader = false },
+          shortcutsEnabled = isTopReader,
         )
       }
     }

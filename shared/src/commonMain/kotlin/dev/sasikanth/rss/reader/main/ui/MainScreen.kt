@@ -45,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -57,11 +56,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -95,6 +89,7 @@ import dev.sasikanth.rss.reader.app.rememberContentWashNavDecorator
 import dev.sasikanth.rss.reader.app.twineWashPopTransitionSpec
 import dev.sasikanth.rss.reader.app.twineWashPredictivePopTransitionSpec
 import dev.sasikanth.rss.reader.app.twineWashTransitionSpec
+import dev.sasikanth.rss.reader.commands.MainCommandBridge
 import dev.sasikanth.rss.reader.feeds.FeedsEffect
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
@@ -108,7 +103,7 @@ import dev.sasikanth.rss.reader.ui.TwineMotionScheme
 import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
-import dev.sasikanth.rss.reader.utils.ShortcutHandler
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -149,6 +144,7 @@ internal fun MainScreen(
   startTab: String? = null,
   foldablePaneHostState: FoldablePaneHostState? = null,
   isTwoPane: Boolean = false,
+  mainCommandBridge: MainCommandBridge? = null,
   onLeaveDestination: () -> Unit = {},
   onRootBack: () -> Unit = {},
 ) {
@@ -334,45 +330,28 @@ internal fun MainScreen(
     }
   }
 
-  var showKeyboardShortcuts by remember { mutableStateOf(false) }
-
-  // Global shortcuts fire on key-down (while Cmd is still held, since some platforms
-  // release the modifier key before the letter key) and are armed/disarmed per-key so
-  // holding a key doesn't repeatedly trigger navigation.
-  var armedShortcutKey by remember { mutableStateOf<Key?>(null) }
-
-  ShortcutHandler { event ->
-    if (event.type == KeyEventType.KeyUp) {
-      armedShortcutKey = null
-      return@ShortcutHandler false
-    }
-    if (event.type != KeyEventType.KeyDown || !event.isMetaPressed) {
-      return@ShortcutHandler false
-    }
-    if (armedShortcutKey == event.key) return@ShortcutHandler true
-
-    when (event.key) {
-      Key.F -> {
-        armedShortcutKey = event.key
-        navigateToDestination(MainDestination.Search)
-        true
+  if (mainCommandBridge != null) {
+    val currentNavigateToDestination by rememberUpdatedState(navigateToDestination)
+    val currentSelectedDestination by rememberUpdatedState(selectedDestination)
+    SideEffect { mainCommandBridge.activeDestination = selectedDestination }
+    LaunchedEffect(mainCommandBridge, feedsViewModel) {
+      mainCommandBridge.pendingDestination.collect { request ->
+        if (request != null) {
+          if (
+            request.destination == MainDestination.Home &&
+              currentSelectedDestination == MainDestination.Home &&
+              request.resetHomeSource
+          ) {
+            feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
+          } else {
+            currentNavigateToDestination(request.destination)
+          }
+          if (drawerState.targetValue == DrawerValue.Open) {
+            scope.launch { drawerState.close() }
+          }
+          mainCommandBridge.consumePendingDestination(request.token)
+        }
       }
-      Key.Comma -> {
-        armedShortcutKey = event.key
-        navigateToDestination(MainDestination.Settings)
-        true
-      }
-      Key.N -> {
-        armedShortcutKey = event.key
-        openAddFeedScreen()
-        true
-      }
-      Key.Slash -> {
-        armedShortcutKey = event.key
-        showKeyboardShortcuts = true
-        true
-      }
-      else -> false
     }
   }
 
@@ -597,6 +576,7 @@ internal fun MainScreen(
   }
 
   val isBackHandlingDrawer = isDrawerOpen && (hasFloatingDrawerDeck || platform !is Platform.Apple)
+  SuppressShortcuts(enabled = isDrawerOpen)
   NavigationEventHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
     isBackEnabled = !isModalOpen && (isBackHandlingDrawer || !canHandleBack || canResetActiveSource),
@@ -616,10 +596,6 @@ internal fun MainScreen(
         feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
       }
     }
-  }
-
-  if (showKeyboardShortcuts) {
-    KeyboardShortcutsSheet(onDismiss = { showKeyboardShortcuts = false })
   }
 }
 

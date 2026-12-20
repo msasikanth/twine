@@ -78,6 +78,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             WidgetCenter.shared.reloadAllTimelines()
         }
 
+        IosSherpaTtsBridge.shared.register(engine: IosSherpaTtsEngine())
+
         applicationComponent.initializers
             .compactMap { ($0 as! any Initializer) }
             .forEach { initializer in

@@ -17,9 +17,13 @@
 
 package dev.sasikanth.rss.reader.media
 
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsManager
+import dev.sasikanth.rss.reader.media.tts.JvmArticleTtsManager
 import me.tatarka.inject.annotations.Provides
 
 actual interface MediaPlatformComponent {
 
   @Provides fun JvmAudioPlayer.bind(): AudioPlayer = this
+
+  @Provides fun JvmArticleTtsManager.bind(): ArticleTtsManager = this
 }
