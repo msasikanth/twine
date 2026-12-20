@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -65,8 +64,8 @@ import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsVoice
+import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.Check
-import dev.sasikanth.rss.reader.resources.icons.DropdownIcon
 import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -125,7 +124,7 @@ internal fun ArticleTtsVoiceMenuButton(
         color = colorScheme.onSurface,
       )
       Icon(
-        imageVector = TwineIcons.DropdownIcon,
+        imageVector = TwineIcons.ArrowDown,
         contentDescription = null,
         tint = colorScheme.onSurfaceVariant,
         modifier = Modifier.requiredSize(18.dp),
@@ -285,8 +284,6 @@ internal fun ArticleSpeechControlsBlock(
             onSleepTimerClick = onSleepTimerClick,
             alwaysShowExtendedControls = true,
           )
-
-          HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
       }
       ArticleSpeechControlMode.Downloading -> {
@@ -340,8 +337,6 @@ internal fun ArticleSpeechControlsBlock(
               Text(text = stringResource(Res.string.buttonCancel))
             }
           }
-
-          HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
       }
       ArticleSpeechControlMode.Setup -> {
@@ -404,8 +399,6 @@ internal fun ArticleSpeechControlsBlock(
               },
             )
           }
-
-          HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
       }
       ArticleSpeechControlMode.Idle -> {
