@@ -41,6 +41,7 @@ import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.media.AudioPlayer as MediaAudioPlayer
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsManager
 import dev.sasikanth.rss.reader.posts.AllPostsPager
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.AudioPlayer
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Bookmarks
@@ -74,6 +75,7 @@ class ReaderViewModel(
   private val rssRepository: RssRepository,
   private val postRepository: PostRepository,
   private val audioPlayer: MediaAudioPlayer,
+  private val articleTtsManager: ArticleTtsManager,
   private val widgetDataRepository: WidgetDataRepository,
   private val audioDownloadRepository: AudioDownloadRepository,
   private val allPostsPager: AllPostsPager,
@@ -116,10 +118,17 @@ class ReaderViewModel(
 
   private val defaultReaderState =
     ReaderState.default(
-      initialPostIndex = readerScreenArgs.postIndex,
-      initialPostId = readerScreenArgs.postId,
-      fromScreen = readerScreenArgs.fromScreen,
-    )
+        initialPostIndex = readerScreenArgs.postIndex,
+        initialPostId = readerScreenArgs.postId,
+        fromScreen = readerScreenArgs.fromScreen,
+      )
+      .copy(
+        isArticleTtsSupported = articleTtsManager.isSupported,
+        articleTtsModelState = articleTtsManager.modelState.value,
+        articleTtsVoices = articleTtsManager.availableVoices,
+        articleTtsModelDisplayName = articleTtsManager.modelDisplayName,
+        articleTtsEstimatedDownloadBytes = articleTtsManager.estimatedDownloadSizeBytes,
+      )
   private val _state = MutableStateFlow(defaultReaderState)
   val state: StateFlow<ReaderState>
     get() = _state
@@ -184,6 +193,7 @@ class ReaderViewModel(
 
   private fun saveAudioProgress(position: Long? = null) {
     val playbackState = audioPlayer.playbackState.value
+    if (playbackState.isSpeech) return
     val postId = playbackState.playingPostId ?: return
     val audioProgress = position ?: playbackState.currentPosition
     if (audioProgress <= 0) return
@@ -221,7 +231,16 @@ class ReaderViewModel(
         updateAudioSeekForwardDuration(event.duration)
       is ReaderEvent.UpdateAudioSeekBackwardDuration ->
         updateAudioSeekBackwardDuration(event.duration)
+      ReaderEvent.DownloadArticleTtsModel -> articleTtsManager.downloadModel()
+      ReaderEvent.CancelArticleTtsModelDownload -> articleTtsManager.cancelDownload()
+      is ReaderEvent.UpdateArticleTtsVoice -> updateArticleTtsVoice(event.voiceId)
     }
+  }
+
+  private fun updateArticleTtsVoice(voiceId: Int) {
+    _state.update { it.copy(articleTtsVoiceId = voiceId) }
+    audioPlayer.setSpeechVoice(voiceId)
+    viewModelScope.launch { settingsRepository.updateArticleTtsVoiceId(voiceId) }
   }
 
   private fun updateAudioSeekForwardDuration(duration: AudioSeekDuration) {
@@ -417,6 +436,16 @@ class ReaderViewModel(
               audioSeekBackwardDuration = backwardDuration,
             )
           }
+        }
+        .launchIn(viewModelScope)
+
+      combine(articleTtsManager.modelState, settingsRepository.articleTtsVoiceId) {
+          modelState,
+          voiceId ->
+          modelState to voiceId
+        }
+        .onEach { (modelState, voiceId) ->
+          _state.update { it.copy(articleTtsModelState = modelState, articleTtsVoiceId = voiceId) }
         }
         .launchIn(viewModelScope)
     }

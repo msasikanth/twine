@@ -35,6 +35,7 @@ import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.sync.PodcastChaptersCoordinator
 import dev.sasikanth.rss.reader.data.sync.PodcastCoverArtCoordinator
 import dev.sasikanth.rss.reader.media.AudioPlayer
+import dev.sasikanth.rss.reader.media.tts.ArticleSpeechTextExtractor
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.canLoadFullArticle
 import dev.sasikanth.rss.reader.reader.classifyReaderContent
@@ -42,6 +43,7 @@ import dev.sasikanth.rss.reader.reader.extractTimestampChapters
 import dev.sasikanth.rss.reader.reader.redability.ReadabilityRunner
 import dev.sasikanth.rss.reader.reader.redability.fallbackReadabilityResult
 import dev.sasikanth.rss.reader.reader.resolvePodcastHeroArtworkUrl
+import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.reader.shouldAutoFetchFullArticle
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.coroutines.cancellation.CancellationException
@@ -269,6 +271,26 @@ class ReaderPageViewModel(
       postId = readerPost.id,
       initialPosition = clampedPosition,
     )
+  }
+
+  fun playArticleSpeech(voiceId: Int): Boolean {
+    val segments =
+      ArticleSpeechTextExtractor.extractSegments(
+        title = readerPost.title,
+        markdownContent = _contentState.value,
+        fallbackDescription = readerPost.description,
+      )
+    if (segments.isEmpty()) return false
+
+    audioPlayer.playSpeech(
+      postId = readerPost.id,
+      title = readerPost.title,
+      artist = readerPost.feedName,
+      coverUrl = readerPost.resolvePostListImageUrl(),
+      segments = segments,
+      voiceId = voiceId,
+    )
+    return true
   }
 
   private fun resumePosition(): Long {

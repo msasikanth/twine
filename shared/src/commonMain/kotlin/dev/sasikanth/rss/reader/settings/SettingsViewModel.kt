@@ -61,6 +61,7 @@ import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthManager
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsManager
 import dev.sasikanth.rss.reader.notifications.Notifier
 import dev.sasikanth.rss.reader.utils.Constants
 import kotlin.time.Instant
@@ -100,6 +101,7 @@ class SettingsViewModel(
   private val localNetworkPermissionManager: LocalNetworkPermissionManager,
   private val audioDownloadRepository: AudioDownloadRepository,
   private val audioDownloadManager: AudioDownloadManager,
+  private val articleTtsManager: ArticleTtsManager,
   val availableProviders: Set<CloudServiceProvider>,
 ) : ViewModel() {
 
@@ -113,7 +115,14 @@ class SettingsViewModel(
 
   private val _state =
     MutableStateFlow(
-      SettingsState.default(appInfo).copy(canChangeAppIcon = appIconManager.isSupported)
+      SettingsState.default(appInfo)
+        .copy(
+          canChangeAppIcon = appIconManager.isSupported,
+          isArticleTtsSupported = articleTtsManager.isSupported,
+          articleTtsModelState = articleTtsManager.modelState.value,
+          articleTtsModelDisplayName = articleTtsManager.modelDisplayName,
+          articleTtsEstimatedDownloadBytes = articleTtsManager.estimatedDownloadSizeBytes,
+        )
     )
   val state: StateFlow<SettingsState>
     get() = _state
@@ -293,6 +302,10 @@ class SettingsViewModel(
       .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
       .launchIn(viewModelScope)
 
+    articleTtsManager.modelState
+      .onEach { modelState -> _state.update { it.copy(articleTtsModelState = modelState) } }
+      .launchIn(viewModelScope)
+
     opmlManager.result
       .onEach { result -> _state.update { it.copy(opmlResult = result) } }
       .launchIn(viewModelScope)
@@ -382,6 +395,11 @@ class SettingsViewModel(
       is SettingsEvent.ToggleNavigationDrawerItemVisibility ->
         toggleNavigationDrawerItemVisibility(event.item, event.visible)
       SettingsEvent.ResetNavigationDrawerConfig -> resetNavigationDrawerConfig()
+      SettingsEvent.DownloadArticleTtsModel -> articleTtsManager.downloadModel()
+      SettingsEvent.CancelArticleTtsModelDownload -> articleTtsManager.cancelDownload()
+      SettingsEvent.DeleteArticleTtsModel -> {
+        viewModelScope.launch { articleTtsManager.deleteModel() }
+      }
     }
   }
 

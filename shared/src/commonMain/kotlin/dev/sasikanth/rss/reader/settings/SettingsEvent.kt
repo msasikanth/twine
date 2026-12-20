@@ -127,4 +127,10 @@ sealed interface SettingsEvent {
   ) : SettingsEvent
 
   data object ResetNavigationDrawerConfig : SettingsEvent
+
+  data object DownloadArticleTtsModel : SettingsEvent
+
+  data object CancelArticleTtsModelDownload : SettingsEvent
+
+  data object DeleteArticleTtsModel : SettingsEvent
 }

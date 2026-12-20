@@ -91,6 +91,8 @@ import dev.sasikanth.rss.reader.markdown.LocalReaderContentWidth
 import dev.sasikanth.rss.reader.markdown.MarkdownVideo
 import dev.sasikanth.rss.reader.markdown.rememberAnnotatorSettings
 import dev.sasikanth.rss.reader.media.PlaybackState
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsVoice
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
@@ -162,6 +164,16 @@ internal fun ReaderPage(
   onScrollStateChanged: (LazyListState?) -> Unit = {},
   onResolvedCoverArtUrlChanged: (String?) -> Unit = {},
   onVideoClick: (MarkdownVideo) -> Unit = {},
+  isArticleTtsSupported: Boolean = false,
+  articleTtsModelState: ArticleTtsModelState = ArticleTtsModelState.Unsupported,
+  articleTtsVoiceId: Int = 0,
+  articleTtsVoices: List<ArticleTtsVoice> = emptyList(),
+  articleTtsEstimatedDownloadBytes: Long = 0L,
+  onListenArticleClick: () -> Unit = {},
+  onStopAudio: () -> Unit = {},
+  onDownloadArticleTtsModel: () -> Unit = {},
+  onCancelArticleTtsModelDownload: () -> Unit = {},
+  onArticleTtsVoiceChange: (Int) -> Unit = {},
 ) {
   val markdownContentState by pageViewModel.contentState.collectAsStateWithLifecycle()
   val contentParsingProgress by pageViewModel.parsingProgress.collectAsStateWithLifecycle()
@@ -184,7 +196,7 @@ internal fun ReaderPage(
     }
 
   LaunchedEffect(contentType, readerPost.id) {
-    if (contentType !is ReaderContentType.Podcast) {
+    if (contentType is ReaderContentType.Video) {
       onHeroVisibilityChanged(true)
     }
   }
@@ -229,6 +241,29 @@ internal fun ReaderPage(
               sharedElementScope = sharedElementScope,
               onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
               onScrollStateChanged = onScrollStateChanged,
+              playbackStateFlow = playbackStateFlow,
+              isArticleTtsSupported = isArticleTtsSupported,
+              articleTtsModelState = articleTtsModelState,
+              articleTtsVoiceId = articleTtsVoiceId,
+              articleTtsVoices = articleTtsVoices,
+              articleTtsEstimatedDownloadBytes = articleTtsEstimatedDownloadBytes,
+              seekForwardDuration = seekForwardDuration,
+              seekBackwardDuration = seekBackwardDuration,
+              onListenArticleClick = onListenArticleClick,
+              onPauseAudio = onPauseAudio,
+              onResumeAudio = onResumeAudio,
+              onStopAudio = onStopAudio,
+              onSeekAudio = onSeekAudio,
+              onSeekForward = onSeekForward,
+              onSeekBackward = onSeekBackward,
+              onSeekForwardDurationChange = onSeekForwardDurationChange,
+              onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+              onPlaybackSpeedChange = onPlaybackSpeedChange,
+              onOpenSleepTimer = onOpenSleepTimer,
+              onDownloadArticleTtsModel = onDownloadArticleTtsModel,
+              onCancelArticleTtsModelDownload = onCancelArticleTtsModelDownload,
+              onArticleTtsVoiceChange = onArticleTtsVoiceChange,
+              onHeroVisibilityChanged = onHeroVisibilityChanged,
             )
           }
           is ReaderContentType.Podcast -> {
