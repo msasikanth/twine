@@ -415,6 +415,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 )
               },
               showNowPlaying = !(twoPaneActive && isReaderDetailOpen),
+              shortcutsEnabled = isMainActive,
             )
           },
           searchContent = { goBack ->
@@ -877,6 +878,8 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
       )
     val floatingPaneEnabled = isFoldablePaneLayout.value
     val twoPaneActive = isTwoPane.value
+    val isTopReader by
+      remember(navigator) { derivedStateOf { navigator.backStack.lastOrNull() is Screen.Reader } }
 
     CompositionLocalProvider(
       LocalWindowSizeClass provides readerPaneSizeClass.value,
@@ -946,6 +949,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
           isAutoSelected = route.readerScreenArgs.isAutoSelected,
           promoteAutoSelectedTick = foldablePaneHostState.promoteAutoSelectedReaderTick,
           onUserInteracted = { foldablePaneHostState.isAutoSelectedReader = false },
+          shortcutsEnabled = isTopReader,
         )
       }
     }

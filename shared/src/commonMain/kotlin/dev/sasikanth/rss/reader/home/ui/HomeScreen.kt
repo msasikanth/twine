@@ -252,6 +252,7 @@ internal fun HomeScreen(
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
   showNowPlaying: Boolean = true,
+  shortcutsEnabled: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val initialPinnedSourceIds =
@@ -401,6 +402,7 @@ internal fun HomeScreen(
       onPostsAvailabilityChanged = onPostsAvailabilityChanged,
       onAutoSelectFirstPost = onAutoSelectFirstPost,
       canAutoSelectFirstPost = canAutoSelectFirstPost,
+      shortcutsEnabled = shortcutsEnabled,
       pendingAnchorScroll = pendingAnchorScroll,
       onAnchorScrollHandled = { handled ->
         if (pendingAnchorScroll === handled) {
@@ -445,6 +447,7 @@ private fun HomeContent(
   onPostsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
+  shortcutsEnabled: Boolean = true,
   pendingAnchorScroll: MarkAboveScrollTarget? = null,
   onAnchorScrollHandled: (MarkAboveScrollTarget) -> Unit = {},
 ) {
@@ -544,20 +547,6 @@ private fun HomeContent(
       }
   }
 
-  ShortcutHandler { event ->
-    if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && isPlayerPanelExpanded) {
-      playerPanelMode =
-        when (playerPanelMode) {
-          HomePlayerPanelMode.SleepTimer -> HomePlayerPanelMode.Player
-          HomePlayerPanelMode.Player,
-          HomePlayerPanelMode.Collapsed -> HomePlayerPanelMode.Collapsed
-        }
-      true
-    } else {
-      false
-    }
-  }
-
   val bottomBarScrollState =
     rememberPinnedSourcesBottomBarScrollBehavior(
       canScroll = { canShowBottomBar && !showNowPlayingTrack && !isPlayerPanelExpanded }
@@ -595,7 +584,7 @@ private fun HomeContent(
     selectedPostIndex = NO_POST_SELECTED
   }
 
-  ShortcutHandler { event ->
+  ShortcutHandler(enabled = shortcutsEnabled && !isPlayerPanelExpanded) { event ->
     if (event.type != KeyEventType.KeyDown || event.hasAnyShortcutModifierPressed) {
       return@ShortcutHandler false
     }

@@ -102,6 +102,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -197,6 +198,7 @@ import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.CollectItemTransition
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
@@ -245,6 +247,7 @@ internal fun ReaderScreen(
   isAutoSelected: Boolean = false,
   promoteAutoSelectedTick: Int = 0,
   onUserInteracted: () -> Unit = {},
+  shortcutsEnabled: Boolean = true,
 ) {
   val coroutineScope = rememberCoroutineScope()
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -801,78 +804,136 @@ internal fun ReaderScreen(
         }
       }
 
-      ShortcutHandler { event ->
-        if (event.type != KeyEventType.KeyUp || event.hasAnyShortcutModifierPressed) {
-          return@ShortcutHandler false
-        }
-
-        return@ShortcutHandler when (event.key) {
-          Key.DirectionRight -> {
-            coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-
+      val toggleAudioPlayback: () -> Boolean = {
+        val playback = viewModel.playbackState.value
+        when {
+          settledPost != null &&
+            settledPageViewModel != null &&
+            settledPageViewModel.contentType is ReaderContentType.Podcast &&
+            settledPageViewModel.audioPlayer.isAvailable -> {
+            if (playback.playingPostId == settledPost.id) {
+              if (playback.isPlaying || playback.buffering) {
+                viewModel.pauseAudio()
+              } else {
+                viewModel.resumeAudio()
+              }
+            } else {
+              settledPageViewModel.playAudio()
+            }
             true
           }
-          Key.DirectionLeft -> {
-            coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-
-            true
-          }
-          Key.B -> toggleCurrentBookmark()
-          Key.U -> toggleCurrentRead()
-          Key.V -> openCurrentInBrowser()
-          Key.S -> toggleReaderSettingsPanel()
-          Key.Spacebar -> {
-            val playback = viewModel.playbackState.value
-            when {
-              settledPost != null &&
-                settledPageViewModel != null &&
-                settledPageViewModel.contentType is ReaderContentType.Podcast &&
-                settledPageViewModel.audioPlayer.isAvailable -> {
-                if (playback.playingPostId == settledPost.id) {
-                  if (playback.isPlaying || playback.buffering) {
-                    viewModel.pauseAudio()
-                  } else {
-                    viewModel.resumeAudio()
-                  }
-                } else {
-                  settledPageViewModel.playAudio()
-                }
-                true
-              }
-              playback.playingPostId != null -> {
-                if (playback.isPlaying || playback.buffering) {
-                  viewModel.pauseAudio()
-                } else {
-                  viewModel.resumeAudio()
-                }
-                true
-              }
-              else -> false
-            }
-          }
-          Key.LeftBracket -> {
-            if (viewModel.playbackState.value.playingPostId != null) {
-              viewModel.seekBackward()
-              true
+          playback.playingPostId != null -> {
+            if (playback.isPlaying || playback.buffering) {
+              viewModel.pauseAudio()
             } else {
-              false
+              viewModel.resumeAudio()
             }
-          }
-          Key.RightBracket -> {
-            if (viewModel.playbackState.value.playingPostId != null) {
-              viewModel.seekForward()
-              true
-            } else {
-              false
-            }
-          }
-          Key.Escape -> {
-            onBack()
-
             true
           }
           else -> false
         }
+      }
+      val seekBackwardIfPlaying: () -> Boolean = {
+        if (viewModel.playbackState.value.playingPostId != null) {
+          viewModel.seekBackward()
+          true
+        } else {
+          false
+        }
+      }
+      val seekForwardIfPlaying: () -> Boolean = {
+        if (viewModel.playbackState.value.playingPostId != null) {
+          viewModel.seekForward()
+          true
+        } else {
+          false
+        }
+      }
+
+      var armedShortcutKey by remember { mutableStateOf<Key?>(null) }
+      val shortcutDispatcher = LocalShortcutDispatcher.current
+      val isWindowFocused = LocalWindowInfo.current.isWindowFocused
+
+      LaunchedEffect(
+        shortcutsEnabled,
+        isWindowFocused,
+        shortcutDispatcher?.hasActiveModalOverlay,
+        shortcutDispatcher?.isTextInputActive,
+      ) {
+        if (
+          !shortcutsEnabled ||
+            !isWindowFocused ||
+            shortcutDispatcher?.hasActiveModalOverlay == true ||
+            shortcutDispatcher?.isTextInputActive == true
+        ) {
+          armedShortcutKey = null
+        }
+      }
+
+      ShortcutHandler(enabled = shortcutsEnabled) { event ->
+        if (event.type == KeyEventType.KeyUp) {
+          if (armedShortcutKey == event.key) {
+            armedShortcutKey = null
+          }
+          return@ShortcutHandler false
+        }
+        if (event.type != KeyEventType.KeyDown || event.hasAnyShortcutModifierPressed) {
+          return@ShortcutHandler false
+        }
+        if (armedShortcutKey == event.key) return@ShortcutHandler true
+
+        val handled =
+          when (state.panelContent) {
+            ReaderPanelContent.Customizations ->
+              when (event.key) {
+                Key.S -> toggleReaderSettingsPanel()
+                else -> false
+              }
+            is ReaderPanelContent.Player ->
+              when (event.key) {
+                Key.Spacebar -> toggleAudioPlayback()
+                Key.LeftBracket -> seekBackwardIfPlaying()
+                Key.RightBracket -> seekForwardIfPlaying()
+                else -> false
+              }
+            is ReaderPanelContent.SleepTimer -> false
+            ReaderPanelContent.Actions ->
+              when (event.key) {
+                Key.DirectionRight -> {
+                  coroutineScope.launch {
+                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                  }
+                  true
+                }
+                Key.DirectionLeft -> {
+                  coroutineScope.launch {
+                    pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                  }
+                  true
+                }
+                Key.B -> toggleCurrentBookmark()
+                Key.U -> toggleCurrentRead()
+                Key.V -> openCurrentInBrowser()
+                Key.S -> toggleReaderSettingsPanel()
+                Key.Spacebar -> toggleAudioPlayback()
+                Key.LeftBracket -> seekBackwardIfPlaying()
+                Key.RightBracket -> seekForwardIfPlaying()
+                else -> false
+              }
+          }
+
+        if (
+          handled &&
+            (event.key == Key.B ||
+              event.key == Key.U ||
+              event.key == Key.V ||
+              event.key == Key.S ||
+              event.key == Key.Spacebar)
+        ) {
+          armedShortcutKey = event.key
+        }
+
+        return@ShortcutHandler handled
       }
 
       val colorScheme = AppTheme.colorScheme
