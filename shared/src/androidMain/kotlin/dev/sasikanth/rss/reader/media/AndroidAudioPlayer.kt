@@ -25,9 +25,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
+import dev.sasikanth.rss.reader.media.tts.AndroidArticleTtsManager
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -53,10 +55,14 @@ class AndroidAudioPlayer(
   private val context: Context,
   private val dispatchersProvider: DispatchersProvider,
   private val audioDownloadRepository: AudioDownloadRepository,
+  private val ttsManager: AndroidArticleTtsManager,
 ) : AudioPlayer {
 
   private val _playbackState = MutableStateFlow(PlaybackState.Idle)
   override val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
+
+  override val isSpeechAvailable: Boolean
+    get() = ttsManager.isSupported
 
   private val scope = CoroutineScope(SupervisorJob() + dispatchersProvider.main)
   private var controller: MediaController? = null
@@ -139,6 +145,12 @@ class AndroidAudioPlayer(
             .build()
 
         val controller = controllerDeferred.await()
+        controller
+          .sendCustomCommand(
+            SessionCommand(MediaService.CMD_USE_EXO_PLAYER, Bundle.EMPTY),
+            Bundle.EMPTY,
+          )
+          .await()
         controller.setMediaItem(mediaItem)
         controller.prepare()
 
@@ -150,6 +162,47 @@ class AndroidAudioPlayer(
           controller.play()
         }
       }
+  }
+
+  override fun playSpeech(
+    postId: String,
+    title: String,
+    artist: String,
+    coverUrl: String?,
+    segments: List<String>,
+    voiceId: Int,
+  ) {
+    if (segments.isEmpty()) return
+    playJob?.cancel()
+    playJob =
+      scope.launch {
+        val controller = controllerDeferred.await()
+        val args =
+          Bundle().apply {
+            putString(MediaService.ARG_POST_ID, postId)
+            putString(MediaService.ARG_TITLE, title)
+            putString(MediaService.ARG_ARTIST, artist)
+            putString(MediaService.ARG_COVER_URL, coverUrl)
+            putStringArrayList(MediaService.ARG_SEGMENTS, ArrayList(segments))
+            putInt(MediaService.ARG_VOICE_ID, voiceId)
+            putFloat(MediaService.ARG_SPEED, _playbackState.value.playbackSpeed)
+          }
+        controller
+          .sendCustomCommand(SessionCommand(MediaService.CMD_PLAY_SPEECH, Bundle.EMPTY), args)
+          .await()
+        updatePlaybackState()
+      }
+  }
+
+  override fun setSpeechVoice(voiceId: Int) {
+    scope.launch {
+      val controller = controller ?: return@launch
+      val args = Bundle().apply { putInt(MediaService.ARG_VOICE_ID, voiceId) }
+      controller
+        .sendCustomCommand(SessionCommand(MediaService.CMD_SET_SPEECH_VOICE, Bundle.EMPTY), args)
+        .await()
+      updatePlaybackState()
+    }
   }
 
   override fun pause() {
@@ -231,15 +284,27 @@ class AndroidAudioPlayer(
 
   private fun updatePlaybackState() {
     val player = controller ?: return
+    val extras = player.currentMediaItem?.mediaMetadata?.extras ?: player.mediaMetadata.extras
+    val isSpeech = extras?.getBoolean(AndroidSpeechMediaPlayer.EXTRA_IS_SPEECH, false) == true
+    val speechVoiceId =
+      if (isSpeech && extras?.containsKey(AndroidSpeechMediaPlayer.EXTRA_SPEECH_VOICE_ID) == true) {
+        extras.getInt(AndroidSpeechMediaPlayer.EXTRA_SPEECH_VOICE_ID)
+      } else {
+        null
+      }
     _playbackState.update {
       it.copy(
         isPlaying = player.isPlaying,
         currentPosition = player.currentPosition,
         duration = player.duration.coerceAtLeast(0),
         playingUrl =
-          player.currentMediaItem?.mediaMetadata?.extras?.getString(EXTRA_ORIGINAL_AUDIO_URL)
-            ?: player.mediaMetadata.extras?.getString(EXTRA_ORIGINAL_AUDIO_URL)
-            ?: player.currentMediaItem?.localConfiguration?.uri?.toString(),
+          if (isSpeech) {
+            null
+          } else {
+            extras?.getString(EXTRA_ORIGINAL_AUDIO_URL)
+              ?: player.mediaMetadata.extras?.getString(EXTRA_ORIGINAL_AUDIO_URL)
+              ?: player.currentMediaItem?.localConfiguration?.uri?.toString()
+          },
         playingPostId = player.currentMediaItem?.mediaId,
         title = player.mediaMetadata.title?.toString(),
         artist = player.mediaMetadata.artist?.toString(),
@@ -248,6 +313,8 @@ class AndroidAudioPlayer(
         playbackSpeed = player.playbackParameters.speed,
         sleepTimerRemaining = sleepTimerRemainingMillis,
         selectedSleepTimerOption = selectedSleepTimerOption,
+        isSpeech = isSpeech,
+        speechVoiceId = speechVoiceId,
       )
     }
   }

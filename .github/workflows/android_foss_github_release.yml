@@ -55,7 +55,7 @@ jobs:
       - name: Upload artifact to GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ${{ github.event.release.tag_name }} androidApp/build/outputs/apk/foss/release/androidApp-foss-release.apk --clobber
+        run: gh release upload ${{ github.event.release.tag_name }} androidApp/build/outputs/apk/foss/release/androidApp-foss-*-release.apk --clobber
 
       - name: Commit and push FOSS release metadata
         run: |

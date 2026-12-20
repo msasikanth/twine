@@ -201,9 +201,11 @@ kotlin {
         api(libs.androidx.media3.session)
         api(libs.androidx.media3.ui)
         implementation(libs.kotlinx.coroutines.guava)
+        implementation(libs.commons.compress)
 
         if (!isFoss) {
           implementation(libs.googlePlayReview)
+          implementation(libs.googlePlayFeatureDelivery)
         }
       }
     }

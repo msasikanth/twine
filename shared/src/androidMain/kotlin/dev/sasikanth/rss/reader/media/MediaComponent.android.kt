@@ -17,9 +17,21 @@
 
 package dev.sasikanth.rss.reader.media
 
+import dev.sasikanth.rss.reader.media.tts.AndroidArticleTtsManager
+import dev.sasikanth.rss.reader.media.tts.AndroidSherpaTtsEngine
+import dev.sasikanth.rss.reader.media.tts.AndroidTtsEngineModuleInstaller
+import dev.sasikanth.rss.reader.media.tts.AndroidTtsEngineModuleInstallerImpl
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsManager
+import dev.sasikanth.rss.reader.media.tts.SpeechSynthesizer
 import me.tatarka.inject.annotations.Provides
 
 actual interface MediaPlatformComponent {
 
   @Provides fun AndroidAudioPlayer.bind(): AudioPlayer = this
+
+  @Provides fun AndroidArticleTtsManager.bind(): ArticleTtsManager = this
+
+  @Provides fun AndroidSherpaTtsEngine.bind(): SpeechSynthesizer = this
+
+  @Provides fun AndroidTtsEngineModuleInstallerImpl.bind(): AndroidTtsEngineModuleInstaller = this
 }
