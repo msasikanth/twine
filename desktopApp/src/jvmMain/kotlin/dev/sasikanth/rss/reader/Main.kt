@@ -52,6 +52,7 @@ fun main() {
   }
   useBundledJnaLibrary()
   useBundledFfmpegLibraries()
+  useBundledSherpaOnnxLibraries()
 
   val applicationComponent = ApplicationComponent::class.create()
   val desktopComponent = DesktopComponent::class.create(applicationComponent)
@@ -142,6 +143,13 @@ private fun useBundledFfmpegLibraries() {
   System.setProperty("java.library.path", updatedLibraryPath)
   System.setProperty("org.bytedeco.javacpp.pathsFirst", "true")
   System.setProperty("org.bytedeco.javacpp.cacheLibraries", "false")
+}
+
+private fun useBundledSherpaOnnxLibraries() {
+  val resourcesDir = System.getProperty("compose.application.resources.dir") ?: return
+  if (!File(resourcesDir, "libsherpa-onnx-jni.dylib").exists()) return
+
+  System.setProperty("sherpa_onnx.native.path", resourcesDir)
 }
 
 private const val MACOS_GENERIC_RGB_PROFILE =

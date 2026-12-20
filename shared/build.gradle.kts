@@ -39,6 +39,20 @@ val hostJavacppClassifier: String = run {
   }
 }
 
+val hostSherpaOnnxNativeArtifact: String = run {
+  val osName = System.getProperty("os.name").lowercase()
+  val osArch = System.getProperty("os.arch").lowercase()
+  val isArm64 = osArch == "aarch64" || osArch == "arm64"
+  when {
+    "mac" in osName ->
+      if (isArm64) "sherpa-onnx-native-lib-osx-aarch64" else "sherpa-onnx-native-lib-osx-x64"
+    "win" in osName ->
+      if (isArm64) "sherpa-onnx-native-lib-win-arm64" else "sherpa-onnx-native-lib-win-x64"
+    else ->
+      if (isArm64) "sherpa-onnx-native-lib-linux-aarch64" else "sherpa-onnx-native-lib-linux-x64"
+  }
+}
+
 @OptIn(ExperimentalKotlinGradlePluginApi::class)
 kotlin {
   val isFoss =
@@ -213,6 +227,11 @@ kotlin {
       runtimeOnly(
         "org.bytedeco:javacpp:${libs.versions.bytedeco.javacpp.get()}:$hostJavacppClassifier"
       )
+      implementation(libs.sherpa.onnx.jvm)
+      runtimeOnly(
+        "com.github.k2-fsa.sherpa-onnx:$hostSherpaOnnxNativeArtifact:${libs.versions.sherpa.onnx.asProvider().get()}"
+      )
+      implementation(libs.commons.compress)
     }
 
     compilerOptions { optIn.add("kotlin.time.ExperimentalTime") }
