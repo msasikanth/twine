@@ -22,10 +22,11 @@ import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.media.tts.JvmArticleTtsManager
 import dev.sasikanth.rss.reader.media.tts.JvmSherpaTtsEngine
-import dev.sasikanth.rss.reader.media.tts.SpeechActiveWindowMs
+import dev.sasikanth.rss.reader.media.tts.PcmTimeStretcher
 import dev.sasikanth.rss.reader.media.tts.SpeechSynthesizer
 import dev.sasikanth.rss.reader.media.tts.SpeechTimeline
 import dev.sasikanth.rss.reader.media.tts.SynthesizedSpeech
+import dev.sasikanth.rss.reader.media.tts.synthesizeNormalizedSegment
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.request.head
@@ -50,6 +51,7 @@ import javax.sound.sampled.DataLine
 import javax.sound.sampled.SourceDataLine
 import kotlin.concurrent.withLock
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -310,10 +312,6 @@ internal constructor(
         isSpeech = false,
         speechVoiceId = null,
         speechSegmentIndex = null,
-        speechSegmentPositionMs = 0L,
-        speechSegmentDurationMs = 0L,
-        speechSegmentSpeechStartMs = 0L,
-        speechSegmentSpeechEndMs = 0L,
       )
     }
 
@@ -416,16 +414,7 @@ internal constructor(
         initialSpeed = clampedSpeed,
         synthesizer = synthesizer,
         audioOutputFactory = audioOutputFactory,
-        onStateChanged = {
-          isPlaying,
-          positionMs,
-          durationMs,
-          buffering,
-          segmentIndex,
-          segmentPositionMs,
-          segmentDurationMs,
-          speechStartMs,
-          speechEndMs ->
+        onStateChanged = { isPlaying, positionMs, durationMs, buffering, segmentIndex ->
           if (sessionCounter.get() != sessionId) return@SpeechPlaybackSession
           _playbackState.update {
             it.copy(
@@ -444,10 +433,6 @@ internal constructor(
               isSpeech = true,
               speechVoiceId = playingSpeechVoiceId,
               speechSegmentIndex = segmentIndex,
-              speechSegmentPositionMs = segmentPositionMs,
-              speechSegmentDurationMs = segmentDurationMs,
-              speechSegmentSpeechStartMs = speechStartMs,
-              speechSegmentSpeechEndMs = speechEndMs,
             )
           }
         },
@@ -467,7 +452,6 @@ internal constructor(
         },
       )
 
-    val initialSegWindow = session.segmentWindowFor(0)
     _playbackState.update {
       it.copy(
         isPlaying = false,
@@ -485,10 +469,6 @@ internal constructor(
         isSpeech = true,
         speechVoiceId = voiceId,
         speechSegmentIndex = 0,
-        speechSegmentPositionMs = 0L,
-        speechSegmentDurationMs = initialSegWindow.totalDurationMs,
-        speechSegmentSpeechStartMs = initialSegWindow.startMs,
-        speechSegmentSpeechEndMs = initialSegWindow.endMs,
       )
     }
 
@@ -699,10 +679,6 @@ internal constructor(
         durationMs: Long,
         buffering: Boolean,
         segmentIndex: Int,
-        segmentPositionMs: Long,
-        segmentDurationMs: Long,
-        speechStartMs: Long,
-        speechEndMs: Long,
       ) -> Unit,
     private val onFinished: () -> Unit,
     private val onError: (Throwable) -> Unit,
@@ -718,9 +694,8 @@ internal constructor(
     private val restartCurrentSegment = AtomicBoolean(false)
 
     private val pcmCache = ConcurrentHashMap<Int, SynthesizedSpeech>()
-    private val segmentSpeechWindows = ConcurrentHashMap<Int, SpeechActiveWindowMs>()
     private val segmentDurationsMs =
-      LongArray(segments.size) { i -> estimateDurationMs(segments[i], initialSpeed) }
+      LongArray(segments.size) { i -> estimateDurationMs(segments[i], 1.0f) }
     private val durationLock = Any()
 
     private val stateLock = ReentrantLock()
@@ -728,21 +703,11 @@ internal constructor(
     private val outputLock = Any()
     @Volatile private var audioOutput: AudioOutput? = null
     @Volatile private var currentPositionMs: Long = 0L
-    @Volatile private var currentSegmentPositionMs: Long = 0L
 
     private var synthThread: Thread? = null
     private var playThread: Thread? = null
 
     fun estimatedTotalDurationMs(): Long = synchronized(durationLock) { segmentDurationsMs.sum() }
-
-    fun segmentWindowFor(index: Int): SpeechActiveWindowMs {
-      val clamped = index.coerceIn(0, segments.lastIndex)
-      segmentSpeechWindows[clamped]?.let {
-        return it
-      }
-      val dur = synchronized(durationLock) { segmentDurationsMs[clamped] }
-      return SpeechActiveWindowMs(startMs = 0L, endMs = dur, totalDurationMs = dur)
-    }
 
     fun start() {
       synthThread =
@@ -782,12 +747,12 @@ internal constructor(
       val clamped = speed.coerceIn(0.5f, 2.0f)
       if (abs(targetSpeed.get() - clamped) < 0.001f) return
       targetSpeed.set(clamped)
-      resetSynthesisCache(clamped)
+      signalStateChanged()
     }
 
     override fun setVoice(voiceId: Int) {
       if (targetVoiceId.getAndSet(voiceId) == voiceId) return
-      resetSynthesisCache(targetSpeed.get())
+      resetSynthesisCache()
     }
 
     override fun cancel() {
@@ -802,13 +767,12 @@ internal constructor(
       playThread?.interrupt()
     }
 
-    private fun resetSynthesisCache(speed: Float) {
+    private fun resetSynthesisCache() {
       generationEpoch.incrementAndGet()
       pcmCache.clear()
-      segmentSpeechWindows.clear()
       synchronized(durationLock) {
         for (i in segments.indices) {
-          segmentDurationsMs[i] = estimateDurationMs(segments[i], speed)
+          segmentDurationsMs[i] = estimateDurationMs(segments[i], 1.0f)
         }
       }
       restartCurrentSegment.set(true)
@@ -869,7 +833,6 @@ internal constructor(
           continue
         }
 
-        val speed = targetSpeed.get()
         val voiceId = targetVoiceId.get()
         val text = segments[targetIndex]
         val shouldContinue = {
@@ -881,10 +844,9 @@ internal constructor(
 
         val audio =
           try {
-            synthesizer.synthesize(
+            synthesizer.synthesizeNormalizedSegment(
               text = text,
               voiceId = voiceId,
-              speed = speed,
               shouldContinue = shouldContinue,
             )
           } catch (e: Throwable) {
@@ -899,16 +861,14 @@ internal constructor(
         }
 
         if (audio != null && audio.pcm16Le.isNotEmpty() && audio.sampleRate > 0) {
-          val window = SpeechTimeline.detectActiveSpeechWindow(audio.pcm16Le, audio.sampleRate)
+          val durationMs = SpeechTimeline.pcm16MonoDurationMs(audio.pcm16Le.size, audio.sampleRate)
           pcmCache[targetIndex] = audio
-          segmentSpeechWindows[targetIndex] = window
-          synchronized(durationLock) { segmentDurationsMs[targetIndex] = window.totalDurationMs }
+          synchronized(durationLock) { segmentDurationsMs[targetIndex] = durationMs }
           signalStateChanged()
         } else if (shouldContinue()) {
           // Empty synthesis output: insert brief silence so playback can advance.
           val sampleRate = 24000
           pcmCache[targetIndex] = SynthesizedSpeech(ByteArray(0), sampleRate)
-          segmentSpeechWindows[targetIndex] = SpeechActiveWindowMs(0L, 0L, 0L)
           synchronized(durationLock) { segmentDurationsMs[targetIndex] = 0L }
           signalStateChanged()
         }
@@ -917,6 +877,7 @@ internal constructor(
 
     private fun runPlayback() {
       var localOutput: AudioOutput? = null
+      var stretcher: PcmTimeStretcher? = null
       var openSampleRate = -1
       var segmentIndex = 0
       var segmentByteOffset = 0
@@ -937,52 +898,44 @@ internal constructor(
               } else {
                 0
               }
+            stretcher?.reset()
             currentPositionMs = seekTarget
-            currentSegmentPositionMs = offsetMs
             evictBehind(segmentIndex)
             val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
-            val window = segmentWindowFor(clampedSeg)
             onStateChanged(
               !paused.get(),
               currentPositionMs,
               estimatedTotalDurationMs(),
               pcmCache[segmentIndex] == null,
               clampedSeg,
-              currentSegmentPositionMs.coerceIn(0L, window.totalDurationMs),
-              window.totalDurationMs,
-              window.startMs,
-              window.endMs,
             )
             signalStateChanged()
           }
 
           if (restartCurrentSegment.getAndSet(false)) {
             segmentByteOffset = 0
-            currentSegmentPositionMs = 0L
+            stretcher?.reset()
             currentPositionMs = prefixDurationMs(segmentIndex)
             signalStateChanged()
           }
 
           if (segmentIndex >= segments.size) {
-            localOutput?.drain()
+            val activeOut = localOutput
+            val activeStretcher = stretcher
+            if (activeOut != null && activeStretcher != null && !stopRequested.get()) {
+              val tail = activeStretcher.flush()
+              if (tail.isNotEmpty()) {
+                writePcmBytes(activeOut, tail)
+              }
+            }
+            activeOut?.drain()
             finishedNaturally = !stopRequested.get()
             break
           }
 
           if (paused.get()) {
             val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
-            val window = segmentWindowFor(clampedSeg)
-            onStateChanged(
-              false,
-              currentPositionMs,
-              estimatedTotalDurationMs(),
-              false,
-              clampedSeg,
-              currentSegmentPositionMs.coerceIn(0L, window.totalDurationMs),
-              window.totalDurationMs,
-              window.startMs,
-              window.endMs,
-            )
+            onStateChanged(false, currentPositionMs, estimatedTotalDurationMs(), false, clampedSeg)
             waitWhileIdle()
             continue
           }
@@ -990,18 +943,7 @@ internal constructor(
           val audio = pcmCache[segmentIndex]
           if (audio == null) {
             val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
-            val window = segmentWindowFor(clampedSeg)
-            onStateChanged(
-              false,
-              currentPositionMs,
-              estimatedTotalDurationMs(),
-              true,
-              clampedSeg,
-              currentSegmentPositionMs.coerceIn(0L, window.totalDurationMs),
-              window.totalDurationMs,
-              window.startMs,
-              window.endMs,
-            )
+            onStateChanged(false, currentPositionMs, estimatedTotalDurationMs(), true, clampedSeg)
             stateLock.withLock {
               if (
                 !stopRequested.get() &&
@@ -1024,20 +966,14 @@ internal constructor(
             segmentIndex++
             currentSegmentIndex.set(segmentIndex)
             segmentByteOffset = 0
-            currentSegmentPositionMs = 0L
             evictBehind(segmentIndex)
             if (segmentIndex < segments.size) {
-              val window = segmentWindowFor(segmentIndex)
               onStateChanged(
                 !paused.get(),
                 prefixDurationMs(segmentIndex),
                 estimatedTotalDurationMs(),
                 pcmCache[segmentIndex] == null,
                 segmentIndex,
-                0L,
-                window.totalDurationMs,
-                window.startMs,
-                window.endMs,
               )
             }
             signalStateChanged()
@@ -1047,6 +983,8 @@ internal constructor(
           if (localOutput == null || openSampleRate != audio.sampleRate) {
             localOutput?.close()
             localOutput = audioOutputFactory.open(audio.sampleRate, 1, 16)
+            stretcher =
+              PcmTimeStretcher(sampleRate = audio.sampleRate, initialSpeed = targetSpeed.get())
             openSampleRate = audio.sampleRate
             synchronized(outputLock) {
               audioOutput = localOutput
@@ -1056,6 +994,7 @@ internal constructor(
             }
           }
 
+          val activeStretcher = stretcher ?: break
           val bytesPerSecond = audio.sampleRate * 2.0
           val basePositionMs = prefixDurationMs(segmentIndex)
           var offset = segmentByteOffset.coerceIn(0, audio.pcm16Le.size) and 1.inv()
@@ -1069,44 +1008,27 @@ internal constructor(
             if (paused.get()) {
               segmentByteOffset = offset
               val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
-              val window = segmentWindowFor(clampedSeg)
               onStateChanged(
                 false,
                 currentPositionMs,
                 estimatedTotalDurationMs(),
                 false,
                 clampedSeg,
-                currentSegmentPositionMs.coerceIn(0L, window.totalDurationMs),
-                window.totalDurationMs,
-                window.startMs,
-                window.endMs,
               )
               waitWhileIdle()
               break
             }
 
-            val chunkSize = minOf(WRITE_CHUNK_BYTES, audio.pcm16Le.size - offset)
-            if (
-              localOutput.bufferSizeBytes >= chunkSize && localOutput.availableBytes() < chunkSize
-            ) {
-              stateLock.withLock {
-                if (
-                  !stopRequested.get() &&
-                    !paused.get() &&
-                    pendingSeekMs.get() == NO_SEEK &&
-                    !restartCurrentSegment.get()
-                ) {
-                  try {
-                    stateChanged.await(5L, TimeUnit.MILLISECONDS)
-                  } catch (_: InterruptedException) {
-                    return
-                  }
-                }
-              }
-              continue
+            val currentSpeed = targetSpeed.get()
+            activeStretcher.speed = currentSpeed
+            val chunkSize = minOf(WRITE_CHUNK_BYTES, audio.pcm16Le.size - offset) and 1.inv()
+            if (chunkSize <= 0) break
+
+            val stretched = activeStretcher.process(audio.pcm16Le, offset, chunkSize)
+            if (stretched.isNotEmpty() && !writePcmBytes(localOutput, stretched)) {
+              break
             }
 
-            localOutput.write(audio.pcm16Le, offset, chunkSize)
             offset += chunkSize
             segmentByteOffset = offset
             val queuedBytes =
@@ -1114,23 +1036,12 @@ internal constructor(
                 0,
                 localOutput.bufferSizeBytes,
               )
-            val audibleOffset = (offset - queuedBytes).coerceAtLeast(0)
+            val queuedSourceBytes = (queuedBytes * currentSpeed).roundToInt()
+            val audibleOffset = (offset - queuedSourceBytes).coerceAtLeast(0)
             val segmentPositionMs = ((audibleOffset / bytesPerSecond) * 1000.0).roundToLong()
             val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
-            val window = segmentWindowFor(clampedSeg)
-            currentSegmentPositionMs = segmentPositionMs.coerceIn(0L, window.totalDurationMs)
-            currentPositionMs = basePositionMs + currentSegmentPositionMs
-            onStateChanged(
-              true,
-              currentPositionMs,
-              estimatedTotalDurationMs(),
-              false,
-              clampedSeg,
-              currentSegmentPositionMs,
-              window.totalDurationMs,
-              window.startMs,
-              window.endMs,
-            )
+            currentPositionMs = basePositionMs + segmentPositionMs.coerceAtLeast(0L)
+            onStateChanged(true, currentPositionMs, estimatedTotalDurationMs(), false, clampedSeg)
           }
 
           if (
@@ -1142,20 +1053,14 @@ internal constructor(
             segmentIndex++
             currentSegmentIndex.set(segmentIndex)
             segmentByteOffset = 0
-            currentSegmentPositionMs = 0L
             evictBehind(segmentIndex)
             if (segmentIndex < segments.size) {
-              val window = segmentWindowFor(segmentIndex)
               onStateChanged(
                 !paused.get(),
                 prefixDurationMs(segmentIndex),
                 estimatedTotalDurationMs(),
                 pcmCache[segmentIndex] == null,
                 segmentIndex,
-                0L,
-                window.totalDurationMs,
-                window.startMs,
-                window.endMs,
               )
             }
             signalStateChanged()
@@ -1174,12 +1079,48 @@ internal constructor(
       }
     }
 
+    private fun writePcmBytes(output: AudioOutput, data: ByteArray): Boolean {
+      var writeOffset = 0
+      while (
+        writeOffset < data.size &&
+          !stopRequested.get() &&
+          pendingSeekMs.get() == NO_SEEK &&
+          !restartCurrentSegment.get()
+      ) {
+        if (paused.get()) {
+          waitWhileIdle()
+          continue
+        }
+        val piece = minOf(WRITE_CHUNK_BYTES, data.size - writeOffset)
+        if (output.bufferSizeBytes >= piece && output.availableBytes() < piece) {
+          stateLock.withLock {
+            if (
+              !stopRequested.get() &&
+                !paused.get() &&
+                pendingSeekMs.get() == NO_SEEK &&
+                !restartCurrentSegment.get()
+            ) {
+              try {
+                stateChanged.await(5L, TimeUnit.MILLISECONDS)
+              } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+              }
+            }
+          }
+          continue
+        }
+        output.write(data, writeOffset, piece)
+        writeOffset += piece
+      }
+      return !stopRequested.get() && pendingSeekMs.get() == NO_SEEK && !restartCurrentSegment.get()
+    }
+
     private fun evictBehind(currentIndex: Int) {
       val minKeep = (currentIndex - 1).coerceAtLeast(0)
       pcmCache.keys.forEach { key ->
         if (key < minKeep) {
           pcmCache.remove(key)
-          segmentSpeechWindows.remove(key)
         }
       }
     }

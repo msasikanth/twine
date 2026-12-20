@@ -21,10 +21,14 @@ import coil3.ImageLoader
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.media.tts.AndroidArticleTtsManager
 import dev.sasikanth.rss.reader.media.tts.SpeechSynthesizer
+import kotlinx.coroutines.flow.MutableStateFlow
+
+data class AndroidSpeechPlaybackState(val postId: String, val segmentIndex: Int, val voiceId: Int)
 
 object MediaServiceDependencies {
   @Volatile var settingsRepository: SettingsRepository? = null
   @Volatile var imageLoader: ImageLoader? = null
   @Volatile var speechSynthesizer: SpeechSynthesizer? = null
   @Volatile var articleTtsManager: AndroidArticleTtsManager? = null
+  val speechPlaybackState = MutableStateFlow<AndroidSpeechPlaybackState?>(null)
 }

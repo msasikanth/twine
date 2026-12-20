@@ -25,7 +25,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -69,7 +68,6 @@ import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.toSize
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikepenz.markdown.annotator.AnnotatorSettings
 import com.mikepenz.markdown.annotator.DefaultAnnotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
@@ -100,7 +98,6 @@ import com.mikepenz.markdown.utils.MARKDOWN_TAG_IMAGE_URL
 import com.mikepenz.markdown.utils.codeSpanStyle
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
-import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.tts.SpeechTextHighlightMatcher
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
@@ -109,12 +106,7 @@ import dev.snipme.highlights.model.BoldHighlight
 import dev.snipme.highlights.model.ColorHighlight
 import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxThemes
-import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.intellij.markdown.IElementType
 import org.intellij.markdown.MarkdownElementTypes
@@ -125,26 +117,13 @@ import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 
 @Immutable
-internal data class SpeechSegmentClockAnchor(
-  val isPlaying: Boolean,
-  val buffering: Boolean,
-  val segmentPositionMs: Long,
-  val segmentDurationMs: Long,
-  val speechStartMs: Long,
-  val speechEndMs: Long,
-)
-
-@Immutable
 internal data class ActiveSpeechHighlight(
   val segmentIndex: Int,
   val leafStartOffset: Int,
   val leafEndOffset: Int,
   val leafSegments: List<String>,
   val activeSegmentIndexInLeaf: Int,
-  val sentenceHighlightColor: Color,
-  val wordHighlightColor: Color,
-  val playbackStateFlow: StateFlow<PlaybackState>?,
-  val isCurrentPage: Boolean,
+  val highlightColor: Color,
   val onHighlightBoundsMeasured:
     (segmentIndex: Int, topInRootPx: Float, bottomInRootPx: Float) -> Unit,
 )
@@ -153,141 +132,24 @@ internal val LocalMarkdownAnnotatorSettings = compositionLocalOf<AnnotatorSettin
 internal val LocalMarkdownTextColorProducer = compositionLocalOf<ColorProducer?> { null }
 internal val LocalActiveSpeechHighlight = compositionLocalOf<ActiveSpeechHighlight?> { null }
 
-private const val WORD_CLOCK_TICK_MS = 50L
-private const val WORD_CLOCK_MAX_EXTRAPOLATION_MS = 450L
 private val SpeechSentenceHorizontalPad = 3.dp
-private val SpeechWordHorizontalPad = 2.5.dp
 private val SpeechHighlightVerticalInset = 1.dp
 private val SpeechHighlightCornerRadius = 6.dp
 
-@Composable
-internal fun rememberActiveSpeechWordRangeState(
-  renderedText: String,
-  sentenceRange: IntRange?,
-  segmentIndex: Int?,
-  playbackStateFlow: StateFlow<PlaybackState>?,
-  isCurrentPage: Boolean,
-): State<IntRange?> {
-  val activeWordRangeState =
-    remember(renderedText, sentenceRange, segmentIndex) { mutableStateOf<IntRange?>(null) }
-
-  if (sentenceRange == null || segmentIndex == null || playbackStateFlow == null) {
-    return activeWordRangeState
-  }
-
-  val wordTimings =
-    remember(renderedText, sentenceRange) {
-      SpeechTextHighlightMatcher.buildWordTimings(renderedText, sentenceRange)
-    }
-  if (wordTimings.isEmpty()) return activeWordRangeState
-
-  val initialAnchor =
-    remember(playbackStateFlow, segmentIndex) {
-      playbackStateFlow.value.toClockAnchorIfMatches(segmentIndex)
-    }
-  val anchor by
-    remember(playbackStateFlow, segmentIndex) {
-        playbackStateFlow.map { it.toClockAnchorIfMatches(segmentIndex) }.distinctUntilChanged()
-      }
-      .collectAsStateWithLifecycle(initialAnchor)
-
-  LaunchedEffect(anchor, wordTimings, isCurrentPage) {
-    val currentAnchor = anchor
-    if (currentAnchor == null) {
-      activeWordRangeState.value = null
-      return@LaunchedEffect
-    }
-
-    val anchorMark = TimeSource.Monotonic.markNow()
-    val maxMs = currentAnchor.segmentDurationMs.coerceAtLeast(currentAnchor.speechEndMs)
-    val initialIndex =
-      SpeechTextHighlightMatcher.findActiveWordIndex(
-        wordTimings = wordTimings,
-        segmentPositionMs = currentAnchor.segmentPositionMs,
-        speechStartMs = currentAnchor.speechStartMs,
-        speechEndMs = currentAnchor.speechEndMs,
-        segmentDurationMs = currentAnchor.segmentDurationMs,
-      )
-    val initialRange = initialIndex?.let { wordTimings.getOrNull(it)?.range }
-    if (activeWordRangeState.value != initialRange) {
-      activeWordRangeState.value = initialRange
-    }
-
-    if (
-      !currentAnchor.isPlaying || currentAnchor.buffering || !isCurrentPage || wordTimings.size <= 1
-    ) {
-      return@LaunchedEffect
-    }
-
-    while (true) {
-      delay(WORD_CLOCK_TICK_MS)
-      val elapsed =
-        anchorMark.elapsedNow().inWholeMilliseconds.coerceIn(0L, WORD_CLOCK_MAX_EXTRAPOLATION_MS)
-      val interpolatedMs = (currentAnchor.segmentPositionMs + elapsed).coerceAtMost(maxMs)
-      val nextIndex =
-        SpeechTextHighlightMatcher.findActiveWordIndex(
-          wordTimings = wordTimings,
-          segmentPositionMs = interpolatedMs,
-          speechStartMs = currentAnchor.speechStartMs,
-          speechEndMs = currentAnchor.speechEndMs,
-          segmentDurationMs = currentAnchor.segmentDurationMs,
-        )
-      val nextRange = nextIndex?.let { wordTimings.getOrNull(it)?.range }
-      if (activeWordRangeState.value != nextRange) {
-        activeWordRangeState.value = nextRange
-      }
-    }
-  }
-
-  return activeWordRangeState
-}
-
-private fun PlaybackState.toClockAnchorIfMatches(segmentIndex: Int): SpeechSegmentClockAnchor? {
-  if (!isSpeech || speechSegmentIndex != segmentIndex) return null
-  return SpeechSegmentClockAnchor(
-    isPlaying = isPlaying,
-    buffering = buffering,
-    segmentPositionMs = speechSegmentPositionMs,
-    segmentDurationMs = speechSegmentDurationMs,
-    speechStartMs = speechSegmentSpeechStartMs,
-    speechEndMs = speechSegmentSpeechEndMs,
-  )
-}
-
-internal fun DrawScope.drawTwoTierSpeechHighlight(
+internal fun DrawScope.drawRoundedSpeechHighlight(
   layoutResult: TextLayoutResult,
-  sentenceRange: IntRange,
-  wordRange: IntRange?,
-  sentenceColor: Color,
-  wordColor: Color,
+  range: IntRange,
+  color: Color,
 ) {
   val cornerRadiusPx = SpeechHighlightCornerRadius.toPx()
-  val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
-  val verticalInsetPx = SpeechHighlightVerticalInset.toPx()
-
   drawRoundedRangeHighlight(
     layoutResult = layoutResult,
-    range = sentenceRange,
-    color = sentenceColor,
+    range = range,
+    color = color,
     horizontalPadPx = SpeechSentenceHorizontalPad.toPx(),
-    verticalInsetPx = verticalInsetPx,
-    cornerRadius = cornerRadius,
+    verticalInsetPx = SpeechHighlightVerticalInset.toPx(),
+    cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
   )
-
-  if (wordRange != null && !wordRange.isEmpty()) {
-    val clippedWordStart = maxOf(wordRange.first, sentenceRange.first)
-    val clippedWordEnd = minOf(wordRange.last, sentenceRange.last)
-    if (clippedWordStart <= clippedWordEnd) {
-      drawRoundedRangeHighlight(
-        layoutResult = layoutResult,
-        range = clippedWordStart..clippedWordEnd,
-        color = wordColor,
-        horizontalPadPx = SpeechWordHorizontalPad.toPx(),
-        verticalInsetPx = verticalInsetPx,
-        cornerRadius = cornerRadius,
-      )
-    }
-  }
 }
 
 private fun DrawScope.drawRoundedRangeHighlight(
@@ -506,25 +368,8 @@ fun SafeMarkdownText(
     } else {
       null
     }
-  val activeWordRangeState =
-    if (highlightRange != null && speechHighlight != null && content.isNotEmpty()) {
-      rememberActiveSpeechWordRangeState(
-        renderedText = content.text,
-        sentenceRange = highlightRange,
-        segmentIndex = speechHighlight.segmentIndex,
-        playbackStateFlow = speechHighlight.playbackStateFlow,
-        isCurrentPage = speechHighlight.isCurrentPage,
-      )
-    } else {
-      null
-    }
-  val wordRangeProvider: (() -> IntRange?)? =
-    remember(activeWordRangeState) { activeWordRangeState?.let { state -> { state.value } } }
-  val sentenceHighlightColor =
-    if (highlightRange != null) speechHighlight?.sentenceHighlightColor ?: Color.Unspecified
-    else Color.Unspecified
-  val wordHighlightColor =
-    if (highlightRange != null) speechHighlight?.wordHighlightColor ?: Color.Unspecified
+  val highlightColor =
+    if (highlightRange != null) speechHighlight?.highlightColor ?: Color.Unspecified
     else Color.Unspecified
   val activeSegmentIndex = if (highlightRange != null) speechHighlight?.segmentIndex else null
   val onHighlightBoundsMeasured =
@@ -545,9 +390,7 @@ fun SafeMarkdownText(
           highlightRange = highlightRange,
           speechSegmentIndex = activeSegmentIndex,
           onHighlightBoundsMeasured = onHighlightBoundsMeasured,
-          wordRangeProvider = wordRangeProvider,
-          sentenceHighlightColor = sentenceHighlightColor,
-          wordHighlightColor = wordHighlightColor,
+          highlightColor = highlightColor,
         )
       }
     } else {
@@ -562,9 +405,7 @@ fun SafeMarkdownText(
         highlightRange = highlightRange,
         speechSegmentIndex = activeSegmentIndex,
         onHighlightBoundsMeasured = onHighlightBoundsMeasured,
-        wordRangeProvider = wordRangeProvider,
-        sentenceHighlightColor = sentenceHighlightColor,
-        wordHighlightColor = wordHighlightColor,
+        highlightColor = highlightColor,
       )
     }
     return
@@ -583,9 +424,7 @@ fun SafeMarkdownText(
     highlightRange = highlightRange,
     speechSegmentIndex = activeSegmentIndex,
     onHighlightBoundsMeasured = onHighlightBoundsMeasured,
-    wordRangeProvider = wordRangeProvider,
-    sentenceHighlightColor = sentenceHighlightColor,
-    wordHighlightColor = wordHighlightColor,
+    highlightColor = highlightColor,
   )
 }
 
@@ -603,9 +442,7 @@ private fun SafeMarkdownTextWithInlineImages(
   highlightRange: IntRange? = null,
   speechSegmentIndex: Int? = null,
   onHighlightBoundsMeasured: ((Int, Float, Float) -> Unit)? = null,
-  wordRangeProvider: (() -> IntRange?)? = null,
-  sentenceHighlightColor: Color = Color.Unspecified,
-  wordHighlightColor: Color = Color.Unspecified,
+  highlightColor: Color = Color.Unspecified,
 ) {
   val transformer = LocalImageTransformer.current
   val inlineImageWidth = LocalImageWidth.current
@@ -684,9 +521,7 @@ private fun SafeMarkdownTextWithInlineImages(
           highlightRange = highlightRange,
           speechSegmentIndex = speechSegmentIndex,
           onHighlightBoundsMeasured = onHighlightBoundsMeasured,
-          wordRangeProvider = wordRangeProvider,
-          sentenceHighlightColor = sentenceHighlightColor,
-          wordHighlightColor = wordHighlightColor,
+          highlightColor = highlightColor,
         )
       }
     } else {
@@ -701,9 +536,7 @@ private fun SafeMarkdownTextWithInlineImages(
         highlightRange = highlightRange,
         speechSegmentIndex = speechSegmentIndex,
         onHighlightBoundsMeasured = onHighlightBoundsMeasured,
-        wordRangeProvider = wordRangeProvider,
-        sentenceHighlightColor = sentenceHighlightColor,
-        wordHighlightColor = wordHighlightColor,
+        highlightColor = highlightColor,
       )
     }
   } else {
@@ -722,12 +555,6 @@ private fun SafeMarkdownTextWithInlineImages(
           val sliceEnd = range.start
           val segment = content.subSequence(sliceStart, sliceEnd)
           val segmentHighlightRange = clipRangeToSlice(highlightRange, sliceStart, sliceEnd)
-          val sliceWordRangeProvider =
-            if (segmentHighlightRange != null && wordRangeProvider != null) {
-              { clipRangeToSlice(wordRangeProvider(), sliceStart, sliceEnd) }
-            } else {
-              null
-            }
           SafeMarkdownTextSegment(
             segment = segment,
             modifier = Modifier,
@@ -740,9 +567,7 @@ private fun SafeMarkdownTextWithInlineImages(
             speechSegmentIndex = if (segmentHighlightRange != null) speechSegmentIndex else null,
             onHighlightBoundsMeasured =
               if (segmentHighlightRange != null) onHighlightBoundsMeasured else null,
-            wordRangeProvider = sliceWordRangeProvider,
-            sentenceHighlightColor = sentenceHighlightColor,
-            wordHighlightColor = wordHighlightColor,
+            highlightColor = highlightColor,
           )
         }
         CompositionLocalProvider(
@@ -762,12 +587,6 @@ private fun SafeMarkdownTextWithInlineImages(
         val sliceEnd = content.length
         val segment = content.subSequence(sliceStart, sliceEnd)
         val segmentHighlightRange = clipRangeToSlice(highlightRange, sliceStart, sliceEnd)
-        val sliceWordRangeProvider =
-          if (segmentHighlightRange != null && wordRangeProvider != null) {
-            { clipRangeToSlice(wordRangeProvider(), sliceStart, sliceEnd) }
-          } else {
-            null
-          }
         SafeMarkdownTextSegment(
           segment = segment,
           modifier = Modifier,
@@ -780,9 +599,7 @@ private fun SafeMarkdownTextWithInlineImages(
           speechSegmentIndex = if (segmentHighlightRange != null) speechSegmentIndex else null,
           onHighlightBoundsMeasured =
             if (segmentHighlightRange != null) onHighlightBoundsMeasured else null,
-          wordRangeProvider = sliceWordRangeProvider,
-          sentenceHighlightColor = sentenceHighlightColor,
-          wordHighlightColor = wordHighlightColor,
+          highlightColor = highlightColor,
         )
       }
     }
@@ -801,9 +618,7 @@ private fun SafeMarkdownTextSegment(
   highlightRange: IntRange? = null,
   speechSegmentIndex: Int? = null,
   onHighlightBoundsMeasured: ((Int, Float, Float) -> Unit)? = null,
-  wordRangeProvider: (() -> IntRange?)? = null,
-  sentenceHighlightColor: Color = Color.Unspecified,
-  wordHighlightColor: Color = Color.Unspecified,
+  highlightColor: Color = Color.Unspecified,
 ) {
   val animations = LocalMarkdownAnimations.current
   val textColorProducer = LocalMarkdownTextColorProducer.current
@@ -866,12 +681,6 @@ private fun SafeMarkdownTextSegment(
               speechSegmentIndex != null &&
               onHighlightBoundsMeasured != null
           ) {
-            val chunkStart = range.first
-            val chunkEnd = range.last + 1
-            val chunkWordRangeProvider =
-              wordRangeProvider?.let { provider ->
-                { clipRangeToSlice(provider(), chunkStart, chunkEnd) }
-              }
             MeasuredHighlightBasicText(
               text = chunk,
               modifier = animations.animateTextSize(chunkModifier),
@@ -882,9 +691,7 @@ private fun SafeMarkdownTextSegment(
               speechSegmentIndex = speechSegmentIndex,
               onTextLayout = null,
               onHighlightBoundsMeasured = onHighlightBoundsMeasured,
-              wordRangeProvider = chunkWordRangeProvider,
-              sentenceHighlightColor = sentenceHighlightColor,
-              wordHighlightColor = wordHighlightColor,
+              highlightColor = highlightColor,
             )
           } else {
             BasicText(
@@ -921,9 +728,7 @@ private fun SafeMarkdownTextSegment(
       speechSegmentIndex = speechSegmentIndex,
       onTextLayout = textLayoutCallback,
       onHighlightBoundsMeasured = onHighlightBoundsMeasured,
-      wordRangeProvider = wordRangeProvider,
-      sentenceHighlightColor = sentenceHighlightColor,
-      wordHighlightColor = wordHighlightColor,
+      highlightColor = highlightColor,
     )
   } else {
     BasicText(
@@ -948,9 +753,7 @@ private fun MeasuredHighlightBasicText(
   speechSegmentIndex: Int,
   onTextLayout: ((TextLayoutResult) -> Unit)?,
   onHighlightBoundsMeasured: (Int, Float, Float) -> Unit,
-  wordRangeProvider: (() -> IntRange?)? = null,
-  sentenceHighlightColor: Color = Color.Unspecified,
-  wordHighlightColor: Color = Color.Unspecified,
+  highlightColor: Color = Color.Unspecified,
 ) {
   var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
   var textRootTopPx by remember(speechSegmentIndex) { mutableStateOf<Float?>(null) }
@@ -969,12 +772,10 @@ private fun MeasuredHighlightBasicText(
     modifier =
       Modifier.drawBehind {
           val layout = textLayoutResult ?: return@drawBehind
-          drawTwoTierSpeechHighlight(
+          drawRoundedSpeechHighlight(
             layoutResult = layout,
-            sentenceRange = highlightRange,
-            wordRange = wordRangeProvider?.invoke(),
-            sentenceColor = sentenceHighlightColor,
-            wordColor = wordHighlightColor,
+            range = highlightRange,
+            color = highlightColor,
           )
         }
         .then(modifier)

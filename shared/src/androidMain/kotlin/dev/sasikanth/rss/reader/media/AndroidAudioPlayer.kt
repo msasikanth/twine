@@ -147,6 +147,7 @@ class AndroidAudioPlayer(
         startProgressUpdate()
       }
     }
+    scope.launch { MediaServiceDependencies.speechPlaybackState.collect { updatePlaybackState() } }
   }
 
   override fun play(
@@ -333,9 +334,13 @@ class AndroidAudioPlayer(
     val player = controller ?: return
     val extras = player.currentMediaItem?.mediaMetadata?.extras ?: player.mediaMetadata.extras
     val isSpeech = extras?.getBoolean(AndroidSpeechMediaPlayer.EXTRA_IS_SPEECH, false) == true
+    val mediaId = player.currentMediaItem?.mediaId
+    val liveSpeech =
+      MediaServiceDependencies.speechPlaybackState.value?.takeIf { it.postId == mediaId }
     val speechVoiceId =
       if (isSpeech) {
         currentSpeechVoiceId
+          ?: liveSpeech?.voiceId
           ?: extras
             .takeIf { it.containsKey(AndroidSpeechMediaPlayer.EXTRA_SPEECH_VOICE_ID) }
             ?.getInt(AndroidSpeechMediaPlayer.EXTRA_SPEECH_VOICE_ID)
@@ -343,34 +348,13 @@ class AndroidAudioPlayer(
         null
       }
     val speechSegmentIndex =
-      if (isSpeech && extras.containsKey(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_INDEX)) {
-        extras.getInt(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_INDEX)
+      if (isSpeech) {
+        liveSpeech?.segmentIndex
+          ?: extras
+            .takeIf { it.containsKey(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_INDEX) }
+            ?.getInt(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_INDEX)
       } else {
         null
-      }
-    val speechSegmentPositionMs =
-      if (isSpeech) {
-        extras.getLong(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_POSITION_MS, 0L)
-      } else {
-        0L
-      }
-    val speechSegmentDurationMs =
-      if (isSpeech) {
-        extras.getLong(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_DURATION_MS, 0L)
-      } else {
-        0L
-      }
-    val speechSegmentSpeechStartMs =
-      if (isSpeech) {
-        extras.getLong(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_SPEECH_START_MS, 0L)
-      } else {
-        0L
-      }
-    val speechSegmentSpeechEndMs =
-      if (isSpeech) {
-        extras.getLong(AndroidSpeechMediaPlayer.EXTRA_SPEECH_SEGMENT_SPEECH_END_MS, 0L)
-      } else {
-        0L
       }
     _playbackState.update {
       it.copy(
@@ -385,7 +369,7 @@ class AndroidAudioPlayer(
               ?: player.mediaMetadata.extras?.getString(EXTRA_ORIGINAL_AUDIO_URL)
               ?: player.currentMediaItem?.localConfiguration?.uri?.toString()
           },
-        playingPostId = player.currentMediaItem?.mediaId,
+        playingPostId = mediaId,
         title = player.mediaMetadata.title?.toString(),
         artist = player.mediaMetadata.artist?.toString(),
         coverUrl = player.mediaMetadata.artworkUri?.toString(),
@@ -396,10 +380,6 @@ class AndroidAudioPlayer(
         isSpeech = isSpeech,
         speechVoiceId = speechVoiceId,
         speechSegmentIndex = speechSegmentIndex,
-        speechSegmentPositionMs = speechSegmentPositionMs,
-        speechSegmentDurationMs = speechSegmentDurationMs,
-        speechSegmentSpeechStartMs = speechSegmentSpeechStartMs,
-        speechSegmentSpeechEndMs = speechSegmentSpeechEndMs,
       )
     }
   }

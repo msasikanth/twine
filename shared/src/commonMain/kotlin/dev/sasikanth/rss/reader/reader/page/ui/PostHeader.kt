@@ -56,9 +56,7 @@ import dev.sasikanth.rss.reader.home.ui.FeaturedImage
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
 import dev.sasikanth.rss.reader.home.ui.featuredImageMemoryCacheKey
 import dev.sasikanth.rss.reader.home.ui.resolveDurationMetadata
-import dev.sasikanth.rss.reader.markdown.drawTwoTierSpeechHighlight
-import dev.sasikanth.rss.reader.markdown.rememberActiveSpeechWordRangeState
-import dev.sasikanth.rss.reader.media.PlaybackState
+import dev.sasikanth.rss.reader.markdown.drawRoundedSpeechHighlight
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -70,7 +68,6 @@ import dev.sasikanth.rss.reader.utils.ParallaxAlignment
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
-import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.readerPostByline
@@ -92,11 +89,7 @@ internal fun PostHeader(
   authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
   isTitleSpeechHighlighted: Boolean = false,
-  speechSentenceHighlightColor: Color = Color.Unspecified,
-  speechWordHighlightColor: Color = Color.Unspecified,
-  activeSpeechSegmentIndex: Int? = null,
-  playbackStateFlow: StateFlow<PlaybackState>? = null,
-  isCurrentPage: Boolean = false,
+  speechHighlightColor: Color = Color.Unspecified,
   onTitleHighlightBoundsMeasured: ((topInRootPx: Float, bottomInRootPx: Float) -> Unit)? = null,
 ) {
   Column(modifier = Modifier.fillMaxWidth().then(modifier)) {
@@ -188,14 +181,6 @@ internal fun PostHeader(
     Column(modifier = Modifier.padding(horizontal = 24.dp).then(bodyTransitionModifier)) {
       if (isTitleSpeechHighlighted && displayTitle.isNotEmpty()) {
         val titleRange = remember(displayTitle) { 0..(displayTitle.length - 1) }
-        val activeWordRangeState =
-          rememberActiveSpeechWordRangeState(
-            renderedText = displayTitle,
-            sentenceRange = titleRange,
-            segmentIndex = activeSpeechSegmentIndex,
-            playbackStateFlow = playbackStateFlow,
-            isCurrentPage = isCurrentPage,
-          )
         var titleLayoutResult by remember(displayTitle) { mutableStateOf<TextLayoutResult?>(null) }
         var titleRootTopPx by remember { mutableStateOf<Float?>(null) }
         var titleLineTopPx by remember(displayTitle) { mutableStateOf<Float?>(null) }
@@ -219,12 +204,10 @@ internal fun PostHeader(
             headlineModifier
               .drawBehind {
                 val layout = titleLayoutResult ?: return@drawBehind
-                drawTwoTierSpeechHighlight(
+                drawRoundedSpeechHighlight(
                   layoutResult = layout,
-                  sentenceRange = titleRange,
-                  wordRange = activeWordRangeState.value,
-                  sentenceColor = speechSentenceHighlightColor,
-                  wordColor = speechWordHighlightColor,
+                  range = titleRange,
+                  color = speechHighlightColor,
                 )
               }
               .onGloballyPositioned { coords ->
