@@ -127,11 +127,6 @@ class JvmAudioPlayerSpeechTest {
       assertTrue(player.playbackState.value.isSpeech)
       assertEquals(0, player.playbackState.value.speechVoiceId)
       assertEquals(0, player.playbackState.value.speechSegmentIndex)
-      assertTrue(player.playbackState.value.speechSegmentDurationMs > 0L)
-      assertTrue(
-        player.playbackState.value.speechSegmentSpeechEndMs >=
-          player.playbackState.value.speechSegmentSpeechStartMs
-      )
 
       player.pause()
       awaitCondition { !player.playbackState.value.isPlaying }
@@ -146,16 +141,58 @@ class JvmAudioPlayerSpeechTest {
       assertEquals(1.5f, player.playbackState.value.playbackSpeed)
 
       player.resume()
-      awaitCondition { seenVoices.contains(5) && seenSpeeds.any { it == 1.5f } }
+      awaitCondition { seenVoices.contains(5) }
+      assertTrue(
+        seenSpeeds.all { it == 1.0f },
+        "Expected synthesis always at 1.0f, got $seenSpeeds",
+      )
 
       player.stop()
       awaitCondition { player.playbackState.value == PlaybackState.Idle }
       assertFalse(player.playbackState.value.isSpeech)
       assertEquals(null, player.playbackState.value.speechSegmentIndex)
-      assertEquals(0L, player.playbackState.value.speechSegmentPositionMs)
-      assertEquals(0L, player.playbackState.value.speechSegmentDurationMs)
-      assertEquals(0L, player.playbackState.value.speechSegmentSpeechStartMs)
-      assertEquals(0L, player.playbackState.value.speechSegmentSpeechEndMs)
+    } finally {
+      httpClient.close()
+    }
+  }
+
+  @Test
+  fun normalizesSpokenTextBeforeSynthesis() {
+    val output = FakeAudioOutput()
+    val synthesized = CopyOnWriteArrayList<String>()
+    val synthesizer = SpeechSynthesizer { text, _, speed, _ ->
+      assertEquals(1.0f, speed)
+      synthesized += text
+      fakePcm(sampleRate = 8000, durationMs = 200L)
+    }
+    val httpClient = HttpClient(OkHttp)
+    try {
+      val player =
+        JvmAudioPlayer(
+          dispatchersProvider = dispatchers,
+          httpClient = httpClient,
+          audioOutputFactory = { _, _, _ -> output },
+          speechSynthesizer = synthesizer,
+          isSpeechModelReady = { true },
+        )
+
+      player.playSpeech(
+        postId = "article-norm",
+        title = "Title",
+        artist = "Feed",
+        coverUrl = null,
+        segments = listOf("Released on Dec 20, 2026 for $12.50."),
+        voiceId = 0,
+      )
+
+      assertTrue(output.drainedLatch.await(5, TimeUnit.SECONDS))
+      awaitCondition { player.playbackState.value == PlaybackState.Idle }
+      assertEquals(
+        listOf(
+          "Released on December twentieth, twenty twenty-six for twelve dollars and fifty cents."
+        ),
+        synthesized,
+      )
     } finally {
       httpClient.close()
     }

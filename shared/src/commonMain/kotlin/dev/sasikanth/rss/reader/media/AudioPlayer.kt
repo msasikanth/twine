@@ -94,10 +94,6 @@ data class PlaybackState(
   val isSpeech: Boolean = false,
   val speechVoiceId: Int? = null,
   val speechSegmentIndex: Int? = null,
-  val speechSegmentPositionMs: Long = 0L,
-  val speechSegmentDurationMs: Long = 0L,
-  val speechSegmentSpeechStartMs: Long = 0L,
-  val speechSegmentSpeechEndMs: Long = 0L,
 ) {
   companion object {
     val Idle =
