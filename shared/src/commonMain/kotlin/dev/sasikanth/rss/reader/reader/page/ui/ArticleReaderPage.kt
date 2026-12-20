@@ -248,8 +248,6 @@ internal fun ArticleReaderPage(
 
   val sentenceHighlightColor =
     AppTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.14f else 0.10f)
-  val wordHighlightColor =
-    AppTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.19f else 0.16f)
 
   var listRootTopPx by remember(readerPost.id) { mutableStateOf<Float?>(null) }
   var measuredHighlightBounds by
@@ -289,15 +287,7 @@ internal fun ArticleReaderPage(
 
   val activeBlockTarget = activeSegment?.target as? ArticleSpeechTarget.MarkdownBlock
   val activeSpeechHighlight =
-    remember(
-      activeSegment,
-      activeBlockTarget,
-      sentenceHighlightColor,
-      wordHighlightColor,
-      playbackStateFlow,
-      isCurrentPage,
-      onHighlightBoundsMeasured,
-    ) {
+    remember(activeSegment, activeBlockTarget, sentenceHighlightColor, onHighlightBoundsMeasured) {
       if (activeSegment != null && activeBlockTarget != null) {
         ActiveSpeechHighlight(
           segmentIndex = activeSegment.index,
@@ -305,10 +295,7 @@ internal fun ArticleReaderPage(
           leafEndOffset = activeBlockTarget.leafEndOffset,
           leafSegments = activeBlockTarget.leafSegments,
           activeSegmentIndexInLeaf = activeBlockTarget.segmentIndexInLeaf,
-          sentenceHighlightColor = sentenceHighlightColor,
-          wordHighlightColor = wordHighlightColor,
-          playbackStateFlow = playbackStateFlow,
-          isCurrentPage = isCurrentPage,
+          highlightColor = sentenceHighlightColor,
           onHighlightBoundsMeasured = onHighlightBoundsMeasured,
         )
       } else {
@@ -513,11 +500,7 @@ internal fun ArticleReaderPage(
         authors = authors,
         sharedElementScope = sharedElementScope,
         isTitleSpeechHighlighted = activeSegment?.target is ArticleSpeechTarget.Title,
-        speechSentenceHighlightColor = sentenceHighlightColor,
-        speechWordHighlightColor = wordHighlightColor,
-        activeSpeechSegmentIndex = activeSegment?.index,
-        playbackStateFlow = playbackStateFlow,
-        isCurrentPage = isCurrentPage,
+        speechHighlightColor = sentenceHighlightColor,
         onTitleHighlightBoundsMeasured = onTitleHighlightBoundsMeasured,
       )
     }
