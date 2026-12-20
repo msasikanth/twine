@@ -322,32 +322,7 @@ internal fun PostActionBar(
 
       if (showAudioDownloadIndicator && audioDownloadStatus != null) {
         Spacer(Modifier.requiredWidth(6.dp))
-        when (audioDownloadStatus) {
-          AudioDownloadStatus.QUEUED,
-          AudioDownloadStatus.DOWNLOADING -> {
-            CircularProgressIndicator(
-              modifier = Modifier.requiredSize(12.dp),
-              strokeWidth = 1.5.dp,
-              color = colorScheme.onSurfaceVariant,
-            )
-          }
-          AudioDownloadStatus.COMPLETED -> {
-            Icon(
-              imageVector = TwineIcons.DownloadDone,
-              contentDescription = stringResource(Res.string.audioDownloaded),
-              tint = colorScheme.onSurfaceVariant,
-              modifier = Modifier.requiredSize(14.dp),
-            )
-          }
-          AudioDownloadStatus.FAILED -> {
-            Icon(
-              imageVector = TwineIcons.Refresh,
-              contentDescription = stringResource(Res.string.audioDownloadFailed),
-              tint = colorScheme.error,
-              modifier = Modifier.requiredSize(14.dp),
-            )
-          }
-        }
+        AudioDownloadStatusIndicator(status = audioDownloadStatus)
       }
     }
 
@@ -370,6 +345,40 @@ internal fun PostActionBar(
       audioDownloadStatus = audioDownloadStatus,
       onAudioDownloadAction = onAudioDownloadAction,
     )
+  }
+}
+
+@Composable
+internal fun AudioDownloadStatusIndicator(
+  status: AudioDownloadStatus,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  when (status) {
+    AudioDownloadStatus.QUEUED,
+    AudioDownloadStatus.DOWNLOADING -> {
+      CircularProgressIndicator(
+        modifier = modifier.requiredSize(12.dp),
+        strokeWidth = 1.5.dp,
+        color = colorScheme.onSurfaceVariant,
+      )
+    }
+    AudioDownloadStatus.COMPLETED -> {
+      Icon(
+        imageVector = TwineIcons.DownloadDone,
+        contentDescription = stringResource(Res.string.audioDownloaded),
+        tint = colorScheme.onSurfaceVariant,
+        modifier = modifier.requiredSize(14.dp),
+      )
+    }
+    AudioDownloadStatus.FAILED -> {
+      Icon(
+        imageVector = TwineIcons.Refresh,
+        contentDescription = stringResource(Res.string.audioDownloadFailed),
+        tint = colorScheme.error,
+        modifier = modifier.requiredSize(14.dp),
+      )
+    }
   }
 }
 

@@ -865,7 +865,6 @@
   <string name="downloadsClearAll">Clear all</string>
   <string name="downloadsClearAllTitle">Clear all downloads?</string>
   <string name="downloadsClearAllMessage">Episodes stay in your feeds and can be downloaded again.</string>
-  <string name="removeDownloadDialogTitle">Remove download?</string>
   <string name="downloadsSectionActive">Downloading</string>
   <string name="downloadsSectionFailed">Failed</string>
   <plurals name="downloadsEpisodeCount">
