@@ -63,6 +63,7 @@ class SettingsRepository(
   private val appThemeModeKey = stringPreferencesKey("pref_app_theme_mode_v2")
   private val useAmoledKey = booleanPreferencesKey("use_amoled")
   private val enableAutoSyncKey = booleanPreferencesKey("enable_auto_sync")
+  private val syncOnAppLaunchKey = booleanPreferencesKey("sync_on_app_launch")
   private val showFeedFavIconKey = booleanPreferencesKey("show_feed_fav_icon")
   private val feedFavIconDefaultsAppliedKey =
     booleanPreferencesKey("feed_fav_icon_defaults_applied")
@@ -178,9 +179,9 @@ class SettingsRepository(
       .map { preferences -> preferences[enableAutoSyncKey] ?: true }
       .distinctUntilChanged()
 
-  val showFeedFavIcon: Flow<Boolean> =
+  val syncOnAppLaunch: Flow<Boolean> =
     dataStore.data
-      .map { preferences -> preferences[showFeedFavIconKey] ?: true }
+      .map { preferences -> preferences[syncOnAppLaunchKey] ?: false }
       .distinctUntilChanged()
 
   val showPinnedSources: Flow<Boolean> =
@@ -425,8 +426,8 @@ class SettingsRepository(
     dataStore.edit { preferences -> preferences[enableAutoSyncKey] = value }
   }
 
-  suspend fun toggleShowFeedFavIcon(value: Boolean) {
-    dataStore.edit { preferences -> preferences[showFeedFavIconKey] = value }
+  suspend fun toggleSyncOnAppLaunch(value: Boolean) {
+    dataStore.edit { preferences -> preferences[syncOnAppLaunchKey] = value }
   }
 
   suspend fun toggleShowPinnedSources(value: Boolean) {
@@ -713,8 +714,8 @@ class SettingsRepository(
   }
 
   /**
-   * The fav icon setting used to override every feed. Feeds own that choice now, so the setting's
-   * value is written to the existing feeds once and then only applies to newly added ones.
+   * The global fav icon setting has been removed in favor of per-feed choices. Any previously
+   * stored value is written to existing feeds once.
    */
   suspend fun consumeFeedFavIconDefaultToBackfill(): Boolean? {
     val preferences = dataStore.data.first()

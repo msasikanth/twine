@@ -164,7 +164,6 @@ class SettingsViewModel(
           ),
           combine(
             settingsRepository.themeVariant,
-            settingsRepository.showFeedFavIcon,
             settingsRepository.showFeaturedSection,
             settingsRepository.appIcon,
             settingsRepository.showPinnedSources,
@@ -177,7 +176,6 @@ class SettingsViewModel(
             appFont = appearance.appFont,
             appFontScaleFactor = appearance.appFontScaleFactor,
             themeVariant = group2.themeVariant,
-            showFeedFavIcon = group2.showFeedFavIcon,
             showFeaturedSection = group2.showFeaturedSection,
             appIcon = group2.appIcon,
             showPinnedSources = group2.showPinnedSources,
@@ -212,7 +210,6 @@ class SettingsViewModel(
           appFont = combinedGroup.appFont,
           appFontScaleFactor = combinedGroup.appFontScaleFactor,
           enableAutoSync = group3.enableAutoSync,
-          showFeedFavIcon = combinedGroup.showFeedFavIcon,
           showFeaturedSection = combinedGroup.showFeaturedSection,
           showPinnedSources = combinedGroup.showPinnedSources,
           markAsReadOn = group1.markAsReadOn,
@@ -243,7 +240,6 @@ class SettingsViewModel(
             appFont = settings.appFont,
             appFontScaleFactor = settings.appFontScaleFactor,
             enableAutoSync = settings.enableAutoSync,
-            showFeedFavIcon = settings.showFeedFavIcon,
             showFeaturedSection = settings.showFeaturedSection,
             showPinnedSources = settings.showPinnedSources,
             markAsReadOn = settings.markAsReadOn,
@@ -298,6 +294,10 @@ class SettingsViewModel(
       .onEach { enabled -> _state.update { it.copy(autoDeletePlayedAudioDownloads = enabled) } }
       .launchIn(viewModelScope)
 
+    settingsRepository.syncOnAppLaunch
+      .onEach { enabled -> _state.update { it.copy(syncOnAppLaunch = enabled) } }
+      .launchIn(viewModelScope)
+
     settingsRepository.navigationDrawerConfig
       .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
       .launchIn(viewModelScope)
@@ -336,7 +336,7 @@ class SettingsViewModel(
       is SettingsEvent.ToggleShowReaderView -> toggleShowReaderView(event.value)
       is SettingsEvent.ToggleAlwaysFetchSourceArticle -> toggleAlwaysFetchSourceArticle(event.value)
       is SettingsEvent.ToggleAutoSync -> toggleAutoSync(event.value)
-      is SettingsEvent.ToggleShowFeedFavIcon -> toggleShowFeedFavIcon(event.value)
+      is SettingsEvent.ToggleSyncOnAppLaunch -> toggleSyncOnAppLaunch(event.value)
       is SettingsEvent.ToggleShowFeaturedSection -> toggleShowFeaturedSection(event.value)
       is SettingsEvent.ToggleShowPinnedSources -> toggleShowPinnedSources(event.value)
       SettingsEvent.ImportOpmlClicked -> importOpmlClicked()
@@ -577,10 +577,6 @@ class SettingsViewModel(
     viewModelScope.launch { settingsRepository.updateAudioMarkAsReadThreshold(threshold) }
   }
 
-  private fun toggleShowFeedFavIcon(value: Boolean) {
-    viewModelScope.launch { settingsRepository.toggleShowFeedFavIcon(value) }
-  }
-
   private fun toggleShowFeaturedSection(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleShowFeaturedSection(value) }
   }
@@ -591,6 +587,10 @@ class SettingsViewModel(
 
   private fun toggleAutoSync(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleAutoSync(value) }
+  }
+
+  private fun toggleSyncOnAppLaunch(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleSyncOnAppLaunch(value) }
   }
 
   private fun onAppThemeModeChanged(appThemeMode: AppThemeMode) {
@@ -707,7 +707,6 @@ private data class Settings(
   val appFont: AppFont,
   val appFontScaleFactor: Float,
   val enableAutoSync: Boolean,
-  val showFeedFavIcon: Boolean,
   val showFeaturedSection: Boolean,
   val showPinnedSources: Boolean,
   val markAsReadOn: MarkAsReadOn,
@@ -735,7 +734,6 @@ private data class SettingsGroup1(
 
 private data class SettingsGroup2(
   val themeVariant: ThemeVariant,
-  val showFeedFavIcon: Boolean,
   val showFeaturedSection: Boolean,
   val appIcon: AppIcon,
   val showPinnedSources: Boolean,
@@ -754,7 +752,6 @@ private data class SettingsGroupCombined(
   val appFont: AppFont,
   val appFontScaleFactor: Float,
   val themeVariant: ThemeVariant,
-  val showFeedFavIcon: Boolean,
   val showFeaturedSection: Boolean,
   val appIcon: AppIcon,
   val showPinnedSources: Boolean,

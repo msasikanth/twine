@@ -258,9 +258,7 @@ class AddFeedViewModel(
           is FeedFetchResult.Success -> {
             val feedPayload = feedFetchResult.feedPayload
             try {
-              val showWebsiteFavIcon =
-                settingsRepository.showFeedFavIcon.first() &&
-                  !UrlUtils.prefersFeedProvidedIcon(feedPayload.link)
+              val showWebsiteFavIcon = !UrlUtils.prefersFeedProvidedIcon(feedPayload.link)
               val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
               val globalNotificationsEnabled = settingsRepository.enableNotifications.first()
               val feedId =

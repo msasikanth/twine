@@ -152,6 +152,58 @@ class SpeechTextNormalizerTest {
   fun preservesPlainProseUnchanged() {
     val plain = "The quick brown fox jumps over the lazy dog"
     assertEquals(plain, SpeechTextNormalizer.normalize(plain))
+    val plainWithPeriod = "The quick brown fox jumps over the lazy dog."
+    assertEquals(plainWithPeriod, SpeechTextNormalizer.normalize(plainWithPeriod))
+  }
+
+  @Test
+  fun normalizesAllAbbreviationsBoundariesAndWhitespace() {
+    assertEquals(
+      "for example, that is, et cetera, approximately, versus",
+      SpeechTextNormalizer.normalize("e.g., i.e., etc., approx., vs."),
+    )
+    assertEquals(
+      "Mister, Missus, Miss, Doctor, Professor, Senior, Junior",
+      SpeechTextNormalizer.normalize("Mr., Mrs., Ms., Dr., Prof., Sr., Jr."),
+    )
+    assertEquals(
+      "for example, et cetera, versus",
+      SpeechTextNormalizer.normalize("E.G., ETC., VS."),
+    )
+    assertEquals("dr., mr., prof.", SpeechTextNormalizer.normalize("dr., mr., prof."))
+    assertEquals("aDr., testetc., xvs.", SpeechTextNormalizer.normalize("aDr., testetc., xvs."))
+    assertEquals("Kotlin versus Java.", SpeechTextNormalizer.normalize("Kotlin vs Java."))
+    assertEquals(
+      "read and or write without delay with care",
+      SpeechTextNormalizer.normalize("read and/or write w/o delay w/ care"),
+    )
+    assertEquals(
+      "Doctor Smith versus Mister Jones",
+      SpeechTextNormalizer.normalize("  Dr.   Smith\t\nvs.  Mr.  Jones  "),
+    )
+  }
+
+  @Test
+  fun normalizesGuardEdgeCases() {
+    assertEquals(
+      "nineties, nineteen nineties, and twenties.",
+      SpeechTextNormalizer.normalize("'90s, 1990s, and ’20s."),
+    )
+    assertEquals("first place", SpeechTextNormalizer.normalize("1st place"))
+    assertEquals("May first, twenty twenty-six", SpeechTextNormalizer.normalize("1st May 2026"))
+    assertEquals(
+      "December twentieth, twenty twenty-six",
+      SpeechTextNormalizer.normalize("20th Dec., 2026"),
+    )
+    assertEquals("five hundred thousand views", SpeechTextNormalizer.normalize("500K views"))
+    assertEquals(
+      "one hundred in twenty twenty-six, total one million two hundred fifty thousand point five zero.",
+      SpeechTextNormalizer.normalize("100 in 2026, total 1,250,000.50."),
+    )
+    assertEquals(
+      "approximately ten to twenty milliseconds",
+      SpeechTextNormalizer.normalize("≈ 10 -> 20ms"),
+    )
   }
 
   @Test

@@ -22,7 +22,11 @@ import kotlin.math.abs
 object SpeechTextNormalizer {
 
   private const val DEFAULT_MAX_SYNTHESIS_CHARS = 280
-  private const val FAST_PATH_SYMBOLS = "$€£₹¥%&+=@°×±≈≤≥→™®©/#"
+  private const val MONTH_BEFORE_DIGIT = 1
+  private const val DIGIT_BEFORE_MONTH = 2
+
+  private val NumberScales =
+    arrayOf(1_000_000_000L to "billion", 1_000_000L to "million", 1_000L to "thousand")
 
   private val Ones =
     arrayOf(
@@ -160,10 +164,9 @@ object SpeechTextNormalizer {
     )
 
   private const val MONTH_PATTERN_NO_MAY =
-    "January|February|March|April|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec"
+    "Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?"
   private const val MONTH_PATTERN = "$MONTH_PATTERN_NO_MAY|May"
 
-  private val TrademarkRegex = Regex("[™®©]")
   private val CelsiusRegex = Regex("°\\s*C\\b")
   private val FahrenheitRegex = Regex("°\\s*F\\b")
   private val TimesBetweenDigitsRegex = Regex("(\\d)\\s*×\\s*(\\d)")
@@ -224,27 +227,12 @@ object SpeechTextNormalizer {
   private val NumberRangeRegex = Regex("\\b(\\d+)\\s*[–—-]\\s*(\\d+)\\b")
 
   private val NegativeOrDecimalOrIntRegex =
-    Regex(
-      "(?<![\\w.])(-?)(\\d{1,3}(?:,\\d{3})+\\.\\d+|\\d{1,3}(?:,\\d{3})+|\\d+\\.\\d+|\\d+)(?!\\w)"
-    )
+    Regex("(?<![\\w.])(-?)((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)(?!\\w)")
 
-  private val AbbrEgRegex = Regex("\\be\\.g\\.", RegexOption.IGNORE_CASE)
-  private val AbbrIeRegex = Regex("\\bi\\.e\\.", RegexOption.IGNORE_CASE)
-  private val AbbrEtcRegex = Regex("\\betc\\.", RegexOption.IGNORE_CASE)
-  private val AbbrApproxRegex = Regex("\\bapprox\\.", RegexOption.IGNORE_CASE)
-  private val AbbrVsDotRegex = Regex("\\bvs\\.", RegexOption.IGNORE_CASE)
   private val AbbrVsRegex = Regex("\\bvs\\b", RegexOption.IGNORE_CASE)
-  private val AbbrMrRegex = Regex("\\bMr\\.")
-  private val AbbrMrsRegex = Regex("\\bMrs\\.")
-  private val AbbrMsRegex = Regex("\\bMs\\.")
-  private val AbbrDrRegex = Regex("\\bDr\\.")
-  private val AbbrProfRegex = Regex("\\bProf\\.")
-  private val AbbrSrRegex = Regex("\\bSr\\.")
-  private val AbbrJrRegex = Regex("\\bJr\\.")
   private val AndOrRegex = Regex("\\band/or\\b", RegexOption.IGNORE_CASE)
   private val WithoutRegex = Regex("\\bw/o\\b", RegexOption.IGNORE_CASE)
   private val WithSlashRegex = Regex("\\bw/(?=\\s*\\w)", RegexOption.IGNORE_CASE)
-  private val MultiWhitespaceRegex = Regex("\\s+")
 
   fun normalize(text: String): String {
     if (text.isBlank()) return text
@@ -252,20 +240,93 @@ object SpeechTextNormalizer {
     var letterCount = 0
     var asciiLetterCount = 0
     var hasDigit = false
-    var hasSymbol = false
     var hasDot = false
+    var hasSymbol = false
+    var hasCurrency = false
+    var hasPercent = false
+    var hasHash = false
+    var hasSlash = false
+    var hasAmpersand = false
+    var hasTrademark = false
+    var hasDegree = false
+    var hasMathSymbol = false
+    var hasTimesSign = false
+    var hasArrow = false
+    var hasVs = false
 
     for (i in text.indices) {
       val ch = text[i]
-      when {
-        ch in 'a'..'z' || ch in 'A'..'Z' -> {
+      when (ch) {
+        in 'a'..'z',
+        in 'A'..'Z' -> {
           letterCount++
           asciiLetterCount++
+          if ((ch == 's' || ch == 'S') && i > 0 && (text[i - 1] == 'v' || text[i - 1] == 'V')) {
+            hasVs = true
+          }
         }
-        ch.isLetter() -> letterCount++
-        ch in '0'..'9' -> hasDigit = true
-        ch == '.' -> hasDot = true
-        ch in FAST_PATH_SYMBOLS -> hasSymbol = true
+        in '0'..'9' -> hasDigit = true
+        '.' -> hasDot = true
+        '$',
+        '€',
+        '£',
+        '₹',
+        '¥' -> {
+          hasSymbol = true
+          hasCurrency = true
+        }
+        '%' -> {
+          hasSymbol = true
+          hasPercent = true
+        }
+        '#' -> {
+          hasSymbol = true
+          hasHash = true
+        }
+        '/' -> {
+          hasSymbol = true
+          hasSlash = true
+        }
+        '&' -> {
+          hasSymbol = true
+          hasAmpersand = true
+        }
+        '™',
+        '®',
+        '©' -> {
+          hasSymbol = true
+          hasTrademark = true
+        }
+        '°' -> {
+          hasSymbol = true
+          hasDegree = true
+        }
+        '±',
+        '≈',
+        '≤',
+        '≥' -> {
+          hasSymbol = true
+          hasMathSymbol = true
+        }
+        '×' -> {
+          hasSymbol = true
+          hasTimesSign = true
+        }
+        '→' -> {
+          hasSymbol = true
+          hasArrow = true
+        }
+        '+',
+        '=',
+        '@' -> hasSymbol = true
+        '>' -> {
+          if (i > 0 && text[i - 1] == '-') {
+            hasArrow = true
+          }
+        }
+        else -> {
+          if (ch.isLetter()) letterCount++
+        }
       }
     }
 
@@ -279,32 +340,54 @@ object SpeechTextNormalizer {
     var result = text
 
     if (hasSymbol) {
-      result = result.replace(TrademarkRegex, "")
-      result = result.replace(CelsiusRegex, " degrees Celsius")
-      result = result.replace(FahrenheitRegex, " degrees Fahrenheit")
-      result = result.replace("°", " degrees")
-      result = result.replace("±", " plus or minus ")
-      result = result.replace("≈", " approximately ")
-      result = result.replace("≥", " greater than or equal to ")
-      result = result.replace("≤", " less than or equal to ")
-      result = result.replace(ArrowRegex, " to ")
-      result = result.replace(TimesBetweenDigitsRegex, "$1 by $2")
+      if (hasTrademark) {
+        result = result.filterNot { it == '™' || it == '®' || it == '©' }
+      }
+      if (hasDegree) {
+        result = result.replace(CelsiusRegex, " degrees Celsius")
+        result = result.replace(FahrenheitRegex, " degrees Fahrenheit")
+        if (result.contains('°')) {
+          result = result.replace("°", " degrees")
+        }
+      }
+      if (hasMathSymbol) {
+        if (result.contains('±')) result = result.replace("±", " plus or minus ")
+        if (result.contains('≈')) result = result.replace("≈", " approximately ")
+        if (result.contains('≥')) result = result.replace("≥", " greater than or equal to ")
+        if (result.contains('≤')) result = result.replace("≤", " less than or equal to ")
+      }
+      if (hasArrow) {
+        result = result.replace(ArrowRegex, " to ")
+      }
+      if (hasTimesSign) {
+        result = result.replace(TimesBetweenDigitsRegex, "$1 by $2")
+      }
     }
 
     if (hasDigit) {
       result = normalizeDates(result)
       result = normalizeTimes(result)
-      result = normalizeCurrencies(result)
-      result = normalizePercentages(result)
+      if (hasCurrency) {
+        result = normalizeCurrencies(result)
+      }
+      if (hasPercent) {
+        result = normalizePercentages(result)
+      }
       result = normalizeVersions(result)
       result = normalizeUnitsAndMagnitudes(result)
-      result =
-        IssueNumberRegex.replace(result) { match ->
-          "number ${numberToWordsOrDigits(match.groupValues[1])}"
+      if (hasHash) {
+        result =
+          IssueNumberRegex.replace(result) { match ->
+            "number ${numberToWordsOrDigits(match.groupValues[1])}"
+          }
+      }
+      if (hasSlash && result.contains('/')) {
+        result = result.replace("24/7", "twenty-four seven")
+        if (result.contains('/')) {
+          result =
+            FractionRegex.replace(result) { match -> CommonFractions[match.value] ?: match.value }
         }
-      result = result.replace("24/7", "twenty-four seven")
-      result =
-        FractionRegex.replace(result) { match -> CommonFractions[match.value] ?: match.value }
+      }
       result = normalizeDecades(result)
       result = normalizeOrdinals(result)
       result = normalizeMultipliers(result)
@@ -312,11 +395,18 @@ object SpeechTextNormalizer {
       result = normalizeNumbers(result)
     }
 
-    if (hasDot || hasSymbol || result.contains("vs", ignoreCase = true)) {
-      result = normalizeAbbreviationsAndSymbols(result)
+    if (hasDot || hasSymbol || hasVs) {
+      result =
+        normalizeAbbreviationsAndSymbols(
+          text = result,
+          hasDot = hasDot,
+          hasVs = hasVs,
+          hasSlash = hasSlash,
+          hasAmpersand = hasAmpersand,
+        )
     }
 
-    return result.replace(MultiWhitespaceRegex, " ").trim()
+    return collapseWhitespace(result)
   }
 
   fun splitForSynthesis(text: String, maxChars: Int = DEFAULT_MAX_SYNTHESIS_CHARS): List<String> {
@@ -358,75 +448,97 @@ object SpeechTextNormalizer {
 
   private fun normalizeDates(text: String): String {
     var result = text
-    result =
-      IsoDateRegex.replace(result) { match ->
-        val year = match.groupValues[1].toIntOrNull() ?: return@replace match.value
-        val month = match.groupValues[2].toIntOrNull() ?: return@replace match.value
-        val day = match.groupValues[3].toIntOrNull() ?: return@replace match.value
-        if (month in 1..12 && day in 1..31 && year in 1000..2999) {
-          "${MonthNumbers[month]} ${ordinalToWords(day)}, ${yearToWords(year)}"
-        } else {
-          match.value
-        }
-      }
-
-    result =
-      MonthDayYearRegex.replace(result) { match ->
-        val month = MonthNames[match.groupValues[1].lowercase()] ?: return@replace match.value
-        val day = match.groupValues[2].toIntOrNull() ?: return@replace match.value
-        val year = match.groupValues[3].toIntOrNull() ?: return@replace match.value
-        if (day in 1..31 && year in 1000..2999) {
-          "$month ${ordinalToWords(day)}, ${yearToWords(year)}"
-        } else {
-          match.value
-        }
-      }
-
-    result =
-      DayMonthYearRegex.replace(result) { match ->
-        val day = match.groupValues[1].toIntOrNull() ?: return@replace match.value
-        val month = MonthNames[match.groupValues[2].lowercase()] ?: return@replace match.value
-        val year = match.groupValues[3].toIntOrNull() ?: return@replace match.value
-        if (day in 1..31 && year in 1000..2999) {
-          "$month ${ordinalToWords(day)}, ${yearToWords(year)}"
-        } else {
-          match.value
-        }
-      }
-
-    result =
-      MonthDayRegex.replace(result) { match ->
-        val rawMonth = match.groupValues[1].ifEmpty { match.groupValues[3] }
-        val rawDay = match.groupValues[2].ifEmpty { match.groupValues[4] }
-        val month = MonthNames[rawMonth.lowercase()] ?: return@replace match.value
-        val day = rawDay.toIntOrNull() ?: return@replace match.value
-        if (day in 1..31) {
-          "$month ${ordinalToWords(day)}"
-        } else {
-          match.value
-        }
-      }
-
-    result =
-      MonthYearRegex.replace(result) { match ->
-        val month = MonthNames[match.groupValues[1].lowercase()] ?: return@replace match.value
-        val year = match.groupValues[2].toIntOrNull() ?: return@replace match.value
-        "$month ${yearToWords(year)}"
-      }
-
-    result =
-      NumericSlashDateRegex.replace(result) { match ->
-        val first = match.groupValues[1].toIntOrNull() ?: return@replace match.value
-        val second = match.groupValues[2].toIntOrNull() ?: return@replace match.value
-        val year = match.groupValues[3].toIntOrNull() ?: return@replace match.value
-        val (month, day) =
-          when {
-            first in 1..12 && second in 1..31 -> first to second
-            first in 13..31 && second in 1..12 -> second to first
-            else -> return@replace match.value
+    if (result.contains('-')) {
+      result =
+        IsoDateRegex.replace(result) { match ->
+          val year = match.groupValues[1].toIntOrNull() ?: return@replace match.value
+          val month = match.groupValues[2].toIntOrNull() ?: return@replace match.value
+          val day = match.groupValues[3].toIntOrNull() ?: return@replace match.value
+          if (month in 1..12 && day in 1..31 && year in 1000..2999) {
+            "${MonthNumbers[month]} ${ordinalToWords(day)}, ${yearToWords(year)}"
+          } else {
+            match.value
           }
-        "${MonthNumbers[month]} ${ordinalToWords(day)}, ${yearToWords(year)}"
-      }
+        }
+    }
+
+    var monthCandidates = scanMonthDateCandidates(result)
+    if ((monthCandidates and MONTH_BEFORE_DIGIT) != 0) {
+      var matched = false
+      result =
+        MonthDayYearRegex.replace(result) { match ->
+          val month = MonthNames[match.groupValues[1].lowercase()] ?: return@replace match.value
+          val day = match.groupValues[2].toIntOrNull() ?: return@replace match.value
+          val year = match.groupValues[3].toIntOrNull() ?: return@replace match.value
+          if (day in 1..31 && year in 1000..2999) {
+            matched = true
+            "$month ${ordinalToWords(day)}, ${yearToWords(year)}"
+          } else {
+            match.value
+          }
+        }
+      if (matched) monthCandidates = scanMonthDateCandidates(result)
+    }
+
+    if ((monthCandidates and DIGIT_BEFORE_MONTH) != 0) {
+      var matched = false
+      result =
+        DayMonthYearRegex.replace(result) { match ->
+          val day = match.groupValues[1].toIntOrNull() ?: return@replace match.value
+          val month = MonthNames[match.groupValues[2].lowercase()] ?: return@replace match.value
+          val year = match.groupValues[3].toIntOrNull() ?: return@replace match.value
+          if (day in 1..31 && year in 1000..2999) {
+            matched = true
+            "$month ${ordinalToWords(day)}, ${yearToWords(year)}"
+          } else {
+            match.value
+          }
+        }
+      if (matched) monthCandidates = scanMonthDateCandidates(result)
+    }
+
+    if ((monthCandidates and MONTH_BEFORE_DIGIT) != 0) {
+      var matched = false
+      result =
+        MonthDayRegex.replace(result) { match ->
+          val rawMonth = match.groupValues[1].ifEmpty { match.groupValues[3] }
+          val rawDay = match.groupValues[2].ifEmpty { match.groupValues[4] }
+          val month = MonthNames[rawMonth.lowercase()] ?: return@replace match.value
+          val day = rawDay.toIntOrNull() ?: return@replace match.value
+          if (day in 1..31) {
+            matched = true
+            "$month ${ordinalToWords(day)}"
+          } else {
+            match.value
+          }
+        }
+      if (matched) monthCandidates = scanMonthDateCandidates(result)
+    }
+
+    if ((monthCandidates and MONTH_BEFORE_DIGIT) != 0) {
+      result =
+        MonthYearRegex.replace(result) { match ->
+          val month = MonthNames[match.groupValues[1].lowercase()] ?: return@replace match.value
+          val year = match.groupValues[2].toIntOrNull() ?: return@replace match.value
+          "$month ${yearToWords(year)}"
+        }
+    }
+
+    if (result.contains('/')) {
+      result =
+        NumericSlashDateRegex.replace(result) { match ->
+          val first = match.groupValues[1].toIntOrNull() ?: return@replace match.value
+          val second = match.groupValues[2].toIntOrNull() ?: return@replace match.value
+          val year = match.groupValues[3].toIntOrNull() ?: return@replace match.value
+          val (month, day) =
+            when {
+              first in 1..12 && second in 1..31 -> first to second
+              first in 13..31 && second in 1..12 -> second to first
+              else -> return@replace match.value
+            }
+          "${MonthNumbers[month]} ${ordinalToWords(day)}, ${yearToWords(year)}"
+        }
+    }
 
     return result
   }
@@ -446,6 +558,7 @@ object SpeechTextNormalizer {
         }
       }
 
+    if (!result.contains(':')) return result
     result =
       Time24HourRegex.replace(result) { match ->
         val hour = match.groupValues[1].toIntOrNull() ?: return@replace match.value
@@ -466,17 +579,20 @@ object SpeechTextNormalizer {
       else -> numberToWords(minute.toLong())
     }
 
-  private fun normalizeCurrencies(text: String): String {
-    if (
-      !text.contains('$') &&
-        !text.contains('€') &&
-        !text.contains('£') &&
-        !text.contains('₹') &&
-        !text.contains('¥')
-    ) {
-      return text
+  private fun containsCurrency(text: String): Boolean {
+    for (i in text.indices) {
+      when (text[i]) {
+        '$',
+        '€',
+        '£',
+        '₹',
+        '¥' -> return true
+      }
     }
+    return false
+  }
 
+  private fun normalizeCurrencies(text: String): String {
     var result =
       CurrencyScaleRegex.replace(text) { match ->
         val symbol = match.groupValues[1][0]
@@ -498,26 +614,31 @@ object SpeechTextNormalizer {
         "$numWords $scale $plural"
       }
 
-    result =
-      CurrencyDecimalRegex.replace(result) { match ->
-        val symbol = match.groupValues[1][0]
-        val whole =
-          match.groupValues[2].replace(",", "").toLongOrNull() ?: return@replace match.value
-        val cents = match.groupValues[3].toIntOrNull() ?: return@replace match.value
-        val (singular, plural) = currencyNames(symbol)
-        val majorLabel = if (whole == 1L) singular else plural
-        if (cents == 0) {
-          "${numberToWords(whole)} $majorLabel"
-        } else {
-          val (subSingular, subPlural) = currencySubunitNames(symbol)
-          if (subSingular == null || subPlural == null) {
-            "${numberToWords(whole)} point ${digitsToWords(match.groupValues[3])} $plural"
+    if (!containsCurrency(result)) return result
+
+    if (result.contains('.')) {
+      result =
+        CurrencyDecimalRegex.replace(result) { match ->
+          val symbol = match.groupValues[1][0]
+          val whole =
+            match.groupValues[2].replace(",", "").toLongOrNull() ?: return@replace match.value
+          val cents = match.groupValues[3].toIntOrNull() ?: return@replace match.value
+          val (singular, plural) = currencyNames(symbol)
+          val majorLabel = if (whole == 1L) singular else plural
+          if (cents == 0) {
+            "${numberToWords(whole)} $majorLabel"
           } else {
-            val minorLabel = if (cents == 1) subSingular else subPlural
-            "${numberToWords(whole)} $majorLabel and ${numberToWords(cents.toLong())} $minorLabel"
+            val (subSingular, subPlural) = currencySubunitNames(symbol)
+            if (subSingular == null || subPlural == null) {
+              "${numberToWords(whole)} point ${digitsToWords(match.groupValues[3])} $plural"
+            } else {
+              val minorLabel = if (cents == 1) subSingular else subPlural
+              "${numberToWords(whole)} $majorLabel and ${numberToWords(cents.toLong())} $minorLabel"
+            }
           }
         }
-      }
+      if (!containsCurrency(result)) return result
+    }
 
     result =
       CurrencyWholeRegex.replace(result) { match ->
@@ -552,7 +673,6 @@ object SpeechTextNormalizer {
     }
 
   private fun normalizePercentages(text: String): String {
-    if (!text.contains('%')) return text
     return PercentRegex.replace(text) { match ->
       val raw = match.groupValues[1]
       val negative = raw.startsWith('-')
@@ -563,13 +683,19 @@ object SpeechTextNormalizer {
   }
 
   private fun normalizeVersions(text: String): String {
-    if (!text.contains('.')) return text
-    var result =
-      PrefixedVersionRegex.replace(text) { match ->
-        val parts =
-          match.groupValues[1].split('.').joinToString(" point ") { numberToWordsOrDigits(it) }
-        "version $parts"
-      }
+    if (!hasDigitDotDigit(text)) return text
+    var result = text
+    if (result.contains('v', ignoreCase = true)) {
+      var matched = false
+      result =
+        PrefixedVersionRegex.replace(result) { match ->
+          matched = true
+          val parts =
+            match.groupValues[1].split('.').joinToString(" point ") { numberToWordsOrDigits(it) }
+          "version $parts"
+        }
+      if (matched && !hasDigitDotDigit(result)) return result
+    }
     result =
       MultiDotNumberRegex.replace(result) { match ->
         match.groupValues[1].split('.').joinToString(" point ") { numberToWordsOrDigits(it) }
@@ -578,57 +704,62 @@ object SpeechTextNormalizer {
   }
 
   private fun normalizeUnitsAndMagnitudes(text: String): String {
-    var result =
-      DataAndTechUnitsRegex.replace(text) { match ->
-        val rawNumber = match.groupValues[1].replace(",", "")
-        val unit = match.groupValues[2]
-        val isSingular = rawNumber == "1"
-        val spokenUnit =
-          when (unit) {
-            "GB" -> if (isSingular) "gigabyte" else "gigabytes"
-            "MB" -> if (isSingular) "megabyte" else "megabytes"
-            "KB" -> if (isSingular) "kilobyte" else "kilobytes"
-            "TB" -> if (isSingular) "terabyte" else "terabytes"
-            "PB" -> if (isSingular) "petabyte" else "petabytes"
-            "ms" -> if (isSingular) "millisecond" else "milliseconds"
-            "fps" -> "frames per second"
-            "GHz" -> "gigahertz"
-            "MHz" -> "megahertz"
-            "kHz" -> "kilohertz"
-            "Hz" -> "hertz"
-            "km" -> if (isSingular) "kilometer" else "kilometers"
-            "kg" -> if (isSingular) "kilogram" else "kilograms"
-            "cm" -> if (isSingular) "centimeter" else "centimeters"
-            "mm" -> if (isSingular) "millimeter" else "millimeters"
-            "px" -> if (isSingular) "pixel" else "pixels"
-            "dp" -> "D P"
-            else -> return@replace match.value
-          }
-        val numWords = decimalOrIntToWords(rawNumber) ?: return@replace match.value
-        "$numWords $spokenUnit"
-      }
+    var result = text
+    if (hasDigitFollowedByUnit(result)) {
+      result =
+        DataAndTechUnitsRegex.replace(result) { match ->
+          val rawNumber = match.groupValues[1].replace(",", "")
+          val unit = match.groupValues[2]
+          val isSingular = rawNumber == "1"
+          val spokenUnit =
+            when (unit) {
+              "GB" -> if (isSingular) "gigabyte" else "gigabytes"
+              "MB" -> if (isSingular) "megabyte" else "megabytes"
+              "KB" -> if (isSingular) "kilobyte" else "kilobytes"
+              "TB" -> if (isSingular) "terabyte" else "terabytes"
+              "PB" -> if (isSingular) "petabyte" else "petabytes"
+              "ms" -> if (isSingular) "millisecond" else "milliseconds"
+              "fps" -> "frames per second"
+              "GHz" -> "gigahertz"
+              "MHz" -> "megahertz"
+              "kHz" -> "kilohertz"
+              "Hz" -> "hertz"
+              "km" -> if (isSingular) "kilometer" else "kilometers"
+              "kg" -> if (isSingular) "kilogram" else "kilograms"
+              "cm" -> if (isSingular) "centimeter" else "centimeters"
+              "mm" -> if (isSingular) "millimeter" else "millimeters"
+              "px" -> if (isSingular) "pixel" else "pixels"
+              "dp" -> "D P"
+              else -> return@replace match.value
+            }
+          val numWords = decimalOrIntToWords(rawNumber) ?: return@replace match.value
+          "$numWords $spokenUnit"
+        }
+    }
 
-    result =
-      MagnitudeSuffixRegex.replace(result) { match ->
-        val rawNumber = match.groupValues[1].replace(",", "")
-        val suffix =
-          when (match.groupValues[2]) {
-            "k",
-            "K" -> "thousand"
-            "M" -> "million"
-            "B" -> "billion"
-            "T" -> "trillion"
-            else -> return@replace match.value
-          }
-        val numWords = decimalOrIntToWords(rawNumber) ?: return@replace match.value
-        "$numWords $suffix"
-      }
+    if (hasDigitFollowedByMagnitudeSuffix(result)) {
+      result =
+        MagnitudeSuffixRegex.replace(result) { match ->
+          val rawNumber = match.groupValues[1].replace(",", "")
+          val suffix =
+            when (match.groupValues[2]) {
+              "k",
+              "K" -> "thousand"
+              "M" -> "million"
+              "B" -> "billion"
+              "T" -> "trillion"
+              else -> return@replace match.value
+            }
+          val numWords = decimalOrIntToWords(rawNumber) ?: return@replace match.value
+          "$numWords $suffix"
+        }
+    }
 
     return result
   }
 
   private fun normalizeDecades(text: String): String {
-    if (!text.contains('s')) return text
+    if (!text.contains("0s")) return text
     var result =
       FullDecadeRegex.replace(text) { match ->
         val century = match.groupValues[1].toIntOrNull() ?: return@replace match.value
@@ -637,15 +768,18 @@ object SpeechTextNormalizer {
         val decadeWord = if (decade == 0) "hundreds" else TensPlural[decade / 10]
         "$centuryWord $decadeWord"
       }
-    result =
-      ShortDecadeRegex.replace(result) { match ->
-        val decade = match.groupValues[1].toIntOrNull() ?: return@replace match.value
-        TensPlural[decade / 10]
-      }
+    if (result.contains("0s") && (result.contains('\'') || result.contains('’'))) {
+      result =
+        ShortDecadeRegex.replace(result) { match ->
+          val decade = match.groupValues[1].toIntOrNull() ?: return@replace match.value
+          TensPlural[decade / 10]
+        }
+    }
     return result
   }
 
   private fun normalizeOrdinals(text: String): String {
+    if (!hasDigitFollowedByOrdinalSuffix(text)) return text
     return OrdinalRegex.replace(text) { match ->
       val num = match.groupValues[1].toIntOrNull() ?: return@replace match.value
       val suffix = match.groupValues[2].lowercase()
@@ -662,7 +796,7 @@ object SpeechTextNormalizer {
   }
 
   private fun normalizeMultipliers(text: String): String {
-    if (!text.contains('x') && !text.contains('X')) return text
+    if (!hasDigitFollowedByX(text)) return text
     return MultiplierRegex.replace(text) { match ->
       val raw = match.groupValues[1]
       val numWords = decimalOrIntToWords(raw) ?: return@replace match.value
@@ -671,13 +805,16 @@ object SpeechTextNormalizer {
   }
 
   private fun normalizeRanges(text: String): String {
-    if (!text.contains('-') && !text.contains('–') && !text.contains('—')) return text
+    if (!hasDigitDashDigit(text)) return text
+    var matched = false
     var result =
       YearRangeRegex.replace(text) { match ->
         val startYear = match.groupValues[1].toIntOrNull() ?: return@replace match.value
         val endYear = match.groupValues[2].toIntOrNull() ?: return@replace match.value
+        matched = true
         "${yearToWords(startYear)} to ${yearToWords(endYear)}"
       }
+    if (matched && !hasDigitDashDigit(result)) return result
     result =
       NumberRangeRegex.replace(result) { match ->
         val start = match.groupValues[1]
@@ -688,6 +825,7 @@ object SpeechTextNormalizer {
   }
 
   private fun normalizeNumbers(text: String): String {
+    if (!containsDigit(text)) return text
     return NegativeOrDecimalOrIntRegex.replace(text) { match ->
       val negative = match.groupValues[1].isNotEmpty()
       val raw = match.groupValues[2]
@@ -707,26 +845,435 @@ object SpeechTextNormalizer {
     }
   }
 
-  private fun normalizeAbbreviationsAndSymbols(text: String): String {
+  private fun normalizeAbbreviationsAndSymbols(
+    text: String,
+    hasDot: Boolean,
+    hasVs: Boolean,
+    hasSlash: Boolean,
+    hasAmpersand: Boolean,
+  ): String {
     var result = text
-    result = AbbrEgRegex.replace(result, "for example")
-    result = AbbrIeRegex.replace(result, "that is")
-    result = AbbrEtcRegex.replace(result, "et cetera")
-    result = AbbrApproxRegex.replace(result, "approximately")
-    result = AbbrVsDotRegex.replace(result, "versus")
-    result = AbbrVsRegex.replace(result, "versus")
-    result = AbbrMrRegex.replace(result, "Mister")
-    result = AbbrMrsRegex.replace(result, "Missus")
-    result = AbbrMsRegex.replace(result, "Miss")
-    result = AbbrDrRegex.replace(result, "Doctor")
-    result = AbbrProfRegex.replace(result, "Professor")
-    result = AbbrSrRegex.replace(result, "Senior")
-    result = AbbrJrRegex.replace(result, "Junior")
-    result = AndOrRegex.replace(result, "and or")
-    result = WithoutRegex.replace(result, "without")
-    result = WithSlashRegex.replace(result, "with ")
-    result = result.replace("&", " and ")
+    if (hasDot) {
+      result = replaceDotAbbreviations(result)
+    }
+    if (hasVs && result.contains("vs", ignoreCase = true)) {
+      result = AbbrVsRegex.replace(result, "versus")
+    }
+    if (hasSlash && result.contains('/')) {
+      result = AndOrRegex.replace(result, "and or")
+      result = WithoutRegex.replace(result, "without")
+      result = WithSlashRegex.replace(result, "with ")
+    }
+    if (hasAmpersand) {
+      result = result.replace("&", " and ")
+    }
     return result
+  }
+
+  private fun replaceDotAbbreviations(text: String): String {
+    var sb: StringBuilder? = null
+    var lastCopied = 0
+    var searchFrom = 1
+    val len = text.length
+
+    while (searchFrom < len) {
+      val dotIdx = text.indexOf('.', searchFrom)
+      if (dotIdx < 0) break
+
+      var matchedPatternLen = 0
+      var replacement: String? = null
+      val prev = text[dotIdx - 1]
+      when (prev) {
+        'g',
+        'G' ->
+          if (matchesAbbreviation(text, dotIdx, "e.g.", ignoreCase = true)) {
+            matchedPatternLen = 4
+            replacement = "for example"
+          }
+        'e',
+        'E' ->
+          if (matchesAbbreviation(text, dotIdx, "i.e.", ignoreCase = true)) {
+            matchedPatternLen = 4
+            replacement = "that is"
+          }
+        'c',
+        'C' ->
+          if (matchesAbbreviation(text, dotIdx, "etc.", ignoreCase = true)) {
+            matchedPatternLen = 4
+            replacement = "et cetera"
+          }
+        'x',
+        'X' ->
+          if (matchesAbbreviation(text, dotIdx, "approx.", ignoreCase = true)) {
+            matchedPatternLen = 7
+            replacement = "approximately"
+          }
+        'f' ->
+          if (matchesAbbreviation(text, dotIdx, "Prof.", ignoreCase = false)) {
+            matchedPatternLen = 5
+            replacement = "Professor"
+          }
+        's' ->
+          when {
+            matchesAbbreviation(text, dotIdx, "Mrs.", ignoreCase = false) -> {
+              matchedPatternLen = 4
+              replacement = "Missus"
+            }
+            matchesAbbreviation(text, dotIdx, "Ms.", ignoreCase = false) -> {
+              matchedPatternLen = 3
+              replacement = "Miss"
+            }
+            matchesAbbreviation(text, dotIdx, "vs.", ignoreCase = true) -> {
+              matchedPatternLen = 3
+              replacement = "versus"
+            }
+          }
+        'S' ->
+          if (matchesAbbreviation(text, dotIdx, "vs.", ignoreCase = true)) {
+            matchedPatternLen = 3
+            replacement = "versus"
+          }
+        'r' ->
+          when {
+            matchesAbbreviation(text, dotIdx, "Mr.", ignoreCase = false) -> {
+              matchedPatternLen = 3
+              replacement = "Mister"
+            }
+            matchesAbbreviation(text, dotIdx, "Dr.", ignoreCase = false) -> {
+              matchedPatternLen = 3
+              replacement = "Doctor"
+            }
+            matchesAbbreviation(text, dotIdx, "Sr.", ignoreCase = false) -> {
+              matchedPatternLen = 3
+              replacement = "Senior"
+            }
+            matchesAbbreviation(text, dotIdx, "Jr.", ignoreCase = false) -> {
+              matchedPatternLen = 3
+              replacement = "Junior"
+            }
+          }
+      }
+
+      if (replacement != null) {
+        val start = dotIdx + 1 - matchedPatternLen
+        if (start >= lastCopied) {
+          val out = sb ?: StringBuilder(len + 16).also { sb = it }
+          out.appendRange(text, lastCopied, start)
+          out.append(replacement)
+          lastCopied = dotIdx + 1
+        }
+      }
+
+      searchFrom = dotIdx + 1
+    }
+
+    val out = sb ?: return text
+    out.appendRange(text, lastCopied, len)
+    return out.toString()
+  }
+
+  private fun matchesAbbreviation(
+    text: String,
+    dotIdx: Int,
+    pattern: String,
+    ignoreCase: Boolean,
+  ): Boolean {
+    val start = dotIdx + 1 - pattern.length
+    if (start < 0) return false
+    if (start > 0 && isWordChar(text[start - 1])) return false
+    return text.regionMatches(start, pattern, 0, pattern.length, ignoreCase = ignoreCase)
+  }
+
+  private fun collapseWhitespace(text: String): String {
+    val len = text.length
+    if (len == 0) return text
+    var needsChange = text[0].isWhitespace() || text[len - 1].isWhitespace()
+    if (!needsChange) {
+      var prevSpace = false
+      for (i in 0 until len) {
+        val ch = text[i]
+        if (ch == ' ') {
+          if (prevSpace) {
+            needsChange = true
+            break
+          }
+          prevSpace = true
+        } else if (ch.isWhitespace()) {
+          needsChange = true
+          break
+        } else {
+          prevSpace = false
+        }
+      }
+    }
+    if (!needsChange) return text
+
+    val sb = StringBuilder(len)
+    var pendingSpace = false
+    for (i in 0 until len) {
+      val ch = text[i]
+      if (ch.isWhitespace()) {
+        if (sb.isNotEmpty()) pendingSpace = true
+      } else {
+        if (pendingSpace) {
+          sb.append(' ')
+          pendingSpace = false
+        }
+        sb.append(ch)
+      }
+    }
+    return sb.toString()
+  }
+
+  private fun isWordChar(ch: Char): Boolean =
+    ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_'
+
+  private fun isAsciiLetter(ch: Char): Boolean = ch in 'a'..'z' || ch in 'A'..'Z'
+
+  private fun containsDigit(text: String): Boolean {
+    for (i in text.indices) {
+      if (text[i] in '0'..'9') return true
+    }
+    return false
+  }
+
+  private fun hasDigitDotDigit(text: String): Boolean {
+    val len = text.length
+    for (i in 1 until len - 1) {
+      if (text[i] == '.' && text[i - 1] in '0'..'9' && text[i + 1] in '0'..'9') {
+        return true
+      }
+    }
+    return false
+  }
+
+  private fun hasDigitDashDigit(text: String): Boolean {
+    val len = text.length
+    for (i in 1 until len - 1) {
+      val ch = text[i]
+      if (ch == '-' || ch == '–' || ch == '—') {
+        var left = i - 1
+        while (left >= 0 && text[left].isWhitespace()) left--
+        if (left < 0 || text[left] !in '0'..'9') continue
+        var right = i + 1
+        while (right < len && text[right].isWhitespace()) right++
+        if (right < len && text[right] in '0'..'9') return true
+      }
+    }
+    return false
+  }
+
+  private fun hasDigitFollowedByUnit(text: String): Boolean {
+    val len = text.length
+    for (i in 0 until len - 2) {
+      if (text[i] !in '0'..'9') continue
+      var j = i + 1
+      while (j < len && text[j].isWhitespace()) j++
+      if (j + 1 >= len) continue
+      val unitStart = text[j]
+      val isUnitStart =
+        when (unitStart) {
+          'G',
+          'M',
+          'K',
+          'T',
+          'P',
+          'm',
+          'f',
+          'k',
+          'H',
+          'c',
+          'p',
+          'd' -> true
+          else -> false
+        }
+      if (isUnitStart && isAsciiLetter(text[j + 1])) return true
+    }
+    return false
+  }
+
+  private fun hasDigitFollowedByMagnitudeSuffix(text: String): Boolean {
+    val len = text.length
+    for (i in 0 until len - 1) {
+      if (text[i] !in '0'..'9') continue
+      val next = text[i + 1]
+      val isSuffix = next == 'k' || next == 'K' || next == 'M' || next == 'B' || next == 'T'
+      if (isSuffix && (i + 2 == len || !isWordChar(text[i + 2]))) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private fun hasDigitFollowedByOrdinalSuffix(text: String): Boolean {
+    val len = text.length
+    for (i in 0 until len - 2) {
+      if (text[i] !in '0'..'9') continue
+      val c1 = text[i + 1].lowercaseChar()
+      val c2 = text[i + 2].lowercaseChar()
+      val isOrdinal =
+        (c1 == 's' && c2 == 't') ||
+          (c1 == 'n' && c2 == 'd') ||
+          (c1 == 'r' && c2 == 'd') ||
+          (c1 == 't' && c2 == 'h')
+      if (isOrdinal && (i + 3 == len || !isWordChar(text[i + 3]))) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private fun hasDigitFollowedByX(text: String): Boolean {
+    val len = text.length
+    for (i in 0 until len - 1) {
+      if (text[i] !in '0'..'9') continue
+      val next = text[i + 1]
+      if ((next == 'x' || next == 'X') && (i + 2 == len || !isWordChar(text[i + 2]))) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private fun scanMonthDateCandidates(text: String): Int {
+    var mask = 0
+    val len = text.length
+    var i = 0
+    while (i < len - 2) {
+      val ch = text[i]
+      val isMonthStart =
+        when (ch) {
+          'j',
+          'J',
+          'f',
+          'F',
+          'm',
+          'M',
+          'a',
+          'A',
+          's',
+          'S',
+          'o',
+          'O',
+          'n',
+          'N',
+          'd',
+          'D' -> true
+          else -> false
+        }
+      if (isMonthStart && (i == 0 || !isWordChar(text[i - 1]))) {
+        val monthLen = matchMonthTokenLength(text, i)
+        if (monthLen > 0) {
+          val end = i + monthLen
+          if ((mask and MONTH_BEFORE_DIGIT) == 0 && isFollowedByOptionalDotSpaceDigit(text, end)) {
+            mask = mask or MONTH_BEFORE_DIGIT
+          }
+          if ((mask and DIGIT_BEFORE_MONTH) == 0 && isPrecededByDayAndSpace(text, i)) {
+            mask = mask or DIGIT_BEFORE_MONTH
+          }
+          if (mask == (MONTH_BEFORE_DIGIT or DIGIT_BEFORE_MONTH)) return mask
+          i = end
+          continue
+        }
+      }
+      i++
+    }
+    return mask
+  }
+
+  private fun matchMonthTokenLength(text: String, start: Int): Int {
+    val len =
+      when (text[start].lowercaseChar()) {
+        'j' ->
+          when {
+            text.regionMatches(start, "january", 0, 7, ignoreCase = true) -> 7
+            text.regionMatches(start, "jan", 0, 3, ignoreCase = true) -> 3
+            text.regionMatches(start, "june", 0, 4, ignoreCase = true) -> 4
+            text.regionMatches(start, "jun", 0, 3, ignoreCase = true) -> 3
+            text.regionMatches(start, "july", 0, 4, ignoreCase = true) -> 4
+            text.regionMatches(start, "jul", 0, 3, ignoreCase = true) -> 3
+            else -> 0
+          }
+        'f' ->
+          when {
+            text.regionMatches(start, "february", 0, 8, ignoreCase = true) -> 8
+            text.regionMatches(start, "feb", 0, 3, ignoreCase = true) -> 3
+            else -> 0
+          }
+        'm' ->
+          when {
+            text.regionMatches(start, "march", 0, 5, ignoreCase = true) -> 5
+            text.regionMatches(start, "mar", 0, 3, ignoreCase = true) -> 3
+            text.regionMatches(start, "may", 0, 3, ignoreCase = true) -> 3
+            else -> 0
+          }
+        'a' ->
+          when {
+            text.regionMatches(start, "april", 0, 5, ignoreCase = true) -> 5
+            text.regionMatches(start, "apr", 0, 3, ignoreCase = true) -> 3
+            text.regionMatches(start, "august", 0, 6, ignoreCase = true) -> 6
+            text.regionMatches(start, "aug", 0, 3, ignoreCase = true) -> 3
+            else -> 0
+          }
+        's' ->
+          when {
+            text.regionMatches(start, "september", 0, 9, ignoreCase = true) -> 9
+            text.regionMatches(start, "sept", 0, 4, ignoreCase = true) -> 4
+            text.regionMatches(start, "sep", 0, 3, ignoreCase = true) -> 3
+            else -> 0
+          }
+        'o' ->
+          when {
+            text.regionMatches(start, "october", 0, 7, ignoreCase = true) -> 7
+            text.regionMatches(start, "oct", 0, 3, ignoreCase = true) -> 3
+            else -> 0
+          }
+        'n' ->
+          when {
+            text.regionMatches(start, "november", 0, 8, ignoreCase = true) -> 8
+            text.regionMatches(start, "nov", 0, 3, ignoreCase = true) -> 3
+            else -> 0
+          }
+        'd' ->
+          when {
+            text.regionMatches(start, "december", 0, 8, ignoreCase = true) -> 8
+            text.regionMatches(start, "dec", 0, 3, ignoreCase = true) -> 3
+            else -> 0
+          }
+        else -> 0
+      }
+    if (len == 0) return 0
+    val end = start + len
+    return if (end == text.length || !isWordChar(text[end])) len else 0
+  }
+
+  private fun isFollowedByOptionalDotSpaceDigit(text: String, endIndex: Int): Boolean {
+    var pos = endIndex
+    val len = text.length
+    if (pos < len && text[pos] == '.') pos++
+    if (pos >= len || !text[pos].isWhitespace()) return false
+    while (pos < len && text[pos].isWhitespace()) pos++
+    return pos < len && text[pos] in '0'..'9'
+  }
+
+  private fun isPrecededByDayAndSpace(text: String, startIndex: Int): Boolean {
+    var pos = startIndex - 1
+    if (pos < 0 || !text[pos].isWhitespace()) return false
+    while (pos >= 0 && text[pos].isWhitespace()) pos--
+    if (pos < 0) return false
+    if (pos >= 2) {
+      val c1 = text[pos - 1].lowercaseChar()
+      val c2 = text[pos].lowercaseChar()
+      val isOrdinal =
+        (c1 == 's' && c2 == 't') ||
+          (c1 == 'n' && c2 == 'd') ||
+          (c1 == 'r' && c2 == 'd') ||
+          (c1 == 't' && c2 == 'h')
+      if (isOrdinal && text[pos - 2] in '0'..'9') {
+        pos -= 2
+      }
+    }
+    return text[pos] in '0'..'9'
   }
 
   private fun decimalOrIntToWords(cleaned: String): String? {
@@ -804,12 +1351,12 @@ object SpeechTextNormalizer {
   private fun numberToWords(value: Long): String {
     if (value == 0L) return Ones[0]
     if (value < 0L) return "minus ${numberToWords(-value)}"
+    if (value < 1_000L) return underThousandToWords(value.toInt())
 
     val parts = mutableListOf<String>()
     var remaining = value
 
-    val scales = arrayOf(1_000_000_000L to "billion", 1_000_000L to "million", 1_000L to "thousand")
-    for ((divisor, label) in scales) {
+    for ((divisor, label) in NumberScales) {
       if (remaining >= divisor) {
         val count = remaining / divisor
         parts += "${underThousandToWords(count.toInt())} $label"

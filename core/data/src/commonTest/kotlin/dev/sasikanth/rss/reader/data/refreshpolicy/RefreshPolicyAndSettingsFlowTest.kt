@@ -302,4 +302,28 @@ class RefreshPolicyAndSettingsFlowTest {
 
     job.cancel()
   }
+
+  @Test
+  fun syncOnAppLaunchDefaultsToFalsePersistsAndDeduplicatesUnrelatedChanges() = runTest {
+    val dataStore = InMemoryPreferencesDataStore()
+    val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    val emissions = mutableListOf<Boolean>()
+
+    val job =
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        settingsRepository.syncOnAppLaunch.toList(emissions)
+      }
+
+    assertEquals(listOf(false), emissions)
+
+    settingsRepository.toggleAutoSync(false)
+    assertEquals(1, emissions.size)
+
+    settingsRepository.toggleSyncOnAppLaunch(true)
+    settingsRepository.toggleSyncOnAppLaunch(false)
+
+    assertEquals(listOf(false, true, false), emissions)
+
+    job.cancel()
+  }
 }
