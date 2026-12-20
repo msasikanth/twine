@@ -45,6 +45,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelSpec
+import dev.sasikanth.rss.reader.media.tts.SpeechActiveWindowMs
 import dev.sasikanth.rss.reader.media.tts.SpeechSynthesizer
 import dev.sasikanth.rss.reader.media.tts.SpeechTimeline
 import dev.sasikanth.rss.reader.media.tts.SynthesizedSpeech
@@ -129,6 +130,11 @@ internal class AndroidSpeechMediaPlayer(
   @Volatile private var currentArtist: String? = null
   @Volatile private var currentCoverUrl: String? = null
   @Volatile private var currentVoiceId: Int = 0
+  @Volatile private var currentSpeechSegmentIndex: Int = 0
+  @Volatile private var currentSpeechSegmentPositionMs: Long = 0L
+  @Volatile private var currentSpeechSegmentDurationMs: Long = 0L
+  @Volatile private var currentSpeechSegmentSpeechStartMs: Long = 0L
+  @Volatile private var currentSpeechSegmentSpeechEndMs: Long = 0L
   @Volatile private var currentSpeed: Float = 1.0f
   @Volatile private var currentPositionMs: Long = 0L
   @Volatile private var currentDurationMs: Long = 0L
@@ -159,6 +165,11 @@ internal class AndroidSpeechMediaPlayer(
     currentArtist = artist
     currentCoverUrl = coverUrl
     currentVoiceId = voiceId
+    currentSpeechSegmentIndex = 0
+    currentSpeechSegmentPositionMs = 0L
+    currentSpeechSegmentDurationMs = 0L
+    currentSpeechSegmentSpeechStartMs = 0L
+    currentSpeechSegmentSpeechEndMs = 0L
     currentSpeed = clampedSpeed
     currentPositionMs = 0L
     currentPlayWhenReady = true
@@ -175,11 +186,27 @@ internal class AndroidSpeechMediaPlayer(
         initialSpeed = clampedSpeed,
         synthesizer = synthesizer,
         audioAttributes = androidAudioAttributes,
-        onStateChanged = { isPlaying, positionMs, durationMs, buffering ->
+        onStateChanged = {
+          isPlaying,
+          positionMs,
+          durationMs,
+          buffering,
+          segmentIndex,
+          segmentPositionMs,
+          segmentDurationMs,
+          speechStartMs,
+          speechEndMs ->
           if (sessionCounter.get() != sessionId) return@SpeechSession
           val prevState = currentPlaybackState
+          val prevSegment = currentSpeechSegmentIndex
+          val prevSegDuration = currentSpeechSegmentDurationMs
           currentPositionMs = positionMs
           currentDurationMs = durationMs
+          currentSpeechSegmentIndex = segmentIndex
+          currentSpeechSegmentPositionMs = segmentPositionMs
+          currentSpeechSegmentDurationMs = segmentDurationMs
+          currentSpeechSegmentSpeechStartMs = speechStartMs
+          currentSpeechSegmentSpeechEndMs = speechEndMs
           currentPlaybackState =
             when {
               buffering -> Player.STATE_BUFFERING
@@ -187,7 +214,9 @@ internal class AndroidSpeechMediaPlayer(
               else -> Player.STATE_READY
             }
           val stateChanged = prevState != currentPlaybackState
-          scheduleInvalidateState(immediate = stateChanged)
+          val segmentChanged = prevSegment != segmentIndex
+          val durationChanged = prevSegDuration != segmentDurationMs
+          scheduleInvalidateState(immediate = stateChanged || segmentChanged || durationChanged)
         },
         onFinished = {
           mainHandler.post {
@@ -236,6 +265,11 @@ internal class AndroidSpeechMediaPlayer(
     currentTitle = null
     currentArtist = null
     currentCoverUrl = null
+    currentSpeechSegmentIndex = 0
+    currentSpeechSegmentPositionMs = 0L
+    currentSpeechSegmentDurationMs = 0L
+    currentSpeechSegmentSpeechStartMs = 0L
+    currentSpeechSegmentSpeechEndMs = 0L
     currentPositionMs = 0L
     currentDurationMs = 0L
     currentPlayWhenReady = false
@@ -276,6 +310,11 @@ internal class AndroidSpeechMediaPlayer(
         Bundle().apply {
           putBoolean(EXTRA_IS_SPEECH, true)
           putInt(EXTRA_SPEECH_VOICE_ID, currentVoiceId)
+          putInt(EXTRA_SPEECH_SEGMENT_INDEX, currentSpeechSegmentIndex)
+          putLong(EXTRA_SPEECH_SEGMENT_POSITION_MS, currentSpeechSegmentPositionMs)
+          putLong(EXTRA_SPEECH_SEGMENT_DURATION_MS, currentSpeechSegmentDurationMs)
+          putLong(EXTRA_SPEECH_SEGMENT_SPEECH_START_MS, currentSpeechSegmentSpeechStartMs)
+          putLong(EXTRA_SPEECH_SEGMENT_SPEECH_END_MS, currentSpeechSegmentSpeechEndMs)
         }
       val metadata =
         MediaMetadata.Builder()
@@ -422,7 +461,17 @@ internal class AndroidSpeechMediaPlayer(
     private val synthesizer: SpeechSynthesizer,
     private val audioAttributes: AndroidAudioAttributes,
     private val onStateChanged:
-      (isPlaying: Boolean, positionMs: Long, durationMs: Long, buffering: Boolean) -> Unit,
+      (
+        isPlaying: Boolean,
+        positionMs: Long,
+        durationMs: Long,
+        buffering: Boolean,
+        segmentIndex: Int,
+        segmentPositionMs: Long,
+        segmentDurationMs: Long,
+        speechStartMs: Long,
+        speechEndMs: Long,
+      ) -> Unit,
     private val onFinished: () -> Unit,
     private val onError: (Throwable) -> Unit,
   ) {
@@ -436,6 +485,7 @@ internal class AndroidSpeechMediaPlayer(
     private val restartCurrentSegment = AtomicBoolean(false)
 
     private val pcmCache = ConcurrentHashMap<Int, SynthesizedSpeech>()
+    private val segmentSpeechWindows = ConcurrentHashMap<Int, SpeechActiveWindowMs>()
     private val segmentDurationsMs =
       LongArray(segments.size) { i ->
         SpeechTimeline.estimateSpeechDurationMs(segments[i], initialSpeed)
@@ -447,11 +497,21 @@ internal class AndroidSpeechMediaPlayer(
     private val outputLock = Any()
     @Volatile private var audioTrack: AudioTrack? = null
     @Volatile private var currentPositionMs: Long = 0L
+    @Volatile private var currentSegmentPositionMs: Long = 0L
 
     private var synthThread: Thread? = null
     private var playThread: Thread? = null
 
     fun estimatedTotalDurationMs(): Long = synchronized(durationLock) { segmentDurationsMs.sum() }
+
+    private fun segmentWindowFor(index: Int): SpeechActiveWindowMs {
+      val clamped = index.coerceIn(0, segments.lastIndex)
+      segmentSpeechWindows[clamped]?.let {
+        return it
+      }
+      val dur = synchronized(durationLock) { segmentDurationsMs[clamped] }
+      return SpeechActiveWindowMs(startMs = 0L, endMs = dur, totalDurationMs = dur)
+    }
 
     fun start() {
       synthThread =
@@ -525,6 +585,7 @@ internal class AndroidSpeechMediaPlayer(
     private fun resetSynthesisCache(speed: Float) {
       generationEpoch.incrementAndGet()
       pcmCache.clear()
+      segmentSpeechWindows.clear()
       synchronized(durationLock) {
         for (i in segments.indices) {
           segmentDurationsMs[i] = SpeechTimeline.estimateSpeechDurationMs(segments[i], speed)
@@ -626,12 +687,14 @@ internal class AndroidSpeechMediaPlayer(
         }
 
         if (audio != null && audio.pcm16Le.isNotEmpty() && audio.sampleRate > 0) {
-          val durationMs = SpeechTimeline.pcm16MonoDurationMs(audio.pcm16Le.size, audio.sampleRate)
+          val window = SpeechTimeline.detectActiveSpeechWindow(audio.pcm16Le, audio.sampleRate)
           pcmCache[targetIndex] = audio
-          synchronized(durationLock) { segmentDurationsMs[targetIndex] = durationMs }
+          segmentSpeechWindows[targetIndex] = window
+          synchronized(durationLock) { segmentDurationsMs[targetIndex] = window.totalDurationMs }
           signalStateChanged()
         } else if (shouldContinue()) {
           pcmCache[targetIndex] = SynthesizedSpeech(ByteArray(0), 24000)
+          segmentSpeechWindows[targetIndex] = SpeechActiveWindowMs(0L, 0L, 0L)
           synchronized(durationLock) { segmentDurationsMs[targetIndex] = 0L }
           signalStateChanged()
         }
@@ -641,6 +704,8 @@ internal class AndroidSpeechMediaPlayer(
     private fun runPlayback() {
       var localTrack: AudioTrack? = null
       var openSampleRate = -1
+      var trackWrittenFrames = 0L
+      var trackBufferFrames = 0L
       var segmentIndex = 0
       var segmentByteOffset = 0
       var finishedNaturally = false
@@ -660,13 +725,30 @@ internal class AndroidSpeechMediaPlayer(
               } else {
                 0
               }
+            trackWrittenFrames = 0L
             currentPositionMs = seekTarget
+            currentSegmentPositionMs = offsetMs
             evictBehind(segmentIndex)
+            val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
+            val window = segmentWindowFor(clampedSeg)
+            onStateChanged(
+              !paused.get(),
+              currentPositionMs,
+              estimatedTotalDurationMs(),
+              pcmCache[segmentIndex] == null,
+              clampedSeg,
+              currentSegmentPositionMs.coerceIn(0L, window.totalDurationMs),
+              window.totalDurationMs,
+              window.startMs,
+              window.endMs,
+            )
             signalStateChanged()
           }
 
           if (restartCurrentSegment.getAndSet(false)) {
             segmentByteOffset = 0
+            trackWrittenFrames = 0L
+            currentSegmentPositionMs = 0L
             currentPositionMs = prefixDurationMs(segmentIndex)
             signalStateChanged()
           }
@@ -677,14 +759,38 @@ internal class AndroidSpeechMediaPlayer(
           }
 
           if (paused.get()) {
-            onStateChanged(false, currentPositionMs, estimatedTotalDurationMs(), false)
+            val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
+            val window = segmentWindowFor(clampedSeg)
+            onStateChanged(
+              false,
+              currentPositionMs,
+              estimatedTotalDurationMs(),
+              false,
+              clampedSeg,
+              currentSegmentPositionMs.coerceIn(0L, window.totalDurationMs),
+              window.totalDurationMs,
+              window.startMs,
+              window.endMs,
+            )
             waitWhileIdle()
             continue
           }
 
           val audio = pcmCache[segmentIndex]
           if (audio == null) {
-            onStateChanged(false, currentPositionMs, estimatedTotalDurationMs(), true)
+            val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
+            val window = segmentWindowFor(clampedSeg)
+            onStateChanged(
+              false,
+              currentPositionMs,
+              estimatedTotalDurationMs(),
+              true,
+              clampedSeg,
+              currentSegmentPositionMs.coerceIn(0L, window.totalDurationMs),
+              window.totalDurationMs,
+              window.startMs,
+              window.endMs,
+            )
             stateLock.withLock {
               if (
                 !stopRequested.get() &&
@@ -707,7 +813,22 @@ internal class AndroidSpeechMediaPlayer(
             segmentIndex++
             currentSegmentIndex.set(segmentIndex)
             segmentByteOffset = 0
+            currentSegmentPositionMs = 0L
             evictBehind(segmentIndex)
+            if (segmentIndex < segments.size) {
+              val window = segmentWindowFor(segmentIndex)
+              onStateChanged(
+                !paused.get(),
+                prefixDurationMs(segmentIndex),
+                estimatedTotalDurationMs(),
+                pcmCache[segmentIndex] == null,
+                segmentIndex,
+                0L,
+                window.totalDurationMs,
+                window.startMs,
+                window.endMs,
+              )
+            }
             signalStateChanged()
             continue
           }
@@ -738,6 +859,8 @@ internal class AndroidSpeechMediaPlayer(
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
             openSampleRate = audio.sampleRate
+            trackWrittenFrames = 0L
+            trackBufferFrames = (minBuffer * 2L) / 2L
             synchronized(outputLock) {
               audioTrack = localTrack
               if (!paused.get()) {
@@ -758,7 +881,19 @@ internal class AndroidSpeechMediaPlayer(
           ) {
             if (paused.get()) {
               segmentByteOffset = offset
-              onStateChanged(false, currentPositionMs, estimatedTotalDurationMs(), false)
+              val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
+              val window = segmentWindowFor(clampedSeg)
+              onStateChanged(
+                false,
+                currentPositionMs,
+                estimatedTotalDurationMs(),
+                false,
+                clampedSeg,
+                currentSegmentPositionMs.coerceIn(0L, window.totalDurationMs),
+                window.totalDurationMs,
+                window.startMs,
+                window.endMs,
+              )
               waitWhileIdle()
               break
             }
@@ -771,8 +906,31 @@ internal class AndroidSpeechMediaPlayer(
             }
             offset += written
             segmentByteOffset = offset
-            currentPositionMs = basePositionMs + ((offset / bytesPerSecond) * 1000.0).toLong()
-            onStateChanged(true, currentPositionMs, estimatedTotalDurationMs(), false)
+            trackWrittenFrames += written / 2L
+            val playedFrames = localTrack.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+            val queuedFrames =
+              if (playedFrames in 0..trackWrittenFrames) {
+                (trackWrittenFrames - playedFrames).coerceIn(0L, trackBufferFrames)
+              } else {
+                0L
+              }
+            val audibleOffset = (offset - (queuedFrames * 2L).toInt()).coerceAtLeast(0)
+            val clampedSeg = segmentIndex.coerceIn(0, segments.lastIndex)
+            val window = segmentWindowFor(clampedSeg)
+            val segPosMs = ((audibleOffset / bytesPerSecond) * 1000.0).toLong()
+            currentSegmentPositionMs = segPosMs.coerceIn(0L, window.totalDurationMs)
+            currentPositionMs = basePositionMs + currentSegmentPositionMs
+            onStateChanged(
+              true,
+              currentPositionMs,
+              estimatedTotalDurationMs(),
+              false,
+              clampedSeg,
+              currentSegmentPositionMs,
+              window.totalDurationMs,
+              window.startMs,
+              window.endMs,
+            )
           }
 
           if (
@@ -784,7 +942,22 @@ internal class AndroidSpeechMediaPlayer(
             segmentIndex++
             currentSegmentIndex.set(segmentIndex)
             segmentByteOffset = 0
+            currentSegmentPositionMs = 0L
             evictBehind(segmentIndex)
+            if (segmentIndex < segments.size) {
+              val window = segmentWindowFor(segmentIndex)
+              onStateChanged(
+                !paused.get(),
+                prefixDurationMs(segmentIndex),
+                estimatedTotalDurationMs(),
+                pcmCache[segmentIndex] == null,
+                segmentIndex,
+                0L,
+                window.totalDurationMs,
+                window.startMs,
+                window.endMs,
+              )
+            }
             signalStateChanged()
           }
         }
@@ -809,6 +982,7 @@ internal class AndroidSpeechMediaPlayer(
       pcmCache.keys.forEach { key ->
         if (key < minKeep) {
           pcmCache.remove(key)
+          segmentSpeechWindows.remove(key)
         }
       }
     }
@@ -834,6 +1008,15 @@ internal class AndroidSpeechMediaPlayer(
   companion object {
     const val EXTRA_IS_SPEECH = "dev.sasikanth.rss.reader.EXTRA_IS_SPEECH"
     const val EXTRA_SPEECH_VOICE_ID = "dev.sasikanth.rss.reader.EXTRA_SPEECH_VOICE_ID"
+    const val EXTRA_SPEECH_SEGMENT_INDEX = "dev.sasikanth.rss.reader.EXTRA_SPEECH_SEGMENT_INDEX"
+    const val EXTRA_SPEECH_SEGMENT_POSITION_MS =
+      "dev.sasikanth.rss.reader.EXTRA_SPEECH_SEGMENT_POSITION_MS"
+    const val EXTRA_SPEECH_SEGMENT_DURATION_MS =
+      "dev.sasikanth.rss.reader.EXTRA_SPEECH_SEGMENT_DURATION_MS"
+    const val EXTRA_SPEECH_SEGMENT_SPEECH_START_MS =
+      "dev.sasikanth.rss.reader.EXTRA_SPEECH_SEGMENT_SPEECH_START_MS"
+    const val EXTRA_SPEECH_SEGMENT_SPEECH_END_MS =
+      "dev.sasikanth.rss.reader.EXTRA_SPEECH_SEGMENT_SPEECH_END_MS"
     private const val INVALIDATE_THROTTLE_MS = 200L
     private const val WRITE_CHUNK_BYTES = 4096
     private const val LOOKAHEAD_SEGMENTS = 2

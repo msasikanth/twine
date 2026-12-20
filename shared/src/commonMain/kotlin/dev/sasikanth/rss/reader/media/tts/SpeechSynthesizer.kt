@@ -17,9 +17,12 @@
 
 package dev.sasikanth.rss.reader.media.tts
 
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 class SynthesizedSpeech(val pcm16Le: ByteArray, val sampleRate: Int)
+
+data class SpeechActiveWindowMs(val startMs: Long, val endMs: Long, val totalDurationMs: Long)
 
 fun interface SpeechSynthesizer {
   fun synthesize(
@@ -54,4 +57,63 @@ object SpeechTimeline {
     if (byteCount <= 0 || sampleRate <= 0) return 0L
     return ((byteCount.toDouble() / (sampleRate * 2.0)) * 1000.0).roundToLong().coerceAtLeast(1L)
   }
+
+  fun detectActiveSpeechWindow(pcm16Le: ByteArray, sampleRate: Int): SpeechActiveWindowMs {
+    val totalDurationMs = pcm16MonoDurationMs(pcm16Le.size, sampleRate)
+    if (pcm16Le.size < 2 || sampleRate <= 0 || totalDurationMs <= 0L) {
+      return SpeechActiveWindowMs(
+        startMs = 0L,
+        endMs = totalDurationMs,
+        totalDurationMs = totalDurationMs,
+      )
+    }
+
+    val frameSamples = (sampleRate / 100).coerceAtLeast(1)
+    val totalSamples = pcm16Le.size / 2
+    val frameCount = (totalSamples + frameSamples - 1) / frameSamples
+    var firstActiveFrame = -1
+    var lastActiveFrame = -1
+
+    for (frame in 0 until frameCount) {
+      val sampleStart = frame * frameSamples
+      val sampleEnd = minOf(sampleStart + frameSamples, totalSamples)
+      var peak = 0
+      var sampleIndex = sampleStart
+      while (sampleIndex < sampleEnd) {
+        val byteIndex = sampleIndex * 2
+        val lo = pcm16Le[byteIndex].toInt() and 0xFF
+        val hi = pcm16Le[byteIndex + 1].toInt()
+        val sample = (hi shl 8) or lo
+        val magnitude = abs(sample)
+        if (magnitude > peak) {
+          peak = magnitude
+        }
+        sampleIndex++
+      }
+      if (peak >= SILENCE_PEAK_THRESHOLD) {
+        if (firstActiveFrame == -1) {
+          firstActiveFrame = frame
+        }
+        lastActiveFrame = frame
+      }
+    }
+
+    if (firstActiveFrame == -1 || lastActiveFrame < firstActiveFrame) {
+      return SpeechActiveWindowMs(
+        startMs = 0L,
+        endMs = totalDurationMs,
+        totalDurationMs = totalDurationMs,
+      )
+    }
+
+    val startMs = (firstActiveFrame * 10L).coerceIn(0L, totalDurationMs)
+    val endMs = ((lastActiveFrame + 1) * 10L).coerceIn(0L, totalDurationMs)
+    return if (endMs > startMs) {
+      SpeechActiveWindowMs(startMs = startMs, endMs = endMs, totalDurationMs = totalDurationMs)
+    } else {
+      SpeechActiveWindowMs(startMs = 0L, endMs = totalDurationMs, totalDurationMs = totalDurationMs)
+    }
+  }
+
+  private const val SILENCE_PEAK_THRESHOLD = 450
 }

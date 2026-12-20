@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.media
 
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelSpec
+import dev.sasikanth.rss.reader.media.tts.SpeechActiveWindowMs
 import dev.sasikanth.rss.reader.media.tts.SpeechSynthesizer
 import dev.sasikanth.rss.reader.media.tts.SpeechTimeline
 import dev.sasikanth.rss.reader.media.tts.SynthesizedSpeech
@@ -65,6 +66,11 @@ internal interface SpeechPlaybackController {
   val durationMs: Long
   val speed: Float
   val voiceId: Int
+  val currentSegmentIndex: Int
+  val currentSegmentPositionMs: Long
+  val currentSegmentDurationMs: Long
+  val currentSegmentSpeechStartMs: Long
+  val currentSegmentSpeechEndMs: Long
 
   fun start(
     segments: List<String>,
@@ -104,11 +110,12 @@ internal class IosSpeechPlayer(
   private var segments: List<String> = emptyList()
   private var segmentDurationsMs: LongArray = LongArray(0)
   private val pcmCache = mutableMapOf<Int, SynthesizedSpeech>()
+  private val segmentSpeechWindows = mutableMapOf<Int, SpeechActiveWindowMs>()
   private val cacheMutex = Mutex()
 
   private val generationEpoch = AtomicInt(0)
   private val sessionCounter = AtomicLong(0L)
-  private val currentSegmentIndex = AtomicInt(0)
+  private val activeSegmentIndex = AtomicInt(0)
 
   private var synthJob: Job? = null
   private var playJob: Job? = null
@@ -121,6 +128,10 @@ internal class IosSpeechPlayer(
   private var _isBuffering = false
   private var _paused = false
   private var _currentPositionMs = 0L
+  private var _currentSegmentPositionMs = 0L
+  private var _currentSegmentDurationMs = 0L
+  private var _currentSegmentSpeechStartMs = 0L
+  private var _currentSegmentSpeechEndMs = 0L
   private var _speed = 1.0f
   private var _voiceId = 0
   private var pendingSeekMs: Long = NO_SEEK
@@ -144,6 +155,21 @@ internal class IosSpeechPlayer(
   override val voiceId: Int
     get() = _voiceId
 
+  override val currentSegmentIndex: Int
+    get() = activeSegmentIndex.value
+
+  override val currentSegmentPositionMs: Long
+    get() = _currentSegmentPositionMs
+
+  override val currentSegmentDurationMs: Long
+    get() = _currentSegmentDurationMs
+
+  override val currentSegmentSpeechStartMs: Long
+    get() = _currentSegmentSpeechStartMs
+
+  override val currentSegmentSpeechEndMs: Long
+    get() = _currentSegmentSpeechEndMs
+
   override fun start(
     segments: List<String>,
     voiceId: Int,
@@ -162,12 +188,17 @@ internal class IosSpeechPlayer(
     this.segmentDurationsMs =
       LongArray(segments.size) { i -> SpeechTimeline.estimateSpeechDurationMs(segments[i], _speed) }
     this._currentPositionMs = 0L
+    val initialDuration = segmentDurationsMs.firstOrNull() ?: 0L
+    this._currentSegmentPositionMs = 0L
+    this._currentSegmentDurationMs = initialDuration
+    this._currentSegmentSpeechStartMs = 0L
+    this._currentSegmentSpeechEndMs = initialDuration
     this._paused = false
     this._isPlaying = true
     this._isBuffering = true
     this.pendingSeekMs = NO_SEEK
     this.restartCurrentSegment = false
-    this.currentSegmentIndex.value = 0
+    this.activeSegmentIndex.value = 0
     this.onStateChangedCallback = onStateChanged
     this.onFinishedCallback = onFinished
 
@@ -248,6 +279,11 @@ internal class IosSpeechPlayer(
     _isBuffering = false
     _paused = false
     _currentPositionMs = 0L
+    _currentSegmentPositionMs = 0L
+    _currentSegmentDurationMs = 0L
+    _currentSegmentSpeechStartMs = 0L
+    _currentSegmentSpeechEndMs = 0L
+    activeSegmentIndex.value = 0
     pendingSeekMs = NO_SEEK
     restartCurrentSegment = false
     onStateChangedCallback = null
@@ -257,7 +293,10 @@ internal class IosSpeechPlayer(
   private fun resetCacheForParameterChange(newSpeed: Float) {
     generationEpoch.incrementAndGet()
     scope.launch {
-      cacheMutex.withLock { pcmCache.clear() }
+      cacheMutex.withLock {
+        pcmCache.clear()
+        segmentSpeechWindows.clear()
+      }
       segmentDurationsMs =
         LongArray(segments.size) { i ->
           SpeechTimeline.estimateSpeechDurationMs(segments[i], newSpeed)
@@ -279,7 +318,7 @@ internal class IosSpeechPlayer(
       val currentSegments = segments
       if (currentSegments.isEmpty()) break
 
-      val startIndex = currentSegmentIndex.value.coerceIn(0, currentSegments.lastIndex)
+      val startIndex = activeSegmentIndex.value.coerceIn(0, currentSegments.lastIndex)
       val endIndex = (startIndex + LOOKAHEAD_SEGMENTS).coerceAtMost(currentSegments.lastIndex)
 
       val targetIndex =
@@ -298,8 +337,8 @@ internal class IosSpeechPlayer(
       val shouldContinue = {
         sessionCounter.value == sessionId &&
           generationEpoch.value == epoch &&
-          targetIndex >= currentSegmentIndex.value &&
-          targetIndex <= currentSegmentIndex.value + LOOKAHEAD_SEGMENTS
+          targetIndex >= activeSegmentIndex.value &&
+          targetIndex <= activeSegmentIndex.value + LOOKAHEAD_SEGMENTS
       }
 
       val audio =
@@ -318,14 +357,25 @@ internal class IosSpeechPlayer(
       }
 
       if (audio != null && audio.pcm16Le.isNotEmpty() && audio.sampleRate > 0) {
-        val duration = SpeechTimeline.pcm16MonoDurationMs(audio.pcm16Le.size, audio.sampleRate)
-        cacheMutex.withLock { pcmCache[targetIndex] = audio }
+        val window = SpeechTimeline.detectActiveSpeechWindow(audio.pcm16Le, audio.sampleRate)
+        cacheMutex.withLock {
+          pcmCache[targetIndex] = audio
+          segmentSpeechWindows[targetIndex] = window
+        }
         if (targetIndex in segmentDurationsMs.indices) {
-          segmentDurationsMs[targetIndex] = duration
+          segmentDurationsMs[targetIndex] = window.totalDurationMs
+        }
+        if (targetIndex == activeSegmentIndex.value) {
+          _currentSegmentDurationMs = window.totalDurationMs
+          _currentSegmentSpeechStartMs = window.startMs
+          _currentSegmentSpeechEndMs = window.endMs
         }
         notifyStateChanged()
       } else if (shouldContinue()) {
-        cacheMutex.withLock { pcmCache[targetIndex] = SynthesizedSpeech(ByteArray(0), 24000) }
+        cacheMutex.withLock {
+          pcmCache[targetIndex] = SynthesizedSpeech(ByteArray(0), 24000)
+          segmentSpeechWindows[targetIndex] = SpeechActiveWindowMs(0L, 0L, 0L)
+        }
         if (targetIndex in segmentDurationsMs.indices) {
           segmentDurationsMs[targetIndex] = 0L
         }
@@ -345,7 +395,7 @@ internal class IosSpeechPlayer(
         pendingSeekMs = NO_SEEK
         val (targetSeg, offsetMs) = mapPositionToSegment(seekTarget)
         segmentIndex = targetSeg
-        currentSegmentIndex.value = segmentIndex
+        activeSegmentIndex.value = segmentIndex
         val cached = cacheMutex.withLock { pcmCache[segmentIndex] }
         segmentByteOffset =
           if (cached != null && cached.sampleRate > 0) {
@@ -355,6 +405,8 @@ internal class IosSpeechPlayer(
             0
           }
         _currentPositionMs = seekTarget
+        _currentSegmentPositionMs = offsetMs
+        applySegmentWindow(segmentIndex)
         evictBehind(segmentIndex)
         notifyStateChanged()
       }
@@ -362,7 +414,9 @@ internal class IosSpeechPlayer(
       if (restartCurrentSegment) {
         restartCurrentSegment = false
         segmentByteOffset = 0
+        _currentSegmentPositionMs = 0L
         _currentPositionMs = prefixDurationMs(segmentIndex)
+        applySegmentWindow(segmentIndex)
         notifyStateChanged()
       }
 
@@ -391,19 +445,25 @@ internal class IosSpeechPlayer(
 
       if (audio.pcm16Le.isEmpty()) {
         segmentIndex++
-        currentSegmentIndex.value = segmentIndex
+        activeSegmentIndex.value = segmentIndex.coerceAtMost(segments.lastIndex)
         segmentByteOffset = 0
+        _currentSegmentPositionMs = 0L
+        applySegmentWindow(segmentIndex)
         evictBehind(segmentIndex)
+        if (segmentIndex < segments.size) {
+          notifyStateChanged()
+        }
         continue
       }
 
       val format = ensureAudioEngine(audio.sampleRate) ?: break
+      applySegmentWindow(segmentIndex)
       _isBuffering = false
       _isPlaying = true
       notifyStateChanged()
 
       val bytesPerSecond = audio.sampleRate * 2.0
-      val chunkBytes = ((audio.sampleRate / 2) * 2).coerceAtLeast(2048)
+      val chunkBytes = ((audio.sampleRate / 6) * 2).coerceAtLeast(2048)
       val basePositionMs = prefixDurationMs(segmentIndex)
       var offset = segmentByteOffset.coerceIn(0, audio.pcm16Le.size) and 1.inv()
 
@@ -431,6 +491,11 @@ internal class IosSpeechPlayer(
           }
         }
 
+        val chunkStartSegPosMs = ((offset / bytesPerSecond) * 1000.0).toLong()
+        _currentSegmentPositionMs = chunkStartSegPosMs.coerceIn(0L, _currentSegmentDurationMs)
+        _currentPositionMs = basePositionMs + _currentSegmentPositionMs
+        notifyStateChanged()
+
         val done = kotlinx.coroutines.CompletableDeferred<Unit>()
         playerNode.scheduleBuffer(buffer) { done.complete(Unit) }
         if (!playerNode.playing && !_paused) {
@@ -440,7 +505,9 @@ internal class IosSpeechPlayer(
 
         offset += count
         segmentByteOffset = offset
-        _currentPositionMs = basePositionMs + ((offset / bytesPerSecond) * 1000.0).toLong()
+        val nextSegPosMs = ((offset / bytesPerSecond) * 1000.0).toLong()
+        _currentSegmentPositionMs = nextSegPosMs.coerceIn(0L, _currentSegmentDurationMs)
+        _currentPositionMs = basePositionMs + _currentSegmentPositionMs
         notifyStateChanged()
       }
 
@@ -451,9 +518,14 @@ internal class IosSpeechPlayer(
           !restartCurrentSegment
       ) {
         segmentIndex++
-        currentSegmentIndex.value = segmentIndex
+        activeSegmentIndex.value = segmentIndex.coerceAtMost(segments.lastIndex)
         segmentByteOffset = 0
+        _currentSegmentPositionMs = 0L
+        applySegmentWindow(segmentIndex)
         evictBehind(segmentIndex)
+        if (segmentIndex < segments.size) {
+          notifyStateChanged()
+        }
       }
     }
 
@@ -492,11 +564,29 @@ internal class IosSpeechPlayer(
     return format
   }
 
+  private suspend fun applySegmentWindow(index: Int) {
+    if (index !in segmentDurationsMs.indices) return
+    val window = cacheMutex.withLock { segmentSpeechWindows[index] }
+    if (window != null) {
+      _currentSegmentDurationMs = window.totalDurationMs
+      _currentSegmentSpeechStartMs = window.startMs
+      _currentSegmentSpeechEndMs = window.endMs
+    } else {
+      val dur = segmentDurationsMs[index]
+      _currentSegmentDurationMs = dur
+      _currentSegmentSpeechStartMs = 0L
+      _currentSegmentSpeechEndMs = dur
+    }
+  }
+
   private suspend fun evictBehind(currentIndex: Int) {
     val minKeep = (currentIndex - 1).coerceAtLeast(0)
     cacheMutex.withLock {
       val staleKeys = pcmCache.keys.filter { it < minKeep }
-      staleKeys.forEach { pcmCache.remove(it) }
+      staleKeys.forEach {
+        pcmCache.remove(it)
+        segmentSpeechWindows.remove(it)
+      }
     }
   }
 
