@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import dev.sasikanth.rss.reader.commands.AppCommandController
+import dev.sasikanth.rss.reader.commands.LocalAppCommandController
 import dev.sasikanth.rss.reader.di.ApplicationComponent
 import dev.sasikanth.rss.reader.di.DesktopComponent
 import dev.sasikanth.rss.reader.di.create
@@ -40,8 +42,14 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.runBlocking
 
+private val isMacOs: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac")
+
 @OptIn(FlowPreview::class)
 fun main() {
+  if (isMacOs) {
+    System.setProperty("apple.laf.useScreenMenuBar", "true")
+    System.setProperty("apple.awt.application.name", "Twine")
+  }
   useBundledJnaLibrary()
   useBundledFfmpegLibraries()
 
@@ -63,6 +71,7 @@ fun main() {
 
   application {
     val shortcutDispatcher = remember { ShortcutDispatcher() }
+    val commandController = remember { AppCommandController() }
     val windowState = remember { initialWindowState }
 
     LaunchedEffect(windowState) {
@@ -96,7 +105,14 @@ fun main() {
         onDispose { DesktopWindowChrome.listener = null }
       }
 
-      CompositionLocalProvider(LocalShortcutDispatcher provides shortcutDispatcher) {
+      if (isMacOs) {
+        TwineMenuBar(commandController = commandController)
+      }
+
+      CompositionLocalProvider(
+        LocalShortcutDispatcher provides shortcutDispatcher,
+        LocalAppCommandController provides commandController,
+      ) {
         desktopComponent.app(
           { /* Handle theme change if needed */ },
           { /* No-op on desktop */ },
@@ -134,7 +150,7 @@ private const val MACOS_GENERIC_RGB_PROFILE =
 // AWT on macOS constructs NSWindow.backgroundColor with colorWithCalibratedRed: (Generic RGB),
 // while Compose/Skiko renders in sRGB.
 private val macOsGenericRgbColorSpace: ICC_ColorSpace? by lazy {
-  if (!System.getProperty("os.name").orEmpty().startsWith("Mac")) {
+  if (!isMacOs) {
     return@lazy null
   }
   runCatching { ICC_ColorSpace(ICC_Profile.getInstance(MACOS_GENERIC_RGB_PROFILE)) }.getOrNull()
