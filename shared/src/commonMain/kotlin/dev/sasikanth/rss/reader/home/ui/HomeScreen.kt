@@ -87,7 +87,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -115,6 +114,8 @@ import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.PaneContentAvailability
+import dev.sasikanth.rss.reader.commands.AppCommand
+import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
@@ -174,6 +175,7 @@ import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
+import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.collections.immutable.ImmutableList
@@ -208,8 +210,6 @@ import twine.shared.generated.resources.undo
 private const val BOTTOM_SCRIM_FRACTION = 0.15f
 
 private val EMPTY_STATE_SWITCH_DELAY = 300.milliseconds
-
-private class KeyRepeatGuard(var armed: Boolean = false)
 
 private const val NO_POST_SELECTED = -1
 
@@ -578,20 +578,11 @@ private fun HomeContent(
     }
   }
 
-  val refreshShortcut = remember { KeyRepeatGuard() }
-
-  ShortcutHandler { event ->
-    when {
-      event.key == Key.R && event.type == KeyEventType.KeyDown && event.isMetaPressed -> {
-        if (!refreshShortcut.armed) {
-          refreshShortcut.armed = true
-          dispatch(HomeEvent.OnSwipeToRefresh)
-        }
+  CommandHandler { command ->
+    when (command) {
+      AppCommand.RefreshFeeds -> {
+        dispatch(HomeEvent.OnSwipeToRefresh)
         true
-      }
-      event.key == Key.R && event.type == KeyEventType.KeyUp -> {
-        refreshShortcut.armed = false
-        false
       }
       else -> false
     }
@@ -605,7 +596,9 @@ private fun HomeContent(
   }
 
   ShortcutHandler { event ->
-    if (event.type != KeyEventType.KeyDown || event.isMetaPressed) return@ShortcutHandler false
+    if (event.type != KeyEventType.KeyDown || event.hasAnyShortcutModifierPressed) {
+      return@ShortcutHandler false
+    }
 
     val pagedPosts = posts() ?: return@ShortcutHandler false
     val lastIndex = pagedPosts.itemCount - 1

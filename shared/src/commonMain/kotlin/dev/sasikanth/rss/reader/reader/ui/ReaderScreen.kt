@@ -122,6 +122,8 @@ import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.ReaderNavIcon
 import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
+import dev.sasikanth.rss.reader.commands.AppCommand
+import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.PageIndicatorState
@@ -197,6 +199,7 @@ import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
+import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.FlowPreview
@@ -731,8 +734,77 @@ internal fun ReaderScreen(
         }
       val settledPageViewModel = settledPost?.let { pageViewModelFactory.invoke(it) }
 
+      val toggleCurrentBookmark: () -> Boolean = {
+        if (settledPost != null) {
+          viewModel.dispatch(
+            ReaderEvent.TogglePostBookmark(
+              postId = settledPost.id,
+              currentBookmarkStatus = settledPost.bookmarked,
+            )
+          )
+          true
+        } else {
+          false
+        }
+      }
+      val toggleCurrentRead: () -> Boolean = {
+        if (settledPost != null) {
+          if (settledPageViewModel?.contentType is ReaderContentType.Podcast) {
+            viewModel.dispatch(
+              ReaderEvent.TogglePostReadStatus(
+                postId = settledPost.id,
+                currentReadStatus = settledPost.read,
+              )
+            )
+          } else {
+            viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = settledPost.id))
+          }
+          true
+        } else {
+          false
+        }
+      }
+      val openCurrentInBrowser: () -> Boolean = {
+        if (settledPost != null) {
+          coroutineScope.launch { linkHandler.openLink(settledPost.link) }
+          true
+        } else {
+          false
+        }
+      }
+      val toggleReaderSettingsPanel: () -> Boolean = {
+        val nextPanel =
+          if (state.panelContent == ReaderPanelContent.Customizations) {
+            ReaderPanelContent.Actions
+          } else {
+            ReaderPanelContent.Customizations
+          }
+        viewModel.dispatch(ReaderEvent.ShowPanelContent(nextPanel))
+        true
+      }
+
+      CommandHandler { command ->
+        when (command) {
+          AppCommand.ReaderNextPost -> {
+            coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+            true
+          }
+          AppCommand.ReaderPreviousPost -> {
+            coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+            true
+          }
+          AppCommand.ReaderToggleBookmark -> toggleCurrentBookmark()
+          AppCommand.ReaderToggleRead -> toggleCurrentRead()
+          AppCommand.ReaderOpenInBrowser -> openCurrentInBrowser()
+          AppCommand.ReaderToggleSettings -> toggleReaderSettingsPanel()
+          else -> false
+        }
+      }
+
       ShortcutHandler { event ->
-        if (event.type != KeyEventType.KeyUp) return@ShortcutHandler false
+        if (event.type != KeyEventType.KeyUp || event.hasAnyShortcutModifierPressed) {
+          return@ShortcutHandler false
+        }
 
         return@ShortcutHandler when (event.key) {
           Key.DirectionRight -> {
@@ -745,46 +817,10 @@ internal fun ReaderScreen(
 
             true
           }
-          Key.B if settledPost != null -> {
-            viewModel.dispatch(
-              ReaderEvent.TogglePostBookmark(
-                postId = settledPost.id,
-                currentBookmarkStatus = settledPost.bookmarked,
-              )
-            )
-
-            true
-          }
-          Key.U if settledPost != null -> {
-            if (settledPageViewModel?.contentType is ReaderContentType.Podcast) {
-              viewModel.dispatch(
-                ReaderEvent.TogglePostReadStatus(
-                  postId = settledPost.id,
-                  currentReadStatus = settledPost.read,
-                )
-              )
-            } else {
-              viewModel.dispatch(ReaderEvent.OnMarkAsUnread(postId = settledPost.id))
-            }
-
-            true
-          }
-          Key.V if settledPost != null -> {
-            coroutineScope.launch { linkHandler.openLink(settledPost.link) }
-
-            true
-          }
-          Key.S -> {
-            val nextPanel =
-              if (state.panelContent == ReaderPanelContent.Customizations) {
-                ReaderPanelContent.Actions
-              } else {
-                ReaderPanelContent.Customizations
-              }
-            viewModel.dispatch(ReaderEvent.ShowPanelContent(nextPanel))
-
-            true
-          }
+          Key.B -> toggleCurrentBookmark()
+          Key.U -> toggleCurrentRead()
+          Key.V -> openCurrentInBrowser()
+          Key.S -> toggleReaderSettingsPanel()
           Key.Spacebar -> {
             val playback = viewModel.playbackState.value
             when {

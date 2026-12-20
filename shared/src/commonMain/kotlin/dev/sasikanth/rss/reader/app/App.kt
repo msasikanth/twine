@@ -68,7 +68,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -97,6 +101,15 @@ import dev.sasikanth.rss.reader.bazqux.BazQuxLoginViewModel
 import dev.sasikanth.rss.reader.blockedwords.BlockedWordsViewModel
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
 import dev.sasikanth.rss.reader.changelog.ui.ChangelogSheet
+import dev.sasikanth.rss.reader.commandpalette.CommandPaletteViewModel
+import dev.sasikanth.rss.reader.commandpalette.ui.CommandPaletteDialog
+import dev.sasikanth.rss.reader.commands.AppCommand
+import dev.sasikanth.rss.reader.commands.AppCommandController
+import dev.sasikanth.rss.reader.commands.CommandHandler
+import dev.sasikanth.rss.reader.commands.CommandSource
+import dev.sasikanth.rss.reader.commands.LocalAppCommandController
+import dev.sasikanth.rss.reader.commands.MainCommandBridge
+import dev.sasikanth.rss.reader.commands.toMenuDestination
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
@@ -112,6 +125,7 @@ import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
+import dev.sasikanth.rss.reader.main.ui.KeyboardShortcutsSheet
 import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.NavigationDrawerContent
 import dev.sasikanth.rss.reader.media.AudioPlayer
@@ -173,8 +187,10 @@ import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutDispatcher
+import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import dev.sasikanth.rss.reader.utils.detectPointerInput
 import dev.sasikanth.rss.reader.utils.horizontalResizePointerIcon
+import dev.sasikanth.rss.reader.utils.isPrimaryShortcutModifierPressed
 import dev.sasikanth.rss.reader.utils.updateWindowBackdropColor
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -258,6 +274,7 @@ fun App(
   discoveryViewModel: () -> DiscoveryViewModel,
   opmlImportViewModel: () -> OpmlImportViewModel,
   premiumPaywallViewModel: () -> PremiumPaywallViewModel,
+  commandPaletteViewModel: () -> CommandPaletteViewModel,
   @Assisted onThemeChange: (useDarkTheme: Boolean) -> Unit,
   @Assisted toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
   @Assisted toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
@@ -279,11 +296,16 @@ fun App(
   // Other platforms have no such hook, so the root gets one that key events bubble up into.
   val windowShortcutDispatcher = LocalShortcutDispatcher.current
   val shortcutDispatcher = windowShortcutDispatcher ?: remember { ShortcutDispatcher() }
+  val windowCommandController = LocalAppCommandController.current
+  val commandController = windowCommandController ?: remember { AppCommandController() }
+  val mainCommandBridge = remember { MainCommandBridge() }
+  val commandPaletteVm = viewModel { commandPaletteViewModel() }
   val hasPointer = remember { mutableStateOf(false) }
 
   CompositionLocalProvider(
     LocalHasPointer provides hasPointer.value,
     LocalShortcutDispatcher provides shortcutDispatcher,
+    LocalAppCommandController provides commandController,
     LocalWindowSizeClass provides windowInfo.windowSizeClass,
     LocalRootWindowSizeClass provides windowInfo.windowSizeClass,
     LocalAppCoroutineScope provides coroutineScope,
@@ -848,6 +870,7 @@ fun App(
               hasFloatingDrawerDeck = hasFloatingDrawerDeckState,
               isTwoPane = isTwoPaneState,
               foldablePaneHostState = foldablePaneHostState,
+              mainCommandBridge = mainCommandBridge,
               autoSelectPost = autoSelectPost,
             )
 
@@ -1125,6 +1148,244 @@ fun App(
           hasEnteredMain.value = true
         }
       }
+      var isCommandPaletteOpen by remember { mutableStateOf(false) }
+      var showKeyboardShortcuts by remember { mutableStateOf(false) }
+
+      LaunchedEffect(isInMain) {
+        if (!isInMain) {
+          isCommandPaletteOpen = false
+          showKeyboardShortcuts = false
+        }
+      }
+
+      LaunchedEffect(isCommandPaletteOpen) { commandPaletteVm.setOpen(isCommandPaletteOpen) }
+
+      val playbackState by audioPlayer.playbackState.collectAsStateWithLifecycle()
+      val isSideNavigationAvailable = hasInlineNavigation || hasFloatingDrawerDeck
+      val isSideNavigationCurrentlyExpanded =
+        if (hasInlineNavigation) {
+          isSideNavigationExpanded.value
+        } else {
+          foldablePaneHostState.isDrawerOpen
+        }
+
+      LaunchedEffect(
+        isInMain,
+        hasReaderOnBackStack,
+        isSideNavigationAvailable,
+        isSideNavigationCurrentlyExpanded,
+        mainCommandBridge.activeDestination,
+        playbackState.playingPostId,
+        playbackState.isPlaying,
+        playbackState.buffering,
+        playbackState.title,
+        isCommandPaletteOpen,
+      ) {
+        commandController.updateMenuState {
+          it.copy(
+            isInMain = isInMain,
+            isReaderOpen = hasReaderOnBackStack,
+            isSideNavigationAvailable = isSideNavigationAvailable,
+            isSideNavigationExpanded = isSideNavigationCurrentlyExpanded,
+            selectedDestination =
+              if (isInMain) mainCommandBridge.activeDestination.toMenuDestination() else null,
+            hasActiveAudio = playbackState.playingPostId != null,
+            isAudioPlaying = playbackState.isPlaying || playbackState.buffering,
+            audioTitle = playbackState.title,
+            isCommandPaletteOpen = isCommandPaletteOpen,
+          )
+        }
+      }
+
+      val navigateToMainDestination: (MainDestination, Boolean) -> Unit =
+        { destination, resetHomeSource ->
+          isCommandPaletteOpen = false
+          navigator.popUpTo(Screen.Main::class, inclusive = false)
+          foldablePaneHostState.isAutoSelectedReader = false
+          foldablePaneHostState.isAutoSelectedSettingsDetail = false
+          foldablePaneHostState.lastAutoSelectedKey = null
+          foldablePaneHostState.isDrawerOpen = false
+          foldablePaneHostState.selectedDestination = destination
+          isReaderPaneExpanded.value = false
+          mainCommandBridge.requestDestination(
+            destination = destination,
+            resetHomeSource = resetHomeSource,
+          )
+        }
+
+      val openRootScreen: (Screen) -> Unit = { screen ->
+        isCommandPaletteOpen = false
+        foldablePaneHostState.isDrawerOpen = false
+        if (navigator.backStack.lastOrNull().isBottomSheetOverlay()) {
+          navigator.goBack()
+        }
+        if (navigator.backStack.lastOrNull() != screen) {
+          navigator.navigate(screen)
+        }
+      }
+
+      CommandHandler(enabled = isInMain) { command ->
+        when (command) {
+          AppCommand.OpenCommandPalette -> {
+            showKeyboardShortcuts = false
+            isCommandPaletteOpen = !isCommandPaletteOpen
+            true
+          }
+          AppCommand.ShowKeyboardShortcuts -> {
+            isCommandPaletteOpen = false
+            showKeyboardShortcuts = true
+            true
+          }
+          AppCommand.GoHome -> {
+            navigateToMainDestination(MainDestination.Home, true)
+            true
+          }
+          AppCommand.GoSearch -> {
+            navigateToMainDestination(MainDestination.Search, false)
+            true
+          }
+          AppCommand.GoDiscovery -> {
+            navigateToMainDestination(MainDestination.Discovery, false)
+            true
+          }
+          AppCommand.GoBookmarks -> {
+            navigateToMainDestination(MainDestination.Bookmarks, false)
+            true
+          }
+          AppCommand.GoDownloads -> {
+            navigateToMainDestination(MainDestination.Downloads, false)
+            true
+          }
+          AppCommand.GoInsights -> {
+            navigateToMainDestination(MainDestination.Insights, false)
+            true
+          }
+          AppCommand.GoSettings -> {
+            navigateToMainDestination(MainDestination.Settings, false)
+            true
+          }
+          AppCommand.OpenFeedHealth -> {
+            openRootScreen(Screen.FeedHealth)
+            true
+          }
+          AppCommand.OpenBlockedWords -> {
+            openRootScreen(Screen.BlockedWords)
+            true
+          }
+          AppCommand.AddFeed -> {
+            openRootScreen(Screen.AddFeed)
+            true
+          }
+          AppCommand.RefreshFeeds -> {
+            appViewModel.refreshFeeds()
+            true
+          }
+          AppCommand.ToggleSidebar -> {
+            when {
+              hasInlineNavigation -> {
+                isSideNavigationExpanded.value = !isSideNavigationExpanded.value
+                true
+              }
+              hasFloatingDrawerDeck -> {
+                foldablePaneHostState.isDrawerOpen = !foldablePaneHostState.isDrawerOpen
+                true
+              }
+              else -> false
+            }
+          }
+          AppCommand.CycleThemeMode -> {
+            appViewModel.cycleThemeMode()
+            true
+          }
+          AppCommand.ToggleAudioPlayback -> {
+            val state = audioPlayer.playbackState.value
+            if (state.playingPostId == null) {
+              false
+            } else {
+              if (state.isPlaying || state.buffering) {
+                audioPlayer.pause()
+              } else {
+                audioPlayer.resume()
+              }
+              true
+            }
+          }
+          AppCommand.SeekAudioBackward -> {
+            if (audioPlayer.playbackState.value.playingPostId == null) {
+              false
+            } else {
+              appViewModel.seekAudio(audioPlayer = audioPlayer, forward = false)
+              true
+            }
+          }
+          AppCommand.SeekAudioForward -> {
+            if (audioPlayer.playbackState.value.playingPostId == null) {
+              false
+            } else {
+              appViewModel.seekAudio(audioPlayer = audioPlayer, forward = true)
+              true
+            }
+          }
+          AppCommand.OpenCurrentlyPlaying -> {
+            if (audioPlayer.playbackState.value.playingPostId == null) {
+              false
+            } else {
+              isCommandPaletteOpen = false
+              openCurrentlyPlaying()
+              true
+            }
+          }
+          AppCommand.StopAudio -> {
+            if (audioPlayer.playbackState.value.playingPostId == null) {
+              false
+            } else {
+              audioPlayer.stop()
+              true
+            }
+          }
+          AppCommand.ReaderNextPost,
+          AppCommand.ReaderPreviousPost,
+          AppCommand.ReaderToggleBookmark,
+          AppCommand.ReaderToggleRead,
+          AppCommand.ReaderOpenInBrowser,
+          AppCommand.ReaderToggleSettings -> false
+        }
+      }
+
+      var armedGlobalShortcutKey by remember { mutableStateOf<Key?>(null) }
+
+      ShortcutHandler(enabled = isInMain) { event ->
+        if (event.type == KeyEventType.KeyUp) {
+          if (armedGlobalShortcutKey == event.key) {
+            armedGlobalShortcutKey = null
+          }
+          return@ShortcutHandler false
+        }
+        if (event.type != KeyEventType.KeyDown || !event.isPrimaryShortcutModifierPressed) {
+          return@ShortcutHandler false
+        }
+        if (armedGlobalShortcutKey == event.key) return@ShortcutHandler true
+
+        val command =
+          when (event.key) {
+            Key.K -> AppCommand.OpenCommandPalette
+            Key.R -> AppCommand.RefreshFeeds
+            Key.F -> AppCommand.GoSearch
+            Key.N -> AppCommand.AddFeed
+            Key.Comma -> AppCommand.GoSettings
+            Key.Slash -> AppCommand.ShowKeyboardShortcuts
+            Key.Backslash -> AppCommand.ToggleSidebar
+            Key.One -> AppCommand.GoHome
+            Key.Two -> AppCommand.GoDiscovery
+            Key.Three -> AppCommand.GoBookmarks
+            Key.Four -> AppCommand.GoDownloads
+            Key.Five -> AppCommand.GoInsights
+            else -> null
+          } ?: return@ShortcutHandler false
+
+        armedGlobalShortcutKey = event.key
+        commandController.dispatch(command, CommandSource.Shortcut)
+      }
       val topNonOverlayScreen =
         backStack.lastOrNull { !it.isBottomSheetOverlay() && it !is Screen.ImageViewer }
       val lastTopNonOverlayScreen = remember { mutableStateOf(topNonOverlayScreen) }
@@ -1348,6 +1609,38 @@ fun App(
             }
           }
         }
+      }
+
+      if (isCommandPaletteOpen && isInMain) {
+        val commandPaletteData by commandPaletteVm.dataState.collectAsStateWithLifecycle()
+        val currentMenuState by commandController.menuState.collectAsStateWithLifecycle()
+
+        CommandPaletteDialog(
+          dataState = commandPaletteData,
+          menuState = currentMenuState,
+          onCommandSelected = { command ->
+            isCommandPaletteOpen = false
+            commandController.dispatch(command, CommandSource.Palette)
+          },
+          onSourceSelected = { source ->
+            isCommandPaletteOpen = false
+            commandPaletteVm.selectSource(source)
+            navigateToMainDestination(MainDestination.Home, false)
+          },
+          onSavedSearchSelected = { savedSearch ->
+            isCommandPaletteOpen = false
+            mainCommandBridge.requestSavedSearch(savedSearch)
+            navigateToMainDestination(MainDestination.Search, false)
+          },
+          onToggleCommandPalette = {
+            commandController.dispatch(AppCommand.OpenCommandPalette, CommandSource.Shortcut)
+          },
+          onDismiss = { isCommandPaletteOpen = false },
+        )
+      }
+
+      if (showKeyboardShortcuts && isInMain) {
+        KeyboardShortcutsSheet(onDismiss = { showKeyboardShortcuts = false })
       }
 
       if (appState.showChangelog) {
