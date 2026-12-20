@@ -279,6 +279,8 @@
   <string name="cdWatchVideo">Посмотреть видео</string>
   <string name="enableAutoSyncTitle">Включить автоматическую синхронизацию</string>
   <string name="enableAutoSyncDesc">Если функция включена, каналы будут обновляться в фоновом режиме</string>
+  <string name="settingsSyncOnAppLaunchTitle">Sync on app launch</string>
+  <string name="settingsSyncOnAppLaunchSubtitle">Fetch updates whenever Twine starts</string>
   <string name="showFeedFavIconTitle">Показывать значок ленты новостей</string>
   <string name="showFeedFavIconDesc">Если функция отключена вместо значка веб-сайта будет отображаться значок ленты</string>
   <string name="settingsShowFeaturedSectionTitle">Показать раздел «Избранное»</string>
