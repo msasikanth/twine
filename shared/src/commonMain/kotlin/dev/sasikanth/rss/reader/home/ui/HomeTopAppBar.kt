@@ -71,6 +71,7 @@ import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.appBarAllFeeds
@@ -212,6 +213,8 @@ internal fun HomeTopAppBar(
   )
 
   if (showConfirmDialog) {
+    SuppressShortcuts()
+
     AlertDialog(
       onDismissRequest = { showConfirmDialog = false },
       title = { Text(text = stringResource(Res.string.markAllAsReadDialogTitle)) },

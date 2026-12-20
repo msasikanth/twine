@@ -17,6 +17,8 @@
 package dev.sasikanth.rss.reader.settings
 
 import dev.sasikanth.rss.reader.app.AppIcon
+import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
+import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.repository.AppFont
@@ -85,7 +87,11 @@ sealed interface SettingsEvent {
 
   data class ToggleDownloadFullContent(val value: Boolean) : SettingsEvent
 
+  data class ToggleAutoDeletePlayedAudioDownloads(val value: Boolean) : SettingsEvent
+
   data class SyncClicked(val provider: CloudServiceProvider) : SettingsEvent
+
+  data class ReauthenticateClicked(val serviceType: ServiceType) : SettingsEvent
 
   data object TriggerSync : SettingsEvent
 
@@ -104,4 +110,27 @@ sealed interface SettingsEvent {
   data object MarkFreeFeedLimitWarningAsDone : SettingsEvent
 
   data class OnDefaultSourceChanged(val sourceId: String?) : SettingsEvent
+
+  data object ShowLocalNetworkPermissionPrompt : SettingsEvent
+
+  data object RequestLocalNetworkPermission : SettingsEvent
+
+  data object OpenLocalNetworkSettings : SettingsEvent
+
+  data object DismissLocalNetworkPermission : SettingsEvent
+
+  data class UpdateNavigationDrawerOrder(val order: List<DrawerNavigationItem>) : SettingsEvent
+
+  data class ToggleNavigationDrawerItemVisibility(
+    val item: DrawerNavigationItem,
+    val visible: Boolean,
+  ) : SettingsEvent
+
+  data object ResetNavigationDrawerConfig : SettingsEvent
+
+  data object DownloadArticleTtsModel : SettingsEvent
+
+  data object CancelArticleTtsModelDownload : SettingsEvent
+
+  data object DeleteArticleTtsModel : SettingsEvent
 }

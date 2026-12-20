@@ -79,17 +79,19 @@ sealed interface Screen : NavKey {
     const val ROUTE = "twine://add"
   }
 
-  @Serializable data class FeedGroup(val groupId: String) : Screen
-
   @Serializable data object FeedHealth : Screen
 
   @Serializable data object BlockedWords : Screen
+
+  @Serializable data object Downloads : Screen
 
   @Serializable data object FreshRssLogin : Screen
 
   @Serializable data object MinifluxLogin : Screen
 
   @Serializable data object BazQuxLogin : Screen
+
+  @Serializable data object NextcloudNewsLogin : Screen
 
   @Serializable data object Paywall : Screen
 
@@ -111,6 +113,8 @@ sealed interface Screen : NavKey {
   @Serializable data object MainSearch : Screen
 
   @Serializable data object MainBookmarks : Screen
+
+  @Serializable data object MainDownloads : Screen
 
   @Serializable data object MainSettings : Screen
 

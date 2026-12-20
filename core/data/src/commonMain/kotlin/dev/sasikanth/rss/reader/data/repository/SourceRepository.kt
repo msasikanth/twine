@@ -20,10 +20,10 @@ import androidx.paging.PagingSource
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
-import app.cash.sqldelight.paging3.QueryPagingSource
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.data.database.SourceQueries
 import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.data.utils.mapToFeedShowFavIconSettings
@@ -32,6 +32,8 @@ import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.splitAndTrim
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import me.tatarka.inject.annotations.Inject
 
 @Inject
@@ -64,7 +66,7 @@ class SourceRepository(
   ): PagingSource<Int, Source> {
     val unreadOnlyFlag = if (unreadOnly) 1L else 0L
     val hideGroupedFeedsFlag = if (hideGroupedFeeds) 1L else 0L
-    return QueryPagingSource(
+    return ReadOnlyQueryPagingSource(
       countQuery =
         sourceQueries.sourcesCount(
           hideGroupedFeeds = hideGroupedFeedsFlag,
@@ -72,7 +74,6 @@ class SourceRepository(
           postsAfter = postsAfter,
           postsUpperBound = postsUpperBound,
         ),
-      transacter = sourceQueries,
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
         sourceQueries.sources(
@@ -103,6 +104,192 @@ class SourceRepository(
       )
       .asFlow()
       .mapToOneOrNull(dispatchersProvider.databaseRead)
+  }
+
+  fun feedGroups(
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
+    unreadOnly: Boolean = false,
+  ): Flow<List<FeedGroup>> {
+    val unreadOnlyFlag = if (unreadOnly) 1L else 0L
+    return sourceQueries
+      .feedGroups(
+        postsAfter = postsAfter,
+        postsUpperBound = postsUpperBound,
+        unreadOnly = unreadOnlyFlag,
+        orderBy = orderBy.value,
+        mapper = ::mapToFeedGroup,
+      )
+      .asFlow()
+      .mapToList(dispatchersProvider.databaseRead)
+  }
+
+  fun feeds(
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
+    unreadOnly: Boolean = false,
+    hideGroupedFeeds: Boolean = false,
+  ): PagingSource<Int, Feed> {
+    val unreadOnlyFlag = if (unreadOnly) 1L else 0L
+    val hideGroupedFeedsFlag = if (hideGroupedFeeds) 1L else 0L
+    return ReadOnlyQueryPagingSource(
+      countQuery =
+        sourceQueries.feedsCount(
+          hideGroupedFeeds = hideGroupedFeedsFlag,
+          unreadOnly = unreadOnlyFlag,
+          postsAfter = postsAfter,
+          postsUpperBound = postsUpperBound,
+        ),
+      context = dispatchersProvider.databaseRead,
+      queryProvider = { limit, offset ->
+        sourceQueries.feeds(
+          postsAfter = postsAfter,
+          postsUpperBound = postsUpperBound,
+          hideGroupedFeeds = hideGroupedFeedsFlag,
+          unreadOnly = unreadOnlyFlag,
+          orderBy = orderBy.value,
+          limit = limit,
+          offset = offset,
+          mapper = ::mapToFeed,
+        )
+      },
+    )
+  }
+
+  fun feedsInGroups(
+    groupIds: Set<String>,
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
+    unreadOnly: Boolean = false,
+  ): Flow<Map<String, List<Feed>>> {
+    if (groupIds.isEmpty()) {
+      return flowOf(emptyMap())
+    }
+    val unreadOnlyFlag = if (unreadOnly) 1L else 0L
+    return sourceQueries
+      .feedsInGroups(
+        postsAfter = postsAfter,
+        postsUpperBound = postsUpperBound,
+        groupIds = groupIds,
+        unreadOnly = unreadOnlyFlag,
+        orderBy = orderBy.value,
+        mapper = ::mapToGroupFeedEntry,
+      )
+      .asFlow()
+      .mapToList(dispatchersProvider.databaseRead)
+      .map { entries ->
+        entries.groupBy(keySelector = { it.first }, valueTransform = { it.second })
+      }
+  }
+
+  private fun mapToFeedGroup(
+    id: String,
+    name: String,
+    createdAt: Instant,
+    pinnedAt: Instant?,
+    numberOfUnreadPosts: Long,
+    feedIds: String?,
+    feedHomepageLinks: String?,
+    feedIcons: String?,
+    feedShowFavIconSettings: String?,
+    updatedAt: Instant,
+    pinnedPosition: Double,
+  ): FeedGroup {
+    return FeedGroup(
+      id = id,
+      name = name,
+      feedIds = feedIds.orEmpty().splitAndTrim(Constants.GROUP_CONCAT_SEPARATOR),
+      feedHomepageLinks =
+        feedHomepageLinks.orEmpty().splitAndTrim(Constants.GROUP_CONCAT_SEPARATOR),
+      feedIconLinks = feedIcons.orEmpty().splitAndTrim(Constants.GROUP_CONCAT_SEPARATOR),
+      feedShowFavIconSettings = mapToFeedShowFavIconSettings(feedShowFavIconSettings),
+      createdAt = createdAt,
+      updatedAt = updatedAt,
+      pinnedAt = pinnedAt,
+      numberOfUnreadPosts = numberOfUnreadPosts,
+      pinnedPosition = pinnedPosition,
+    )
+  }
+
+  private fun mapToFeed(
+    id: String,
+    name: String,
+    icon: String,
+    description: String,
+    link: String,
+    homepageLink: String,
+    createdAt: Instant,
+    pinnedAt: Instant?,
+    lastCleanUpAt: Instant?,
+    numberOfUnreadPosts: Long,
+    pinnedPosition: Double,
+    showFeedFavIcon: Boolean,
+    remoteId: String?,
+    syncError: String?,
+    consecutiveFetchErrors: Long,
+    isPaused: Boolean,
+  ): Feed {
+    return Feed(
+      id = id,
+      name = name,
+      icon = icon,
+      description = description,
+      link = link,
+      homepageLink = homepageLink,
+      createdAt = createdAt,
+      pinnedAt = pinnedAt,
+      lastCleanUpAt = lastCleanUpAt,
+      numberOfUnreadPosts = numberOfUnreadPosts,
+      pinnedPosition = pinnedPosition,
+      showFeedFavIcon = showFeedFavIcon,
+      remoteId = remoteId,
+      syncError = syncError,
+      consecutiveFetchErrors = consecutiveFetchErrors,
+      isPaused = isPaused,
+    )
+  }
+
+  private fun mapToGroupFeedEntry(
+    feedGroupId: String,
+    id: String,
+    name: String,
+    icon: String,
+    description: String,
+    link: String,
+    homepageLink: String,
+    createdAt: Instant,
+    pinnedAt: Instant?,
+    lastCleanUpAt: Instant?,
+    numberOfUnreadPosts: Long,
+    pinnedPosition: Double,
+    showFeedFavIcon: Boolean,
+    remoteId: String?,
+    syncError: String?,
+    consecutiveFetchErrors: Long,
+    isPaused: Boolean,
+  ): Pair<String, Feed> {
+    return feedGroupId to
+      mapToFeed(
+        id = id,
+        name = name,
+        icon = icon,
+        description = description,
+        link = link,
+        homepageLink = homepageLink,
+        createdAt = createdAt,
+        pinnedAt = pinnedAt,
+        lastCleanUpAt = lastCleanUpAt,
+        numberOfUnreadPosts = numberOfUnreadPosts,
+        pinnedPosition = pinnedPosition,
+        showFeedFavIcon = showFeedFavIcon,
+        remoteId = remoteId,
+        syncError = syncError,
+        consecutiveFetchErrors = consecutiveFetchErrors,
+        isPaused = isPaused,
+      )
   }
 
   private fun mapToSource(

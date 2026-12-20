@@ -59,9 +59,30 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
         RegexOption.IGNORE_CASE,
       )
 
-    private val channelIdInPageRegex =
-      Regex("(?:channel_id=|\"channelId\":\"|\"externalId\":\")(UC[\\w\\-]{22})")
+    private val youtubeUploadsPlaylistFeedRegex =
+      Regex(
+        "^https?://(?:www\\.)?youtube\\.com/feeds/videos\\.xml\\?playlist_id=UULF([\\w\\-]{22})$",
+        RegexOption.IGNORE_CASE,
+      )
+
+    private val channelIdPagePatterns =
+      listOf(
+        Regex("channel_id=(UC[\\w\\-]{22})"),
+        Regex("\"externalId\":\"(UC[\\w\\-]{22})\""),
+        Regex("\"channelId\":\"(UC[\\w\\-]{22})\""),
+      )
+
+    fun youTubeChannelFallbackUrl(feedUrl: String): String? {
+      val suffix =
+        youtubeUploadsPlaylistFeedRegex.find(feedUrl.trim())?.groupValues?.getOrNull(1)
+          ?: return null
+      val channelId = "$CHANNEL_ID_PREFIX$suffix"
+
+      return "https://www.youtube.com/feeds/videos.xml?channel_id=${channelId.encodeURLParameter()}"
+    }
   }
+
+  private val redirectFollowingHttpClient by lazy { httpClient.config { followRedirects = true } }
 
   suspend fun resolve(input: String): String {
     val url = input.trim()
@@ -92,10 +113,10 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
 
     val channelId =
       try {
-        val response = httpClient.get("https://www.youtube.com/$handle")
+        val response = redirectFollowingHttpClient.get("https://www.youtube.com/$handle")
 
         if (response.status != HttpStatusCode.OK) return null
-        channelIdInPageRegex.find(response.bodyAsText())?.groupValues?.getOrNull(1)
+        extractChannelId(response.bodyAsText())
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -105,13 +126,19 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
     return youTubeChannelFeed(channelId)
   }
 
+  private fun extractChannelId(pageHtml: String): String? {
+    return channelIdPagePatterns.firstNotNullOfOrNull { pattern ->
+      pattern.find(pageHtml)?.groupValues?.getOrNull(1)
+    }
+  }
+
   private suspend fun resolveYouTubeVideo(url: String): String? {
     if (UrlUtils.youTubeVideoId(url) == null) return null
 
     val authorUrl =
       try {
         val response =
-          httpClient.get(YOUTUBE_OEMBED_URL) {
+          redirectFollowingHttpClient.get(YOUTUBE_OEMBED_URL) {
             parameter("url", url)
             parameter("format", "json")
           }

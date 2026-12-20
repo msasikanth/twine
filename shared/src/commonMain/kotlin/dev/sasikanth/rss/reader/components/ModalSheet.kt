@@ -20,8 +20,12 @@ package dev.sasikanth.rss.reader.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -39,6 +43,7 @@ import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -55,7 +60,9 @@ internal fun ModalSheet(
   modifier: Modifier = Modifier,
   containerColor: Color = BottomSheetDefaults.ContainerColor,
   contentColor: Color = contentColorFor(containerColor),
-  contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
+  contentWindowInsets: @Composable () -> WindowInsets = {
+    BottomSheetDefaults.standardWindowInsets
+  },
   sheetState: SheetState =
     rememberBottomSheetState(
       initialValue = SheetValue.Hidden,
@@ -66,12 +73,16 @@ internal fun ModalSheet(
   val isDesktop = platform is Platform.Desktop
   val coroutineScope = rememberCoroutineScope()
 
+  SuppressShortcuts()
+
   ModalBottomSheet(
-    modifier = modifier,
+    modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     onDismissRequest = onDismissRequest,
     containerColor = containerColor,
     contentColor = contentColor,
-    contentWindowInsets = contentWindowInsets,
+    contentWindowInsets = {
+      contentWindowInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    },
     sheetState = sheetState,
     dragHandle = if (isDesktop) null else ({ BottomSheetDefaults.DragHandle() }),
   ) {

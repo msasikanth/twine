@@ -23,16 +23,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,8 +48,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,18 +55,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.SubHeader
+import dev.sasikanth.rss.reader.components.TextField
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -76,8 +81,10 @@ import dev.sasikanth.rss.reader.resources.icons.BookmarkFilled
 import dev.sasikanth.rss.reader.resources.icons.DeleteOutline
 import dev.sasikanth.rss.reader.resources.icons.Edit
 import dev.sasikanth.rss.reader.resources.icons.MoreVert
+import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -89,7 +96,6 @@ import twine.shared.generated.resources.postsToday
 import twine.shared.generated.resources.postsUnread
 import twine.shared.generated.resources.savedSearchDelete
 import twine.shared.generated.resources.savedSearchNameHint
-import twine.shared.generated.resources.savedSearchNameLabel
 import twine.shared.generated.resources.savedSearchRename
 import twine.shared.generated.resources.savedSearchRenameTitle
 import twine.shared.generated.resources.savedSearchSave
@@ -206,11 +212,7 @@ private fun SavedSearchRow(
         )
       }
 
-      DropdownMenu(
-        expanded = menuExpanded,
-        onDismissRequest = { menuExpanded = false },
-        offset = DpOffset(x = 0.dp, y = 4.dp),
-      ) {
+      DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
         DropdownMenuItem(
           text = stringResource(Res.string.savedSearchRename),
           leadingIcon = TwineIcons.Edit,
@@ -282,11 +284,19 @@ internal fun SaveSearchSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
-    containerColor = colorScheme.surfaceContainer,
+    containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
+    contentWindowInsets = {
+      WindowInsets.systemBars
+        .only(WindowInsetsSides.Bottom)
+        .union(WindowInsets.ime.only(WindowInsetsSides.Bottom))
+    },
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
+      modifier =
+        Modifier.fillMaxWidth()
+          .padding(horizontal = 24.dp)
+          .padding(top = if (platform is Platform.Desktop) 0.dp else 4.dp, bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Text(
@@ -305,16 +315,24 @@ internal fun SaveSearchSheet(
       TextField(
         value = nameField,
         onValueChange = { nameField = it },
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
-        label = { Text(stringResource(Res.string.savedSearchNameLabel)) },
-        placeholder = { Text(stringResource(Res.string.savedSearchNameHint)) },
-        singleLine = true,
-        colors =
-          TextFieldDefaults.colors(
-            focusedContainerColor = colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = colorScheme.surfaceContainerHigh,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
+        hint = stringResource(Res.string.savedSearchNameHint),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions =
+          KeyboardActions(
+            onDone = {
+              if (trimmedName.isNotEmpty()) {
+                when {
+                  isModifyingExisting && existingSavedSearchName != null ->
+                    onUpdateExisting(trimmedName)
+                  isManagingSynced && existingSavedSearchName != null -> {
+                    if (trimmedName != existingSavedSearchName) {
+                      onRenameExisting(trimmedName)
+                    }
+                  }
+                  else -> onSaveNew(trimmedName)
+                }
+              }
+            }
           ),
       )
 
@@ -408,11 +426,19 @@ internal fun RenameSavedSearchSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
-    containerColor = colorScheme.surfaceContainer,
+    containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
+    contentWindowInsets = {
+      WindowInsets.systemBars
+        .only(WindowInsetsSides.Bottom)
+        .union(WindowInsets.ime.only(WindowInsetsSides.Bottom))
+    },
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
+      modifier =
+        Modifier.fillMaxWidth()
+          .padding(horizontal = 24.dp)
+          .padding(top = if (platform is Platform.Desktop) 0.dp else 4.dp, bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Text(
@@ -424,16 +450,15 @@ internal fun RenameSavedSearchSheet(
       TextField(
         value = nameField,
         onValueChange = { nameField = it },
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
-        label = { Text(stringResource(Res.string.savedSearchNameLabel)) },
-        placeholder = { Text(stringResource(Res.string.savedSearchNameHint)) },
-        singleLine = true,
-        colors =
-          TextFieldDefaults.colors(
-            focusedContainerColor = colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = colorScheme.surfaceContainerHigh,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
+        hint = stringResource(Res.string.savedSearchNameHint),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions =
+          KeyboardActions(
+            onDone = {
+              if (trimmedName.isNotEmpty()) {
+                onRename(trimmedName)
+              }
+            }
           ),
       )
 

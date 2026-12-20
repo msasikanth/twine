@@ -21,10 +21,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -38,7 +36,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +48,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,8 +61,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ButtonDefaults
@@ -89,15 +87,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -108,7 +104,9 @@ import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.SelectablePillChip
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthItem
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
 import dev.sasikanth.rss.reader.feedhealth.FeedHealthEffect
@@ -127,16 +125,20 @@ import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.Sort
-import dev.sasikanth.rss.reader.resources.icons.SyncError
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
-import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
+import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
+import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
@@ -174,14 +176,15 @@ import twine.shared.generated.resources.feedHealthSortBy
 import twine.shared.generated.resources.feedHealthSortMostActive
 import twine.shared.generated.resources.feedHealthSortStatus
 import twine.shared.generated.resources.feedHealthStatusFailures
-import twine.shared.generated.resources.feedHealthStatusHealthy
 import twine.shared.generated.resources.feedHealthStatusInactive
 import twine.shared.generated.resources.feedHealthStatusNeverUpdated
 import twine.shared.generated.resources.feedHealthStatusPaused
 import twine.shared.generated.resources.feedHealthStatusSyncError
 import twine.shared.generated.resources.feedHealthSummaryAllHealthy
+import twine.shared.generated.resources.feedHealthSummaryHealthyCount
+import twine.shared.generated.resources.feedHealthSummaryInactiveCount
 import twine.shared.generated.resources.feedHealthSummaryIssues
-import twine.shared.generated.resources.feedHealthSummarySubtitle
+import twine.shared.generated.resources.feedHealthSummaryPausedCount
 import twine.shared.generated.resources.feedHealthTitle
 import twine.shared.generated.resources.feedHealthUndo
 import twine.shared.generated.resources.feedOptionRemove
@@ -331,104 +334,128 @@ internal fun FeedHealthContent(
       }
     val bottomAlphaProvider = remember(listState) { { if (listState.canScrollForward) 1f else 0f } }
 
-    Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .verticalAlphaEdgeFade(
-            topFadeSolidPx = topFadeSolidPx,
-            topFadeDistancePx = topFadeDistancePx,
-            topAlphaProvider = topAlphaProvider,
-            bottomFadeHeightPx = bottomFadeHeightPx,
-            bottomAlphaProvider = bottomAlphaProvider,
-          ),
-      contentAlignment = Alignment.TopCenter,
-    ) {
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().restrictContentWidth(),
-        state = listState,
-        contentPadding =
-          PaddingValues(
-            top = innerPadding.calculateTopPadding() + 8.dp,
-            bottom = navBarBottomPadding + 32.dp,
-          ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Box(modifier = Modifier.fillMaxSize()) {
+      Box(
+        modifier =
+          Modifier.fillMaxSize()
+            .verticalAlphaEdgeFade(
+              topFadeSolidPx = topFadeSolidPx,
+              topFadeDistancePx = topFadeDistancePx,
+              topAlphaProvider = topAlphaProvider,
+              bottomFadeHeightPx = bottomFadeHeightPx,
+              bottomAlphaProvider = bottomAlphaProvider,
+            ),
+        contentAlignment = Alignment.TopCenter,
       ) {
-        if (state.items.isNotEmpty()) {
-          item(key = "SummaryCard", contentType = "SummaryCard") {
-            FeedHealthSummaryCard(
-              state = state,
-              onRetryAllClick = { onEvent(FeedHealthEvent.RetryAllIssues) },
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-            )
-          }
+        LazyColumn(
+          modifier = Modifier.fillMaxSize().restrictContentWidth(),
+          state = listState,
+          contentPadding =
+            PaddingValues(
+              top = innerPadding.calculateTopPadding() + 8.dp,
+              bottom = navBarBottomPadding + 32.dp,
+            ),
+        ) {
+          if (state.items.isNotEmpty()) {
+            item(key = "SummaryHeader", contentType = "SummaryHeader") {
+              FeedHealthSummaryHeader(
+                state = state,
+                onRetryAllClick = { onEvent(FeedHealthEvent.RetryAllIssues) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+              )
+            }
 
-          if (state.isServerManagedWithoutHealth) {
-            item(key = "ServerManagedNotice", contentType = "Notice") {
-              ServerManagedNoticeCard(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+            if (state.isServerManagedWithoutHealth) {
+              item(key = "ServerManagedNotice", contentType = "Notice") {
+                Text(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
+                  text = stringResource(Res.string.feedHealthServerManagedNotice),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = AppTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+
+            item(key = "FilterChips", contentType = "FilterChips") {
+              FeedHealthFilterRow(
+                state = state,
+                onSelectFilter = { onEvent(FeedHealthEvent.SelectFilter(it)) },
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
               )
             }
           }
 
-          item(key = "FilterChips", contentType = "FilterChips") {
-            FeedHealthFilterRow(
-              state = state,
-              onSelectFilter = { onEvent(FeedHealthEvent.SelectFilter(it)) },
-            )
-          }
-        }
-
-        val filteredItems = state.filteredItems
-        if (state.isLoaded && filteredItems.isEmpty()) {
-          item(key = "EmptyState", contentType = "EmptyState") {
-            FeedHealthEmptyState(
-              filter = state.selectedFilter,
-              hasAnyFeeds = state.items.isNotEmpty(),
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
-            )
-          }
-        } else {
-          items(items = filteredItems, key = { it.id }, contentType = { "FeedHealthItem" }) { item
-            ->
-            FeedHealthCard(
-              item = item,
-              isRetrying = item.id in state.retryingFeedIds,
-              canRetry = state.canRetryFeeds,
-              canPause = state.canPauseFeeds,
-              onClick = { openFeedInfoSheet(item.id) },
-              onRetryClick = { onEvent(FeedHealthEvent.RetryFeed(item.id)) },
-              onTogglePauseClick = {
-                onEvent(
-                  FeedHealthEvent.TogglePauseFeed(feedId = item.id, isPaused = !item.isPaused)
+          val filteredItems = state.filteredItems
+          if (state.isLoaded && filteredItems.isEmpty()) {
+            item(key = "EmptyState", contentType = "EmptyState") {
+              FeedHealthEmptyState(
+                filter = state.selectedFilter,
+                hasAnyFeeds = state.items.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+              )
+            }
+          } else {
+            itemsIndexed(
+              items = filteredItems,
+              key = { _, item -> item.id },
+              contentType = { _, _ -> "FeedHealthItem" },
+            ) { index, item ->
+              Column(modifier = Modifier.fillMaxWidth().animateItem()) {
+                FeedHealthRow(
+                  item = item,
+                  isRetrying = item.id in state.retryingFeedIds,
+                  canRetry = state.canRetryFeeds,
+                  canPause = state.canPauseFeeds,
+                  onClick = { openFeedInfoSheet(item.id) },
+                  onRetryClick = { onEvent(FeedHealthEvent.RetryFeed(item.id)) },
+                  onTogglePauseClick = {
+                    onEvent(
+                      FeedHealthEvent.TogglePauseFeed(feedId = item.id, isPaused = !item.isPaused)
+                    )
+                  },
+                  onRemoveClick = {
+                    onEvent(
+                      FeedHealthEvent.RequestRemoveFeed(feedId = item.id, feedName = item.name)
+                    )
+                  },
+                  modifier = Modifier.fillMaxWidth(),
                 )
-              },
-              onRemoveClick = {
-                onEvent(FeedHealthEvent.RequestRemoveFeed(feedId = item.id, feedName = item.name))
-              },
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).animateItem(),
-            )
+
+                if (index < filteredItems.lastIndex) {
+                  HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    color = AppTheme.colorScheme.outlineVariant,
+                  )
+                }
+              }
+            }
           }
         }
       }
+
+      VerticalScrollbar(
+        listState = listState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(
+              top = innerPadding.calculateTopPadding() + 4.dp,
+              bottom = navBarBottomPadding + 8.dp,
+              end = 4.dp,
+            ),
+      )
     }
   }
 }
 
 @Composable
-private fun FeedHealthSummaryCard(
+private fun FeedHealthSummaryHeader(
   state: FeedHealthState,
   onRetryAllClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   val hasIssues = state.issuesCount > 0
-  val iconTint = if (hasIssues) colorScheme.error else colorScheme.primary
-  val iconBackground =
-    if (hasIssues) {
-      colorScheme.error.copy(alpha = 0.14f)
-    } else {
-      colorScheme.primaryContainer
-    }
   val title =
     if (hasIssues) {
       pluralStringResource(
@@ -439,48 +466,33 @@ private fun FeedHealthSummaryCard(
     } else {
       stringResource(Res.string.feedHealthSummaryAllHealthy)
     }
-  val subtitle =
-    stringResource(
-      Res.string.feedHealthSummarySubtitle,
-      state.healthyCount,
-      state.inactiveCount,
-      state.pausedCount,
-    )
 
-  val cardShape = SmoothRoundedCornerShape(24.dp)
+  val subtitleParts = buildList {
+    if (state.healthyCount > 0) {
+      add(stringResource(Res.string.feedHealthSummaryHealthyCount, state.healthyCount))
+    }
+    if (state.inactiveCount > 0) {
+      add(stringResource(Res.string.feedHealthSummaryInactiveCount, state.inactiveCount))
+    }
+    if (state.pausedCount > 0) {
+      add(stringResource(Res.string.feedHealthSummaryPausedCount, state.pausedCount))
+    }
+  }
+  val subtitle = subtitleParts.joinToString(" ${Constants.BULLET_POINT} ")
 
-  Column(
-    modifier =
-      modifier
-        .clip(cardShape)
-        .background(colorScheme.surfaceContainerLow)
-        .border(1.dp, colorScheme.outlineVariant, cardShape)
-        .padding(20.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+  Row(
+    modifier = modifier,
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      Box(
-        modifier = Modifier.size(44.dp).clip(CircleShape).background(iconBackground),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          modifier = Modifier.requiredSize(22.dp),
-          imageVector = if (hasIssues) TwineIcons.SyncError else TwineIcons.CheckCircle,
-          contentDescription = null,
-          tint = iconTint,
-        )
-      }
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        color = if (hasIssues) colorScheme.error else colorScheme.onSurface,
+      )
 
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.titleMedium,
-          color = colorScheme.onSurface,
-        )
-
+      if (subtitle.isNotBlank()) {
         Text(
           text = subtitle,
           style = MaterialTheme.typography.bodySmall,
@@ -491,7 +503,6 @@ private fun FeedHealthSummaryCard(
 
     if (state.canRetryFeeds && hasIssues) {
       TranslucentButton(
-        modifier = Modifier.fillMaxWidth(),
         text =
           if (state.isRetryingAll) {
             stringResource(Res.string.feedHealthRetrying)
@@ -504,21 +515,6 @@ private fun FeedHealthSummaryCard(
       )
     }
   }
-}
-
-@Composable
-private fun ServerManagedNoticeCard(modifier: Modifier = Modifier) {
-  val colorScheme = AppTheme.colorScheme
-  Text(
-    modifier =
-      modifier
-        .clip(MaterialTheme.shapes.large)
-        .background(colorScheme.surfaceContainerLow)
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-    text = stringResource(Res.string.feedHealthServerManagedNotice),
-    style = MaterialTheme.typography.bodySmall,
-    color = colorScheme.onSurfaceVariant,
-  )
 }
 
 @Composable
@@ -539,8 +535,11 @@ private fun FeedHealthFilterRow(
       }
     }
 
+  val filterListState = rememberLazyListState()
+
   LazyRow(
-    modifier = modifier.fillMaxWidth(),
+    state = filterListState,
+    modifier = modifier.fillMaxWidth().scrollOnMouseWheel(filterListState),
     contentPadding = PaddingValues(horizontal = 24.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -594,7 +593,7 @@ private sealed interface FeedHealthStatusDetail {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeedHealthCard(
+private fun FeedHealthRow(
   item: FeedHealthItem,
   isRetrying: Boolean,
   canRetry: Boolean,
@@ -606,16 +605,9 @@ private fun FeedHealthCard(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  var isDetailExpanded by remember(item.id) { mutableStateOf(false) }
   val showActions = item.status != FeedHealthStatus.Healthy
   val showTimestamps =
     item.status != FeedHealthStatus.NeverUpdated || item.lastFetchAttemptAt != null
-  val bottomPadding by
-    animateDpAsState(
-      targetValue = if (showActions) 6.dp else 16.dp,
-      animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
-      label = "CardBottomPadding",
-    )
   val statusDetail =
     when (item.status) {
       FeedHealthStatus.Issues -> {
@@ -636,19 +628,14 @@ private fun FeedHealthCard(
       FeedHealthStatus.Healthy -> FeedHealthStatusDetail.None
     }
 
-  val cardShape = MaterialTheme.shapes.largeIncreased
-
   Column(
     modifier =
       modifier
-        .clip(cardShape)
-        .background(colorScheme.surfaceContainerLow)
-        .border(1.dp, colorScheme.outlineVariant, cardShape)
         .clickable(onClick = onClick)
-        .padding(top = 16.dp, bottom = bottomPadding)
+        .padding(top = 16.dp, bottom = if (showActions) 8.dp else 16.dp)
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 16.dp),
+      modifier = Modifier.padding(horizontal = 24.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -679,7 +666,7 @@ private fun FeedHealthCard(
         )
       }
 
-      FeedHealthStatusBadge(item = item)
+      FeedHealthStatusLabel(item = item)
     }
 
     AnimatedContent(
@@ -698,23 +685,7 @@ private fun FeedHealthCard(
       when (detailState) {
         is FeedHealthStatusDetail.Issues -> {
           Column(
-            modifier =
-              Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 10.dp)
-                .clip(MaterialTheme.shapes.medium)
-                .background(colorScheme.surfaceContainerHigh)
-                .then(
-                  if (!detailState.detail.isNullOrBlank()) {
-                    Modifier.clickable { isDetailExpanded = !isDetailExpanded }
-                  } else {
-                    Modifier
-                  }
-                )
-                .animateContentSize(
-                  animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
           ) {
             Text(
@@ -728,7 +699,7 @@ private fun FeedHealthCard(
                 text = detailState.detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = colorScheme.onSurfaceVariant,
-                maxLines = if (isDetailExpanded) Int.MAX_VALUE else 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
               )
             }
@@ -736,7 +707,7 @@ private fun FeedHealthCard(
         }
         FeedHealthStatusDetail.Inactive -> {
           Text(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp),
             text = stringResource(Res.string.feedHealthInactiveNote),
             style = MaterialTheme.typography.bodySmall,
             color = colorScheme.onSurfaceVariant,
@@ -744,7 +715,7 @@ private fun FeedHealthCard(
         }
         FeedHealthStatusDetail.NeverUpdated -> {
           Text(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp),
             text = stringResource(Res.string.feedHealthNeverUpdatedNote),
             style = MaterialTheme.typography.bodySmall,
             color = colorScheme.onSurfaceVariant,
@@ -765,7 +736,7 @@ private fun FeedHealthCard(
     ) {
       FeedHealthTimestamps(
         item = item,
-        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
+        modifier = Modifier.padding(horizontal = 24.dp).padding(top = 8.dp),
       )
     }
 
@@ -778,84 +749,73 @@ private fun FeedHealthCard(
         fadeOut(animationSpec = FloatingExitEffectSpec) +
           shrinkVertically(animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)),
     ) {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+      FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        HorizontalDivider(
-          modifier = Modifier.padding(horizontal = 16.dp),
-          color = colorScheme.outlineVariant,
-        )
-
-        FlowRow(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          if (canPause) {
-            FeedHealthActionButton(
-              modifier = Modifier.padding(end = 4.dp),
-              label =
-                if (item.isPaused) {
-                  stringResource(Res.string.feedHealthResume)
-                } else {
-                  stringResource(Res.string.feedHealthPause)
-                },
-              icon = if (item.isPaused) TwineIcons.Play else TwineIcons.Pause,
-              contentColor = colorScheme.onSurface,
-              onClick = onTogglePauseClick,
-            )
-          }
-
-          val showRetry =
-            canRetry &&
-              (item.status == FeedHealthStatus.Issues ||
-                item.status == FeedHealthStatus.NeverUpdated)
-          AnimatedVisibility(
-            visible = showRetry,
-            enter =
-              fadeIn(animationSpec = FloatingEnterEffectSpec) +
-                expandHorizontally(
-                  animationSpec = floatingQuickSpring(IntSize.VisibilityThreshold),
-                  expandFrom = Alignment.Start,
-                ),
-            exit =
-              fadeOut(animationSpec = FloatingExitEffectSpec) +
-                shrinkHorizontally(
-                  animationSpec = floatingQuickSpring(IntSize.VisibilityThreshold),
-                  shrinkTowards = Alignment.Start,
-                ),
-          ) {
-            FeedHealthActionButton(
-              modifier = Modifier.padding(end = 4.dp),
-              label =
-                if (isRetrying) {
-                  stringResource(Res.string.feedHealthRetrying)
-                } else {
-                  stringResource(Res.string.feedHealthRetry)
-                },
-              icon = TwineIcons.Refresh,
-              loading = isRetrying,
-              contentColor = colorScheme.primary,
-              onClick = onRetryClick,
-            )
-          }
-
+        if (canPause) {
           FeedHealthActionButton(
-            label = stringResource(Res.string.feedOptionRemove),
-            icon = TwineIcons.DeleteOutline,
-            contentColor = colorScheme.error,
-            onClick = onRemoveClick,
+            modifier = Modifier.padding(end = 4.dp),
+            label =
+              if (item.isPaused) {
+                stringResource(Res.string.feedHealthResume)
+              } else {
+                stringResource(Res.string.feedHealthPause)
+              },
+            icon = if (item.isPaused) TwineIcons.Play else TwineIcons.Pause,
+            contentColor = colorScheme.onSurface,
+            onClick = onTogglePauseClick,
           )
         }
+
+        val showRetry =
+          canRetry &&
+            (item.status == FeedHealthStatus.Issues || item.status == FeedHealthStatus.NeverUpdated)
+        AnimatedVisibility(
+          visible = showRetry,
+          enter =
+            fadeIn(animationSpec = FloatingEnterEffectSpec) +
+              expandHorizontally(
+                animationSpec = floatingQuickSpring(IntSize.VisibilityThreshold),
+                expandFrom = Alignment.Start,
+              ),
+          exit =
+            fadeOut(animationSpec = FloatingExitEffectSpec) +
+              shrinkHorizontally(
+                animationSpec = floatingQuickSpring(IntSize.VisibilityThreshold),
+                shrinkTowards = Alignment.Start,
+              ),
+        ) {
+          FeedHealthActionButton(
+            modifier = Modifier.padding(end = 4.dp),
+            label =
+              if (isRetrying) {
+                stringResource(Res.string.feedHealthRetrying)
+              } else {
+                stringResource(Res.string.feedHealthRetry)
+              },
+            icon = TwineIcons.Refresh,
+            loading = isRetrying,
+            contentColor = colorScheme.primary,
+            onClick = onRetryClick,
+          )
+        }
+
+        FeedHealthActionButton(
+          label = stringResource(Res.string.feedOptionRemove),
+          icon = TwineIcons.DeleteOutline,
+          contentColor = colorScheme.error,
+          onClick = onRemoveClick,
+        )
       }
     }
   }
 }
 
 @Composable
-private fun FeedHealthStatusBadge(item: FeedHealthItem, modifier: Modifier = Modifier) {
+private fun FeedHealthStatusLabel(item: FeedHealthItem, modifier: Modifier = Modifier) {
   val colorScheme = AppTheme.colorScheme
-  val (label, targetContainerColor, targetContentColor) =
+  val statusPair =
     when (item.status) {
       FeedHealthStatus.Issues -> {
         val text =
@@ -865,80 +825,52 @@ private fun FeedHealthStatusBadge(item: FeedHealthItem, modifier: Modifier = Mod
             val count = item.consecutiveFetchErrors.coerceAtLeast(1).toInt()
             pluralStringResource(Res.plurals.feedHealthStatusFailures, count, count)
           }
-        Triple(text, colorScheme.error.copy(alpha = 0.14f), colorScheme.error)
+        text to colorScheme.error
       }
       FeedHealthStatus.Inactive ->
-        Triple(
-          stringResource(Res.string.feedHealthStatusInactive),
-          colorScheme.surfaceContainerHigh,
-          colorScheme.onSurfaceVariant,
-        )
+        stringResource(Res.string.feedHealthStatusInactive) to colorScheme.onSurfaceVariant
       FeedHealthStatus.NeverUpdated ->
-        Triple(
-          stringResource(Res.string.feedHealthStatusNeverUpdated),
-          colorScheme.surfaceContainerHigh,
-          colorScheme.onSurfaceVariant,
-        )
+        stringResource(Res.string.feedHealthStatusNeverUpdated) to colorScheme.onSurfaceVariant
       FeedHealthStatus.Paused ->
-        Triple(
-          stringResource(Res.string.feedHealthStatusPaused),
-          colorScheme.surfaceContainerHigh,
-          colorScheme.onSurfaceVariant,
-        )
-      FeedHealthStatus.Healthy ->
-        Triple(
-          stringResource(Res.string.feedHealthStatusHealthy),
-          colorScheme.primaryContainer,
-          colorScheme.onPrimaryContainer,
-        )
+        stringResource(Res.string.feedHealthStatusPaused) to colorScheme.onSurfaceVariant
+      FeedHealthStatus.Healthy -> null
     }
 
+  if (statusPair == null) return
+
+  val (label, targetContentColor) = statusPair
   val colorSpec = remember { tween<Color>(durationMillis = 180, easing = FastOutSlowInEasing) }
-  val containerColor by
-    animateColorAsState(
-      targetValue = targetContainerColor,
-      animationSpec = colorSpec,
-      label = "StatusBadgeContainerColor",
-    )
   val contentColor by
     animateColorAsState(
       targetValue = targetContentColor,
       animationSpec = colorSpec,
-      label = "StatusBadgeContentColor",
+      label = "StatusLabelColor",
     )
 
-  Box(
-    modifier =
-      modifier
-        .clip(RoundedCornerShape(50))
-        .background(containerColor)
-        .padding(horizontal = 10.dp, vertical = 4.dp),
-    contentAlignment = Alignment.Center,
-  ) {
-    AnimatedContent(
-      targetState = label,
-      transitionSpec = {
-        fadeIn(
-            animationSpec =
-              tween(durationMillis = 150, delayMillis = 50, easing = FastOutSlowInEasing)
-          )
-          .togetherWith(
-            fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing))
-          )
-          .using(
-            SizeTransform(clip = false) { _, _ -> floatingQuickSpring(IntSize.VisibilityThreshold) }
-          )
-      },
-      contentAlignment = Alignment.Center,
-      label = "StatusBadgeLabel",
-    ) { targetLabel ->
-      Text(
-        text = targetLabel,
-        style = MaterialTheme.typography.labelSmall,
-        color = contentColor,
-        maxLines = 1,
-      )
-    }
+  AnimatedContent(
+    modifier = modifier,
+    targetState = label,
+    transitionSpec = {
+      fadeIn(
+          animationSpec =
+            tween(durationMillis = 150, delayMillis = 50, easing = FastOutSlowInEasing)
+        )
+        .togetherWith(
+          fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing))
+        )
+        .using(
+          SizeTransform(clip = false) { _, _ -> floatingQuickSpring(IntSize.VisibilityThreshold) }
+        )
+    },
+    contentAlignment = Alignment.CenterEnd,
+    label = "StatusLabel",
+  ) { targetLabel ->
+    Text(
+      text = targetLabel,
+      style = MaterialTheme.typography.labelMedium,
+      color = contentColor,
+      maxLines = 1,
+    )
   }
 }
 
@@ -961,11 +893,7 @@ private fun FeedHealthSortButton(
       onClick = { showSortDropdown = true },
     )
 
-    DropdownMenu(
-      expanded = showSortDropdown,
-      onDismissRequest = { showSortDropdown = false },
-      offset = DpOffset(x = 0.dp, y = 8.dp),
-    ) {
+    DropdownMenu(expanded = showSortDropdown, onDismissRequest = { showSortDropdown = false }) {
       Text(
         modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 4.dp),
         text = stringResource(Res.string.feedHealthSortBy),
@@ -1181,6 +1109,99 @@ private fun FeedHealthEmptyState(
       style = MaterialTheme.typography.bodyMedium,
       color = colorScheme.onSurfaceVariant,
       textAlign = TextAlign.Center,
+    )
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun FeedHealthPreview() {
+  AppTheme(useDarkTheme = false) { FeedHealthPreviewContent() }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun FeedHealthDarkPreview() {
+  AppTheme(useDarkTheme = true) { FeedHealthPreviewContent() }
+}
+
+@Composable
+private fun FeedHealthPreviewContent() {
+  val now = Clock.System.now()
+  val sampleItems =
+    persistentListOf(
+      FeedHealthItem(
+        id = "1",
+        name = "Daring Fireball",
+        icon = "",
+        link = "https://daringfireball.net/feeds/main",
+        homepageLink = "https://daringfireball.net",
+        showFeedFavIcon = true,
+        createdAt = now - 90.days,
+        lastFetchAttemptAt = now - 2.hours,
+        lastSuccessfulFetchAt = now - 3.days,
+        lastPostDate = now - 4.days,
+        totalPostsCount = 120,
+        recentPostsCount = 6,
+        consecutiveFetchErrors = 4,
+        lastFetchErrorType = FeedFetchErrorType.HTTP_SERVER_ERROR,
+        lastFetchErrorMessage = "HTTP 503 Service Temporarily Unavailable",
+        syncError = null,
+        isPaused = false,
+        refreshInterval = 1.hours,
+        status = FeedHealthStatus.Issues,
+      ),
+      FeedHealthItem(
+        id = "2",
+        name = "Old Design Notes",
+        icon = "",
+        link = "https://example.org/blog/rss.xml",
+        homepageLink = "https://example.org",
+        showFeedFavIcon = true,
+        createdAt = now - 300.days,
+        lastFetchAttemptAt = now - 1.hours,
+        lastSuccessfulFetchAt = now - 1.hours,
+        lastPostDate = now - 210.days,
+        totalPostsCount = 14,
+        recentPostsCount = 0,
+        consecutiveFetchErrors = 0,
+        lastFetchErrorType = null,
+        lastFetchErrorMessage = null,
+        syncError = null,
+        isPaused = false,
+        refreshInterval = 6.hours,
+        status = FeedHealthStatus.Inactive,
+      ),
+      FeedHealthItem(
+        id = "3",
+        name = "The Verge",
+        icon = "",
+        link = "https://www.theverge.com/rss/index.xml",
+        homepageLink = "https://www.theverge.com",
+        showFeedFavIcon = true,
+        createdAt = now - 120.days,
+        lastFetchAttemptAt = now - 1.hours,
+        lastSuccessfulFetchAt = now - 1.hours,
+        lastPostDate = now - 2.hours,
+        totalPostsCount = 640,
+        recentPostsCount = 35,
+        consecutiveFetchErrors = 0,
+        lastFetchErrorType = null,
+        lastFetchErrorMessage = null,
+        syncError = null,
+        isPaused = false,
+        refreshInterval = 1.hours,
+        status = FeedHealthStatus.Healthy,
+      ),
+    )
+
+  Box(modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop)) {
+    FeedHealthContent(
+      state = FeedHealthState(items = sampleItems, isLoaded = true),
+      snackbarHostState = remember { SnackbarHostState() },
+      onEvent = {},
+      openFeedInfoSheet = {},
+      goBack = {},
     )
   }
 }

@@ -31,6 +31,7 @@ import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
@@ -44,6 +45,7 @@ import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.media.PlaybackState
+import dev.sasikanth.rss.reader.media.SleepTimerOption
 import dev.sasikanth.rss.reader.posts.AllPostsPager
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -110,14 +112,55 @@ class HomeViewModel(
 
   fun togglePlayback() {
     if (audioPlayer.playbackState.value.isPlaying) {
-      audioPlayer.pause()
+      pauseAudio()
     } else {
-      audioPlayer.resume()
+      resumeAudio()
     }
+  }
+
+  fun pauseAudio() {
+    audioPlayer.pause()
+  }
+
+  fun resumeAudio() {
+    audioPlayer.resume()
   }
 
   fun stopPlayback() {
     audioPlayer.stop()
+  }
+
+  fun seekAudio(position: Long) {
+    audioPlayer.seekTo(position)
+  }
+
+  fun seekForward() {
+    val playback = audioPlayer.playbackState.value
+    val target =
+      (playback.currentPosition + state.value.audioSeekForwardDuration.millis).let { position ->
+        if (playback.duration > 0L) position.coerceAtMost(playback.duration) else position
+      }
+    audioPlayer.seekTo(target)
+  }
+
+  fun seekBackward() {
+    val target =
+      (audioPlayer.playbackState.value.currentPosition -
+          state.value.audioSeekBackwardDuration.millis)
+        .coerceAtLeast(0L)
+    audioPlayer.seekTo(target)
+  }
+
+  fun setPlaybackSpeed(speed: Float) {
+    audioPlayer.setPlaybackSpeed(speed)
+  }
+
+  fun setSleepTimer(option: SleepTimerOption) {
+    audioPlayer.setSleepTimer(option)
+  }
+
+  fun adjustSleepTimer(deltaMillis: Long) {
+    audioPlayer.adjustSleepTimer(deltaMillis)
   }
 
   fun onScrollStateChanged(isScrolling: Boolean) {
@@ -173,7 +216,12 @@ class HomeViewModel(
       is HomeEvent.UndoMarkPostsAsRead -> undoMarkPostsAsRead(event.posts)
       is HomeEvent.MarkFeaturedPostsAsRead -> markFeaturedPostAsRead(event.postId)
       is HomeEvent.OnVisiblePostsChanged ->
-        onVisiblePostsChanged(event.visiblePosts, event.firstVisibleItemIndex)
+        onVisiblePostsChanged(
+          event.visiblePosts,
+          event.firstVisibleItemIndex,
+          event.isProgrammaticScroll,
+        )
+      is HomeEvent.SyncVisiblePosts -> scrollReadPostsBuffer.syncVisiblePosts(event.visiblePosts)
       is HomeEvent.ChangeHomeViewMode -> changeHomeViewMode(event.homeViewMode)
       is HomeEvent.UpdateVisibleItemIndex -> updateVisibleItemIndex(event.index, event.postId)
       HomeEvent.OnScreenStarted -> onScreenStarted()
@@ -186,7 +234,20 @@ class HomeViewModel(
       is HomeEvent.OnBalanceFeedsByWebsiteChanged ->
         viewModelScope.launch { settingsRepository.toggleBalanceFeedsByWebsite(event.value) }
       is HomeEvent.OnPostClicked -> onPostClicked(event.post)
+      is HomeEvent.UpdateAudioSeekForwardDuration -> updateAudioSeekForwardDuration(event.duration)
+      is HomeEvent.UpdateAudioSeekBackwardDuration ->
+        updateAudioSeekBackwardDuration(event.duration)
     }
+  }
+
+  private fun updateAudioSeekForwardDuration(duration: AudioSeekDuration) {
+    state.update { it.copy(audioSeekForwardDuration = duration) }
+    viewModelScope.launch { settingsRepository.updateAudioSeekForwardDuration(duration) }
+  }
+
+  private fun updateAudioSeekBackwardDuration(duration: AudioSeekDuration) {
+    state.update { it.copy(audioSeekBackwardDuration = duration) }
+    viewModelScope.launch { settingsRepository.updateAudioSeekBackwardDuration(duration) }
   }
 
   private fun onScreenStarted() {
@@ -230,8 +291,16 @@ class HomeViewModel(
     scrollReadPostsBuffer.flushAsync()
   }
 
-  private fun onVisiblePostsChanged(visiblePosts: Map<String, Int>, firstVisibleItemIndex: Int) {
-    scrollReadPostsBuffer.onVisiblePostsChanged(visiblePosts, firstVisibleItemIndex)
+  private fun onVisiblePostsChanged(
+    visiblePosts: Map<String, Int>,
+    firstVisibleItemIndex: Int,
+    isProgrammaticScroll: Boolean,
+  ) {
+    scrollReadPostsBuffer.onVisiblePostsChanged(
+      visiblePosts = visiblePosts,
+      firstVisibleItemIndex = firstVisibleItemIndex,
+      isProgrammaticScroll = isProgrammaticScroll,
+    )
   }
 
   private fun markPostsAsReadByIds(postIds: Set<String>) {
@@ -455,6 +524,22 @@ class HomeViewModel(
       .launchIn(viewModelScope)
 
     combine(
+        settingsRepository.audioSeekForwardDuration,
+        settingsRepository.audioSeekBackwardDuration,
+      ) { forwardDuration, backwardDuration ->
+        forwardDuration to backwardDuration
+      }
+      .onEach { (forwardDuration, backwardDuration) ->
+        state.update {
+          it.copy(
+            audioSeekForwardDuration = forwardDuration,
+            audioSeekBackwardDuration = backwardDuration,
+          )
+        }
+      }
+      .launchIn(viewModelScope)
+
+    combine(
         combine(
           combine(activeSourceFlow, postsTypeFlow, settingsRepository.postsSortOrder, ::Triple),
           combine(
@@ -510,6 +595,7 @@ class HomeViewModel(
   private fun loadNewArticles() {
     viewModelScope.launch {
       scrollReadPostsBuffer.flush()
+      scrollReadPostsBuffer.syncVisiblePosts(emptyMap())
       rssRepository.clearUnreadSessionPosts()
       state.update { it.copy(unreadSinceLastSync = null) }
       refreshPolicy.updateLastRefreshedAt()
@@ -682,6 +768,7 @@ class HomeViewModel(
   private fun refreshContent() {
     viewModelScope.launch {
       scrollReadPostsBuffer.flush()
+      scrollReadPostsBuffer.syncVisiblePosts(emptyMap())
       rssRepository.clearUnreadSessionPosts()
       if (state.value.unreadSinceLastSync?.hasNewArticles == true) {
         state.update { it.copy(unreadSinceLastSync = null) }
@@ -748,7 +835,19 @@ internal class ScrollReadPostsBuffer(
     }
   }
 
-  fun onVisiblePostsChanged(visiblePosts: Map<String, Int>, firstVisibleItemIndex: Int) {
+  fun syncVisiblePosts(visiblePosts: Map<String, Int>) {
+    previousVisibleItems = visiblePosts
+  }
+
+  fun onVisiblePostsChanged(
+    visiblePosts: Map<String, Int>,
+    firstVisibleItemIndex: Int,
+    isProgrammaticScroll: Boolean = false,
+  ) {
+    if (isProgrammaticScroll) {
+      previousVisibleItems = visiblePosts
+      return
+    }
     val newlyHiddenIds = previousVisibleItems.keys - visiblePosts.keys
     if (newlyHiddenIds.isNotEmpty()) {
       val itemsHiddenFromTop =

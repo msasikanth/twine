@@ -78,6 +78,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             WidgetCenter.shared.reloadAllTimelines()
         }
 
+        IosSherpaTtsBridge.shared.register(engine: IosSherpaTtsEngine())
+
         applicationComponent.initializers
             .compactMap { ($0 as! any Initializer) }
             .forEach { initializer in
@@ -175,6 +177,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                     feedIds: feedsDeletedFrom,
                     lastCleanUpAt: KotlinInstant.companion.currentMoment()
                 )
+                try? await applicationComponent.audioDownloadManager.pruneOrphanFiles()
                 WidgetCenter.shared.reloadAllTimelines()
             }
             return true

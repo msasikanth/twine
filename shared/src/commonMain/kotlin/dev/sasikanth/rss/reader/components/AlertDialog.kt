@@ -23,22 +23,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 
 @Composable
 fun AlertDialog(
   title: String,
-  text: String,
   confirmText: String,
   onConfirm: () -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
+  text: String? = null,
   dismissText: String? = null,
 ) {
+  SuppressShortcuts()
+
   AlertDialog(
     modifier = modifier,
     onDismissRequest = onDismiss,
     title = { Text(text = title, style = MaterialTheme.typography.headlineSmall) },
-    text = { Text(text = text, style = MaterialTheme.typography.bodyMedium) },
+    text = text?.let { { Text(text = it, style = MaterialTheme.typography.bodyMedium) } },
     confirmButton = { TranslucentButton(text = confirmText, onClick = onConfirm) },
     dismissButton = {
       if (dismissText != null) {

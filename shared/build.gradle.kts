@@ -39,6 +39,20 @@ val hostJavacppClassifier: String = run {
   }
 }
 
+val hostSherpaOnnxNativeArtifact: String = run {
+  val osName = System.getProperty("os.name").lowercase()
+  val osArch = System.getProperty("os.arch").lowercase()
+  val isArm64 = osArch == "aarch64" || osArch == "arm64"
+  when {
+    "mac" in osName ->
+      if (isArm64) "sherpa-onnx-native-lib-osx-aarch64" else "sherpa-onnx-native-lib-osx-x64"
+    "win" in osName ->
+      if (isArm64) "sherpa-onnx-native-lib-win-arm64" else "sherpa-onnx-native-lib-win-x64"
+    else ->
+      if (isArm64) "sherpa-onnx-native-lib-linux-aarch64" else "sherpa-onnx-native-lib-linux-x64"
+  }
+}
+
 @OptIn(ExperimentalKotlinGradlePluginApi::class)
 kotlin {
   val isFoss =
@@ -56,6 +70,7 @@ kotlin {
       "-linker-option", "-framework", "-linker-option", "AVFoundation",
       "-linker-option", "-framework", "-linker-option", "AVKit",
       "-linker-option", "-framework", "-linker-option", "MediaPlayer",
+      "-linker-option", "-lbz2",
     )
   // spotless:on
 
@@ -78,6 +93,10 @@ kotlin {
 
       export(projects.core.base)
       export(libs.crashkios.bugsnag)
+    }
+
+    iOSTarget.compilations.getByName("main").cinterops.create("bz2") {
+      defFile(project.file("src/nativeInterop/cinterop/bz2.def"))
     }
   }
 
@@ -187,9 +206,11 @@ kotlin {
         api(libs.androidx.media3.session)
         api(libs.androidx.media3.ui)
         implementation(libs.kotlinx.coroutines.guava)
+        implementation(libs.commons.compress)
 
         if (!isFoss) {
           implementation(libs.googlePlayReview)
+          implementation(libs.googlePlayFeatureDelivery)
         }
       }
     }
@@ -205,6 +226,7 @@ kotlin {
     jvmMain.dependencies {
       implementation(libs.ktor.client.okhttp)
       implementation(libs.htmlunit)
+      implementation(libs.jna)
       implementation(libs.bytedeco.ffmpeg)
       runtimeOnly(
         "org.bytedeco:ffmpeg:${libs.versions.bytedeco.ffmpeg.get()}:$hostJavacppClassifier"
@@ -212,6 +234,11 @@ kotlin {
       runtimeOnly(
         "org.bytedeco:javacpp:${libs.versions.bytedeco.javacpp.get()}:$hostJavacppClassifier"
       )
+      implementation(libs.sherpa.onnx.jvm)
+      runtimeOnly(
+        "com.github.k2-fsa.sherpa-onnx:$hostSherpaOnnxNativeArtifact:${libs.versions.sherpa.onnx.asProvider().get()}"
+      )
+      implementation(libs.commons.compress)
     }
 
     compilerOptions { optIn.add("kotlin.time.ExperimentalTime") }

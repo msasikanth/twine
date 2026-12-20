@@ -28,6 +28,8 @@ import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
+import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.ObservableSelectedPost
@@ -39,14 +41,15 @@ import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.media.AudioPlayer as MediaAudioPlayer
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsManager
 import dev.sasikanth.rss.reader.posts.AllPostsPager
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.AudioPlayer
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Bookmarks
+import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Downloads
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Home
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Search
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.UnreadWidget
 import dev.sasikanth.rss.reader.util.DispatchersProvider
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -72,7 +75,9 @@ class ReaderViewModel(
   private val rssRepository: RssRepository,
   private val postRepository: PostRepository,
   private val audioPlayer: MediaAudioPlayer,
+  private val articleTtsManager: ArticleTtsManager,
   private val widgetDataRepository: WidgetDataRepository,
+  private val audioDownloadRepository: AudioDownloadRepository,
   private val allPostsPager: AllPostsPager,
   private val settingsRepository: SettingsRepository,
   private val billingHandler: BillingHandler,
@@ -113,10 +118,17 @@ class ReaderViewModel(
 
   private val defaultReaderState =
     ReaderState.default(
-      initialPostIndex = readerScreenArgs.postIndex,
-      initialPostId = readerScreenArgs.postId,
-      fromScreen = readerScreenArgs.fromScreen,
-    )
+        initialPostIndex = readerScreenArgs.postIndex,
+        initialPostId = readerScreenArgs.postId,
+        fromScreen = readerScreenArgs.fromScreen,
+      )
+      .copy(
+        isArticleTtsSupported = articleTtsManager.isSupported,
+        articleTtsModelState = articleTtsManager.modelState.value,
+        articleTtsVoices = articleTtsManager.availableVoices,
+        articleTtsModelDisplayName = articleTtsManager.modelDisplayName,
+        articleTtsEstimatedDownloadBytes = articleTtsManager.estimatedDownloadSizeBytes,
+      )
   private val _state = MutableStateFlow(defaultReaderState)
   val state: StateFlow<ReaderState>
     get() = _state
@@ -151,15 +163,20 @@ class ReaderViewModel(
   }
 
   fun seekForward() {
-    audioPlayer.seekTo(
-      audioPlayer.playbackState.value.currentPosition + 30.seconds.inWholeMilliseconds
-    )
+    val playback = audioPlayer.playbackState.value
+    val target =
+      (playback.currentPosition + _state.value.audioSeekForwardDuration.millis).let { position ->
+        if (playback.duration > 0L) position.coerceAtMost(playback.duration) else position
+      }
+    audioPlayer.seekTo(target)
   }
 
   fun seekBackward() {
-    audioPlayer.seekTo(
-      audioPlayer.playbackState.value.currentPosition - 30.seconds.inWholeMilliseconds
-    )
+    val target =
+      (audioPlayer.playbackState.value.currentPosition -
+          _state.value.audioSeekBackwardDuration.millis)
+        .coerceAtLeast(0L)
+    audioPlayer.seekTo(target)
   }
 
   fun setPlaybackSpeed(speed: Float) {
@@ -170,8 +187,13 @@ class ReaderViewModel(
     audioPlayer.setSleepTimer(option)
   }
 
+  fun adjustSleepTimer(deltaMillis: Long) {
+    audioPlayer.adjustSleepTimer(deltaMillis)
+  }
+
   private fun saveAudioProgress(position: Long? = null) {
     val playbackState = audioPlayer.playbackState.value
+    if (playbackState.isSpeech) return
     val postId = playbackState.playingPostId ?: return
     val audioProgress = position ?: playbackState.currentPosition
     if (audioProgress <= 0) return
@@ -205,7 +227,30 @@ class ReaderViewModel(
       is ReaderEvent.OnMarkAsUnread -> onMarkAsUnreadAndExit(postId = event.postId)
       is ReaderEvent.TogglePostReadStatus ->
         togglePostReadStatus(postId = event.postId, currentReadStatus = event.currentReadStatus)
+      is ReaderEvent.UpdateAudioSeekForwardDuration ->
+        updateAudioSeekForwardDuration(event.duration)
+      is ReaderEvent.UpdateAudioSeekBackwardDuration ->
+        updateAudioSeekBackwardDuration(event.duration)
+      ReaderEvent.DownloadArticleTtsModel -> articleTtsManager.downloadModel()
+      ReaderEvent.CancelArticleTtsModelDownload -> articleTtsManager.cancelDownload()
+      is ReaderEvent.UpdateArticleTtsVoice -> updateArticleTtsVoice(event.voiceId)
     }
+  }
+
+  private fun updateArticleTtsVoice(voiceId: Int) {
+    _state.update { it.copy(articleTtsVoiceId = voiceId) }
+    audioPlayer.setSpeechVoice(voiceId)
+    viewModelScope.launch { settingsRepository.updateArticleTtsVoiceId(voiceId) }
+  }
+
+  private fun updateAudioSeekForwardDuration(duration: AudioSeekDuration) {
+    _state.update { it.copy(audioSeekForwardDuration = duration) }
+    viewModelScope.launch { settingsRepository.updateAudioSeekForwardDuration(duration) }
+  }
+
+  private fun updateAudioSeekBackwardDuration(duration: AudioSeekDuration) {
+    _state.update { it.copy(audioSeekBackwardDuration = duration) }
+    viewModelScope.launch { settingsRepository.updateAudioSeekBackwardDuration(duration) }
   }
 
   private fun togglePostReadStatus(postId: String, currentReadStatus: Boolean) {
@@ -332,6 +377,9 @@ class ReaderViewModel(
                 Bookmarks -> {
                   rssRepository.bookmarks()
                 }
+                Downloads -> {
+                  audioDownloadRepository.downloadedPostsForReader(sessionPostIds = sessionPostIds)
+                }
                 UnreadWidget -> {
                   widgetDataRepository.unreadPostsPager(sessionPostIds = sessionPostIds)
                 }
@@ -374,6 +422,32 @@ class ReaderViewModel(
           }
         }
         .launchIn(viewModelScope)
+
+      combine(
+          settingsRepository.audioSeekForwardDuration,
+          settingsRepository.audioSeekBackwardDuration,
+        ) { forwardDuration, backwardDuration ->
+          forwardDuration to backwardDuration
+        }
+        .onEach { (forwardDuration, backwardDuration) ->
+          _state.update {
+            it.copy(
+              audioSeekForwardDuration = forwardDuration,
+              audioSeekBackwardDuration = backwardDuration,
+            )
+          }
+        }
+        .launchIn(viewModelScope)
+
+      combine(articleTtsManager.modelState, settingsRepository.articleTtsVoiceId) {
+          modelState,
+          voiceId ->
+          modelState to voiceId
+        }
+        .onEach { (modelState, voiceId) ->
+          _state.update { it.copy(articleTtsModelState = modelState, articleTtsVoiceId = voiceId) }
+        }
+        .launchIn(viewModelScope)
     }
   }
 
@@ -410,6 +484,7 @@ internal class ReaderPostSessionCoordinator(
   private val sessionToken = sessionRegistry.register()
   private var activePostIndex = initialPostIndex
   private var activePostId = initialPostId
+  private var lastPublishedPostId: String? = null
 
   private val markedUnreadPostIds = mutableSetOf<String>()
   private var isExiting = false
@@ -469,8 +544,9 @@ internal class ReaderPostSessionCoordinator(
       sessionScope.launch {
         initialTransitionGate.await()
         if (shouldIgnorePageChange(postId)) return@launch
-        if (canPublishSelectedPost() && ownsActiveReaderPost()) {
+        if (canPublishSelectedPost() && ownsActiveReaderPost() && lastPublishedPostId != postId) {
           observableSelectedPost.updateSelectedPost(postIndex, postId)
+          lastPublishedPostId = postId
         }
         onSettled()
         if (shouldMarkReadImmediately && postId in _openedPostItems.value) {
@@ -501,8 +577,9 @@ internal class ReaderPostSessionCoordinator(
       sessionScope.launch {
         initialTransitionGate.await()
         if (shouldIgnorePageChange(postId)) return@launch
-        if (canPublishSelectedPost() && ownsActiveReaderPost()) {
+        if (canPublishSelectedPost() && ownsActiveReaderPost() && lastPublishedPostId != postId) {
           observableSelectedPost.updateSelectedPost(activePostIndex, postId)
+          lastPublishedPostId = postId
         }
         if (postId in _openedPostItems.value) {
           pendingMarkRead?.invoke()

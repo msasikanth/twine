@@ -25,7 +25,7 @@ import coil3.memory.MemoryCache
 import coil3.network.CacheStrategy
 import coil3.network.ktor3.asNetworkClient
 import coil3.svg.SvgDecoder
-import io.ktor.client.HttpClient
+import dev.sasikanth.rss.reader.components.image.imageHttpClient
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.updateAndGet
 import kotlinx.coroutines.Dispatchers
@@ -36,11 +36,13 @@ object FavIconImageLoader {
 
   private val reference = atomic<ImageLoader?>(null)
   private val configuredCachePath = atomic<String?>(null)
-  private val httpClient = lazy { HttpClient() }
+  private val configuredUserAgent = atomic("Twine")
+  private val httpClient = lazy { imageHttpClient(configuredUserAgent.value) }
   private val decoderDispatcher = Dispatchers.IO.limitedParallelism(2)
 
-  fun configure(cachePath: String) {
+  fun configure(cachePath: String, userAgent: String = "Twine") {
     configuredCachePath.value = cachePath
+    configuredUserAgent.value = userAgent
   }
 
   fun get(context: PlatformContext): ImageLoader {

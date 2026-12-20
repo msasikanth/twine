@@ -24,6 +24,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
+import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.logging.CrashReporter
@@ -36,6 +37,7 @@ class PostsCleanUpWorker(
   workerParameters: WorkerParameters,
   private val rssRepository: RssRepository,
   private val settingsRepository: SettingsRepository,
+  private val audioDownloadManager: AudioDownloadManager,
 ) : CoroutineWorker(context, workerParameters) {
 
   companion object {
@@ -63,6 +65,7 @@ class PostsCleanUpWorker(
 
       if (feedsDeletedFrom.isNotEmpty()) {
         rssRepository.updateFeedsLastCleanUpAt(feedsDeletedFrom)
+        audioDownloadManager.pruneOrphanFiles()
       }
       return Result.success()
     } catch (e: CancellationException) {

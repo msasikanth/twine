@@ -94,7 +94,7 @@ data class FeedHealthState(
     get() = serviceType == ServiceType.FRESH_RSS || serviceType == ServiceType.BAZQUX
 
   val canPauseFeeds: Boolean
-    get() = !isServerManagedWithoutHealth
+    get() = !isServerManagedWithoutHealth && serviceType != ServiceType.NEXTCLOUD_NEWS
 
   val canRetryFeeds: Boolean
     get() = !isServerManagedWithoutHealth

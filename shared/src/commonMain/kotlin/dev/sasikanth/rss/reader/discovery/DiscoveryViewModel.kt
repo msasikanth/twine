@@ -20,11 +20,13 @@ package dev.sasikanth.rss.reader.discovery
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.sasikanth.rss.reader.addfeed.AddFeedErrorType
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
+import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
@@ -38,6 +40,9 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,11 +56,20 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import me.tatarka.inject.annotations.Inject
 
-private const val RECENTLY_ADDED_DURATION_MS = 2_000L
+private const val RECENTLY_ADDED_DURATION_MS = 1_200L
+private const val COLLECTION_ADD_CONCURRENCY = 3
+
+private sealed interface FeedAddOutcome {
+  data object Success : FeedAddOutcome
+
+  data class Error(val errorType: AddFeedErrorType) : FeedAddOutcome
+}
 
 @Stable
 @Inject
@@ -68,6 +82,7 @@ class DiscoveryViewModel(
   private val billingHandler: BillingHandler,
   private val syncCoordinator: SyncCoordinator,
   private val observableActiveSource: ObservableActiveSource,
+  private val refreshPolicy: RefreshPolicy,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(DiscoveryState.DEFAULT)
@@ -126,6 +141,13 @@ class DiscoveryViewModel(
         showFeedPreview(feed, _state.value.selectedFeedCategory, forceReload = true)
       }
       DiscoveryEvent.HideFeedPreview -> hideFeedPreview()
+      is DiscoveryEvent.ShowCollectionPreview -> {
+        _state.update { it.copy(selectedCollection = event.collection) }
+      }
+      DiscoveryEvent.HideCollectionPreview -> {
+        _state.update { it.copy(selectedCollection = null) }
+      }
+      is DiscoveryEvent.AddCollectionFeeds -> addCollectionFeeds(event.feeds)
       is DiscoveryEvent.LookupCustomFeed -> lookupCustomFeed(event.query)
       DiscoveryEvent.RefreshSubscription -> refreshSubscription()
     }
@@ -148,13 +170,28 @@ class DiscoveryViewModel(
         _state.update { it.copy(isLoading = true) }
       }
 
-      val groups = discoveryRepository.groups(forceRefresh = forceRefresh)
+      val (groups, rawCollections) =
+        coroutineScope {
+          val groupsDeferred = async { discoveryRepository.groups(forceRefresh = forceRefresh) }
+          val collectionsDeferred = async {
+            discoveryRepository.collections(forceRefresh = forceRefresh)
+          }
+          groupsDeferred.await() to collectionsDeferred.await()
+        }
+      val resolvedCollections = resolveDiscoveryCollections(rawCollections, groups)
+
       _state.update { current ->
         val selectedCategoryStillValid =
           current.selectedCategory == null || groups.any { it.name == current.selectedCategory }
+        val updatedSelectedCollection =
+          current.selectedCollection?.let { selected ->
+            resolvedCollections.firstOrNull { it.id == selected.id }
+          }
         current.copy(
           groups = groups.toImmutableList(),
+          collections = resolvedCollections,
           selectedCategory = if (selectedCategoryStillValid) current.selectedCategory else null,
+          selectedCollection = updatedSelectedCollection,
           isLoading = false,
           isRefreshing = false,
         )
@@ -346,63 +383,28 @@ class DiscoveryViewModel(
         )
       }
 
-      var markedRecentlyAdded = false
-      var resolvedKeyForCleanup = ""
-
       try {
-        val cached = previewCacheMutex.withLock { previewCache.get(normalizedKey) }
-        val feedPayload =
-          if (cached != null) {
-            cached.toReplayableFeedPayload()
-          } else {
-            when (
-              val result = withContext(dispatchersProvider.io) { feedFetcher.fetch(feed.link) }
-            ) {
-              is FeedFetchResult.Success -> result.feedPayload
-              else -> {
-                _effects.emit(
-                  DiscoveryEffect.ShowError(
-                    feedName = feed.name,
-                    errorType = mapFeedFetchResultError(result),
-                  )
-                )
-                return@launch
-              }
-            }
-          }
-
-        recordLinkAliasIfRedirected(normalizedKey, feedPayload.link)
-        val resolvedKey = normalizeFeedLink(feedPayload.link)
-        resolvedKeyForCleanup = resolvedKey
-
         val showWebsiteFavIcon = settingsRepository.showFeedFavIcon.first() && !feed.useFeedIcon
         val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
 
-        markFeedRecentlyAddedPending(normalizedKey, resolvedKey)
-        markedRecentlyAdded = true
-
-        withContext(dispatchersProvider.io) {
-          rssRepository.upsertFeedWithPosts(
-            title = feed.name.ifBlank { feedPayload.name },
-            feedPayload = feedPayload,
-            showWebsiteFavIcon = showWebsiteFavIcon,
-            alwaysFetchSourceArticle = alwaysFetchSourceArticle,
-          )
+        when (
+          val outcome =
+            fetchAndUpsertFeed(
+              feed = feed,
+              showWebsiteFavIcon = showWebsiteFavIcon,
+              alwaysFetchSourceArticle = alwaysFetchSourceArticle,
+            )
+        ) {
+          FeedAddOutcome.Success -> {
+            refreshPolicy.updateLastRefreshedAt()
+            hasMutatedFeeds = true
+          }
+          is FeedAddOutcome.Error -> {
+            _effects.emit(
+              DiscoveryEffect.ShowError(feedName = feed.name, errorType = outcome.errorType)
+            )
+          }
         }
-        hasMutatedFeeds = true
-        scheduleClearRecentlyAdded(normalizedKey, resolvedKey)
-      } catch (e: CancellationException) {
-        if (markedRecentlyAdded) {
-          clearFeedRecentlyAdded(normalizedKey, resolvedKeyForCleanup)
-        }
-        throw e
-      } catch (e: Exception) {
-        if (markedRecentlyAdded) {
-          clearFeedRecentlyAdded(normalizedKey, resolvedKeyForCleanup)
-        }
-        _effects.emit(
-          DiscoveryEffect.ShowError(feedName = feed.name, errorType = mapThrowableToAddFeedError(e))
-        )
       } finally {
         _state.update {
           it.copy(
@@ -410,6 +412,177 @@ class DiscoveryViewModel(
           )
         }
       }
+    }
+  }
+
+  private fun addCollectionFeeds(feeds: List<DiscoveryFeed>) {
+    val currentState = _state.value
+    if (currentState.isAddingCollection) return
+
+    val feedsToAdd =
+      feeds
+        .distinctBy { normalizeFeedLink(it.link).lowercase() }
+        .filter { feed ->
+          val key = normalizeFeedLink(feed.link)
+          !currentState.isFeedAdded(feed) && !currentState.inProgressFeedLinks.contains(key)
+        }
+    if (feedsToAdd.isEmpty()) return
+
+    if (!currentState.isSubscribed) {
+      val remaining = currentState.remainingFreeFeeds
+      if (remaining == 0 || feedsToAdd.size > remaining) {
+        viewModelScope.launch { _effects.emit(DiscoveryEffect.OpenPaywall) }
+        return
+      }
+    }
+
+    viewModelScope.launch {
+      val feedKeys = feedsToAdd.map { normalizeFeedLink(it.link) }
+      val total = feedsToAdd.size
+      _state.update { current ->
+        var nextInProgress = current.inProgressFeedLinks.toPersistentSet()
+        feedKeys.forEach { key -> nextInProgress = nextInProgress.adding(key) }
+        current.copy(
+          isAddingCollection = true,
+          collectionAddProgress = 0 to total,
+          inProgressFeedLinks = nextInProgress,
+        )
+      }
+
+      val showFeedFavIcon = settingsRepository.showFeedFavIcon.first()
+      val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
+      val semaphore = Semaphore(COLLECTION_ADD_CONCURRENCY)
+      val progressMutex = Mutex()
+      var completedCount = 0
+      var addedCount = 0
+      var failedCount = 0
+
+      try {
+        coroutineScope {
+          feedsToAdd
+            .map { feed ->
+              val key = normalizeFeedLink(feed.link)
+              async {
+                semaphore.withPermit {
+                  try {
+                    val outcome =
+                      fetchAndUpsertFeed(
+                        feed = feed,
+                        showWebsiteFavIcon = showFeedFavIcon && !feed.useFeedIcon,
+                        alwaysFetchSourceArticle = alwaysFetchSourceArticle,
+                      )
+                    progressMutex.withLock {
+                      completedCount += 1
+                      when (outcome) {
+                        FeedAddOutcome.Success -> addedCount += 1
+                        is FeedAddOutcome.Error -> failedCount += 1
+                      }
+                      _state.update {
+                        it.copy(
+                          collectionAddProgress = completedCount to total,
+                          inProgressFeedLinks =
+                            it.inProgressFeedLinks.toPersistentSet().removing(key),
+                        )
+                      }
+                    }
+                  } catch (e: CancellationException) {
+                    _state.update {
+                      it.copy(
+                        inProgressFeedLinks = it.inProgressFeedLinks.toPersistentSet().removing(key)
+                      )
+                    }
+                    throw e
+                  }
+                }
+              }
+            }
+            .awaitAll()
+        }
+
+        if (addedCount > 0) {
+          refreshPolicy.updateLastRefreshedAt()
+          hasMutatedFeeds = true
+        }
+
+        _state.update {
+          it.copy(
+            isAddingCollection = false,
+            collectionAddProgress = null,
+            selectedCollection = if (addedCount > 0) null else it.selectedCollection,
+          )
+        }
+
+        if (failedCount > 0) {
+          _effects.emit(
+            DiscoveryEffect.ShowCollectionAddPartialError(
+              addedCount = addedCount,
+              failedCount = failedCount,
+            )
+          )
+        }
+      } catch (e: CancellationException) {
+        _state.update { current ->
+          var nextInProgress = current.inProgressFeedLinks.toPersistentSet()
+          feedKeys.forEach { key -> nextInProgress = nextInProgress.removing(key) }
+          current.copy(
+            isAddingCollection = false,
+            collectionAddProgress = null,
+            inProgressFeedLinks = nextInProgress,
+          )
+        }
+        throw e
+      }
+    }
+  }
+
+  private suspend fun fetchAndUpsertFeed(
+    feed: DiscoveryFeed,
+    showWebsiteFavIcon: Boolean,
+    alwaysFetchSourceArticle: Boolean,
+  ): FeedAddOutcome {
+    val normalizedKey = normalizeFeedLink(feed.link)
+    var markedRecentlyAdded = false
+    var resolvedKeyForCleanup = ""
+
+    return try {
+      val cached = previewCacheMutex.withLock { previewCache.get(normalizedKey) }
+      val feedPayload =
+        if (cached != null) {
+          cached.toReplayableFeedPayload()
+        } else {
+          when (val result = withContext(dispatchersProvider.io) { feedFetcher.fetch(feed.link) }) {
+            is FeedFetchResult.Success -> result.feedPayload
+            else -> return FeedAddOutcome.Error(mapFeedFetchResultError(result))
+          }
+        }
+
+      recordLinkAliasIfRedirected(normalizedKey, feedPayload.link)
+      val resolvedKey = normalizeFeedLink(feedPayload.link)
+      resolvedKeyForCleanup = resolvedKey
+
+      markFeedRecentlyAddedPending(normalizedKey, resolvedKey)
+      markedRecentlyAdded = true
+
+      withContext(dispatchersProvider.io) {
+        rssRepository.upsertFeedWithPosts(
+          title = feed.name.ifBlank { feedPayload.name },
+          feedPayload = feedPayload,
+          showWebsiteFavIcon = showWebsiteFavIcon,
+          alwaysFetchSourceArticle = alwaysFetchSourceArticle,
+        )
+      }
+      scheduleClearRecentlyAdded(normalizedKey, resolvedKey)
+      FeedAddOutcome.Success
+    } catch (e: CancellationException) {
+      if (markedRecentlyAdded) {
+        clearFeedRecentlyAdded(normalizedKey, resolvedKeyForCleanup)
+      }
+      throw e
+    } catch (e: Exception) {
+      if (markedRecentlyAdded) {
+        clearFeedRecentlyAdded(normalizedKey, resolvedKeyForCleanup)
+      }
+      FeedAddOutcome.Error(mapThrowableToAddFeedError(e))
     }
   }
 

@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxError
 import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxFeed
 import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxFeedIconResponse
 import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxUser
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -46,6 +47,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -116,6 +118,9 @@ class MinifluxSource(
           null
         }
       } catch (e: Exception) {
+        if (e is CancellationException || e.isLocalNetworkPermissionRequired()) {
+          throw e
+        }
         null
       }
     }

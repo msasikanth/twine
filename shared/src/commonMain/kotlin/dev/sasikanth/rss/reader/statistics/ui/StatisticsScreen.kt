@@ -21,18 +21,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -44,15 +43,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.FeedReadCount
 import dev.sasikanth.rss.reader.core.model.local.HourlyReadingActivity
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
@@ -78,7 +76,8 @@ import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.statisticsNoData
 import twine.shared.generated.resources.statisticsNoDataForPeriod
-import twine.shared.generated.resources.statisticsNoDataSubtitle
+
+private val StatisticsMaxContentWidth = 920.dp
 
 @Composable
 internal fun StatisticsScreen(
@@ -154,49 +153,63 @@ private fun StatisticsContent(
             modifier = Modifier.restrictContentWidth().padding(padding).padding(horizontal = 24.dp)
           )
         } else {
-          LazyColumn(
-            state = listState,
-            modifier =
-              Modifier.restrictContentWidth()
-                .padding(top = padding.calculateTopPadding())
-                .edgeToEdgeBottomFade(scrollableState = listState),
-            contentPadding =
-              PaddingValues(
-                start = padding.calculateStartPadding(layoutDirection),
-                top = 8.dp,
-                end = padding.calculateEndPadding(layoutDirection),
-                bottom = padding.calculateBottomPadding() + 80.dp,
-              ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-          ) {
-            item(key = "period-selector") {
-              StatisticsPeriodSelector(
-                selectedPeriod = state.selectedPeriod,
-                onSelectPeriod = { period -> dispatch(StatisticsEvent.SelectPeriod(period)) },
-              )
-            }
+          Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+              state = listState,
+              modifier =
+                Modifier.restrictContentWidth(maxWidth = StatisticsMaxContentWidth)
+                  .padding(top = padding.calculateTopPadding())
+                  .edgeToEdgeBottomFade(scrollableState = listState),
+              contentPadding =
+                PaddingValues(
+                  start = padding.calculateStartPadding(layoutDirection),
+                  top = 8.dp,
+                  end = padding.calculateEndPadding(layoutDirection),
+                  bottom = padding.calculateBottomPadding() + 80.dp,
+                ),
+            ) {
+              item(key = "period-selector") {
+                StatisticsPeriodSelector(
+                  selectedPeriod = state.selectedPeriod,
+                  onSelectPeriod = { period -> dispatch(StatisticsEvent.SelectPeriod(period)) },
+                )
+              }
 
-            item(key = "overview-bento") {
-              OverviewBentoGrid(
-                statistics = statistics,
-                modifier = Modifier.padding(horizontal = 24.dp),
-              )
-            }
+              item(key = "overview-stats") {
+                OverviewStatsSection(
+                  statistics = statistics,
+                  modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                )
+              }
 
-            item(key = "daily-goal") {
-              DailyReadingGoalCard(
-                readTodayCount = statistics.readTodayCount,
-                dailyReadingGoal = state.dailyReadingGoal,
-                onEditClick = { showGoalSheet = true },
-                modifier = Modifier.padding(horizontal = 24.dp),
-              )
-            }
+              item(key = "divider-goal") {
+                HorizontalDivider(
+                  modifier = Modifier.padding(horizontal = 24.dp),
+                  color = AppTheme.colorScheme.outlineVariant,
+                )
+              }
 
-            if (statistics.totalReadCount == 0L) {
-              item(key = "empty-period") {
-                StatisticsCard(modifier = Modifier.padding(horizontal = 24.dp)) {
+              item(key = "daily-goal") {
+                DailyReadingGoalSection(
+                  readTodayCount = statistics.readTodayCount,
+                  dailyReadingGoal = state.dailyReadingGoal,
+                  onEditClick = { showGoalSheet = true },
+                  contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+                )
+              }
+
+              item(key = "divider-activity") {
+                HorizontalDivider(
+                  modifier = Modifier.padding(horizontal = 24.dp),
+                  color = AppTheme.colorScheme.outlineVariant,
+                )
+              }
+
+              if (statistics.totalReadCount == 0L) {
+                item(key = "empty-period") {
                   Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    modifier =
+                      Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
                     contentAlignment = Alignment.Center,
                   ) {
                     Text(
@@ -207,36 +220,62 @@ private fun StatisticsContent(
                     )
                   }
                 }
-              }
-            } else {
-              item(key = "reading-activity") {
-                ReadingActivityCard(
-                  period = state.selectedPeriod,
-                  readingTrends = statistics.readingTrends,
-                  firstReadingDate = statistics.firstReadingDate,
-                  modifier = Modifier.padding(horizontal = 24.dp),
-                )
-              }
-
-              item(key = "active-hours") {
-                ActiveHoursCard(
-                  period = state.selectedPeriod,
-                  hourlyActivity = statistics.hourlyActivity,
-                  peakHour = statistics.peakHour,
-                  modifier = Modifier.padding(horizontal = 24.dp),
-                )
-              }
-
-              if (statistics.topFeeds.isNotEmpty()) {
-                item(key = "top-feeds") {
-                  TopFeedsCard(
+              } else {
+                item(key = "reading-activity") {
+                  ReadingActivitySection(
                     period = state.selectedPeriod,
-                    topFeeds = statistics.topFeeds,
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                    readingTrends = statistics.readingTrends,
+                    firstReadingDate = statistics.firstReadingDate,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
                   )
+                }
+
+                item(key = "divider-hours") {
+                  HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    color = AppTheme.colorScheme.outlineVariant,
+                  )
+                }
+
+                item(key = "active-hours") {
+                  ActiveHoursSection(
+                    period = state.selectedPeriod,
+                    hourlyActivity = statistics.hourlyActivity,
+                    peakHour = statistics.peakHour,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                  )
+                }
+
+                if (statistics.topFeeds.isNotEmpty()) {
+                  item(key = "divider-top-feeds") {
+                    HorizontalDivider(
+                      modifier = Modifier.padding(horizontal = 24.dp),
+                      color = AppTheme.colorScheme.outlineVariant,
+                    )
+                  }
+
+                  item(key = "top-feeds") {
+                    TopFeedsSection(
+                      period = state.selectedPeriod,
+                      topFeeds = statistics.topFeeds,
+                      modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    )
+                  }
                 }
               }
             }
+
+            VerticalScrollbar(
+              listState = listState,
+              modifier =
+                Modifier.align(Alignment.CenterEnd)
+                  .fillMaxHeight()
+                  .padding(
+                    top = padding.calculateTopPadding() + 4.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                    end = 4.dp,
+                  ),
+            )
           }
         }
       }
@@ -249,43 +288,24 @@ private fun StatisticsContent(
 @Composable
 private fun EmptyStatisticsState(modifier: Modifier = Modifier) {
   val colorScheme = AppTheme.colorScheme
-  Box(modifier = modifier, contentAlignment = Alignment.Center) {
-    StatisticsCard {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Box(
-          modifier =
-            Modifier.requiredSize(56.dp).clip(CircleShape).background(colorScheme.primaryContainer),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = TwineIcons.DataUsageRoundedFilled,
-            contentDescription = null,
-            tint = colorScheme.onPrimaryContainer,
-            modifier = Modifier.requiredSize(28.dp),
-          )
-        }
+  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Icon(
+        imageVector = TwineIcons.DataUsageRoundedFilled,
+        contentDescription = null,
+        tint = colorScheme.onSurfaceVariant,
+        modifier = Modifier.requiredSize(36.dp),
+      )
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-          text = stringResource(Res.string.statisticsNoData),
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.SemiBold,
-          color = colorScheme.onSurface,
-          textAlign = TextAlign.Center,
-        )
-
-        Text(
-          text = stringResource(Res.string.statisticsNoDataSubtitle),
-          style = MaterialTheme.typography.bodyMedium,
-          color = colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center,
-        )
-      }
+      Text(
+        text = stringResource(Res.string.statisticsNoData),
+        style = MaterialTheme.typography.bodyLarge,
+        color = colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+      )
     }
   }
 }

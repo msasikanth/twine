@@ -25,20 +25,12 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class AndroidAppIconManager(private val context: Context) : AppIconManager {
 
-  companion object {
-    private const val BASE_PACKAGE_NAME = "dev.sasikanth.rss.reader"
-  }
-
-  override fun setIcon(icon: AppIcon) {
+  override suspend fun setIcon(icon: AppIcon): Boolean {
     val packageManager = context.packageManager
     val packageName = context.packageName
-    val enabledAlias = aliasFor(icon.name)
-    val aliases =
-      AppIcon.entries.map { aliasFor(it.name) } + LegacyAppIcon.entries.map { aliasFor(it.name) }
-
-    aliases.forEach { alias ->
+    return applyAppIconAliases(target = icon) { alias, enabled ->
       val newState =
-        if (alias == enabledAlias) {
+        if (enabled) {
           PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         } else {
           PackageManager.COMPONENT_ENABLED_STATE_DISABLED
@@ -51,6 +43,4 @@ class AndroidAppIconManager(private val context: Context) : AppIconManager {
       )
     }
   }
-
-  private fun aliasFor(name: String) = "$BASE_PACKAGE_NAME.MainActivity$name"
 }

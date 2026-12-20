@@ -24,16 +24,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,21 +40,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.CircularIconButton
+import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
-import dev.sasikanth.rss.reader.components.OutlinedButton
+import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.resources.icons.Add
+import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.Remove
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
-import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -67,11 +63,8 @@ import twine.shared.generated.resources.statisticsDailyGoalClear
 import twine.shared.generated.resources.statisticsDailyGoalDecrease
 import twine.shared.generated.resources.statisticsDailyGoalIncrease
 import twine.shared.generated.resources.statisticsDailyGoalSave
-import twine.shared.generated.resources.statisticsDailyGoalSheetSubtitle
 import twine.shared.generated.resources.statisticsDailyGoalTitle
 import twine.shared.generated.resources.statisticsDailyGoalUnit
-
-private val StepperShape = SmoothRoundedCornerShape(24.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,134 +74,113 @@ internal fun DailyReadingGoalSheet(
   onClearGoal: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  AppTheme(useDarkTheme = true) {
-    val colorScheme = AppTheme.colorScheme
-    var draftGoal by
-      remember(currentGoal) { mutableIntStateOf(if (currentGoal > 0) currentGoal else 5) }
+  val colorScheme = AppTheme.colorScheme
+  var draftGoal by
+    remember(currentGoal) { mutableIntStateOf(if (currentGoal > 0) currentGoal else 5) }
 
-    ModalSheet(
-      onDismissRequest = onDismiss,
-      containerColor = colorScheme.surfaceContainerLowest,
-      contentColor = colorScheme.onSurface,
+  ModalSheet(
+    onDismissRequest = onDismiss,
+    containerColor = colorScheme.surfaceContainerLow,
+    contentColor = colorScheme.onSurface,
+  ) {
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 24.dp)
+          .padding(top = if (platform is Platform.Desktop) 0.dp else 4.dp, bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+      Text(
+        text = stringResource(Res.string.statisticsDailyGoalTitle),
+        style = MaterialTheme.typography.titleLarge,
+        color = colorScheme.onSurface,
+      )
+
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        CircularIconButton(
+          icon = TwineIcons.Remove,
+          label = stringResource(Res.string.statisticsDailyGoalDecrease),
+          enabled = draftGoal > 1,
+          onClick = { draftGoal = (draftGoal - 1).coerceAtLeast(1) },
+        )
+
+        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+          AnimatedContent(
+            targetState = draftGoal,
+            contentAlignment = Alignment.Center,
+            label = "DailyGoalCount",
+            transitionSpec = {
+              val enterOffset: (Int) -> Int =
+                if (targetState > initialState) { height -> height / 2 }
+                else { height -> -height / 2 }
+              val exitOffset: (Int) -> Int =
+                if (targetState > initialState) { height -> -height / 2 }
+                else { height -> height / 2 }
+
+              (slideInVertically(
+                  animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold),
+                  initialOffsetY = enterOffset,
+                ) + fadeIn(animationSpec = FloatingEnterEffectSpec))
+                .togetherWith(
+                  slideOutVertically(
+                    animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold),
+                    targetOffsetY = exitOffset,
+                  ) + fadeOut(animationSpec = FloatingExitEffectSpec)
+                )
+                .using(SizeTransform(clip = false))
+            },
+          ) { count ->
+            Text(
+              text = count.toString(),
+              style = MaterialTheme.typography.displayMedium,
+              fontWeight = FontWeight.SemiBold,
+              color = colorScheme.primary,
+            )
+          }
           Text(
-            text = stringResource(Res.string.statisticsDailyGoalTitle),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = colorScheme.onSurface,
-          )
-          Text(
-            text = stringResource(Res.string.statisticsDailyGoalSheetSubtitle),
+            text = pluralStringResource(Res.plurals.statisticsDailyGoalUnit, draftGoal),
             style = MaterialTheme.typography.bodyMedium,
             color = colorScheme.onSurfaceVariant,
           )
         }
 
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(StepperShape)
-              .background(colorScheme.surfaceContainerLow)
-              .border(1.dp, colorScheme.outlineVariant, StepperShape)
-              .padding(horizontal = 20.dp, vertical = 16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          CircularIconButton(
-            icon = TwineIcons.Remove,
-            label = stringResource(Res.string.statisticsDailyGoalDecrease),
-            enabled = draftGoal > 1,
-            onClick = { draftGoal = (draftGoal - 1).coerceAtLeast(1) },
-          )
+        CircularIconButton(
+          icon = TwineIcons.Add,
+          label = stringResource(Res.string.statisticsDailyGoalIncrease),
+          enabled = draftGoal < 100,
+          onClick = { draftGoal = (draftGoal + 1).coerceAtMost(100) },
+        )
+      }
 
-          Column(
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (currentGoal > 0) {
+          TranslucentButton(
             modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            AnimatedContent(
-              targetState = draftGoal,
-              contentAlignment = Alignment.Center,
-              label = "DailyGoalCount",
-              transitionSpec = {
-                val enterOffset: (Int) -> Int =
-                  if (targetState > initialState) { height -> height / 2 }
-                  else { height -> -height / 2 }
-                val exitOffset: (Int) -> Int =
-                  if (targetState > initialState) { height -> -height / 2 }
-                  else { height -> height / 2 }
-
-                (slideInVertically(
-                    animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold),
-                    initialOffsetY = enterOffset,
-                  ) + fadeIn(animationSpec = FloatingEnterEffectSpec))
-                  .togetherWith(
-                    slideOutVertically(
-                      animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold),
-                      targetOffsetY = exitOffset,
-                    ) + fadeOut(animationSpec = FloatingExitEffectSpec)
-                  )
-                  .using(SizeTransform(clip = false))
-              },
-            ) { count ->
-              Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.displayMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colorScheme.primary,
-              )
-            }
-            Text(
-              text = pluralStringResource(Res.plurals.statisticsDailyGoalUnit, draftGoal),
-              style = MaterialTheme.typography.bodyMedium,
-              color = colorScheme.onSurfaceVariant,
-            )
-          }
-
-          CircularIconButton(
-            icon = TwineIcons.Add,
-            label = stringResource(Res.string.statisticsDailyGoalIncrease),
-            enabled = draftGoal < 100,
-            onClick = { draftGoal = (draftGoal + 1).coerceAtMost(100) },
-          )
-        }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          if (currentGoal > 0) {
-            OutlinedButton(
-              modifier = Modifier.weight(1f),
-              shape = CircleShape,
-              content = { Text(text = stringResource(Res.string.statisticsDailyGoalClear)) },
-              onClick = {
-                onClearGoal()
-                onDismiss()
-              },
-            )
-          }
-
-          Button(
-            modifier = Modifier.weight(1f),
-            shape = CircleShape,
+            text = stringResource(Res.string.statisticsDailyGoalClear),
             onClick = {
-              onSaveGoal(draftGoal)
+              onClearGoal()
               onDismiss()
             },
-          ) {
-            Text(text = stringResource(Res.string.statisticsDailyGoalSave))
-          }
+          )
         }
+
+        InverseButton(
+          modifier = Modifier.weight(1f),
+          text = stringResource(Res.string.statisticsDailyGoalSave),
+          onClick = {
+            onSaveGoal(draftGoal)
+            onDismiss()
+          },
+        )
       }
     }
   }

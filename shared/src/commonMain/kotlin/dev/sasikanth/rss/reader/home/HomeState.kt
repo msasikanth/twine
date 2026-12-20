@@ -26,6 +26,7 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -63,6 +64,8 @@ data class HomeState(
   val activePostScrollOffset: Int?,
   val showPostsSortFilter: Boolean,
   val showPinnedSources: Boolean,
+  val audioSeekForwardDuration: AudioSeekDuration,
+  val audioSeekBackwardDuration: AudioSeekDuration,
 ) {
 
   companion object {
@@ -93,6 +96,8 @@ data class HomeState(
         activePostScrollOffset = null,
         showPostsSortFilter = false,
         showPinnedSources = true,
+        audioSeekForwardDuration = AudioSeekDuration.Default,
+        audioSeekBackwardDuration = AudioSeekDuration.Default,
       )
   }
 

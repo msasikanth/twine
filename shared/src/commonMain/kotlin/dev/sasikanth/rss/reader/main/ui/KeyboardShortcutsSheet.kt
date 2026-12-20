@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,8 +36,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.utils.formatPrimaryShortcut
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.bookmarks
+import twine.shared.generated.resources.commandPaletteTitle
+import twine.shared.generated.resources.commandToggleSidebar
+import twine.shared.generated.resources.discoveryTitle
+import twine.shared.generated.resources.downloads
+import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.keyboardShortcutsAddFeed
 import twine.shared.generated.resources.keyboardShortcutsClose
 import twine.shared.generated.resources.keyboardShortcutsMarkAsUnread
@@ -52,6 +61,7 @@ import twine.shared.generated.resources.keyboardShortcutsSettings
 import twine.shared.generated.resources.keyboardShortcutsShowShortcuts
 import twine.shared.generated.resources.keyboardShortcutsTitle
 import twine.shared.generated.resources.keyboardShortcutsToggleBookmark
+import twine.shared.generated.resources.screenHome
 
 @Composable
 internal fun KeyboardShortcutsSheet(onDismiss: () -> Unit) {
@@ -62,7 +72,10 @@ internal fun KeyboardShortcutsSheet(onDismiss: () -> Unit) {
   ) {
     Column(
       modifier =
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 48.dp),
+        Modifier.fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 24.dp)
+          .padding(top = 8.dp, bottom = 48.dp),
       verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
       Text(
@@ -74,11 +87,18 @@ internal fun KeyboardShortcutsSheet(onDismiss: () -> Unit) {
         title = stringResource(Res.string.keyboardShortcutsSectionGlobal),
         shortcuts =
           listOf(
-            "⌘R" to stringResource(Res.string.keyboardShortcutsRefresh),
-            "⌘F" to stringResource(Res.string.keyboardShortcutsSearch),
-            "⌘N" to stringResource(Res.string.keyboardShortcutsAddFeed),
-            "⌘," to stringResource(Res.string.keyboardShortcutsSettings),
-            "⌘/" to stringResource(Res.string.keyboardShortcutsShowShortcuts),
+            formatPrimaryShortcut("K") to stringResource(Res.string.commandPaletteTitle),
+            formatPrimaryShortcut("R") to stringResource(Res.string.keyboardShortcutsRefresh),
+            formatPrimaryShortcut("F") to stringResource(Res.string.keyboardShortcutsSearch),
+            formatPrimaryShortcut("N") to stringResource(Res.string.keyboardShortcutsAddFeed),
+            formatPrimaryShortcut("\\") to stringResource(Res.string.commandToggleSidebar),
+            formatPrimaryShortcut("1") to stringResource(Res.string.screenHome),
+            formatPrimaryShortcut("2") to stringResource(Res.string.discoveryTitle),
+            formatPrimaryShortcut("3") to stringResource(Res.string.bookmarks),
+            formatPrimaryShortcut("4") to stringResource(Res.string.downloads),
+            formatPrimaryShortcut("5") to stringResource(Res.string.insights),
+            formatPrimaryShortcut(",") to stringResource(Res.string.keyboardShortcutsSettings),
+            formatPrimaryShortcut("/") to stringResource(Res.string.keyboardShortcutsShowShortcuts),
           ),
       )
 

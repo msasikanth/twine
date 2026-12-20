@@ -21,7 +21,11 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionResult
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.RssRepository
@@ -29,6 +33,7 @@ import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.miniflux.MinifluxSyncCoordinator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +51,7 @@ class MinifluxLoginViewModel(
   private val syncCoordinator: MinifluxSyncCoordinator,
   private val refreshPolicy: RefreshPolicy,
   private val dispatchersProvider: DispatchersProvider,
+  private val localNetworkPermissionManager: LocalNetworkPermissionManager,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(MinifluxLoginState.DEFAULT)
@@ -71,6 +77,10 @@ class MinifluxLoginViewModel(
       MinifluxLoginEvent.OnConfirmClearDataClicked -> confirmClearData()
       MinifluxLoginEvent.OnConfirmationDismissed ->
         _state.update { it.copy(showConfirmationDialog = false) }
+      MinifluxLoginEvent.OnLocalNetworkPermissionConfirm -> onLocalNetworkPermissionConfirm()
+      MinifluxLoginEvent.OnOpenLocalNetworkSettings -> onOpenLocalNetworkSettings()
+      MinifluxLoginEvent.OnLocalNetworkPermissionDismissed ->
+        _state.update { it.copy(localNetworkPermissionPrompt = null) }
     }
   }
 
@@ -82,6 +92,16 @@ class MinifluxLoginViewModel(
       _state.update { it.copy(isLoading = true, error = null) }
       try {
         val endpoint = currentState.url.trim()
+        if (localNetworkPermissionManager.requiresPermissionForUrl(endpoint)) {
+          _state.update {
+            it.copy(
+              isLoading = false,
+              localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale,
+            )
+          }
+          return@launch
+        }
+
         val token: String
         val userInfo =
           when (currentState.authMethod) {
@@ -110,11 +130,43 @@ class MinifluxLoginViewModel(
           _state.update { it.copy(isLoading = false, error = MinifluxLoginError.LoginFailed) }
         }
       } catch (e: Exception) {
-        _state.update {
-          it.copy(isLoading = false, error = MinifluxLoginError.Unknown(e.message ?: ""))
+        if (e is CancellationException) throw e
+        if (e.isLocalNetworkPermissionRequired()) {
+          _state.update {
+            it.copy(
+              isLoading = false,
+              localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale,
+            )
+          }
+        } else {
+          _state.update {
+            it.copy(isLoading = false, error = MinifluxLoginError.Unknown(e.message ?: ""))
+          }
         }
       }
     }
+  }
+
+  private fun onLocalNetworkPermissionConfirm() {
+    _state.update { it.copy(localNetworkPermissionPrompt = null) }
+    viewModelScope.launch {
+      when (localNetworkPermissionManager.requestPermission()) {
+        LocalNetworkPermissionResult.Granted -> login()
+        LocalNetworkPermissionResult.Denied -> {
+          _state.update { it.copy(error = MinifluxLoginError.LocalNetworkPermissionDenied) }
+        }
+        LocalNetworkPermissionResult.PermanentlyDenied -> {
+          _state.update {
+            it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.OpenSettings)
+          }
+        }
+      }
+    }
+  }
+
+  private fun onOpenLocalNetworkSettings() {
+    _state.update { it.copy(localNetworkPermissionPrompt = null) }
+    localNetworkPermissionManager.openAppSettings()
   }
 
   private fun confirmClearData() {
@@ -175,6 +227,7 @@ data class MinifluxLoginState(
   val loginSuccess: Boolean,
   val showConfirmationDialog: Boolean,
   val error: MinifluxLoginError?,
+  val localNetworkPermissionPrompt: LocalNetworkPermissionPrompt? = null,
 ) {
   val canLogin: Boolean
     get() =
@@ -198,12 +251,15 @@ data class MinifluxLoginState(
         loginSuccess = false,
         showConfirmationDialog = false,
         error = null,
+        localNetworkPermissionPrompt = null,
       )
   }
 }
 
 sealed interface MinifluxLoginError {
   data object LoginFailed : MinifluxLoginError
+
+  data object LocalNetworkPermissionDenied : MinifluxLoginError
 
   data class Unknown(val message: String) : MinifluxLoginError
 }
@@ -224,4 +280,10 @@ sealed interface MinifluxLoginEvent {
   data object OnConfirmClearDataClicked : MinifluxLoginEvent
 
   data object OnConfirmationDismissed : MinifluxLoginEvent
+
+  data object OnLocalNetworkPermissionConfirm : MinifluxLoginEvent
+
+  data object OnOpenLocalNetworkSettings : MinifluxLoginEvent
+
+  data object OnLocalNetworkPermissionDismissed : MinifluxLoginEvent
 }

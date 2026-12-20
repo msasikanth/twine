@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.DisableSelection
@@ -73,6 +74,7 @@ import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
+import dev.sasikanth.rss.reader.home.ui.PostDurationMetadata
 import dev.sasikanth.rss.reader.home.ui.postListImageMemoryCacheKey
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
@@ -92,6 +94,8 @@ import dev.sasikanth.rss.reader.ui.rememberReaderHeroChromeTransitionModifier
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
+import org.intellij.markdown.MarkdownTokenTypes
+import org.intellij.markdown.ast.ASTNode
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdWatchVideo
@@ -126,8 +130,13 @@ internal fun VideoReaderPage(
   authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
+  onScrollStateChanged: (LazyListState?) -> Unit = {},
 ) {
   val listState = rememberLazyListState()
+  DisposableEffect(readerPost.id, listState) {
+    onScrollStateChanged(listState)
+    onDispose { onScrollStateChanged(null) }
+  }
   val fadeDistancePx = with(LocalDensity.current) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
   val backdropVisibilityProvider =
     remember(listState, fadeDistancePx) {
@@ -243,7 +252,7 @@ internal fun VideoReaderPage(
             postLink = readerPost.link,
             postBookmarked = readerPost.bookmarked,
             commentsLink = readerPost.commentsLink,
-            postReadingTimeEstimate = 0,
+            postDurationMetadata = PostDurationMetadata.None,
             onBookmarkClick = onBookmarkClick,
             onCommentsClick = onCommentsClick,
             onTogglePostReadClick = onMarkAsUnread,
@@ -266,7 +275,10 @@ internal fun VideoReaderPage(
       }
     }
 
-    if (markdownContentState is State.Success && markdownContentState.node.children.isNotEmpty()) {
+    if (
+      markdownContentState is State.Success &&
+        hasNonWhitespaceMarkdownChildren(markdownContentState.node.children)
+    ) {
       item(key = "video-description-card", contentType = "video-description-card") {
         Spacer(Modifier.requiredHeight(16.dp))
         VideoDescriptionCard(
@@ -382,9 +394,11 @@ private fun VideoDescriptionCard(
 ) {
   val colorScheme = AppTheme.colorScheme
   val isLong =
-    remember(markdownContentState.content, markdownContentState.node.children.size) {
-      markdownContentState.content.length > LONG_DESCRIPTION_CHAR_THRESHOLD ||
-        markdownContentState.node.children.size > LONG_DESCRIPTION_BLOCK_THRESHOLD
+    remember(markdownContentState.content, markdownContentState.node.children) {
+      isLongVideoDescription(
+        content = markdownContentState.content,
+        children = markdownContentState.node.children,
+      )
     }
 
   Column(
@@ -435,4 +449,19 @@ private fun VideoDescriptionCard(
       }
     }
   }
+}
+
+internal fun hasNonWhitespaceMarkdownChildren(children: List<ASTNode>): Boolean {
+  return children.any {
+    it.type != MarkdownTokenTypes.EOL && it.type != MarkdownTokenTypes.WHITE_SPACE
+  }
+}
+
+internal fun isLongVideoDescription(content: String, children: List<ASTNode>): Boolean {
+  if (content.length > LONG_DESCRIPTION_CHAR_THRESHOLD) return true
+  val blockCount =
+    children.count {
+      it.type != MarkdownTokenTypes.EOL && it.type != MarkdownTokenTypes.WHITE_SPACE
+    }
+  return blockCount > LONG_DESCRIPTION_BLOCK_THRESHOLD
 }

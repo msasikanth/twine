@@ -40,11 +40,15 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +58,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,14 +79,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.model.State
+import dev.sasikanth.rss.reader.components.ActionTooltip
+import dev.sasikanth.rss.reader.components.AlertDialog
 import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
 import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
 import dev.sasikanth.rss.reader.components.ConnectedLabelButton
+import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.core.model.local.AudioDownloadStatus
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.home.ui.PostActions
+import dev.sasikanth.rss.reader.media.LocalAudioDownloadManager
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
@@ -89,7 +102,11 @@ import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
+import dev.sasikanth.rss.reader.resources.icons.Close
+import dev.sasikanth.rss.reader.resources.icons.Download
+import dev.sasikanth.rss.reader.resources.icons.DownloadDone
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
+import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
@@ -101,17 +118,26 @@ import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
+import dev.sasikanth.rss.reader.utils.formatCompactDuration
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.buttonCancel
+import twine.shared.generated.resources.cancelDownload
+import twine.shared.generated.resources.downloadAudio
 import twine.shared.generated.resources.openWebsite
 import twine.shared.generated.resources.readerChapterSponsor
 import twine.shared.generated.resources.readerChapters
 import twine.shared.generated.resources.readerShowNotes
+import twine.shared.generated.resources.remove
+import twine.shared.generated.resources.removeDownload
+import twine.shared.generated.resources.removeDownloadDialogTitle
+import twine.shared.generated.resources.retryDownload
 
 private const val HERO_ARTWORK_KEY = "podcast-hero-artwork"
 private const val HERO_CONTROLS_KEY = "podcast-hero-controls"
@@ -149,6 +175,10 @@ internal fun PodcastReaderPage(
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onOpenSleepTimer: () -> Unit,
   onOpenWebsite: () -> Unit,
@@ -158,6 +188,7 @@ internal fun PodcastReaderPage(
   authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
+  onScrollStateChanged: (LazyListState?) -> Unit = {},
 ) {
   val sizeClass = LocalWindowSizeClass.current
   val isWideLayout = sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
@@ -166,18 +197,6 @@ internal fun PodcastReaderPage(
 
   var selectedTab by rememberSaveable(readerPost.id) { mutableStateOf(PodcastContentTab.ShowNotes) }
   val effectiveTab = if (chapters.isEmpty()) PodcastContentTab.ShowNotes else selectedTab
-
-  val initialActiveDuration =
-    remember(playbackStateFlow, readerPost.id, readerPost.audioDuration) {
-      playbackStateFlow.value.resolveEpisodeDuration(readerPost.id, readerPost.audioDuration)
-    }
-  val episodeDurationMs by
-    remember(playbackStateFlow, readerPost.id, readerPost.audioDuration) {
-        playbackStateFlow
-          .map { state -> state.resolveEpisodeDuration(readerPost.id, readerPost.audioDuration) }
-          .distinctUntilChanged()
-      }
-      .collectAsStateWithLifecycle(initialActiveDuration)
 
   val initialChapterIndex =
     remember(playbackStateFlow, readerPost.id, chapters) {
@@ -203,11 +222,6 @@ internal fun PodcastReaderPage(
           onPlayClick()
         }
       }
-    }
-
-  val handleSpeedChange: (Float) -> Unit =
-    remember(onPlaybackSpeedChange) {
-      { currentSpeed -> onPlaybackSpeedChange(nextPlaybackSpeed(currentSpeed)) }
     }
 
   val timestampColumnWidth =
@@ -255,6 +269,10 @@ internal fun PodcastReaderPage(
     }
 
     val notesListState = rememberLazyListState()
+    DisposableEffect(readerPost.id, notesListState) {
+      onScrollStateChanged(notesListState)
+      onDispose { onScrollStateChanged(null) }
+    }
     val notesPadding =
       remember(topPadding, bottomPadding) {
         PaddingValues(top = topPadding + 16.dp, bottom = bottomPadding + 24.dp)
@@ -277,7 +295,6 @@ internal fun PodcastReaderPage(
           PodcastHeroIdentity(
             readerPost = readerPost,
             resolvedCoverArtUrl = resolvedCoverArtUrl,
-            episodeDurationMs = episodeDurationMs,
             artworkSize = 240.dp,
             fromScreen = fromScreen,
             authors = authors,
@@ -303,7 +320,11 @@ internal fun PodcastReaderPage(
             onSeek = onSeek,
             onSeekForward = onSeekForward,
             onSeekBackward = onSeekBackward,
-            onPlaybackSpeedChange = handleSpeedChange,
+            seekForwardDuration = seekForwardDuration,
+            seekBackwardDuration = seekBackwardDuration,
+            onSeekForwardDurationChange = onSeekForwardDurationChange,
+            onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+            onPlaybackSpeedChange = onPlaybackSpeedChange,
             onSleepTimerClick = onOpenSleepTimer,
             onOpenWebsite = onOpenWebsite,
           )
@@ -346,6 +367,10 @@ internal fun PodcastReaderPage(
     }
   } else {
     val listState = rememberLazyListState()
+    DisposableEffect(readerPost.id, listState) {
+      onScrollStateChanged(listState)
+      onDispose { onScrollStateChanged(null) }
+    }
     val backdropVisibilityProvider =
       remember(listState, fadeDistancePx) {
         {
@@ -401,7 +426,6 @@ internal fun PodcastReaderPage(
           PodcastHeroIdentity(
             readerPost = readerPost,
             resolvedCoverArtUrl = resolvedCoverArtUrl,
-            episodeDurationMs = episodeDurationMs,
             artworkSize = 224.dp,
             fromScreen = fromScreen,
             authors = authors,
@@ -431,7 +455,11 @@ internal fun PodcastReaderPage(
           onSeek = onSeek,
           onSeekForward = onSeekForward,
           onSeekBackward = onSeekBackward,
-          onPlaybackSpeedChange = handleSpeedChange,
+          seekForwardDuration = seekForwardDuration,
+          seekBackwardDuration = seekBackwardDuration,
+          onSeekForwardDurationChange = onSeekForwardDurationChange,
+          onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+          onPlaybackSpeedChange = onPlaybackSpeedChange,
           onSleepTimerClick = onOpenSleepTimer,
           onOpenWebsite = onOpenWebsite,
         )
@@ -463,7 +491,6 @@ internal fun PodcastReaderPage(
 private fun PodcastHeroIdentity(
   readerPost: ResolvedPost,
   resolvedCoverArtUrl: String?,
-  episodeDurationMs: Long,
   artworkSize: Dp,
   fromScreen: ReaderScreenArgs.FromScreen,
   authors: List<String>,
@@ -573,7 +600,8 @@ private fun PodcastHeroIdentity(
           maxLines = 1,
         )
 
-        if (episodeDurationMs > 0L) {
+        val durationLabel = formatCompactDuration(readerPost.audioDuration)
+        if (durationLabel != null) {
           Text(
             modifier = Modifier.padding(horizontal = 6.dp),
             text = Constants.BULLET_POINT,
@@ -583,8 +611,8 @@ private fun PodcastHeroIdentity(
           )
 
           Text(
-            text = formatDuration(episodeDurationMs),
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            text = durationLabel,
+            style = MaterialTheme.typography.labelMedium,
             color = colorScheme.outline,
             maxLines = 1,
           )
@@ -592,6 +620,10 @@ private fun PodcastHeroIdentity(
       }
 
       Spacer(Modifier.requiredWidth(8.dp))
+
+      PodcastAudioDownloadButton(readerPost = readerPost)
+
+      Spacer(Modifier.requiredWidth(4.dp))
 
       PostActions(
         postLink = readerPost.link,
@@ -612,6 +644,111 @@ private fun PodcastHeroIdentity(
 }
 
 @Composable
+private fun PodcastAudioDownloadButton(readerPost: ResolvedPost) {
+  val downloadManager = LocalAudioDownloadManager.current ?: return
+  if (readerPost.audioUrl.isNullOrBlank()) return
+
+  val coroutineScope = rememberCoroutineScope()
+  val downloadFlow =
+    remember(downloadManager, readerPost.id) { downloadManager.observeDownload(readerPost.id) }
+  val download by
+    downloadFlow.collectAsStateWithLifecycle(downloadManager.downloadsByPostId.value[readerPost.id])
+  var showRemoveDialog by remember(readerPost.id) { mutableStateOf(false) }
+
+  if (showRemoveDialog) {
+    AlertDialog(
+      title = stringResource(Res.string.removeDownloadDialogTitle),
+      confirmText = stringResource(Res.string.remove),
+      dismissText = stringResource(Res.string.buttonCancel),
+      onConfirm = {
+        showRemoveDialog = false
+        coroutineScope.launch { downloadManager.removeDownload(readerPost.id) }
+      },
+      onDismiss = { showRemoveDialog = false },
+    )
+  }
+
+  val status = download?.status
+  when (status) {
+    AudioDownloadStatus.QUEUED,
+    AudioDownloadStatus.DOWNLOADING -> {
+      val label = stringResource(Res.string.cancelDownload)
+      val progress = download?.progress
+      ActionTooltip(label = label) {
+        Box(
+          modifier =
+            Modifier.requiredSize(IconButtonSize.Small.containerSize)
+              .clip(CircleShape)
+              .clickable(
+                role = Role.Button,
+                onClick = { downloadManager.cancelDownload(readerPost.id) },
+              )
+              .semantics { contentDescription = label },
+          contentAlignment = Alignment.Center,
+        ) {
+          if (progress != null && status == AudioDownloadStatus.DOWNLOADING) {
+            CircularProgressIndicator(
+              progress = { progress },
+              modifier = Modifier.requiredSize(18.dp),
+              strokeWidth = 2.dp,
+              color = AppTheme.colorScheme.primary,
+              trackColor = AppTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+            )
+          } else {
+            CircularProgressIndicator(
+              modifier = Modifier.requiredSize(18.dp),
+              strokeWidth = 2.dp,
+              color = AppTheme.colorScheme.primary,
+            )
+          }
+          Icon(
+            imageVector = TwineIcons.Close,
+            contentDescription = null,
+            tint = AppTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.requiredSize(10.dp),
+          )
+        }
+      }
+    }
+    AudioDownloadStatus.COMPLETED -> {
+      val label = stringResource(Res.string.removeDownload)
+      ActionTooltip(label = label) {
+        IconButton(
+          icon = TwineIcons.DownloadDone,
+          contentDescription = label,
+          size = IconButtonSize.Small,
+          tint = AppTheme.colorScheme.primary,
+          onClick = { showRemoveDialog = true },
+        )
+      }
+    }
+    AudioDownloadStatus.FAILED -> {
+      val label = stringResource(Res.string.retryDownload)
+      ActionTooltip(label = label) {
+        IconButton(
+          icon = TwineIcons.Refresh,
+          contentDescription = label,
+          size = IconButtonSize.Small,
+          tint = AppTheme.colorScheme.error,
+          onClick = { downloadManager.download(readerPost) },
+        )
+      }
+    }
+    null -> {
+      val label = stringResource(Res.string.downloadAudio)
+      ActionTooltip(label = label) {
+        IconButton(
+          icon = TwineIcons.Download,
+          contentDescription = label,
+          size = IconButtonSize.Small,
+          onClick = { downloadManager.download(readerPost) },
+        )
+      }
+    }
+  }
+}
+
+@Composable
 private fun PodcastPlayerControlsBlock(
   readerPost: ResolvedPost,
   isPlayerAvailable: Boolean,
@@ -624,6 +761,10 @@ private fun PodcastPlayerControlsBlock(
   onSeek: (Long) -> Unit,
   onSeekForward: () -> Unit,
   onSeekBackward: () -> Unit,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
   onPlaybackSpeedChange: (Float) -> Unit,
   onSleepTimerClick: () -> Unit,
   onOpenWebsite: () -> Unit,
@@ -672,10 +813,14 @@ private fun PodcastPlayerControlsBlock(
         MediaTransportControls(
           playbackStateFlow = playbackStateFlow,
           settledPostId = readerPost.id,
+          seekForwardDuration = seekForwardDuration,
+          seekBackwardDuration = seekBackwardDuration,
           onPlayClick = onPlayClick,
           onPauseClick = onPauseClick,
           onSeekForward = onSeekForward,
           onSeekBackward = onSeekBackward,
+          onSeekForwardDurationChange = onSeekForwardDurationChange,
+          onSeekBackwardDurationChange = onSeekBackwardDurationChange,
           onPlaybackSpeedChange = onPlaybackSpeedChange,
           onSleepTimerClick = onSleepTimerClick,
           alwaysShowExtendedControls = showScrubber,
@@ -877,14 +1022,6 @@ private fun PodcastChapterRow(
         )
       }
     }
-  }
-}
-
-private fun PlaybackState.resolveEpisodeDuration(postId: String, fallbackDuration: Long): Long {
-  return if (playingPostId == postId && duration > 0L) {
-    duration
-  } else {
-    fallbackDuration
   }
 }
 

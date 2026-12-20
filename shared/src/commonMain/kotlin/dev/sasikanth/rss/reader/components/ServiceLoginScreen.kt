@@ -22,8 +22,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +66,6 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
-import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.Constants
@@ -98,6 +95,10 @@ internal fun ServiceLoginScreen(
   onDismissConfirmation: () -> Unit,
   goBack: () -> Unit,
   modifier: Modifier = Modifier,
+  localNetworkPermissionPrompt: LocalNetworkPermissionPrompt? = null,
+  onConfirmLocalNetworkPermission: () -> Unit = {},
+  onOpenLocalNetworkSettings: () -> Unit = {},
+  onDismissLocalNetworkPermission: () -> Unit = {},
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -112,6 +113,13 @@ internal fun ServiceLoginScreen(
       onDismiss = onDismissConfirmation,
     )
   }
+
+  LocalNetworkPermissionDialog(
+    prompt = localNetworkPermissionPrompt,
+    onConfirm = onConfirmLocalNetworkPermission,
+    onOpenSettings = onOpenLocalNetworkSettings,
+    onDismiss = onDismissLocalNetworkPermission,
+  )
 
   Scaffold(
     modifier = modifier,
@@ -187,21 +195,12 @@ internal fun ServiceLoginScreen(
             .padding(horizontal = 24.dp)
             .padding(top = 8.dp, bottom = 32.dp)
       ) {
-        val badgeShape = SmoothRoundedCornerShape(14.dp)
-        Box(
-          modifier =
-            Modifier.size(48.dp)
-              .background(colorScheme.surfaceContainerLow, badgeShape)
-              .border(1.dp, colorScheme.outlineVariant, badgeShape),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colorScheme.onSurface,
-            modifier = Modifier.size(24.dp),
-          )
-        }
+        Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = colorScheme.onSurface,
+          modifier = Modifier.size(32.dp),
+        )
 
         Spacer(Modifier.height(16.dp))
 
@@ -244,13 +243,8 @@ internal fun ServiceLoginScreen(
           Column {
             Spacer(Modifier.height(16.dp))
 
-            val errorShape = SmoothRoundedCornerShape(14.dp)
             Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .background(colorScheme.error.copy(alpha = 0.12f), errorShape)
-                  .border(1.dp, colorScheme.error.copy(alpha = 0.30f), errorShape)
-                  .padding(horizontal = 14.dp, vertical = 12.dp),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
               horizontalArrangement = Arrangement.spacedBy(10.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {

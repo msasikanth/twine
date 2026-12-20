@@ -25,15 +25,19 @@ sealed interface FeedsEvent {
 
   data class OnDeleteFeed(val feed: Feed) : FeedsEvent
 
-  data class OnToggleFeedSelection(val source: Source) : FeedsEvent
+  data class OnToggleFeedSelection(val source: Source, val groupId: String? = null) : FeedsEvent
 
   data class OnSourceAddToGroupClicked(val source: Source) : FeedsEvent
+
+  data class OnSourceMoveToGroupClicked(val source: Source, val fromGroupId: String) : FeedsEvent
 
   data class OnDeleteSourceClicked(val source: Source) : FeedsEvent
 
   data class OnMarkSourceAsReadClicked(val source: Source) : FeedsEvent
 
   data class OnFeedNameUpdated(val newFeedName: String, val feedId: String) : FeedsEvent
+
+  data class OnGroupNameUpdated(val newGroupName: String, val groupId: String) : FeedsEvent
 
   data class OnSourcePinClicked(val source: Source) : FeedsEvent
 
@@ -42,6 +46,12 @@ sealed interface FeedsEvent {
   data object ClearSearchQuery : FeedsEvent
 
   data class OnSourceClick(val source: Source) : FeedsEvent
+
+  data class OnToggleGroupExpanded(val groupId: String) : FeedsEvent
+
+  data class OnUngroupFeedClicked(val feedId: String, val groupId: String) : FeedsEvent
+
+  data object UngroupSelectedFeeds : FeedsEvent
 
   data class OnFeedSortOrderChanged(val feedsOrderBy: FeedsOrderBy) : FeedsEvent
 
@@ -58,6 +68,8 @@ sealed interface FeedsEvent {
   data object PinSelectedSources : FeedsEvent
 
   data object UnPinSelectedSources : FeedsEvent
+
+  data class UndoUnpinSources(val sources: List<Source>) : FeedsEvent
 
   data object DeleteSelectedSourcesClicked : FeedsEvent
 

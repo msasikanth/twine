@@ -24,6 +24,7 @@ import dev.sasikanth.rss.reader.core.model.local.parseNormalPlayTimeMs
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATTR_DURATION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATTR_HREF
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATTR_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATTR_MEDIUM
@@ -42,6 +43,7 @@ import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.util.dateStringToEpochMillis
 import dev.sasikanth.rss.reader.util.decodeHTMLString
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.kobjects.ktxml.api.EventType
@@ -222,6 +224,7 @@ abstract class XmlContentParser {
   protected fun readMediaContent(parser: XmlPullParser): MediaContentResult {
     val medium = parser.getAttributeValue(parser.namespace, ATTR_MEDIUM)?.trim()?.lowercase()
     val type = parser.getAttributeValue(parser.namespace, ATTR_TYPE)?.trim()?.lowercase()
+    val durationMs = parseAudioDurationMs(parser.getAttributeValue(parser.namespace, ATTR_DURATION))
     val urlFromAttribute =
       parser.getAttributeValue(parser.namespace, ATTR_URL)?.trim()?.ifBlank { null }
 
@@ -258,7 +261,12 @@ abstract class XmlContentParser {
         (medium.isNullOrBlank() && type.isNullOrBlank())
 
     return when {
-      isAudio -> MediaContentResult(imageUrl = nestedThumbnail, audioUrl = rawUrl)
+      isAudio ->
+        MediaContentResult(
+          imageUrl = nestedThumbnail,
+          audioUrl = rawUrl,
+          audioDuration = durationMs,
+        )
       isImage -> MediaContentResult(imageUrl = rawUrl ?: nestedThumbnail)
       else -> MediaContentResult(imageUrl = nestedThumbnail)
     }
@@ -348,10 +356,18 @@ abstract class XmlContentParser {
     return parsedPrimary
   }
 
+  protected fun parseAudioDurationMs(raw: String?): Long? {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val durationMs =
+      parseNormalPlayTimeMs(trimmed) ?: Duration.parseIsoStringOrNull(trimmed)?.inWholeMilliseconds
+    return durationMs?.takeIf { it > 0L }
+  }
+
   protected fun readMediaGroup(parser: XmlPullParser): MediaGroupResult {
     var image: String? = null
     var description: String? = null
     var audioUrl: String? = null
+    var audioDuration: Long? = null
 
     forEachChildTag(parser, TAG_MEDIA_GROUP) { name ->
       when (name) {
@@ -369,6 +385,9 @@ abstract class XmlContentParser {
           if (audioUrl.isNullOrBlank() && !mediaContent.audioUrl.isNullOrBlank()) {
             audioUrl = mediaContent.audioUrl
           }
+          if (audioDuration == null && mediaContent.audioDuration != null) {
+            audioDuration = mediaContent.audioDuration
+          }
         }
         TAG_MEDIA_DESCRIPTION -> {
           description = parser.nextText()
@@ -377,7 +396,12 @@ abstract class XmlContentParser {
       }
     }
 
-    return MediaGroupResult(image = image, description = description, audioUrl = audioUrl)
+    return MediaGroupResult(
+      image = image,
+      description = description,
+      audioUrl = audioUrl,
+      audioDuration = audioDuration,
+    )
   }
 
   protected fun readPodcastChaptersUrl(parser: XmlPullParser, hostLink: String?): String? {
@@ -432,6 +456,7 @@ abstract class XmlContentParser {
     rawContent: String?,
     imageUrl: String?,
     audioUrl: String?,
+    audioDuration: Long = 0L,
     date: String?,
     commentsLink: String? = null,
     hostLink: String?,
@@ -457,6 +482,7 @@ abstract class XmlContentParser {
         UrlUtils.upgradeYouTubeThumbnail(UrlUtils.safeUrl(hostLink, imageUrl))
           ?: UrlUtils.youTubeThumbnail(postLink),
       audioUrl = audioUrl,
+      audioDuration = if (!audioUrl.isNullOrBlank() && audioDuration > 0L) audioDuration else 0L,
       date = postPubDateInMillis ?: Clock.System.now().toEpochMilliseconds(),
       commentsLink = commentsLink?.trim(),
       isDateParsedCorrectly = postPubDateInMillis != null,
@@ -476,11 +502,13 @@ abstract class XmlContentParser {
   protected data class MediaContentResult(
     val imageUrl: String? = null,
     val audioUrl: String? = null,
+    val audioDuration: Long? = null,
   )
 
   protected data class MediaGroupResult(
     val image: String?,
     val description: String?,
     val audioUrl: String? = null,
+    val audioDuration: Long? = null,
   )
 }

@@ -35,8 +35,10 @@ import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthManager
+import dev.sasikanth.rss.reader.data.sync.auth.OAuthResult
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.debug.toKermitSeverity
+import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.platform.LinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
@@ -82,10 +84,14 @@ class AppViewModel(
   private val _navigateToReader = MutableSharedFlow<ReaderScreenArgs>()
   val navigateToReader: SharedFlow<ReaderScreenArgs> = _navigateToReader.asSharedFlow()
 
+  private val _authError = MutableSharedFlow<OAuthResult.Failure>()
+  val authError: SharedFlow<OAuthResult.Failure> = _authError.asSharedFlow()
+
   init {
     refreshFeedsIfExpired()
     setupSessionTracking()
     migrateLegacyAppIcon()
+    restoreAppIcon()
     backfillFeedFavIconDefaults()
 
     viewModelScope.launch { oAuthManager.loopbackRedirects.collect { uri -> completeSignIn(uri) } }
@@ -165,6 +171,50 @@ class AppViewModel(
 
   fun markPostAsRead(id: String) {
     viewModelScope.launch { rssRepository.updatePostReadStatus(read = true, id = id) }
+  }
+
+  fun refreshFeeds() {
+    viewModelScope.launch {
+      when (val activeSource = observableActiveSource.currentActiveSource) {
+        is FeedGroup -> syncCoordinator.triggerPull(activeSource.feedIds)
+        is Feed -> syncCoordinator.triggerPull(activeSource.id)
+        else -> syncCoordinator.triggerPull()
+      }
+    }
+  }
+
+  fun cycleThemeMode() {
+    viewModelScope.launch {
+      val current = settingsRepository.appThemeMode.first()
+      val next =
+        when (current) {
+          AppThemeMode.Auto -> AppThemeMode.Light
+          AppThemeMode.Light -> AppThemeMode.Dark
+          AppThemeMode.Dark -> AppThemeMode.Auto
+        }
+      settingsRepository.updateAppTheme(next)
+    }
+  }
+
+  fun seekAudio(audioPlayer: AudioPlayer, forward: Boolean) {
+    viewModelScope.launch {
+      val playback = audioPlayer.playbackState.value
+      if (playback.playingPostId == null) return@launch
+      val delta =
+        if (forward) {
+          settingsRepository.audioSeekForwardDuration.first().millis
+        } else {
+          -settingsRepository.audioSeekBackwardDuration.first().millis
+        }
+      val rawTarget = playback.currentPosition + delta
+      val target =
+        if (playback.duration > 0L) {
+          rawTarget.coerceIn(0L, playback.duration)
+        } else {
+          rawTarget.coerceAtLeast(0L)
+        }
+      audioPlayer.seekTo(target)
+    }
   }
 
   fun onChangelogDismissed() {
@@ -265,9 +315,10 @@ class AppViewModel(
   }
 
   private suspend fun completeSignIn(uri: String) {
-    val signInSucceeded = oAuthManager.handleRedirect(uri)
-    if (signInSucceeded) {
-      syncCoordinator.triggerPush()
+    when (val result = oAuthManager.handleRedirect(uri)) {
+      OAuthResult.Success -> syncCoordinator.triggerPush()
+      OAuthResult.Cancelled -> Unit
+      is OAuthResult.Failure -> _authError.emit(result)
     }
   }
 
@@ -294,8 +345,14 @@ class AppViewModel(
 
   private fun migrateLegacyAppIcon() {
     viewModelScope.launch {
-      settingsRepository.migrateLegacyAppIcon()?.let { appIconManager.setIcon(it) }
+      val legacyIcon = settingsRepository.pendingLegacyAppIcon() ?: return@launch
+      val migratedIcon = appIconManager.migrateLegacyIcon(legacyIcon) ?: return@launch
+      settingsRepository.updateAppIcon(migratedIcon)
     }
+  }
+
+  private fun restoreAppIcon() {
+    viewModelScope.launch { appIconManager.restoreIcon(settingsRepository.appIcon.first()) }
   }
 
   private fun refreshFeedsIfExpired() {

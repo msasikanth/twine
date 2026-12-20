@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.discovery
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.sasikanth.rss.reader.core.model.DiscoveryCollection
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.core.model.DiscoveryGroup
 import dev.sasikanth.rss.reader.utils.Constants
@@ -28,12 +29,66 @@ import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
 
 private const val MIN_ONBOARDING_FEEDS = 3
+private const val MIN_COLLECTION_FEEDS = 2
+
+@Immutable
+data class ResolvedDiscoveryCollection(
+  val id: String,
+  val name: String,
+  val description: String,
+  val feeds: ImmutableList<DiscoveryFeed>,
+)
+
+internal fun resolveDiscoveryCollections(
+  collections: List<DiscoveryCollection>,
+  groups: List<DiscoveryGroup>,
+): ImmutableList<ResolvedDiscoveryCollection> {
+  if (collections.isEmpty() || groups.isEmpty()) return persistentListOf()
+
+  val feedsByLink = buildMap {
+    groups.forEach { group ->
+      group.feeds.forEach { feed ->
+        val key = normalizeFeedLink(feed.link).lowercase()
+        if (!containsKey(key)) {
+          put(key, feed)
+        }
+      }
+    }
+  }
+
+  return collections
+    .mapNotNull { collection ->
+      val seenKeys = HashSet<String>()
+      val resolvedFeeds =
+        collection.feedLinks
+          .mapNotNull { rawLink ->
+            val key = normalizeFeedLink(rawLink).lowercase()
+            if (!seenKeys.add(key)) return@mapNotNull null
+            feedsByLink[key]
+          }
+          .toImmutableList()
+
+      if (resolvedFeeds.size < MIN_COLLECTION_FEEDS) {
+        null
+      } else {
+        ResolvedDiscoveryCollection(
+          id = collection.id,
+          name = collection.name,
+          description = collection.description,
+          feeds = resolvedFeeds,
+        )
+      }
+    }
+    .toImmutableList()
+}
 
 @Immutable
 data class DiscoveryState(
   val groups: ImmutableList<DiscoveryGroup>,
+  val collections: ImmutableList<ResolvedDiscoveryCollection> = persistentListOf(),
   val selectedCategory: String?,
   val searchQuery: TextFieldValue,
   val isLoading: Boolean,
@@ -46,6 +101,9 @@ data class DiscoveryState(
   val selectedFeed: DiscoveryFeed?,
   val selectedFeedCategory: String?,
   val previewState: DiscoveryFeedPreviewState?,
+  val selectedCollection: ResolvedDiscoveryCollection? = null,
+  val isAddingCollection: Boolean = false,
+  val collectionAddProgress: Pair<Int, Int>? = null,
   val feedPendingRemoval: DiscoveryFeed?,
   val isSubscribed: Boolean,
   val isLookingUpCustomFeed: Boolean,
@@ -54,6 +112,7 @@ data class DiscoveryState(
     val DEFAULT =
       DiscoveryState(
         groups = persistentListOf(),
+        collections = persistentListOf(),
         selectedCategory = null,
         searchQuery = TextFieldValue(),
         isLoading = false,
@@ -66,6 +125,9 @@ data class DiscoveryState(
         selectedFeed = null,
         selectedFeedCategory = null,
         previewState = null,
+        selectedCollection = null,
+        isAddingCollection = false,
+        collectionAddProgress = null,
         feedPendingRemoval = null,
         isSubscribed = false,
         isLookingUpCustomFeed = false,
@@ -78,8 +140,16 @@ data class DiscoveryState(
   val remainingOnboardingFeeds: Int
     get() = (MIN_ONBOARDING_FEEDS - addedFeedCount).coerceAtLeast(0)
 
+  val remainingFreeFeeds: Int
+    get() =
+      if (isSubscribed) Int.MAX_VALUE
+      else (Constants.MAX_FREE_FEEDS - addedFeedCount).coerceAtLeast(0)
+
   val isFreeLimitReached: Boolean
     get() = !isSubscribed && addedFeedCount >= Constants.MAX_FREE_FEEDS
+
+  val showCollectionsShelf: Boolean
+    get() = collections.isNotEmpty() && selectedCategory == null && searchQuery.text.isBlank()
 
   val categories: List<String>
     get() = groups.map { it.name }
@@ -102,6 +172,12 @@ data class DiscoveryState(
   }
 
   fun addedCountForGroup(group: DiscoveryGroup): Int = group.feeds.count { isFeedAdded(it) }
+
+  fun addedCountForCollection(collection: ResolvedDiscoveryCollection): Int =
+    collection.feeds.count { isFeedAdded(it) }
+
+  fun isCollectionFullyAdded(collection: ResolvedDiscoveryCollection): Boolean =
+    collection.feeds.isNotEmpty() && collection.feeds.all { isFeedAdded(it) }
 
   val filteredGroups: List<DiscoveryGroup>
     get() {

@@ -20,6 +20,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -397,6 +399,71 @@
         android:enabled="false"
         android:exported="true"
         android:icon="@mipmap/ic_launcher_halftone_solarized"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenEmerald"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_emerald"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenClassic"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_classic"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenSolarized"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_solarized"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenLight"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_light"
+        android:label="@string/app_name"
+        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name=".MainActivityWovenParchment"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_woven_parchment"
         android:label="@string/app_name"
         android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
       <intent-filter>

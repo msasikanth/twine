@@ -18,13 +18,13 @@
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : " • %@"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : " • %@"
           }
         },
@@ -59,20 +59,20 @@
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : " • %dm read"
+            "state" : "translated",
+            "value" : " • %d मिनट का पाठ"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : " • %dm read"
+            "state" : "translated",
+            "value" : " • Читать %dм"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " • %d dk. okuma"
+            "value" : " • %d dk okuma"
           }
         },
         "zh-Hans" : {
@@ -95,19 +95,19 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entrée suivante"
+            "value" : "Article suivant"
           }
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Next Post"
+            "state" : "translated",
+            "value" : "अगला पोस्ट"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Next Post"
+            "state" : "translated",
+            "value" : "Следующий пост"
           }
         },
         "tr" : {
@@ -159,7 +159,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Akışındaki yeniliklere göz at."
+            "value" : "Akışlarınızdaki yeni içeriklere göz atın."
           }
         },
         "zh-Hans" : {
@@ -280,13 +280,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Bugün okumadığın bir yazı var"
+                  "value" : "Bugün okunmamış bir yazınız var"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Bugün okumadığın %lld yazı var"
+                  "value" : "Bugün okunmamış %lld yazınız var"
                 }
               }
             }
@@ -367,14 +367,14 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "new",
-                  "value" : "%@: 1 new article"
+                  "state" : "translated",
+                  "value" : "%@: 1 नया लेख"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "new",
-                  "value" : "%@: %lld new articles"
+                  "state" : "translated",
+                  "value" : "%@: %lld नए लेख"
                 }
               }
             }
@@ -385,26 +385,26 @@
             "plural" : {
               "few" : {
                 "stringUnit" : {
-                  "state" : "new",
-                  "value" : "%@: %lld new articles"
+                  "state" : "translated",
+                  "value" : "%@: %lld новые статьи"
                 }
               },
               "many" : {
                 "stringUnit" : {
-                  "state" : "new",
-                  "value" : "%@: %lld new articles"
+                  "state" : "translated",
+                  "value" : "%@: %lld новых статей"
                 }
               },
               "one" : {
                 "stringUnit" : {
-                  "state" : "new",
-                  "value" : "%@: 1 new article"
+                  "state" : "translated",
+                  "value" : "%@: %lld новая статья"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "new",
-                  "value" : "%@: %lld new articles"
+                  "state" : "translated",
+                  "value" : "%@: %lld новых статей"
                 }
               }
             }
@@ -459,14 +459,14 @@
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Previous Post"
+            "state" : "translated",
+            "value" : "पिछली पोस्ट"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Previous Post"
+            "state" : "translated",
+            "value" : "Предыдущий пост"
           }
         },
         "tr" : {
@@ -500,14 +500,14 @@
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Refresh"
+            "state" : "translated",
+            "value" : "रिफ्रेश"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Refresh"
+            "state" : "translated",
+            "value" : "Обновить"
           }
         },
         "tr" : {
@@ -635,19 +635,19 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dernières"
+            "value" : "Derniers"
           }
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Latest"
+            "state" : "translated",
+            "value" : "नवीनतम"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Latest"
+            "state" : "translated",
+            "value" : "Последние"
           }
         },
         "tr" : {
@@ -700,7 +700,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Araç takımları yalnızca Premium kullanıcılara özel. Kullanmak için lütfen uygulama içinden abone ol."
+            "value" : "Araç takımları yalnızca Premium üyelere özeldir. Kullanmak için uygulama içinden abone olabilirsiniz."
           }
         },
         "zh-Hans" : {
@@ -729,25 +729,25 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Montre 5 non lue récente"
+            "value" : "Affiche 5 non lus récents dans un carrousel"
           }
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shows 5 recent unread in a carousel"
+            "state" : "translated",
+            "value" : "हाल ही के 5 बिना पढ़े मैसेज कैरोसेल में दिखाता है"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shows 5 recent unread in a carousel"
+            "state" : "translated",
+            "value" : "Показывает 5 недавних непрочитанных в карусели"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Okunmamış son 5 yazıyı kaydırmalı olarak gösterir."
+            "value" : "Okunmamış son 5 yazıyı kaydırılabilir vitrinde gösterir"
           }
         },
         "zh-Hans" : {
@@ -780,20 +780,20 @@
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shows a list of recent unread articles"
+            "state" : "translated",
+            "value" : "हाल ही में नहीं पढ़े गए लेखों की सूची दिखाता है"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shows a list of recent unread articles"
+            "state" : "translated",
+            "value" : "Показывает список недавних непрочитанных статей"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Okunmamış son yazıların geniş bir listesini sunar."
+            "value" : "Okunmamış son yazıları liste halinde gösterir"
           }
         },
         "zh-Hans" : {
@@ -826,20 +826,20 @@
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Recent unread (Large)"
+            "state" : "translated",
+            "value" : "हाल ही में अपठित (बड़ा)"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Recent unread (Large)"
+            "state" : "translated",
+            "value" : "Недавние непрочитанные (Большой)"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Son Okunmayanlar (Büyük)"
+            "value" : "Okunmamış Yazılar (Büyük)"
           }
         },
         "zh-Hans" : {
@@ -872,20 +872,20 @@
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shows recent unread articles with more details"
+            "state" : "translated",
+            "value" : "हाल के अपठित लेखों को और अधिक जानकारी के साथ दिखाता है"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shows recent unread articles with more details"
+            "state" : "translated",
+            "value" : "Показывает недавние непрочитанные статьи с подробностями"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Okunmamış son yazıları biraz daha detaylı gösterir."
+            "value" : "Okunmamış son yazıları daha fazla ayrıntıyla gösterir"
           }
         },
         "zh-Hans" : {
@@ -918,20 +918,20 @@
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Recent unread (Medium)"
+            "state" : "translated",
+            "value" : "हाल ही में अपठित (मध्यम)"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Recent unread (Medium)"
+            "state" : "translated",
+            "value" : "Недавние непрочитанные (Средний)"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Son Okunmayanlar (Orta)"
+            "value" : "Okunmamış Yazılar (Orta)"
           }
         },
         "zh-Hans" : {
@@ -964,20 +964,20 @@
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Recent unread (Small)"
+            "state" : "translated",
+            "value" : "हाल ही में अपठित (छोटा)"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Recent unread (Small)"
+            "state" : "translated",
+            "value" : "Недавние непрочитанные (Маленький)"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Son Okunmayanlar (Küçük)"
+            "value" : "Okunmamış Yazılar (Küçük)"
           }
         },
         "zh-Hans" : {

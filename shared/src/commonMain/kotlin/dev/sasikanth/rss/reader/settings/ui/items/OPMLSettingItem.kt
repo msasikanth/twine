@@ -17,7 +17,7 @@
 
 package dev.sasikanth.rss.reader.settings.ui.items
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,11 +29,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +50,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,10 +61,15 @@ import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlResult
-import dev.sasikanth.rss.reader.feeds.ui.SelectedCheckIndicator
+import dev.sasikanth.rss.reader.resources.icons.Check
+import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
@@ -152,84 +163,87 @@ internal fun OpmlFeedSelectionSheet(
   onDismiss: () -> Unit,
   onUpgradeClick: (() -> Unit)? = null,
 ) {
+  val colorScheme = AppTheme.colorScheme
+  val listState = rememberLazyListState()
+
   ModalSheet(
     onDismissRequest = onDismiss,
-    containerColor = AppTheme.colorScheme.surfaceContainerLowest,
-    contentColor = AppTheme.colorScheme.onSurface,
+    containerColor = colorScheme.surfaceContainerLow,
+    contentColor = colorScheme.onSurface,
   ) {
     var selectedFeeds by remember { mutableStateOf(emptySet<OpmlFeed>()) }
     val hasMoreThanLimit = feeds.size > selectionLimit
 
     Column(modifier = Modifier.fillMaxWidth()) {
-      LazyColumn(
-        modifier = Modifier.weight(1f, fill = false),
-        contentPadding = PaddingValues(bottom = 16.dp),
-      ) {
-        stickyHeader {
-          Column(modifier = Modifier.background(AppTheme.colorScheme.surfaceContainerLowest)) {
-            Text(
-              modifier = Modifier.padding(horizontal = 24.dp).padding(top = 16.dp),
-              text = stringResource(Res.string.settingsOpmlSelectionTitle),
-              color = AppTheme.colorScheme.onSurface,
-              style = MaterialTheme.typography.titleLarge,
+      Text(
+        modifier =
+          Modifier.padding(horizontal = 24.dp)
+            .padding(top = if (platform is Platform.Desktop) 0.dp else 4.dp),
+        text = stringResource(Res.string.settingsOpmlSelectionTitle),
+        color = colorScheme.onSurface,
+        style = MaterialTheme.typography.titleLarge,
+      )
+
+      Spacer(Modifier.height(4.dp))
+
+      Text(
+        modifier =
+          Modifier.padding(horizontal = 24.dp)
+            .padding(bottom = if (onUpgradeClick != null && hasMoreThanLimit) 4.dp else 16.dp),
+        text =
+          if (hasMoreThanLimit) {
+            stringResource(
+              Res.string.settingsOpmlSelectionSubtitleWithTotal,
+              selectionLimit,
+              feeds.size,
             )
+          } else {
+            stringResource(Res.string.settingsOpmlSelectionSubtitle, selectionLimit)
+          },
+        style = MaterialTheme.typography.bodyMedium,
+        color = colorScheme.onSurfaceVariant,
+      )
 
-            Spacer(Modifier.height(4.dp))
+      if (onUpgradeClick != null && hasMoreThanLimit) {
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clickable(onClick = onUpgradeClick)
+              .padding(horizontal = 24.dp, vertical = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(
+            modifier = Modifier.size(16.dp),
+            imageVector = TwineIcons.StarShine,
+            contentDescription = null,
+            tint = colorScheme.primary,
+          )
 
-            Text(
-              modifier =
-                Modifier.padding(horizontal = 24.dp)
-                  .padding(
-                    bottom = if (onUpgradeClick != null && hasMoreThanLimit) 8.dp else 16.dp
-                  ),
-              text =
-                if (hasMoreThanLimit) {
-                  stringResource(
-                    Res.string.settingsOpmlSelectionSubtitleWithTotal,
-                    selectionLimit,
-                    feeds.size,
-                  )
-                } else {
-                  stringResource(Res.string.settingsOpmlSelectionSubtitle, selectionLimit)
-                },
-              style = MaterialTheme.typography.labelLarge,
-              color = AppTheme.colorScheme.onSurfaceVariant,
-            )
+          Spacer(Modifier.width(8.dp))
 
-            if (onUpgradeClick != null && hasMoreThanLimit) {
-              Row(
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 12.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(AppTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
-                    .clickable(onClick = onUpgradeClick)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Icon(
-                  modifier = Modifier.size(16.dp),
-                  imageVector = TwineIcons.StarShine,
-                  contentDescription = null,
-                  tint = AppTheme.colorScheme.primary,
-                )
-
-                Spacer(Modifier.width(8.dp))
-
-                Text(
-                  text = stringResource(Res.string.settingsOpmlUnlockUnlimited),
-                  style = MaterialTheme.typography.labelLarge,
-                  fontWeight = FontWeight.SemiBold,
-                  color = AppTheme.colorScheme.primary,
-                )
-              }
-            }
-
-            HorizontalDivider(color = AppTheme.colorScheme.outlineVariant)
-          }
+          Text(
+            text = stringResource(Res.string.settingsOpmlUnlockUnlimited),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = colorScheme.primary,
+          )
         }
+      }
 
+      HorizontalDivider(color = colorScheme.outlineVariant)
+
+      LazyColumn(
+        state = listState,
+        modifier =
+          Modifier.fillMaxWidth()
+            .weight(1f, fill = false)
+            .edgeToEdgeBottomFade(
+              scrollableState = listState,
+              includeNavigationBarInset = false,
+              fadeColor = colorScheme.surfaceContainerLow,
+            ),
+        contentPadding = PaddingValues(vertical = 8.dp),
+      ) {
         items(items = feeds, contentType = { "OpmlFeedItem" }) { feed ->
           OpmlFeedItem(
             feed = feed,
@@ -248,11 +262,10 @@ internal fun OpmlFeedSelectionSheet(
         }
       }
 
-      Row(
-        modifier =
-          Modifier.fillMaxWidth().padding(start = 24.dp, top = 40.dp, end = 24.dp, bottom = 24.dp)
-      ) {
-        InverseButton(
+      HorizontalDivider(color = colorScheme.outlineVariant)
+
+      Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+        TranslucentButton(
           modifier = Modifier.weight(1f),
           text = stringResource(Res.string.buttonCancel),
           onClick = onDismiss,
@@ -260,9 +273,10 @@ internal fun OpmlFeedSelectionSheet(
 
         Spacer(Modifier.requiredWidth(16.dp))
 
-        TranslucentButton(
+        InverseButton(
           modifier = Modifier.weight(1f),
           text = stringResource(Res.string.settingsOpmlImport),
+          enabled = selectedFeeds.isNotEmpty(),
           onClick = { onFeedsSelected(selectedFeeds.toList()) },
         )
       }
@@ -277,35 +291,60 @@ private fun OpmlFeedItem(
   canSelectMoreProvider: () -> Boolean,
   onClick: () -> Unit,
 ) {
+  val colorScheme = AppTheme.colorScheme
+  val translucentStyle = LocalTranslucentStyles.current
   val isSelected = isSelectedProvider()
   val enabled = isSelected || canSelectMoreProvider()
+  val backgroundColor by
+    animateColorAsState(
+      targetValue = if (isSelected) translucentStyle.default.background else Color.Transparent,
+      animationSpec = floatingQuickSpring(),
+    )
+  val title = feed.title?.takeIf { it.isNotBlank() }
+
   Row(
     modifier =
       Modifier.fillMaxWidth()
-        .clickable(enabled = enabled, onClick = onClick)
-        .padding(horizontal = 24.dp, vertical = 12.dp)
+        .padding(horizontal = 12.dp, vertical = 2.dp)
+        .clip(MaterialTheme.shapes.large)
+        .drawBehind { drawRect(backgroundColor) }
+        .toggleable(
+          value = isSelected,
+          enabled = enabled,
+          role = Role.Checkbox,
+          onValueChange = { onClick() },
+        )
+        .padding(horizontal = 12.dp, vertical = 10.dp)
         .alpha(if (enabled) 1f else 0.38f),
     verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Column(modifier = Modifier.weight(1f)) {
       Text(
-        text = feed.title ?: feed.link,
-        style = MaterialTheme.typography.titleMedium,
-        color = AppTheme.colorScheme.onSurface,
+        text = title ?: feed.link,
+        style = MaterialTheme.typography.titleSmall,
+        color = colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      Text(
-        text = feed.link,
-        style = MaterialTheme.typography.labelLarge,
-        color = AppTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
+      if (title != null) {
+        Text(
+          text = feed.link,
+          style = MaterialTheme.typography.bodySmall,
+          color = colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
 
-    Spacer(Modifier.requiredWidth(16.dp))
-
-    SelectedCheckIndicator(selected = isSelected, enabled = enabled)
+    if (isSelected) {
+      Icon(
+        imageVector = TwineIcons.Check,
+        contentDescription = null,
+        tint = colorScheme.primary,
+        modifier = Modifier.requiredSize(20.dp),
+      )
+    }
   }
 }

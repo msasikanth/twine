@@ -23,6 +23,11 @@
 		22983D202F1756B30087F80E /* AppIconHalftoneDark.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80E /* AppIconHalftoneDark.icon */; };
 		22983D202F1756B30087F80F /* AppIconHalftoneEmerald.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80F /* AppIconHalftoneEmerald.icon */; };
 		22983D202F1756B30087F810 /* AppIconHalftoneSolarized.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F810 /* AppIconHalftoneSolarized.icon */; };
+		22983D202F1756B30087F811 /* AppIconWovenEmerald.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F811 /* AppIconWovenEmerald.icon */; };
+		22983D202F1756B30087F813 /* AppIconWovenClassic.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F813 /* AppIconWovenClassic.icon */; };
+		22983D202F1756B30087F814 /* AppIconWovenSolarized.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F814 /* AppIconWovenSolarized.icon */; };
+		22983D202F1756B30087F815 /* AppIconWovenLight.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F815 /* AppIconWovenLight.icon */; };
+		22983D202F1756B30087F816 /* AppIconWovenParchment.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F816 /* AppIconWovenParchment.icon */; };
 		22983D302F1756B30087F800 /* AppIconDefault.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F800 /* AppIconDefault.icon */; };
 		22983D302F1756B30087F801 /* AppIconClassicOriginal.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F801 /* AppIconClassicOriginal.icon */; };
 		22983D302F1756B30087F803 /* AppIconAmber.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F803 /* AppIconAmber.icon */; };
@@ -39,11 +44,18 @@
 		22983D302F1756B30087F80E /* AppIconHalftoneDark.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80E /* AppIconHalftoneDark.icon */; };
 		22983D302F1756B30087F80F /* AppIconHalftoneEmerald.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F80F /* AppIconHalftoneEmerald.icon */; };
 		22983D302F1756B30087F810 /* AppIconHalftoneSolarized.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F810 /* AppIconHalftoneSolarized.icon */; };
+		22983D302F1756B30087F811 /* AppIconWovenEmerald.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F811 /* AppIconWovenEmerald.icon */; };
+		22983D302F1756B30087F813 /* AppIconWovenClassic.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F813 /* AppIconWovenClassic.icon */; };
+		22983D302F1756B30087F814 /* AppIconWovenSolarized.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F814 /* AppIconWovenSolarized.icon */; };
+		22983D302F1756B30087F815 /* AppIconWovenLight.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F815 /* AppIconWovenLight.icon */; };
+		22983D302F1756B30087F816 /* AppIconWovenParchment.icon in Resources */ = {isa = PBXBuildFile; fileRef = 22983D102F1756B30087F816 /* AppIconWovenParchment.icon */; };
 		058557BB273AAA24004C7B11 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557BA273AAA24004C7B11 /* Assets.xcassets */; };
 		058557D9273AAEEB004C7B11 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */; };
 		2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2152FB032600AC8F00CF470E /* iOSApp.swift */; };
 		228D98582A1B706200695A83 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 228D98572A1B706200695A83 /* AppDelegate.swift */; };
 		7555FF83242A565900829871 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7555FF82242A565900829871 /* ContentView.swift */; };
+		A1B2C3D42F99000100000001 /* IosSherpaTtsEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F99000200000001 /* IosSherpaTtsEngine.swift */; };
+		A1B2C3D42F99000300000001 /* sherpa-onnx in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D42F99000500000001 /* sherpa-onnx */; };
 		CD6AEE242C51E57700486A95 /* Bugsnag in Frameworks */ = {isa = PBXBuildFile; productRef = CD6AEE232C51E57700486A95 /* Bugsnag */; };
 		CD6AEE262C51E57700486A95 /* BugsnagNetworkRequestPlugin in Frameworks */ = {isa = PBXBuildFile; productRef = CD6AEE252C51E57700486A95 /* BugsnagNetworkRequestPlugin */; };
 		CD87EC132E12AFC900E516A7 /* Bugsnag in Frameworks */ = {isa = PBXBuildFile; productRef = CD87EC122E12AFC900E516A7 /* Bugsnag */; };
@@ -96,12 +108,18 @@
 		22983D102F1756B30087F80E /* AppIconHalftoneDark.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconHalftoneDark.icon; sourceTree = "<group>"; };
 		22983D102F1756B30087F80F /* AppIconHalftoneEmerald.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconHalftoneEmerald.icon; sourceTree = "<group>"; };
 		22983D102F1756B30087F810 /* AppIconHalftoneSolarized.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconHalftoneSolarized.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F811 /* AppIconWovenEmerald.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconWovenEmerald.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F813 /* AppIconWovenClassic.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconWovenClassic.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F814 /* AppIconWovenSolarized.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconWovenSolarized.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F815 /* AppIconWovenLight.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconWovenLight.icon; sourceTree = "<group>"; };
+		22983D102F1756B30087F816 /* AppIconWovenParchment.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIconWovenParchment.icon; sourceTree = "<group>"; };
 		058557BA273AAA24004C7B11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		2152FB032600AC8F00CF470E /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		228D98572A1B706200695A83 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7555FF7B242A565900829871 /* Twine (Debug).app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Twine (Debug).app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7555FF82242A565900829871 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A1B2C3D42F99000200000001 /* IosSherpaTtsEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosSherpaTtsEngine.swift; sourceTree = "<group>"; };
 		7555FF8C242A565B00829871 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AB3632DC29227652001CCB65 /* Release.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		CD87EC2B2E13550000E516A7 /* iosApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iosApp.entitlements; sourceTree = "<group>"; };
@@ -144,6 +162,7 @@
 			files = (
 				CD6AEE262C51E57700486A95 /* BugsnagNetworkRequestPlugin in Frameworks */,
 				CD6AEE242C51E57700486A95 /* Bugsnag in Frameworks */,
+				A1B2C3D42F99000300000001 /* sherpa-onnx in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -192,6 +211,11 @@
 				22983D102F1756B30087F80E /* AppIconHalftoneDark.icon */,
 				22983D102F1756B30087F80F /* AppIconHalftoneEmerald.icon */,
 				22983D102F1756B30087F810 /* AppIconHalftoneSolarized.icon */,
+				22983D102F1756B30087F811 /* AppIconWovenEmerald.icon */,
+				22983D102F1756B30087F813 /* AppIconWovenClassic.icon */,
+				22983D102F1756B30087F814 /* AppIconWovenSolarized.icon */,
+				22983D102F1756B30087F815 /* AppIconWovenLight.icon */,
+				22983D102F1756B30087F816 /* AppIconWovenParchment.icon */,
 			);
 			sourceTree = "<group>";
 		};
@@ -210,6 +234,7 @@
 				CD87EC2B2E13550000E516A7 /* iosApp.entitlements */,
 				058557BA273AAA24004C7B11 /* Assets.xcassets */,
 				7555FF82242A565900829871 /* ContentView.swift */,
+				A1B2C3D42F99000200000001 /* IosSherpaTtsEngine.swift */,
 				7555FF8C242A565B00829871 /* Info.plist */,
 				2152FB032600AC8F00CF470E /* iOSApp.swift */,
 				058557D7273AAEEB004C7B11 /* Preview Content */,
@@ -239,6 +264,7 @@
 				CDBE05D42E129DDC00CC593E /* Embed Foundation Extensions */,
 				7555FF79242A565900829871 /* Resources */,
 				F85CB1118929364A9C6EFABC /* Frameworks */,
+				A1B2C3D42F99000600000001 /* Fix Static Framework Stub Plists */,
 				E8479EF0239AA3C1B90F902B /* Upload Bugsnag dSYM */,
 			);
 			buildRules = (
@@ -250,6 +276,7 @@
 			packageProductDependencies = (
 				CD6AEE232C51E57700486A95 /* Bugsnag */,
 				CD6AEE252C51E57700486A95 /* BugsnagNetworkRequestPlugin */,
+				A1B2C3D42F99000500000001 /* sherpa-onnx */,
 			);
 			productName = iosApp;
 			productReference = 7555FF7B242A565900829871 /* Twine (Debug).app */;
@@ -309,6 +336,7 @@
 			mainGroup = 7555FF72242A565900829871;
 			packageReferences = (
 				CD6AEE222C51E57700486A95 /* XCRemoteSwiftPackageReference "bugsnag-cocoa" */,
+				A1B2C3D42F99000400000001 /* XCRemoteSwiftPackageReference "sherpa-onnx" */,
 			);
 			productRefGroup = 7555FF7C242A565900829871 /* Products */;
 			projectDirPath = "";
@@ -341,6 +369,11 @@
 				22983D302F1756B30087F80E /* AppIconHalftoneDark.icon in Resources */,
 				22983D302F1756B30087F80F /* AppIconHalftoneEmerald.icon in Resources */,
 				22983D302F1756B30087F810 /* AppIconHalftoneSolarized.icon in Resources */,
+				22983D302F1756B30087F811 /* AppIconWovenEmerald.icon in Resources */,
+				22983D302F1756B30087F813 /* AppIconWovenClassic.icon in Resources */,
+				22983D302F1756B30087F814 /* AppIconWovenSolarized.icon in Resources */,
+				22983D302F1756B30087F815 /* AppIconWovenLight.icon in Resources */,
+				22983D302F1756B30087F816 /* AppIconWovenParchment.icon in Resources */,
 				058557D9273AAEEB004C7B11 /* Preview Assets.xcassets in Resources */,
 				058557BB273AAA24004C7B11 /* Assets.xcassets in Resources */,
 				CD9827932E13C8E400D17D40 /* Localizable.xcstrings in Resources */,
@@ -367,6 +400,11 @@
 				22983D202F1756B30087F80E /* AppIconHalftoneDark.icon in Resources */,
 				22983D202F1756B30087F80F /* AppIconHalftoneEmerald.icon in Resources */,
 				22983D202F1756B30087F810 /* AppIconHalftoneSolarized.icon in Resources */,
+				22983D202F1756B30087F811 /* AppIconWovenEmerald.icon in Resources */,
+				22983D202F1756B30087F813 /* AppIconWovenClassic.icon in Resources */,
+				22983D202F1756B30087F814 /* AppIconWovenSolarized.icon in Resources */,
+				22983D202F1756B30087F815 /* AppIconWovenLight.icon in Resources */,
+				22983D202F1756B30087F816 /* AppIconWovenParchment.icon in Resources */,
 				CD9827922E13C8E400D17D40 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -432,6 +470,28 @@
 			shellScript = "# Attempt to get the API key from an environment variable (or Xcode build setting)\napi_key = ENV[\"BUGSNAG_API_KEY\"]\n\n# If not present, attempt to lookup the value from the Info.plist\nunless api_key\n  info_plist_path = \"#{ENV[\"BUILT_PRODUCTS_DIR\"]}/#{ENV[\"INFOPLIST_PATH\"]}\"\n  plist_buddy_response = `/usr/libexec/PlistBuddy -c \"print :bugsnag:apiKey\" \"#{info_plist_path}\"`\n  plist_buddy_response = `/usr/libexec/PlistBuddy -c \"print :BugsnagAPIKey\" \"#{info_plist_path}\"` if !$?.success?\n  api_key = plist_buddy_response if $?.success?\nend\n\nfail(\"No Bugsnag API key detected - add your key to your Info.plist or BUGSNAG_API_KEY environment variable\") unless api_key\n\nif ENV['ENABLE_USER_SCRIPT_SANDBOXING'] == 'YES'\n  count = ENV['SCRIPT_INPUT_FILE_COUNT'].to_i\n  abort 'error: dSYMs must be specified as build phase \"Input Files\" because ENABLE_USER_SCRIPT_SANDBOXING is enabled' unless count > 0\n  dsyms = []\n  for i in 0 .. count - 1\n    file = ENV[\"SCRIPT_INPUT_FILE_#{i}\"]\n    next if file.end_with? '.plist'\n    if File.exist? file\n      dsyms.append file\n    else\n      abort \"error: cannot read #{file}\" unless ENV['DEBUG_INFORMATION_FORMAT'] != 'dwarf-with-dsym'\n    end\n  end\nelse\n  dsyms = Dir[\"#{ENV['DWARF_DSYM_FOLDER_PATH']}/*/Contents/Resources/DWARF/*\"]\nend\n\ndsyms.each do |dsym|\n  Process.detach Process.spawn('/usr/bin/curl', '--http1.1',\n    '-F', \"apiKey=#{api_key}\",\n    '-F', \"dsym=@#{dsym}\",\n    '-F', \"projectRoot=#{ENV['PROJECT_DIR']}\",\n    'https://upload.bugsnag.com/',\n    %i[err out] => :close\n  )\nend\n";
 			showEnvVarsInLog = 0;
 		};
+		A1B2C3D42F99000600000001 /* Fix Static Framework Stub Plists */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/onnxruntime.framework/$(STUB_FRAMEWORK_INPUT_ONNXRUNTIME)",
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/SherpaOnnxC.framework/$(STUB_FRAMEWORK_INPUT_SHERPAONNXC)",
+			);
+			name = "Fix Static Framework Stub Plists";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nFRAMEWORKS_DIR=\"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}\"\n[ -d \"${FRAMEWORKS_DIR}\" ] || exit 0\nif [ \"${PLATFORM_NAME}\" = \"iphonesimulator\" ]; then\n  SUPPORTED_PLATFORM=\"iPhoneSimulator\"\nelse\n  SUPPORTED_PLATFORM=\"iPhoneOS\"\nfi\nfor FRAMEWORK_NAME in onnxruntime.framework SherpaOnnxC.framework; do\n  FRAMEWORK_PATH=\"${FRAMEWORKS_DIR}/${FRAMEWORK_NAME}\"\n  PLIST=\"${FRAMEWORK_PATH}/Info.plist\"\n  [ -f \"${PLIST}\" ] || continue\n  /usr/libexec/PlistBuddy -c \"Set :MinimumOSVersion ${IPHONEOS_DEPLOYMENT_TARGET}\" \"${PLIST}\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :MinimumOSVersion string ${IPHONEOS_DEPLOYMENT_TARGET}\" \"${PLIST}\"\n  if ! /usr/libexec/PlistBuddy -c \"Print :CFBundleSupportedPlatforms\" \"${PLIST}\" >/dev/null 2>&1; then\n    /usr/libexec/PlistBuddy -c \"Add :CFBundleSupportedPlatforms array\" \"${PLIST}\"\n    /usr/libexec/PlistBuddy -c \"Add :CFBundleSupportedPlatforms:0 string ${SUPPORTED_PLATFORM}\" \"${PLIST}\"\n  fi\n  if [ \"${CODE_SIGNING_ALLOWED}\" != \"NO\" ] && [ -n \"${EXPANDED_CODE_SIGN_IDENTITY}\" ]; then\n    /usr/bin/codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" --timestamp=none \"${FRAMEWORK_PATH}\"\n  fi\ndone\n";
+			showEnvVarsInLog = 0;
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -442,6 +502,7 @@
 				228D98582A1B706200695A83 /* AppDelegate.swift in Sources */,
 				2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */,
 				7555FF83242A565900829871 /* ContentView.swift in Sources */,
+				A1B2C3D42F99000100000001 /* IosSherpaTtsEngine.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -618,6 +679,12 @@
 				PRODUCT_BUNDLE_IDENTIFIER = dev.sasikanth.rss.reader.debug;
 				PRODUCT_NAME = "${APP_NAME}";
 				PROVISIONING_PROFILE_SPECIFIER = "";
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME = "$(STUB_FRAMEWORK_INPUT_ONNXRUNTIME_$(CODE_SIGNING_ALLOWED))";
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME_NO = onnxruntime;
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME_YES = _CodeSignature;
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC = "$(STUB_FRAMEWORK_INPUT_SHERPAONNXC_$(CODE_SIGNING_ALLOWED))";
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC_NO = SherpaOnnxC;
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC_YES = _CodeSignature;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -661,6 +728,12 @@
 				PRODUCT_NAME = "${APP_NAME}";
 				PROVISIONING_PROFILE_SPECIFIER = "Twine Dev";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "Twine Dist";
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME = "$(STUB_FRAMEWORK_INPUT_ONNXRUNTIME_$(CODE_SIGNING_ALLOWED))";
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME_NO = onnxruntime;
+				STUB_FRAMEWORK_INPUT_ONNXRUNTIME_YES = _CodeSignature;
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC = "$(STUB_FRAMEWORK_INPUT_SHERPAONNXC_$(CODE_SIGNING_ALLOWED))";
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC_NO = SherpaOnnxC;
+				STUB_FRAMEWORK_INPUT_SHERPAONNXC_YES = _CodeSignature;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -784,6 +857,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		A1B2C3D42F99000400000001 /* XCRemoteSwiftPackageReference "sherpa-onnx" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/k2-fsa/sherpa-onnx";
+			requirement = {
+				kind = exactVersion;
+				version = 2.0.4;
+			};
+		};
 		CD6AEE222C51E57700486A95 /* XCRemoteSwiftPackageReference "bugsnag-cocoa" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/bugsnag/bugsnag-cocoa";
@@ -795,6 +876,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D42F99000500000001 /* sherpa-onnx */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D42F99000400000001 /* XCRemoteSwiftPackageReference "sherpa-onnx" */;
+			productName = "sherpa-onnx";
+		};
 		CD6AEE232C51E57700486A95 /* Bugsnag */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = CD6AEE222C51E57700486A95 /* XCRemoteSwiftPackageReference "bugsnag-cocoa" */;

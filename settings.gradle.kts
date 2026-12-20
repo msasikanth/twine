@@ -34,10 +34,29 @@ dependencyResolutionManagement {
     maven("https://jitpack.io")
     maven("https://www.jetbrains.com/intellij-repository/releases")
     maven("https://packages.jetbrains.team/maven/p/ij/intellij-dependencies")
+    exclusiveContent {
+      forRepository {
+        ivy {
+          name = "SherpaOnnxGitHubReleases"
+          url = uri("https://github.com/k2-fsa/sherpa-onnx/releases/download")
+          patternLayout { artifact("v[revision]/[artifact]-[revision].[ext]") }
+          metadataSources { artifact() }
+        }
+      }
+      filter { includeGroup("com.k2fsa.sherpa.onnx.prebuilt") }
+    }
   }
 }
 
+val isFoss =
+  providers.gradleProperty("twine.isFoss").map { it.toBoolean() }.getOrElse(false) ||
+    gradle.startParameter.taskNames.any { it.contains("Foss", ignoreCase = true) }
+
 include(":androidApp")
+
+if (!isFoss) {
+  include(":feature:tts")
+}
 
 include(":desktopApp")
 

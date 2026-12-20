@@ -20,6 +20,7 @@ import com.fleeksoft.ksoup.Ksoup
 import com.fleeksoft.ksoup.parseSource
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
+import dev.sasikanth.rss.reader.core.network.FullArticleUnavailableException
 import dev.sasikanth.rss.reader.core.network.parser.json.JsonFeedParser
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.ATOM_MEDIA_TYPE
@@ -49,8 +50,11 @@ import korlibs.io.lang.Charset
 import korlibs.io.lang.Charsets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withContext
 import kotlinx.io.Buffer
 import kotlinx.io.Source
@@ -83,7 +87,44 @@ class FeedFetcher(
 
   suspend fun fetch(url: String, fetchFullContent: Boolean = false): FeedFetchResult {
     return withContext(networkDispatcher) {
-      fetch(feedUrlResolver.resolve(url), fetchFullContent, redirectCount = 0)
+      val resolvedUrl = feedUrlResolver.resolve(url)
+      val result = fetch(resolvedUrl, fetchFullContent, redirectCount = 0)
+      val fallbackUrl = FeedUrlResolver.youTubeChannelFallbackUrl(resolvedUrl)
+      if (fallbackUrl != null) {
+        fallbackYouTubeUploadsFeedIfNeeded(result, fallbackUrl, fetchFullContent)
+      } else {
+        result
+      }
+    }
+  }
+
+  private suspend fun fallbackYouTubeUploadsFeedIfNeeded(
+    result: FeedFetchResult,
+    fallbackUrl: String,
+    fetchFullContent: Boolean,
+  ): FeedFetchResult {
+    return when (result) {
+      is FeedFetchResult.HttpStatusError -> {
+        if (result.statusCode == HttpStatusCode.NotFound) {
+          fetch(fallbackUrl, fetchFullContent, redirectCount = 0)
+        } else {
+          result
+        }
+      }
+      is FeedFetchResult.Success -> {
+        val posts = result.feedPayload.posts.toList()
+        if (posts.isNotEmpty()) {
+          FeedFetchResult.Success(result.feedPayload.copy(posts = posts.asFlow()))
+        } else {
+          val fallbackResult = fetch(fallbackUrl, fetchFullContent, redirectCount = 0)
+          if (fallbackResult is FeedFetchResult.Success) {
+            fallbackResult
+          } else {
+            FeedFetchResult.Success(result.feedPayload.copy(posts = emptyFlow()))
+          }
+        }
+      }
+      else -> result
     }
   }
 
@@ -267,8 +308,23 @@ class FeedFetcher(
     val postsWithFullContent =
       feedPayload.posts.flatMapMerge(concurrency = FULL_CONTENT_CONCURRENCY) { post ->
         flow {
-          val fullContent = fullArticleFetcher.fetch(post.link).getOrNull()
-          emit(post.copy(fullContent = fullContent))
+          val shouldFetchFullContent =
+            post.link.isNotBlank() &&
+              post.audioUrl.isNullOrBlank() &&
+              UrlUtils.videoProviderName(post.link) == null
+          val fetchResult =
+            if (shouldFetchFullContent) {
+              fullArticleFetcher.fetch(post.link)
+            } else {
+              null
+            }
+          emit(
+            post.copy(
+              fullContent = fetchResult?.getOrNull(),
+              fullContentUnavailable =
+                fetchResult?.exceptionOrNull() is FullArticleUnavailableException,
+            )
+          )
         }
       }
 

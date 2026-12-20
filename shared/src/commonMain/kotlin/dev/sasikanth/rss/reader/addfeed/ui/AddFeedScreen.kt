@@ -88,6 +88,7 @@ import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.FeedIconPicker
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionDialog
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TextField
@@ -126,6 +127,7 @@ import twine.shared.generated.resources.errorUnknownHttpStatus
 import twine.shared.generated.resources.errorUnsupportedFeed
 import twine.shared.generated.resources.feedEntryLinkHint
 import twine.shared.generated.resources.feedEntryTitleHint
+import twine.shared.generated.resources.localNetworkPermissionDeniedError
 
 private val FEED_OPTION_ROW_HEIGHT = 48.dp
 private val FEED_OPTION_ROW_SPACING = 16.dp
@@ -217,6 +219,13 @@ private fun AddFeedContent(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
       )
+
+    LocalNetworkPermissionDialog(
+      prompt = state.localNetworkPermissionPrompt,
+      onConfirm = { dispatch(AddFeedEvent.OnLocalNetworkPermissionConfirm) },
+      onOpenSettings = { dispatch(AddFeedEvent.OnOpenLocalNetworkSettings) },
+      onDismiss = { dispatch(AddFeedEvent.OnLocalNetworkPermissionDismissed) },
+    )
 
     ModalSheet(
       modifier = Modifier.then(modifier),
@@ -446,7 +455,7 @@ private fun ColumnScope.FeedDetailsStep(
     if (isNotificationsSupported) {
       FeedOptionSwitch(
         title = stringResource(Res.string.enableNotifications),
-        checked = addedFeed.enableNotifications,
+        checked = state.globalNotificationsEnabled && addedFeed.enableNotifications,
         onValueChanged = { dispatch(AddFeedEvent.NotificationsToggled(it)) },
       )
     }
@@ -633,6 +642,8 @@ private fun errorMessageForErrorType(errorType: AddFeedErrorType): String {
     is AddFeedErrorType.ServerError ->
       stringResource(Res.string.errorServer, errorType.statusCode.value)
     AddFeedErrorType.TooManyRedirects -> stringResource(Res.string.errorTooManyRedirects)
+    AddFeedErrorType.LocalNetworkPermissionDenied ->
+      stringResource(Res.string.localNetworkPermissionDeniedError)
     is AddFeedErrorType.UnAuthorized ->
       stringResource(Res.string.errorUnAuthorized, errorType.statusCode.value)
     is AddFeedErrorType.UnknownHttpStatusError ->

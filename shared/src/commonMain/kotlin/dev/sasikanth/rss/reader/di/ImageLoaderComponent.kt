@@ -21,9 +21,15 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
+import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import coil3.svg.SvgDecoder
 import dev.sasikanth.rss.reader.app.AppInfo
+import dev.sasikanth.rss.reader.components.image.ImageFetchRetryInterceptor
 import dev.sasikanth.rss.reader.components.image.YouTubeThumbnailInterceptor
+import dev.sasikanth.rss.reader.components.image.imageHttpClient
+import dev.sasikanth.rss.reader.data.audio.AudioDownloadArtworkPrefetcher
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.favicons.FavIconImageLoader
 import kotlinx.coroutines.Dispatchers
@@ -42,13 +48,16 @@ interface ImageLoaderComponent : ImageLoaderPlatformComponent {
   @Provides
   @AppScope
   fun imageLoader(platformContext: PlatformContext, appInfo: AppInfo): ImageLoader {
-    FavIconImageLoader.configure(cachePath = appInfo.cachePath())
+    val userAgent = "Twine/${appInfo.versionName}"
+    FavIconImageLoader.configure(cachePath = appInfo.cachePath(), userAgent = userAgent)
 
     return ImageLoader.Builder(platformContext)
       .decoderCoroutineContext(sharedImageDecoderDispatcher)
       .components {
+        add(KtorNetworkFetcherFactory(httpClient = { imageHttpClient(userAgent) }))
         add(SvgDecoder.Factory())
         add(YouTubeThumbnailInterceptor())
+        add(ImageFetchRetryInterceptor())
       }
       .memoryCache { MemoryCache.Builder().maxSizePercent(platformContext, percent = 0.20).build() }
       .diskCache {
@@ -58,5 +67,21 @@ interface ImageLoaderComponent : ImageLoaderPlatformComponent {
           .build()
       }
       .build()
+  }
+
+  @Provides
+  @AppScope
+  fun providesAudioDownloadArtworkPrefetcher(
+    platformContext: PlatformContext,
+    imageLoader: ImageLoader,
+  ): AudioDownloadArtworkPrefetcher = AudioDownloadArtworkPrefetcher { artworkUrl ->
+    imageLoader.execute(
+      ImageRequest.Builder(platformContext)
+        .data(artworkUrl)
+        .diskCacheKey(artworkUrl)
+        .memoryCachePolicy(CachePolicy.DISABLED)
+        .diskCachePolicy(CachePolicy.ENABLED)
+        .build()
+    )
   }
 }

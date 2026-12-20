@@ -17,8 +17,6 @@
 
 package dev.sasikanth.rss.reader.accountselection.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +29,6 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,7 +44,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -73,24 +69,24 @@ import dev.sasikanth.rss.reader.resources.icons.Freshrss
 import dev.sasikanth.rss.reader.resources.icons.GoogleDrive
 import dev.sasikanth.rss.reader.resources.icons.Home
 import dev.sasikanth.rss.reader.resources.icons.Miniflux
-import dev.sasikanth.rss.reader.resources.icons.StarShine
+import dev.sasikanth.rss.reader.resources.icons.NextcloudNews
+import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.accountSelectionCloudSync
-import twine.shared.generated.resources.accountSelectionCloudSyncDesc
 import twine.shared.generated.resources.accountSelectionDropboxFreeSubtitle
 import twine.shared.generated.resources.accountSelectionLocal
 import twine.shared.generated.resources.accountSelectionLocalAccount
-import twine.shared.generated.resources.accountSelectionLocalDesc
 import twine.shared.generated.resources.accountSelectionLocalFreeSubtitle
 import twine.shared.generated.resources.accountSelectionProFooterAction
-import twine.shared.generated.resources.accountSelectionProFooterTitle
-import twine.shared.generated.resources.accountSelectionSubtitle
 import twine.shared.generated.resources.accountSelectionTitle
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.settingsSyncBazQux
@@ -98,6 +94,7 @@ import twine.shared.generated.resources.settingsSyncDropbox
 import twine.shared.generated.resources.settingsSyncFreshRSS
 import twine.shared.generated.resources.settingsSyncGoogleDrive
 import twine.shared.generated.resources.settingsSyncMiniflux
+import twine.shared.generated.resources.settingsSyncNextcloudNews
 
 @Composable
 internal fun AccountSelectionScreen(
@@ -108,6 +105,7 @@ internal fun AccountSelectionScreen(
   openFreshRssLogin: () -> Unit,
   openMinifluxLogin: () -> Unit,
   openBazQuxLogin: () -> Unit,
+  openNextcloudNewsLogin: () -> Unit,
   goBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -126,13 +124,14 @@ internal fun AccountSelectionScreen(
         AccountSelectionEffect.OpenFreshRssLogin -> openFreshRssLogin()
         AccountSelectionEffect.OpenMinifluxLogin -> openMinifluxLogin()
         AccountSelectionEffect.OpenBazQuxLogin -> openBazQuxLogin()
+        AccountSelectionEffect.OpenNextcloudNewsLogin -> openNextcloudNewsLogin()
       }
     }
   }
 
   LaunchedEffect(state.authUrlToOpen) {
     state.authUrlToOpen?.let { url ->
-      linkHandler.openLink(url, useInAppBrowser = true)
+      linkHandler.openLink(url, useInAppBrowser = platform is Platform.Apple)
       viewModel.dispatch(AccountSelectionEvent.ClearAuthUrl)
     }
   }
@@ -181,15 +180,6 @@ private fun AccountSelectionContent(
           style = MaterialTheme.typography.headlineSmall,
           color = AppTheme.colorScheme.onSurface,
         )
-
-        Spacer(Modifier.size(8.dp))
-
-        Text(
-          modifier = Modifier.padding(horizontal = 24.dp),
-          text = stringResource(Res.string.accountSelectionSubtitle),
-          style = MaterialTheme.typography.bodyMedium,
-          color = AppTheme.colorScheme.onSurfaceVariant,
-        )
       }
     },
   ) { padding ->
@@ -210,8 +200,6 @@ private fun AccountSelectionContent(
         ),
     ) {
       item { SubHeader(text = stringResource(Res.string.accountSelectionLocal)) }
-
-      item { SectionDescription(text = stringResource(Res.string.accountSelectionLocalDesc)) }
 
       item {
         AccountItem(
@@ -236,8 +224,6 @@ private fun AccountSelectionContent(
 
       item { SubHeader(text = stringResource(Res.string.accountSelectionCloudSync)) }
 
-      item { SectionDescription(text = stringResource(Res.string.accountSelectionCloudSyncDesc)) }
-
       items(availableProviders.toList()) { provider ->
         val label =
           when (provider.cloudService) {
@@ -246,6 +232,7 @@ private fun AccountSelectionContent(
             ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
             ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
             ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
+            ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
           }
 
         val subtitle =
@@ -262,6 +249,7 @@ private fun AccountSelectionContent(
             ServiceType.MINIFLUX -> TwineIcons.Miniflux
             ServiceType.GOOGLE_DRIVE -> TwineIcons.GoogleDrive
             ServiceType.BAZQUX -> TwineIcons.Bazqux
+            ServiceType.NEXTCLOUD_NEWS -> TwineIcons.NextcloudNews
           }
 
         AccountItem(
@@ -276,57 +264,30 @@ private fun AccountSelectionContent(
 
       if (!state.isSubscribed) {
         item {
-          val cardShape = MaterialTheme.shapes.large
-          Column(
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = AppTheme.colorScheme.outlineVariant,
+          )
+        }
+
+        item {
+          Box(
             modifier =
               Modifier.fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-                .clip(cardShape)
-                .background(AppTheme.colorScheme.surfaceContainerLow, cardShape)
-                .border(1.dp, AppTheme.colorScheme.outlineVariant, cardShape)
                 .clickable(onClick = openPaywall)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp)
           ) {
             Text(
-              text = stringResource(Res.string.accountSelectionProFooterTitle),
-              style = MaterialTheme.typography.bodyMedium,
-              color = AppTheme.colorScheme.onSurfaceVariant,
+              text = stringResource(Res.string.accountSelectionProFooterAction),
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = AppTheme.colorScheme.primary,
             )
-
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Icon(
-                modifier = Modifier.size(16.dp),
-                imageVector = TwineIcons.StarShine,
-                contentDescription = null,
-                tint = AppTheme.colorScheme.primary,
-              )
-
-              Text(
-                text = stringResource(Res.string.accountSelectionProFooterAction),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = AppTheme.colorScheme.primary,
-              )
-            }
           }
         }
       }
     }
   }
-}
-
-@Composable
-private fun SectionDescription(text: String, modifier: Modifier = Modifier) {
-  Text(
-    text = text,
-    style = MaterialTheme.typography.bodyMedium,
-    color = AppTheme.colorScheme.onSurfaceVariant,
-    modifier = modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
-  )
 }
 
 @Composable
@@ -379,16 +340,37 @@ private fun AccountItem(
   }
 }
 
-@Preview(locale = "en")
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable
 private fun AccountSelectionPreview() {
-  AppTheme {
+  val previewProviders =
+    setOf(
+      previewProvider(ServiceType.DROPBOX, isPremium = false),
+      previewProvider(ServiceType.FRESH_RSS, isPremium = true),
+      previewProvider(ServiceType.MINIFLUX, isPremium = true),
+      previewProvider(ServiceType.BAZQUX, isPremium = true),
+      previewProvider(ServiceType.NEXTCLOUD_NEWS, isPremium = true),
+      previewProvider(ServiceType.GOOGLE_DRIVE, isPremium = true),
+    )
+  AppTheme(useDarkTheme = false) {
     AccountSelectionContent(
       state = AccountSelectionState.DEFAULT,
-      availableProviders = emptySet(),
+      availableProviders = previewProviders,
       dispatch = {},
       openPaywall = {},
       goBack = {},
     )
   }
 }
+
+private fun previewProvider(service: ServiceType, isPremium: Boolean): CloudServiceProvider =
+  object : CloudServiceProvider {
+    override val cloudService: ServiceType = service
+    override val isPremium: Boolean = isPremium
+
+    override fun isSignedIn(): Flow<Boolean> = emptyFlow()
+
+    override suspend fun isSignedInImmediate(): Boolean = false
+
+    override suspend fun signOut() {}
+  }

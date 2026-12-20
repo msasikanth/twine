@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
@@ -65,6 +66,8 @@ internal fun DeleteAppDataSettingItem(modifier: Modifier = Modifier, onClick: ()
 
 @Composable
 internal fun DeleteAppDataConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+  SuppressShortcuts()
+
   AlertDialog(
     onDismissRequest = onDismiss,
     confirmButton = {

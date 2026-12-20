@@ -1,0 +1,31 @@
+name: Discovery Feeds Check
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'shared/src/commonMain/composeResources/files/discovery_feeds.json'
+      - 'shared/src/commonMain/composeResources/files/discovery_collections.json'
+      - 'scripts/discovery_feeds.py'
+
+concurrency:
+  group: discovery-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate discovery catalog
+        run: python3 scripts/discovery_feeds.py validate
+
+      - name: Check added or modified feeds
+        run: python3 scripts/discovery_feeds.py check --git-diff "origin/${{ github.base_ref }}" --github-summary

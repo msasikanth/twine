@@ -595,6 +595,74 @@ class ReaderPostSessionCoordinatorTest {
     assertEquals(setOf("post-1"), exitMarkedIds)
   }
 
+  @Test
+  fun samePostIndexShiftDoesNotRepublishSelectedPostButUpdatesExitIndex() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+
+    val session = shared.session(sessionScope, dispatcher, initialPostIndex = 2, "post-a")
+    session.visit("post-a", 2)
+    runCurrent()
+    assertEquals(SelectedPost(index = 2, id = "post-a"), shared.selectedPost.selectedPost.value)
+
+    shared.selectedPost.updateSelectedPost(index = 0, postId = "new-top", scrollOffset = 0)
+
+    session.visit("post-a", 12)
+    runCurrent()
+    assertEquals(
+      SelectedPost(index = 0, id = "new-top", scrollOffset = 0),
+      shared.selectedPost.selectedPost.value,
+    )
+
+    session.visit("post-b", 13)
+    runCurrent()
+    assertEquals(SelectedPost(index = 13, id = "post-b"), shared.selectedPost.selectedPost.value)
+
+    session.visit("post-b", 20)
+    runCurrent()
+
+    sessionScope.cancel()
+    session.onClear {}
+    runCurrent()
+    assertEquals(SelectedPost(index = 20, id = "post-b"), shared.selectedPost.selectedPost.value)
+  }
+
+  @Test
+  fun reanchorAfterAutoSelectUserInteractionDoesNotRepublishSelectedPost() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+
+    val session =
+      shared.session(
+        sessionScope = sessionScope,
+        dispatcher = dispatcher,
+        initialPostIndex = 0,
+        initialPostId = "post-0",
+        deferMarkReadForInitialPost = true,
+      )
+
+    session.visit("post-0", 0)
+    runCurrent()
+    session.onUserInteracted()
+    runCurrent()
+    assertEquals(SelectedPost(index = 0, id = "post-0"), shared.selectedPost.selectedPost.value)
+
+    shared.selectedPost.updateSelectedPost(index = 0, postId = "new-top", scrollOffset = 0)
+
+    session.visit("post-0", 10)
+    runCurrent()
+    assertEquals(
+      SelectedPost(index = 0, id = "new-top", scrollOffset = 0),
+      shared.selectedPost.selectedPost.value,
+    )
+
+    sessionScope.cancel()
+    session.onClear {}
+    runCurrent()
+  }
+
   private class SharedReaderObservables {
     val activeReaderPost = ObservableActiveReaderPost()
     val selectedPost = ObservableSelectedPost()

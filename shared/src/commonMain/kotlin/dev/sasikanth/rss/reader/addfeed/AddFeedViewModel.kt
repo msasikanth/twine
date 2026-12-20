@@ -23,19 +23,26 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionResult
+import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
+import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.FeedAddResult
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.exceptions.XmlParsingError
 import dev.sasikanth.rss.reader.logging.CrashReporter
+import dev.sasikanth.rss.reader.notifications.Notifier
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -55,6 +62,9 @@ class AddFeedViewModel(
   private val feedFetcher: FeedFetcher,
   private val syncCoordinator: SyncCoordinator,
   private val settingsRepository: SettingsRepository,
+  private val refreshPolicy: RefreshPolicy,
+  private val localNetworkPermissionManager: LocalNetworkPermissionManager,
+  private val notifier: Notifier,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(AddFeedState.DEFAULT)
@@ -65,6 +75,7 @@ class AddFeedViewModel(
   val effects: SharedFlow<AddFeedEffect> = _effects.asSharedFlow()
 
   private val selectedGroupIds = MutableStateFlow(emptySet<String>())
+  private var pendingFeedRequest: Pair<String, String?>? = null
 
   init {
     val groupsFlow =
@@ -83,6 +94,12 @@ class AddFeedViewModel(
           }
         }
         .collect { groups -> _state.update { it.copy(selectedFeedGroups = groups.toSet()) } }
+    }
+
+    viewModelScope.launch {
+      settingsRepository.enableNotifications.collect { globalNotificationsEnabled ->
+        _state.update { it.copy(globalNotificationsEnabled = globalNotificationsEnabled) }
+      }
     }
   }
 
@@ -106,6 +123,16 @@ class AddFeedViewModel(
       AddFeedEvent.MarkGoBackAsDone -> {
         _state.update { it.copy(goBack = false) }
       }
+      AddFeedEvent.OnLocalNetworkPermissionConfirm -> onLocalNetworkPermissionConfirm()
+      AddFeedEvent.OnOpenLocalNetworkSettings -> {
+        pendingFeedRequest = null
+        _state.update { it.copy(localNetworkPermissionPrompt = null) }
+        localNetworkPermissionManager.openAppSettings()
+      }
+      AddFeedEvent.OnLocalNetworkPermissionDismissed -> {
+        pendingFeedRequest = null
+        _state.update { it.copy(localNetworkPermissionPrompt = null) }
+      }
     }
   }
 
@@ -123,8 +150,25 @@ class AddFeedViewModel(
 
   private fun notificationsToggled(value: Boolean) {
     val addedFeed = _state.value.addedFeed ?: return
-    _state.update { it.copy(addedFeed = addedFeed.copy(enableNotifications = value)) }
-    viewModelScope.launch { rssRepository.updateFeedEnableNotifications(addedFeed.id, value) }
+    viewModelScope.launch {
+      if (value && !_state.value.globalNotificationsEnabled) {
+        val granted = notifier.requestPermission()
+        if (granted) {
+          rssRepository.disableNotificationsForFeeds()
+          rssRepository.updateFeedEnableNotifications(addedFeed.id, true)
+          settingsRepository.toggleNotifications(true)
+          _state.update {
+            it.copy(
+              globalNotificationsEnabled = true,
+              addedFeed = it.addedFeed?.copy(enableNotifications = true),
+            )
+          }
+        }
+      } else {
+        _state.update { it.copy(addedFeed = it.addedFeed?.copy(enableNotifications = value)) }
+        rssRepository.updateFeedEnableNotifications(addedFeed.id, value)
+      }
+    }
   }
 
   private fun doneClicked() {
@@ -194,11 +238,19 @@ class AddFeedViewModel(
     if (feedLink.isBlank()) return
 
     viewModelScope.launch {
-      _state.update { it.copy(feedFetchingState = FeedFetchingState.Loading) }
+      _state.update { it.copy(feedFetchingState = FeedFetchingState.Loading, error = null) }
 
       try {
+        if (localNetworkPermissionManager.requiresPermissionForUrl(feedLink)) {
+          pendingFeedRequest = feedLink to title
+          _state.update {
+            it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale)
+          }
+          return@launch
+        }
+
         when (val feedFetchResult = feedFetcher.fetch(url = feedLink)) {
-          is FeedFetchResult.Error -> handleNetworkErrors(feedFetchResult, feedLink)
+          is FeedFetchResult.Error -> handleNetworkErrors(feedFetchResult, feedLink, title)
           is FeedFetchResult.HttpStatusError -> handleHttpStatusErrors(feedFetchResult)
           is FeedFetchResult.TooManyRedirects -> {
             _state.update { it.copy(error = AddFeedErrorType.TooManyRedirects) }
@@ -210,6 +262,7 @@ class AddFeedViewModel(
                 settingsRepository.showFeedFavIcon.first() &&
                   !UrlUtils.prefersFeedProvidedIcon(feedPayload.link)
               val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
+              val globalNotificationsEnabled = settingsRepository.enableNotifications.first()
               val feedId =
                 rssRepository.upsertFeedWithPosts(
                   feedPayload = feedPayload,
@@ -217,8 +270,10 @@ class AddFeedViewModel(
                   showWebsiteFavIcon = showWebsiteFavIcon,
                   alwaysFetchSourceArticle = alwaysFetchSourceArticle,
                 )
+              refreshPolicy.updateLastRefreshedAt()
               _state.update {
                 it.copy(
+                  globalNotificationsEnabled = globalNotificationsEnabled,
                   addedFeed =
                     AddedFeed(
                       id = feedId,
@@ -228,7 +283,7 @@ class AddFeedViewModel(
                       showFeedFavIcon = showWebsiteFavIcon,
                       alwaysFetchSourceArticle = alwaysFetchSourceArticle,
                       enableNotifications = true,
-                    )
+                    ),
                 )
               }
               _effects.emit(AddFeedEffect.RequestInAppRating)
@@ -238,27 +293,64 @@ class AddFeedViewModel(
           }
         }
       } catch (e: Exception) {
-        CrashReporter.setCustomValue(section = "AddingFeed", key = "feed_url", value = feedLink)
-        CrashReporter.log(e)
-        _state.update { it.copy(error = AddFeedErrorType.Unknown(e)) }
+        if (e is CancellationException) throw e
+        if (e.isLocalNetworkPermissionRequired()) {
+          pendingFeedRequest = feedLink to title
+          _state.update {
+            it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale)
+          }
+        } else {
+          CrashReporter.setCustomValue(section = "AddingFeed", key = "feed_url", value = feedLink)
+          CrashReporter.log(e)
+          _state.update { it.copy(error = AddFeedErrorType.Unknown(e)) }
+        }
       } finally {
         _state.update { it.copy(feedFetchingState = FeedFetchingState.Idle) }
       }
     }
   }
 
-  private fun handleNetworkErrors(error: FeedFetchResult.Error, feedLink: String) {
-    when (error.exception) {
-      is UnsupportedOperationException -> {
+  private fun onLocalNetworkPermissionConfirm() {
+    _state.update { it.copy(localNetworkPermissionPrompt = null) }
+    viewModelScope.launch {
+      when (localNetworkPermissionManager.requestPermission()) {
+        LocalNetworkPermissionResult.Granted -> {
+          val pending = pendingFeedRequest
+          pendingFeedRequest = null
+          if (pending != null) {
+            addFeed(feedLink = pending.first, title = pending.second)
+          }
+        }
+        LocalNetworkPermissionResult.Denied -> {
+          pendingFeedRequest = null
+          _state.update { it.copy(error = AddFeedErrorType.LocalNetworkPermissionDenied) }
+        }
+        LocalNetworkPermissionResult.PermanentlyDenied -> {
+          _state.update {
+            it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.OpenSettings)
+          }
+        }
+      }
+    }
+  }
+
+  private fun handleNetworkErrors(error: FeedFetchResult.Error, feedLink: String, title: String?) {
+    when {
+      error.exception.isLocalNetworkPermissionRequired() -> {
+        pendingFeedRequest = feedLink to title
+        _state.update {
+          it.copy(localNetworkPermissionPrompt = LocalNetworkPermissionPrompt.Rationale)
+        }
+      }
+      error.exception is UnsupportedOperationException -> {
         _state.update { it.copy(error = AddFeedErrorType.UnknownFeedType) }
       }
-      is XmlParsingError -> {
+      error.exception is XmlParsingError -> {
         CrashReporter.setCustomValue("AddingFeed", key = "feed_url", value = feedLink)
         CrashReporter.log(error.exception)
         _state.update { it.copy(error = AddFeedErrorType.FailedToParseXML) }
       }
-      is ConnectTimeoutException,
-      is SocketTimeoutException -> {
+      error.exception is ConnectTimeoutException || error.exception is SocketTimeoutException -> {
         _state.update { it.copy(error = AddFeedErrorType.Timeout) }
       }
       else -> {

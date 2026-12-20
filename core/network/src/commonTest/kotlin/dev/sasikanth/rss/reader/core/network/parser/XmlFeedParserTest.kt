@@ -1457,4 +1457,125 @@ class XmlFeedParserTest {
 
     assertEquals(listOf("RDF Creator"), rdfPost.authors)
   }
+
+  @Test
+  fun parsesPodcastAudioDurationInRssAndAtomItems() = runTest {
+    val rssXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0"
+        xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+        xmlns:media="http://search.yahoo.com/mrss/">
+        <channel>
+          <title>Duration Podcast</title>
+          <link>https://example.com</link>
+          <description>Desc</description>
+          <item>
+            <title>Seconds</title>
+            <link>https://example.com/ep1</link>
+            <enclosure url="https://example.com/ep1.mp3" type="audio/mpeg" />
+            <itunes:duration>4523</itunes:duration>
+          </item>
+          <item>
+            <title>Minutes Seconds</title>
+            <link>https://example.com/ep2</link>
+            <enclosure url="https://example.com/ep2.mp3" type="audio/mpeg" />
+            <itunes:duration>75:23</itunes:duration>
+          </item>
+          <item>
+            <title>Hours Minutes Seconds</title>
+            <link>https://example.com/ep3</link>
+            <enclosure url="https://example.com/ep3.mp3" type="audio/mpeg" />
+            <itunes:duration>01:15:23</itunes:duration>
+          </item>
+          <item>
+            <title>ISO Duration</title>
+            <link>https://example.com/ep4</link>
+            <enclosure url="https://example.com/ep4.mp3" type="audio/mpeg" />
+            <itunes:duration>PT1H15M23S</itunes:duration>
+          </item>
+          <item>
+            <title>Zero And Invalid</title>
+            <link>https://example.com/ep5</link>
+            <enclosure url="https://example.com/ep5.mp3" type="audio/mpeg" />
+            <itunes:duration>0</itunes:duration>
+          </item>
+          <item>
+            <title>Invalid</title>
+            <link>https://example.com/ep6</link>
+            <enclosure url="https://example.com/ep6.mp3" type="audio/mpeg" />
+            <itunes:duration>not-a-duration</itunes:duration>
+          </item>
+          <item>
+            <title>Media Content Fallback</title>
+            <link>https://example.com/ep7</link>
+            <itunes:duration>0</itunes:duration>
+            <media:content url="https://example.com/ep7.mp3" medium="audio" duration="2400" />
+          </item>
+          <item>
+            <title>Media Group Fallback</title>
+            <link>https://example.com/ep8</link>
+            <media:group>
+              <media:content url="https://example.com/ep8.mp3" type="audio/mpeg" duration="1800" />
+            </media:group>
+          </item>
+          <item>
+            <title>Non Audio Item</title>
+            <link>https://example.com/article</link>
+            <description>Body</description>
+            <itunes:duration>1200</itunes:duration>
+          </item>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val rssPosts =
+      xmlFeedParser
+        .parse(ByteReadChannel(rssXml.toByteArray()), feedUrl, Charsets.UTF8)
+        .posts
+        .toList()
+
+    assertEquals(4_523_000L, rssPosts[0].audioDuration)
+    assertEquals(4_523_000L, rssPosts[1].audioDuration)
+    assertEquals(4_523_000L, rssPosts[2].audioDuration)
+    assertEquals(4_523_000L, rssPosts[3].audioDuration)
+    assertEquals(0L, rssPosts[4].audioDuration)
+    assertEquals(0L, rssPosts[5].audioDuration)
+    assertEquals(2_400_000L, rssPosts[6].audioDuration)
+    assertEquals(1_800_000L, rssPosts[7].audioDuration)
+    assertEquals(0L, rssPosts[8].audioDuration)
+
+    val atomXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom"
+        xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+        xmlns:media="http://search.yahoo.com/mrss/">
+        <title>Atom Podcast</title>
+        <link href="https://example.com/" />
+        <entry>
+          <title>Atom iTunes</title>
+          <link rel="alternate" href="https://example.com/a1" />
+          <link rel="enclosure" type="audio/mpeg" href="https://example.com/a1.mp3" />
+          <itunes:duration>00:42:10</itunes:duration>
+        </entry>
+        <entry>
+          <title>Atom Media Content</title>
+          <link rel="alternate" href="https://example.com/a2" />
+          <media:content url="https://example.com/a2.mp3" medium="audio" duration="900" />
+        </entry>
+      </feed>
+      """
+        .trimIndent()
+
+    val atomPosts =
+      xmlFeedParser
+        .parse(ByteReadChannel(atomXml.toByteArray()), feedUrl, Charsets.UTF8)
+        .posts
+        .toList()
+
+    assertEquals(2_530_000L, atomPosts[0].audioDuration)
+    assertEquals(900_000L, atomPosts[1].audioDuration)
+  }
 }

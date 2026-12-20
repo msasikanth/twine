@@ -63,11 +63,14 @@ import dev.sasikanth.rss.reader.blockedwords.BlockedWordsScreen
 import dev.sasikanth.rss.reader.blockedwords.BlockedWordsViewModel
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
 import dev.sasikanth.rss.reader.bookmarks.ui.BookmarksScreen
+import dev.sasikanth.rss.reader.commands.MainCommandBridge
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.debug.DebugSettingsViewModel
 import dev.sasikanth.rss.reader.debug.ui.DebugSettingsScreen
 import dev.sasikanth.rss.reader.discovery.DiscoveryViewModel
 import dev.sasikanth.rss.reader.discovery.ui.DiscoveryScreen
+import dev.sasikanth.rss.reader.downloads.DownloadsViewModel
+import dev.sasikanth.rss.reader.downloads.ui.DownloadsScreen
 import dev.sasikanth.rss.reader.feed.FeedViewModel
 import dev.sasikanth.rss.reader.feed.ui.FeedInfoBottomSheet
 import dev.sasikanth.rss.reader.feedhealth.FeedHealthViewModel
@@ -77,8 +80,6 @@ import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.freshrss.ui.FRESH_RSS_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.freshrss.ui.FreshRssLoginScreen
-import dev.sasikanth.rss.reader.group.GroupViewModel
-import dev.sasikanth.rss.reader.group.ui.GroupScreen
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionSheet
 import dev.sasikanth.rss.reader.groupselection.ui.SELECTED_GROUPS_KEY
@@ -89,6 +90,9 @@ import dev.sasikanth.rss.reader.main.ui.MainScreen
 import dev.sasikanth.rss.reader.miniflux.MinifluxLoginViewModel
 import dev.sasikanth.rss.reader.miniflux.ui.MINIFLUX_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.miniflux.ui.MinifluxLoginScreen
+import dev.sasikanth.rss.reader.nextcloudnews.NextcloudNewsLoginViewModel
+import dev.sasikanth.rss.reader.nextcloudnews.ui.NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY
+import dev.sasikanth.rss.reader.nextcloudnews.ui.NextcloudNewsLoginScreen
 import dev.sasikanth.rss.reader.onboarding.OnboardingPlansViewModel
 import dev.sasikanth.rss.reader.onboarding.OnboardingViewModel
 import dev.sasikanth.rss.reader.onboarding.ui.OnboardingPlansScreen
@@ -104,6 +108,7 @@ import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.ui.ImageViewerScreen
 import dev.sasikanth.rss.reader.reader.ui.ReaderScreen
+import dev.sasikanth.rss.reader.search.SearchEvent
 import dev.sasikanth.rss.reader.search.SearchViewModel
 import dev.sasikanth.rss.reader.search.ui.SearchScreen
 import dev.sasikanth.rss.reader.settings.SettingsEvent
@@ -207,6 +212,7 @@ fun EntryProviderScope<NavKey>.accountSelectionScreen(
       openFreshRssLogin = { navigator.navigate(Screen.FreshRssLogin) },
       openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
       openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
+      openNextcloudNewsLogin = { navigator.navigate(Screen.NextcloudNewsLogin) },
       goBack = { navigator.goBack() },
     )
   }
@@ -222,6 +228,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   feedsViewModel: () -> FeedsViewModel,
   searchViewModel: () -> SearchViewModel,
   bookmarksViewModel: () -> BookmarksViewModel,
+  downloadsViewModel: () -> DownloadsViewModel,
   settingsViewModel: () -> SettingsViewModel,
   discoveryViewModel: () -> DiscoveryViewModel,
   statisticsViewModel: () -> StatisticsViewModel,
@@ -235,6 +242,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   hasFloatingDrawerDeck: State<Boolean>,
   isTwoPane: State<Boolean>,
   foldablePaneHostState: FoldablePaneHostState,
+  mainCommandBridge: MainCommandBridge,
   autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit,
 ) {
   entry<Screen.Main>(
@@ -288,6 +296,12 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
             top.isPrimarySettingsDetailRoute()
         }
       }
+    val isReaderDetailOpen by
+      remember(navigator) {
+        derivedStateOf {
+          navigator.backStack.lastOrNull { !it.isBottomSheetOverlay() } is Screen.Reader
+        }
+      }
     val floatingPaneEnabled = isFloatingPaneLayout.value
     val floatingDrawerEnabled = hasFloatingDrawerDeck.value
     val twoPaneActive = isTwoPane.value
@@ -338,6 +352,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           startTab = startTab,
           foldablePaneHostState = if (floatingPaneEnabled) foldablePaneHostState else null,
           isTwoPane = twoPaneActive,
+          mainCommandBridge = mainCommandBridge,
           onLeaveDestination = {
             navigator.popUpTo(Screen.Main::class, inclusive = false)
             foldablePaneHostState.isAutoSelectedReader = false
@@ -353,10 +368,15 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 .map { it.activeSource?.id }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect {
+                .collect { activeSourceId ->
                   foldablePaneHostState.lastAutoSelectedKey = null
                   foldablePaneHostState.isAutoSelectedReader = false
-                  if (navigator.backStack.lastOrNull() is Screen.Reader) {
+                  val top = navigator.backStack.lastOrNull()
+                  if (
+                    top is Screen.Reader &&
+                      !(activeSourceId == null &&
+                        top.readerScreenArgs.fromScreen == FromScreen.AudioPlayer)
+                  ) {
                     navigator.goBack()
                   }
                 }
@@ -394,10 +414,21 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   "home:${homeState.activeSource?.id}:${homeState.postsType}:${homeState.postsSortOrder}",
                 )
               },
+              showNowPlaying = !(twoPaneActive && isReaderDetailOpen),
+              shortcutsEnabled = isMainActive,
             )
           },
           searchContent = { goBack ->
             val viewModel = viewModel { searchViewModel() }
+
+            LaunchedEffect(mainCommandBridge, viewModel) {
+              mainCommandBridge.pendingSavedSearch.collect { request ->
+                if (request != null) {
+                  viewModel.dispatch(SearchEvent.ApplySavedSearch(request.savedSearch))
+                  mainCommandBridge.consumePendingSavedSearch(request.token)
+                }
+              }
+            }
 
             SearchScreen(
               searchViewModel = viewModel,
@@ -436,6 +467,26 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               },
             )
           },
+          downloadsContent = { goBack ->
+            val viewModel = viewModel { downloadsViewModel() }
+
+            DownloadsScreen(
+              downloadsViewModel = viewModel,
+              goBack = goBack,
+              openPost = { index, post -> openPost(index, post, FromScreen.Downloads) },
+              modifier = screenModifier,
+              useMenuIcon = floatingDrawerEnabled,
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              onDownloadsAvailabilityChanged = { foldablePaneHostState.downloadsAvailability = it },
+              canAutoSelectFirstPost =
+                floatingPaneEnabled &&
+                  foldablePaneHostState.selectedDestination == MainDestination.Downloads &&
+                  !isDetailOpen,
+              onAutoSelectFirstPost = { index, post ->
+                autoSelectPost(index, post, FromScreen.Downloads, "downloads")
+              },
+            )
+          },
           settingsContent = { goBack ->
             val viewModel = viewModel { settingsViewModel() }
 
@@ -462,6 +513,14 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 .onEach {
                   viewModel.dispatch(SettingsEvent.TriggerSync)
                   navigator.consumeResult(BAZQUX_LOGIN_SUCCESS_KEY)
+                }
+                .launchIn(this)
+              navigator
+                .result(NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY)
+                .filter { it }
+                .onEach {
+                  viewModel.dispatch(SettingsEvent.TriggerSync)
+                  navigator.consumeResult(NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY)
                 }
                 .launchIn(this)
             }
@@ -529,7 +588,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           },
           openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
           openFeedHealth = { navigator.navigate(Screen.FeedHealth) },
-          openGroupScreen = { groupId -> navigator.navigate(Screen.FeedGroup(groupId)) },
           openGroupSelectionSheet = { feedsViewModel.dispatch(FeedsEvent.OnAddToGroupClicked) },
           openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
           openPaywall = { navigator.navigate(Screen.Paywall) },
@@ -625,6 +683,8 @@ fun EntryProviderScope<NavKey>.settingsServicesScreen(
         openFreshRssLogin = { navigator.navigate(Screen.FreshRssLogin) },
         openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
         openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
+        openNextcloudNewsLogin = { navigator.navigate(Screen.NextcloudNewsLogin) },
+        openDownloads = { navigator.navigate(Screen.Downloads) },
         showNavigationIcon = !twoPaneActive,
       )
     }
@@ -749,11 +809,31 @@ fun EntryProviderScope<NavKey>.bazQuxLoginScreen(
   }
 }
 
+fun EntryProviderScope<NavKey>.nextcloudNewsLoginScreen(
+  nextcloudNewsLoginViewModel: () -> NextcloudNewsLoginViewModel,
+  navigator: AppNavigator,
+  modifier: Modifier = Modifier,
+) {
+  entry<Screen.NextcloudNewsLogin> {
+    val viewModel = viewModel { nextcloudNewsLoginViewModel() }
+    NextcloudNewsLoginScreen(
+      modifier = modifier,
+      viewModel = viewModel,
+      onLoginSuccess = {
+        navigator.setResult(NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY, true)
+        navigator.goBack()
+      },
+      goBack = { navigator.goBack() },
+    )
+  }
+}
+
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 internal fun EntryProviderScope<NavKey>.readerScreen(
   readerViewModel: (SavedStateHandle) -> ReaderViewModel,
   readerPageViewModel: (ResolvedPost) -> ReaderPageViewModel,
   navigator: AppNavigator,
+  openCurrentlyPlaying: () -> Unit,
   toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
   toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
   modifier: Modifier = Modifier,
@@ -798,6 +878,8 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
       )
     val floatingPaneEnabled = isFoldablePaneLayout.value
     val twoPaneActive = isTwoPane.value
+    val isTopReader by
+      remember(navigator) { derivedStateOf { navigator.backStack.lastOrNull() is Screen.Reader } }
 
     CompositionLocalProvider(
       LocalWindowSizeClass provides readerPaneSizeClass.value,
@@ -830,6 +912,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
             navigator.goBack()
           },
           openPaywall = { navigator.navigate(Screen.Paywall) },
+          openCurrentlyPlaying = openCurrentlyPlaying,
           onImageClick = { event ->
             postSharedTransitionState.onImageViewerOpened(event.sharedElementKey)
             navigator.navigate(
@@ -851,6 +934,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
               twoPaneActive = twoPaneActive,
               isReaderPaneExpanded = isReaderPaneExpanded.value,
               fromScreen = route.readerScreenArgs.fromScreen,
+              hasSettingsDetailParent = navigator.backStack.any { it.isSettingsDetailRoute() },
             ),
           isReaderPaneExpanded = isReaderPaneExpanded.value,
           toggleReaderPaneExpanded =
@@ -865,6 +949,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
           isAutoSelected = route.readerScreenArgs.isAutoSelected,
           promoteAutoSelectedTick = foldablePaneHostState.promoteAutoSelectedReaderTick,
           onUserInteracted = { foldablePaneHostState.isAutoSelectedReader = false },
+          shortcutsEnabled = isTopReader,
         )
       }
     }
@@ -947,19 +1032,6 @@ fun EntryProviderScope<NavKey>.aboutScreen(
   }
 }
 
-fun EntryProviderScope<NavKey>.feedGroupScreen(
-  groupViewModel: (SavedStateHandle) -> GroupViewModel,
-  navigator: AppNavigator,
-) {
-  entry<Screen.FeedGroup>(metadata = BottomSheetSceneStrategy.bottomSheet()) { feedGroupRoute ->
-    val viewModel = viewModel {
-      groupViewModel(SavedStateHandle(mapOf("id" to feedGroupRoute.groupId)))
-    }
-
-    GroupScreen(viewModel = viewModel, dismiss = { navigator.goBack() })
-  }
-}
-
 fun EntryProviderScope<NavKey>.feedHealthScreen(
   feedHealthViewModel: () -> FeedHealthViewModel,
   navigator: AppNavigator,
@@ -997,6 +1069,33 @@ fun EntryProviderScope<NavKey>.blockedWordsScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
+      )
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+internal fun EntryProviderScope<NavKey>.downloadsScreen(
+  modifier: Modifier = Modifier,
+  downloadsViewModel: () -> DownloadsViewModel,
+  openPost: (Int, ResolvedPost, FromScreen) -> Unit,
+  navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
+) {
+  entry<Screen.Downloads>(metadata = ListDetailSceneStrategy.detailPane()) {
+    val viewModel = viewModel { downloadsViewModel() }
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = isTwoPane.value,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
+      DownloadsScreen(
+        downloadsViewModel = viewModel,
+        goBack = { navigator.goBack() },
+        openPost = { index, post -> openPost(index, post, FromScreen.Downloads) },
+        modifier = modifier,
       )
     }
   }

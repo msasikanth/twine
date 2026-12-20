@@ -1,0 +1,297 @@
+CREATE TABLE audioDownload(
+  postId TEXT NOT NULL PRIMARY KEY,
+  audioUrl TEXT NOT NULL,
+  status TEXT NOT NULL,
+  localFileName TEXT,
+  totalBytes INTEGER NOT NULL DEFAULT 0,
+  downloadedBytes INTEGER NOT NULL DEFAULT 0,
+  createdAt INTEGER NOT NULL,
+  downloadedAt INTEGER
+);
+
+CREATE INDEX audio_download_status_date_index
+ON audioDownload(status, downloadedAt DESC, createdAt DESC);
+
+CREATE TRIGGER IF NOT EXISTS delete_audio_download_AFTER_DELETE
+AFTER DELETE ON post
+WHEN NOT EXISTS (SELECT 1 FROM post WHERE id = old.id)
+BEGIN
+  DELETE FROM audioDownload WHERE postId = old.id;
+END;
+
+upsert:
+INSERT INTO audioDownload(
+  postId,
+  audioUrl,
+  status,
+  localFileName,
+  totalBytes,
+  downloadedBytes,
+  createdAt,
+  downloadedAt
+)
+VALUES (
+  :postId,
+  :audioUrl,
+  :status,
+  :localFileName,
+  :totalBytes,
+  :downloadedBytes,
+  :createdAt,
+  :downloadedAt
+)
+ON CONFLICT(postId) DO UPDATE SET
+  audioUrl = excluded.audioUrl,
+  status = excluded.status,
+  localFileName = excluded.localFileName,
+  totalBytes = excluded.totalBytes,
+  downloadedBytes = excluded.downloadedBytes,
+  createdAt = excluded.createdAt,
+  downloadedAt = excluded.downloadedAt;
+
+updateProgress:
+UPDATE audioDownload
+SET
+  downloadedBytes = :downloadedBytes,
+  totalBytes = :totalBytes,
+  status = :status
+WHERE postId = :postId;
+
+markCompleted:
+UPDATE audioDownload
+SET
+  status = 'COMPLETED',
+  localFileName = :localFileName,
+  totalBytes = :totalBytes,
+  downloadedBytes = :totalBytes,
+  downloadedAt = :downloadedAt
+WHERE postId = :postId;
+
+markFailed:
+UPDATE audioDownload
+SET
+  status = 'FAILED',
+  localFileName = NULL,
+  downloadedBytes = 0
+WHERE postId = :postId;
+
+resetIncompleteToFailed:
+UPDATE audioDownload
+SET
+  status = 'FAILED',
+  localFileName = NULL,
+  downloadedBytes = 0
+WHERE status IN ('QUEUED', 'DOWNLOADING');
+
+deleteByPostId:
+DELETE FROM audioDownload
+WHERE postId = :postId;
+
+deleteAll:
+DELETE FROM audioDownload;
+
+getByPostId:
+SELECT * FROM audioDownload
+WHERE postId = :postId;
+
+getCompletedByAudioUrl:
+SELECT * FROM audioDownload
+WHERE audioUrl = :audioUrl AND status = 'COMPLETED' AND localFileName IS NOT NULL
+ORDER BY downloadedAt DESC
+LIMIT 1;
+
+allDownloads:
+SELECT * FROM audioDownload
+ORDER BY
+  CASE status
+    WHEN 'DOWNLOADING' THEN 0
+    WHEN 'QUEUED' THEN 1
+    WHEN 'FAILED' THEN 2
+    ELSE 3
+  END,
+  COALESCE(downloadedAt, createdAt) DESC;
+
+allLocalFileNames:
+SELECT localFileName FROM audioDownload
+WHERE localFileName IS NOT NULL;
+
+countDownloadedPosts:
+SELECT COUNT(*)
+FROM audioDownload ad
+INNER JOIN post ON post.rowid = (
+  SELECT p2.rowid
+  FROM post p2
+  INNER JOIN feed f2 ON p2.sourceId = f2.id
+  WHERE p2.id = ad.postId AND f2.isDeleted = 0
+  ORDER BY p2.createdAt DESC
+  LIMIT 1
+)
+WHERE ad.status = 'COMPLETED';
+
+downloadedPosts:
+SELECT
+  post.id,
+  post.sourceId,
+  post.title,
+  post.description,
+  post.imageUrl,
+  post.audioUrl,
+  post.postDate AS date,
+  post.createdAt,
+  post.link,
+  post.commentsLink,
+  post.flags,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.remoteId AS remoteId,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM audioDownload ad
+INNER JOIN post ON post.rowid = (
+  SELECT p2.rowid
+  FROM post p2
+  INNER JOIN feed f2 ON p2.sourceId = f2.id
+  WHERE p2.id = ad.postId AND f2.isDeleted = 0
+  ORDER BY p2.createdAt DESC
+  LIMIT 1
+)
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+WHERE ad.status = 'COMPLETED'
+ORDER BY ad.downloadedAt DESC, ad.createdAt DESC
+LIMIT :limit OFFSET :offset;
+
+countDownloadedPostsForReader:
+SELECT COUNT(*)
+FROM (
+  SELECT ad.postId AS postId
+  FROM audioDownload ad
+  WHERE ad.status = 'COMPLETED'
+  UNION
+  SELECT p.id AS postId
+  FROM post p
+  WHERE p.id IN :sessionPostIds
+) ids
+INNER JOIN post ON post.rowid = (
+  SELECT p2.rowid
+  FROM post p2
+  INNER JOIN feed f2 ON p2.sourceId = f2.id
+  WHERE p2.id = ids.postId AND f2.isDeleted = 0
+  ORDER BY p2.createdAt DESC
+  LIMIT 1
+);
+
+downloadedPostsForReader:
+SELECT
+  post.id,
+  post.sourceId,
+  post.title,
+  post.description,
+  post.imageUrl,
+  post.audioUrl,
+  post.postDate AS date,
+  post.createdAt,
+  post.link,
+  post.commentsLink,
+  post.flags,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.remoteId AS remoteId,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM (
+  SELECT ad.postId AS postId
+  FROM audioDownload ad
+  WHERE ad.status = 'COMPLETED'
+  UNION
+  SELECT p.id AS postId
+  FROM post p
+  WHERE p.id IN :sessionPostIds
+) ids
+INNER JOIN post ON post.rowid = (
+  SELECT p2.rowid
+  FROM post p2
+  INNER JOIN feed f2 ON p2.sourceId = f2.id
+  WHERE p2.id = ids.postId AND f2.isDeleted = 0
+  ORDER BY p2.createdAt DESC
+  LIMIT 1
+)
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+LEFT JOIN audioDownload ad ON ad.postId = post.id
+ORDER BY
+  CASE WHEN ad.status = 'COMPLETED' THEN 0 ELSE 1 END,
+  ad.downloadedAt DESC,
+  ad.createdAt DESC,
+  post.postDate DESC
+LIMIT :limit OFFSET :offset;
+
+activeAndFailedDownloadPosts:
+SELECT
+  ad.postId AS adPostId,
+  ad.audioUrl AS adAudioUrl,
+  ad.status AS adStatus,
+  ad.localFileName AS adLocalFileName,
+  ad.totalBytes AS adTotalBytes,
+  ad.downloadedBytes AS adDownloadedBytes,
+  ad.createdAt AS adCreatedAt,
+  ad.downloadedAt AS adDownloadedAt,
+  post.id,
+  post.sourceId,
+  post.title,
+  post.description,
+  post.imageUrl,
+  post.audioUrl,
+  post.postDate AS date,
+  post.createdAt,
+  post.link,
+  post.commentsLink,
+  post.flags,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.remoteId AS remoteId,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM audioDownload ad
+INNER JOIN post ON post.rowid = (
+  SELECT p2.rowid
+  FROM post p2
+  INNER JOIN feed f2 ON p2.sourceId = f2.id
+  WHERE p2.id = ad.postId AND f2.isDeleted = 0
+  ORDER BY p2.createdAt DESC
+  LIMIT 1
+)
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+WHERE ad.status != 'COMPLETED'
+ORDER BY
+  CASE ad.status
+    WHEN 'DOWNLOADING' THEN 0
+    WHEN 'QUEUED' THEN 1
+    ELSE 2
+  END,
+  ad.createdAt DESC;

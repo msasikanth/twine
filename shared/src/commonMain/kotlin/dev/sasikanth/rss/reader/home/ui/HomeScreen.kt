@@ -18,20 +18,28 @@ package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -71,6 +79,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -78,7 +87,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -88,11 +96,16 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -101,13 +114,17 @@ import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.PaneContentAvailability
+import dev.sasikanth.rss.reader.commands.AppCommand
+import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.PostKey
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
@@ -122,7 +139,12 @@ import dev.sasikanth.rss.reader.home.HomeEvent
 import dev.sasikanth.rss.reader.home.HomeState
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.media.PlaybackState
-import dev.sasikanth.rss.reader.media.ui.NowPlayingChip
+import dev.sasikanth.rss.reader.media.SleepTimerOption
+import dev.sasikanth.rss.reader.media.ui.CompactNowPlayingSlot
+import dev.sasikanth.rss.reader.media.ui.HomeExpandedPlayerPanel
+import dev.sasikanth.rss.reader.media.ui.HomeExpandedSleepTimerPanel
+import dev.sasikanth.rss.reader.media.ui.HomePlayerPanelMode
+import dev.sasikanth.rss.reader.media.ui.StandaloneNowPlayingBar
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
 import dev.sasikanth.rss.reader.resources.icons.ArrowUp
@@ -133,11 +155,12 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AmbientSourceEntry
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
+import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
 import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedTransition
@@ -149,8 +172,10 @@ import dev.sasikanth.rss.reader.utils.CollectItemTransition
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
+import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
+import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.collections.immutable.ImmutableList
@@ -185,8 +210,6 @@ import twine.shared.generated.resources.undo
 private const val BOTTOM_SCRIM_FRACTION = 0.15f
 
 private val EMPTY_STATE_SWITCH_DELAY = 300.milliseconds
-
-private class KeyRepeatGuard(var armed: Boolean = false)
 
 private const val NO_POST_SELECTED = -1
 
@@ -228,6 +251,8 @@ internal fun HomeScreen(
   onPostsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
+  showNowPlaying: Boolean = true,
+  shortcutsEnabled: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val initialPinnedSourceIds =
@@ -276,7 +301,7 @@ internal fun HomeScreen(
                 snackbarHostState.showSnackbar(
                   message = message,
                   actionLabel = actionLabel,
-                  duration = SnackbarDuration.Short,
+                  duration = SnackbarDuration.Long,
                 )
               if (result == SnackbarResult.ActionPerformed) {
                 viewModel.dispatch(HomeEvent.UndoMarkPostsAsRead(effect.markedPosts))
@@ -358,9 +383,18 @@ internal fun HomeScreen(
       activeReaderPostId = activeReaderPostId,
       playbackState = viewModel.playbackState,
       hasActiveTrack = hasActiveTrack,
+      showNowPlaying = showNowPlaying,
       onTogglePlayback = viewModel::togglePlayback,
+      onPausePlayback = viewModel::pauseAudio,
+      onResumePlayback = viewModel::resumeAudio,
       onOpenCurrentlyPlaying = openCurrentlyPlaying,
       onStopPlayback = viewModel::stopPlayback,
+      onSeekAudio = viewModel::seekAudio,
+      onSeekForward = viewModel::seekForward,
+      onSeekBackward = viewModel::seekBackward,
+      onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
+      onSleepTimerOptionSelected = viewModel::setSleepTimer,
+      onAdjustSleepTimer = viewModel::adjustSleepTimer,
       onScrollStateChanged = viewModel::onScrollStateChanged,
       snackbarHostState = snackbarHostState,
       isFoldablePaneLayout = isFoldablePaneLayout,
@@ -368,6 +402,7 @@ internal fun HomeScreen(
       onPostsAvailabilityChanged = onPostsAvailabilityChanged,
       onAutoSelectFirstPost = onAutoSelectFirstPost,
       canAutoSelectFirstPost = canAutoSelectFirstPost,
+      shortcutsEnabled = shortcutsEnabled,
       pendingAnchorScroll = pendingAnchorScroll,
       onAnchorScrollHandled = { handled ->
         if (pendingAnchorScroll === handled) {
@@ -391,9 +426,18 @@ private fun HomeContent(
   onMenuClicked: (() -> Unit)?,
   playbackState: StateFlow<PlaybackState>,
   hasActiveTrack: Boolean,
+  showNowPlaying: Boolean = true,
   onTogglePlayback: () -> Unit,
   onOpenCurrentlyPlaying: () -> Unit,
   onStopPlayback: () -> Unit,
+  onPausePlayback: () -> Unit = {},
+  onResumePlayback: () -> Unit = {},
+  onSeekAudio: (Long) -> Unit = {},
+  onSeekForward: () -> Unit = {},
+  onSeekBackward: () -> Unit = {},
+  onPlaybackSpeedChange: (Float) -> Unit = {},
+  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit = {},
+  onAdjustSleepTimer: (Long) -> Unit = {},
   modifier: Modifier = Modifier,
   activeReaderPostId: String? = null,
   onScrollStateChanged: (Boolean) -> Unit = {},
@@ -403,6 +447,7 @@ private fun HomeContent(
   onPostsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
+  shortcutsEnabled: Boolean = true,
   pendingAnchorScroll: MarkAboveScrollTarget? = null,
   onAnchorScrollHandled: (MarkAboveScrollTarget) -> Unit = {},
 ) {
@@ -413,6 +458,30 @@ private fun HomeContent(
   val ambientBackdropController = LocalAppAmbientBackdropController.current
   val postsListState = rememberLazyListState()
   val featuredPostsPagerState = rememberPagerState(pageCount = { featuredPosts.size })
+  val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
+  var programmaticScrollCount by remember { mutableIntStateOf(0) }
+  val runProgrammaticScroll: suspend (suspend () -> Unit) -> Unit =
+    remember(postsListState, featuredPostsPagerState, dispatch) {
+      { block ->
+        programmaticScrollCount++
+        dispatch(HomeEvent.SyncVisiblePosts(emptyMap()))
+        try {
+          block()
+          withFrameNanos {}
+        } finally {
+          dispatch(
+            HomeEvent.SyncVisiblePosts(
+              extractVisiblePosts(
+                listState = postsListState,
+                featuredPosts = currentFeaturedPosts,
+                featuredPostsPagerState = featuredPostsPagerState,
+              )
+            )
+          )
+          programmaticScrollCount--
+        }
+      }
+    }
   val showScrollToTop by
     remember(featuredPosts, posts) {
       computedStateOf {
@@ -452,9 +521,35 @@ private fun HomeContent(
     remember(state.themeVariant, systemDynamicDarkColors) {
       systemDynamicDarkColors ?: state.themeVariant.getOverriddenColorScheme(true)
     }
+  val showNowPlayingTrack = showNowPlaying && hasActiveTrack
+  var playerPanelMode by remember { mutableStateOf(HomePlayerPanelMode.Collapsed) }
+  val isPlayerPanelExpanded = playerPanelMode != HomePlayerPanelMode.Collapsed
+
+  LaunchedEffect(showNowPlayingTrack) {
+    if (!showNowPlayingTrack) {
+      playerPanelMode = HomePlayerPanelMode.Collapsed
+    }
+  }
+
+  LifecycleEventEffect(event = Lifecycle.Event.ON_STOP) {
+    playerPanelMode = HomePlayerPanelMode.Collapsed
+  }
+
+  NavigationBackHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled = isPlayerPanelExpanded,
+  ) {
+    playerPanelMode =
+      when (playerPanelMode) {
+        HomePlayerPanelMode.SleepTimer -> HomePlayerPanelMode.Player
+        HomePlayerPanelMode.Player,
+        HomePlayerPanelMode.Collapsed -> HomePlayerPanelMode.Collapsed
+      }
+  }
+
   val bottomBarScrollState =
     rememberPinnedSourcesBottomBarScrollBehavior(
-      canScroll = { canShowBottomBar && !hasActiveTrack }
+      canScroll = { canShowBottomBar && !showNowPlayingTrack && !isPlayerPanelExpanded }
     )
 
   LaunchedEffect(canShowBottomBar) {
@@ -463,8 +558,8 @@ private fun HomeContent(
     }
   }
 
-  LaunchedEffect(hasActiveTrack) {
-    if (hasActiveTrack && bottomBarScrollState.state.heightOffset != 0f) {
+  LaunchedEffect(showNowPlayingTrack) {
+    if (showNowPlayingTrack && bottomBarScrollState.state.heightOffset != 0f) {
       animate(initialValue = bottomBarScrollState.state.heightOffset, targetValue = 0f) { value, _
         ->
         bottomBarScrollState.state.heightOffset = value
@@ -472,20 +567,11 @@ private fun HomeContent(
     }
   }
 
-  val refreshShortcut = remember { KeyRepeatGuard() }
-
-  ShortcutHandler { event ->
-    when {
-      event.key == Key.R && event.type == KeyEventType.KeyDown && event.isMetaPressed -> {
-        if (!refreshShortcut.armed) {
-          refreshShortcut.armed = true
-          dispatch(HomeEvent.OnSwipeToRefresh)
-        }
+  CommandHandler { command ->
+    when (command) {
+      AppCommand.RefreshFeeds -> {
+        dispatch(HomeEvent.OnSwipeToRefresh)
         true
-      }
-      event.key == Key.R && event.type == KeyEventType.KeyUp -> {
-        refreshShortcut.armed = false
-        false
       }
       else -> false
     }
@@ -498,8 +584,10 @@ private fun HomeContent(
     selectedPostIndex = NO_POST_SELECTED
   }
 
-  ShortcutHandler { event ->
-    if (event.type != KeyEventType.KeyDown || event.isMetaPressed) return@ShortcutHandler false
+  ShortcutHandler(enabled = shortcutsEnabled && !isPlayerPanelExpanded) { event ->
+    if (event.type != KeyEventType.KeyDown || event.hasAnyShortcutModifierPressed) {
+      return@ShortcutHandler false
+    }
 
     val pagedPosts = posts() ?: return@ShortcutHandler false
     val lastIndex = pagedPosts.itemCount - 1
@@ -673,26 +761,24 @@ private fun HomeContent(
     }
   }
 
+  val isFloatingPane = LocalIsFloatingPane.current
+  val floatingBottomBarExtraPadding =
+    when {
+      isFloatingPane -> LocalFloatingPaneBottomBarPadding.current
+      platform == Platform.Desktop -> 16.dp
+      else -> 0.dp
+    }
+  val collapsedBottomBarHeight =
+    when {
+      canShowBottomBar -> PINNED_SOURCES_BOTTOM_BAR_HEIGHT
+      showNowPlayingTrack -> NOW_PLAYING_BOTTOM_BAR_HEIGHT
+      else -> 0.dp
+    }
+
   Scaffold(
     modifier = modifier,
     containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
-    bottomBar = {
-      HomeBottomBar(
-        canShowBottomBar = canShowBottomBar,
-        hasActiveTrack = hasActiveTrack,
-        overriddenDarkColorScheme = overriddenDarkColorScheme,
-        feedsStateFlow = feedsStateFlow,
-        onSourceClick = onSourceClick,
-        onHomeSelected = onHomeSelected,
-        onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
-        bottomBarScrollState = bottomBarScrollState,
-        playbackState = playbackState,
-        onTogglePlayback = onTogglePlayback,
-        onOpenCurrentlyPlaying = onOpenCurrentlyPlaying,
-        onStopPlayback = onStopPlayback,
-      )
-    },
   ) { scaffoldPadding ->
     Box(modifier = Modifier.fillMaxSize()) {
       val nestedScrollModifier =
@@ -705,10 +791,14 @@ private fun HomeContent(
       val latestState by rememberUpdatedState(state)
       val latestPosts by rememberUpdatedState(posts())
       val latestFeaturedPosts by rememberUpdatedState(featuredPosts)
+      val contentBottomPadding =
+        scaffoldPadding.calculateBottomPadding() +
+          collapsedBottomBarHeight +
+          if (collapsedBottomBarHeight > 0.dp) floatingBottomBarExtraPadding else 0.dp
 
       HomeScreenContentScaffold(
         modifier = Modifier.then(nestedScrollModifier),
-        bottomPadding = scaffoldPadding.calculateBottomPadding(),
+        bottomPadding = contentBottomPadding,
         homeTopAppBar = {
           HomeTopAppBar(
             source = latestState.activeSource,
@@ -803,21 +893,27 @@ private fun HomeContent(
                     .first()
                 }
 
-              when (destination) {
-                is AnchorScrollDestination.Featured -> {
-                  postsListState.scrollToItem(0)
-                  featuredPostsPagerState.scrollToPage(destination.page)
-                }
-                is AnchorScrollDestination.ListItem -> {
-                  if (destination.hasFeaturedPosts) {
-                    postsListState.scrollToItem(destination.listIndex, scrollOffset = -topOffset)
-                  } else if (destination.listIndex <= 1) {
-                    postsListState.scrollToItem(0)
-                  } else {
-                    postsListState.scrollToItem(destination.listIndex)
+              if (destination != null) {
+                runProgrammaticScroll {
+                  when (destination) {
+                    is AnchorScrollDestination.Featured -> {
+                      postsListState.scrollToItem(0)
+                      featuredPostsPagerState.scrollToPage(destination.page)
+                    }
+                    is AnchorScrollDestination.ListItem -> {
+                      if (destination.hasFeaturedPosts) {
+                        postsListState.scrollToItem(
+                          destination.listIndex,
+                          scrollOffset = -topOffset,
+                        )
+                      } else if (destination.listIndex <= 1) {
+                        postsListState.scrollToItem(0)
+                      } else {
+                        postsListState.scrollToItem(destination.listIndex)
+                      }
+                    }
                   }
                 }
-                null -> Unit
               }
             } finally {
               onAnchorScrollHandled(request)
@@ -875,8 +971,10 @@ private fun HomeContent(
                     targetFeaturedIndex = featuredIndexById,
                   )
                 ) {
-                  postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
-                  featuredPostsPagerState.scrollToPage(featuredIndexById)
+                  runProgrammaticScroll {
+                    postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
+                    featuredPostsPagerState.scrollToPage(featuredIndexById)
+                  }
                 }
               }
               listIndexById != null -> {
@@ -892,23 +990,29 @@ private fun HomeContent(
                     viewportBottom = layoutInfo.viewportEndOffset,
                   )
                 ) {
-                  postsListState.scrollToItem(
-                    listIndexById,
-                    scrollOffset = -(savedScrollOffset ?: topOffset),
-                  )
+                  runProgrammaticScroll {
+                    postsListState.scrollToItem(
+                      listIndexById,
+                      scrollOffset = -(savedScrollOffset ?: topOffset),
+                    )
+                  }
                 }
               }
               targetIsFeatured -> {
-                postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
-                featuredPostsPagerState.scrollToPage(activePostIndex)
+                runProgrammaticScroll {
+                  postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
+                  featuredPostsPagerState.scrollToPage(activePostIndex)
+                }
               }
               else -> {
                 val adjustedIndex = (activePostIndex - numberOfFeaturedPosts + 1).coerceAtLeast(0)
 
-                postsListState.scrollToItem(
-                  adjustedIndex,
-                  scrollOffset = -(savedScrollOffset ?: topOffset),
-                )
+                runProgrammaticScroll {
+                  postsListState.scrollToItem(
+                    adjustedIndex,
+                    scrollOffset = -(savedScrollOffset ?: topOffset),
+                  )
+                }
               }
             }
           }
@@ -1071,11 +1175,15 @@ private fun HomeContent(
                   markFeaturedPostAsReadOnScroll = {
                     dispatch(HomeEvent.MarkFeaturedPostsAsRead(it))
                   },
-                  onVisiblePostsChanged = { visiblePosts, firstVisibleItemIndex ->
+                  onVisiblePostsChanged = {
+                    visiblePosts,
+                    firstVisibleItemIndex,
+                    isProgrammaticScroll ->
                     dispatch(
                       HomeEvent.OnVisiblePostsChanged(
                         visiblePosts = visiblePosts,
                         firstVisibleItemIndex = firstVisibleItemIndex,
+                        isProgrammaticScroll = isProgrammaticScroll,
                       )
                     )
                   },
@@ -1093,8 +1201,21 @@ private fun HomeContent(
                   onMarkBelowAsRead = { post -> dispatch(HomeEvent.MarkPostsBelowAsRead(post)) },
                   activeReaderPostId = if (isExpandedWidth) activeReaderPostId else null,
                   selectedPostIndex = selectedPostIndex,
+                  isProgrammaticScroll = { programmaticScrollCount > 0 },
                   onScrollStateChanged = onScrollStateChanged,
                   modifier = listScrimModifier,
+                )
+
+                VerticalScrollbar(
+                  listState = postsListState,
+                  modifier =
+                    Modifier.align(Alignment.CenterEnd)
+                      .fillMaxHeight()
+                      .padding(
+                        top = topPadding + 4.dp,
+                        bottom = paddingValues.calculateBottomPadding() + 8.dp,
+                        end = 3.dp,
+                      ),
                 )
               }
             }
@@ -1103,7 +1224,7 @@ private fun HomeContent(
       )
 
       val revealTopOfList =
-        remember(coroutineScope, bottomBarScrollState, postsListState) {
+        remember(coroutineScope, bottomBarScrollState, postsListState, runProgrammaticScroll) {
           {
             coroutineScope.launch {
               launch {
@@ -1113,32 +1234,21 @@ private fun HomeContent(
                   bottomBarScrollState.state.heightOffset = value
                 }
               }
-              postsListState.animateScrollToItem(0)
+              runProgrammaticScroll { postsListState.animateScrollToItem(0) }
             }
             Unit
           }
         }
 
-      val isFloatingPane = LocalIsFloatingPane.current
-      val floatingBottomBarExtraPadding =
-        when {
-          isFloatingPane -> LocalFloatingPaneBottomBarPadding.current
-          platform == Platform.Desktop -> 16.dp
-          else -> 0.dp
-        }
       val bottomOverlayModifier =
         remember(
           canShowBottomBar,
-          hasActiveTrack,
+          collapsedBottomBarHeight,
           bottomBarScrollState,
           floatingBottomBarExtraPadding,
         ) {
           Modifier.navigationBarsPadding()
-            .padding(
-              bottom =
-                (if (canShowBottomBar || hasActiveTrack) PINNED_SOURCES_BOTTOM_BAR_HEIGHT
-                else 0.dp) + floatingBottomBarExtraPadding
-            )
+            .padding(bottom = collapsedBottomBarHeight + floatingBottomBarExtraPadding)
             .graphicsLayer {
               translationY =
                 if (canShowBottomBar) {
@@ -1154,7 +1264,7 @@ private fun HomeContent(
       NewArticlesScrollToTopButton(
         unreadSinceLastSync = unreadSinceLastSync,
         canShowScrollToTop = showScrollToTop,
-        suppress = { snackbarHostState.currentSnackbarData != null },
+        suppress = { snackbarHostState.currentSnackbarData != null || isPlayerPanelExpanded },
         modifier = bottomOverlayModifier,
         onLoadNewArticlesClick = {
           revealTopOfList()
@@ -1197,14 +1307,71 @@ private fun HomeContent(
           contentColor = AppTheme.colorScheme.inverseOnSurface,
         )
       }
+
+      if (isPlayerPanelExpanded) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize().pointerInput(Unit) {
+              detectTapGestures { playerPanelMode = HomePlayerPanelMode.Collapsed }
+            }
+        )
+      }
+
+      HomeBottomBar(
+        modifier = Modifier.align(Alignment.BottomCenter),
+        canShowBottomBar = canShowBottomBar,
+        showNowPlaying = showNowPlaying,
+        hasActiveTrack = hasActiveTrack,
+        panelMode = playerPanelMode,
+        onPanelModeChange = { playerPanelMode = it },
+        overriddenDarkColorScheme = overriddenDarkColorScheme,
+        feedsStateFlow = feedsStateFlow,
+        onSourceClick = onSourceClick,
+        onHomeSelected = onHomeSelected,
+        onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
+        bottomBarScrollState = bottomBarScrollState,
+        playbackState = playbackState,
+        seekForwardDuration = state.audioSeekForwardDuration,
+        seekBackwardDuration = state.audioSeekBackwardDuration,
+        onTogglePlayback = onTogglePlayback,
+        onPausePlayback = onPausePlayback,
+        onResumePlayback = onResumePlayback,
+        onOpenCurrentlyPlaying = onOpenCurrentlyPlaying,
+        onStopPlayback = onStopPlayback,
+        onSeekAudio = onSeekAudio,
+        onSeekForward = onSeekForward,
+        onSeekBackward = onSeekBackward,
+        onSeekForwardDurationChange = { duration ->
+          dispatch(HomeEvent.UpdateAudioSeekForwardDuration(duration))
+        },
+        onSeekBackwardDurationChange = { duration ->
+          dispatch(HomeEvent.UpdateAudioSeekBackwardDuration(duration))
+        },
+        onPlaybackSpeedChange = onPlaybackSpeedChange,
+        onSleepTimerOptionSelected = onSleepTimerOptionSelected,
+        onAdjustSleepTimer = onAdjustSleepTimer,
+      )
     }
   }
 }
 
+private enum class HomeBottomBarDisplayMode {
+  PinnedSources,
+  StandaloneNowPlaying,
+  ExpandedPlayer,
+  ExpandedSleepTimer,
+}
+
+private val EXPANDED_PLAYER_MAX_WIDTH = 464.dp
+private val PanelSizeTransformSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+
 @Composable
 private fun HomeBottomBar(
   canShowBottomBar: Boolean,
+  showNowPlaying: Boolean,
   hasActiveTrack: Boolean,
+  panelMode: HomePlayerPanelMode,
+  onPanelModeChange: (HomePlayerPanelMode) -> Unit,
   overriddenDarkColorScheme: AppColorScheme?,
   feedsStateFlow: StateFlow<FeedsState>,
   onSourceClick: (Source) -> Unit,
@@ -1212,9 +1379,22 @@ private fun HomeBottomBar(
   onPinnedSourceOrderChanged: (List<Source>) -> Unit,
   bottomBarScrollState: PinnedSourcesBottomBarScrollBehavior,
   playbackState: StateFlow<PlaybackState>,
+  seekForwardDuration: AudioSeekDuration,
+  seekBackwardDuration: AudioSeekDuration,
   onTogglePlayback: () -> Unit,
+  onPausePlayback: () -> Unit,
+  onResumePlayback: () -> Unit,
   onOpenCurrentlyPlaying: () -> Unit,
   onStopPlayback: () -> Unit,
+  onSeekAudio: (Long) -> Unit,
+  onSeekForward: () -> Unit,
+  onSeekBackward: () -> Unit,
+  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
+  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
+  onPlaybackSpeedChange: (Float) -> Unit,
+  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
+  onAdjustSleepTimer: (Long) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val isFloatingPane = LocalIsFloatingPane.current
   val scaffoldBottomPadding =
@@ -1226,17 +1406,46 @@ private fun HomeBottomBar(
 
   val bottomBarModifier =
     remember(scaffoldBottomPadding) { Modifier.padding(bottom = scaffoldBottomPadding) }
-  val isVisible = canShowBottomBar || hasActiveTrack
+  val isVisible = canShowBottomBar || (showNowPlaying && hasActiveTrack)
+  val isExpanded = showNowPlaying && hasActiveTrack && panelMode != HomePlayerPanelMode.Collapsed
   val isBottomBarExpanded by
     remember(bottomBarScrollState) {
       derivedStateOf { bottomBarScrollState.state.collapsedFraction < 0.05f }
     }
   val canSharePill = isVisible && isBottomBarExpanded
 
-  val isAppDarkTheme = AppTheme.isDark
+  val horizontalPadding by
+    animateDpAsState(
+      targetValue = if (isExpanded) 16.dp else 32.dp,
+      animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
+      label = "HomeBottomBarHorizontalPadding",
+    )
+  val maxWidth by
+    animateDpAsState(
+      targetValue = if (isExpanded) EXPANDED_PLAYER_MAX_WIDTH else BOTTOM_BAR_MAX_WIDTH,
+      animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
+      label = "HomeBottomBarMaxWidth",
+    )
 
-  Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-    AppTheme(useDarkTheme = true, overriddenColorScheme = overriddenDarkColorScheme) {
+  val displayMode =
+    when {
+      isExpanded && panelMode == HomePlayerPanelMode.SleepTimer ->
+        HomeBottomBarDisplayMode.ExpandedSleepTimer
+      isExpanded -> HomeBottomBarDisplayMode.ExpandedPlayer
+      canShowBottomBar -> HomeBottomBarDisplayMode.PinnedSources
+      else -> HomeBottomBarDisplayMode.StandaloneNowPlaying
+    }
+
+  val isAppDarkTheme = AppTheme.isDark
+  val appTypography = MaterialTheme.typography
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+  Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+    AppTheme(
+      useDarkTheme = true,
+      typography = appTypography,
+      overriddenColorScheme = overriddenDarkColorScheme,
+    ) {
       AnimatedVisibility(
         visible = isVisible,
         enter = lightEnterVertical(),
@@ -1248,36 +1457,94 @@ private fun HomeBottomBar(
           modifier = bottomBarModifier,
           sharedTransition = sharedPillTransition,
           isDarkTheme = isAppDarkTheme,
-          scrollBehavior = if (canShowBottomBar) bottomBarScrollState else null,
+          scrollBehavior = if (canShowBottomBar && !isExpanded) bottomBarScrollState else null,
+          horizontalPadding = horizontalPadding,
+          maxWidth = maxWidth,
+          height = null,
+          onCollapseGesture =
+            if (isExpanded) {
+              { onPanelModeChange(HomePlayerPanelMode.Collapsed) }
+            } else {
+              null
+            },
         ) {
           AnimatedContent(
-            targetState = canShowBottomBar,
+            targetState = displayMode,
+            contentAlignment = Alignment.BottomCenter,
             transitionSpec = {
-              fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
-                fadeOut(animationSpec = FloatingExitEffectSpec)
-            },
-            label = "HomeBottomBarMode",
-            modifier = Modifier.fillMaxSize(),
-          ) { showPinnedSources ->
-            Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-              if (showPinnedSources) {
-                PinnedSourcesBottomBarHost(
-                  feedsStateFlow = feedsStateFlow,
-                  onSourceClick = onSourceClick,
-                  onHomeSelected = onHomeSelected,
-                  onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
-                  playbackState = playbackState,
-                  onTogglePlayback = onTogglePlayback,
-                  onOpenCurrentlyPlaying = onOpenCurrentlyPlaying,
-                  onStopPlayback = onStopPlayback,
+              val isPlayerToSleepTimer =
+                (initialState == HomeBottomBarDisplayMode.ExpandedPlayer &&
+                  targetState == HomeBottomBarDisplayMode.ExpandedSleepTimer) ||
+                  (initialState == HomeBottomBarDisplayMode.ExpandedSleepTimer &&
+                    targetState == HomeBottomBarDisplayMode.ExpandedPlayer)
+              if (isPlayerToSleepTimer) {
+                horizontalStepTransform(
+                  forward = targetState == HomeBottomBarDisplayMode.ExpandedSleepTimer,
+                  isRtl = isRtl,
                 )
               } else {
-                NowPlayingChip(
+                fadeIn(tween(durationMillis = 200, delayMillis = 50)) togetherWith
+                  fadeOut(FloatingExitEffectSpec) using
+                  SizeTransform(clip = true) { _, _ -> PanelSizeTransformSpec }
+              }
+            },
+            label = "HomeBottomBarMode",
+            modifier = Modifier.fillMaxWidth(),
+          ) { targetMode ->
+            when (targetMode) {
+              HomeBottomBarDisplayMode.PinnedSources -> {
+                Row(
+                  modifier = Modifier.fillMaxWidth().height(PINNED_SOURCES_BOTTOM_BAR_HEIGHT),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  PinnedSourcesBottomBarHost(
+                    feedsStateFlow = feedsStateFlow,
+                    onSourceClick = onSourceClick,
+                    onHomeSelected = onHomeSelected,
+                    onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
+                    playbackState = playbackState,
+                    showNowPlaying = showNowPlaying,
+                    onTogglePlayback = onTogglePlayback,
+                    onExpandClick = { onPanelModeChange(HomePlayerPanelMode.Player) },
+                    onStopClick = onStopPlayback,
+                  )
+                }
+              }
+
+              HomeBottomBarDisplayMode.StandaloneNowPlaying -> {
+                StandaloneNowPlayingBar(
                   playbackState = playbackState,
                   onPlayPauseClick = onTogglePlayback,
-                  onOpenClick = onOpenCurrentlyPlaying,
+                  onExpandClick = { onPanelModeChange(HomePlayerPanelMode.Player) },
                   onStopClick = onStopPlayback,
-                  expanded = true,
+                )
+              }
+
+              HomeBottomBarDisplayMode.ExpandedPlayer -> {
+                HomeExpandedPlayerPanel(
+                  playbackState = playbackState,
+                  seekForwardDuration = seekForwardDuration,
+                  seekBackwardDuration = seekBackwardDuration,
+                  onOpenEpisodeClick = onOpenCurrentlyPlaying,
+                  onStopClick = onStopPlayback,
+                  onPauseClick = onPausePlayback,
+                  onResumeClick = onResumePlayback,
+                  onSeek = onSeekAudio,
+                  onSeekForward = onSeekForward,
+                  onSeekBackward = onSeekBackward,
+                  onSeekForwardDurationChange = onSeekForwardDurationChange,
+                  onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+                  onPlaybackSpeedChange = onPlaybackSpeedChange,
+                  onOpenSleepTimer = { onPanelModeChange(HomePlayerPanelMode.SleepTimer) },
+                )
+              }
+
+              HomeBottomBarDisplayMode.ExpandedSleepTimer -> {
+                HomeExpandedSleepTimerPanel(
+                  playbackState = playbackState,
+                  onSleepTimerOptionSelected = onSleepTimerOptionSelected,
+                  onAdjustSleepTimer = onAdjustSleepTimer,
+                  onReturnToPlayer = { onPanelModeChange(HomePlayerPanelMode.Player) },
                 )
               }
             }
@@ -1295,9 +1562,10 @@ private fun RowScope.PinnedSourcesBottomBarHost(
   onHomeSelected: () -> Unit,
   onPinnedSourceOrderChanged: (List<Source>) -> Unit,
   playbackState: StateFlow<PlaybackState>,
+  showNowPlaying: Boolean,
   onTogglePlayback: () -> Unit,
-  onOpenCurrentlyPlaying: () -> Unit,
-  onStopPlayback: () -> Unit,
+  onExpandClick: () -> Unit,
+  onStopClick: () -> Unit,
 ) {
   val initialBarState = remember(feedsStateFlow) { feedsStateFlow.value.toHomePinnedBarState() }
   val barState by
@@ -1314,11 +1582,12 @@ private fun RowScope.PinnedSourcesBottomBarHost(
     onHomeSelected = onHomeSelected,
     onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
     nowPlayingChip = {
-      NowPlayingChip(
+      CompactNowPlayingSlot(
         playbackState = playbackState,
         onPlayPauseClick = onTogglePlayback,
-        onOpenClick = onOpenCurrentlyPlaying,
-        onStopClick = onStopPlayback,
+        onExpandClick = onExpandClick,
+        onStopClick = onStopClick,
+        visible = showNowPlaying,
       )
     },
   )
@@ -1330,7 +1599,7 @@ private fun PullToRefreshContent(
   isRefreshing: Boolean,
   paddingValues: PaddingValues,
   onRefresh: () -> Unit,
-  content: @Composable () -> Unit,
+  content: @Composable BoxScope.() -> Unit,
 ) {
   PullToRefreshBox(
     state = pullToRefreshState,

@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.media
 
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,6 +25,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -88,6 +90,101 @@ class IOSAudioPlayerTest {
 
     assertTrue(audioPlayer.playbackState.value.isPlaying)
     assertEquals(42_000L, audioPlayer.playbackState.value.currentPosition)
+
+    audioPlayer.stop()
+  }
+
+  @Test
+  fun speechPlaybackSupportsControlsAndMutualExclusionWithPodcast() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val fakePlayer = FakePlatformAudioPlayer()
+    val fakeSpeech = FakeSpeechPlaybackController()
+    val audioPlayer =
+      IOSAudioPlayer(
+        dispatchersProvider = TestDispatchersProvider(dispatcher),
+        platformPlayer = fakePlayer,
+        speechPlayerFactory = { fakeSpeech },
+      )
+
+    assertTrue(audioPlayer.isSpeechAvailable)
+    audioPlayer.playSpeech(
+      postId = "article-1",
+      title = "Article Title",
+      artist = "Feed Name",
+      coverUrl = null,
+      segments = listOf("First sentence.", "Second sentence."),
+      voiceId = 3,
+    )
+    runCurrent()
+
+    assertTrue(audioPlayer.playbackState.value.isSpeech)
+    assertTrue(audioPlayer.playbackState.value.isPlaying)
+    assertEquals("article-1", audioPlayer.playbackState.value.playingPostId)
+    assertEquals(3, audioPlayer.playbackState.value.speechVoiceId)
+    assertEquals(0, audioPlayer.playbackState.value.speechSegmentIndex)
+
+    audioPlayer.setSpeechVoice(7)
+    assertEquals(7, fakeSpeech.voiceId)
+    assertEquals(7, audioPlayer.playbackState.value.speechVoiceId)
+
+    audioPlayer.setPlaybackSpeed(1.5f)
+    assertEquals(1.5f, fakeSpeech.speed)
+    assertEquals(1.5f, audioPlayer.playbackState.value.playbackSpeed)
+
+    audioPlayer.pause()
+    assertFalse(audioPlayer.playbackState.value.isPlaying)
+
+    audioPlayer.resume()
+    assertTrue(audioPlayer.playbackState.value.isPlaying)
+
+    audioPlayer.seekTo(7_000L)
+    assertEquals(7_000L, audioPlayer.playbackState.value.currentPosition)
+    assertEquals(1, audioPlayer.playbackState.value.speechSegmentIndex)
+
+    audioPlayer.play(
+      url = "https://example.invalid/podcast.mp3",
+      title = "Podcast",
+      artist = "Show",
+      coverUrl = null,
+      postId = "pod-1",
+    )
+    runCurrent()
+
+    assertTrue(fakeSpeech.stopCount >= 1)
+    assertFalse(audioPlayer.playbackState.value.isSpeech)
+    assertEquals(null, audioPlayer.playbackState.value.speechSegmentIndex)
+    assertEquals("pod-1", audioPlayer.playbackState.value.playingPostId)
+
+    audioPlayer.stop()
+  }
+
+  @Test
+  fun prefersLocalDownloadedFilePathAndPreservesRemotePlayingUrl() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val fakePlayer = FakePlatformAudioPlayer()
+    val remoteUrl = "https://example.invalid/downloaded-episode.mp3"
+    val localPath = "/tmp/downloaded-episode.mp3"
+    val audioPlayer =
+      IOSAudioPlayer(
+        dispatchersProvider = TestDispatchersProvider(dispatcher),
+        platformPlayer = fakePlayer,
+        resolveLocalAudioFilePath = { postId, url ->
+          if (postId == "post-dl" && url == remoteUrl) localPath else null
+        },
+      )
+
+    audioPlayer.play(
+      url = remoteUrl,
+      title = "Downloaded Episode",
+      artist = "Podcast",
+      coverUrl = null,
+      postId = "post-dl",
+      initialPosition = 0L,
+    )
+    runCurrent()
+
+    assertEquals(NSURL.fileURLWithPath(localPath), fakePlayer.lastReplacedUrl)
+    assertEquals(remoteUrl, audioPlayer.playbackState.value.playingUrl)
 
     audioPlayer.stop()
   }
@@ -171,6 +268,59 @@ class IOSAudioPlayerTest {
 
     audioPlayer.stop()
   }
+
+  @Test
+  fun remoteSkipCommandsSyncWithConfiguredSeekDurations() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val fakePlayer = FakePlatformAudioPlayer()
+    val forwardFlow = MutableStateFlow(AudioSeekDuration.Fifteen)
+    val backwardFlow = MutableStateFlow(AudioSeekDuration.Five)
+    val audioPlayer =
+      IOSAudioPlayer(
+        dispatchersProvider = TestDispatchersProvider(dispatcher),
+        platformPlayer = fakePlayer,
+        seekForwardDuration = forwardFlow,
+        seekBackwardDuration = backwardFlow,
+      )
+    runCurrent()
+
+    assertEquals(5.0, fakePlayer.backwardSkipIntervalSeconds)
+    assertEquals(15.0, fakePlayer.forwardSkipIntervalSeconds)
+
+    audioPlayer.play(
+      url = "https://example.invalid/episode-skip.mp3",
+      title = "Episode Skip",
+      artist = "Podcast",
+      coverUrl = null,
+      postId = "post-skip",
+      initialPosition = 0L,
+    )
+    runCurrent()
+
+    fakePlayer.currentItemDurationSeconds = 120.0
+    fakePlayer.currentTimeSeconds = 40.0
+    advanceTimeBy(1_000L)
+    runCurrent()
+
+    fakePlayer.triggerSkipForward()
+    assertEquals(55_000L, audioPlayer.playbackState.value.currentPosition)
+    fakePlayer.completeLatestSeek(durationSeconds = 120.0)
+    runCurrent()
+
+    fakePlayer.triggerSkipBackward()
+    assertEquals(50_000L, audioPlayer.playbackState.value.currentPosition)
+    fakePlayer.completeLatestSeek(durationSeconds = 120.0)
+    runCurrent()
+
+    forwardFlow.value = AudioSeekDuration.Twenty
+    backwardFlow.value = AudioSeekDuration.Ten
+    runCurrent()
+
+    assertEquals(10.0, fakePlayer.backwardSkipIntervalSeconds)
+    assertEquals(20.0, fakePlayer.forwardSkipIntervalSeconds)
+
+    audioPlayer.stop()
+  }
 }
 
 private class TestDispatchersProvider(dispatcher: CoroutineDispatcher) : DispatchersProvider {
@@ -198,6 +348,24 @@ private class FakePlatformAudioPlayer : PlatformAudioPlayer {
   override var currentTimeSeconds: Double = 0.0
 
   private var nowPlayingInfo: Map<Any?, Any?>? = null
+  private var onSkipForwardHandler: ((Double) -> Unit)? = null
+  private var onSkipBackwardHandler: ((Double) -> Unit)? = null
+  var backwardSkipIntervalSeconds: Double = 0.0
+    private set
+
+  var forwardSkipIntervalSeconds: Double = 0.0
+    private set
+
+  var lastReplacedUrl: NSURL? = null
+    private set
+
+  fun triggerSkipForward(intervalSeconds: Double = forwardSkipIntervalSeconds) {
+    onSkipForwardHandler?.invoke(intervalSeconds)
+  }
+
+  fun triggerSkipBackward(intervalSeconds: Double = backwardSkipIntervalSeconds) {
+    onSkipBackwardHandler?.invoke(intervalSeconds)
+  }
 
   override fun activatePlaybackSession() {
     events.add("activateSession")
@@ -205,6 +373,7 @@ private class FakePlatformAudioPlayer : PlatformAudioPlayer {
 
   override fun replaceCurrentItemWithUrl(url: NSURL?) {
     events.add("replaceItem")
+    lastReplacedUrl = url
     hasCurrentItem = url != null
     currentTimeSeconds = 0.0
     currentItemDurationSeconds = 0.0
@@ -243,11 +412,90 @@ private class FakePlatformAudioPlayer : PlatformAudioPlayer {
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onSeekToMillis: (Long) -> Unit,
-  ) = Unit
+    onSkipForward: (Double) -> Unit,
+    onSkipBackward: (Double) -> Unit,
+  ) {
+    onSkipForwardHandler = onSkipForward
+    onSkipBackwardHandler = onSkipBackward
+  }
+
+  override fun updateSkipIntervals(backwardSeconds: Double, forwardSeconds: Double) {
+    backwardSkipIntervalSeconds = backwardSeconds
+    forwardSkipIntervalSeconds = forwardSeconds
+  }
 
   override fun getNowPlayingInfo(): Map<Any?, Any?>? = nowPlayingInfo
 
   override fun setNowPlayingInfo(info: Map<Any?, Any?>?) {
     nowPlayingInfo = info
+  }
+}
+
+private class FakeSpeechPlaybackController : SpeechPlaybackController {
+  override var isPlaying: Boolean = false
+  override var isBuffering: Boolean = false
+  override var currentPositionMs: Long = 0L
+  override var durationMs: Long = 12_000L
+  override var speed: Float = 1.0f
+  override var voiceId: Int = 0
+  override var currentSegmentIndex: Int = 0
+  private var segmentCount: Int = 0
+  var stopCount: Int = 0
+  var onFinishedCallback: (() -> Unit)? = null
+  var onStateChangedCallback: (() -> Unit)? = null
+
+  override fun start(
+    segments: List<String>,
+    voiceId: Int,
+    speed: Float,
+    onStateChanged: () -> Unit,
+    onFinished: () -> Unit,
+  ) {
+    this.voiceId = voiceId
+    this.speed = speed
+    this.currentSegmentIndex = 0
+    this.segmentCount = segments.size
+    this.isPlaying = true
+    this.isBuffering = false
+    this.currentPositionMs = 0L
+    this.onStateChangedCallback = onStateChanged
+    this.onFinishedCallback = onFinished
+    onStateChanged()
+  }
+
+  override fun pause() {
+    isPlaying = false
+    onStateChangedCallback?.invoke()
+  }
+
+  override fun resume() {
+    isPlaying = true
+    onStateChangedCallback?.invoke()
+  }
+
+  override fun seekTo(positionMs: Long) {
+    currentPositionMs = positionMs
+    if (segmentCount > 0 && durationMs > 0L) {
+      val perSegment = durationMs / segmentCount
+      currentSegmentIndex =
+        if (perSegment > 0L) (positionMs / perSegment).toInt().coerceIn(0, segmentCount - 1) else 0
+    }
+    onStateChangedCallback?.invoke()
+  }
+
+  override fun setSpeed(speed: Float) {
+    this.speed = speed
+  }
+
+  override fun setVoice(voiceId: Int) {
+    this.voiceId = voiceId
+  }
+
+  override fun stop() {
+    stopCount++
+    isPlaying = false
+    isBuffering = false
+    currentPositionMs = 0L
+    currentSegmentIndex = 0
   }
 }

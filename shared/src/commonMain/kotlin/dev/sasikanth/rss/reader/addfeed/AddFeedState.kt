@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.addfeed
 
 import androidx.paging.PagingData
+import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -29,6 +30,8 @@ data class AddFeedState(
   val error: AddFeedErrorType?,
   val goBack: Boolean,
   val addedFeed: AddedFeed?,
+  val globalNotificationsEnabled: Boolean = false,
+  val localNetworkPermissionPrompt: LocalNetworkPermissionPrompt? = null,
 ) {
 
   companion object {
@@ -41,6 +44,8 @@ data class AddFeedState(
         error = null,
         goBack = false,
         addedFeed = null,
+        globalNotificationsEnabled = false,
+        localNetworkPermissionPrompt = null,
       )
   }
 }

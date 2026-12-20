@@ -47,7 +47,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -88,11 +86,9 @@ import dev.sasikanth.rss.reader.discovery.displayHost
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.CopyLink
-import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.utils.Constants
@@ -117,7 +113,6 @@ import twine.shared.generated.resources.discoveryCadenceWeekly
 import twine.shared.generated.resources.discoveryCopied
 import twine.shared.generated.resources.discoveryNoRecentPosts
 import twine.shared.generated.resources.discoveryPreviewAudio
-import twine.shared.generated.resources.discoveryPreviewError
 import twine.shared.generated.resources.discoveryPreviewRetry
 import twine.shared.generated.resources.discoveryRecentPosts
 import twine.shared.generated.resources.discoveryUpdatedAt
@@ -132,6 +127,7 @@ import twine.shared.generated.resources.errorUnknownHttpStatus
 import twine.shared.generated.resources.errorUnsupportedFeed
 import twine.shared.generated.resources.feedOptionCopyLink
 import twine.shared.generated.resources.feedOptionWebsite
+import twine.shared.generated.resources.localNetworkPermissionDeniedError
 import twine.shared.generated.resources.removeFeed
 import twine.shared.generated.resources.removeFeedDesc
 
@@ -322,32 +318,19 @@ internal fun DiscoveryFeedPreviewSheetBody(
             overflow = TextOverflow.Ellipsis,
           )
 
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            if (host.isNotBlank()) {
-              Text(
-                text = host,
-                style = MaterialTheme.typography.labelMedium,
-                color = colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-              )
+          val metadataLine =
+            remember(host, category) {
+              listOfNotNull(host.ifBlank { null }, category?.ifBlank { null })
+                .joinToString(" ${Constants.BULLET_POINT} ")
             }
-
-            if (!category.isNullOrBlank()) {
-              Text(
-                text = category,
-                style = MaterialTheme.typography.labelSmall,
-                color = colorScheme.onSurfaceVariant,
-                modifier =
-                  Modifier.clip(MaterialTheme.shapes.small)
-                    .background(colorScheme.surfaceContainerHigh)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-              )
-            }
+          if (metadataLine.isNotBlank()) {
+            Text(
+              text = metadataLine,
+              style = MaterialTheme.typography.labelMedium,
+              color = colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
       }
@@ -386,15 +369,15 @@ internal fun DiscoveryFeedPreviewSheetBody(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         val websiteTarget = displayHomepage.ifBlank { feed.link }
-        PreviewActionChip(
-          icon = TwineIcons.Website,
-          label = stringResource(Res.string.feedOptionWebsite),
+        TranslucentButton(
+          leadingIcon = TwineIcons.Website,
+          text = stringResource(Res.string.feedOptionWebsite),
           onClick = { coroutineScope.launch { linkHandler.openLink(websiteTarget) } },
         )
 
-        PreviewActionChip(
-          icon = if (copied) TwineIcons.Check else TwineIcons.CopyLink,
-          label =
+        TranslucentButton(
+          leadingIcon = if (copied) TwineIcons.Check else TwineIcons.CopyLink,
+          text =
             if (copied) {
               stringResource(Res.string.discoveryCopied)
             } else {
@@ -464,7 +447,7 @@ internal fun DiscoveryFeedPreviewSheetBody(
             }
           }
           is DiscoveryFeedPreviewState.Error -> {
-            PreviewErrorCard(
+            PreviewErrorRow(
               errorType = state.errorType,
               onRetry = onRetryPreview,
               modifier = Modifier.padding(horizontal = 24.dp),
@@ -516,38 +499,6 @@ private fun buildCadenceSummary(latestPostDate: Long?, cadence: DiscoveryFeedCad
 }
 
 @Composable
-private fun PreviewActionChip(
-  icon: ImageVector,
-  label: String,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
-  val translucentStyle = LocalTranslucentStyles.current
-  val shape = MaterialTheme.shapes.medium
-
-  Row(
-    modifier =
-      modifier
-        .clip(shape)
-        .background(translucentStyle.default.background, shape)
-        .border(1.dp, colorScheme.outlineVariant, shape)
-        .clickable(onClick = onClick)
-        .padding(horizontal = 12.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      modifier = Modifier.requiredSize(16.dp),
-      tint = colorScheme.onSurfaceVariant,
-    )
-    Text(text = label, style = MaterialTheme.typography.labelLarge, color = colorScheme.onSurface)
-  }
-}
-
-@Composable
 private fun PreviewPostRow(
   post: DiscoveryPreviewPost,
   onClick: () -> Unit,
@@ -595,41 +546,16 @@ private fun PreviewPostRow(
       val hasValidDate = post.isDateParsedCorrectly && post.date > 0L
       val hasAudio = !post.audioUrl.isNullOrBlank()
       if (hasValidDate || hasAudio) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        val dateText =
+          if (hasValidDate) Instant.fromEpochMilliseconds(post.date).formatRelativeTime() else null
+        val audioText = if (hasAudio) stringResource(Res.string.discoveryPreviewAudio) else null
+        val meta = listOfNotNull(dateText, audioText).joinToString(" ${Constants.BULLET_POINT} ")
+        Text(
+          text = meta,
+          style = MaterialTheme.typography.labelSmall,
+          color = colorScheme.outline,
           modifier = Modifier.padding(top = 2.dp),
-        ) {
-          if (hasValidDate) {
-            Text(
-              text = Instant.fromEpochMilliseconds(post.date).formatRelativeTime(),
-              style = MaterialTheme.typography.labelSmall,
-              color = colorScheme.outline,
-            )
-          }
-          if (hasAudio) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(3.dp),
-              modifier =
-                Modifier.clip(RoundedCornerShape(6.dp))
-                  .background(colorScheme.surfaceContainerHigh)
-                  .padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-              Icon(
-                imageVector = TwineIcons.Play,
-                contentDescription = null,
-                modifier = Modifier.requiredSize(12.dp),
-                tint = colorScheme.primary,
-              )
-              Text(
-                text = stringResource(Res.string.discoveryPreviewAudio),
-                style = MaterialTheme.typography.labelSmall,
-                color = colorScheme.onSurfaceVariant,
-              )
-            }
-          }
-        }
+        )
       }
     }
 
@@ -704,37 +630,24 @@ private fun PreviewPostsSkeleton(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PreviewErrorCard(
+private fun PreviewErrorRow(
   errorType: AddFeedErrorType,
   onRetry: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val shape = MaterialTheme.shapes.large
 
   Row(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .clip(shape)
-        .background(colorScheme.surfaceContainerHigh, shape)
-        .border(1.dp, colorScheme.outlineVariant, shape)
-        .padding(16.dp),
+    modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(
-        text = stringResource(Res.string.discoveryPreviewError),
-        style = MaterialTheme.typography.titleSmall,
-        color = colorScheme.onSurface,
-      )
-      Text(
-        text = discoveryErrorMessage(errorType),
-        style = MaterialTheme.typography.bodySmall,
-        color = colorScheme.onSurfaceVariant,
-      )
-    }
+    Text(
+      modifier = Modifier.weight(1f),
+      text = discoveryErrorMessage(errorType),
+      style = MaterialTheme.typography.bodyMedium,
+      color = colorScheme.onSurfaceVariant,
+    )
 
     TextButton(
       onClick = onRetry,
@@ -761,6 +674,8 @@ internal fun discoveryErrorMessage(errorType: AddFeedErrorType): String {
     is AddFeedErrorType.ServerError ->
       stringResource(Res.string.errorServer, errorType.statusCode.value)
     AddFeedErrorType.TooManyRedirects -> stringResource(Res.string.errorTooManyRedirects)
+    AddFeedErrorType.LocalNetworkPermissionDenied ->
+      stringResource(Res.string.localNetworkPermissionDeniedError)
     is AddFeedErrorType.UnAuthorized ->
       stringResource(Res.string.errorUnAuthorized, errorType.statusCode.value)
     is AddFeedErrorType.UnknownHttpStatusError ->
@@ -778,6 +693,8 @@ internal suspend fun resolveDiscoveryErrorMessage(errorType: AddFeedErrorType): 
       getString(Res.string.errorFeedNotFound, errorType.statusCode.value)
     is AddFeedErrorType.ServerError -> getString(Res.string.errorServer, errorType.statusCode.value)
     AddFeedErrorType.TooManyRedirects -> getString(Res.string.errorTooManyRedirects)
+    AddFeedErrorType.LocalNetworkPermissionDenied ->
+      getString(Res.string.localNetworkPermissionDeniedError)
     is AddFeedErrorType.UnAuthorized ->
       getString(Res.string.errorUnAuthorized, errorType.statusCode.value)
     is AddFeedErrorType.UnknownHttpStatusError ->

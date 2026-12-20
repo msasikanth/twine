@@ -42,6 +42,10 @@ plugins {
 }
 
 android {
+  val isFoss =
+    project.findProperty("twine.isFoss")?.toString()?.toBoolean()
+      ?: gradle.startParameter.taskNames.any { it.contains("Foss", ignoreCase = true) }
+
   compileSdk {
     version =
       release(libs.versions.android.sdk.compile.get().toInt()) {
@@ -85,6 +89,19 @@ android {
     }
   }
 
+  if (!isFoss) {
+    dynamicFeatures += setOf(":feature:tts")
+  } else {
+    splits {
+      abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "armeabi-v7a", "x86_64")
+        isUniversalApk = false
+      }
+    }
+  }
+
   compileOptions { isCoreLibraryDesugaringEnabled = true }
 
   signingConfigs {
@@ -122,8 +139,11 @@ android {
 
   packaging {
     resources { excludes.add("/META-INF/{AL2.0,LGPL2.1}") }
-    if (project.findProperty("twine.isFoss")?.toString()?.toBoolean() == true) {
-      jniLibs { keepDebugSymbols.add("**/*.so") }
+    if (isFoss) {
+      jniLibs {
+        keepDebugSymbols.add("**/*.so")
+        useLegacyPackaging = true
+      }
     }
   }
 
@@ -158,6 +178,8 @@ dependencies {
   implementation(libs.kotlinx.datetime)
   "fullImplementation"(libs.bugsnag)
   "fullImplementation"(libs.purchases.core)
+  "fullImplementation"(libs.googlePlayFeatureDelivery)
+  "fossImplementation"(libs.sherpa.onnx.android) { artifact { type = "aar" } }
   implementation(libs.glance)
   implementation(libs.glance.material3)
   implementation(libs.kotlinx.immutable.collections)

@@ -71,6 +71,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
+import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.filter
@@ -138,6 +139,8 @@ internal fun PostsPreferencesPopover(
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  SuppressShortcuts(enabled = expanded)
+
   DropdownMenu(
     expanded = expanded,
     onDismissRequest = onDismiss,

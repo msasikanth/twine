@@ -25,10 +25,12 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -68,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.BlockedWord
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.DeleteOutline
@@ -121,176 +124,190 @@ fun BlockedWordsScreen(
     }
 
     val listState = rememberLazyListState()
-    LazyColumn(
-      state = listState,
-      modifier =
-        Modifier.restrictContentWidth()
-          .padding(top = innerPadding.calculateTopPadding())
-          .edgeToEdgeBottomFade(scrollableState = listState),
-      contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 80.dp),
-    ) {
-      item { Spacer(Modifier.requiredHeight(16.dp)) }
+    Box(modifier = Modifier.fillMaxSize()) {
+      LazyColumn(
+        state = listState,
+        modifier =
+          Modifier.restrictContentWidth()
+            .padding(top = innerPadding.calculateTopPadding())
+            .edgeToEdgeBottomFade(scrollableState = listState),
+        contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 80.dp),
+      ) {
+        item { Spacer(Modifier.requiredHeight(16.dp)) }
 
-      item {
-        TextField(
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(horizontal = 24.dp)
-              .requiredHeight(56.dp)
-              .border(1.dp, translucentStyles.default.outline, containerShape),
-          state = newBlockedWord,
-          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-          onKeyboardAction = {
-            if (newBlockedWord.text.isNotBlank()) {
-              viewModel.dispatch(BlockedWordsEvent.AddBlockedWord(newBlockedWord.text.toString()))
-              newBlockedWord.clearText()
-            }
-          },
-          lineLimits = TextFieldLineLimits.SingleLine,
-          textStyle = MaterialTheme.typography.labelLarge,
-          shape = containerShape,
-          enabled = true,
-          colors =
-            TextFieldDefaults.colors(
-              unfocusedContainerColor = translucentStyles.default.background,
-              focusedContainerColor = translucentStyles.default.background,
-              disabledContainerColor = translucentStyles.default.background,
-              focusedIndicatorColor = Color.Transparent,
-              unfocusedIndicatorColor = Color.Transparent,
-              disabledIndicatorColor = Color.Transparent,
-              errorIndicatorColor = Color.Transparent,
-              cursorColor = AppTheme.colorScheme.primary,
-              selectionColors =
-                TextSelectionColors(
-                  handleColor = AppTheme.colorScheme.primary,
-                  backgroundColor = AppTheme.colorScheme.primary.copy(0.4f),
-                ),
-            ),
-          placeholder = {
-            Text(
-              text = stringResource(Res.string.blockedWordsHint),
-              style = MaterialTheme.typography.labelLarge,
-              color = AppTheme.colorScheme.primary.copy(alpha = 0.4f),
-            )
-          },
-          trailingIcon = {
-            val hasContent = newBlockedWord.text.isNotBlank()
-            AnimatedVisibility(
-              visible = hasContent,
-              enter =
-                fadeIn(FloatingEnterEffectSpec) +
-                  expandHorizontally(
-                    animationSpec = floatingSpatialSpring(),
-                    expandFrom = Alignment.Start,
+        item {
+          TextField(
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .requiredHeight(56.dp)
+                .border(1.dp, translucentStyles.default.outline, containerShape),
+            state = newBlockedWord,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            onKeyboardAction = {
+              if (newBlockedWord.text.isNotBlank()) {
+                viewModel.dispatch(BlockedWordsEvent.AddBlockedWord(newBlockedWord.text.toString()))
+                newBlockedWord.clearText()
+              }
+            },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            textStyle = MaterialTheme.typography.labelLarge,
+            shape = containerShape,
+            enabled = true,
+            colors =
+              TextFieldDefaults.colors(
+                unfocusedContainerColor = translucentStyles.default.background,
+                focusedContainerColor = translucentStyles.default.background,
+                disabledContainerColor = translucentStyles.default.background,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                errorIndicatorColor = Color.Transparent,
+                cursorColor = AppTheme.colorScheme.primary,
+                selectionColors =
+                  TextSelectionColors(
+                    handleColor = AppTheme.colorScheme.primary,
+                    backgroundColor = AppTheme.colorScheme.primary.copy(0.4f),
                   ),
-              exit =
-                fadeOut(FloatingExitEffectSpec) +
-                  shrinkHorizontally(
-                    animationSpec = floatingSpatialSpring(),
-                    shrinkTowards = Alignment.Start,
-                  ),
-            ) {
-              IconButton(
-                icon = TwineIcons.Check,
-                contentDescription = stringResource(Res.string.buttonAdd),
-                onClick = {
-                  viewModel.dispatch(
-                    BlockedWordsEvent.AddBlockedWord(newBlockedWord.text.toString())
-                  )
-                  newBlockedWord.clearText()
-                },
-              )
-            }
-          },
-        )
-      }
-
-      item { Spacer(Modifier.requiredHeight(16.dp)) }
-
-      item {
-        var expanded by remember { mutableStateOf(false) }
-        val text = stringResource(Res.string.blockedWordsDesc)
-        val readMore = stringResource(Res.string.readMore)
-        val readLess = stringResource(Res.string.readLess)
-
-        Text(
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(horizontal = 24.dp)
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { expanded = !expanded },
               ),
-          text =
-            buildAnnotatedString {
-              if (expanded) {
-                append(text)
-                append(" ")
-                withStyle(
-                  SpanStyle(color = AppTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                ) {
-                  append(readLess)
-                }
-              } else {
-                val maxCharCount = 120
-                if (text.length > maxCharCount) {
-                  append(text.take(maxCharCount).substringBeforeLast(" "))
-                  append("... ")
+            placeholder = {
+              Text(
+                text = stringResource(Res.string.blockedWordsHint),
+                style = MaterialTheme.typography.labelLarge,
+                color = AppTheme.colorScheme.primary.copy(alpha = 0.4f),
+              )
+            },
+            trailingIcon = {
+              val hasContent = newBlockedWord.text.isNotBlank()
+              AnimatedVisibility(
+                visible = hasContent,
+                enter =
+                  fadeIn(FloatingEnterEffectSpec) +
+                    expandHorizontally(
+                      animationSpec = floatingSpatialSpring(),
+                      expandFrom = Alignment.Start,
+                    ),
+                exit =
+                  fadeOut(FloatingExitEffectSpec) +
+                    shrinkHorizontally(
+                      animationSpec = floatingSpatialSpring(),
+                      shrinkTowards = Alignment.Start,
+                    ),
+              ) {
+                IconButton(
+                  icon = TwineIcons.Check,
+                  contentDescription = stringResource(Res.string.buttonAdd),
+                  onClick = {
+                    viewModel.dispatch(
+                      BlockedWordsEvent.AddBlockedWord(newBlockedWord.text.toString())
+                    )
+                    newBlockedWord.clearText()
+                  },
+                )
+              }
+            },
+          )
+        }
+
+        item { Spacer(Modifier.requiredHeight(16.dp)) }
+
+        item {
+          var expanded by remember { mutableStateOf(false) }
+          val text = stringResource(Res.string.blockedWordsDesc)
+          val readMore = stringResource(Res.string.readMore)
+          val readLess = stringResource(Res.string.readLess)
+
+          Text(
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .clickable(
+                  interactionSource = remember { MutableInteractionSource() },
+                  indication = null,
+                  onClick = { expanded = !expanded },
+                ),
+            text =
+              buildAnnotatedString {
+                if (expanded) {
+                  append(text)
+                  append(" ")
                   withStyle(
                     SpanStyle(color = AppTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                   ) {
-                    append(readMore)
+                    append(readLess)
                   }
                 } else {
-                  append(text)
+                  val maxCharCount = 120
+                  if (text.length > maxCharCount) {
+                    append(text.take(maxCharCount).substringBeforeLast(" "))
+                    append("... ")
+                    withStyle(
+                      SpanStyle(color = AppTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    ) {
+                      append(readMore)
+                    }
+                  } else {
+                    append(text)
+                  }
                 }
-              }
-            },
-          style = MaterialTheme.typography.labelLarge,
-          color = AppTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-
-      item {
-        HorizontalDivider(
-          modifier = Modifier.padding(top = 16.dp),
-          color = AppTheme.colorScheme.outlineVariant,
-        )
-      }
-
-      if (state.blockedWords.isEmpty()) {
-        item {
-          Text(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
-            text = stringResource(Res.string.blockedWordsEmpty),
+              },
             style = MaterialTheme.typography.labelLarge,
             color = AppTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
           )
         }
-      }
 
-      itemsIndexed(items = state.blockedWords, key = { _, blockedWord -> blockedWord.id }) {
-        index,
-        blockedWord ->
-        Column(modifier = Modifier.animateItem()) {
-          BlockedWordItem(
-            modifier = Modifier.padding(horizontal = 24.dp),
-            word = blockedWord,
-            removeClicked = {
-              viewModel.dispatch(BlockedWordsEvent.DeleteBlockedWord(blockedWord.id))
-            },
+        item {
+          HorizontalDivider(
+            modifier = Modifier.padding(top = 16.dp),
+            color = AppTheme.colorScheme.outlineVariant,
           )
+        }
 
-          if (index < state.blockedWords.lastIndex) {
-            HorizontalDivider(
-              modifier = Modifier.fillMaxWidth(),
-              color = AppTheme.colorScheme.outlineVariant,
+        if (state.blockedWords.isEmpty()) {
+          item {
+            Text(
+              modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
+              text = stringResource(Res.string.blockedWordsEmpty),
+              style = MaterialTheme.typography.labelLarge,
+              color = AppTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.Center,
             )
           }
         }
+
+        itemsIndexed(items = state.blockedWords, key = { _, blockedWord -> blockedWord.id }) {
+          index,
+          blockedWord ->
+          Column(modifier = Modifier.animateItem()) {
+            BlockedWordItem(
+              modifier = Modifier.padding(horizontal = 24.dp),
+              word = blockedWord,
+              removeClicked = {
+                viewModel.dispatch(BlockedWordsEvent.DeleteBlockedWord(blockedWord.id))
+              },
+            )
+
+            if (index < state.blockedWords.lastIndex) {
+              HorizontalDivider(
+                modifier = Modifier.fillMaxWidth(),
+                color = AppTheme.colorScheme.outlineVariant,
+              )
+            }
+          }
+        }
       }
+
+      VerticalScrollbar(
+        listState = listState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(
+              top = innerPadding.calculateTopPadding() + 4.dp,
+              bottom = innerPadding.calculateBottomPadding() + 8.dp,
+              end = 4.dp,
+            ),
+      )
     }
   }
 }

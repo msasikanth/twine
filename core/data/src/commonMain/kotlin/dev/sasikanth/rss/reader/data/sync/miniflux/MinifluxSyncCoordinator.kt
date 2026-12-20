@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxCategory
 import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxFeed
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
+import dev.sasikanth.rss.reader.core.network.FullArticleUnavailableException
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -128,7 +129,7 @@ class MinifluxSyncCoordinator(
       pushChanges(syncStartTime)
 
       // 2. Sync Subscriptions
-      syncSubscriptions(syncStartTime)
+      val newRemoteFeedIds = syncSubscriptions(syncStartTime)
       updateSyncState(SyncState.InProgress(0.3f))
 
       // 3. Sync Articles
@@ -141,6 +142,7 @@ class MinifluxSyncCoordinator(
           updateSyncState(SyncState.InProgress(0.3f + (0.4f * (index + 1) / allFeeds.size)))
         }
       } else {
+        newRemoteFeedIds.forEach { remoteFeedId -> syncArticles(feedId = remoteFeedId) }
         val after = lastSyncedAt.minus(24.hours).epochSeconds
         syncArticles(after = after)
       }
@@ -384,11 +386,11 @@ class MinifluxSyncCoordinator(
       }
   }
 
-  private suspend fun syncSubscriptions(syncStartTime: Instant): Boolean {
+  private suspend fun syncSubscriptions(syncStartTime: Instant): List<Long> {
     val remoteFeeds = minifluxSource.feeds()
     val localFeeds = rssRepository.allFeedsBlocking()
     val localGroups = rssRepository.allFeedGroupsBlocking()
-    var hasNewSubscriptions = false
+    val newRemoteFeedIds = mutableListOf<Long>()
 
     // 1. Handle remote deletions
     val remoteIds = remoteFeeds.map { it.id.toString() }.toSet()
@@ -498,7 +500,7 @@ class MinifluxSyncCoordinator(
               fetchedAt = null,
             )
             .also {
-              hasNewSubscriptions = true
+              newRemoteFeedIds.add(remoteFeed.id)
               rssRepository.updateFeedRemoteId(remoteFeed.id.toString(), it, syncStartTime)
             }
         }
@@ -560,7 +562,7 @@ class MinifluxSyncCoordinator(
     rssRepository.applyRemoteFeedsHealth(remoteHealthUpdates)
     purgeDeletedSources()
 
-    return hasNewSubscriptions
+    return newRemoteFeedIds
   }
 
   private suspend fun syncArticles(
@@ -633,13 +635,6 @@ class MinifluxSyncCoordinator(
                 articleHtmlParser.parse(entry.content) to
                   entry.publishedAt.dateStringToEpochMillis()
               }
-            val isVideoPost = UrlUtils.youTubeVideoId(entry.url) != null
-            val fullContent =
-              if (downloadFullContent && entry.url.isNotBlank() && !isVideoPost) {
-                fullArticleFetcher.fetch(entry.url, remoteId).getOrNull()
-              } else {
-                null
-              }
             val audioUrl =
               entry.enclosures
                 .firstOrNull { it.mimeType.startsWith("audio/", ignoreCase = true) }
@@ -648,6 +643,18 @@ class MinifluxSyncCoordinator(
               entry.enclosures
                 .firstOrNull { it.mimeType.startsWith("image/", ignoreCase = true) }
                 ?.url
+            val isVideoPost = UrlUtils.videoProviderName(entry.url) != null
+            val fullContentResult =
+              if (
+                downloadFullContent &&
+                  entry.url.isNotBlank() &&
+                  audioUrl.isNullOrBlank() &&
+                  !isVideoPost
+              ) {
+                fullArticleFetcher.fetch(entry.url, remoteId)
+              } else {
+                null
+              }
             val postPayload =
               PostPayload(
                 title = entry.title,
@@ -661,7 +668,9 @@ class MinifluxSyncCoordinator(
                 audioUrl = audioUrl,
                 date = postPubDateInMillis ?: Clock.System.now().toEpochMilliseconds(),
                 commentsLink = entry.commentsUrl,
-                fullContent = fullContent,
+                fullContent = fullContentResult?.getOrNull(),
+                fullContentUnavailable =
+                  fullContentResult?.exceptionOrNull() is FullArticleUnavailableException,
                 isDateParsedCorrectly = postPubDateInMillis != null,
                 remoteId = remoteId,
                 authors = normalizePostAuthors(listOf(entry.author?.decodeHTMLString())),

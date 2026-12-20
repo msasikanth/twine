@@ -60,6 +60,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.localNetworkPermissionDeniedError
 import twine.shared.generated.resources.minifluxAPIKeyHint
 import twine.shared.generated.resources.minifluxApiKey
 import twine.shared.generated.resources.minifluxAuthMethodApiKey
@@ -117,6 +118,8 @@ private fun MinifluxLoginContent(
     when (val error = state.error) {
       null -> null
       MinifluxLoginError.LoginFailed -> stringResource(Res.string.minifluxErrorLoginFailed)
+      MinifluxLoginError.LocalNetworkPermissionDenied ->
+        stringResource(Res.string.localNetworkPermissionDeniedError)
       is MinifluxLoginError.Unknown ->
         error.message.ifBlank { stringResource(Res.string.minifluxErrorUnknown) }
     }
@@ -137,6 +140,14 @@ private fun MinifluxLoginContent(
     onDismissConfirmation = { onEvent(MinifluxLoginEvent.OnConfirmationDismissed) },
     goBack = goBack,
     modifier = modifier,
+    localNetworkPermissionPrompt = state.localNetworkPermissionPrompt,
+    onConfirmLocalNetworkPermission = {
+      onEvent(MinifluxLoginEvent.OnLocalNetworkPermissionConfirm)
+    },
+    onOpenLocalNetworkSettings = { onEvent(MinifluxLoginEvent.OnOpenLocalNetworkSettings) },
+    onDismissLocalNetworkPermission = {
+      onEvent(MinifluxLoginEvent.OnLocalNetworkPermissionDismissed)
+    },
   ) {
     TextField(
       modifier =

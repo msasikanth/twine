@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.media
 
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.initializers.Initializer
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsManager
 import me.tatarka.inject.annotations.IntoSet
 import me.tatarka.inject.annotations.Provides
 
@@ -28,10 +29,17 @@ interface MediaComponent : MediaPlatformComponent {
 
   val audioPlayer: AudioPlayer
 
+  val articleTtsManager: ArticleTtsManager
+
   @Provides
   @AppScope
   @IntoSet
   fun providesAudioProgressObserverInitializer(
     bind: AudioProgressObserverInitializer
   ): Initializer = bind
+
+  @Provides
+  @AppScope
+  @IntoSet
+  fun providesAudioDownloadInitializer(bind: AudioDownloadInitializer): Initializer = bind
 }

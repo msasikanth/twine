@@ -18,9 +18,15 @@
 package dev.sasikanth.rss.reader.feeds.ui.common
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,21 +36,30 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -59,9 +74,7 @@ import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
-import dev.sasikanth.rss.reader.core.model.local.SourceType
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
-import dev.sasikanth.rss.reader.feeds.SourceListItem
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupItem
 import dev.sasikanth.rss.reader.feeds.ui.FeedListItem
 import dev.sasikanth.rss.reader.resources.icons.Add
@@ -73,12 +86,23 @@ import dev.sasikanth.rss.reader.resources.icons.NewGroup
 import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.UnGroup
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.bottomPaddingOfSourceItem
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.actionAddTo
+import twine.shared.generated.resources.actionMoveTo
+import twine.shared.generated.resources.actionRename
 import twine.shared.generated.resources.actionSelect
+import twine.shared.generated.resources.actionUngroup
 import twine.shared.generated.resources.allFeeds
 import twine.shared.generated.resources.buttonAddFeed
 import twine.shared.generated.resources.edit
@@ -96,9 +120,176 @@ import twine.shared.generated.resources.markAllAsRead
 import twine.shared.generated.resources.sort
 import twine.shared.generated.resources.sourcesCount
 
+private val SourceItemPlacementSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
+private val GroupExpansionSpring =
+  spring(dampingRatio = 0.92f, stiffness = 320f, visibilityThreshold = 0.001f)
+
+@Stable
+internal class GroupExpansionMotionState(initialExpandedIds: Set<String>) {
+  private val initialExpanded = initialExpandedIds.toMutableSet()
+  private val progressByGroup = mutableStateMapOf<String, Animatable<Float, AnimationVector1D>>()
+  private val cachedFeedsByGroup = mutableStateMapOf<String, List<Feed>>()
+  private val jobsByGroup = mutableMapOf<String, Job>()
+
+  var isAnimating by mutableStateOf(false)
+    private set
+
+  fun beginTransition() {
+    isAnimating = true
+  }
+
+  private fun updateAnimatingState() {
+    isAnimating = jobsByGroup.isNotEmpty()
+  }
+
+  fun feedsForGroup(groupId: String, isExpanded: Boolean, liveFeeds: List<Feed>?): List<Feed> {
+    if (isExpanded) {
+      return liveFeeds ?: cachedFeedsByGroup[groupId].orEmpty()
+    }
+    return if (groupId in progressByGroup) {
+      cachedFeedsByGroup[groupId].orEmpty()
+    } else {
+      emptyList()
+    }
+  }
+
+  fun progressOf(groupId: String, isExpanded: Boolean): Float {
+    progressByGroup[groupId]?.let {
+      return it.value
+    }
+    return if (isExpanded && groupId in initialExpanded) 1f else 0f
+  }
+
+  private fun launchGroupAnimation(
+    scope: CoroutineScope,
+    groupId: String,
+    block: suspend () -> Unit,
+  ) {
+    jobsByGroup.remove(groupId)?.cancel()
+    var job: Job? = null
+    job =
+      scope.launch {
+        try {
+          block()
+        } finally {
+          if (jobsByGroup[groupId] === job) {
+            jobsByGroup.remove(groupId)
+            updateAnimatingState()
+          }
+        }
+      }
+    jobsByGroup[groupId] = job
+  }
+
+  fun sync(
+    scope: CoroutineScope,
+    feedGroups: List<FeedGroup>,
+    expandedGroupIds: Set<String>,
+    expandedGroupFeeds: Map<String, List<Feed>>,
+  ) {
+    val activeGroupIds = feedGroups.mapTo(mutableSetOf()) { it.id }
+    val activeExpandableIds =
+      feedGroups.filter { it.feedIds.isNotEmpty() }.mapTo(mutableSetOf()) { it.id }
+
+    val staleIds = (progressByGroup.keys + cachedFeedsByGroup.keys) - activeGroupIds
+    staleIds.forEach { groupId ->
+      jobsByGroup.remove(groupId)?.cancel()
+      progressByGroup.remove(groupId)
+      cachedFeedsByGroup.remove(groupId)
+      initialExpanded.remove(groupId)
+    }
+
+    expandedGroupIds.forEach { groupId ->
+      if (groupId !in activeExpandableIds) return@forEach
+      val liveFeeds = expandedGroupFeeds[groupId] ?: return@forEach
+      cachedFeedsByGroup[groupId] = liveFeeds
+
+      val existing = progressByGroup[groupId]
+      if (existing == null) {
+        val startValue = if (groupId in initialExpanded) 1f else 0f
+        val animatable = Animatable(startValue)
+        progressByGroup[groupId] = animatable
+        if (startValue < 1f) {
+          launchGroupAnimation(scope, groupId) {
+            animatable.animateTo(1f, animationSpec = GroupExpansionSpring)
+          }
+        }
+      } else if (existing.targetValue != 1f) {
+        launchGroupAnimation(scope, groupId) {
+          existing.animateTo(1f, animationSpec = GroupExpansionSpring)
+        }
+      }
+    }
+
+    val collapsingIds =
+      (progressByGroup.keys + initialExpanded).filter { groupId ->
+        groupId !in expandedGroupIds || groupId !in activeExpandableIds
+      }
+    collapsingIds.forEach { groupId ->
+      initialExpanded.remove(groupId)
+      val animatable = progressByGroup[groupId] ?: return@forEach
+      if (animatable.targetValue != 0f) {
+        launchGroupAnimation(scope, groupId) {
+          animatable.animateTo(0f, animationSpec = GroupExpansionSpring)
+          if (animatable.value == 0f) {
+            progressByGroup.remove(groupId)
+            cachedFeedsByGroup.remove(groupId)
+          }
+        }
+      } else if (!animatable.isRunning && animatable.value == 0f) {
+        progressByGroup.remove(groupId)
+        cachedFeedsByGroup.remove(groupId)
+      }
+    }
+
+    val hasPendingExpand =
+      expandedGroupIds.any { groupId ->
+        groupId in activeExpandableIds && groupId !in progressByGroup
+      }
+    isAnimating = jobsByGroup.isNotEmpty() || hasPendingExpand
+  }
+}
+
+@Composable
+internal fun rememberGroupExpansionMotionState(
+  feedGroups: List<FeedGroup>,
+  expandedGroupIds: Set<String>,
+  expandedGroupFeeds: Map<String, List<Feed>>,
+): GroupExpansionMotionState {
+  val state = remember { GroupExpansionMotionState(expandedGroupIds) }
+  val animationScope = rememberCoroutineScope()
+
+  LaunchedEffect(feedGroups, expandedGroupIds, expandedGroupFeeds) {
+    state.sync(
+      scope = animationScope,
+      feedGroups = feedGroups,
+      expandedGroupIds = expandedGroupIds,
+      expandedGroupFeeds = expandedGroupFeeds,
+    )
+  }
+
+  return state
+}
+
+private fun Modifier.groupChildReveal(progressProvider: () -> Float): Modifier =
+  this.graphicsLayer {
+      val progress = progressProvider().coerceIn(0f, 1f)
+      clip = progress < 0.999f
+      alpha = progress
+    }
+    .layout { measurable, constraints ->
+      val placeable = measurable.measure(constraints)
+      val progress = progressProvider().coerceIn(0f, 1f)
+      val height = (placeable.height * progress).roundToInt()
+      layout(placeable.width, height) { placeable.placeRelative(0, height - placeable.height) }
+    }
+
 internal fun LazyListScope.allSources(
-  numberOfFeedGroups: Int,
-  sources: LazyPagingItems<SourceListItem>,
+  feedGroups: List<FeedGroup>,
+  expandedGroupIds: Set<String>,
+  expandedGroupFeeds: Map<String, List<Feed>>,
+  groupExpansionMotionState: GroupExpansionMotionState,
+  feeds: LazyPagingItems<Feed>,
   hideFeedsWithoutUnreadPosts: Boolean,
   selectedSourceIds: Set<String>,
   activeSource: Source?,
@@ -106,212 +297,321 @@ internal fun LazyListScope.allSources(
   isInMultiSelectMode: Boolean,
   haptic: HapticFeedback? = null,
   onSourceClick: (Source) -> Unit,
-  onToggleSourceSelection: (Source) -> Unit,
+  onToggleGroupExpanded: (String) -> Unit,
+  onToggleSourceSelection: (Source, String?) -> Unit,
   onPinClick: (Source) -> Unit,
-  onSourceEditClick: (Source) -> Unit,
+  onFeedEditClick: (Feed) -> Unit,
+  onRenameGroupClick: (FeedGroup) -> Unit,
   onAddToGroupClick: (Source) -> Unit,
+  onMoveToGroupClick: (Feed, String) -> Unit,
+  onUngroupFeedClick: (feedId: String, groupId: String) -> Unit,
   onRemoveSourceClick: (Source) -> Unit,
   onMarkAsReadClick: (Source) -> Unit,
 ) {
-  if (sources.itemCount > 0) {
-    items(
-      count = sources.itemCount,
-      key =
-        sources.itemKey {
-          when (it) {
-            SourceListItem.Separator -> "Separator"
-            is SourceListItem.SourceItem -> it.source.id
-          }
+  feedGroups.forEachIndexed { groupIndex, group ->
+    val canExpand = group.feedIds.isNotEmpty()
+    val isExpanded = canExpand && group.id in expandedGroupIds
+
+    item(key = "Group:${group.id}", contentType = "FeedGroupItem") {
+      val itemPlacementSpec =
+        if (groupExpansionMotionState.isAnimating) null else SourceItemPlacementSpec
+      val targetBottomPadding =
+        if (isExpanded) {
+          2.dp
+        } else {
+          bottomPaddingOfSourceItem(groupIndex, feedGroups.size)
+        }
+      val bottomPadding by
+        animateDpAsState(
+          targetValue = targetBottomPadding,
+          animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
+        )
+
+      FeedGroupItem(
+        feedGroup = group,
+        canShowUnreadPostsCount = canShowUnreadPostsCount,
+        isInMultiSelectMode = isInMultiSelectMode,
+        selected =
+          if (isInMultiSelectMode) {
+            selectedSourceIds.contains(group.id)
+          } else {
+            activeSource?.id == group.id
+          },
+        onFeedGroupSelected = { onToggleSourceSelection(it, null) },
+        onFeedGroupClick = onSourceClick,
+        onPinClick = onPinClick,
+        isExpanded = isExpanded,
+        canExpand = canExpand,
+        onToggleExpand = {
+          groupExpansionMotionState.beginTransition()
+          onToggleGroupExpanded(group.id)
         },
-      contentType = {
-        when (val sourceItem = sources.peek(it)) {
-          SourceListItem.Separator -> "Separator"
-          is SourceListItem.SourceItem -> {
-            if (sourceItem.source.sourceType == SourceType.FeedGroup) {
-              "FeedGroupItem"
+        haptic = haptic ?: LocalHapticFeedback.current,
+        modifier =
+          Modifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = bottomPadding)
+            .animateItem(
+              fadeInSpec = FloatingEnterEffectSpec,
+              placementSpec = itemPlacementSpec,
+              fadeOutSpec = FloatingExitEffectSpec,
+            ),
+        dropdownMenuContent = { onDismiss ->
+          DropdownMenuItem(
+            text = stringResource(Res.string.markAllAsRead),
+            leadingIcon = TwineIcons.MarkAllAsRead,
+            enabled = group.numberOfUnreadPosts > 0,
+            onClick = {
+              onMarkAsReadClick(group)
+              onDismiss()
+            },
+          )
+
+          DropdownMenuItem(
+            text = stringResource(Res.string.actionRename),
+            leadingIcon = TwineIcons.Edit,
+            onClick = {
+              onRenameGroupClick(group)
+              onDismiss()
+            },
+          )
+
+          DropdownMenuItem(
+            text = stringResource(Res.string.actionSelect),
+            leadingIcon = TwineIcons.Check,
+            onClick = {
+              onToggleSourceSelection(group, null)
+              onDismiss()
+            },
+          )
+
+          DropdownMenuDivider()
+
+          DropdownMenuItem(
+            text = stringResource(Res.string.feedOptionRemove),
+            leadingIcon = TwineIcons.RemoveFeed,
+            onClick = {
+              onRemoveSourceClick(group)
+              onDismiss()
+            },
+          )
+        },
+      )
+    }
+
+    val groupFeeds =
+      groupExpansionMotionState.feedsForGroup(
+        groupId = group.id,
+        isExpanded = isExpanded,
+        liveFeeds = expandedGroupFeeds[group.id],
+      )
+    if (groupFeeds.isNotEmpty()) {
+      items(
+        items = groupFeeds,
+        key = { feed -> "GroupFeed:${group.id}:${feed.id}" },
+        contentType = { "FeedListItem" },
+      ) { feed ->
+        val itemPlacementSpec =
+          if (groupExpansionMotionState.isAnimating) null else SourceItemPlacementSpec
+        FeedListItem(
+          feed = feed,
+          canShowUnreadPostsCount = canShowUnreadPostsCount,
+          isInMultiSelectMode = isInMultiSelectMode,
+          isFeedSelected =
+            if (isInMultiSelectMode) {
+              selectedSourceIds.contains(feed.id)
             } else {
-              "FeedListItem"
-            }
-          }
-          null -> null
-        }
-      },
-    ) { index ->
-      when (val sourceItem = sources[index]) {
-        SourceListItem.Separator -> {
-          Spacer(Modifier.requiredHeight(8.dp))
-        }
-        is SourceListItem.SourceItem -> {
-          when (val source = sourceItem.source) {
-            is FeedGroup -> {
-              val startPadding = 8.dp
-              val endPadding = 8.dp
-              val topPadding = 4.dp
-              val bottomPadding = bottomPaddingOfSourceItem(index, sources.itemCount)
-
-              FeedGroupItem(
-                feedGroup = source,
-                canShowUnreadPostsCount = canShowUnreadPostsCount,
-                isInMultiSelectMode = isInMultiSelectMode,
-                selected =
-                  if (isInMultiSelectMode) {
-                    selectedSourceIds.contains(source.id)
-                  } else {
-                    activeSource?.id == source.id
-                  },
-                onFeedGroupSelected = onToggleSourceSelection,
-                onFeedGroupClick = onSourceClick,
-                onPinClick = onPinClick,
-                haptic = haptic ?: LocalHapticFeedback.current,
-                modifier =
-                  Modifier.padding(
-                      start = startPadding,
-                      top = topPadding,
-                      end = endPadding,
-                      bottom = bottomPadding,
-                    )
-                    .animateItem(),
-                dropdownMenuContent = { onDismiss ->
-                  DropdownMenuItem(
-                    text = stringResource(Res.string.markAllAsRead),
-                    leadingIcon = TwineIcons.MarkAllAsRead,
-                    enabled = source.numberOfUnreadPosts > 0,
-                    onClick = {
-                      onMarkAsReadClick(source)
-                      onDismiss()
-                    },
-                  )
-
-                  DropdownMenuItem(
-                    text = stringResource(Res.string.edit),
-                    leadingIcon = TwineIcons.Edit,
-                    onClick = {
-                      onSourceEditClick(source)
-                      onDismiss()
-                    },
-                  )
-
-                  DropdownMenuItem(
-                    text = stringResource(Res.string.actionSelect),
-                    leadingIcon = TwineIcons.Check,
-                    onClick = {
-                      onToggleSourceSelection(source)
-                      onDismiss()
-                    },
-                  )
-
-                  DropdownMenuDivider()
-
-                  DropdownMenuItem(
-                    text = stringResource(Res.string.feedOptionRemove),
-                    leadingIcon = TwineIcons.RemoveFeed,
-                    onClick = {
-                      onRemoveSourceClick(source)
-                      onDismiss()
-                    },
-                  )
-                },
-              )
-            }
-            is Feed -> {
-              // When there are even number of feed groups, we are offsetting the index
-              // to make sure the spacing is properly applied to feed list items after the
-              // separator.
-              val transformedIndex =
-                if (numberOfFeedGroups % 2 == 0 && numberOfFeedGroups > 0) {
-                  index - 1
-                } else {
-                  index
-                }
-              val startPadding = 8.dp
-              val endPadding = 8.dp
-              val topPadding = 4.dp
-              val bottomPadding = bottomPaddingOfSourceItem(transformedIndex, sources.itemCount)
-
-              FeedListItem(
-                feed = source,
-                canShowUnreadPostsCount = canShowUnreadPostsCount,
-                isInMultiSelectMode = isInMultiSelectMode,
-                isFeedSelected =
-                  if (isInMultiSelectMode) {
-                    selectedSourceIds.contains(source.id)
-                  } else {
-                    activeSource?.id == source.id
-                  },
-                onFeedClick = onSourceClick,
-                onFeedSelected = onToggleSourceSelection,
-                onPinClick = onPinClick,
-                onSyncErrorClick = onSourceEditClick,
-                haptic = haptic ?: LocalHapticFeedback.current,
-                modifier =
-                  Modifier.padding(
-                      start = startPadding,
-                      top = topPadding,
-                      end = endPadding,
-                      bottom = bottomPadding,
-                    )
-                    .animateItem(),
-                dropdownMenuContent = { onDismiss ->
-                  DropdownMenuItem(
-                    text = stringResource(Res.string.markAllAsRead),
-                    leadingIcon = TwineIcons.MarkAllAsRead,
-                    enabled = source.numberOfUnreadPosts > 0,
-                    onClick = {
-                      onMarkAsReadClick(source)
-                      onDismiss()
-                    },
-                  )
-
-                  DropdownMenuItem(
-                    text = stringResource(Res.string.actionAddTo),
-                    leadingIcon = TwineIcons.NewGroup,
-                    onClick = {
-                      onAddToGroupClick(source)
-                      onDismiss()
-                    },
-                  )
-
-                  DropdownMenuItem(
-                    text = stringResource(Res.string.edit),
-                    leadingIcon = TwineIcons.Edit,
-                    onClick = {
-                      onSourceEditClick(source)
-                      onDismiss()
-                    },
-                  )
-
-                  DropdownMenuItem(
-                    text = stringResource(Res.string.actionSelect),
-                    leadingIcon = TwineIcons.Check,
-                    onClick = {
-                      onToggleSourceSelection(source)
-                      onDismiss()
-                    },
-                  )
-
-                  DropdownMenuDivider()
-
-                  DropdownMenuItem(
-                    text = stringResource(Res.string.feedOptionRemove),
-                    leadingIcon = TwineIcons.RemoveFeed,
-                    onClick = {
-                      onRemoveSourceClick(source)
-                      onDismiss()
-                    },
-                  )
-                },
-              )
-            }
-          }
-        }
-        null -> {
-          // no-op
-        }
+              activeSource?.id == feed.id
+            },
+          onFeedClick = onSourceClick,
+          onFeedSelected = { onToggleSourceSelection(it, group.id) },
+          onPinClick = onPinClick,
+          onSyncErrorClick = onFeedEditClick,
+          haptic = haptic ?: LocalHapticFeedback.current,
+          modifier =
+            Modifier.groupChildReveal {
+                groupExpansionMotionState.progressOf(groupId = group.id, isExpanded = isExpanded)
+              }
+              .padding(start = 36.dp, top = 2.dp, end = 8.dp, bottom = 2.dp)
+              .animateItem(
+                fadeInSpec = null,
+                placementSpec = itemPlacementSpec,
+                fadeOutSpec = FloatingExitEffectSpec,
+              ),
+          dropdownMenuContent = { onDismiss ->
+            FeedDropdownMenuItems(
+              feed = feed,
+              onMarkAsReadClick = onMarkAsReadClick,
+              onAddToGroupClick = null,
+              onMoveToGroupClick = { onMoveToGroupClick(feed, group.id) },
+              onUngroupClick = { onUngroupFeedClick(feed.id, group.id) },
+              onFeedEditClick = onFeedEditClick,
+              onToggleSourceSelection = { onToggleSourceSelection(it, group.id) },
+              onRemoveSourceClick = onRemoveSourceClick,
+              onDismiss = onDismiss,
+            )
+          },
+        )
       }
     }
-  } else if (hideFeedsWithoutUnreadPosts && sources.loadState.refresh is LoadState.NotLoading) {
+  }
+
+  if (feedGroups.isNotEmpty() && feeds.itemCount > 0) {
+    item(key = "SourcesSeparator", contentType = "Separator") {
+      val itemPlacementSpec =
+        if (groupExpansionMotionState.isAnimating) null else SourceItemPlacementSpec
+      Spacer(
+        Modifier.requiredHeight(8.dp)
+          .animateItem(
+            fadeInSpec = FloatingEnterEffectSpec,
+            placementSpec = itemPlacementSpec,
+            fadeOutSpec = FloatingExitEffectSpec,
+          )
+      )
+    }
+  }
+
+  if (feeds.itemCount > 0) {
+    items(
+      count = feeds.itemCount,
+      key = feeds.itemKey { "Feed:${it.id}" },
+      contentType = { "FeedListItem" },
+    ) { index ->
+      val feed = feeds[index]
+      if (feed != null) {
+        val itemPlacementSpec =
+          if (groupExpansionMotionState.isAnimating) null else SourceItemPlacementSpec
+        val bottomPadding = bottomPaddingOfSourceItem(index, feeds.itemCount)
+
+        FeedListItem(
+          feed = feed,
+          canShowUnreadPostsCount = canShowUnreadPostsCount,
+          isInMultiSelectMode = isInMultiSelectMode,
+          isFeedSelected =
+            if (isInMultiSelectMode) {
+              selectedSourceIds.contains(feed.id)
+            } else {
+              activeSource?.id == feed.id
+            },
+          onFeedClick = onSourceClick,
+          onFeedSelected = { onToggleSourceSelection(it, null) },
+          onPinClick = onPinClick,
+          onSyncErrorClick = onFeedEditClick,
+          haptic = haptic ?: LocalHapticFeedback.current,
+          modifier =
+            Modifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = bottomPadding)
+              .animateItem(
+                fadeInSpec = FloatingEnterEffectSpec,
+                placementSpec = itemPlacementSpec,
+                fadeOutSpec = FloatingExitEffectSpec,
+              ),
+          dropdownMenuContent = { onDismiss ->
+            FeedDropdownMenuItems(
+              feed = feed,
+              onMarkAsReadClick = onMarkAsReadClick,
+              onAddToGroupClick = onAddToGroupClick,
+              onMoveToGroupClick = null,
+              onUngroupClick = null,
+              onFeedEditClick = onFeedEditClick,
+              onToggleSourceSelection = { onToggleSourceSelection(it, null) },
+              onRemoveSourceClick = onRemoveSourceClick,
+              onDismiss = onDismiss,
+            )
+          },
+        )
+      }
+    }
+  }
+
+  if (
+    feedGroups.isEmpty() &&
+      feeds.itemCount == 0 &&
+      hideFeedsWithoutUnreadPosts &&
+      feeds.loadState.refresh is LoadState.NotLoading
+  ) {
     item(key = "NoUnreadFeeds", contentType = "NoUnreadFeeds") { NoUnreadFeeds() }
   }
+}
+
+@Composable
+private fun ColumnScope.FeedDropdownMenuItems(
+  feed: Feed,
+  onMarkAsReadClick: (Source) -> Unit,
+  onAddToGroupClick: ((Source) -> Unit)?,
+  onMoveToGroupClick: (() -> Unit)?,
+  onUngroupClick: (() -> Unit)?,
+  onFeedEditClick: (Feed) -> Unit,
+  onToggleSourceSelection: (Source) -> Unit,
+  onRemoveSourceClick: (Source) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  DropdownMenuItem(
+    text = stringResource(Res.string.markAllAsRead),
+    leadingIcon = TwineIcons.MarkAllAsRead,
+    enabled = feed.numberOfUnreadPosts > 0,
+    onClick = {
+      onMarkAsReadClick(feed)
+      onDismiss()
+    },
+  )
+
+  if (onMoveToGroupClick != null) {
+    DropdownMenuItem(
+      text = stringResource(Res.string.actionMoveTo),
+      leadingIcon = TwineIcons.NewGroup,
+      onClick = {
+        onMoveToGroupClick()
+        onDismiss()
+      },
+    )
+  } else if (onAddToGroupClick != null) {
+    DropdownMenuItem(
+      text = stringResource(Res.string.actionAddTo),
+      leadingIcon = TwineIcons.NewGroup,
+      onClick = {
+        onAddToGroupClick(feed)
+        onDismiss()
+      },
+    )
+  }
+
+  if (onUngroupClick != null) {
+    DropdownMenuItem(
+      text = stringResource(Res.string.actionUngroup),
+      leadingIcon = TwineIcons.UnGroup,
+      onClick = {
+        onUngroupClick()
+        onDismiss()
+      },
+    )
+  }
+
+  DropdownMenuItem(
+    text = stringResource(Res.string.edit),
+    leadingIcon = TwineIcons.Edit,
+    onClick = {
+      onFeedEditClick(feed)
+      onDismiss()
+    },
+  )
+
+  DropdownMenuItem(
+    text = stringResource(Res.string.actionSelect),
+    leadingIcon = TwineIcons.Check,
+    onClick = {
+      onToggleSourceSelection(feed)
+      onDismiss()
+    },
+  )
+
+  DropdownMenuDivider()
+
+  DropdownMenuItem(
+    text = stringResource(Res.string.feedOptionRemove),
+    leadingIcon = TwineIcons.RemoveFeed,
+    onClick = {
+      onRemoveSourceClick(feed)
+      onDismiss()
+    },
+  )
 }
 
 @Composable

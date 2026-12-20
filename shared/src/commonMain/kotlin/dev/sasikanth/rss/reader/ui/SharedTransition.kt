@@ -93,6 +93,7 @@ internal const val FLOATING_BOTTOM_BAR_SHARED_KEY = "floating-bottom-bar"
 internal enum class PostSharedElementScope {
   Home,
   Bookmarks,
+  Downloads,
   Search,
 }
 
@@ -100,6 +101,7 @@ internal fun ReaderScreenArgs.FromScreen.toSharedElementScope(): PostSharedEleme
   when (this) {
     ReaderScreenArgs.FromScreen.Home -> PostSharedElementScope.Home
     ReaderScreenArgs.FromScreen.Bookmarks -> PostSharedElementScope.Bookmarks
+    ReaderScreenArgs.FromScreen.Downloads -> PostSharedElementScope.Downloads
     is ReaderScreenArgs.FromScreen.Search -> PostSharedElementScope.Search
     ReaderScreenArgs.FromScreen.UnreadWidget,
     ReaderScreenArgs.FromScreen.AudioPlayer -> null

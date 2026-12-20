@@ -157,46 +157,6 @@ UPDATE feed SET enableNotifications = :enableNotifications, lastUpdatedAt = :las
 disableNotifications:
 UPDATE feed SET enableNotifications = 0, lastUpdatedAt = :lastUpdatedAt;
 
-feedsInGroupPaginatedCount:
-SELECT COUNT(*) FROM feed
-WHERE id IN :feedIds AND isDeleted = 0;
-
-feedsInGroupPaginated:
-SELECT
-  f.id,
-  f.name,
-  f.icon,
-  f.description,
-  f.link,
-  f.homepageLink,
-  f.createdAt,
-  f.pinnedAt,
-  f.lastCleanUpAt,
-  f.alwaysFetchSourceArticle,
-  f.pinnedPosition,
-  0 AS numberOfUnreadPosts,
-  f.showFeedFavIcon,
-  f.hideFromAllFeeds,
-  f.isDeleted,
-  f.enableNotifications,
-  f.remoteId,
-  f.syncError,
-  f.coverArtUrl,
-  f.consecutiveFetchErrors,
-  f.lastFetchAttemptAt,
-  f.lastSuccessfulFetchAt,
-  f.lastFetchErrorType,
-  f.lastFetchErrorMessage,
-  f.isPaused
-FROM feed f
-WHERE f.id IN :feedIds AND f.isDeleted = 0
-ORDER BY
-  CASE WHEN :orderBy = 'latest' THEN f.createdAt END DESC,
-  CASE WHEN :orderBy = 'oldest' THEN f.createdAt END ASC,
-  CASE WHEN :orderBy = 'alphabetical' THEN f.name END ASC,
-  f.createdAt DESC
-LIMIT :limit OFFSET :offset;
-
 updatedPinnedPosition:
 UPDATE feed SET pinnedPosition = :pinnedPosition, lastUpdatedAt = :lastUpdatedAt WHERE id = :id;
 

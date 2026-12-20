@@ -94,15 +94,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.window.core.layout.WindowSizeClass
 import coil3.compose.AsyncImage as CoilAsyncImage
+import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.components.image.AsyncImage
+import dev.sasikanth.rss.reader.components.image.FailedImageUrlCache
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.components.image.asyncImageMemoryCacheKey
 import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
+import dev.sasikanth.rss.reader.core.model.local.AudioDownloadStatus
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_END
@@ -202,6 +205,8 @@ private inline fun ContextMenuHost(
   noinline onTogglePostRead: () -> Unit,
   noinline onMarkAboveAsRead: (() -> Unit)? = null,
   noinline onMarkBelowAsRead: (() -> Unit)? = null,
+  audioDownloadStatus: AudioDownloadStatus? = null,
+  noinline onAudioDownloadAction: (() -> Unit)? = null,
   content: @Composable (Modifier) -> Unit,
 ) {
   if (enabled) {
@@ -221,6 +226,8 @@ private inline fun ContextMenuHost(
             togglePostReadClick = onTogglePostRead,
             onMarkAboveAsRead = onMarkAboveAsRead,
             onMarkBelowAsRead = onMarkBelowAsRead,
+            audioDownloadStatus = audioDownloadStatus,
+            onAudioDownloadAction = onAudioDownloadAction,
           )
         }
       }
@@ -251,6 +258,7 @@ internal fun ExpandedPostListItem(
   onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
   val readAlpha =
     rememberLazyAnimatedFloat(
       key = item.id,
@@ -262,6 +270,10 @@ internal fun ExpandedPostListItem(
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
   val thumbnailUrl =
     remember(item.imageUrl, item.audioUrl, item.feedCoverArtUrl) { item.resolvePostListImageUrl() }
+  var imageLoadFailed by
+    remember(thumbnailUrl) {
+      mutableStateOf(thumbnailUrl != null && FailedImageUrlCache.hasFailed(thumbnailUrl))
+    }
   val displayTitle =
     remember(item.title, item.description) {
       item.title.ifBlank { item.description }.truncateForDisplay()
@@ -310,6 +322,8 @@ internal fun ExpandedPostListItem(
     },
     onMarkAboveAsRead = onMarkAboveAsRead,
     onMarkBelowAsRead = onMarkBelowAsRead,
+    audioDownloadStatus = audioDownloadStatus,
+    onAudioDownloadAction = onAudioDownloadAction,
   ) { itemModifier ->
     Column(
       modifier =
@@ -344,7 +358,7 @@ internal fun ExpandedPostListItem(
           .semantics { contentDescription = displayTitle }
           .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
     ) {
-      if (!blockImages && thumbnailUrl != null) {
+      if (!blockImages && thumbnailUrl != null && !imageLoadFailed) {
         val url = thumbnailUrl
         val sizeClass = LocalWindowSizeClass.current
         val imageMaxHeight =
@@ -399,6 +413,16 @@ internal fun ExpandedPostListItem(
               },
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            onState = { state ->
+              when (state) {
+                is AsyncImagePainter.State.Success -> FailedImageUrlCache.clearFailed(url)
+                is AsyncImagePainter.State.Error -> {
+                  FailedImageUrlCache.markFailed(url, state.result.throwable)
+                  imageLoadFailed = true
+                }
+                else -> Unit
+              }
+            },
           )
         }
 
@@ -428,6 +452,10 @@ internal fun ExpandedPostListItem(
       Spacer(Modifier.requiredHeight(8.dp))
 
       val relativeTimestamp = item.date.formatRelativeTime()
+      val durationMetadata =
+        remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
+          item.resolveDurationMetadata()
+        }
       PostActionBar(
         feedName = item.feedName,
         feedIcon = item.feedIcon,
@@ -438,7 +466,7 @@ internal fun ExpandedPostListItem(
         postLink = item.link,
         postBookmarked = item.bookmarked,
         commentsLink = item.commentsLink,
-        postReadingTimeEstimate = item.feedContentReadingTime ?: 0,
+        postDurationMetadata = durationMetadata,
         onBookmarkClick = onPostBookmarkClick,
         onCommentsClick = onPostCommentsClick,
         onTogglePostReadClick = {
@@ -453,6 +481,8 @@ internal fun ExpandedPostListItem(
         unreadIndicatorCutoutColor = unreadCutoutColor,
         onMarkAboveAsRead = onMarkAboveAsRead,
         onMarkBelowAsRead = onMarkBelowAsRead,
+        audioDownloadStatus = audioDownloadStatus,
+        onAudioDownloadAction = onAudioDownloadAction,
       )
     }
   }
@@ -477,8 +507,11 @@ internal fun PostListItem(
   sharedElementScope: PostSharedElementScope? = null,
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
+  audioFileSizeLabel: String? = null,
+  showAudioDownloadIndicator: Boolean = true,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
   val readAlpha =
     rememberLazyAnimatedFloat(
       key = item.id,
@@ -490,7 +523,11 @@ internal fun PostListItem(
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
   val thumbnailUrl =
     remember(item.imageUrl, item.audioUrl, item.feedCoverArtUrl) { item.resolvePostListImageUrl() }
-  val showImage = thumbnailUrl != null && !blockImages
+  var imageLoadFailed by
+    remember(thumbnailUrl) {
+      mutableStateOf(thumbnailUrl != null && FailedImageUrlCache.hasFailed(thumbnailUrl))
+    }
+  val showImage = thumbnailUrl != null && !blockImages && !imageLoadFailed
   val displayTitle =
     remember(item.title, item.description) {
       item.title.ifBlank { item.description }.truncateForDisplay()
@@ -538,6 +575,8 @@ internal fun PostListItem(
     },
     onMarkAboveAsRead = onMarkAboveAsRead,
     onMarkBelowAsRead = onMarkBelowAsRead,
+    audioDownloadStatus = audioDownloadStatus,
+    onAudioDownloadAction = onAudioDownloadAction,
   ) { itemModifier ->
     Column(
       modifier =
@@ -619,28 +658,32 @@ internal fun PostListItem(
           }
         }
 
-        if (!blockImages) {
-          thumbnailUrl?.let { url ->
-            val imageTransition =
-              rememberPostSharedImageTransition(
-                scope = sharedElementScope,
-                postId = item.id,
-                ownCornerRadius = 16.dp,
-                peerCornerRadius = item.readerHeroCornerRadius(),
-                registerAsSource = true,
-              )
-            Box(
-              modifier = Modifier.requiredSize(64.dp).then(imageTransition.modifier),
-              contentAlignment = Alignment.Center,
-            ) {
-              AsyncImage(
-                url = url,
-                modifier = Modifier.fillMaxSize().then(imageTransition.clipModifier),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                size = PostListImageSize,
-              )
-            }
+        if (showImage) {
+          val url = thumbnailUrl
+          val imageTransition =
+            rememberPostSharedImageTransition(
+              scope = sharedElementScope,
+              postId = item.id,
+              ownCornerRadius = 16.dp,
+              peerCornerRadius = item.readerHeroCornerRadius(),
+              registerAsSource = true,
+            )
+          Box(
+            modifier = Modifier.requiredSize(64.dp).then(imageTransition.modifier),
+            contentAlignment = Alignment.Center,
+          ) {
+            AsyncImage(
+              url = url,
+              modifier = Modifier.fillMaxSize().then(imageTransition.clipModifier),
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              size = PostListImageSize,
+              onSuccess = { FailedImageUrlCache.clearFailed(url) },
+              onError = { throwable ->
+                FailedImageUrlCache.markFailed(url, throwable)
+                imageLoadFailed = true
+              },
+            )
           }
         }
       }
@@ -648,6 +691,10 @@ internal fun PostListItem(
       Spacer(Modifier.height(4.dp))
 
       val relativeTimestamp = item.date.formatRelativeTime()
+      val durationMetadata =
+        remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
+          item.resolveDurationMetadata()
+        }
       PostActionBar(
         feedName = item.feedName,
         feedIcon = item.feedIcon,
@@ -658,7 +705,7 @@ internal fun PostListItem(
         postLink = item.link,
         postBookmarked = item.bookmarked,
         commentsLink = item.commentsLink,
-        postReadingTimeEstimate = item.feedContentReadingTime ?: 0,
+        postDurationMetadata = durationMetadata,
         onBookmarkClick = onPostBookmarkClick,
         onCommentsClick = onPostCommentsClick,
         onTogglePostReadClick = {
@@ -673,6 +720,10 @@ internal fun PostListItem(
         unreadIndicatorCutoutColor = unreadCutoutColor,
         onMarkAboveAsRead = onMarkAboveAsRead,
         onMarkBelowAsRead = onMarkBelowAsRead,
+        audioDownloadStatus = audioDownloadStatus,
+        onAudioDownloadAction = onAudioDownloadAction,
+        audioFileSizeLabel = audioFileSizeLabel,
+        showAudioDownloadIndicator = showAudioDownloadIndicator,
       )
     }
   }
@@ -699,6 +750,7 @@ internal fun SimplePostListItem(
   onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
   val readAlpha =
     rememberLazyAnimatedFloat(
       key = item.id,
@@ -710,7 +762,11 @@ internal fun SimplePostListItem(
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
   val thumbnailUrl =
     remember(item.imageUrl, item.audioUrl, item.feedCoverArtUrl) { item.resolvePostListImageUrl() }
-  val showImage = thumbnailUrl != null && !blockImages
+  var imageLoadFailed by
+    remember(thumbnailUrl) {
+      mutableStateOf(thumbnailUrl != null && FailedImageUrlCache.hasFailed(thumbnailUrl))
+    }
+  val showImage = thumbnailUrl != null && !blockImages && !imageLoadFailed
   val displayTitle =
     remember(item.title, item.description) {
       item.title.ifBlank { item.description }.truncateForDisplay()
@@ -758,6 +814,8 @@ internal fun SimplePostListItem(
     },
     onMarkAboveAsRead = onMarkAboveAsRead,
     onMarkBelowAsRead = onMarkBelowAsRead,
+    audioDownloadStatus = audioDownloadStatus,
+    onAudioDownloadAction = onAudioDownloadAction,
   ) { itemModifier ->
     Column(
       modifier =
@@ -804,28 +862,32 @@ internal fun SimplePostListItem(
           )
         }
 
-        if (!blockImages) {
-          thumbnailUrl?.let { url ->
-            val imageTransition =
-              rememberPostSharedImageTransition(
-                scope = sharedElementScope,
-                postId = item.id,
-                ownCornerRadius = 12.dp,
-                peerCornerRadius = item.readerHeroCornerRadius(),
-                registerAsSource = true,
-              )
-            Box(
-              modifier = Modifier.requiredSize(48.dp).then(imageTransition.modifier),
-              contentAlignment = Alignment.Center,
-            ) {
-              AsyncImage(
-                url = url,
-                modifier = Modifier.fillMaxSize().then(imageTransition.clipModifier),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                size = PostListImageSize,
-              )
-            }
+        if (showImage) {
+          val url = thumbnailUrl
+          val imageTransition =
+            rememberPostSharedImageTransition(
+              scope = sharedElementScope,
+              postId = item.id,
+              ownCornerRadius = 12.dp,
+              peerCornerRadius = item.readerHeroCornerRadius(),
+              registerAsSource = true,
+            )
+          Box(
+            modifier = Modifier.requiredSize(48.dp).then(imageTransition.modifier),
+            contentAlignment = Alignment.Center,
+          ) {
+            AsyncImage(
+              url = url,
+              modifier = Modifier.fillMaxSize().then(imageTransition.clipModifier),
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              size = PostListImageSize,
+              onSuccess = { FailedImageUrlCache.clearFailed(url) },
+              onError = { throwable ->
+                FailedImageUrlCache.markFailed(url, throwable)
+                imageLoadFailed = true
+              },
+            )
           }
         }
       }
@@ -833,6 +895,10 @@ internal fun SimplePostListItem(
       Spacer(Modifier.height(4.dp))
 
       val relativeTimestamp = item.date.formatRelativeTime()
+      val durationMetadata =
+        remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
+          item.resolveDurationMetadata()
+        }
       PostActionBar(
         feedName = item.feedName,
         feedIcon = item.feedIcon,
@@ -843,7 +909,7 @@ internal fun SimplePostListItem(
         postLink = item.link,
         postBookmarked = item.bookmarked,
         commentsLink = item.commentsLink,
-        postReadingTimeEstimate = item.feedContentReadingTime ?: 0,
+        postDurationMetadata = durationMetadata,
         onBookmarkClick = onPostBookmarkClick,
         onCommentsClick = onPostCommentsClick,
         onTogglePostReadClick = {
@@ -858,6 +924,8 @@ internal fun SimplePostListItem(
         unreadIndicatorCutoutColor = unreadCutoutColor,
         onMarkAboveAsRead = onMarkAboveAsRead,
         onMarkBelowAsRead = onMarkBelowAsRead,
+        audioDownloadStatus = audioDownloadStatus,
+        onAudioDownloadAction = onAudioDownloadAction,
       )
     }
   }
@@ -881,6 +949,7 @@ internal fun CompactPostListItem(
   onMarkBelowAsRead: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
+  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
   val readAlpha =
     rememberLazyAnimatedFloat(
       key = item.id,
@@ -941,6 +1010,8 @@ internal fun CompactPostListItem(
     },
     onMarkAboveAsRead = onMarkAboveAsRead,
     onMarkBelowAsRead = onMarkBelowAsRead,
+    audioDownloadStatus = audioDownloadStatus,
+    onAudioDownloadAction = onAudioDownloadAction,
   ) { itemModifier ->
     Row(
       verticalAlignment = Alignment.CenterVertically,
@@ -1051,6 +1122,8 @@ internal fun CompactPostListItem(
         actionLabels = actionLabels,
         onMarkAboveAsRead = onMarkAboveAsRead,
         onMarkBelowAsRead = onMarkBelowAsRead,
+        audioDownloadStatus = audioDownloadStatus,
+        onAudioDownloadAction = onAudioDownloadAction,
       ) {
         readStatus = !readStatus
         updatePostReadStatus(readStatus)

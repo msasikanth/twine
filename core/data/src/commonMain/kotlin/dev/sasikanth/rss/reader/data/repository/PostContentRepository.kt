@@ -59,7 +59,8 @@ class PostContentRepository(
         chaptersUrl,
         chaptersJson,
         authors,
-        _ ->
+        _,
+        articleContentUnavailable ->
         PostContent(
           id = id,
           feedContent = feedContent,
@@ -69,6 +70,7 @@ class PostContentRepository(
           chaptersUrl = chaptersUrl,
           chaptersJson = chaptersJson,
           authors = authors,
+          articleContentUnavailable = articleContentUnavailable,
         )
       }
       .asFlow()
@@ -92,13 +94,29 @@ class PostContentRepository(
           resetSearchIndex = if (shouldBackfill) 1L else 0L,
           id = postId,
         )
-        if (!shouldBackfill) {
+        if (shouldBackfill) {
+          postContentQueries.markSearchIndexed(version = 0L, ids = listOf(postId))
+        } else {
           postSearchFTSQueries.updateSearchBody(body = extracted.plainText, id = postId)
         }
       }
     }
     if (shouldBackfill) {
       searchIndexBackfillCoordinator.start()
+    }
+  }
+
+  suspend fun markFullArticleUnavailable(postId: String, feedContent: String?, createdAt: Instant) {
+    val extractedFeed = readingTimeCalculator.extract(feedContent)
+    val feedLen = feedContent?.length?.toLong() ?: 0L
+    withContext(dispatcherProvider.databaseWrite) {
+      postContentQueries.markArticleContentUnavailable(
+        id = postId,
+        feedContent = feedContent,
+        feedContentLen = feedLen,
+        createdAt = createdAt,
+        feedContentReadingTime = extractedFeed.readingTimeMinutes.toLong(),
+      )
     }
   }
 
@@ -110,6 +128,7 @@ class PostContentRepository(
     chaptersUrl: String? = null,
     chaptersJson: String? = null,
     authors: String? = null,
+    articleContentUnavailable: Boolean = false,
   ) {
     val extractedFeed = readingTimeCalculator.extract(feedContent)
     val extractedArticle =
@@ -145,6 +164,7 @@ class PostContentRepository(
           chaptersJson = chaptersJson,
           authors = authors,
           searchIndexVersion = CURRENT_SEARCH_INDEX_VERSION,
+          articleContentUnavailable = articleContentUnavailable,
         )
 
         if (shouldUpdateBody) {
@@ -166,6 +186,10 @@ class PostContentRepository(
             encodedAuthors = effectiveEncodedAuthors,
           )
         }
+        postContentQueries.markSearchIndexed(
+          version = CURRENT_SEARCH_INDEX_VERSION,
+          ids = listOf(postId),
+        )
       }
     }
   }

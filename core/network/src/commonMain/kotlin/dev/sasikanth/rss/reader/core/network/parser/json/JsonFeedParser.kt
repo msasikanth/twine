@@ -81,11 +81,17 @@ class JsonFeedParser(
                 .orEmpty()
             val rawContent =
               htmlContent?.cleanedHtml ?: jsonFeedPost.contentText ?: jsonFeedPost.contentHtml
-            val audioUrl =
-              jsonFeedPost.attachments
-                .firstOrNull { it.mimeType.startsWith("audio/", ignoreCase = true) }
-                ?.url
-                ?.ifBlank { null } ?: htmlContent?.audioUrl
+            val audioAttachment =
+              jsonFeedPost.attachments.firstOrNull {
+                it.mimeType.startsWith("audio/", ignoreCase = true) && it.url.isNotBlank()
+              }
+            val audioUrl = audioAttachment?.url ?: htmlContent?.audioUrl
+            val audioDuration =
+              audioAttachment
+                ?.durationInSeconds
+                ?.takeIf { it.isFinite() && it > 0.0 }
+                ?.let { (it * 1000.0).toLong() }
+                ?.takeIf { it > 0L } ?: 0L
             val imageAttachment =
               jsonFeedPost.attachments
                 .firstOrNull { it.mimeType.startsWith("image/", ignoreCase = true) }
@@ -120,6 +126,7 @@ class JsonFeedParser(
                     ?: image
                     ?: UrlUtils.youTubeThumbnail(jsonFeedPost.url),
                 audioUrl = audioUrl,
+                audioDuration = audioDuration,
                 date = postPublishedAt ?: Clock.System.now().toEpochMilliseconds(),
                 commentsLink = null,
                 isDateParsedCorrectly = postPublishedAt != null,
@@ -187,5 +194,9 @@ private data class JsonFeedPayload(
   )
 
   @Serializable
-  data class Attachment(val url: String, @SerialName("mime_type") val mimeType: String)
+  data class Attachment(
+    val url: String,
+    @SerialName("mime_type") val mimeType: String,
+    @SerialName("duration_in_seconds") val durationInSeconds: Double? = null,
+  )
 }

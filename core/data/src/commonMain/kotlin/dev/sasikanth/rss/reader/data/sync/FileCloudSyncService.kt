@@ -35,6 +35,7 @@ import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SavedSearchRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
+import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
@@ -246,11 +247,17 @@ class FileCloudSyncService(
               provider.deleteFile(file)
             }
           }
+        } else {
+          userRepository.updateLastSyncStatus("FAILURE")
         }
         if (!hasLastRefreshedAt && (remoteDataString != null || result)) {
           refreshPolicy.updateLastRefreshedAt()
         }
         result
+      } catch (e: OAuthSessionExpiredException) {
+        Logger.e(e) { "Auth session expired while syncing with ${provider.cloudService}" }
+        userRepository.updateLastSyncStatus("FAILURE")
+        throw e
       } catch (e: Exception) {
         Logger.e(e) { "Failed to sync with ${provider.cloudService}" }
         userRepository.updateLastSyncStatus("FAILURE")
@@ -449,6 +456,7 @@ class FileCloudSyncService(
               chaptersJson = null,
               authors = remotePost.authors,
               searchIndexVersion = CURRENT_SEARCH_INDEX_VERSION,
+              articleContentUnavailable = false,
             )
 
             if (shouldUpdateBody) {
@@ -474,6 +482,17 @@ class FileCloudSyncService(
               )
             }
           }
+
+          contentUpserts
+            .map { it.remotePost.id }
+            .distinct()
+            .chunked(SQLITE_BATCH_SIZE)
+            .forEach { chunk ->
+              postContentQueries.markSearchIndexed(
+                version = CURRENT_SEARCH_INDEX_VERSION,
+                ids = chunk,
+              )
+            }
         }
       }
     }

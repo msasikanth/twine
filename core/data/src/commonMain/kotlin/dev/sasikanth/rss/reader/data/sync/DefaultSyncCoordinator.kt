@@ -26,6 +26,8 @@ import dev.sasikanth.rss.reader.data.sync.google.GoogleDriveSyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.local.LocalSyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.miniflux.MinifluxSyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.miniflux.MinifluxSyncProvider
+import dev.sasikanth.rss.reader.data.sync.nextcloudnews.NextcloudNewsSyncCoordinator
+import dev.sasikanth.rss.reader.data.sync.nextcloudnews.NextcloudNewsSyncProvider
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +54,8 @@ class DefaultSyncCoordinator(
   private val minifluxSyncCoordinator: MinifluxSyncCoordinator,
   private val minifluxSyncProvider: MinifluxSyncProvider,
   private val bazQuxSyncProvider: BazQuxSyncProvider,
+  private val nextcloudNewsSyncCoordinator: NextcloudNewsSyncCoordinator,
+  private val nextcloudNewsSyncProvider: NextcloudNewsSyncProvider,
   dispatchersProvider: DispatchersProvider,
 ) : SyncCoordinator {
 
@@ -60,21 +64,27 @@ class DefaultSyncCoordinator(
   @OptIn(ExperimentalCoroutinesApi::class)
   override val syncState: StateFlow<SyncState> =
     combine(
-        dropboxSyncProvider.isSignedIn(),
-        googleDriveSyncProvider.isSignedIn(),
-        freshRssSyncProvider.isSignedIn(),
-        minifluxSyncProvider.isSignedIn(),
-        bazQuxSyncProvider.isSignedIn(),
-      ) { dropboxSignedIn, googleDriveSignedIn, freshRssSignedIn, minifluxSignedIn, bazQuxSignedIn
-        ->
-        when {
-          // BazQux speaks the GReader protocol, so it shares the FreshRSS coordinator
-          freshRssSignedIn || bazQuxSignedIn -> freshRSSSyncCoordinator
-          minifluxSignedIn -> minifluxSyncCoordinator
-          dropboxSignedIn -> dropboxSyncCoordinator
-          googleDriveSignedIn -> googleDriveSyncCoordinator
-          else -> localSyncCoordinator
-        }
+        combine(
+          dropboxSyncProvider.isSignedIn(),
+          googleDriveSyncProvider.isSignedIn(),
+          freshRssSyncProvider.isSignedIn(),
+          minifluxSyncProvider.isSignedIn(),
+          bazQuxSyncProvider.isSignedIn(),
+        ) { dropboxSignedIn, googleDriveSignedIn, freshRssSignedIn, minifluxSignedIn, bazQuxSignedIn
+          ->
+          when {
+            // BazQux speaks the GReader protocol, so it shares the FreshRSS coordinator
+            freshRssSignedIn || bazQuxSignedIn -> freshRSSSyncCoordinator
+            minifluxSignedIn -> minifluxSyncCoordinator
+            dropboxSignedIn -> dropboxSyncCoordinator
+            googleDriveSignedIn -> googleDriveSyncCoordinator
+            else -> null
+          }
+        },
+        nextcloudNewsSyncProvider.isSignedIn(),
+      ) { coordinator, nextcloudNewsSignedIn ->
+        coordinator
+          ?: if (nextcloudNewsSignedIn) nextcloudNewsSyncCoordinator else localSyncCoordinator
       }
       .flatMapLatest { it.syncState }
       .stateIn(scope, SharingStarted.WhileSubscribed(), SyncState.Idle)
@@ -84,6 +94,7 @@ class DefaultSyncCoordinator(
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.pull()
       minifluxSyncProvider.isSignedInImmediate() -> minifluxSyncCoordinator.pull()
+      nextcloudNewsSyncProvider.isSignedInImmediate() -> nextcloudNewsSyncCoordinator.pull()
       dropboxSyncProvider.isSignedInImmediate() -> dropboxSyncCoordinator.pull()
       googleDriveSyncProvider.isSignedInImmediate() -> googleDriveSyncCoordinator.pull()
       else -> localSyncCoordinator.pull()
@@ -99,6 +110,7 @@ class DefaultSyncCoordinator(
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.pull(feedIds)
       minifluxSyncProvider.isSignedInImmediate() -> minifluxSyncCoordinator.pull(feedIds)
+      nextcloudNewsSyncProvider.isSignedInImmediate() -> nextcloudNewsSyncCoordinator.pull(feedIds)
       dropboxSyncProvider.isSignedInImmediate() -> dropboxSyncCoordinator.pull(feedIds)
       googleDriveSyncProvider.isSignedInImmediate() -> googleDriveSyncCoordinator.pull(feedIds)
       else -> localSyncCoordinator.pull(feedIds)
@@ -114,6 +126,7 @@ class DefaultSyncCoordinator(
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.pull(feedId)
       minifluxSyncProvider.isSignedInImmediate() -> minifluxSyncCoordinator.pull(feedId)
+      nextcloudNewsSyncProvider.isSignedInImmediate() -> nextcloudNewsSyncCoordinator.pull(feedId)
       dropboxSyncProvider.isSignedInImmediate() -> dropboxSyncCoordinator.pull(feedId)
       googleDriveSyncProvider.isSignedInImmediate() -> googleDriveSyncCoordinator.pull(feedId)
       else -> localSyncCoordinator.pull(feedId)
@@ -129,6 +142,7 @@ class DefaultSyncCoordinator(
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.push()
       minifluxSyncProvider.isSignedInImmediate() -> minifluxSyncCoordinator.push()
+      nextcloudNewsSyncProvider.isSignedInImmediate() -> nextcloudNewsSyncCoordinator.push()
       dropboxSyncProvider.isSignedInImmediate() -> dropboxSyncCoordinator.push()
       googleDriveSyncProvider.isSignedInImmediate() -> googleDriveSyncCoordinator.push()
       else -> localSyncCoordinator.push()
@@ -144,7 +158,8 @@ class DefaultSyncCoordinator(
       val keepsFeedsOnServer =
         freshRssSyncProvider.isSignedInImmediate() ||
           bazQuxSyncProvider.isSignedInImmediate() ||
-          minifluxSyncProvider.isSignedInImmediate()
+          minifluxSyncProvider.isSignedInImmediate() ||
+          nextcloudNewsSyncProvider.isSignedInImmediate()
 
       if (keepsFeedsOnServer) {
         push()

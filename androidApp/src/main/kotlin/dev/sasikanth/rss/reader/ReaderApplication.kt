@@ -31,6 +31,7 @@ import dev.sasikanth.rss.reader.core.base.widget.AndroidWidgetUpdateBridge
 import dev.sasikanth.rss.reader.di.ApplicationComponent
 import dev.sasikanth.rss.reader.di.create
 import dev.sasikanth.rss.reader.media.AudioCacheProvider
+import dev.sasikanth.rss.reader.media.MediaServiceDependencies
 import dev.sasikanth.rss.reader.widget.GlanceWidgetUpdater
 
 class ReaderApplication : Application(), Configuration.Provider {
@@ -81,6 +82,7 @@ class ReaderApplication : Application(), Configuration.Provider {
                     workerParameters = workerParameters,
                     rssRepository = appComponent.rssRepository,
                     settingsRepository = appComponent.settingsRepository,
+                    audioDownloadManager = appComponent.audioDownloadManager,
                   )
                 }
                 else -> null
@@ -89,6 +91,11 @@ class ReaderApplication : Application(), Configuration.Provider {
           }
         )
         .build()
+
+  override fun attachBaseContext(base: Context) {
+    super.attachBaseContext(base)
+    SplitCompatInstaller.installApplication(this)
+  }
 
   @OptIn(UnstableApi::class)
   override fun onCreate() {
@@ -103,6 +110,10 @@ class ReaderApplication : Application(), Configuration.Provider {
     enqueueCloudSyncWorker()
 
     AudioCacheProvider.cache = appComponent.audioCache.cache
+    MediaServiceDependencies.settingsRepository = appComponent.settingsRepository
+    MediaServiceDependencies.imageLoader = appComponent.imageLoader
+    MediaServiceDependencies.speechSynthesizer = appComponent.speechSynthesizer
+    MediaServiceDependencies.articleTtsManager = appComponent.androidArticleTtsManager
 
     appComponent.initializers.forEach { it.initialize() }
   }

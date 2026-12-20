@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
@@ -93,9 +94,13 @@ fun ConnectedIconButton(
   selected: Boolean = false,
   showBadge: Boolean = false,
   badgeColor: Color = AppTheme.colorScheme.error,
+  width: Dp = 42.dp,
+  height: Dp = 40.dp,
+  iconSize: Dp = 20.dp,
+  unselectedContainerColor: Color = LocalTranslucentStyles.current.default.background,
+  unselectedContentColor: Color = AppTheme.colorScheme.onSurface,
   overlay: (@Composable () -> Unit)? = null,
 ) {
-  val translucentStyle = LocalTranslucentStyles.current
   val colorScheme = AppTheme.colorScheme
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
@@ -105,7 +110,7 @@ fun ConnectedIconButton(
       targetValue =
         when {
           isPressed -> 4.dp
-          selected -> 20.dp
+          selected -> height / 2
           else -> 8.dp
         }
     )
@@ -136,7 +141,7 @@ fun ConnectedIconButton(
         if (selected) {
           colorScheme.primaryContainer
         } else {
-          translucentStyle.default.background
+          unselectedContainerColor
         }
     )
   val contentColor by
@@ -145,7 +150,7 @@ fun ConnectedIconButton(
         if (selected) {
           colorScheme.onPrimaryContainer
         } else {
-          colorScheme.onSurface
+          unselectedContentColor
         }
     )
   val indication = remember(contentColor) { twineSoftPressIndication(color = { contentColor }) }
@@ -156,7 +161,7 @@ fun ConnectedIconButton(
   Box(modifier = modifier) {
     Box(
       modifier =
-        Modifier.size(width = 42.dp, height = 40.dp)
+        Modifier.size(width = width, height = height)
           .clip(shape)
           .drawBehind { drawRect(containerColor) }
           .clickable(
@@ -176,7 +181,7 @@ fun ConnectedIconButton(
         contentAlignment = Alignment.Center,
       ) {
         Icon(
-          modifier = Modifier.requiredSize(20.dp),
+          modifier = Modifier.requiredSize(iconSize),
           imageVector = icon,
           contentDescription = null,
           tint = contentColor,

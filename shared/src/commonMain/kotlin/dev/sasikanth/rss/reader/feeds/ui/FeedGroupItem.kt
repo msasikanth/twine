@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.feeds.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
@@ -46,27 +47,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.UnreadBadge
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.MoreVert
 import dev.sasikanth.rss.reader.resources.icons.Pin
 import dev.sasikanth.rss.reader.resources.icons.PinFilled
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.feedGroupCollapse
+import twine.shared.generated.resources.feedGroupExpand
 import twine.shared.generated.resources.feedGroupFeeds
 import twine.shared.generated.resources.feedGroupNoFeeds
 
@@ -81,6 +91,9 @@ internal fun FeedGroupItem(
   onFeedGroupClick: (FeedGroup) -> Unit,
   onPinClick: ((FeedGroup) -> Unit)? = null,
   modifier: Modifier = Modifier,
+  isExpanded: Boolean = false,
+  canExpand: Boolean = false,
+  onToggleExpand: (() -> Unit)? = null,
   interactionSource: MutableInteractionSource? = null,
   dropdownMenuContent: (@Composable ColumnScope.(onDismiss: () -> Unit) -> Unit)? = null,
   haptic: HapticFeedback = LocalHapticFeedback.current,
@@ -138,10 +151,48 @@ internal fun FeedGroupItem(
             base
           }
         }
-        .padding(8.dp)
+        .let { base ->
+          if (onToggleExpand != null) {
+            base.padding(start = 4.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
+          } else {
+            base.padding(8.dp)
+          }
+        }
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       val iconSize = 16.dp
+
+      if (onToggleExpand != null) {
+        if (canExpand) {
+          val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+          val targetChevronRotation =
+            when {
+              isExpanded -> 0f
+              isRtl -> 90f
+              else -> -90f
+            }
+          val chevronRotation by
+            animateFloatAsState(
+              targetValue = targetChevronRotation,
+              animationSpec = floatingSpatialSpring(),
+            )
+
+          IconButton(
+            icon = TwineIcons.ArrowDown,
+            contentDescription =
+              stringResource(
+                if (isExpanded) Res.string.feedGroupCollapse else Res.string.feedGroupExpand
+              ),
+            size = IconButtonSize.Small,
+            modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+            onClick = onToggleExpand,
+          )
+        } else {
+          Spacer(Modifier.requiredWidth(IconButtonSize.Small.containerSize))
+        }
+
+        Spacer(Modifier.requiredWidth(4.dp))
+      }
 
       FeedGroupIconGrid(
         feedHomepageLinks = feedGroup.feedHomepageLinks,
@@ -151,7 +202,7 @@ internal fun FeedGroupItem(
         modifier = Modifier.requiredSize(36.dp),
       )
 
-      Spacer(Modifier.requiredWidth(16.dp))
+      Spacer(Modifier.requiredWidth(if (onToggleExpand != null) 12.dp else 16.dp))
 
       Column(Modifier.weight(1f)) {
         Text(
@@ -233,6 +284,7 @@ internal fun FeedGroupItem(
           DropdownMenu(
             expanded = showDropdownMenu,
             onDismissRequest = { showDropdownMenu = false },
+            offset = DpOffset.Zero,
           ) {
             contextMenu { showDropdownMenu = false }
           }

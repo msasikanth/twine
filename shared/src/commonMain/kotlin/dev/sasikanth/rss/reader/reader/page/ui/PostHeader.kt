@@ -29,25 +29,34 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.components.image.FailedImageUrlCache
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.home.ui.FeaturedImage
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
 import dev.sasikanth.rss.reader.home.ui.featuredImageMemoryCacheKey
+import dev.sasikanth.rss.reader.home.ui.resolveDurationMetadata
+import dev.sasikanth.rss.reader.markdown.drawRoundedSpeechHighlight
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -79,13 +88,20 @@ internal fun PostHeader(
   modifier: Modifier = Modifier,
   authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
+  isTitleSpeechHighlighted: Boolean = false,
+  speechHighlightColor: Color = Color.Unspecified,
+  onTitleHighlightBoundsMeasured: ((topInRootPx: Float, bottomInRootPx: Float) -> Unit)? = null,
 ) {
   Column(modifier = Modifier.fillMaxWidth().then(modifier)) {
     val title = readerPost.title
     val description = readerPost.description
     val postImage = readerPost.imageUrl
+    var imageLoadFailed by
+      remember(postImage) {
+        mutableStateOf(!postImage.isNullOrBlank() && FailedImageUrlCache.hasFailed(postImage))
+      }
 
-    if (!postImage.isNullOrBlank()) {
+    if (!postImage.isNullOrBlank() && !imageLoadFailed) {
       val unlockAspectRatio = UrlUtils.isUnconstrainedMedia(postImage)
       val sharedElementKey = "header:${readerPost.id}:$postImage"
       val memoryCacheKey = featuredImageMemoryCacheKey(postImage, unlockAspectRatio)
@@ -131,6 +147,11 @@ internal fun PostHeader(
                 multiplier = 2f,
               )
             },
+          onSuccess = { FailedImageUrlCache.clearFailed(postImage) },
+          onError = { throwable ->
+            FailedImageUrlCache.markFailed(postImage, throwable)
+            imageLoadFailed = true
+          },
         )
       }
 
@@ -158,14 +179,65 @@ internal fun PostHeader(
       remember(title, description) { title.ifBlank { description }.truncateForDisplay() }
 
     Column(modifier = Modifier.padding(horizontal = 24.dp).then(bodyTransitionModifier)) {
-      BasicText(
-        modifier = headlineModifier,
-        text = displayTitle,
-        style = headlineStyle,
-        color = secondaryColorProducer,
-        maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
-        overflow = TextOverflow.Ellipsis,
-      )
+      if (isTitleSpeechHighlighted && displayTitle.isNotEmpty()) {
+        val titleRange = remember(displayTitle) { 0..(displayTitle.length - 1) }
+        var titleLayoutResult by remember(displayTitle) { mutableStateOf<TextLayoutResult?>(null) }
+        var titleRootTopPx by remember { mutableStateOf<Float?>(null) }
+        var titleLineTopPx by remember(displayTitle) { mutableStateOf<Float?>(null) }
+        var titleLineBottomPx by remember(displayTitle) { mutableStateOf<Float?>(null) }
+
+        LaunchedEffect(
+          titleRootTopPx,
+          titleLineTopPx,
+          titleLineBottomPx,
+          onTitleHighlightBoundsMeasured,
+        ) {
+          val callback = onTitleHighlightBoundsMeasured ?: return@LaunchedEffect
+          val rootTop = titleRootTopPx ?: return@LaunchedEffect
+          val lineTop = titleLineTopPx ?: return@LaunchedEffect
+          val lineBottom = titleLineBottomPx ?: return@LaunchedEffect
+          callback(rootTop + lineTop, rootTop + lineBottom)
+        }
+
+        BasicText(
+          modifier =
+            headlineModifier
+              .drawBehind {
+                val layout = titleLayoutResult ?: return@drawBehind
+                drawRoundedSpeechHighlight(
+                  layoutResult = layout,
+                  range = titleRange,
+                  color = speechHighlightColor,
+                )
+              }
+              .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                  titleRootTopPx = coords.localToRoot(Offset.Zero).y
+                }
+              },
+          text = displayTitle,
+          style = headlineStyle,
+          color = secondaryColorProducer,
+          maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
+          overflow = TextOverflow.Ellipsis,
+          onTextLayout = { result ->
+            titleLayoutResult = result
+            if (result.lineCount > 0) {
+              titleLineTopPx = result.getLineTop(0)
+              titleLineBottomPx = result.getLineBottom(result.lineCount - 1)
+            }
+          },
+        )
+      } else {
+        BasicText(
+          modifier = headlineModifier,
+          text = displayTitle,
+          style = headlineStyle,
+          color = secondaryColorProducer,
+          maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
 
       if (authors.isNotEmpty()) {
         Spacer(Modifier.requiredHeight(8.dp))
@@ -181,6 +253,10 @@ internal fun PostHeader(
           } else {
             readerPost.feedContentReadingTime
           } ?: 0
+        val durationMetadata =
+          remember(readerPost.audioUrl, readerPost.audioDuration, readerPost.link, readingTime) {
+            readerPost.resolveDurationMetadata(readingTimeOverride = readingTime)
+          }
         var showDropdown by remember { mutableStateOf(false) }
 
         PostActionBar(
@@ -193,7 +269,7 @@ internal fun PostHeader(
           postLink = readerPost.link,
           postBookmarked = readerPost.bookmarked,
           commentsLink = readerPost.commentsLink,
-          postReadingTimeEstimate = readingTime,
+          postDurationMetadata = durationMetadata,
           onBookmarkClick = onBookmarkClick,
           onCommentsClick = onCommentsClick,
           onTogglePostReadClick = onMarkAsUnread,

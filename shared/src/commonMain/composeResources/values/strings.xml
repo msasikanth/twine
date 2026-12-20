@@ -130,6 +130,14 @@
   <string name="settingsShowUnreadCountSubtitle">Displays a count on feed list items</string>
   <string name="settingsShowPinnedSourcesTitle">Show pinned feeds on the homepage</string>
   <string name="settingsShowPinnedSourcesSubtitle">Displays a bottom bar with all pinned feeds</string>
+  <string name="settingsNavigationDrawerTitle">Navigation drawer</string>
+  <string name="settingsNavigationDrawerReset">Reset</string>
+  <string name="settingsNavigationDrawerAllShown">All shown</string>
+  <string name="cdDragToReorder">Drag to reorder</string>
+  <plurals name="settingsNavigationDrawerHiddenCount">
+    <item quantity="one">%1$d hidden</item>
+    <item quantity="other">%1$d hidden</item>
+  </plurals>
   <string name="settingsReportIssue">Report an issue</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">About</string>
@@ -232,15 +240,24 @@
   <string name="feedsBottomBarNewFeed">New feed</string>
   <string name="actionPin">Pin</string>
   <string name="actionUnpin">Unpin</string>
+  <string name="unpinnedSourceSnackbar">Unpinned %1$s</string>
+  <plurals name="unpinnedSourcesSnackbar">
+    <item quantity="one">Unpinned %1$d source</item>
+    <item quantity="other">Unpinned %1$d sources</item>
+  </plurals>
   <string name="actionSelect">Select</string>
   <string name="actionDelete">Delete</string>
   <string name="actionAddTo">Add to</string>
   <string name="actionMoveTo">Move to</string>
   <string name="actionUngroup">Ungroup</string>
+  <string name="actionRename">Rename</string>
+  <string name="renameGroupTitle">Rename group</string>
   <string name="createGroup">Create group</string>
   <string name="createFeed">Add feed</string>
   <string name="groupNameHint">Name</string>
   <string name="feedGroupNoFeeds">No feeds</string>
+  <string name="feedGroupExpand">Expand group</string>
+  <string name="feedGroupCollapse">Collapse group</string>
   <string name="actionGroupsTooltip">Groups cannot be inside other groups.</string>
   <string name="groupAddNew">Add new</string>
   <string name="appBarAllFeeds">All feeds</string>
@@ -340,6 +357,9 @@
   <string name="settingsSyncStatusSyncing">Sync in progress</string>
   <string name="settingsSyncStatusSuccess">Synced • %1$s ago</string>
   <string name="settingsSyncStatusFailure">Sync failed</string>
+  <string name="settingsSyncStatusSessionExpired">Session expired</string>
+  <string name="settingsSyncSessionExpiredMessage">Sign in again to resume syncing.</string>
+  <string name="settingsSyncSignInFailed">Sign-in failed. Please try again.</string>
   <string name="settingSyncLabel">Sync</string>
   <string name="settingsSyncSignIn">Sign in</string>
   <string name="settingsSyncSignOut">Sign out</string>
@@ -363,6 +383,12 @@
   <string name="settingsAppIconVariantOriginal" translatable="false">Original</string>
   <string name="settingsAppIconVariantOrange" translatable="false">Orange</string>
   <string name="settingsAppIconVariantCranberry" translatable="false">Cranberry</string>
+  <string name="settingsAppIconGroupWoven" translatable="false">Woven</string>
+  <string name="settingsAppIconWovenEmerald" translatable="false">Woven Emerald</string>
+  <string name="settingsAppIconWovenClassic" translatable="false">Woven Classic</string>
+  <string name="settingsAppIconWovenSolarized" translatable="false">Woven Solarized</string>
+  <string name="settingsAppIconWovenLight" translatable="false">Woven Light</string>
+  <string name="settingsAppIconWovenParchment" translatable="false">Woven Parchment</string>
   <string name="filter">Filter</string>
   <string name="showPassword">Show password</string>
   <string name="hidePassword">Hide password</string>
@@ -409,6 +435,19 @@
   <string name="bazQuxClearDataPositive">Proceed</string>
   <string name="bazQuxErrorLoginFailed">Login failed. Please check your username and password, and make sure your BazQux subscription is active.</string>
   <string name="bazQuxErrorUnknown">An unknown error occurred</string>
+  <string name="settingsSyncNextcloudNews" translatable="false">Nextcloud News</string>
+  <string name="nextcloudNewsLoginTitle" translatable="false">Nextcloud News</string>
+  <string name="nextcloudNewsLoginSubtitle">Connect your Nextcloud News server with your username and an app password.</string>
+  <string name="nextcloudNewsServerUrl">Server URL</string>
+  <string name="nextcloudNewsUrlPlaceholder" translatable="false">https://cloud.example.com</string>
+  <string name="nextcloudNewsUsername">Username</string>
+  <string name="nextcloudNewsPassword">Password</string>
+  <string name="nextcloudNewsPasswordHint">Recommended: create an app password in Nextcloud Settings &gt; Security &gt; Devices &amp; sessions</string>
+  <string name="nextcloudNewsClearDataTitle">Sign in with Nextcloud News?</string>
+  <string name="nextcloudNewsClearDataDesc">Twine will remove all data before proceeding. This includes all feeds, articles and bookmarks.</string>
+  <string name="nextcloudNewsClearDataPositive">Proceed</string>
+  <string name="nextcloudNewsErrorLoginFailed">Login failed. Please check your credentials, server URL, and that the Nextcloud News app is installed.</string>
+  <string name="nextcloudNewsErrorUnknown">An unknown error occurred</string>
   <string name="switchServiceTitle">Sign in with %1$s?</string>
   <string name="switchServiceDescription">Twine will remove all %1$s data before proceeding. This includes all articles and bookmarks associated with %1$s.</string>
   <string name="settingsNotificationWarningAndroid">Having notification issues? Your device may be closing the app in background. Tap here to find out how to fix it.</string>
@@ -427,7 +466,7 @@
   <string name="onboardingPlansFeatureFeedsFree">Up to %1$d</string>
   <string name="onboardingPlansFeatureFeedsPro">Unlimited</string>
   <string name="onboardingPlansFeatureSyncTitle">Cloud sync</string>
-  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS, BazQux &amp; Google Drive</string>
+  <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS &amp; more</string>
   <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">All services</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Customization</string>
@@ -446,13 +485,18 @@
   <string name="nowPlayingStop">Stop playing</string>
   <string name="play">Play</string>
   <string name="pause">Pause</string>
-  <string name="seek_forward">Seek forward 30 seconds</string>
-  <string name="seek_backward">Seek backward 30 seconds</string>
+  <string name="seek_forward">Seek forward %1$d seconds</string>
+  <string name="seek_backward">Seek backward %1$d seconds</string>
+  <string name="seek_duration_seconds">%1$ds</string>
   <string name="playback_speed">%1$dx</string>
   <string name="sleep_timer">Sleep timer</string>
   <string name="sleep_timer_off">Off</string>
   <string name="sleep_timer_end_of_track">End of track</string>
   <string name="sleep_timer_minutes">%1$d minutes</string>
+  <string name="sleep_timer_minutes_short">%1$d min</string>
+  <string name="sleep_timer_turn_off">Turn off</string>
+  <string name="sleep_timer_subtract_minutes">-%1$d min</string>
+  <string name="sleep_timer_add_minutes">+%1$d min</string>
   <string name="media_player_unavailable_title">Audio playback is unavailable</string>
   <string name="media_player_unavailable_message">Unable to initialize audio playback on this device.</string>
   <string name="media_player_unavailable_copied">Copied</string>
@@ -523,6 +567,7 @@
   <string name="discoveryOnboardingTitle">Pick your feeds</string>
   <string name="discoveryOnboardingHintCompact">Pick at least 3 feeds to start reading</string>
   <string name="discoveryOnboardingHintWithLimitCompact">Pick at least 3 feeds to start · %1$d / %2$d free</string>
+  <string name="discoveryOnboardingLimitOnly">%1$d / %2$d free</string>
   <string name="discoveryImportOpmlShort">Import OPML</string>
   <string name="discoverySearchHintWithUrl">Search feeds or websites</string>
   <string name="discoveryAllCategories">All</string>
@@ -531,7 +576,7 @@
   <string name="discoveryLookupTitle">Look up "%1$s"</string>
   <string name="discoveryLookupSubtitle">Preview recent posts and add from this website or feed URL</string>
   <string name="discoveryRecentPosts">Recent posts</string>
-  <string name="discoveryNoRecentPosts">No recent posts available in this feed</string>
+  <string name="discoveryNoRecentPosts">No recent posts</string>
   <string name="discoveryPreviewError">Couldn't load recent posts</string>
   <string name="discoveryPreviewRetry">Retry</string>
   <string name="discoveryPreviewAudio">Audio</string>
@@ -540,6 +585,12 @@
   <string name="discoveryCopied">Copied</string>
   <string name="discoveryAddFeedFull">Add feed</string>
   <string name="discoveryFeedError">Couldn't add %1$s: %2$s</string>
+  <string name="discoveryCollectionsTitle">Collections</string>
+  <string name="discoveryCollectionAddedProgress">%1$d of %2$d added</string>
+  <string name="discoveryCollectionAllAdded">All added</string>
+  <string name="discoveryCollectionAddingProgress">Adding %1$d of %2$d…</string>
+  <string name="discoveryUnlockPro">Unlock Twine Pro</string>
+  <string name="discoveryCollectionPartialError">Added %1$d feeds, %2$d failed</string>
 
   <string name="accountSelectionTitle">Choose your account</string>
   <string name="accountSelectionSubtitle">Select where you want to store your feeds and bookmarks.</string>
@@ -617,6 +668,26 @@
   <plurals name="discoveryCadenceMonthly">
     <item quantity="one">~%1$d post/month</item>
     <item quantity="other">~%1$d posts/month</item>
+  </plurals>
+
+  <plurals name="discoveryCollectionFeedCount">
+    <item quantity="one">%1$d feed</item>
+    <item quantity="other">%1$d feeds</item>
+  </plurals>
+
+  <plurals name="discoveryCollectionAddFeeds">
+    <item quantity="one">Add %1$d feed</item>
+    <item quantity="other">Add %1$d feeds</item>
+  </plurals>
+
+  <plurals name="discoveryFreeSlotsRemaining">
+    <item quantity="one">%1$d free slot left</item>
+    <item quantity="other">%1$d free slots left</item>
+  </plurals>
+
+  <plurals name="discoveryCollectionFailedOnly">
+    <item quantity="one">Couldn't add %1$d feed</item>
+    <item quantity="other">Couldn't add %1$d feeds</item>
   </plurals>
 
   <plurals name="postsMarkedAsRead">
@@ -725,6 +796,9 @@
     <item quantity="other">%1$d feeds need attention</item>
   </plurals>
   <string name="feedHealthSummarySubtitle">%1$d healthy · %2$d inactive · %3$d paused</string>
+  <string name="feedHealthSummaryHealthyCount">%1$d healthy</string>
+  <string name="feedHealthSummaryInactiveCount">%1$d inactive</string>
+  <string name="feedHealthSummaryPausedCount">%1$d paused</string>
   <string name="feedHealthServerManagedNotice">Feed updates are managed by your connected server. Sync errors and posting activity are shown here.</string>
   <string name="feedHealthLastUpdated">Updated %1$s</string>
   <string name="feedHealthLastAttempt">Attempted %1$s</string>
@@ -774,4 +848,73 @@
   <string name="feedEditUrlSave">Save</string>
   <string name="feedEditUrlInvalid">Enter a valid feed URL</string>
   <string name="feedEditUrlDuplicate">You are already subscribed to this feed URL</string>
+  <string name="localNetworkPermissionTitle">Local network access</string>
+  <string name="localNetworkPermissionRationale">Android requires the Nearby devices permission to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionSettingsDesc">Allow Nearby devices in App settings to connect to servers on your local network.</string>
+  <string name="localNetworkPermissionContinue">Continue</string>
+  <string name="localNetworkPermissionOpenSettings">Open settings</string>
+  <string name="localNetworkPermissionDeniedError">Local network access is required to connect to this server.</string>
+  <string name="settingsSyncStatusLocalNetworkRequired">Local network access required</string>
+
+  <string name="downloads">Downloads</string>
+  <string name="remove">Remove</string>
+  <string name="downloadAudio">Download audio</string>
+  <string name="cancelDownload">Cancel download</string>
+  <string name="removeDownload">Remove download</string>
+  <string name="retryDownload">Retry download</string>
+  <string name="audioDownloaded">Downloaded</string>
+  <string name="audioQueued">Queued</string>
+  <string name="audioDownloadFailed">Download failed</string>
+  <string name="downloadsEmptyPlaceholder">Downloaded episodes will appear here</string>
+  <string name="downloadsClearAll">Clear all</string>
+  <string name="downloadsClearAllTitle">Clear all downloads?</string>
+  <string name="downloadsClearAllMessage">Episodes stay in your feeds and can be downloaded again.</string>
+  <string name="removeDownloadDialogTitle">Remove download?</string>
+  <string name="downloadsSectionActive">Downloading</string>
+  <string name="downloadsSectionFailed">Failed</string>
+  <plurals name="downloadsEpisodeCount">
+    <item quantity="one">%1$d episode</item>
+    <item quantity="other">%1$d episodes</item>
+  </plurals>
+  <string name="settingsDownloadedAudioTitle">Downloaded audio</string>
+  <string name="settingsDownloadedAudioEmpty">None</string>
+  <string name="settingsDownloadedAudioSummary">%1$s • %2$s</string>
+  <string name="settingsAutoDeletePlayedDownloadsTitle">Auto-delete played downloads</string>
+
+  <string name="commandPaletteTitle">Command palette</string>
+  <string name="commandPalettePlaceholder">Jump to destinations, feeds, or actions…</string>
+  <string name="commandPaletteEmpty">No matching results</string>
+  <string name="commandPaletteClear">Clear</string>
+  <string name="commandPaletteSectionDestinations">Destinations</string>
+  <string name="commandPaletteSectionActions">Actions</string>
+  <string name="commandPaletteSectionSavedSearches">Saved searches</string>
+  <string name="commandPaletteSectionGroups">Groups</string>
+  <string name="commandPaletteSectionFeeds">Feeds</string>
+  <string name="commandShowSidebar">Show sidebar</string>
+  <string name="commandHideSidebar">Hide sidebar</string>
+  <string name="commandToggleSidebar">Toggle sidebar</string>
+  <string name="commandCycleTheme">Cycle theme</string>
+  <string name="commandToggleReadStatus">Toggle read status</string>
+  <string name="commandSeekBackward">Seek backward</string>
+  <string name="commandSeekForward">Seek forward</string>
+  <string name="menuFile">File</string>
+  <string name="menuGo">Go</string>
+  <string name="menuView">View</string>
+  <string name="menuArticle">Article</string>
+  <string name="menuPlayback">Playback</string>
+  <string name="menuHelp">Help</string>
+
+  <string name="readerListen">Listen</string>
+  <string name="articleTtsSetupTitle">Download voice model</string>
+  <string name="articleTtsSetupSubtitle">On-device Supertonic 3 (%1$s)</string>
+  <string name="articleTtsDownloadAction">Download</string>
+  <string name="articleTtsDownloading">Downloading %1$s / %2$s</string>
+  <string name="articleTtsExtracting">Preparing voice…</string>
+  <string name="articleTtsDownloadFailed">Download failed</string>
+  <string name="articleTtsNoContent">No readable text to play</string>
+  <string name="settingsArticleVoiceTitle">Article voice model</string>
+  <string name="settingsArticleVoiceNotDownloaded">Not downloaded</string>
+  <string name="settingsArticleVoiceReady">%1$s • %2$s</string>
+  <string name="settingsArticleVoiceRemoveTitle">Remove voice model?</string>
+  <string name="settingsArticleVoiceRemoveMessage">You can download it again anytime to listen to articles.</string>
 </resources>

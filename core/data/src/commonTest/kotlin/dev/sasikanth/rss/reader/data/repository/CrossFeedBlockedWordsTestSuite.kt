@@ -230,6 +230,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       description = "Direct SQL refresh with empty flags",
       imageUrl = null,
       audioUrl = null,
+      audioDuration = 0L,
       postDate = Instant.fromEpochMilliseconds(1_000L),
       createdAt = Instant.fromEpochMilliseconds(2_000L),
       updatedAt = Instant.fromEpochMilliseconds(2_000L),

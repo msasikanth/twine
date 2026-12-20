@@ -18,12 +18,14 @@ package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.paging.compose.LazyPagingItems
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
+import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
@@ -86,7 +89,10 @@ internal fun PostsList(
   markAsReadOn: MarkAsReadOn,
   posts: () -> LazyPagingItems<ResolvedPost>,
   markFeaturedPostAsReadOnScroll: (String) -> Unit,
-  onVisiblePostsChanged: (visiblePosts: Map<String, Int>, firstVisibleItemIndex: Int) -> Unit,
+  onVisiblePostsChanged:
+    (
+      visiblePosts: Map<String, Int>, firstVisibleItemIndex: Int, isProgrammaticScroll: Boolean,
+    ) -> Unit,
   onPostClicked: (post: ResolvedPost, postIndex: Int) -> Unit,
   onFeaturedPostClicked: (post: ResolvedPost) -> Unit,
   onPostBookmarkClick: (ResolvedPost) -> Unit,
@@ -98,6 +104,7 @@ internal fun PostsList(
   modifier: Modifier = Modifier,
   activeReaderPostId: String? = null,
   selectedPostIndex: Int = -1,
+  isProgrammaticScroll: () -> Boolean = { false },
   onScrollStateChanged: (Boolean) -> Unit = {},
 ) {
   val itemAnimationsEnabled =
@@ -147,6 +154,7 @@ internal fun PostsList(
   val hasNonFeaturedPosts by remember(posts) { computedStateOf { posts().itemCount > 0 } }
 
   val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
+  val currentIsProgrammaticScroll by rememberUpdatedState(isProgrammaticScroll)
 
   LaunchedEffect(listState, featuredPostsPagerState, markAsReadOn) {
     if (markAsReadOn != MarkAsReadOn.Scroll) {
@@ -178,24 +186,14 @@ internal fun PostsList(
         }
         .distinctUntilChanged()
         .collect {
-          val currentPage = featuredPostsPagerState.currentPage
-          val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
           val firstVisibleItemIndex = listState.firstVisibleItemIndex
           val visibleItems =
-            buildMap(visibleItemsInfo.size) {
-              visibleItemsInfo.fastForEach { itemInfo ->
-                val keyString = itemInfo.key as? String
-                when {
-                  keyString.isNullOrBlank() -> Unit
-                  keyString == FEATURED_ITEMS_KEY -> {
-                    val post = currentFeaturedPosts.getOrNull(currentPage)
-                    post?.resolvedPost?.id?.let { put(it, itemInfo.index) }
-                  }
-                  else -> PostListKey.decodePostId(keyString)?.let { put(it, itemInfo.index) }
-                }
-              }
-            }
-          onVisiblePostsChanged(visibleItems, firstVisibleItemIndex)
+            extractVisiblePosts(
+              listState = listState,
+              featuredPosts = currentFeaturedPosts,
+              featuredPostsPagerState = featuredPostsPagerState,
+            )
+          onVisiblePostsChanged(visibleItems, firstVisibleItemIndex, currentIsProgrammaticScroll())
         }
     } finally {
       onScrollStateChanged(false)
@@ -208,6 +206,7 @@ internal fun PostsList(
     contentPadding =
       PaddingValues(
         top = topContentPadding,
+        end = DesktopScrollbarContentEndPadding,
         bottom = PINNED_SOURCES_BOTTOM_BAR_HEIGHT + 120.dp + paddingValues.calculateBottomPadding(),
       ),
   ) {
@@ -232,12 +231,25 @@ internal fun PostsList(
 
     val posts = posts.invoke()
     val itemCount = posts.itemCount
+    val placeholderHeight =
+      when (homeViewMode) {
+        HomeViewMode.Compact -> 56.dp
+        HomeViewMode.Simple -> 116.dp
+        HomeViewMode.Default -> 144.dp
+        HomeViewMode.Expanded -> 320.dp
+      }
     items(
       count = itemCount,
       key = { index -> posts.peek(index)?.let(PostListKey::encode) ?: index },
-      contentType = { postItemContentType(homeViewMode) },
+      contentType = { index ->
+        if (posts.peek(index) == null) "PostListPlaceholder" else postItemContentType(homeViewMode)
+      },
     ) { index ->
-      val post = posts[index] ?: return@items
+      val post = posts[index]
+      if (post == null) {
+        Spacer(Modifier.requiredHeight(placeholderHeight))
+        return@items
+      }
       val highlighted = post.id == activeReaderPostId || index == selectedPostIndex
       val itemModifier = if (itemAnimationsEnabled) animatePostItem() else Modifier
       val markAboveCallback =
@@ -370,6 +382,28 @@ private fun LazyItemScope.animatePostItem(): Modifier =
     placementSpec = PostPlacementSpec,
     fadeOutSpec = PostFadeOutSpec,
   )
+
+internal fun extractVisiblePosts(
+  listState: LazyListState,
+  featuredPosts: ImmutableList<FeaturedPostItem>,
+  featuredPostsPagerState: PagerState,
+): Map<String, Int> {
+  val currentPage = featuredPostsPagerState.currentPage
+  val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
+  return buildMap(visibleItemsInfo.size) {
+    visibleItemsInfo.fastForEach { itemInfo ->
+      val keyString = itemInfo.key as? String
+      when {
+        keyString.isNullOrBlank() -> Unit
+        keyString == FEATURED_ITEMS_KEY -> {
+          val post = featuredPosts.getOrNull(currentPage)
+          post?.resolvedPost?.id?.let { put(it, itemInfo.index) }
+        }
+        else -> PostListKey.decodePostId(keyString)?.let { put(it, itemInfo.index) }
+      }
+    }
+  }
+}
 
 internal fun postItemContentType(homeViewMode: HomeViewMode): String =
   "${POST_ITEM_CONTENT_TYPE}_${homeViewMode.name}"

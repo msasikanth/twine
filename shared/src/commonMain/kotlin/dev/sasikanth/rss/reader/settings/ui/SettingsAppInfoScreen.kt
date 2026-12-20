@@ -16,9 +16,12 @@
  */
 package dev.sasikanth.rss.reader.settings.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -39,6 +43,7 @@ import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.settings.SettingsEvent
 import dev.sasikanth.rss.reader.settings.SettingsState
@@ -118,49 +123,63 @@ private fun SettingsAppInfoContent(
     },
     content = { padding ->
       val listState = rememberLazyListState()
-      LazyColumn(
-        state = listState,
-        modifier =
-          Modifier.restrictContentWidth()
-            .padding(top = padding.calculateTopPadding())
-            .edgeToEdgeBottomFade(scrollableState = listState),
-        contentPadding =
-          PaddingValues(
-            start = padding.calculateStartPadding(layoutDirection),
-            top = 8.dp,
-            end = padding.calculateEndPadding(layoutDirection),
-            bottom = padding.calculateBottomPadding() + 80.dp,
-          ),
-      ) {
-        item {
-          SettingItem(
-            title = stringResource(Res.string.changelogTitle),
-            subtitle =
-              stringResource(
-                Res.string.settingsVersion,
-                state.appInfo.versionName,
-                state.appInfo.versionCode,
+      Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+          state = listState,
+          modifier =
+            Modifier.restrictContentWidth()
+              .padding(top = padding.calculateTopPadding())
+              .edgeToEdgeBottomFade(scrollableState = listState),
+          contentPadding =
+            PaddingValues(
+              start = padding.calculateStartPadding(layoutDirection),
+              top = 8.dp,
+              end = padding.calculateEndPadding(layoutDirection),
+              bottom = padding.calculateBottomPadding() + 80.dp,
+            ),
+        ) {
+          item {
+            SettingItem(
+              title = stringResource(Res.string.changelogTitle),
+              subtitle =
+                stringResource(
+                  Res.string.settingsVersion,
+                  state.appInfo.versionName,
+                  state.appInfo.versionCode,
+                ),
+              onClick = openChangelog,
+            )
+          }
+
+          item {
+            ReportIssueSettingItem(
+              appInfo = state.appInfo,
+              onClick = {
+                coroutineScope.launch { linkHandler.openLink(Constants.REPORT_ISSUE_LINK) }
+              },
+            )
+          }
+
+          item { SettingsDivider() }
+
+          item { AboutItem { openAbout() } }
+
+          item { SubHeader(stringResource(Res.string.settingsDangerZone)) }
+
+          item { DeleteAppDataSettingItem(onClick = { showDeleteAppDataConfirmation = true }) }
+        }
+
+        VerticalScrollbar(
+          listState = listState,
+          modifier =
+            Modifier.align(Alignment.CenterEnd)
+              .fillMaxHeight()
+              .padding(
+                top = padding.calculateTopPadding() + 4.dp,
+                bottom = padding.calculateBottomPadding() + 8.dp,
+                end = 4.dp,
               ),
-            onClick = openChangelog,
-          )
-        }
-
-        item {
-          ReportIssueSettingItem(
-            appInfo = state.appInfo,
-            onClick = {
-              coroutineScope.launch { linkHandler.openLink(Constants.REPORT_ISSUE_LINK) }
-            },
-          )
-        }
-
-        item { SettingsDivider() }
-
-        item { AboutItem { openAbout() } }
-
-        item { SubHeader(stringResource(Res.string.settingsDangerZone)) }
-
-        item { DeleteAppDataSettingItem(onClick = { showDeleteAppDataConfirmation = true }) }
+        )
       }
     },
     containerColor = Color.Transparent,

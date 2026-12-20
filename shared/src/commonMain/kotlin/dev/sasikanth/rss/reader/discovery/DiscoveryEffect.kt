@@ -23,4 +23,7 @@ sealed interface DiscoveryEffect {
   data object OpenPaywall : DiscoveryEffect
 
   data class ShowError(val feedName: String, val errorType: AddFeedErrorType) : DiscoveryEffect
+
+  data class ShowCollectionAddPartialError(val addedCount: Int, val failedCount: Int) :
+    DiscoveryEffect
 }

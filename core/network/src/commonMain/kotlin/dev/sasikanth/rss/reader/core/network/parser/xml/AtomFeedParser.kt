@@ -36,6 +36,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DC_CREATOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_GOOGLEPLAY_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ICON
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_DURATION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_LINK
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_LOGO
@@ -229,6 +230,9 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
     var enclosureImage: String? = null
     var audioUrl: String? = null
     var mediaContentAudioUrl: String? = null
+    var itunesDuration: Long? = null
+    var mediaContentAudioDuration: Long? = null
+    var mediaGroupAudioDuration: Long? = null
     var chaptersUrl: String? = null
     var chapters: List<MediaChapter> = emptyList()
     val entryAuthors = mutableListOf<String>()
@@ -309,6 +313,9 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
           if (mediaContentAudioUrl.isNullOrBlank() && !mediaContent.audioUrl.isNullOrBlank()) {
             mediaContentAudioUrl = mediaContent.audioUrl
           }
+          if (mediaContentAudioDuration == null && mediaContent.audioDuration != null) {
+            mediaContentAudioDuration = mediaContent.audioDuration
+          }
         }
         TAG_MEDIA_GROUP -> {
           val mediaGroupResult = readMediaGroup(parser)
@@ -318,8 +325,17 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
           if (mediaGroupAudioUrl.isNullOrBlank()) {
             mediaGroupAudioUrl = mediaGroupResult.audioUrl
           }
+          if (mediaGroupAudioDuration == null && mediaGroupResult.audioDuration != null) {
+            mediaGroupAudioDuration = mediaGroupResult.audioDuration
+          }
           mediaGroupDescription =
             mediaGroupDescription.orEmpty().ifBlank { mediaGroupResult.description }
+        }
+        TAG_ITUNES_DURATION -> {
+          val parsedDuration = parseAudioDurationMs(parser.nextText())
+          if (itunesDuration == null && parsedDuration != null) {
+            itunesDuration = parsedDuration
+          }
         }
         TAG_PODCAST_CHAPTERS -> {
           val parsedUrl = readPodcastChaptersUrl(parser, hostLink)
@@ -366,6 +382,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
       rawContent = postContent?.rawContent,
       imageUrl = resolvedImage,
       audioUrl = audioUrl ?: mediaContentAudioUrl ?: mediaGroupAudioUrl ?: postContent?.audioUrl,
+      audioDuration = itunesDuration ?: mediaContentAudioDuration ?: mediaGroupAudioDuration ?: 0L,
       date = date,
       hostLink = hostLink,
       chaptersUrl = chaptersUrl,

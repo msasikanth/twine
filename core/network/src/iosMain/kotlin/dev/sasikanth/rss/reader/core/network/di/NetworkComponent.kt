@@ -18,6 +18,10 @@
 package dev.sasikanth.rss.reader.core.network.di
 
 import dev.sasikanth.rss.reader.app.AppInfo
+import dev.sasikanth.rss.reader.core.network.AudioDownloadHttpClient
+import dev.sasikanth.rss.reader.core.network.audioDownloadHttpClient
+import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
+import dev.sasikanth.rss.reader.core.network.localnetwork.NoOpLocalNetworkPermissionManager
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
@@ -29,11 +33,33 @@ actual interface NetworkComponent {
 
   @Provides
   @AppScope
+  fun NoOpLocalNetworkPermissionManager.bind(): LocalNetworkPermissionManager = this
+
+  @Provides
+  @AppScope
   fun providesHttpClient(appInfo: AppInfo): HttpClient {
     return httpClient(
       engine = Darwin,
       appInfo = appInfo,
       config = { configureRequest { setAllowsCellularAccess(true) } },
+    )
+  }
+
+  @Provides
+  @AppScope
+  fun providesAudioDownloadHttpClient(appInfo: AppInfo): AudioDownloadHttpClient {
+    return AudioDownloadHttpClient(
+      audioDownloadHttpClient(
+        engine = Darwin,
+        appInfo = appInfo,
+        config = {
+          configureRequest { setAllowsCellularAccess(true) }
+          configureSession {
+            timeoutIntervalForRequest = 60.0
+            timeoutIntervalForResource = 3600.0
+          }
+        },
+      )
     )
   }
 

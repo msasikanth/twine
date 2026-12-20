@@ -17,12 +17,12 @@
 package dev.sasikanth.rss.reader.data.repository
 
 import androidx.paging.PagingSource
-import app.cash.sqldelight.paging3.QueryPagingSource
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.database.BookmarkQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
+import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -89,9 +89,8 @@ class BookmarkRepository(
   }
 
   fun bookmarks(): PagingSource<Int, ResolvedPost> {
-    return QueryPagingSource(
+    return ReadOnlyQueryPagingSource(
       countQuery = bookmarkQueries.countBookmarks(),
-      transacter = bookmarkQueries,
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
         bookmarkQueries.bookmarks(limit, offset, mapper = ::mapToResolvedPost)

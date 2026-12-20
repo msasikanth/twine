@@ -1,0 +1,22 @@
+name: Discovery Feeds Health
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 8 * * 1'
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate discovery catalog
+        run: python3 scripts/discovery_feeds.py validate
+
+      - name: Check all discovery feeds
+        run: python3 scripts/discovery_feeds.py check --github-summary

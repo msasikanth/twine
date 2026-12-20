@@ -197,7 +197,69 @@ class ReaderContentTypeTest {
     )
   }
 
-  private fun samplePost(link: String, audioUrl: String? = null): ResolvedPost =
+  @Test
+  fun podcastNeverAutoFetchesFullArticleEvenWhenAlwaysFetchEnabled() {
+    val audioUrl = "https://cdn.example.com/episode-42.mp3"
+    val episodePagePost =
+      samplePost(
+        link = "https://podcast.example.com/episodes/42",
+        audioUrl = audioUrl,
+        alwaysFetchFullArticle = true,
+      )
+    val episodeContentType = episodePagePost.classifyReaderContent(isAudioPlayerAvailable = true)
+
+    assertTrue(episodePagePost.canLoadFullArticle(episodeContentType))
+    assertFalse(episodePagePost.shouldAutoFetchFullArticle(episodeContentType))
+
+    val sameAudioLinkPost =
+      samplePost(link = audioUrl, audioUrl = audioUrl, alwaysFetchFullArticle = true)
+    val sameAudioContentType =
+      sameAudioLinkPost.classifyReaderContent(isAudioPlayerAvailable = true)
+    assertFalse(sameAudioLinkPost.canLoadFullArticle(sameAudioContentType))
+    assertFalse(sameAudioLinkPost.shouldAutoFetchFullArticle(sameAudioContentType))
+
+    val directAudioLinkPost =
+      samplePost(
+        link = "https://cdn.example.com/alt/episode-42.m4a?download=1",
+        audioUrl = audioUrl,
+        alwaysFetchFullArticle = true,
+      )
+    val directAudioContentType =
+      directAudioLinkPost.classifyReaderContent(isAudioPlayerAvailable = true)
+    assertFalse(directAudioLinkPost.canLoadFullArticle(directAudioContentType))
+
+    val blankLinkPodcast = samplePost(link = "", audioUrl = audioUrl, alwaysFetchFullArticle = true)
+    val blankLinkContentType = blankLinkPodcast.classifyReaderContent(isAudioPlayerAvailable = true)
+    assertFalse(blankLinkPodcast.canLoadFullArticle(blankLinkContentType))
+  }
+
+  @Test
+  fun articleAutoFetchesOnlyWhenEnabledAndLinkOrRemoteIdPresent() {
+    val articlePost = samplePost(link = "https://example.com/post", alwaysFetchFullArticle = true)
+    val articleType = articlePost.classifyReaderContent(isAudioPlayerAvailable = true)
+    assertTrue(articlePost.canLoadFullArticle(articleType))
+    assertTrue(articlePost.shouldAutoFetchFullArticle(articleType))
+
+    val blankArticlePost = samplePost(link = "", alwaysFetchFullArticle = true)
+    val blankArticleType = blankArticlePost.classifyReaderContent(isAudioPlayerAvailable = true)
+    assertFalse(blankArticlePost.canLoadFullArticle(blankArticleType))
+    assertFalse(blankArticlePost.shouldAutoFetchFullArticle(blankArticleType))
+
+    val videoPost =
+      samplePost(
+        link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        alwaysFetchFullArticle = true,
+      )
+    val videoType = videoPost.classifyReaderContent(isAudioPlayerAvailable = true)
+    assertFalse(videoPost.canLoadFullArticle(videoType))
+    assertFalse(videoPost.shouldAutoFetchFullArticle(videoType))
+  }
+
+  private fun samplePost(
+    link: String,
+    audioUrl: String? = null,
+    alwaysFetchFullArticle: Boolean = false,
+  ): ResolvedPost =
     ResolvedPost(
       id = "post-1",
       sourceId = "source-1",
@@ -213,7 +275,7 @@ class ReaderContentTypeTest {
       feedName = "Sample Feed",
       feedIcon = "",
       feedHomepageLink = "https://example.com",
-      alwaysFetchFullArticle = false,
+      alwaysFetchFullArticle = alwaysFetchFullArticle,
       showFeedFavIcon = true,
     )
 }

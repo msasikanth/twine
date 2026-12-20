@@ -84,13 +84,13 @@ import twine.shared.generated.resources.unit_seconds
 expect fun String.toClipEntry(): ClipEntry
 
 /**
- * Fills the available space while capping the content width to [Constants.MAX_CONTENT_WIDTH] and
- * centering it, so full-window screens don't stretch on wide windows.
+ * Fills the available space while capping the content width to [maxWidth] and centering it, so
+ * full-window screens don't stretch on wide windows.
  */
-fun Modifier.restrictContentWidth(): Modifier =
+fun Modifier.restrictContentWidth(maxWidth: Dp = Constants.MAX_CONTENT_WIDTH): Modifier =
   fillMaxSize()
     .wrapContentWidth(Alignment.CenterHorizontally)
-    .widthIn(max = Constants.MAX_CONTENT_WIDTH)
+    .widthIn(max = maxWidth)
     .fillMaxWidth()
 
 fun Modifier.ignoreHorizontalParentPadding(horizontal: Dp): Modifier {
@@ -158,6 +158,42 @@ fun Instant.formatRelativeTime(): String {
         formatter.format(this.toLocalDateTime(TimeZone.currentSystemDefault()))
       }
     }
+  }
+}
+
+internal sealed interface CompactDurationParts {
+  data object LessThanMinute : CompactDurationParts
+
+  data class Minutes(val minutes: Long) : CompactDurationParts
+
+  data class Hours(val hours: Long) : CompactDurationParts
+
+  data class HoursAndMinutes(val hours: Long, val minutes: Long) : CompactDurationParts
+}
+
+internal fun splitCompactDuration(durationMs: Long): CompactDurationParts? {
+  if (durationMs <= 0L) return null
+  val totalSeconds = durationMs / 1000L
+  if (totalSeconds < 60L) return CompactDurationParts.LessThanMinute
+  val totalMinutes = (totalSeconds + 30L) / 60L
+  val hours = totalMinutes / 60L
+  val minutes = totalMinutes % 60L
+  return when {
+    hours > 0L && minutes > 0L -> CompactDurationParts.HoursAndMinutes(hours, minutes)
+    hours > 0L -> CompactDurationParts.Hours(hours)
+    else -> CompactDurationParts.Minutes(minutes)
+  }
+}
+
+@Composable
+internal fun formatCompactDuration(durationMs: Long): String? {
+  return when (val parts = splitCompactDuration(durationMs)) {
+    null -> null
+    CompactDurationParts.LessThanMinute -> stringResource(Res.string.unit_seconds)
+    is CompactDurationParts.Minutes -> stringResource(Res.string.unit_minutes, parts.minutes)
+    is CompactDurationParts.Hours -> stringResource(Res.string.unit_hours, parts.hours)
+    is CompactDurationParts.HoursAndMinutes ->
+      "${stringResource(Res.string.unit_hours, parts.hours)} ${stringResource(Res.string.unit_minutes, parts.minutes)}"
   }
 }
 

@@ -22,6 +22,9 @@ import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
+import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
+import dev.sasikanth.rss.reader.media.tts.ArticleTtsVoice
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -41,6 +44,14 @@ data class ReaderState(
   val isSubscribed: Boolean,
   val fromScreen: FromScreen,
   val hasLoadedAppearanceSettings: Boolean = false,
+  val audioSeekForwardDuration: AudioSeekDuration = AudioSeekDuration.Default,
+  val audioSeekBackwardDuration: AudioSeekDuration = AudioSeekDuration.Default,
+  val isArticleTtsSupported: Boolean = false,
+  val articleTtsModelState: ArticleTtsModelState = ArticleTtsModelState.Unsupported,
+  val articleTtsVoiceId: Int = 0,
+  val articleTtsVoices: List<ArticleTtsVoice> = emptyList(),
+  val articleTtsModelDisplayName: String = "",
+  val articleTtsEstimatedDownloadBytes: Long = 0L,
 ) {
 
   val isPanelExpanded: Boolean

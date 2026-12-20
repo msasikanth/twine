@@ -29,6 +29,7 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 
@@ -160,5 +161,36 @@ class FeedUrlResolverTest {
     val link = "https://sasikanth.dev/rss.xml"
 
     assertEquals(link, resolver().resolve(link))
+  }
+
+  @Test
+  fun resolve_shouldPreferExternalIdOverFeaturedChannelId() = runTest {
+    val page =
+      """
+      {"gridChannelRenderer":{"channelId":"UCDogdKl7t7NHzQ95aEwkdMw"}}
+      {"externalId":"UCh5mLn90vUaB1PbRRx_AiaA","title":"MoreSidemen"}
+      """
+        .trimIndent()
+
+    assertEquals(
+      "https://www.youtube.com/feeds/videos.xml?playlist_id=UULFh5mLn90vUaB1PbRRx_AiaA",
+      resolver(channelPageResponding(page)).resolve("https://www.youtube.com/@MoreSidemen"),
+    )
+  }
+
+  @Test
+  fun youTubeChannelFallbackUrl_shouldMapUploadsPlaylistBackToChannelFeed() {
+    assertEquals(
+      "https://www.youtube.com/feeds/videos.xml?channel_id=UCh5mLn90vUaB1PbRRx_AiaA",
+      FeedUrlResolver.youTubeChannelFallbackUrl(
+        "https://www.youtube.com/feeds/videos.xml?playlist_id=UULFh5mLn90vUaB1PbRRx_AiaA"
+      ),
+    )
+    assertNull(
+      FeedUrlResolver.youTubeChannelFallbackUrl(
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UCh5mLn90vUaB1PbRRx_AiaA"
+      )
+    )
+    assertNull(FeedUrlResolver.youTubeChannelFallbackUrl("https://example.com/rss.xml"))
   }
 }

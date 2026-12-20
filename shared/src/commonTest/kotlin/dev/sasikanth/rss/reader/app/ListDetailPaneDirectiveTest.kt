@@ -17,12 +17,16 @@
 
 package dev.sasikanth.rss.reader.app
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.main.ui.MainDestination
+import dev.sasikanth.rss.reader.main.ui.inlineNavigationTransitionAlphas
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsSection
@@ -507,12 +511,7 @@ class ListDetailPaneDirectiveTest {
   @Test
   fun isBottomSheetOverlay_matchesSheetRoutesOnly() {
     val sheetRoutes =
-      listOf(
-        Modals.FeedInfo("feed-1"),
-        Modals.GroupSelection(listOf("group-1")),
-        Screen.AddFeed,
-        Screen.FeedGroup("group-1"),
-      )
+      listOf(Modals.FeedInfo("feed-1"), Modals.GroupSelection(listOf("group-1")), Screen.AddFeed)
     sheetRoutes.forEach { route -> assertTrue(route.isBottomSheetOverlay()) }
 
     val nonSheetRoutes =
@@ -537,12 +536,8 @@ class ListDetailPaneDirectiveTest {
     assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Modals.FeedInfo("feed-1"))))
     assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Modals.GroupSelection())))
     assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.AddFeed)))
-    assertTrue(isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.FeedGroup("group-1"))))
     assertTrue(
       isFloatingDeckHostBackStack(listOf(Screen.Main(), reader, Modals.FeedInfo("feed-1")))
-    )
-    assertTrue(
-      isFloatingDeckHostBackStack(listOf(Screen.Main(), reader, Screen.FeedGroup("group-1")))
     )
     assertTrue(
       isFloatingDeckHostBackStack(
@@ -550,9 +545,7 @@ class ListDetailPaneDirectiveTest {
       )
     )
     assertTrue(
-      isFloatingDeckHostBackStack(
-        listOf(Screen.Main(), Screen.FeedGroup("group-1"), Modals.GroupSelection())
-      )
+      isFloatingDeckHostBackStack(listOf(Screen.Main(), Screen.AddFeed, Modals.GroupSelection()))
     )
 
     assertFalse(isFloatingDeckHostBackStack(emptyList()))
@@ -755,6 +748,232 @@ class ListDetailPaneDirectiveTest {
         directionalVelocityPxPerSec = 800f,
         distanceThresholdPx = distanceThreshold,
         velocityThresholdPx = velocityThreshold,
+      )
+    )
+  }
+
+  @Test
+  fun inlineNavigationTransitionAlphas_separatesCollapsedAndExpandedPhases() {
+    val collapsed = inlineNavigationTransitionAlphas(0f)
+    assertEquals(1f, collapsed.collapsedAlpha)
+    assertEquals(0f, collapsed.expandedSurfaceAlpha)
+    assertEquals(0f, collapsed.expandedContentAlpha)
+
+    val expanded = inlineNavigationTransitionAlphas(1f)
+    assertEquals(0f, expanded.collapsedAlpha)
+    assertEquals(1f, expanded.expandedSurfaceAlpha)
+    assertEquals(1f, expanded.expandedContentAlpha)
+
+    assertEquals(collapsed, inlineNavigationTransitionAlphas(-0.2f))
+    assertEquals(expanded, inlineNavigationTransitionAlphas(1.2f))
+
+    var prevCollapsed = 1f
+    var prevSurface = 0f
+    var prevContent = 0f
+    for (step in 0..100) {
+      val alphas = inlineNavigationTransitionAlphas(step / 100f)
+      assertTrue(alphas.collapsedAlpha <= prevCollapsed + 1e-6f)
+      assertTrue(alphas.expandedSurfaceAlpha >= prevSurface - 1e-6f)
+      assertTrue(alphas.expandedContentAlpha >= prevContent - 1e-6f)
+      assertTrue(minOf(alphas.collapsedAlpha, alphas.expandedContentAlpha) < 0.2f)
+      prevCollapsed = alphas.collapsedAlpha
+      prevSurface = alphas.expandedSurfaceAlpha
+      prevContent = alphas.expandedContentAlpha
+    }
+  }
+
+  @Test
+  fun downloadsDestinationAndSettingsRoutesBehaveCorrectlyInTwoPaneLayout() {
+    assertTrue(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Downloads,
+        homePostsAvailability = PaneContentAvailability.HasPosts,
+        bookmarksAvailability = PaneContentAvailability.HasPosts,
+        downloadsAvailability = PaneContentAvailability.Empty,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = true,
+      )
+    )
+    assertFalse(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Downloads,
+        homePostsAvailability = PaneContentAvailability.Empty,
+        bookmarksAvailability = PaneContentAvailability.Empty,
+        downloadsAvailability = PaneContentAvailability.HasPosts,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = true,
+      )
+    )
+    assertTrue(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Downloads,
+        homePostsAvailability = PaneContentAvailability.HasPosts,
+        bookmarksAvailability = PaneContentAvailability.HasPosts,
+        downloadsAvailability = PaneContentAvailability.HasPosts,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = false,
+      )
+    )
+
+    assertTrue(Screen.Downloads.isSettingsDetailRoute())
+    assertEquals(SettingsSection.Services, Screen.Downloads.toSettingsSection())
+    assertEquals(
+      ReaderNavIcon.Back,
+      resolveReaderNavIcon(
+        isSplitCapableWindow = true,
+        twoPaneActive = true,
+        isReaderPaneExpanded = false,
+        fromScreen = FromScreen.Downloads,
+        hasSettingsDetailParent = true,
+      ),
+    )
+  }
+
+  @Test
+  fun isTwoPaneExpanded_returnsTrueOnlyWhenExactlyTwoPanesAreExpanded() {
+    assertFalse(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Hidden,
+          secondary = PaneAdaptedValue.Hidden,
+          tertiary = PaneAdaptedValue.Hidden,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertFalse(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Expanded,
+          secondary = PaneAdaptedValue.Hidden,
+          tertiary = PaneAdaptedValue.Hidden,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertTrue(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Expanded,
+          secondary = PaneAdaptedValue.Expanded,
+          tertiary = PaneAdaptedValue.Hidden,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertTrue(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Hidden,
+          secondary = PaneAdaptedValue.Expanded,
+          tertiary = PaneAdaptedValue.Expanded,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertTrue(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Expanded,
+          secondary = PaneAdaptedValue.Hidden,
+          tertiary = PaneAdaptedValue.Expanded,
+        )
+        .isTwoPaneExpanded()
+    )
+    assertFalse(
+      ThreePaneScaffoldValue(
+          primary = PaneAdaptedValue.Expanded,
+          secondary = PaneAdaptedValue.Expanded,
+          tertiary = PaneAdaptedValue.Expanded,
+        )
+        .isTwoPaneExpanded()
+    )
+  }
+
+  @Test
+  fun shouldShowPaneDragHandle_hidesDuringScaffoldAndNavTransitions() {
+    val singlePane =
+      ThreePaneScaffoldValue(
+        primary = PaneAdaptedValue.Expanded,
+        secondary = PaneAdaptedValue.Hidden,
+        tertiary = PaneAdaptedValue.Hidden,
+      )
+    val twoPane =
+      ThreePaneScaffoldValue(
+        primary = PaneAdaptedValue.Expanded,
+        secondary = PaneAdaptedValue.Expanded,
+        tertiary = PaneAdaptedValue.Hidden,
+      )
+
+    assertTrue(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertTrue(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = null,
+        navTargetState = null,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = false,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = singlePane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 0.25f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertTrue(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = singlePane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 0.5f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = singlePane,
+        scaffoldMotionProgress = 0.8f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = EnterExitState.PreEnter,
+        navTargetState = EnterExitState.Visible,
+      )
+    )
+    assertFalse(
+      shouldShowPaneDragHandle(
+        isTwoPane = true,
+        scaffoldCurrentState = twoPane,
+        scaffoldTargetState = twoPane,
+        scaffoldMotionProgress = 1f,
+        navCurrentState = EnterExitState.Visible,
+        navTargetState = EnterExitState.PostExit,
       )
     )
   }

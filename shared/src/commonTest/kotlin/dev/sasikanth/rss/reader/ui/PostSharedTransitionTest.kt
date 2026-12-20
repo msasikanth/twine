@@ -40,6 +40,7 @@ class PostSharedTransitionTest {
   fun fromScreenMapsToExpectedSharedElementScope() {
     assertEquals(PostSharedElementScope.Home, FromScreen.Home.toSharedElementScope())
     assertEquals(PostSharedElementScope.Bookmarks, FromScreen.Bookmarks.toSharedElementScope())
+    assertEquals(PostSharedElementScope.Downloads, FromScreen.Downloads.toSharedElementScope())
     assertEquals(
       PostSharedElementScope.Search,
       FromScreen.Search("kotlin", SearchSortOrder.Newest).toSharedElementScope(),
