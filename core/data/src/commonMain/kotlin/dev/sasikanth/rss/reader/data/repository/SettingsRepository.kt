@@ -71,6 +71,7 @@ class SettingsRepository(
   private val audioMarkAsReadThresholdKey = stringPreferencesKey("audio_mark_as_read_threshold")
   private val audioSeekForwardSecondsKey = intPreferencesKey("audio_seek_forward_seconds")
   private val audioSeekBackwardSecondsKey = intPreferencesKey("audio_seek_backward_seconds")
+  private val articleTtsVoiceIdKey = intPreferencesKey("article_tts_voice_id")
   private val homeViewModeKey = stringPreferencesKey("home_view_mode")
   private val readerFontScaleFactorKey = floatPreferencesKey("reader_font_scale")
   private val readerLineHeightScaleFactorKey = floatPreferencesKey("reader_line_height_scale")
@@ -219,6 +220,11 @@ class SettingsRepository(
       .map { preferences ->
         AudioSeekDuration.fromSeconds(preferences[audioSeekBackwardSecondsKey])
       }
+      .distinctUntilChanged()
+
+  val articleTtsVoiceId: Flow<Int> =
+    dataStore.data
+      .map { preferences -> preferences[articleTtsVoiceIdKey] ?: 0 }
       .distinctUntilChanged()
 
   val homeViewMode: Flow<HomeViewMode> =
@@ -449,6 +455,10 @@ class SettingsRepository(
 
   suspend fun updateAudioSeekBackwardDuration(value: AudioSeekDuration) {
     dataStore.edit { preferences -> preferences[audioSeekBackwardSecondsKey] = value.seconds }
+  }
+
+  suspend fun updateArticleTtsVoiceId(voiceId: Int) {
+    dataStore.edit { preferences -> preferences[articleTtsVoiceIdKey] = voiceId }
   }
 
   suspend fun updateHomeViewMode(value: HomeViewMode) {
