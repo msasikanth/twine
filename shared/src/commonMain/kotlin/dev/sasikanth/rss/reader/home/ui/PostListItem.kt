@@ -193,7 +193,7 @@ private fun rememberLazyAnimatedFloat(key: Any, targetValue: Float): State<Float
 }
 
 @Composable
-private inline fun ContextMenuHost(
+internal inline fun ContextMenuHost(
   enabled: Boolean,
   modifier: Modifier,
   contextMenuOffset: Offset?,

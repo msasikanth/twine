@@ -70,6 +70,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -87,6 +88,8 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -170,6 +173,22 @@ private val NavigationItemShape = RoundedCornerShape(topEndPercent = 50, bottomE
 private val SelectedSourceColorShape = SmoothRoundedCornerShape(12.dp)
 private val SourceIconShape = SmoothRoundedCornerShape(8.dp)
 private val SearchBarShape = RoundedCornerShape(50)
+private val ExpandedDrawerBottomContentPadding = 200.dp
+private val ContextActionsBarClearancePadding = 24.dp
+
+internal fun expandedDrawerBottomContentPadding(
+  navBarBottomPadding: Dp,
+  contextActionsBarHeight: Dp = 0.dp,
+): Dp {
+  val defaultBottomPadding = navBarBottomPadding + ExpandedDrawerBottomContentPadding
+  val actionsBarBottomPadding =
+    if (contextActionsBarHeight > 0.dp) {
+      contextActionsBarHeight + ContextActionsBarClearancePadding
+    } else {
+      0.dp
+    }
+  return maxOf(defaultBottomPadding, actionsBarBottomPadding)
+}
 
 internal data class InlineNavigationTransitionAlphas(
   val collapsedAlpha: Float,
@@ -465,6 +484,14 @@ private fun ExpandedDrawerContent(
 
   Column(modifier = Modifier.fillMaxWidth().fillMaxHeight().then(startInsetModifier)) {
     Box(modifier = Modifier.fillMaxSize()) {
+      val density = LocalDensity.current
+      var contextActionsBarHeightPx by remember { mutableIntStateOf(0) }
+      val contextActionsBarHeight = with(density) { contextActionsBarHeightPx.toDp() }
+      val bottomContentPadding =
+        expandedDrawerBottomContentPadding(
+          navBarBottomPadding = navBarBottomPadding,
+          contextActionsBarHeight = contextActionsBarHeight,
+        )
       val allFeeds = state.feeds.collectAsLazyPagingItems()
       val isInSearchMode = searchQuery.text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS
       val searchResults =
@@ -594,7 +621,7 @@ private fun ExpandedDrawerContent(
           PaddingValues(
             top = statusBarTopPadding,
             end = DesktopScrollbarContentEndPadding,
-            bottom = navBarBottomPadding + 100.dp,
+            bottom = bottomContentPadding,
           ),
         overscrollEffect = null,
       ) {
@@ -862,7 +889,12 @@ private fun ExpandedDrawerContent(
             ),
       )
 
-      Box(modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
+      Box(
+        modifier =
+          Modifier.fillMaxWidth().align(Alignment.BottomCenter).onSizeChanged { size ->
+            contextActionsBarHeightPx = size.height
+          }
+      ) {
         androidx.compose.animation.AnimatedVisibility(
           visible = state.isInMultiSelectMode || state.showDeleteConfirmation,
           enter = lightEnterVertical(),
