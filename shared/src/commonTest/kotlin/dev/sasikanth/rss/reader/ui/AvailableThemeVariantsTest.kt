@@ -67,4 +67,49 @@ class AvailableThemeVariantsTest {
     assertTrue(ThemeVariant.SystemDynamic in variants)
     assertEquals(ThemeVariant.entries.filterNot { it == ThemeVariant.Dynamic }, variants)
   }
+
+  @Test
+  fun listIndexAccountsForDividerWhenBothAdaptiveAndPresetVariantsArePresent() {
+    val variants =
+      availableThemeVariants(dynamicThemeSupported = true, systemDynamicColorSupported = true)
+
+    assertEquals(0, themeVariantListIndex(variants, ThemeVariant.Dynamic))
+    assertEquals(1, themeVariantListIndex(variants, ThemeVariant.SystemDynamic))
+    // Divider occupies index 2
+    assertEquals(3, themeVariantListIndex(variants, ThemeVariant.Solarized))
+    assertEquals(4, themeVariantListIndex(variants, ThemeVariant.Forest))
+  }
+
+  @Test
+  fun listIndexAccountsForDividerWhenOnlyDynamicIsSupported() {
+    val variants =
+      availableThemeVariants(dynamicThemeSupported = true, systemDynamicColorSupported = false)
+
+    assertEquals(0, themeVariantListIndex(variants, ThemeVariant.Dynamic))
+    // Divider occupies index 1
+    assertEquals(2, themeVariantListIndex(variants, ThemeVariant.Solarized))
+    assertEquals(-1, themeVariantListIndex(variants, ThemeVariant.SystemDynamic))
+  }
+
+  @Test
+  fun listIndexAccountsForDividerWhenOnlySystemDynamicIsSupported() {
+    val variants =
+      availableThemeVariants(dynamicThemeSupported = false, systemDynamicColorSupported = true)
+
+    assertEquals(0, themeVariantListIndex(variants, ThemeVariant.SystemDynamic))
+    // Divider occupies index 1
+    assertEquals(2, themeVariantListIndex(variants, ThemeVariant.Solarized))
+    assertEquals(-1, themeVariantListIndex(variants, ThemeVariant.Dynamic))
+  }
+
+  @Test
+  fun listIndexSkipsDividerWhenNoAdaptiveVariantsAreSupported() {
+    val variants =
+      availableThemeVariants(dynamicThemeSupported = false, systemDynamicColorSupported = false)
+
+    assertEquals(0, themeVariantListIndex(variants, ThemeVariant.Solarized))
+    assertEquals(1, themeVariantListIndex(variants, ThemeVariant.Forest))
+    assertEquals(-1, themeVariantListIndex(variants, ThemeVariant.Dynamic))
+    assertEquals(-1, themeVariantListIndex(variants, ThemeVariant.SystemDynamic))
+  }
 }
