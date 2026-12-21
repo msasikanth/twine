@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -70,12 +71,16 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
 import dev.sasikanth.rss.reader.components.ConnectedIconButton
 import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
+import dev.sasikanth.rss.reader.components.DropdownMenu
+import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
@@ -98,6 +103,8 @@ import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -221,34 +228,68 @@ internal fun CompactNowPlayingSlot(
       if (isActive) stringResource(Res.string.pause) else stringResource(Res.string.play)
     val expandLabel = stringResource(Res.string.readerExpandPlayer)
     val stopLabel = stringResource(Res.string.nowPlayingStop)
+    var showContextMenu by remember { mutableStateOf(false) }
+    var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
 
     Row(
       modifier = Modifier.padding(start = 16.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      ActionTooltip(label = expandLabel) {
-        NowPlayingProgressArtwork(
-          coverUrl = snapshot.coverUrl,
-          isBuffering = snapshot.isBuffering,
-          progress = progress,
-          slotSize = COMPACT_ARTWORK_SLOT_SIZE,
-          artworkSize = COMPACT_ARTWORK_SIZE,
-          fallbackIconSize = 18.dp,
-          modifier =
-            Modifier.clip(CircleShape)
-              .combinedClickable(
-                onClick = onExpandClick,
-                onLongClick = {
-                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+      Box {
+        ActionTooltip(label = expandLabel) {
+          NowPlayingProgressArtwork(
+            coverUrl = snapshot.coverUrl,
+            isBuffering = snapshot.isBuffering,
+            progress = progress,
+            slotSize = COMPACT_ARTWORK_SLOT_SIZE,
+            artworkSize = COMPACT_ARTWORK_SIZE,
+            fallbackIconSize = 18.dp,
+            modifier =
+              Modifier.clip(CircleShape)
+                .combinedClickable(
+                  onClick = onExpandClick,
+                  onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onStopClick()
+                  },
+                  onLongClickLabel = stopLabel,
+                )
+                .onPointerContextMenu { offset ->
+                  contextMenuOffset = offset
+                  showContextMenu = true
+                }
+                .semantics {
+                  role = Role.Button
+                  contentDescription = expandLabel
+                },
+          )
+        }
+
+        contextMenuOffset?.let { offset ->
+          Box(
+            modifier = Modifier.offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
+          ) {
+            DropdownMenu(
+              expanded = showContextMenu,
+              onDismissRequest = {
+                showContextMenu = false
+                contextMenuOffset = null
+              },
+              offset = DpOffset.Zero,
+            ) {
+              DropdownMenuItem(
+                text = stopLabel,
+                leadingIcon = TwineIcons.Stop,
+                onClick = {
+                  showContextMenu = false
+                  contextMenuOffset = null
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onStopClick()
                 },
-                onLongClickLabel = stopLabel,
               )
-              .semantics {
-                role = Role.Button
-                contentDescription = expandLabel
-              },
-        )
+            }
+          }
+        }
       }
 
       Spacer(Modifier.width(8.dp))
