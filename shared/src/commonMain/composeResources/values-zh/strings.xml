@@ -206,8 +206,6 @@
   <string name="twinePremiumSubscribedDesc">你已订阅 Twine 高级版。\n感谢支持 ❤️</string>
   <string name="readerCustomisationsTypeface">排版</string>
   <string name="themeVariantColorScheme">色彩方案</string>
-  <string name="themeVariantDynamic">动态</string>
-  <string name="themeVariantSystemDynamic">Material You</string>
   <string name="postsFilter">文章过滤</string>
   <string name="postsSortBy">排序方式</string>
   <string name="postsSortByPostDate">发布日期</string>
