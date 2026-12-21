@@ -218,8 +218,6 @@
   <string name="twinePremiumSubscribedDesc">Twine Premium abonesisiniz.\nDesteğiniz için sonsuz teşekkürler ❤️</string>
   <string name="readerCustomisationsTypeface">Yazı tipi</string>
   <string name="themeVariantColorScheme">Renk paleti</string>
-  <string name="themeVariantDynamic">Dinamik</string>
-  <string name="themeVariantSystemDynamic">Material You</string>
   <string name="postsFilter">Yazı filtresi</string>
   <string name="postsSortBy">Sıralama ölçütü</string>
   <string name="postsSortByPostDate">Yayınlanma tarihi</string>
