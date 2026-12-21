@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,8 +58,10 @@ import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.LocalHasPointer
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.math.roundToInt
 
@@ -116,132 +119,169 @@ internal fun FeaturedPostItem(
       alphaAnimatable.animateTo(targetAlpha)
     }
   }
-  var showDropdown by remember { mutableStateOf(false) }
+  var showDropdown by remember(item.id) { mutableStateOf(false) }
+  var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
+  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
   val colorScheme = AppTheme.colorScheme
 
-  Column(
-    modifier =
-      Modifier.then(modifier)
-        .padding(featuredItemPadding)
-        .clip(FeaturedItemShape)
-        .combinedClickable(onClick = onClick, onLongClick = { showDropdown = true })
-        .graphicsLayer {
-          compositingStrategy = CompositingStrategy.ModulateAlpha
-          this.alpha = alphaAnimatable.value * contentAlphaProvider.invoke()
-        }
-        .padding(
-          start = FeaturedItemHighlightPadding,
-          top = FeaturedItemHighlightPadding,
-          end = FeaturedItemHighlightPadding,
-          bottom = 16.dp,
-        )
-  ) {
-    val density = LocalDensity.current
-    val titleTextStyle = MaterialTheme.typography.headlineMedium
-    val titleMaxLines = 3
-    val titleFiller = remember(item.link) { TitleFiller() }
-
-    if (!item.imageUrl.isNullOrBlank() && !LocalBlockImage.current) {
-      val imageTransition =
-        rememberPostSharedImageTransition(
-          scope = sharedElementScope,
-          postId = item.id,
-          ownCornerRadius = 28.dp,
-          peerCornerRadius = item.readerHeroCornerRadius(),
-          registerAsSource = true,
-        )
-      Box(modifier = imageTransition.modifier) {
-        featuredImage(imageTransition.cornerRadiusProvider)
-      }
-    } else {
-      featuredImage(null)
-    }
-
-    Spacer(Modifier.height(16.dp))
-
-    val isDarkTheme = AppTheme.isDark
-    val displayTitle =
-      remember(item.title, item.description) {
-        item.title.ifBlank { item.description }.truncateForDisplay()
-      }
-    val displayDescription = remember(item.description) { item.description.truncateForDisplay() }
-    Text(
+  ContextMenuHost(
+    enabled = LocalHasPointer.current || contextMenuOffset != null,
+    modifier = Modifier.then(modifier).padding(featuredItemPadding),
+    contextMenuOffset = contextMenuOffset,
+    postLink = item.link,
+    postRead = readStatus,
+    config = PostMetadataConfig.DEFAULT,
+    showDropdown = showDropdown,
+    onDismissRequest = {
+      showDropdown = false
+      contextMenuOffset = null
+    },
+    onTogglePostRead = {
+      readStatus = !readStatus
+      updateReadStatus(readStatus)
+    },
+    onMarkAboveAsRead = onMarkAboveAsRead,
+    onMarkBelowAsRead = onMarkBelowAsRead,
+    audioDownloadStatus = audioDownloadStatus,
+    onAudioDownloadAction = onAudioDownloadAction,
+  ) { itemModifier ->
+    Column(
       modifier =
-        Modifier.graphicsLayer {
-          blendMode =
-            if (isDarkTheme) {
-              BlendMode.Screen
+        itemModifier
+          .clip(FeaturedItemShape)
+          .combinedClickable(
+            onClick = onClick,
+            onLongClick = {
+              contextMenuOffset = null
+              showDropdown = true
+            },
+          )
+          .onPointerContextMenu { offset ->
+            contextMenuOffset = offset
+            showDropdown = true
+          }
+          .graphicsLayer {
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+            this.alpha = alphaAnimatable.value * contentAlphaProvider.invoke()
+          }
+          .padding(
+            start = FeaturedItemHighlightPadding,
+            top = FeaturedItemHighlightPadding,
+            end = FeaturedItemHighlightPadding,
+            bottom = 16.dp,
+          )
+    ) {
+      val density = LocalDensity.current
+      val titleTextStyle = MaterialTheme.typography.headlineMedium
+      val titleMaxLines = 3
+      val titleFiller = remember(item.link) { TitleFiller() }
+
+      if (!item.imageUrl.isNullOrBlank() && !LocalBlockImage.current) {
+        val imageTransition =
+          rememberPostSharedImageTransition(
+            scope = sharedElementScope,
+            postId = item.id,
+            ownCornerRadius = 28.dp,
+            peerCornerRadius = item.readerHeroCornerRadius(),
+            registerAsSource = true,
+          )
+        Box(modifier = imageTransition.modifier) {
+          featuredImage(imageTransition.cornerRadiusProvider)
+        }
+      } else {
+        featuredImage(null)
+      }
+
+      Spacer(Modifier.height(16.dp))
+
+      val isDarkTheme = AppTheme.isDark
+      val displayTitle =
+        remember(item.title, item.description) {
+          item.title.ifBlank { item.description }.truncateForDisplay()
+        }
+      val displayDescription = remember(item.description) { item.description.truncateForDisplay() }
+      Text(
+        modifier =
+          Modifier.graphicsLayer {
+            blendMode =
+              if (isDarkTheme) {
+                BlendMode.Screen
+              } else {
+                BlendMode.Multiply
+              }
+          },
+        text = displayTitle,
+        style = titleTextStyle,
+        color = { colorScheme.onSurfaceVariant },
+        maxLines = titleMaxLines,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { textLayoutResult ->
+          val numberOfLines = textLayoutResult.lineCount
+          titleFiller.heightPx =
+            if (numberOfLines < titleMaxLines) {
+              with(density) { titleTextStyle.lineHeight.toPx() } * (titleMaxLines - numberOfLines)
             } else {
-              BlendMode.Multiply
+              0f
             }
         },
-      text = displayTitle,
-      style = titleTextStyle,
-      color = { colorScheme.onSurfaceVariant },
-      maxLines = titleMaxLines,
-      overflow = TextOverflow.Ellipsis,
-      onTextLayout = { textLayoutResult ->
-        val numberOfLines = textLayoutResult.lineCount
-        titleFiller.heightPx =
-          if (numberOfLines < titleMaxLines) {
-            with(density) { titleTextStyle.lineHeight.toPx() } * (titleMaxLines - numberOfLines)
-          } else {
-            0f
+      )
+
+      Spacer(Modifier.height(8.dp))
+
+      Text(
+        text = displayDescription,
+        style = MaterialTheme.typography.bodyMedium,
+        color = { colorScheme.outline },
+        minLines = 3,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      Spacer(
+        Modifier.layout { measurable, _ ->
+          val height = titleFiller.heightPx.roundToInt()
+          val placeable = measurable.measure(Constraints.fixed(width = 0, height = height))
+          layout(0, height) { placeable.place(0, 0) }
+        }
+      )
+
+      Spacer(modifier = Modifier.requiredHeight(4.dp))
+
+      val relativeTimestamp = item.date.formatRelativeTime()
+      val durationMetadata =
+        remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
+          item.resolveDurationMetadata()
+        }
+      PostActionBar(
+        feedName = item.feedName,
+        feedIcon = item.feedIcon,
+        feedHomepageLink = item.feedHomepageLink,
+        showFeedFavIcon = item.showFeedFavIcon,
+        postRead = readStatus,
+        postRelativeTimestamp = relativeTimestamp,
+        postLink = item.link,
+        postBookmarked = item.bookmarked,
+        commentsLink = item.commentsLink,
+        postDurationMetadata = durationMetadata,
+        onBookmarkClick = onBookmarkClick,
+        onCommentsClick = onCommentsClick,
+        onTogglePostReadClick = {
+          readStatus = !readStatus
+          updateReadStatus(readStatus)
+        },
+        showDropdown = contextMenuOffset == null && showDropdown,
+        onDropdownChange = {
+          if (!it) {
+            contextMenuOffset = null
           }
-      },
-    )
-
-    Spacer(Modifier.height(8.dp))
-
-    Text(
-      text = displayDescription,
-      style = MaterialTheme.typography.bodyMedium,
-      color = { colorScheme.outline },
-      minLines = 3,
-      maxLines = 3,
-      overflow = TextOverflow.Ellipsis,
-    )
-
-    Spacer(
-      Modifier.layout { measurable, _ ->
-        val height = titleFiller.heightPx.roundToInt()
-        val placeable = measurable.measure(Constraints.fixed(width = 0, height = height))
-        layout(0, height) { placeable.place(0, 0) }
-      }
-    )
-
-    Spacer(modifier = Modifier.requiredHeight(4.dp))
-
-    val relativeTimestamp = item.date.formatRelativeTime()
-    val durationMetadata =
-      remember(item.audioUrl, item.audioDuration, item.link, item.feedContentReadingTime) {
-        item.resolveDurationMetadata()
-      }
-    val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
-    PostActionBar(
-      feedName = item.feedName,
-      feedIcon = item.feedIcon,
-      feedHomepageLink = item.feedHomepageLink,
-      showFeedFavIcon = item.showFeedFavIcon,
-      postRead = readStatus,
-      postRelativeTimestamp = relativeTimestamp,
-      postLink = item.link,
-      postBookmarked = item.bookmarked,
-      commentsLink = item.commentsLink,
-      postDurationMetadata = durationMetadata,
-      onBookmarkClick = onBookmarkClick,
-      onCommentsClick = onCommentsClick,
-      onTogglePostReadClick = {
-        readStatus = !readStatus
-        updateReadStatus(readStatus)
-      },
-      showDropdown = showDropdown,
-      onDropdownChange = { showDropdown = it },
-      onSourceClick = onSourceClick,
-      onMarkAboveAsRead = onMarkAboveAsRead,
-      onMarkBelowAsRead = onMarkBelowAsRead,
-      audioDownloadStatus = audioDownloadStatus,
-      onAudioDownloadAction = onAudioDownloadAction,
-    )
+          showDropdown = it
+        },
+        onSourceClick = onSourceClick,
+        onMarkAboveAsRead = onMarkAboveAsRead,
+        onMarkBelowAsRead = onMarkBelowAsRead,
+        audioDownloadStatus = audioDownloadStatus,
+        onAudioDownloadAction = onAudioDownloadAction,
+      )
+    }
   }
 }
