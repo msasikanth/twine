@@ -54,8 +54,6 @@
   <string name="audioMarkAsReadThreshold90">90%</string>
   <string name="audioMarkAsReadThreshold100">100%</string>
   <string name="themeVariantColorScheme">कलर स्कीम</string>
-  <string name="themeVariantDynamic">गतिशील</string>
-  <string name="themeVariantSystemDynamic">मटीरियल यू</string>
   <string name="postsFilter">पोस्ट फ़िल्टर</string>
   <string name="postsSortBy">क्रमबद्ध करें</string>
   <string name="postsSortByPostDate">पोस्ट की तारीख</string>
