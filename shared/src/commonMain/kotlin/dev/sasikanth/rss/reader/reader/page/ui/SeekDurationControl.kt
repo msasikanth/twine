@@ -113,6 +113,7 @@ import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -413,15 +414,16 @@ private fun <T> LongPressOptionPickerButton(
             true
           }
         }
+        .onPointerContextMenu {
+          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          highlightedOption = currentOption
+          isHoldingGesture = false
+          isPopupOpen = true
+        }
         .pointerInput(options, isRtl, dragStepPx) {
           awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
+            val down = awaitFirstDown(requireUnconsumed = true)
             if (currentEvent.buttons.isSecondaryPressed) {
-              down.consume()
-              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-              highlightedOption = currentOption
-              isHoldingGesture = false
-              isPopupOpen = true
               return@awaitEachGesture
             }
 
