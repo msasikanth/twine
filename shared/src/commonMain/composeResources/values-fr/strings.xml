@@ -215,8 +215,6 @@
   <string name="twinePremiumSubscribedDesc">Vous êtes abonné à Twine premium.\nMerci de votre soutien ❤️</string>
   <string name="readerCustomisationsTypeface">Police</string>
   <string name="themeVariantColorScheme">Palette de couleurs</string>
-  <string name="themeVariantDynamic">Dynamique</string>
-  <string name="themeVariantSystemDynamic">Material You</string>
   <string name="postsFilter">Filtre des publications</string>
   <string name="postsSortBy">Trier par</string>
   <string name="postsSortByPostDate">Date de publication</string>
