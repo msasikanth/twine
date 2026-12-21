@@ -33,6 +33,8 @@ import dev.sasikanth.rss.reader.core.network.utils.rssXmlContent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.UserAgent
+import io.ktor.client.request.HttpRequestData
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -460,5 +462,266 @@ class FeedFetcherTest {
       assertEquals(1, posts.size)
       assertEquals("Latest Short", posts.first().title)
     }
+  }
+
+  @Test
+  fun fetchRetriesWithBrowserHeadersWhenBlockedByWaf() = runTest {
+    val elCorreoGallegoXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss xmlns:media="http://search.yahoo.com/mrss/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+        <channel>
+          <title><![CDATA[El Correo Gallego - Santiago]]></title>
+          <link><![CDATA[https://www.elcorreogallego.es/santiago/]]></link>
+          <description><![CDATA[El Correo Gallego - Santiago]]></description>
+          <language><![CDATA[es-es]]></language>
+          <copyright><![CDATA[Copyright El Correo Gallego]]></copyright>
+          <ttl>60</ttl>
+          <atom:link href="http://www.elcorreogallego.es/rss/section/47029" rel="self" type="application/rss+xml"/>
+          <item>
+            <title><![CDATA[Muere a los 81 años Carlos Hernández Sande, referente de la computación y profesor emérito 'ad honorem' de la USC]]></title>
+            <link><![CDATA[https://www.elcorreogallego.es/santiago/2026/12/20/muere-carlos-hernandez-sande-obituario-catedratico-usc-137695033.html]]></link>
+            <description><![CDATA[Carlos Hernández Sande, catedrático de la Universidade de Santiago de Compostela (USC), ha fallecido este domingo a los 81 años de edad.]]></description>
+            <dc:creator><![CDATA[Lucía Martínez]]></dc:creator>
+            <guid isPermaLink="true"><![CDATA[https://www.elcorreogallego.es/santiago/2026/12/20/muere-carlos-hernandez-sande-obituario-catedratico-usc-137695033.html]]></guid>
+            <pubDate><![CDATA[Sun, 20 Dec 2026 20:28:56 +0000]]></pubDate>
+            <enclosure url="https://estaticos-cdn.prensaiberica.es/clip/7121fb15-2537-4f85-ad0f-701f099d37fe_16-9-aspect-ratio_default_0_x299y281.jpg" length="109489" type="image/jpeg"/>
+            <media:content url="https://estaticos-cdn.prensaiberica.es/clip/7121fb15-2537-4f85-ad0f-701f099d37fe_16-9-aspect-ratio_default_0_x299y281.jpg" type="image/jpeg" fileSize="109489" width="880" height="495"/>
+            <media:thumbnail url="https://estaticos-cdn.prensaiberica.es/clip/7121fb15-2537-4f85-ad0f-701f099d37fe_16-9-aspect-ratio_default_0_x299y281.jpg" width="880" height="495"/>
+          </item>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    for (blockedStatus in listOf(HttpStatusCode.Forbidden, HttpStatusCode.NotAcceptable)) {
+      val requests = mutableListOf<HttpRequestData>()
+      val dispatchersProvider = TestDispatchersProvider()
+      val articleHtmlParser = ArticleHtmlParser()
+      val httpClient =
+        HttpClient(MockEngine) {
+          install(UserAgent) { agent = "Twine/2.0.0" }
+          engine {
+            dispatcher = dispatchersProvider.io
+            addHandler { request ->
+              requests += request
+              if (request.headers[HttpHeaders.UserAgent] == FullArticleFetcher.BROWSER_USER_AGENT) {
+                respond(
+                  content = ByteReadChannel(elCorreoGallegoXml.toByteArray()),
+                  status = HttpStatusCode.OK,
+                  headers = headersOf(HttpHeaders.ContentType, "text/xml; charset=UTF-8"),
+                )
+              } else {
+                respond(
+                  content = ByteReadChannel("<h1>Error ${blockedStatus.value} WAF Forbidden</h1>"),
+                  status = blockedStatus,
+                  headers = headersOf(HttpHeaders.ContentType, "text/html; charset=utf-8"),
+                )
+              }
+            }
+          }
+        }
+      val user: suspend () -> Nothing? = { null }
+      val fetcher =
+        FeedFetcher(
+          httpClient = httpClient,
+          xmlFeedParser =
+            XmlFeedParser(
+              rdfContentParser = RDFContentParser(articleHtmlParser),
+              rssContentParser = RSSContentParser(articleHtmlParser),
+              atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+              dispatchersProvider = dispatchersProvider,
+              platformPageSize = 4096L,
+            ),
+          jsonFeedParser =
+            JsonFeedParser(
+              dispatchersProvider = dispatchersProvider,
+              articleHtmlParser = articleHtmlParser,
+            ),
+          fullArticleFetcher =
+            FullArticleFetcher(
+              user = user,
+              httpClient = httpClient,
+              minifluxSource =
+                MinifluxSource(
+                  appHttpClient = httpClient,
+                  user = user,
+                  dispatchersProvider = dispatchersProvider,
+                ),
+              dispatchersProvider = dispatchersProvider,
+            ),
+          feedUrlResolver = FeedUrlResolver(httpClient),
+          dispatchersProvider = dispatchersProvider,
+        )
+
+      val result = fetcher.fetch("https://www.elcorreogallego.es/rss/section/47029")
+
+      assertEquals(2, requests.size, "expected 2 requests for status $blockedStatus")
+      assertEquals(listOf("Twine/2.0.0"), requests[0].headers.getAll(HttpHeaders.UserAgent))
+      assertEquals(
+        "text/html,application/xhtml+xml,application/xml;q=0.9,application/rss+xml,application/atom+xml,application/json;q=0.8,*/*;q=0.5",
+        requests[0].headers[HttpHeaders.Accept],
+      )
+      assertNull(requests[0].headers[HttpHeaders.AcceptLanguage])
+
+      assertEquals(
+        listOf(FullArticleFetcher.BROWSER_USER_AGENT),
+        requests[1].headers.getAll(HttpHeaders.UserAgent),
+      )
+      assertEquals(
+        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        requests[1].headers[HttpHeaders.Accept],
+      )
+      assertEquals("en-US,en;q=0.9", requests[1].headers[HttpHeaders.AcceptLanguage])
+
+      assertTrue(result is FeedFetchResult.Success, "expected success for status $blockedStatus")
+      assertEquals("El Correo Gallego - Santiago", result.feedPayload.name)
+      assertEquals("https://www.elcorreogallego.es/santiago/", result.feedPayload.homepageLink)
+      val posts = result.feedPayload.posts.toList()
+      assertEquals(1, posts.size)
+      val post = posts.first()
+      assertEquals(
+        "Muere a los 81 años Carlos Hernández Sande, referente de la computación y profesor emérito 'ad honorem' de la USC",
+        post.title,
+      )
+      assertEquals(
+        "https://www.elcorreogallego.es/santiago/2026/12/20/muere-carlos-hernandez-sande-obituario-catedratico-usc-137695033.html",
+        post.link,
+      )
+      assertEquals(
+        "Carlos Hernández Sande, catedrático de la Universidade de Santiago de Compostela (USC), ha fallecido este domingo a los 81 años de edad.",
+        post.description,
+      )
+      assertEquals(
+        "https://estaticos-cdn.prensaiberica.es/clip/7121fb15-2537-4f85-ad0f-701f099d37fe_16-9-aspect-ratio_default_0_x299y281.jpg",
+        post.imageUrl,
+      )
+      assertEquals(listOf("Lucía Martínez"), post.authors)
+      assertTrue(post.isDateParsedCorrectly)
+    }
+  }
+
+  @Test
+  fun fetchDoesNotRetryWithBrowserHeadersForOtherHttpErrors() = runTest {
+    val statuses =
+      listOf(
+        HttpStatusCode.Unauthorized,
+        HttpStatusCode.NotFound,
+        HttpStatusCode.TooManyRequests,
+        HttpStatusCode.InternalServerError,
+      )
+
+    for (status in statuses) {
+      var requestCount = 0
+      val dispatchersProvider = TestDispatchersProvider()
+      val articleHtmlParser = ArticleHtmlParser()
+      val httpClient =
+        HttpClient(MockEngine) {
+          install(UserAgent) { agent = "Twine/2.0.0" }
+          engine {
+            dispatcher = dispatchersProvider.io
+            addHandler {
+              requestCount++
+              respond(content = "", status = status)
+            }
+          }
+        }
+      val user: suspend () -> Nothing? = { null }
+      val fetcher =
+        FeedFetcher(
+          httpClient = httpClient,
+          xmlFeedParser =
+            XmlFeedParser(
+              rdfContentParser = RDFContentParser(articleHtmlParser),
+              rssContentParser = RSSContentParser(articleHtmlParser),
+              atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+              dispatchersProvider = dispatchersProvider,
+              platformPageSize = 4096L,
+            ),
+          jsonFeedParser =
+            JsonFeedParser(
+              dispatchersProvider = dispatchersProvider,
+              articleHtmlParser = articleHtmlParser,
+            ),
+          fullArticleFetcher =
+            FullArticleFetcher(
+              user = user,
+              httpClient = httpClient,
+              minifluxSource =
+                MinifluxSource(
+                  appHttpClient = httpClient,
+                  user = user,
+                  dispatchersProvider = dispatchersProvider,
+                ),
+              dispatchersProvider = dispatchersProvider,
+            ),
+          feedUrlResolver = FeedUrlResolver(httpClient),
+          dispatchersProvider = dispatchersProvider,
+        )
+
+      val result = fetcher.fetch(feedUrl)
+
+      assertEquals(1, requestCount, "expected no retry for status $status")
+      assertEquals(FeedFetchResult.HttpStatusError(status), result)
+    }
+  }
+
+  @Test
+  fun fetchReturnsHttpStatusErrorWhenBrowserFallbackIsAlsoBlocked() = runTest {
+    var requestCount = 0
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        install(UserAgent) { agent = "Twine/2.0.0" }
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler {
+            requestCount++
+            respond(
+              content = ByteReadChannel("<h1>Error 403 WAF Forbidden</h1>"),
+              status = HttpStatusCode.Forbidden,
+              headers = headersOf(HttpHeaders.ContentType, "text/html; charset=utf-8"),
+            )
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(feedUrl)
+
+    assertEquals(2, requestCount)
+    assertEquals(FeedFetchResult.HttpStatusError(HttpStatusCode.Forbidden), result)
   }
 }

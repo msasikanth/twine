@@ -31,6 +31,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.UserAgent
 import io.ktor.client.request.get
 import io.ktor.client.request.headers
 import io.ktor.client.statement.HttpResponse
@@ -74,10 +75,25 @@ class FeedFetcher(
 
   private val networkDispatcher = dispatchersProvider.io.limitedParallelism(4)
 
+  private val browserFallbackHttpClient by lazy {
+    httpClient.config {
+      followRedirects = false
+
+      install(UserAgent) { agent = FullArticleFetcher.BROWSER_USER_AGENT }
+    }
+  }
+
   companion object {
     private const val MAX_REDIRECTS_ALLOWED = 5
     private const val FULL_CONTENT_CONCURRENCY = 3
     private const val SNIFF_PREFIX_BYTES = 512
+
+    private const val FEED_ACCEPT_HEADER =
+      "text/html,application/xhtml+xml,application/xml;q=0.9,application/rss+xml,application/atom+xml,application/json;q=0.8,*/*;q=0.5"
+    private const val BROWSER_ACCEPT_HEADER =
+      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+    private const val BROWSER_ACCEPT_LANGUAGE = "en-US,en;q=0.9"
+    private val BLOCKED_STATUS_CODES = setOf(HttpStatusCode.Forbidden, HttpStatusCode.NotAcceptable)
 
     private val XHTML_CONTENT_TYPE = ContentType("application", "xhtml+xml")
     private val XML_SNIFF_PREFIXES = listOf("<?xml", "<rss", "<feed", "<rdf:RDF")
@@ -139,15 +155,7 @@ class FeedFetcher(
 
     return try {
       val transformedUrl = buildFeedUrl(url)
-      val response =
-        httpClient.get(transformedUrl.toString()) {
-          headers {
-            append(
-              HttpHeaders.Accept,
-              "text/html,application/xhtml+xml,application/xml;q=0.9,application/rss+xml,application/atom+xml,application/json;q=0.8,*/*;q=0.5",
-            )
-          }
-        }
+      val response = fetchResponse(transformedUrl.toString())
 
       when (response.status) {
         HttpStatusCode.OK -> {
@@ -169,6 +177,21 @@ class FeedFetcher(
       throw e
     } catch (e: Exception) {
       FeedFetchResult.Error(e)
+    }
+  }
+
+  private suspend fun fetchResponse(url: String): HttpResponse {
+    val response =
+      httpClient.get(url) { headers { append(HttpHeaders.Accept, FEED_ACCEPT_HEADER) } }
+    if (response.status !in BLOCKED_STATUS_CODES) {
+      return response
+    }
+
+    return browserFallbackHttpClient.get(url) {
+      headers {
+        append(HttpHeaders.Accept, BROWSER_ACCEPT_HEADER)
+        append(HttpHeaders.AcceptLanguage, BROWSER_ACCEPT_LANGUAGE)
+      }
     }
   }
 
