@@ -48,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -57,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,6 +106,7 @@ import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.removeLineBreaks
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.addFeedAddedSubtitle
@@ -265,7 +268,7 @@ private fun AddFeedContent(
                   state = state,
                   feedLink = feedLink,
                   onFeedLinkChanged = { feedLink = it },
-                  isSheetSettled = sheetState.currentValue == SheetValue.Expanded,
+                  sheetState = sheetState,
                   dispatch = dispatch,
                 )
               }
@@ -352,17 +355,19 @@ private fun ColumnScope.FeedLinkStep(
   state: AddFeedState,
   feedLink: TextFieldValue,
   onFeedLinkChanged: (TextFieldValue) -> Unit,
-  isSheetSettled: Boolean,
+  sheetState: SheetState,
   dispatch: (AddFeedEvent) -> Unit,
 ) {
   val feedLinkFocus = remember { FocusRequester() }
   val isLoading = state.feedFetchingState == FeedFetchingState.Loading
 
   // Requesting focus while the sheet is still sliding up brings the keyboard in first.
-  LaunchedEffect(isSheetSettled) {
-    if (isSheetSettled) {
-      feedLinkFocus.requestFocus()
-    }
+  LaunchedEffect(sheetState) {
+    snapshotFlow {
+        sheetState.currentValue == SheetValue.Expanded && !sheetState.isAnimationRunning
+      }
+      .first { it }
+    feedLinkFocus.requestFocus()
   }
 
   StepHeader(

@@ -314,8 +314,11 @@
   <string name="twinePremiumSubscribedDesc">You are subscribed to Twine premium.\nThanks for supporting ❤️</string>
   <string name="readerCustomisationsTypeface">Typeface</string>
   <string name="themeVariantColorScheme">Color scheme</string>
-  <string name="themeVariantDynamic">Dynamic</string>
-  <string name="themeVariantSystemDynamic">Material You</string>
+  <string name="themeVariantDynamic">Content</string>
+  <string name="themeVariantSystemDynamic">System</string>
+  <string name="themeVariantDynamicDescription">Adapts to posts and articles</string>
+  <string name="themeVariantDynamicBlockedImagesDescription">Paused while images are off</string>
+  <string name="themeVariantSystemDynamicDescription">Matches wallpaper colors</string>
   <string name="themeVariantSepia" translatable="false">Sepia</string>
   <string name="themeVariantSolarized" translatable="false">Solarized</string>
   <string name="themeVariantParchment" translatable="false">Parchment</string>

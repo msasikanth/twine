@@ -18,6 +18,7 @@ package dev.sasikanth.rss.reader.settings.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,7 +69,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -83,6 +86,7 @@ import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.FontScaleSlider
+import dev.sasikanth.rss.reader.components.LocalPreviewSystemDynamicColorScheme
 import dev.sasikanth.rss.reader.components.SelectablePillChip
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
@@ -114,14 +118,18 @@ import dev.sasikanth.rss.reader.settings.ui.items.AppIconSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.NavigationDrawerConfigSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.NavigationDrawerConfigSheet
 import dev.sasikanth.rss.reader.settings.ui.items.ThemeVariantSettingItem
+import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.TwineDynamicColors
 import dev.sasikanth.rss.reader.ui.aquaColorScheme
+import dev.sasikanth.rss.reader.ui.availableThemeVariants
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.forestColorScheme
 import dev.sasikanth.rss.reader.ui.toFontFamily
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
@@ -159,6 +167,8 @@ import twine.shared.generated.resources.themeVariantAmber
 import twine.shared.generated.resources.themeVariantAqua
 import twine.shared.generated.resources.themeVariantCoral
 import twine.shared.generated.resources.themeVariantDynamic
+import twine.shared.generated.resources.themeVariantDynamicBlockedImagesDescription
+import twine.shared.generated.resources.themeVariantDynamicDescription
 import twine.shared.generated.resources.themeVariantForest
 import twine.shared.generated.resources.themeVariantLavender
 import twine.shared.generated.resources.themeVariantParchment
@@ -168,6 +178,7 @@ import twine.shared.generated.resources.themeVariantSkyline
 import twine.shared.generated.resources.themeVariantSlate
 import twine.shared.generated.resources.themeVariantSolarized
 import twine.shared.generated.resources.themeVariantSystemDynamic
+import twine.shared.generated.resources.themeVariantSystemDynamicDescription
 
 @Composable
 internal fun SettingsAppearanceScreen(
@@ -209,6 +220,7 @@ private fun SettingsAppearanceContent(
   modifier: Modifier = Modifier,
   showNavigationIcon: Boolean = true,
   listState: LazyListState = rememberLazyListState(),
+  availableVariants: List<ThemeVariant> = remember { availableThemeVariants() },
 ) {
   val layoutDirection = LocalLayoutDirection.current
   val rootSizeClass = LocalRootWindowSizeClass.current
@@ -284,6 +296,7 @@ private fun SettingsAppearanceContent(
             ThemeModeSelection(
               selectedThemeVariant = state.themeVariant,
               appThemeMode = state.appThemeMode,
+              blockImages = state.blockImages,
               onAppThemeModeChanged = { dispatch(SettingsEvent.OnAppThemeModeChanged(it)) },
             )
           }
@@ -293,6 +306,7 @@ private fun SettingsAppearanceContent(
               selectedThemeVariant = state.themeVariant,
               isSubscribed = state.isSubscribed,
               useDarkTheme = AppTheme.isDark,
+              availableVariants = availableVariants,
               onThemeVariantChanged = {
                 if (it.isPremium && !state.isSubscribed) {
                   openPaywall()
@@ -455,23 +469,49 @@ private fun SettingsAppearanceContent(
 private fun ThemeModeSelection(
   selectedThemeVariant: ThemeVariant,
   appThemeMode: AppThemeMode,
+  blockImages: Boolean,
   onAppThemeModeChanged: (AppThemeMode) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val description = selectedThemeVariant.description(blockImages = blockImages)
+  var displayedDescription by remember { mutableStateOf(description) }
+  if (description != null) {
+    displayedDescription = description
+  }
+  val descriptionAlpha by
+    animateFloatAsState(
+      targetValue = if (description != null) 1f else 0f,
+      animationSpec = if (description != null) FloatingEnterEffectSpec else FloatingExitEffectSpec,
+    )
+
   Row(
     modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.Top,
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    Text(
-      modifier = Modifier.weight(1f).padding(end = 12.dp),
-      text = selectedThemeVariant.displayName(),
-      style = MaterialTheme.typography.headlineMedium,
-      color = AppTheme.colorScheme.onSurface,
-      fontWeight = FontWeight.SemiBold,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
+    Column(modifier = Modifier.weight(1f).padding(top = 4.dp)) {
+      Text(
+        text = selectedThemeVariant.displayName(),
+        style = MaterialTheme.typography.headlineMedium,
+        color = AppTheme.colorScheme.onSurface,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      Text(
+        modifier =
+          Modifier.padding(top = 4.dp)
+            .graphicsLayer { alpha = descriptionAlpha }
+            .then(if (description == null) Modifier.clearAndSetSemantics {} else Modifier),
+        text = displayedDescription.orEmpty(),
+        style = MaterialTheme.typography.bodyMedium,
+        color = AppTheme.colorScheme.onSurfaceVariant,
+        minLines = 1,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
 
     ThemeModeSelector(appThemeMode = appThemeMode, onAppThemeModeChanged = onAppThemeModeChanged)
   }
@@ -714,6 +754,21 @@ private fun ThemeVariant.displayName(): String {
 }
 
 @Composable
+private fun ThemeVariant.description(blockImages: Boolean): String? {
+  return when (this) {
+    ThemeVariant.Dynamic -> {
+      if (blockImages) {
+        stringResource(Res.string.themeVariantDynamicBlockedImagesDescription)
+      } else {
+        stringResource(Res.string.themeVariantDynamicDescription)
+      }
+    }
+    ThemeVariant.SystemDynamic -> stringResource(Res.string.themeVariantSystemDynamicDescription)
+    else -> null
+  }
+}
+
+@Composable
 private fun AppThemeMode.displayName(): String {
   return when (this) {
     AppThemeMode.Auto -> stringResource(Res.string.settingsThemeAuto)
@@ -846,6 +901,7 @@ private fun AquaThemePreviewContent(useDarkTheme: Boolean) {
         ThemeModeSelection(
           selectedThemeVariant = ThemeVariant.Aqua,
           appThemeMode = if (useDarkTheme) AppThemeMode.Dark else AppThemeMode.Light,
+          blockImages = false,
           onAppThemeModeChanged = {},
         )
 
@@ -1002,5 +1058,127 @@ private fun SettingsAppearanceAppIconRowLightPreview() {
       goBack = {},
       openPaywall = {},
     )
+  }
+}
+
+private val previewSystemDynamicLightColorScheme by lazy {
+  AppColorScheme(
+    TwineDynamicColors.calculateColorScheme(
+      seedColor = Color(0xFF4C7EEB),
+      useDarkTheme = false,
+      scheme = TwineDynamicColors.Scheme.TonalSpot,
+    )
+  )
+}
+
+private val previewSystemDynamicDarkColorScheme by lazy {
+  AppColorScheme(
+    TwineDynamicColors.calculateColorScheme(
+      seedColor = Color(0xFF4C7EEB),
+      useDarkTheme = true,
+      scheme = TwineDynamicColors.Scheme.TonalSpot,
+    )
+  )
+}
+
+private fun previewSystemDynamicColorScheme(isDark: Boolean): AppColorScheme =
+  if (isDark) previewSystemDynamicDarkColorScheme else previewSystemDynamicLightColorScheme
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+internal fun ThemePickerContentLightPreview() {
+  CompositionLocalProvider(
+    LocalPreviewSystemDynamicColorScheme provides ::previewSystemDynamicColorScheme
+  ) {
+    AppTheme(useDarkTheme = false) {
+      SettingsAppearanceContent(
+        modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop),
+        state =
+          SettingsState.default(
+              appInfo =
+                AppInfo(
+                  versionCode = 1,
+                  versionName = "1.0.0",
+                  isDebugBuild = true,
+                  isFoss = false,
+                  isGoogleDriveSupported = true,
+                  cachePath = { "" },
+                  platform = AppPlatform.Android,
+                )
+            )
+            .copy(themeVariant = ThemeVariant.Dynamic, appThemeMode = AppThemeMode.Auto),
+        dispatch = {},
+        goBack = {},
+        openPaywall = {},
+        availableVariants = ThemeVariant.entries,
+      )
+    }
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+internal fun ThemePickerSystemDarkPreview() {
+  CompositionLocalProvider(
+    LocalPreviewSystemDynamicColorScheme provides ::previewSystemDynamicColorScheme
+  ) {
+    AppTheme(
+      useDarkTheme = true,
+      overriddenColorScheme = previewSystemDynamicColorScheme(isDark = true),
+    ) {
+      SettingsAppearanceContent(
+        modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop),
+        state =
+          SettingsState.default(
+              appInfo =
+                AppInfo(
+                  versionCode = 1,
+                  versionName = "1.0.0",
+                  isDebugBuild = true,
+                  isFoss = false,
+                  isGoogleDriveSupported = true,
+                  cachePath = { "" },
+                  platform = AppPlatform.Android,
+                )
+            )
+            .copy(themeVariant = ThemeVariant.SystemDynamic, appThemeMode = AppThemeMode.Dark),
+        dispatch = {},
+        goBack = {},
+        openPaywall = {},
+        availableVariants = ThemeVariant.entries,
+      )
+    }
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+internal fun ThemePickerPresetLightPreview() {
+  CompositionLocalProvider(
+    LocalPreviewSystemDynamicColorScheme provides ::previewSystemDynamicColorScheme
+  ) {
+    AppTheme(useDarkTheme = false, overriddenColorScheme = forestColorScheme(isDark = false)) {
+      SettingsAppearanceContent(
+        modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop),
+        state =
+          SettingsState.default(
+              appInfo =
+                AppInfo(
+                  versionCode = 1,
+                  versionName = "1.0.0",
+                  isDebugBuild = true,
+                  isFoss = false,
+                  isGoogleDriveSupported = true,
+                  cachePath = { "" },
+                  platform = AppPlatform.Android,
+                )
+            )
+            .copy(themeVariant = ThemeVariant.Forest, appThemeMode = AppThemeMode.Light),
+        dispatch = {},
+        goBack = {},
+        openPaywall = {},
+        availableVariants = ThemeVariant.entries,
+      )
+    }
   }
 }

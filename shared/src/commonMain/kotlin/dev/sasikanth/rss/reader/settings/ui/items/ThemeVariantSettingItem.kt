@@ -18,10 +18,13 @@
 package dev.sasikanth.rss.reader.settings.ui.items
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,7 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.ThemeVariantIconButton
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.availableThemeVariants
+import dev.sasikanth.rss.reader.ui.isAdaptiveSource
+import dev.sasikanth.rss.reader.ui.themeVariantListIndex
 import dev.sasikanth.rss.reader.utils.rememberSelectionListState
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 
@@ -40,10 +46,14 @@ internal fun ThemeVariantSettingItem(
   useDarkTheme: Boolean,
   onThemeVariantChanged: (ThemeVariant) -> Unit,
   modifier: Modifier = Modifier,
+  availableVariants: List<ThemeVariant> = remember { availableThemeVariants() },
 ) {
-  val availableThemeVariants = remember { availableThemeVariants() }
-  val themeVariantListState =
-    rememberSelectionListState(availableThemeVariants.indexOf(selectedThemeVariant))
+  val adaptiveVariants =
+    remember(availableVariants) { availableVariants.filter { it.isAdaptiveSource() } }
+  val presetVariants =
+    remember(availableVariants) { availableVariants.filterNot { it.isAdaptiveSource() } }
+  val selectedIndex = themeVariantListIndex(availableVariants, selectedThemeVariant)
+  val themeVariantListState = rememberSelectionListState(selectedIndex)
 
   LazyRow(
     state = themeVariantListState,
@@ -52,7 +62,32 @@ internal fun ThemeVariantSettingItem(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.Top,
   ) {
-    items(items = availableThemeVariants, key = { it.name }, contentType = { "theme-variant" }) {
+    items(items = adaptiveVariants, key = { it.name }, contentType = { "theme-variant" }) {
+      themeVariant ->
+      ThemeVariantIconButton(
+        themeVariant = themeVariant,
+        selected = themeVariant == selectedThemeVariant,
+        isSubscribed = isSubscribed,
+        useDarkTheme = useDarkTheme,
+        showLabel = true,
+        onClick =
+          remember(themeVariant, onThemeVariantChanged) { { onThemeVariantChanged(themeVariant) } },
+      )
+    }
+
+    if (adaptiveVariants.isNotEmpty() && presetVariants.isNotEmpty()) {
+      item(key = "theme-variant-divider", contentType = "theme-variant-divider") {
+        Box(modifier = Modifier.height(96.dp), contentAlignment = Alignment.Center) {
+          VerticalDivider(
+            modifier = Modifier.height(56.dp),
+            thickness = 1.dp,
+            color = AppTheme.colorScheme.outlineVariant,
+          )
+        }
+      }
+    }
+
+    items(items = presetVariants, key = { it.name }, contentType = { "theme-variant" }) {
       themeVariant ->
       ThemeVariantIconButton(
         themeVariant = themeVariant,

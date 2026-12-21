@@ -253,6 +253,43 @@ internal object TwineDrawerMotionScheme : MotionScheme {
   override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.slowEffectsSpec()
 }
 
+internal const val SHEET_OPEN_STIFFNESS = 800f
+internal const val SHEET_CLOSE_STIFFNESS = 3200f
+internal const val SHEET_PIXEL_VISIBILITY_THRESHOLD = 1f
+
+@Immutable
+internal object TwineSheetMotionScheme : MotionScheme {
+  private val sheetOpenSpatial =
+    spring<Float>(
+      dampingRatio = 1f,
+      stiffness = SHEET_OPEN_STIFFNESS,
+      visibilityThreshold = SHEET_PIXEL_VISIBILITY_THRESHOLD,
+    )
+  private val sheetCloseEffects =
+    spring<Float>(
+      dampingRatio = 1f,
+      stiffness = SHEET_CLOSE_STIFFNESS,
+      visibilityThreshold = SHEET_PIXEL_VISIBILITY_THRESHOLD,
+    )
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
+    sheetOpenSpatial as FiniteAnimationSpec<T>
+
+  override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.fastSpatialSpec()
+
+  override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.slowSpatialSpec()
+
+  override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
+    TwineMotionScheme.defaultEffectsSpec()
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
+    sheetCloseEffects as FiniteAnimationSpec<T>
+
+  override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.slowEffectsSpec()
+}
+
 @Composable
 internal fun Modifier.floatingSurfaceDropShadow(
   shape: Shape,
