@@ -290,8 +290,6 @@
   <string name="twinePremiumSubscribedDesc">Вы подписаны на Twine премиум. Спасибо за поддержку ❤️</string>
   <string name="readerCustomisationsTypeface">Шрифт</string>
   <string name="themeVariantColorScheme">Цветовая схема</string>
-  <string name="themeVariantDynamic">Динамический</string>
-  <string name="themeVariantSystemDynamic">Material You</string>
   <string name="postsFilter">Фильтр постов</string>
   <string name="postsSortBy">Сортировать по</string>
   <string name="postsSortByPostDate">Дата публикации</string>
