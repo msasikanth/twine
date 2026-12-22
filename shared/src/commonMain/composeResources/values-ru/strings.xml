@@ -106,6 +106,7 @@
   <string name="readerCollapseScreen">Свернуть режим чтения</string>
   <string name="settings">Настройки</string>
   <string name="settingsAppearanceAndLayout">Внешний вид</string>
+  <string name="settingsAppearanceSubtitle">Тема, шрифты, значок приложения, панель</string>
   <string name="moreMenuOptions">Дополнительные опции меню</string>
   <string name="settingsHeaderBehaviour">Настройки приложения</string>
   <string name="settingsHeaderReadingAndBrowsing">Чтение и просмотр</string>
