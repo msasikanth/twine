@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.LocalAppCoroutineScope
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
-import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
@@ -532,14 +531,12 @@ internal fun PostActions(
   ) {
     if (!commentsLink.isNullOrBlank()) {
       val commentsLabel = actionLabels?.comments ?: stringResource(Res.string.comments)
-      ActionTooltip(label = commentsLabel) {
-        IconButton(
-          icon = TwineIcons.Comments,
-          contentDescription = commentsLabel,
-          size = IconButtonSize.Small,
-          onClick = onCommentsClick,
-        )
-      }
+      IconButton(
+        icon = TwineIcons.Comments,
+        contentDescription = commentsLabel,
+        size = IconButtonSize.Small,
+        onClick = onCommentsClick,
+      )
     }
 
     val bookmarkLabel =
@@ -549,32 +546,28 @@ internal fun PostActions(
         actionLabels?.bookmark ?: stringResource(Res.string.bookmark)
       }
 
-    ActionTooltip(label = bookmarkLabel) {
-      IconButton(
-        icon =
-          if (postBookmarked) {
-            TwineIcons.Bookmarked
-          } else {
-            TwineIcons.Bookmark
-          },
-        contentDescription = bookmarkLabel,
-        size = IconButtonSize.Small,
-        onClick = onBookmarkClick,
-      )
-    }
+    IconButton(
+      icon =
+        if (postBookmarked) {
+          TwineIcons.Bookmarked
+        } else {
+          TwineIcons.Bookmark
+        },
+      contentDescription = bookmarkLabel,
+      size = IconButtonSize.Small,
+      onClick = onBookmarkClick,
+    )
 
     Box {
       val moreMenuOptionsLabel =
         actionLabels?.moreMenuOptions ?: stringResource(Res.string.moreMenuOptions)
 
-      ActionTooltip(label = moreMenuOptionsLabel) {
-        IconButton(
-          icon = TwineIcons.MoreHorizFilled,
-          contentDescription = moreMenuOptionsLabel,
-          size = IconButtonSize.Small,
-        ) {
-          onDropdownChange(true)
-        }
+      IconButton(
+        icon = TwineIcons.MoreHorizFilled,
+        contentDescription = moreMenuOptionsLabel,
+        size = IconButtonSize.Small,
+      ) {
+        onDropdownChange(true)
       }
 
       DropdownMenu(
