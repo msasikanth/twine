@@ -457,7 +457,11 @@ private fun HomeContent(
   val dynamicColorState = LocalDynamicColorState.current
   val ambientBackdropController = LocalAppAmbientBackdropController.current
   val postsListState = rememberLazyListState()
-  val featuredPostsPagerState = rememberPagerState(pageCount = { featuredPosts.size })
+  val featuredPostsPagerState =
+    rememberPagerState(
+      initialPage = featuredInitialPage(featuredPosts.size),
+      pageCount = { featuredPagerPageCount(featuredPosts.size) },
+    )
   val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
   var programmaticScrollCount by remember { mutableIntStateOf(0) }
   val runProgrammaticScroll: suspend (suspend () -> Unit) -> Unit =
@@ -482,6 +486,65 @@ private fun HomeContent(
         }
       }
     }
+  var trackedFeaturedCount by remember { mutableIntStateOf(featuredPosts.size) }
+  var trackedFeaturedActualIndex by remember { mutableIntStateOf(0) }
+  var trackedFeaturedPostId by remember { mutableStateOf<String?>(null) }
+
+  LaunchedEffect(featuredPostsPagerState) {
+    snapshotFlow {
+        Triple(
+          featuredPostsPagerState.settledPage,
+          featuredPostsPagerState.isScrollInProgress,
+          currentFeaturedPosts,
+        )
+      }
+      .distinctUntilChanged()
+      .collect { (settledPage, isScrolling, posts) ->
+        if (posts.size <= 1) {
+          trackedFeaturedCount = posts.size
+          trackedFeaturedActualIndex = 0
+          trackedFeaturedPostId = posts.firstOrNull()?.resolvedPost?.id
+          return@collect
+        }
+
+        if (trackedFeaturedCount != posts.size) {
+          val isCentered = isFeaturedVirtualPageCentered(settledPage, posts.size)
+          val targetActual =
+            if (trackedFeaturedCount <= 1 && isCentered) {
+              featuredActualIndex(settledPage, posts.size)
+            } else {
+              resolveReanchoredFeaturedActualIndex(
+                previousCount = trackedFeaturedCount,
+                previousActualIndex = trackedFeaturedActualIndex,
+                previousPostId = trackedFeaturedPostId,
+                newFeaturedPosts = posts,
+              )
+            }
+          val currentActual = featuredActualIndex(settledPage, posts.size)
+          if (!isCentered || currentActual != targetActual) {
+            val targetVirtualPage =
+              if (trackedFeaturedCount <= 1) {
+                featuredInitialPage(posts.size, targetActual)
+              } else {
+                nearestFeaturedVirtualPage(settledPage, targetActual, posts.size)
+              }
+            runProgrammaticScroll { featuredPostsPagerState.scrollToPage(targetVirtualPage) }
+          }
+          trackedFeaturedCount = posts.size
+          trackedFeaturedActualIndex = targetActual
+          trackedFeaturedPostId = posts.getOrNull(targetActual)?.resolvedPost?.id
+        } else if (!isScrolling) {
+          val actualIndex = featuredActualIndex(settledPage, posts.size)
+          if (!isFeaturedVirtualPageCentered(settledPage, posts.size)) {
+            runProgrammaticScroll {
+              featuredPostsPagerState.scrollToPage(featuredInitialPage(posts.size, actualIndex))
+            }
+          }
+          trackedFeaturedActualIndex = actualIndex
+          trackedFeaturedPostId = posts.getOrNull(actualIndex)?.resolvedPost?.id
+        }
+      }
+  }
   val showScrollToTop by
     remember(featuredPosts, posts) {
       computedStateOf {
@@ -678,27 +741,41 @@ private fun HomeContent(
         )
       }
     }
+  val homeBackdropAnchorPage = featuredPostsPagerState.currentPage
   val homeBackdropEntries =
-    remember(featuredPosts, featuredPostsPagerState.currentPage) {
-      if (featuredPosts.isEmpty()) {
-        emptyList()
-      } else {
-        val currentPage = featuredPostsPagerState.currentPage.coerceIn(0, featuredPosts.lastIndex)
-        val firstPage = (currentPage - 1).coerceAtLeast(0)
-        val lastPage = (currentPage + 1).coerceAtMost(featuredPosts.lastIndex)
-        (firstPage..lastPage).map { page ->
-          val post = featuredPosts[page].resolvedPost
-          AmbientSourceEntry(
-            page = page,
-            postId = post.id,
-            spec = post.resolveHomeAmbientBackdropSpec(),
+    remember(featuredPosts, homeBackdropAnchorPage) {
+      when {
+        featuredPosts.isEmpty() -> emptyList()
+        featuredPosts.size == 1 -> {
+          val post = featuredPosts[0].resolvedPost
+          listOf(
+            AmbientSourceEntry(
+              page = 0,
+              postId = post.id,
+              spec = post.resolveHomeAmbientBackdropSpec(),
+            )
           )
+        }
+        else -> {
+          (-1..1).map { relativePage ->
+            val actualIndex =
+              featuredActualIndex(homeBackdropAnchorPage + relativePage, featuredPosts.size)
+            val post = featuredPosts[actualIndex].resolvedPost
+            AmbientSourceEntry(
+              page = relativePage,
+              postId = post.id,
+              spec = post.resolveHomeAmbientBackdropSpec(),
+            )
+          }
         }
       }
     }
   val homeExactPageProvider =
-    remember(featuredPostsPagerState) {
-      { featuredPostsPagerState.currentPage + featuredPostsPagerState.currentPageOffsetFraction }
+    remember(featuredPostsPagerState, homeBackdropAnchorPage) {
+      {
+        (featuredPostsPagerState.currentPage - homeBackdropAnchorPage) +
+          featuredPostsPagerState.currentPageOffsetFraction
+      }
     }
 
   LaunchedEffect(
@@ -735,7 +812,9 @@ private fun HomeContent(
 
   featuredPostsPagerState.CollectItemTransition(
     featuredPosts,
-    itemProvider = { index -> featuredPosts.getOrNull(index) },
+    itemProvider = { index ->
+      featuredPosts.getOrNull(featuredActualIndex(index, featuredPosts.size))
+    },
   ) { fromItem, toItem, offset ->
     val fromSeedColor = fromItem?.seedColor?.let { Color(it) }
     val toSeedColor = toItem?.seedColor?.let { Color(it) }
@@ -890,7 +969,13 @@ private fun HomeContent(
                   when (destination) {
                     is AnchorScrollDestination.Featured -> {
                       postsListState.scrollToItem(0)
-                      featuredPostsPagerState.scrollToPage(destination.page)
+                      featuredPostsPagerState.scrollToPage(
+                        nearestFeaturedVirtualPage(
+                          currentVirtualPage = featuredPostsPagerState.currentPage,
+                          targetActualIndex = destination.page,
+                          actualCount = latestFeaturedPosts.size,
+                        )
+                      )
                     }
                     is AnchorScrollDestination.ListItem -> {
                       if (destination.hasFeaturedPosts) {
@@ -955,17 +1040,25 @@ private fun HomeContent(
 
             when {
               featuredIndexById >= 0 -> {
+                val currentActualFeaturedPage =
+                  featuredActualIndex(featuredPostsPagerState.currentPage, numberOfFeaturedPosts)
                 if (
                   !shouldSkipFeaturedPostRestoreScroll(
                     savedScrollOffset = savedScrollOffset,
                     firstVisibleItemIndex = postsListState.firstVisibleItemIndex,
-                    currentFeaturedPage = featuredPostsPagerState.currentPage,
+                    currentFeaturedPage = currentActualFeaturedPage,
                     targetFeaturedIndex = featuredIndexById,
                   )
                 ) {
                   runProgrammaticScroll {
                     postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
-                    featuredPostsPagerState.scrollToPage(featuredIndexById)
+                    featuredPostsPagerState.scrollToPage(
+                      nearestFeaturedVirtualPage(
+                        currentVirtualPage = featuredPostsPagerState.currentPage,
+                        targetActualIndex = featuredIndexById,
+                        actualCount = numberOfFeaturedPosts,
+                      )
+                    )
                   }
                 }
               }
@@ -993,7 +1086,13 @@ private fun HomeContent(
               targetIsFeatured -> {
                 runProgrammaticScroll {
                   postsListState.scrollToItem(0, scrollOffset = -(savedScrollOffset ?: 0))
-                  featuredPostsPagerState.scrollToPage(activePostIndex)
+                  featuredPostsPagerState.scrollToPage(
+                    nearestFeaturedVirtualPage(
+                      currentVirtualPage = featuredPostsPagerState.currentPage,
+                      targetActualIndex = activePostIndex,
+                      actualCount = numberOfFeaturedPosts,
+                    )
+                  )
                 }
               }
               else -> {
@@ -1019,7 +1118,12 @@ private fun HomeContent(
                       firstVisibleItemIndex = firstVisibleItem.index,
                       firstVisibleItemKey = firstVisibleItem.key as? String,
                       firstVisibleItemOffset = firstVisibleItem.offset,
-                      settledPage = featuredPostsPagerState.settledPage,
+                      settledPage =
+                        featuredActualIndex(
+                            featuredPostsPagerState.settledPage,
+                            currentFeaturedPosts.size,
+                          )
+                          .coerceAtLeast(0),
                     )
                   )
                 }

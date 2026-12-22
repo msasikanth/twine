@@ -30,8 +30,12 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onVisibilityChanged
@@ -50,7 +54,100 @@ import dev.sasikanth.rss.reader.utils.ParallaxAlignment
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
 import dev.sasikanth.rss.reader.utils.inverse
 import kotlin.math.absoluteValue
+import kotlin.math.floor
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+internal const val FEATURED_PAGER_VIRTUAL_PAGE_COUNT = 12_000
+
+internal fun featuredPagerPageCount(actualCount: Int): Int =
+  if (actualCount > 1) FEATURED_PAGER_VIRTUAL_PAGE_COUNT else actualCount
+
+internal fun featuredActualIndex(virtualPage: Int, actualCount: Int): Int =
+  when {
+    actualCount <= 0 -> -1
+    actualCount == 1 -> 0
+    else -> ((virtualPage % actualCount) + actualCount) % actualCount
+  }
+
+internal fun featuredInitialPage(actualCount: Int, actualIndex: Int = 0): Int {
+  if (actualCount <= 1) return 0
+  val safeIndex = actualIndex.coerceIn(0, actualCount - 1)
+  val mid = FEATURED_PAGER_VIRTUAL_PAGE_COUNT / 2
+  return mid - (mid % actualCount) + safeIndex
+}
+
+internal fun isFeaturedVirtualPageCentered(virtualPage: Int, actualCount: Int): Boolean {
+  if (actualCount <= 1) return true
+  val margin = (actualCount * 2).coerceAtMost(FEATURED_PAGER_VIRTUAL_PAGE_COUNT / 4)
+  return virtualPage in margin until (FEATURED_PAGER_VIRTUAL_PAGE_COUNT - margin)
+}
+
+internal fun nearestFeaturedVirtualPage(
+  currentVirtualPage: Int,
+  targetActualIndex: Int,
+  actualCount: Int,
+): Int {
+  if (actualCount <= 1) return 0
+  val safeTarget = targetActualIndex.coerceIn(0, actualCount - 1)
+  val basePage =
+    if (isFeaturedVirtualPageCentered(currentVirtualPage, actualCount)) {
+      currentVirtualPage
+    } else {
+      featuredInitialPage(actualCount, actualIndex = 0)
+    }
+  val currentActual = featuredActualIndex(basePage, actualCount)
+  var delta = safeTarget - currentActual
+  if (delta > actualCount / 2) {
+    delta -= actualCount
+  } else if (delta < -(actualCount / 2)) {
+    delta += actualCount
+  }
+  return (basePage + delta).coerceIn(0, FEATURED_PAGER_VIRTUAL_PAGE_COUNT - 1)
+}
+
+internal fun resolveReanchoredFeaturedActualIndex(
+  previousCount: Int,
+  previousActualIndex: Int,
+  previousPostId: String?,
+  newFeaturedPosts: List<FeaturedPostItem>,
+): Int {
+  if (newFeaturedPosts.size <= 1 || previousCount <= 1) return 0
+  if (previousPostId != null) {
+    val keptIndex = newFeaturedPosts.indexOfFirst { it.resolvedPost.id == previousPostId }
+    if (keptIndex >= 0) return keptIndex
+  }
+  return previousActualIndex.coerceIn(0, newFeaturedPosts.lastIndex)
+}
+
+internal fun resolveLoopingIndicatorPosition(
+  virtualPage: Int,
+  pageOffsetFraction: Float,
+  actualCount: Int,
+): Float {
+  if (actualCount <= 1) return 0f
+  val actualPage = featuredActualIndex(virtualPage, actualCount)
+  val lastIndex = actualCount - 1
+  val clampedOffset = pageOffsetFraction.coerceIn(-0.5f, 0.5f)
+  return when {
+    actualPage == lastIndex && clampedOffset > 0f -> lastIndex * (1f - clampedOffset)
+    actualPage == 0 && clampedOffset < 0f -> lastIndex * (-clampedOffset)
+    else -> (actualPage + clampedOffset).coerceIn(0f, lastIndex.toFloat())
+  }
+}
+
+internal fun resolveFeaturedForwardReadIndices(
+  anchorVirtualPage: Int,
+  settledVirtualPage: Int,
+  actualCount: Int,
+): List<Int> {
+  if (actualCount <= 1 || settledVirtualPage <= anchorVirtualPage) return emptyList()
+  val steps = (settledVirtualPage - anchorVirtualPage).coerceAtMost(actualCount - 1)
+  val startVirtualPage = settledVirtualPage - steps
+  return List(steps) { offset -> featuredActualIndex(startVirtualPage + offset, actualCount) }
+}
 
 @Composable
 internal fun FeaturedSection(
@@ -69,6 +166,7 @@ internal fun FeaturedSection(
   hasNonFeaturedPosts: Boolean,
   onMarkAboveAsRead: (ResolvedPost) -> Unit,
   onMarkBelowAsRead: (ResolvedPost) -> Unit,
+  isProgrammaticScroll: () -> Boolean = { false },
 ) {
   val layoutDirection = LocalLayoutDirection.current
   val density = LocalDensity.current
@@ -93,6 +191,55 @@ internal fun FeaturedSection(
     }
 
   val isFeaturedVisibleState = remember { mutableStateOf(true) }
+  val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
+  val currentMarkFeaturedPostAsReadOnScroll by rememberUpdatedState(markFeaturedPostAsReadOnScroll)
+  val currentIsProgrammaticScroll by rememberUpdatedState(isProgrammaticScroll)
+
+  LaunchedEffect(pagerState, markAsReadOn, featuredPosts.size) {
+    if (markAsReadOn != MarkAsReadOn.Scroll || featuredPosts.size <= 1) return@LaunchedEffect
+
+    var anchorVirtualPage: Int? = null
+
+    snapshotFlow {
+        Triple(pagerState.settledPage, pagerState.isScrollInProgress, isFeaturedVisibleState.value)
+      }
+      .distinctUntilChanged()
+      .collectLatest { (settledPage, isScrolling, isVisible) ->
+        val posts = currentFeaturedPosts
+        if (!isFeaturedVirtualPageCentered(settledPage, posts.size)) return@collectLatest
+        if (currentIsProgrammaticScroll()) {
+          anchorVirtualPage = settledPage
+          return@collectLatest
+        }
+        if (!isVisible || isScrolling) return@collectLatest
+
+        val previousAnchor = anchorVirtualPage
+        if (previousAnchor == null || settledPage <= previousAnchor) {
+          anchorVirtualPage = settledPage
+          return@collectLatest
+        }
+
+        delay(500)
+        if (currentIsProgrammaticScroll()) {
+          anchorVirtualPage = pagerState.settledPage
+          return@collectLatest
+        }
+
+        val latestPosts = currentFeaturedPosts
+        resolveFeaturedForwardReadIndices(
+            anchorVirtualPage = previousAnchor,
+            settledVirtualPage = settledPage,
+            actualCount = latestPosts.size,
+          )
+          .forEach { index ->
+            val post = latestPosts.getOrNull(index)?.resolvedPost
+            if (post != null && !post.read) {
+              currentMarkFeaturedPostAsReadOnScroll(post.id)
+            }
+          }
+        anchorVirtualPage = settledPage
+      }
+  }
 
   Box(
     modifier.onVisibilityChanged(minFractionVisible = 0.05f) { isFeaturedVisibleState.value = it }
@@ -109,7 +256,10 @@ internal fun FeaturedSection(
     val featuredPostKey =
       remember(featuredPosts) {
         { page: Int ->
-          featuredPosts.getOrNull(page)?.let { PostListKey.encode(it.resolvedPost) } ?: page
+          val actualIndex = featuredActualIndex(page, featuredPosts.size)
+          featuredPosts.getOrNull(actualIndex)?.let {
+            "${page}_${PostListKey.encode(it.resolvedPost)}"
+          } ?: page
         }
       }
 
@@ -122,7 +272,8 @@ internal fun FeaturedSection(
       beyondViewportPageCount = 1,
       key = featuredPostKey,
     ) { page ->
-      val featuredPost = featuredPosts.getOrNull(page)
+      val actualIndex = featuredActualIndex(page, featuredPosts.size)
+      val featuredPost = featuredPosts.getOrNull(actualIndex)
       if (featuredPost != null) {
         val postWithMetadata = featuredPost.resolvedPost
         val imageAlignment =
@@ -150,73 +301,77 @@ internal fun FeaturedSection(
             }
           }
 
-        Box(
+        FeaturedPostItem(
+          item = postWithMetadata,
+          contentAlphaProvider = contentAlphaProvider,
+          onClick = { onItemClick(postWithMetadata, actualIndex) },
+          onBookmarkClick = { onPostBookmarkClick(postWithMetadata) },
+          onCommentsClick = { onPostCommentsClick(postWithMetadata.commentsLink!!) },
+          onSourceClick = { onPostSourceClick(postWithMetadata.sourceId) },
+          updateReadStatus = { updatedReadStatus ->
+            updateReadStatus(postWithMetadata.id, updatedReadStatus)
+          },
           modifier =
-            Modifier.onVisibilityChanged(minDurationMs = 500) {
-              val previousFeaturedPost =
-                featuredPosts.getOrNull(page - 1) ?: return@onVisibilityChanged
-
-              if (previousFeaturedPost.resolvedPost.read) return@onVisibilityChanged
-
-              if (it) {
-                markFeaturedPostAsReadOnScroll(previousFeaturedPost.resolvedPost.id)
-              }
-            }
-        ) {
-          FeaturedPostItem(
-            item = postWithMetadata,
-            contentAlphaProvider = contentAlphaProvider,
-            onClick = { onItemClick(postWithMetadata, page) },
-            onBookmarkClick = { onPostBookmarkClick(postWithMetadata) },
-            onCommentsClick = { onPostCommentsClick(postWithMetadata.commentsLink!!) },
-            onSourceClick = { onPostSourceClick(postWithMetadata.sourceId) },
-            updateReadStatus = { updatedReadStatus ->
-              updateReadStatus(postWithMetadata.id, updatedReadStatus)
+            Modifier.padding(
+              top =
+                (paddingValues.calculateTopPadding() - FeaturedItemHighlightPadding).coerceAtLeast(
+                  0.dp
+                )
+            ),
+          sharedElementScope =
+            if (page == pagerState.currentPage) PostSharedElementScope.Home else null,
+          onMarkAboveAsRead =
+            if (actualIndex > 0) {
+              { onMarkAboveAsRead(postWithMetadata) }
+            } else {
+              null
             },
-            modifier =
-              Modifier.padding(
-                top =
-                  (paddingValues.calculateTopPadding() - FeaturedItemHighlightPadding)
-                    .coerceAtLeast(0.dp)
-              ),
-            sharedElementScope =
-              if (page == pagerState.currentPage) PostSharedElementScope.Home else null,
-            onMarkAboveAsRead =
-              if (page > 0) {
-                { onMarkAboveAsRead(postWithMetadata) }
-              } else {
-                null
-              },
-            onMarkBelowAsRead =
-              if (page < featuredPosts.lastIndex || hasNonFeaturedPosts) {
-                { onMarkBelowAsRead(postWithMetadata) }
-              } else {
-                null
-              },
-          ) { cornerRadiusProvider ->
-            FeaturedImage(
-              imageUrl = postWithMetadata.imageUrl,
-              alignment = imageAlignment,
-              isActiveAndSettled = isActiveAndSettled,
-              externalCornerRadiusProvider = cornerRadiusProvider,
-            )
-          }
+          onMarkBelowAsRead =
+            if (actualIndex < featuredPosts.lastIndex || hasNonFeaturedPosts) {
+              { onMarkBelowAsRead(postWithMetadata) }
+            } else {
+              null
+            },
+        ) { cornerRadiusProvider ->
+          FeaturedImage(
+            imageUrl = postWithMetadata.imageUrl,
+            alignment = imageAlignment,
+            isActiveAndSettled = isActiveAndSettled,
+            externalCornerRadiusProvider = cornerRadiusProvider,
+          )
         }
       }
     }
 
-    if (pagerState.pageCount > 1) {
+    if (featuredPosts.size > 1) {
+      val featuredCount = featuredPosts.size
       val pageIndicatorState =
-        remember(pagerState) {
+        remember(pagerState, featuredCount) {
           object : PageIndicatorState {
             override val pageOffset: Float
-              get() = pagerState.currentPageOffsetFraction
+              get() {
+                val position =
+                  resolveLoopingIndicatorPosition(
+                    virtualPage = pagerState.currentPage,
+                    pageOffsetFraction = pagerState.currentPageOffsetFraction,
+                    actualCount = featuredCount,
+                  )
+                return position - floor(position)
+              }
 
             override val selectedPage: Int
-              get() = pagerState.currentPage
+              get() {
+                val position =
+                  resolveLoopingIndicatorPosition(
+                    virtualPage = pagerState.currentPage,
+                    pageOffsetFraction = pagerState.currentPageOffsetFraction,
+                    actualCount = featuredCount,
+                  )
+                return floor(position).toInt().coerceIn(0, featuredCount - 1)
+              }
 
             override val pageCount: Int
-              get() = pagerState.pageCount
+              get() = featuredCount
           }
         }
 

@@ -174,7 +174,12 @@ internal fun PostsList(
           val firstItem = visibleItemsInfo.firstOrNull()
           val lastItem = visibleItemsInfo.lastOrNull()
           val activeFeaturedPostId =
-            currentFeaturedPosts.getOrNull(featuredPostsPagerState.currentPage)?.resolvedPost?.id
+            currentFeaturedPosts
+              .getOrNull(
+                featuredActualIndex(featuredPostsPagerState.currentPage, currentFeaturedPosts.size)
+              )
+              ?.resolvedPost
+              ?.id
           var hash = WINDOW_HASH_OFFSET
           hash = (hash xor (firstItem?.index ?: -1).toLong()) * WINDOW_HASH_PRIME
           hash = (hash xor (lastItem?.index ?: -1).toLong()) * WINDOW_HASH_PRIME
@@ -226,6 +231,7 @@ internal fun PostsList(
         hasNonFeaturedPosts = hasNonFeaturedPosts,
         onMarkAboveAsRead = onMarkAboveAsRead,
         onMarkBelowAsRead = onMarkBelowAsRead,
+        isProgrammaticScroll = isProgrammaticScroll,
       )
     }
 
@@ -388,7 +394,7 @@ internal fun extractVisiblePosts(
   featuredPosts: ImmutableList<FeaturedPostItem>,
   featuredPostsPagerState: PagerState,
 ): Map<String, Int> {
-  val currentPage = featuredPostsPagerState.currentPage
+  val currentPage = featuredActualIndex(featuredPostsPagerState.currentPage, featuredPosts.size)
   val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
   return buildMap(visibleItemsInfo.size) {
     visibleItemsInfo.fastForEach { itemInfo ->
