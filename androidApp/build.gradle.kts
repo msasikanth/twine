@@ -45,6 +45,8 @@ android {
   val isFoss =
     project.findProperty("twine.isFoss")?.toString()?.toBoolean()
       ?: gradle.startParameter.taskNames.any { it.contains("Foss", ignoreCase = true) }
+  val includeTtsFeature =
+    !isFoss || gradle.startParameter.taskNames.any { it.contains("feature:tts", ignoreCase = true) }
 
   compileSdk {
     version =
@@ -82,14 +84,17 @@ android {
 
   flavorDimensions += "version"
   productFlavors {
-    create("full") { dimension = "version" }
+    create("full") {
+      dimension = "version"
+      isDefault = true
+    }
     create("foss") {
       dimension = "version"
       versionNameSuffix = "-FOSS"
     }
   }
 
-  if (!isFoss) {
+  if (includeTtsFeature) {
     dynamicFeatures += setOf(":feature:tts")
   } else {
     splits {
