@@ -200,7 +200,6 @@ kotlin {
         }
         if (!isFoss) {
           implementation(libs.purchases.core)
-          implementation(libs.purchases.ui)
         }
         api(libs.androidx.media3.exoplayer)
         api(libs.androidx.media3.session)
@@ -220,7 +219,6 @@ kotlin {
       implementation(libs.crashkios.bugsnag)
       implementation(libs.kermit.bugsnag)
       implementation(libs.purchases.core)
-      implementation(libs.purchases.ui)
     }
 
     jvmMain.dependencies {
