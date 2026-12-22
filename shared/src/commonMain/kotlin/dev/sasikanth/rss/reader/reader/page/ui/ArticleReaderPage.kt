@@ -247,7 +247,7 @@ internal fun ArticleReaderPage(
     }
 
   val sentenceHighlightColor =
-    AppTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.14f else 0.10f)
+    AppTheme.colorScheme.settledPrimary.copy(alpha = if (isDarkTheme) 0.14f else 0.10f)
 
   var listRootTopPx by remember(readerPost.id) { mutableStateOf<Float?>(null) }
   var measuredHighlightBounds by

@@ -221,6 +221,7 @@ internal constructor(
 
         val job =
           scope.launch {
+            val currentJob = coroutineContext[Job]
             try {
               downloadSemaphore.withPermit {
                 executeDownload(
@@ -237,7 +238,7 @@ internal constructor(
             } finally {
               withContext(NonCancellable) {
                 jobsMutex.withLock {
-                  if (activeJobs[postId] === coroutineContext[Job]) {
+                  if (activeJobs[postId] === currentJob) {
                     activeJobs.remove(postId)
                   }
                 }
@@ -378,6 +379,7 @@ internal constructor(
     scope.launch {
       val job = jobsMutex.withLock { activeJobs.remove(postId) }
       job?.cancel()
+      job?.join()
       inMemoryProgress.update { it - postId }
       withContext(dispatchersProvider.io) { audioDownloadStorage.delete(tempFileNameFor(postId)) }
       audioDownloadRepository.deleteByPostId(postId)

@@ -63,6 +63,7 @@ import dev.sasikanth.rss.reader.home.ui.widthBiasedScale
 import dev.sasikanth.rss.reader.reader.ui.ReaderAmbientBackdropSpec
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderAmbientBackdropSpec
 import dev.sasikanth.rss.reader.util.canBlurImage
+import dev.sasikanth.rss.reader.utils.Constants.EPSILON
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.disableAnimation
@@ -70,6 +71,16 @@ import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import kotlin.math.floor
 
 private const val HOME_AMBIENT_MAX_ALPHA = 0.75f
+
+@Immutable
+internal sealed interface DynamicColorTarget {
+  data class Continuous(val fromSeedColor: Color?, val toSeedColor: Color?, val progress: Float) :
+    DynamicColorTarget
+
+  data class Animated(val seedColor: Color?) : DynamicColorTarget
+
+  data object KeepCurrent : DynamicColorTarget
+}
 
 @Immutable
 internal data class AmbientLayerTarget(
@@ -191,6 +202,20 @@ internal class AppAmbientBackdropController {
   internal var readerSeedProgress by mutableFloatStateOf(0f)
   internal var pendingReaderSeedColor by mutableStateOf<Color?>(null)
 
+  private var activeReaderOwner: Any? = null
+  internal var hasActiveReaderSeed by mutableStateOf(false)
+  internal var lastReaderSeedColor by mutableStateOf<Color?>(null)
+  internal var isReaderSwiping by mutableStateOf(false)
+  private var shouldAnimateReaderSeed by mutableStateOf(false)
+
+  private enum class SeedSource {
+    None,
+    Home,
+    Reader,
+  }
+
+  private var lastSeedSource by mutableStateOf(SeedSource.None)
+
   val homeEffectiveWeight: Float
     get() = if (isHomeActive) (mainRootWeight * mainHomeTabWeight).coerceIn(0f, 1f) else 0f
 
@@ -220,25 +245,57 @@ internal class AppAmbientBackdropController {
     isHomeActive = false
   }
 
+  fun registerReaderOwner(ownerToken: Any) {
+    if (activeReaderOwner !== ownerToken) {
+      isReaderSwiping = false
+    }
+    activeReaderOwner = ownerToken
+    isReaderActive = true
+  }
+
   fun updateReaderSource(
     entries: List<AmbientSourceEntry>,
     exactPageProvider: () -> Float,
     scrollVisibilityProviders: Map<String, () -> Float>,
+    ownerToken: Any? = null,
   ) {
+    if (ownerToken != null) {
+      if (activeReaderOwner !== ownerToken) {
+        isReaderSwiping = false
+      }
+      activeReaderOwner = ownerToken
+    }
     readerEntries = entries
     readerExactPageProvider = exactPageProvider
     readerScrollVisibilityProviders = scrollVisibilityProviders
     isReaderActive = true
   }
 
-  fun clearReaderSource() {
+  fun clearReaderSource(ownerToken: Any? = null) {
+    if (ownerToken != null && activeReaderOwner !== ownerToken) {
+      return
+    }
     readerEntries = emptyList()
     readerExactPageProvider = { 0f }
     readerScrollVisibilityProviders = emptyMap()
     isReaderActive = false
+    isReaderSwiping = false
     readerSeedFrom = null
     readerSeedTo = null
     readerSeedProgress = 0f
+    activeReaderOwner = null
+  }
+
+  fun resetReaderSeed() {
+    hasActiveReaderSeed = false
+    lastReaderSeedColor = null
+    isReaderSwiping = false
+    shouldAnimateReaderSeed = false
+    readerSeedFrom = null
+    readerSeedTo = null
+    readerSeedProgress = 0f
+    pendingReaderSeedColor = null
+    lastSeedSource = SeedSource.None
   }
 
   fun prepareReaderTransition(post: ResolvedPost, cachedSeedColor: Color?) {
@@ -255,12 +312,27 @@ internal class AppAmbientBackdropController {
     homeSeedFrom = fromSeedColor
     homeSeedTo = toSeedColor
     homeSeedProgress = progress
+    if (homeEntries.isNotEmpty()) {
+      lastSeedSource = SeedSource.Home
+    }
   }
 
   fun updateReaderSeedTransition(fromSeedColor: Color?, toSeedColor: Color?, progress: Float) {
+    val wasSwiping = isReaderSwiping
     readerSeedFrom = fromSeedColor
     readerSeedTo = toSeedColor
     readerSeedProgress = progress
+    val swiping = fromSeedColor != toSeedColor && progress > EPSILON && progress < 1f - EPSILON
+    isReaderSwiping = swiping
+    if (swiping) {
+      shouldAnimateReaderSeed = false
+    } else {
+      val settledSeed = if (progress >= 1f - EPSILON) toSeedColor else fromSeedColor
+      lastReaderSeedColor = settledSeed
+      hasActiveReaderSeed = true
+      shouldAnimateReaderSeed = !wasSwiping
+    }
+    lastSeedSource = SeedSource.Reader
   }
 
   fun updateRootEntryWeight(contentKey: String, isMain: Boolean, isReader: Boolean, weight: Float) {
@@ -275,6 +347,9 @@ internal class AppAmbientBackdropController {
       map.remove(contentKey)
     } else {
       map[contentKey] = clamped
+    }
+    if (readerRootWeight <= 0.001f && homeEntries.isNotEmpty()) {
+      lastSeedSource = SeedSource.Home
     }
   }
 
@@ -297,6 +372,56 @@ internal class AppAmbientBackdropController {
       rw <= 0.001f -> Triple(homeSeedFrom, homeSeedTo, homeSeedProgress)
       rw >= 0.999f && isReaderActive -> Triple(readerSeedFrom, readerSeedTo, readerSeedProgress)
       else -> Triple(homeEffective, readerEffective, rw)
+    }
+  }
+
+  private fun settledReaderTarget(): DynamicColorTarget =
+    if (shouldAnimateReaderSeed) {
+      DynamicColorTarget.Animated(lastReaderSeedColor)
+    } else {
+      DynamicColorTarget.Continuous(lastReaderSeedColor, lastReaderSeedColor, 0f)
+    }
+
+  fun resolveDynamicColorTarget(preferReaderOnly: Boolean): DynamicColorTarget {
+    if (preferReaderOnly) {
+      return when {
+        isReaderActive && isReaderSwiping ->
+          DynamicColorTarget.Continuous(readerSeedFrom, readerSeedTo, readerSeedProgress)
+        hasActiveReaderSeed -> settledReaderTarget()
+        else -> DynamicColorTarget.KeepCurrent
+      }
+    }
+
+    val rw = readerEffectiveWeight
+    val homeEffective = blendOptionalSeedColors(homeSeedFrom, homeSeedTo, homeSeedProgress)
+    val readerEffective =
+      when {
+        isReaderActive && isReaderSwiping ->
+          blendOptionalSeedColors(readerSeedFrom, readerSeedTo, readerSeedProgress)
+            ?: pendingReaderSeedColor
+        hasActiveReaderSeed -> lastReaderSeedColor
+        else -> pendingReaderSeedColor
+      }
+
+    return when {
+      rw <= 0.001f -> {
+        when {
+          homeEntries.isNotEmpty() ->
+            DynamicColorTarget.Continuous(homeSeedFrom, homeSeedTo, homeSeedProgress)
+          lastSeedSource == SeedSource.Reader && hasActiveReaderSeed -> settledReaderTarget()
+          else -> DynamicColorTarget.Continuous(homeSeedFrom, homeSeedTo, homeSeedProgress)
+        }
+      }
+      rw >= 0.999f && isReaderActive -> {
+        when {
+          isReaderSwiping ->
+            DynamicColorTarget.Continuous(readerSeedFrom, readerSeedTo, readerSeedProgress)
+          hasActiveReaderSeed -> settledReaderTarget()
+          pendingReaderSeedColor != null -> DynamicColorTarget.Animated(pendingReaderSeedColor)
+          else -> DynamicColorTarget.KeepCurrent
+        }
+      }
+      else -> DynamicColorTarget.Continuous(homeEffective, readerEffective, rw)
     }
   }
 }

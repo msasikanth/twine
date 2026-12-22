@@ -90,7 +90,7 @@ fun main() {
         }
         exitApplication()
       },
-      title = "",
+      title = if (isMacOs) "" else "Twine",
       // Dispatched after the focused component has had the event, so text fields keep their
       // own input instead of losing single-letter keys to shortcuts.
       onKeyEvent = { shortcutDispatcher.dispatch(it) },

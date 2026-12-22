@@ -5,14 +5,18 @@
 - **Nextcloud News Support**: Connect your Nextcloud News server to sync feeds, folders, articles, and bookmarks.
 - **Command Palette & Keyboard Navigation**: Press Cmd+K / Ctrl+K to jump to feeds, groups, saved searches, screens, and actions, backed by unified keyboard shortcuts and a native macOS menu bar.
 - **Discovery Collections**: Browse curated starter collections in Discover, subscribe to multiple feeds at once from a preview sheet, and explore an expanded catalog of feeds.
+- **Sync on App Launch**: Added an option in Services & sync settings to automatically fetch updates whenever Twine starts.
 - **Customizable Navigation Drawer**: Reorder or hide items in the navigation drawer and rail from appearance settings.
 - **Expandable Feed Groups**: Expand and collapse feed groups directly in the navigation drawer to browse and pick individual feeds inside them, or move, rename, and ungroup feeds right from their menus.
-- **Custom Skip Intervals & Speed Picker**: Long-press the skip backward or forward buttons in the audio player to choose separate 5s, 10s, 15s, 20s, or 30s intervals (synced with lock screen and media controls), or long-press the playback speed button to slide to any speed.
+- **Looping Featured Carousel**: The featured posts carousel on Home now loops continuously when browsing multiple featured posts.
+- **Custom Skip Intervals & Speed Picker**: Long-press or right-click the skip backward or forward buttons in the audio player to choose separate 5s, 10s, 15s, 20s, or 30s intervals (synced with lock screen and media controls), or the playback speed button to slide to any speed.
+- **More Right-Click Menus**: Added right-click context menus to featured posts and to the compact Now Playing bar to quickly stop playback.
 - **Woven & Classic App Icons**: Added five new Woven app icons and brought back four free Classic RSS icons in a new grouped grid picker in appearance settings, with custom app icons now supported on macOS as well.
 - **Undo Unpinning**: Added an Undo option after unpinning feeds or groups so you can restore them to their previous spot.
 
 ## Changes
 
+- **Refreshed Theme Picker**: Renamed Dynamic and Material You to Content and System, grouped adaptive themes separately from presets with updated cards and icons, and added short descriptions in appearance settings.
 - **Expandable Home Audio Player**: Redesigned the Home now-playing bar so it expands in place with full playback, seek, speed, and sleep timer controls, added a Stop button to inline players, made tapping the reader now-playing strip jump straight to the playing episode, and hid duplicate Home controls when the reader is open side-by-side.
 - **Redesigned Sleep Timer**: Updated the sleep timer button and sheet with a live countdown and quick -5/+5 minute adjustments while a timer is active.
 - **Podcast Episode Durations**: Podcast items and headers now display episode durations from feeds instead of estimated reading times.
@@ -20,13 +24,17 @@
 - **Self-Hosted Server Support**: Added support for user-installed CA certificates and on-demand Android local network permission prompts when connecting to self-hosted sync servers or local feeds.
 - **Auto-Hiding Reader Top Bar**: The reader top bar now hides smoothly as you scroll down and reappears when you scroll up, reach the top or bottom, or switch posts, while keeping the bottom toolbar accessible.
 - **Smoother Navigation Gestures**: Swipe horizontally to expand or collapse the sidebar on larger screens, with smoother rail animations and improved drawer swipe gestures on foldables.
+- **Snappier Bottom Sheets**: Modal sheets now open and close more crisply and settle faster.
+- **Simplified Feed Icon Settings**: Removed the global "Use website icons for new feeds" setting; new feeds now default to website icons automatically and can still be customized per feed.
 - **Cleaner Screens & Sheets**: Simplified layouts across Discover, Feed Health, Insights (with a responsive heatmap on larger screens), Onboarding, Cloud Sync sign-in, Twine Pro, and bottom sheets for search filters, saved searches, OPML import, and daily goals, along with refreshed Show Notes and Chapters tabs in podcasts.
+- **Cleaner Controls**: Moved podcast download actions in the reader into the post overflow menu, replaced the "Clear all" text button in Downloads with an icon button, and removed the redundant "All feeds" subtitle from the Home top bar.
 - **Smarter Full-Article Loading**: Podcasts, videos, and pages without readable full articles are no longer auto-fetched, and the reader toolbar clearly shows when full-article view isn't available.
-- **Performance Improvements**: Switching feeds, scrolling posts, and updating search results are faster and stay responsive during background syncs.
+- **Performance Improvements**: Switching feeds, scrolling posts, preparing articles for Listen to Articles, and updating search results are faster and stay responsive during background syncs.
 - **Updated Translations**: Updated translations for French, German, Hindi, Russian, Turkish, and Simplified Chinese.
 
 ## Fixes
 
+- Fixed feeds failing to load or subscribe when websites block default feed reader requests.
 - Fixed Dropbox and Google Drive sign-in failing across app restarts, browser preferences, or iOS Safari dismissal, and surfaced expired sessions so you can sign in again.
 - Fixed article and feed images failing to load from servers that reject default requests, and collapsed empty placeholders when thumbnails cannot be loaded.
 - Fixed programmatic scrolling (such as restoring scroll position or loading new articles) unintentionally marking skipped posts as read.
@@ -40,4 +48,8 @@
 - Fixed app icon changes occasionally getting out of sync if the system didn't apply the update.
 - Fixed edge fade colors and top scrims in floating reader panes on larger screens.
 - Fixed bottom sheets overlapping the status bar at the top and action labels clipping in narrow navigation drawers.
+- Fixed feeds at the bottom of the navigation drawer getting hidden behind the bottom actions bar.
+- Fixed the keyboard popping up before the Add Feed sheet finishes opening.
+- Fixed right-clicking audio skip and playback speed buttons not opening their pickers on desktop.
+- Fixed cancelling a podcast download occasionally leaving behind temporary files or stale download state.
 - Fixed adding or updating a feed sometimes triggering an unnecessary refresh right afterward.

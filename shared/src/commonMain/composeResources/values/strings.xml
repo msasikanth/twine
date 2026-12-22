@@ -318,6 +318,7 @@
   <string name="themeVariantSystemDynamic">System</string>
   <string name="themeVariantDynamicDescription">Adapts to posts and articles</string>
   <string name="themeVariantDynamicBlockedImagesDescription">Paused while images are off</string>
+  <string name="themeVariantDynamicReaderViewOffDescription">Paused while reader view is off</string>
   <string name="themeVariantSystemDynamicDescription">Matches wallpaper colors</string>
   <string name="themeVariantSepia" translatable="false">Sepia</string>
   <string name="themeVariantSolarized" translatable="false">Solarized</string>

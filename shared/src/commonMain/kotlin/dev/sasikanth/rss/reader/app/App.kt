@@ -132,6 +132,7 @@ import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
+import dev.sasikanth.rss.reader.home.ui.isFeaturedSectionSupported
 import dev.sasikanth.rss.reader.main.ui.KeyboardShortcutsSheet
 import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.NavigationDrawerContent
@@ -166,6 +167,7 @@ import dev.sasikanth.rss.reader.ui.AppAmbientBackdropLayer
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
 import dev.sasikanth.rss.reader.ui.ContentWashShaderWarmup
+import dev.sasikanth.rss.reader.ui.DynamicColorTarget
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
@@ -1154,9 +1156,9 @@ fun App(
                     ),
                 colors =
                   DragHandleColors(
-                    color = AppTheme.colorScheme.outlineVariant,
-                    pressedColor = AppTheme.colorScheme.primary,
-                    draggedColor = AppTheme.colorScheme.primary,
+                    color = AppTheme.colorScheme.settledOutlineVariant,
+                    pressedColor = AppTheme.colorScheme.settledPrimary,
+                    draggedColor = AppTheme.colorScheme.settledPrimary,
                   ),
                 interactionSource = interactionSource,
               )
@@ -1488,39 +1490,76 @@ fun App(
             listOf(bottomSheetSceneStrategy, listDetailSceneStrategy)
           }
 
+        val isFeaturedSupported =
+          isFeaturedSectionSupported(
+            platform = platform,
+            rootWindowSizeClass = windowInfo.windowSizeClass,
+          )
         val isDynamicColorSyncEnabled =
           appState.themeVariant == ThemeVariant.Dynamic &&
             !appState.blockImages &&
-            !isTwoPane &&
-            !isFloatingPaneLayout
-        LaunchedEffect(isDynamicColorSyncEnabled, dynamicColorState, ambientBackdropController) {
+            (isFeaturedSupported || appState.showReaderView)
+        val preferReaderOnlyDynamicColor = !isFeaturedSupported
+        LaunchedEffect(
+          isDynamicColorSyncEnabled,
+          preferReaderOnlyDynamicColor,
+          useDarkTheme,
+          dynamicColorState,
+          ambientBackdropController,
+        ) {
           if (!isDynamicColorSyncEnabled) {
+            ambientBackdropController.resetReaderSeed()
             dynamicColorState.reset()
             return@LaunchedEffect
           }
-          snapshotFlow { ambientBackdropController.resolveDynamicColorParameters() }
-            .collectLatest { (fromSeed, toSeed, progress) ->
-              dynamicColorState.animate(
-                fromSeedColor = fromSeed,
-                toSeedColor = toSeed,
-                progress = progress,
+          val includeLight = !useDarkTheme
+          if (includeLight) {
+            dynamicColorState.syncLightIfNeeded()
+          }
+          snapshotFlow {
+              ambientBackdropController.resolveDynamicColorTarget(
+                preferReaderOnly = preferReaderOnlyDynamicColor
               )
+            }
+            .distinctUntilChanged()
+            .collectLatest { target ->
+              when (target) {
+                is DynamicColorTarget.Continuous ->
+                  dynamicColorState.animate(
+                    fromSeedColor = target.fromSeedColor,
+                    toSeedColor = target.toSeedColor,
+                    progress = target.progress,
+                    includeLight = includeLight,
+                  )
+                is DynamicColorTarget.Animated ->
+                  dynamicColorState.animateTo(
+                    targetSeedColor = target.seedColor,
+                    includeLight = includeLight,
+                  )
+                DynamicColorTarget.KeepCurrent -> Unit
+              }
             }
         }
 
         val usesFloatingCanvas = isFloatingPaneLayout && isFloatingCanvasRoute(topNonOverlayScreen)
-        val rootCanvasColor =
-          if (usesFloatingCanvas) {
-            foldableCanvasColor(appColorScheme, useDarkTheme)
-          } else {
-            appColorScheme.backdrop
+        val resolveRootCanvasColor =
+          remember(appColorScheme, usesFloatingCanvas, useDarkTheme) {
+            {
+              if (usesFloatingCanvas) {
+                foldableCanvasColor(appColorScheme, useDarkTheme)
+              } else {
+                appColorScheme.backdrop
+              }
+            }
           }
-        LaunchedEffect(rootCanvasColor) {
-          updateWindowBackdropColor(rootCanvasColor)
-          snapshotFlow { rootCanvasColor }
-            .debounce(100.milliseconds)
-            .distinctUntilChanged()
-            .collect { color -> updateWindowBackdropColor(color) }
+        if (platform is Platform.Desktop) {
+          LaunchedEffect(resolveRootCanvasColor) {
+            updateWindowBackdropColor(resolveRootCanvasColor())
+            snapshotFlow { resolveRootCanvasColor() }
+              .distinctUntilChanged()
+              .debounce(100.milliseconds)
+              .collect { color -> updateWindowBackdropColor(color) }
+          }
         }
 
         SharedTransitionLayout {
@@ -1560,7 +1599,9 @@ fun App(
                     }
                   )
             ) {
-              Spacer(modifier = Modifier.fillMaxSize().drawBehind { drawRect(rootCanvasColor) })
+              Spacer(
+                modifier = Modifier.fillMaxSize().drawBehind { drawRect(resolveRootCanvasColor()) }
+              )
 
               if (!isTwoPane && !isFloatingPaneLayout) {
                 AppAmbientBackdropLayer(
