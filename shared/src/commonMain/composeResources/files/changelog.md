@@ -11,6 +11,7 @@
 - **Looping Featured Carousel**: The featured posts carousel on Home now loops continuously when browsing multiple featured posts.
 - **Custom Skip Intervals & Speed Picker**: Long-press or right-click the skip backward or forward buttons in the audio player to choose separate 5s, 10s, 15s, 20s, or 30s intervals (synced with lock screen and media controls), or the playback speed button to slide to any speed.
 - **More Right-Click Menus**: Added right-click context menus to featured posts and to the compact Now Playing bar to quickly stop playback.
+- **Content Theme on Desktop & Large Screens**: Content dynamic theming now works on Desktop and adapts the app across split-pane and floating-pane layouts to the open article, with smoother, flicker-free color transitions.
 - **Woven & Classic App Icons**: Added five new Woven app icons and brought back four free Classic RSS icons in a new grouped grid picker in appearance settings, with custom app icons now supported on macOS as well.
 - **Undo Unpinning**: Added an Undo option after unpinning feeds or groups so you can restore them to their previous spot.
 

@@ -20,12 +20,6 @@
   <string name="swipeLeftGetStarted">शुरू करने के लिए बाएँ स्वाइप करें</string>
   <string name="feedsLetsStart">आप यहाँ अपने सभी फीड्स देखेंगे, चलिए एक फीड जोड़कर शुरुआत करते हैं।\n\nबटन पर क्लिक करें।</string>
   <string name="settingsAppearanceAndLayout">दिखावट और लेआउट</string>
-  <string name="settingsAppearanceAndLayoutSubtitle">ट्विन कस्टमाइज़ करें</string>
-  <string name="settingsFeaturesAndBehaviors">सुविधाएँ और व्यवहार</string>
-  <string name="settingsFeaturesAndBehaviorsSubtitle">ट्विन कस्टमाइज़ करें</string>
-  <string name="settingsServicesAndSync">सेवाएँ और सिंक</string>
-  <string name="settingsServicesAndSyncSubtitle">RSS सेवाओं को मैनेज करें</string>
-  <string name="settingsAppInfoAndFeedback">ऐप की जानकारी और फ़ीडबैक</string>
   <string name="settingsHeaderReadingAndBrowsing">पढ़ना और ब्राउज़ करना</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsOpmlSelectionTitle">फ़ीड चुनें</string>

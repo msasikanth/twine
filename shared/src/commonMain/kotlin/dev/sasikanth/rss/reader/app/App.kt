@@ -965,14 +965,6 @@ fun App(
                 modifier = screenModifier,
               )
 
-              aboutScreen(
-                modifier = screenModifier,
-                navigator = navigator,
-                isFoldablePaneLayout = isFloatingPaneLayoutState,
-                isTwoPane = isTwoPaneState,
-                detailPaneSizeClass = readerPaneSizeClassState,
-              )
-
               feedHealthScreen(
                 feedHealthViewModel = feedHealthViewModel,
                 navigator = navigator,
@@ -1030,6 +1022,15 @@ fun App(
               )
 
               settingsServicesScreen(
+                modifier = screenModifier,
+                settingsViewModel = settingsViewModel,
+                navigator = navigator,
+                isFoldablePaneLayout = isFloatingPaneLayoutState,
+                isTwoPane = isTwoPaneState,
+                detailPaneSizeClass = readerPaneSizeClassState,
+              )
+
+              settingsDataScreen(
                 modifier = screenModifier,
                 settingsViewModel = settingsViewModel,
                 navigator = navigator,
@@ -1829,11 +1830,11 @@ private fun isFloatingCanvasRoute(route: NavKey?): Boolean =
     is Screen.SettingsAppearance,
     is Screen.SettingsBehavior,
     is Screen.SettingsServices,
+    is Screen.SettingsData,
     is Screen.SettingsAppInfo,
     is Screen.SettingsDebug,
     is Screen.BlockedWords,
-    is Screen.Downloads,
-    is Screen.About -> true
+    is Screen.Downloads -> true
     else -> false
   }
 

@@ -63,6 +63,8 @@ sealed interface Screen : NavKey {
 
   @Serializable data object SettingsServices : Screen
 
+  @Serializable data object SettingsData : Screen
+
   @Serializable data object SettingsAppInfo : Screen
 
   @Serializable data object SettingsDebug : Screen
@@ -70,8 +72,6 @@ sealed interface Screen : NavKey {
   @Serializable data object AccountSelection : Screen
 
   @Serializable data class Discovery(val isFromOnboarding: Boolean = false) : Screen
-
-  @Serializable data object About : Screen
 
   @Serializable
   data object AddFeed : Screen {

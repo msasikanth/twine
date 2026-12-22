@@ -54,12 +54,6 @@
   <string name="bookmarksPlaceholder">已添加书签的文章会出现在这里 🔖</string>
   <string name="settings">设置</string>
   <string name="settingsAppearanceAndLayout">外观 &amp; 布局</string>
-  <string name="settingsAppearanceAndLayoutSubtitle">自定义 Twine 的外观</string>
-  <string name="settingsFeaturesAndBehaviors">功能 &amp; 行为</string>
-  <string name="settingsFeaturesAndBehaviorsSubtitle">自定义 Twine 的工作方式</string>
-  <string name="settingsServicesAndSync">服务 &amp; 同步</string>
-  <string name="settingsServicesAndSyncSubtitle">管理 RSS 服务</string>
-  <string name="settingsAppInfoAndFeedback">应用信息 &amp; 反馈</string>
   <string name="moreMenuOptions">更多菜单选项</string>
   <string name="settingsHeaderBehaviour">行为</string>
   <string name="settingsHeaderReadingAndBrowsing">阅读 &amp; 浏览</string>
@@ -76,7 +70,6 @@
   <string name="settingsReportIssue">报告问题</string>
   <string name="settingsVersion">%1$s（%2$s）</string>
   <string name="settingsAboutTitle">关于</string>
-  <string name="settingsAboutSubtitle">了解开发者</string>
   <string name="settingsOpmlImport">导入</string>
   <string name="settingsOpmlExport">导出</string>
   <string name="settingsOpmlImporting">正在导入……%1$d%</string>
@@ -135,7 +128,6 @@
   <string name="tagSaveButton">保存</string>
   <string name="deleteTagTitle">删除标签？</string>
   <string name="deleteTagDesc">从所有已分配的订阅源中移除并删除标签。你的订阅源不会被删除</string>
-  <string name="settingsHeaderData">数据用量</string>
   <string name="settingsDeleteAppDataTitle">重置应用数据</string>
   <string name="settingsDeleteAppDataSubtitle">清除你的所有订阅源、设置和图片缓存。你同时也会被注销登录。</string>
   <string name="settingsDeleteAppDataDialogTitle">删除应用数据？</string>

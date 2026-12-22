@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,14 +47,16 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
+import dev.sasikanth.rss.reader.billing.SubscriptionResult
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.resources.icons.Appearance
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Behaviors
-import dev.sasikanth.rss.reader.resources.icons.Changelog
+import dev.sasikanth.rss.reader.resources.icons.Info
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
+import dev.sasikanth.rss.reader.resources.icons.Storage
 import dev.sasikanth.rss.reader.resources.icons.Sync
 import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -72,13 +75,16 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.settings
-import twine.shared.generated.resources.settingsAppInfoAndFeedback
+import twine.shared.generated.resources.settingsAboutScreenSubtitle
+import twine.shared.generated.resources.settingsAboutTitle
 import twine.shared.generated.resources.settingsAppearanceAndLayout
-import twine.shared.generated.resources.settingsAppearanceAndLayoutSubtitle
-import twine.shared.generated.resources.settingsFeaturesAndBehaviors
-import twine.shared.generated.resources.settingsFeaturesAndBehaviorsSubtitle
-import twine.shared.generated.resources.settingsServicesAndSync
-import twine.shared.generated.resources.settingsServicesAndSyncSubtitle
+import twine.shared.generated.resources.settingsAppearanceSubtitle
+import twine.shared.generated.resources.settingsDataAndStorage
+import twine.shared.generated.resources.settingsDataAndStorageSubtitle
+import twine.shared.generated.resources.settingsReadingAndBehavior
+import twine.shared.generated.resources.settingsReadingAndBehaviorSubtitle
+import twine.shared.generated.resources.settingsSyncAndNotifications
+import twine.shared.generated.resources.settingsSyncAndNotificationsSubtitle
 
 @Composable
 internal fun SettingsScreen(
@@ -87,6 +93,7 @@ internal fun SettingsScreen(
   openAppearanceSettings: () -> Unit,
   openBehaviorSettings: () -> Unit,
   openServicesSettings: () -> Unit,
+  openDataSettings: () -> Unit,
   openAppInfoSettings: () -> Unit,
   openDebugSettings: () -> Unit,
   openPaywall: () -> Unit,
@@ -117,6 +124,7 @@ internal fun SettingsScreen(
     openAppearanceSettings = openAppearanceSettings,
     openBehaviorSettings = openBehaviorSettings,
     openServicesSettings = openServicesSettings,
+    openDataSettings = openDataSettings,
     openAppInfoSettings = openAppInfoSettings,
     openDebugSettings = openDebugSettings,
     openPaywall = openPaywall,
@@ -137,6 +145,7 @@ private fun SettingsContent(
   openAppearanceSettings: () -> Unit,
   openBehaviorSettings: () -> Unit,
   openServicesSettings: () -> Unit,
+  openDataSettings: () -> Unit,
   openAppInfoSettings: () -> Unit,
   openDebugSettings: () -> Unit,
   openPaywall: () -> Unit,
@@ -193,7 +202,7 @@ private fun SettingsContent(
           item {
             SettingsNavigationItem(
               title = stringResource(Res.string.settingsAppearanceAndLayout),
-              subtitle = stringResource(Res.string.settingsAppearanceAndLayoutSubtitle),
+              subtitle = stringResource(Res.string.settingsAppearanceSubtitle),
               icon = TwineIcons.Appearance,
               selected = isTwoPane && selectedSection == SettingsSection.Appearance,
               onClick = openAppearanceSettings,
@@ -202,8 +211,8 @@ private fun SettingsContent(
 
           item {
             SettingsNavigationItem(
-              title = stringResource(Res.string.settingsFeaturesAndBehaviors),
-              subtitle = stringResource(Res.string.settingsFeaturesAndBehaviorsSubtitle),
+              title = stringResource(Res.string.settingsReadingAndBehavior),
+              subtitle = stringResource(Res.string.settingsReadingAndBehaviorSubtitle),
               icon = TwineIcons.Behaviors,
               selected = isTwoPane && selectedSection == SettingsSection.Behavior,
               onClick = openBehaviorSettings,
@@ -212,8 +221,8 @@ private fun SettingsContent(
 
           item {
             SettingsNavigationItem(
-              title = stringResource(Res.string.settingsServicesAndSync),
-              subtitle = stringResource(Res.string.settingsServicesAndSyncSubtitle),
+              title = stringResource(Res.string.settingsSyncAndNotifications),
+              subtitle = stringResource(Res.string.settingsSyncAndNotificationsSubtitle),
               icon = TwineIcons.Sync,
               selected = isTwoPane && selectedSection == SettingsSection.Services,
               onClick = openServicesSettings,
@@ -222,9 +231,19 @@ private fun SettingsContent(
 
           item {
             SettingsNavigationItem(
-              title = stringResource(Res.string.settingsAppInfoAndFeedback),
-              subtitle = null,
-              icon = TwineIcons.Changelog,
+              title = stringResource(Res.string.settingsDataAndStorage),
+              subtitle = stringResource(Res.string.settingsDataAndStorageSubtitle),
+              icon = TwineIcons.Storage,
+              selected = isTwoPane && selectedSection == SettingsSection.Data,
+              onClick = openDataSettings,
+            )
+          }
+
+          item {
+            SettingsNavigationItem(
+              title = stringResource(Res.string.settingsAboutTitle),
+              subtitle = stringResource(Res.string.settingsAboutScreenSubtitle),
+              icon = TwineIcons.Info,
               selected = isTwoPane && selectedSection == SettingsSection.AppInfo,
               onClick = openAppInfoSettings,
             )
@@ -285,31 +304,35 @@ private fun SettingsContent(
   )
 }
 
-@Preview(locale = "en")
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable
 private fun SettingsPreview() {
   AppTheme {
-    SettingsContent(
-      state =
-        SettingsState.default(
-          appInfo =
-            AppInfo(
-              versionCode = 1,
-              versionName = "1.0.0",
-              isDebugBuild = true,
-              isFoss = false,
-              isGoogleDriveSupported = true,
-              cachePath = { "" },
-              platform = AppPlatform.Android,
+    Surface(color = AppTheme.colorScheme.backdrop) {
+      SettingsContent(
+        state =
+          SettingsState.default(
+              appInfo =
+                AppInfo(
+                  versionCode = 120,
+                  versionName = "3.15.0",
+                  isDebugBuild = false,
+                  isFoss = false,
+                  isGoogleDriveSupported = true,
+                  cachePath = { "" },
+                  platform = AppPlatform.Android,
+                )
             )
-        ),
-      goBack = {},
-      openAppearanceSettings = {},
-      openBehaviorSettings = {},
-      openServicesSettings = {},
-      openAppInfoSettings = {},
-      openDebugSettings = {},
-      openPaywall = {},
-    )
+            .copy(subscriptionResult = SubscriptionResult.NotSubscribed),
+        goBack = {},
+        openAppearanceSettings = {},
+        openBehaviorSettings = {},
+        openServicesSettings = {},
+        openDataSettings = {},
+        openAppInfoSettings = {},
+        openDebugSettings = {},
+        openPaywall = {},
+      )
+    }
   }
 }

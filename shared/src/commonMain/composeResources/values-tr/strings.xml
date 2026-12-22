@@ -59,12 +59,6 @@
   <string name="readerCollapseScreen">Okuyucuyu küçült</string>
   <string name="settings">Ayarlar</string>
   <string name="settingsAppearanceAndLayout">Görünüm ve Düzen</string>
-  <string name="settingsAppearanceAndLayoutSubtitle">Twine'ın görünümünü zevkinize göre uyarlayın</string>
-  <string name="settingsFeaturesAndBehaviors">Özellikler ve Davranış</string>
-  <string name="settingsFeaturesAndBehaviorsSubtitle">Twine'ın işleyiş biçimini özelleştirin</string>
-  <string name="settingsServicesAndSync">Servisler ve Eşzamanlama</string>
-  <string name="settingsServicesAndSyncSubtitle">RSS servislerinizi yönetin</string>
-  <string name="settingsAppInfoAndFeedback">Uygulama Bilgisi ve Geri Bildirim</string>
   <string name="moreMenuOptions">Diğer seçenekler</string>
   <string name="settingsHeaderBehaviour">Davranış</string>
   <string name="settingsHeaderReadingAndBrowsing">Okuma ve Gezinme</string>
@@ -81,7 +75,6 @@
   <string name="settingsReportIssue">Sorun bildir</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">Hakkında</string>
-  <string name="settingsAboutSubtitle">Geliştirici ekibi tanıyın</string>
   <string name="settingsOpmlImport">İçe aktar</string>
   <string name="settingsOpmlExport">Dışa aktar</string>
   <string name="settingsOpmlImporting">İçe aktarılıyor… %%1$d</string>
@@ -144,7 +137,6 @@
   <string name="tagSaveButton">Kaydet</string>
   <string name="deleteTagTitle">Etiket silinsin mi?</string>
   <string name="deleteTagDesc">Etiket silinecek ve tüm ilgili akışlardan kaldırılacaktır. Akışlarınız bu durumdan etkilenmez.</string>
-  <string name="settingsHeaderData">Veri Kullanımı</string>
   <string name="settingsDeleteAppDataTitle">Uygulama verilerini sıfırla</string>
   <string name="settingsDeleteAppDataSubtitle">Tüm akışlarınızı, tercihlerinizi ve önbelleği siler. Oturumunuz da kapatılır.</string>
   <string name="settingsDeleteAppDataDialogTitle">Tüm veriler silinsin mi?</string>

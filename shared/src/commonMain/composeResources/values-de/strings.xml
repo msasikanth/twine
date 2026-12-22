@@ -54,12 +54,6 @@
   <string name="bookmarksPlaceholder">Mit Lesezeichen versehene Beiträge werden hier angezeigt 🔖</string>
   <string name="settings">Einstellungen</string>
   <string name="settingsAppearanceAndLayout">Aussehen &amp; Layout</string>
-  <string name="settingsAppearanceAndLayoutSubtitle">Anpassen, wie Twine aussieht</string>
-  <string name="settingsFeaturesAndBehaviors">Funktionen &amp; Verhalten</string>
-  <string name="settingsFeaturesAndBehaviorsSubtitle">Anpassen, wie Twine funktioniert</string>
-  <string name="settingsServicesAndSync">Dienste &amp; Synchronisation</string>
-  <string name="settingsServicesAndSyncSubtitle">RSS-Dienste verwalten</string>
-  <string name="settingsAppInfoAndFeedback">App-Info &amp; Feedback</string>
   <string name="moreMenuOptions">Weitere Menüoptionen</string>
   <string name="settingsHeaderBehaviour">Verhalten</string>
   <string name="settingsHeaderReadingAndBrowsing">Lesen &amp; Schmökern</string>
@@ -76,7 +70,6 @@
   <string name="settingsReportIssue">Ein Problem melden</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">Über</string>
-  <string name="settingsAboutSubtitle">Lernen Sie die Autoren kennen</string>
   <string name="settingsOpmlImport">Importieren</string>
   <string name="settingsOpmlExport">Exportieren</string>
   <string name="settingsOpmlImporting">Wird importiert.. %1$d%</string>
@@ -137,7 +130,6 @@
   <string name="tagSaveButton">Speichern</string>
   <string name="deleteTagTitle">Tag löschen?</string>
   <string name="deleteTagDesc">Das Tag wird gelöscht und aus allen zugewiesenen Feeds entfernt. Ihre Feeds werden nicht gelöscht</string>
-  <string name="settingsHeaderData">Datennutzung</string>
   <string name="settingsDeleteAppDataTitle">App-Daten zurücksetzen</string>
   <string name="settingsDeleteAppDataSubtitle">Lösche alle deine Feeds, Einstellungen und den Bild-Cache. Du wirst ebenfalls abgemeldet.</string>
   <string name="settingsDeleteAppDataDialogTitle">App-Daten löschen?</string>
