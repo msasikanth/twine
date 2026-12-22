@@ -160,8 +160,6 @@ kotlin {
       api(libs.coil.svg)
       implementation(libs.kermit)
       implementation(libs.reorderable)
-      implementation(libs.landscapist.image)
-      implementation(libs.landscapist.coil3)
       implementation(libs.landscapist.zoomable)
       implementation(libs.markdown.renderer)
       implementation(libs.markdown.material3)
