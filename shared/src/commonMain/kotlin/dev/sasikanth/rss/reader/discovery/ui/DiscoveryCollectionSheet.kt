@@ -73,6 +73,8 @@ import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.discovery.DiscoveryState
 import dev.sasikanth.rss.reader.discovery.ResolvedDiscoveryCollection
@@ -122,7 +124,8 @@ internal fun DiscoveryCollectionsShelf(
     val horizontalEdgePadding =
       ((maxWidth - Constants.MAX_CONTENT_WIDTH) / 2f).coerceAtLeast(0.dp) + 24.dp
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Column(modifier = Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
       SubHeader(
         text = stringResource(Res.string.discoveryCollectionsTitle),
         modifier =
@@ -151,6 +154,7 @@ internal fun DiscoveryCollectionsShelf(
 
       HorizontalScrollbar(
         listState = listState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.fillMaxWidth()
             .padding(start = horizontalEdgePadding, top = 8.dp, end = horizontalEdgePadding),
@@ -403,7 +407,11 @@ internal fun DiscoveryCollectionPreviewSheetBody(
 
     HorizontalDivider(color = colorScheme.outlineVariant)
 
-    Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(
+      modifier =
+        Modifier.fillMaxWidth().weight(1f, fill = false).trackScrollbarHover(scrollbarHoverState)
+    ) {
       LazyColumn(
         state = listState,
         modifier =
@@ -448,6 +456,7 @@ internal fun DiscoveryCollectionPreviewSheetBody(
 
       VerticalScrollbar(
         listState = listState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()

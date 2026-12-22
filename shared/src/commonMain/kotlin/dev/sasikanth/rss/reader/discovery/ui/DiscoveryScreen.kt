@@ -107,6 +107,8 @@ import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.core.model.DiscoveryGroup
 import dev.sasikanth.rss.reader.discovery.DiscoveryEffect
@@ -304,6 +306,7 @@ private fun DiscoveryContent(
         CircularProgressIndicator(color = colorScheme.primary)
       }
     } else {
+      val scrollbarHoverState = rememberScrollbarHoverState()
       Box(
         modifier =
           Modifier.fillMaxSize()
@@ -311,6 +314,7 @@ private fun DiscoveryContent(
               top = paddingValues.calculateTopPadding(),
               bottom = if (showDoneButton) paddingValues.calculateBottomPadding() else 0.dp,
             )
+            .trackScrollbarHover(scrollbarHoverState)
       ) {
         TwinePullToRefreshBox(
           state = pullToRefreshState,
@@ -422,6 +426,7 @@ private fun DiscoveryContent(
 
           VerticalScrollbar(
             listState = listState,
+            hoverState = scrollbarHoverState,
             modifier =
               Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()
@@ -776,7 +781,11 @@ private fun DiscoveryCategoryChipRail(
 ) {
   val countStyle = MaterialTheme.typography.labelMedium
 
-  Column(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+  val scrollbarHoverState = rememberScrollbarHoverState()
+  Column(
+    modifier =
+      modifier.fillMaxWidth().padding(vertical = 8.dp).trackScrollbarHover(scrollbarHoverState)
+  ) {
     LazyRow(
       modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(chipListState),
       state = chipListState,
@@ -819,6 +828,7 @@ private fun DiscoveryCategoryChipRail(
 
     HorizontalScrollbar(
       listState = chipListState,
+      hoverState = scrollbarHoverState,
       modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 6.dp, end = 24.dp),
     )
   }

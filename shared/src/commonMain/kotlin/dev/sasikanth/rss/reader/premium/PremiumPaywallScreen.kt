@@ -73,8 +73,10 @@ import dev.sasikanth.rss.reader.billing.TwinePackage
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.shaders.HalftoneBackdrop
 import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.FormatLineSpacing
 import dev.sasikanth.rss.reader.resources.icons.LayoutSimple
@@ -135,7 +137,8 @@ fun PremiumPaywallScreen(
   val bottomFadeHeightPx = remember(density) { with(density) { 40.dp.toPx() } }
 
   Column(modifier = modifier.fillMaxSize()) {
-    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(modifier = Modifier.weight(1f).fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
       Box(
         modifier =
           Modifier.fillMaxSize()
@@ -265,6 +268,7 @@ fun PremiumPaywallScreen(
 
       VerticalScrollbar(
         scrollState = scrollState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()

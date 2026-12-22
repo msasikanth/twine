@@ -89,6 +89,8 @@ import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TextField
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.SearchAuthor
@@ -557,7 +559,8 @@ internal fun SearchFiltersSheet(
     contentColor = colorScheme.onSurface,
   ) {
     val scrollState = rememberScrollState()
-    Box(modifier = Modifier.fillMaxWidth()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(modifier = Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
       Column(
         modifier =
           Modifier.fillMaxWidth()
@@ -765,6 +768,7 @@ internal fun SearchFiltersSheet(
 
       VerticalScrollbar(
         scrollState = scrollState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()
@@ -850,7 +854,13 @@ internal fun AuthorPickerSheet(
           )
         }
       } else {
-        Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .weight(1f, fill = false)
+              .trackScrollbarHover(scrollbarHoverState)
+        ) {
           LazyColumn(
             modifier =
               Modifier.fillMaxWidth()
@@ -887,6 +897,7 @@ internal fun AuthorPickerSheet(
 
           VerticalScrollbar(
             listState = listState,
+            hoverState = scrollbarHoverState,
             modifier =
               Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()

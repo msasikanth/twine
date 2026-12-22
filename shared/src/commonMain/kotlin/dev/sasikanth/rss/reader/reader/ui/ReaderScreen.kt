@@ -141,6 +141,8 @@ import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.PageIndicatorState
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -1436,7 +1438,13 @@ internal fun ReaderScreen(
                   )
                 }
 
-                Box(modifier = Modifier.fillMaxSize().padding(start = startInset, end = endInset)) {
+                val readerScrollbarHoverState = rememberScrollbarHoverState()
+                Box(
+                  modifier =
+                    Modifier.fillMaxSize()
+                      .padding(start = startInset, end = endInset)
+                      .trackScrollbarHover(readerScrollbarHoverState)
+                ) {
                   val isPagerUserScrollEnabled = isReaderPagerUserScrollEnabled(platform)
                   pagerState.PerformHapticOnPageChange(
                     enabled = isPagerUserScrollEnabled && effectivePageCount > 1,
@@ -1608,6 +1616,7 @@ internal fun ReaderScreen(
                   if (activeScrollState != null) {
                     VerticalScrollbar(
                       listState = activeScrollState,
+                      hoverState = readerScrollbarHoverState,
                       modifier =
                         Modifier.align(Alignment.CenterEnd)
                           .fillMaxHeight()

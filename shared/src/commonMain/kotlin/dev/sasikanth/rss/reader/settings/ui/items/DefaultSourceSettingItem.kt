@@ -75,6 +75,8 @@ import dev.sasikanth.rss.reader.components.TextField
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
@@ -241,7 +243,13 @@ internal fun DefaultSourceSelectionSheet(
           )
         }
       } else {
-        Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .weight(1f, fill = false)
+              .trackScrollbarHover(scrollbarHoverState)
+        ) {
           LazyColumn(
             modifier =
               Modifier.fillMaxWidth()
@@ -286,6 +294,7 @@ internal fun DefaultSourceSelectionSheet(
 
           VerticalScrollbar(
             listState = activeListState,
+            hoverState = scrollbarHoverState,
             modifier =
               Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()

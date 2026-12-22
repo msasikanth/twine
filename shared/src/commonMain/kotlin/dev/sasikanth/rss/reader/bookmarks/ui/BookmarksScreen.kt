@@ -60,6 +60,8 @@ import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
@@ -212,7 +214,13 @@ private fun BookmarksContent(
     },
     content = { padding ->
       if (hasBookmarks) {
-        Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(top = padding.calculateTopPadding())
+              .trackScrollbarHover(scrollbarHoverState)
+        ) {
           LazyColumn(
             modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
             contentPadding =
@@ -269,6 +277,7 @@ private fun BookmarksContent(
 
           VerticalScrollbar(
             listState = listState,
+            hoverState = scrollbarHoverState,
             modifier =
               Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()

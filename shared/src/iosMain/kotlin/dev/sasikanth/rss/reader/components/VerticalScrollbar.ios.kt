@@ -28,6 +28,7 @@ internal actual fun VerticalScrollbar(
   listState: LazyListState,
   modifier: Modifier,
   reverseLayout: Boolean,
+  hoverState: ScrollbarHoverState?,
 ) = Unit
 
 @Composable
@@ -35,6 +36,7 @@ internal actual fun VerticalScrollbar(
   scrollState: ScrollState,
   modifier: Modifier,
   reverseLayout: Boolean,
+  hoverState: ScrollbarHoverState?,
 ) = Unit
 
 @Composable
@@ -42,4 +44,5 @@ internal actual fun VerticalScrollbar(
   gridState: LazyGridState,
   modifier: Modifier,
   reverseLayout: Boolean,
+  hoverState: ScrollbarHoverState?,
 ) = Unit

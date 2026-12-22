@@ -61,6 +61,8 @@ import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlResult
 import dev.sasikanth.rss.reader.resources.icons.Check
@@ -234,7 +236,11 @@ internal fun OpmlFeedSelectionSheet(
 
       HorizontalDivider(color = colorScheme.outlineVariant)
 
-      Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+      val scrollbarHoverState = rememberScrollbarHoverState()
+      Box(
+        modifier =
+          Modifier.fillMaxWidth().weight(1f, fill = false).trackScrollbarHover(scrollbarHoverState)
+      ) {
         LazyColumn(
           state = listState,
           modifier =
@@ -266,6 +272,7 @@ internal fun OpmlFeedSelectionSheet(
 
         VerticalScrollbar(
           listState = listState,
+          hoverState = scrollbarHoverState,
           modifier =
             Modifier.align(Alignment.CenterEnd)
               .fillMaxHeight()

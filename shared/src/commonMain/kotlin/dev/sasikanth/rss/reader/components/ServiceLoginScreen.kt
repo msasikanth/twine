@@ -180,10 +180,12 @@ internal fun ServiceLoginScreen(
     val density = LocalDensity.current
     val bottomFadePx = remember(density) { with(density) { 32.dp.toPx() } }
 
+    val scrollbarHoverState = rememberScrollbarHoverState()
     Box(
       modifier =
         Modifier.fillMaxSize()
           .padding(padding)
+          .trackScrollbarHover(scrollbarHoverState)
           .verticalAlphaEdgeFade(
             bottomFadeHeightPx = bottomFadePx,
             bottomAlphaProvider = { if (scrollState.canScrollForward) 1f else 0f },
@@ -268,6 +270,7 @@ internal fun ServiceLoginScreen(
 
       VerticalScrollbar(
         scrollState = scrollState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()

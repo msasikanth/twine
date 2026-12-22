@@ -96,6 +96,8 @@ import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TextField
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.groupselection.ui.CreateGroupStepContent
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionStepContent
@@ -259,8 +261,14 @@ private fun AddFeedContent(
         when (step) {
           AddFeedStep.FeedLink -> {
             val scrollState = rememberScrollState()
+            val scrollbarHoverState = rememberScrollbarHoverState()
             Column(modifier = Modifier.fillMaxWidth()) {
-              Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+              Box(
+                modifier =
+                  Modifier.weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .trackScrollbarHover(scrollbarHoverState)
+              ) {
                 Column(
                   modifier =
                     Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 24.dp)
@@ -276,6 +284,7 @@ private fun AddFeedContent(
 
                 VerticalScrollbar(
                   scrollState = scrollState,
+                  hoverState = scrollbarHoverState,
                   modifier =
                     Modifier.align(Alignment.CenterEnd)
                       .fillMaxHeight()
@@ -297,8 +306,14 @@ private fun AddFeedContent(
           AddFeedStep.FeedDetails -> {
             val detailsFeed = addedFeed ?: return@AnimatedContent
             val scrollState = rememberScrollState()
+            val scrollbarHoverState = rememberScrollbarHoverState()
             Column(modifier = Modifier.fillMaxWidth()) {
-              Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+              Box(
+                modifier =
+                  Modifier.weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .trackScrollbarHover(scrollbarHoverState)
+              ) {
                 Column(
                   modifier =
                     Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 24.dp)
@@ -316,6 +331,7 @@ private fun AddFeedContent(
 
                 VerticalScrollbar(
                   scrollState = scrollState,
+                  hoverState = scrollbarHoverState,
                   modifier =
                     Modifier.align(Alignment.CenterEnd)
                       .fillMaxHeight()

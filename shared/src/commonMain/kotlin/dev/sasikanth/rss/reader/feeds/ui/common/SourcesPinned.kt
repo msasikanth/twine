@@ -68,6 +68,8 @@ import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
@@ -124,8 +126,13 @@ internal fun LazyListScope.pinnedSources(
           },
         )
 
+      val scrollbarHoverState = rememberScrollbarHoverState()
       Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).animateItem()
+        modifier =
+          Modifier.fillMaxWidth()
+            .padding(top = 12.dp, bottom = 16.dp)
+            .animateItem()
+            .trackScrollbarHover(scrollbarHoverState)
       ) {
         LazyRow(
           state = lazyListState,
@@ -175,6 +182,7 @@ internal fun LazyListScope.pinnedSources(
 
         HorizontalScrollbar(
           listState = lazyListState,
+          hoverState = scrollbarHoverState,
           modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 16.dp),
         )
       }

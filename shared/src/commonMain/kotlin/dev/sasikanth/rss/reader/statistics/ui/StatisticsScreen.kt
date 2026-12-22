@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.FeedReadCount
 import dev.sasikanth.rss.reader.core.model.local.HourlyReadingActivity
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
@@ -153,7 +155,8 @@ private fun StatisticsContent(
             modifier = Modifier.restrictContentWidth().padding(padding).padding(horizontal = 24.dp)
           )
         } else {
-          Box(modifier = Modifier.fillMaxSize()) {
+          val scrollbarHoverState = rememberScrollbarHoverState()
+          Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
             LazyColumn(
               state = listState,
               modifier =
@@ -267,6 +270,7 @@ private fun StatisticsContent(
 
             VerticalScrollbar(
               listState = listState,
+              hoverState = scrollbarHoverState,
               modifier =
                 Modifier.align(Alignment.CenterEnd)
                   .fillMaxHeight()

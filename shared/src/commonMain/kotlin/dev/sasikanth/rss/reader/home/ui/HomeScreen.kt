@@ -114,6 +114,8 @@ import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -1168,11 +1170,13 @@ private fun HomeContent(
               }
             }
             else -> {
+              val scrollbarHoverState = rememberScrollbarHoverState()
               PullToRefreshContent(
                 pullToRefreshState = pullToRefreshState,
                 isRefreshing = state.isSyncing,
                 paddingValues = paddingValues,
                 onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
+                modifier = Modifier.trackScrollbarHover(scrollbarHoverState),
               ) {
                 val topFadeDistancePx = with(density) { 56.dp.toPx() }
                 val bottomFadeHeightPx = with(density) { 96.dp.toPx() }
@@ -1251,6 +1255,7 @@ private fun HomeContent(
 
                 VerticalScrollbar(
                   listState = postsListState,
+                  hoverState = scrollbarHoverState,
                   modifier =
                     Modifier.align(Alignment.CenterEnd)
                       .fillMaxHeight()
@@ -1642,9 +1647,11 @@ private fun PullToRefreshContent(
   isRefreshing: Boolean,
   paddingValues: PaddingValues,
   onRefresh: () -> Unit,
+  modifier: Modifier = Modifier,
   content: @Composable BoxScope.() -> Unit,
 ) {
   TwinePullToRefreshBox(
+    modifier = modifier,
     state = pullToRefreshState,
     isRefreshing = isRefreshing,
     onRefresh = onRefresh,

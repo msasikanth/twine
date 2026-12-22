@@ -37,6 +37,7 @@ internal expect fun VerticalScrollbar(
   listState: LazyListState,
   modifier: Modifier = Modifier,
   reverseLayout: Boolean = false,
+  hoverState: ScrollbarHoverState? = null,
 )
 
 @Composable
@@ -44,6 +45,7 @@ internal expect fun VerticalScrollbar(
   scrollState: ScrollState,
   modifier: Modifier = Modifier,
   reverseLayout: Boolean = false,
+  hoverState: ScrollbarHoverState? = null,
 )
 
 @Composable
@@ -51,6 +53,7 @@ internal expect fun VerticalScrollbar(
   gridState: LazyGridState,
   modifier: Modifier = Modifier,
   reverseLayout: Boolean = false,
+  hoverState: ScrollbarHoverState? = null,
 )
 
 internal data class ScrollbarItemInfo(val index: Int, val key: Any?, val offset: Int, val size: Int)

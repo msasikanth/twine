@@ -71,6 +71,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.BlockedWord
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.DeleteOutline
@@ -124,7 +126,8 @@ fun BlockedWordsScreen(
     }
 
     val listState = rememberLazyListState()
-    Box(modifier = Modifier.fillMaxSize()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
       LazyColumn(
         state = listState,
         modifier =
@@ -299,6 +302,7 @@ fun BlockedWordsScreen(
 
       VerticalScrollbar(
         listState = listState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()

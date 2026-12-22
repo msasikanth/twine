@@ -94,6 +94,8 @@ import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.feed.FeedEvent
 import dev.sasikanth.rss.reader.feed.FeedState
@@ -234,7 +236,8 @@ internal fun FeedInfoSheetContent(
     when (currentStep) {
       FeedInfoStep.Details -> {
         val scrollState = rememberScrollState()
-        Box(modifier = Modifier.fillMaxWidth()) {
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(modifier = Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
           Column(modifier = Modifier.fillMaxWidth().verticalScroll(scrollState)) {
             if (feed != null) {
               FeedIconPicker(
@@ -345,6 +348,7 @@ internal fun FeedInfoSheetContent(
 
           VerticalScrollbar(
             scrollState = scrollState,
+            hoverState = scrollbarHoverState,
             modifier =
               Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()

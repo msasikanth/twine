@@ -54,6 +54,8 @@ import dev.sasikanth.rss.reader.components.LocalNetworkPermissionDialog
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
@@ -248,7 +250,8 @@ private fun SettingsServicesContent(
     contentColor = Color.Unspecified,
     content = { padding ->
       val listState = rememberLazyListState()
-      Box(modifier = Modifier.fillMaxSize()) {
+      val scrollbarHoverState = rememberScrollbarHoverState()
+      Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
         LazyColumn(
           state = listState,
           modifier =
@@ -407,6 +410,7 @@ private fun SettingsServicesContent(
 
         VerticalScrollbar(
           listState = listState,
+          hoverState = scrollbarHoverState,
           modifier =
             Modifier.align(Alignment.CenterEnd)
               .fillMaxHeight()

@@ -80,6 +80,8 @@ import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.discovery.DiscoveryFeedCadence
 import dev.sasikanth.rss.reader.discovery.DiscoveryFeedPreviewState
@@ -288,8 +290,12 @@ internal fun DiscoveryFeedPreviewSheetBody(
   val host = remember(displayHomepage, feed.link) { displayHost(displayHomepage, feed.link) }
 
   val scrollState = rememberScrollState()
+  val scrollbarHoverState = rememberScrollbarHoverState()
   Column(modifier = modifier.fillMaxWidth()) {
-    Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+    Box(
+      modifier =
+        Modifier.weight(1f, fill = false).fillMaxWidth().trackScrollbarHover(scrollbarHoverState)
+    ) {
       Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(scrollState).padding(vertical = 8.dp)
       ) {
@@ -461,6 +467,7 @@ internal fun DiscoveryFeedPreviewSheetBody(
 
       VerticalScrollbar(
         scrollState = scrollState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()

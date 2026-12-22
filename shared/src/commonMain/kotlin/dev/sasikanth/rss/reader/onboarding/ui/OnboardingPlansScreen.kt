@@ -59,6 +59,8 @@ import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.OutlinedButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.onboarding.OnboardingPlansViewModel
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Check
@@ -155,10 +157,12 @@ private fun OnboardingPlansContent(
     val bottomFadePx = remember(density) { with(density) { 32.dp.toPx() } }
 
     Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+      val scrollbarHoverState = rememberScrollbarHoverState()
       Box(
         modifier =
           Modifier.weight(1f)
             .fillMaxWidth()
+            .trackScrollbarHover(scrollbarHoverState)
             .verticalAlphaEdgeFade(
               bottomFadeHeightPx = bottomFadePx,
               bottomAlphaProvider = { if (scrollState.canScrollForward) 1f else 0f },
@@ -313,6 +317,7 @@ private fun OnboardingPlansContent(
 
         VerticalScrollbar(
           scrollState = scrollState,
+          hoverState = scrollbarHoverState,
           modifier =
             Modifier.align(Alignment.CenterEnd)
               .fillMaxHeight()

@@ -47,6 +47,8 @@ import dev.sasikanth.rss.reader.components.AppIconPreview
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.displayName
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -131,7 +133,11 @@ internal fun AppIconPickerContent(
       style = MaterialTheme.typography.titleLarge,
     )
 
-    Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(
+      modifier =
+        Modifier.fillMaxWidth().weight(1f, fill = false).trackScrollbarHover(scrollbarHoverState)
+    ) {
       LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = 76.dp),
@@ -200,6 +206,7 @@ internal fun AppIconPickerContent(
 
       VerticalScrollbar(
         gridState = gridState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()

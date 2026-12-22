@@ -109,7 +109,14 @@ internal fun TypefacePickerRow(
   val topPadding = contentPadding.calculateTopPadding()
   val bottomPadding = contentPadding.calculateBottomPadding()
 
-  Column(modifier = modifier.fillMaxWidth().padding(top = topPadding, bottom = bottomPadding)) {
+  val scrollbarHoverState = rememberScrollbarHoverState()
+  Column(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .padding(top = topPadding, bottom = bottomPadding)
+        .trackScrollbarHover(scrollbarHoverState)
+  ) {
     LazyRow(
       state = typefaceListState,
       modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(typefaceListState),
@@ -171,6 +178,7 @@ internal fun TypefacePickerRow(
 
     HorizontalScrollbar(
       listState = typefaceListState,
+      hoverState = scrollbarHoverState,
       modifier = Modifier.fillMaxWidth().padding(start = startPadding, top = 8.dp, end = endPadding),
     )
   }

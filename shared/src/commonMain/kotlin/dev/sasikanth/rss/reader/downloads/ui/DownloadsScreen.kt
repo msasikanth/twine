@@ -78,6 +78,8 @@ import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.AsyncImage
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ActiveAudioDownloadItem
 import dev.sasikanth.rss.reader.core.model.local.AudioDownloadStatus
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
@@ -305,7 +307,13 @@ private fun DownloadsContent(
     },
     content = { padding ->
       if (hasAnyItems) {
-        Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(top = padding.calculateTopPadding())
+              .trackScrollbarHover(scrollbarHoverState)
+        ) {
           LazyColumn(
             modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
             contentPadding =
@@ -425,6 +433,7 @@ private fun DownloadsContent(
 
           VerticalScrollbar(
             listState = listState,
+            hoverState = scrollbarHoverState,
             modifier =
               Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()

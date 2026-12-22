@@ -115,6 +115,8 @@ import dev.sasikanth.rss.reader.components.TextField as TwineTextField
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
@@ -400,7 +402,8 @@ private fun SearchContent(
       }
     },
     content = { padding ->
-      Box(modifier = Modifier.fillMaxSize()) {
+      val scrollbarHoverState = rememberScrollbarHoverState()
+      Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
         LaunchedEffect(state.activeSearch) {
           if (listState.firstVisibleItemIndex > 0) {
             listState.animateScrollToItem(0)
@@ -451,6 +454,7 @@ private fun SearchContent(
 
             VerticalScrollbar(
               listState = savedSearchesListState,
+              hoverState = scrollbarHoverState,
               modifier =
                 Modifier.align(Alignment.CenterEnd)
                   .fillMaxHeight()
@@ -543,6 +547,7 @@ private fun SearchContent(
 
             VerticalScrollbar(
               listState = listState,
+              hoverState = scrollbarHoverState,
               modifier =
                 Modifier.align(Alignment.CenterEnd)
                   .fillMaxHeight()
@@ -821,7 +826,13 @@ private fun SourcePicker(
           )
         }
       } else {
-        Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .weight(1f, fill = false)
+              .trackScrollbarHover(scrollbarHoverState)
+        ) {
           LazyColumn(
             modifier =
               Modifier.fillMaxWidth()
@@ -861,6 +872,7 @@ private fun SourcePicker(
 
           VerticalScrollbar(
             listState = activeListState,
+            hoverState = scrollbarHoverState,
             modifier =
               Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()

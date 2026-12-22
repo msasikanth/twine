@@ -127,6 +127,8 @@ import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.AudioDownloadsSummary
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -506,7 +508,8 @@ private fun ExpandedDrawerContent(
     }
 
   Column(modifier = Modifier.fillMaxWidth().fillMaxHeight().then(startInsetModifier)) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
       val density = LocalDensity.current
       var contextActionsBarHeightPx by remember { mutableIntStateOf(0) }
       val contextActionsBarHeight = with(density) { contextActionsBarHeightPx.toDp() }
@@ -906,6 +909,7 @@ private fun ExpandedDrawerContent(
 
       VerticalScrollbar(
         listState = lazyListState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()

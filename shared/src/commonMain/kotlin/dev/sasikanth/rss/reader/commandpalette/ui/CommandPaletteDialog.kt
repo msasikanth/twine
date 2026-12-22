@@ -89,6 +89,8 @@ import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
@@ -387,7 +389,13 @@ internal fun CommandPaletteDialog(
               )
             }
           } else {
-            Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            val scrollbarHoverState = rememberScrollbarHoverState()
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .weight(1f, fill = false)
+                  .trackScrollbarHover(scrollbarHoverState)
+            ) {
               LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxWidth(),
@@ -429,6 +437,7 @@ internal fun CommandPaletteDialog(
 
               VerticalScrollbar(
                 listState = listState,
+                hoverState = scrollbarHoverState,
                 modifier =
                   Modifier.align(Alignment.CenterEnd)
                     .fillMaxHeight()

@@ -62,6 +62,8 @@ import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
 import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.main.ui.toMainDestination
@@ -180,7 +182,8 @@ internal fun NavigationDrawerConfigContent(
     }
 
     val scrollState = rememberScrollState()
-    Box(modifier = Modifier.fillMaxWidth()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(modifier = Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
       Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(scrollState).padding(bottom = 24.dp)
       ) {
@@ -215,6 +218,7 @@ internal fun NavigationDrawerConfigContent(
 
       VerticalScrollbar(
         scrollState = scrollState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()

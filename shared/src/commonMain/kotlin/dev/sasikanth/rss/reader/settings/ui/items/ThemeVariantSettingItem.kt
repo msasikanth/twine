@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.ThemeVariantIconButton
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.availableThemeVariants
@@ -58,7 +60,11 @@ internal fun ThemeVariantSettingItem(
   val selectedIndex = themeVariantListIndex(availableVariants, selectedThemeVariant)
   val themeVariantListState = rememberSelectionListState(selectedIndex)
 
-  Column(modifier = modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+  val scrollbarHoverState = rememberScrollbarHoverState()
+  Column(
+    modifier =
+      modifier.fillMaxWidth().padding(vertical = 16.dp).trackScrollbarHover(scrollbarHoverState)
+  ) {
     LazyRow(
       state = themeVariantListState,
       modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(themeVariantListState),
@@ -111,6 +117,7 @@ internal fun ThemeVariantSettingItem(
 
     HorizontalScrollbar(
       listState = themeVariantListState,
+      hoverState = scrollbarHoverState,
       modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, end = 24.dp),
     )
   }
