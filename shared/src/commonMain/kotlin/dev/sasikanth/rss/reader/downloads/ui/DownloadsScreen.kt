@@ -87,6 +87,7 @@ import dev.sasikanth.rss.reader.downloads.DownloadsViewModel
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.rememberPostListKeyboardSelection
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
@@ -149,6 +150,7 @@ internal fun DownloadsScreen(
   onDownloadsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
+  shortcutsEnabled: Boolean = true,
 ) {
   val state by downloadsViewModel.state.collectAsStateWithLifecycle()
   val activeReaderPostId by downloadsViewModel.activeReaderPostId.collectAsStateWithLifecycle()
@@ -168,6 +170,7 @@ internal fun DownloadsScreen(
     onDownloadsAvailabilityChanged = onDownloadsAvailabilityChanged,
     onAutoSelectFirstPost = onAutoSelectFirstPost,
     canAutoSelectFirstPost = canAutoSelectFirstPost,
+    shortcutsEnabled = shortcutsEnabled,
   )
 }
 
@@ -186,6 +189,7 @@ private fun DownloadsContent(
   onDownloadsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
+  shortcutsEnabled: Boolean = true,
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
@@ -225,6 +229,23 @@ private fun DownloadsContent(
       else -> PaneContentAvailability.Loading
     }
   LaunchedEffect(availability) { currentOnAvailabilityChanged(availability) }
+
+  val completedHeaderOffset =
+    (if (inProgressDownloads.isNotEmpty()) 1 + inProgressDownloads.size else 0) +
+      (if (failedDownloads.isNotEmpty()) 1 + failedDownloads.size else 0) +
+      (if (hasCompleted && state.summary.completedCount > 0) 1 else 0)
+
+  val selectedPostIndex =
+    rememberPostListKeyboardSelection(
+      postsProvider = { downloadedPosts },
+      listState = listState,
+      enabled = shortcutsEnabled && hasCompleted,
+      headerOffset = completedHeaderOffset,
+      onOpenPost = openPost,
+      onToggleBookmark = { post -> dispatch(DownloadsEvent.OnPostBookmarkClick(post)) },
+      onToggleRead = { post -> dispatch(DownloadsEvent.UpdatePostReadStatus(post.id, !post.read)) },
+      onOpenInBrowser = { post -> coroutineScope.launch { linkHandler.openLink(post.link) } },
+    )
 
   LaunchedEffect(canAutoSelectFirstPost, downloadedPosts) {
     if (!canAutoSelectFirstPost) return@LaunchedEffect
@@ -365,7 +386,9 @@ private fun DownloadsContent(
                     ?.let { formatFileSize(it) }
                 PostListItem(
                   item = post,
-                  highlighted = isExpandedWidth && post.id == activeReaderPostId,
+                  highlighted =
+                    (isExpandedWidth && post.id == activeReaderPostId) ||
+                      index == selectedPostIndex,
                   onClick = { openPost(index, post) },
                   onPostBookmarkClick = { dispatch(DownloadsEvent.OnPostBookmarkClick(post)) },
                   onPostCommentsClick = {

@@ -93,6 +93,7 @@ import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.resources.icons.Add
+import dev.sasikanth.rss.reader.resources.icons.ArticleShortcut
 import dev.sasikanth.rss.reader.resources.icons.Bookmark
 import dev.sasikanth.rss.reader.resources.icons.Changelog
 import dev.sasikanth.rss.reader.resources.icons.CheckCircle
@@ -124,6 +125,7 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.blockedWords
 import twine.shared.generated.resources.bookmarks
+import twine.shared.generated.resources.cdLoadFullArticle
 import twine.shared.generated.resources.commandCycleTheme
 import twine.shared.generated.resources.commandHideSidebar
 import twine.shared.generated.resources.commandPaletteClear
@@ -599,6 +601,7 @@ private fun rememberStaticCommandPaletteEntries(
   val toggleReadLabel = stringResource(Res.string.commandToggleReadStatus)
   val openInBrowserLabel = stringResource(Res.string.keyboardShortcutsOpenInBrowser)
   val readerSettingsLabel = stringResource(Res.string.readerSettings)
+  val toggleFullArticleLabel = stringResource(Res.string.cdLoadFullArticle)
 
   return remember(
     menuState.isSideNavigationAvailable,
@@ -630,6 +633,7 @@ private fun rememberStaticCommandPaletteEntries(
     toggleReadLabel,
     openInBrowserLabel,
     readerSettingsLabel,
+    toggleFullArticleLabel,
   ) {
     buildList {
       add(
@@ -784,6 +788,15 @@ private fun rememberStaticCommandPaletteEntries(
             title = readerSettingsLabel,
             keywords = listOf("font", "reader", "appearance", "typography"),
             shortcutLabel = "S",
+          )
+        )
+        add(
+          CommandPaletteEntry.Action(
+            command = AppCommand.ReaderToggleFullArticle,
+            icon = TwineIcons.ArticleShortcut,
+            title = toggleFullArticleLabel,
+            keywords = listOf("full", "article", "reader", "content", "fetch"),
+            shortcutLabel = "F",
           )
         )
       }

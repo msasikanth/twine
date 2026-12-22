@@ -924,4 +924,9 @@
   <string name="settingsArticleVoiceReady">%1$s • %2$s</string>
   <string name="settingsArticleVoiceRemoveTitle">Remove voice model?</string>
   <string name="settingsArticleVoiceRemoveMessage">You can download it again anytime to listen to articles.</string>
+  <string name="imageViewerZoomIn">Zoom in</string>
+  <string name="imageViewerZoomOut">Zoom out</string>
+  <string name="imageViewerResetZoom">Reset zoom</string>
+  <string name="keyboardShortcutsScrollDown">Scroll down</string>
+  <string name="keyboardShortcutsPlayPause">Play / pause</string>
 </resources>

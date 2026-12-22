@@ -91,6 +91,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sasikanth.rss.reader.commands.AppCommand
+import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ConfirmFeedDeleteDialog
@@ -120,6 +122,7 @@ import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.RSS
+import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
@@ -154,6 +157,7 @@ import twine.shared.generated.resources.discoveryOnboardingContinue
 import twine.shared.generated.resources.discoveryOnboardingLimitOnly
 import twine.shared.generated.resources.discoveryOnboardingSelectMore
 import twine.shared.generated.resources.discoveryOnboardingTitle
+import twine.shared.generated.resources.discoveryRefresh
 import twine.shared.generated.resources.discoverySearchAllCategories
 import twine.shared.generated.resources.discoverySearchHintWithUrl
 import twine.shared.generated.resources.discoveryTitle
@@ -251,6 +255,16 @@ private fun DiscoveryContent(
     remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
 
   LaunchedEffect(state.selectedCategory) { listState.scrollToItem(0) }
+
+  CommandHandler(enabled = !showDoneButton) { command ->
+    when (command) {
+      AppCommand.RefreshFeeds -> {
+        dispatch(DiscoveryEvent.Refresh)
+        true
+      }
+      else -> false
+    }
+  }
 
   Scaffold(
     modifier = modifier,
@@ -555,6 +569,29 @@ private fun DiscoveryTopBar(
           },
         navigationIconLabel =
           stringResource(if (useMenuIcon) Res.string.moreMenuOptions else Res.string.buttonGoBack),
+        actions = {
+          if (platform is Platform.Desktop) {
+            if (state.isRefreshing) {
+              Box(
+                modifier = Modifier.padding(end = 12.dp).size(40.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                CircularProgressIndicator(
+                  modifier = Modifier.requiredSize(20.dp),
+                  strokeWidth = 2.dp,
+                  color = colorScheme.primary,
+                )
+              }
+            } else {
+              CircularIconButton(
+                modifier = Modifier.padding(end = 12.dp),
+                icon = TwineIcons.Refresh,
+                label = stringResource(Res.string.discoveryRefresh),
+                onClick = { dispatch(DiscoveryEvent.Refresh) },
+              )
+            }
+          }
+        },
       )
     }
 

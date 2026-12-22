@@ -130,6 +130,7 @@ import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.rememberPostListKeyboardSelection
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.resources.icons.All
@@ -199,6 +200,7 @@ internal fun SearchScreen(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   onSearchResultsEmpty: () -> Unit = {},
+  shortcutsEnabled: Boolean = true,
 ) {
   val state by searchViewModel.state.collectAsStateWithLifecycle()
   val activeReaderPostId by searchViewModel.activeReaderPostId.collectAsStateWithLifecycle()
@@ -218,6 +220,7 @@ internal fun SearchScreen(
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
     onSearchResultsEmpty = onSearchResultsEmpty,
+    shortcutsEnabled = shortcutsEnabled,
   )
 }
 
@@ -237,6 +240,7 @@ private fun SearchContent(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   onSearchResultsEmpty: () -> Unit = {},
+  shortcutsEnabled: Boolean = true,
 ) {
   val listState = rememberLazyListState()
   val savedSearchesListState = rememberLazyListState()
@@ -286,6 +290,41 @@ private fun SearchContent(
       currentOnSearchResultsEmpty()
     }
   }
+
+  val openSearchPost: (Int, ResolvedPost) -> Unit = { index, post ->
+    val activeSearch = state.activeSearch
+    val activeFilters = activeSearch?.filters ?: state.filters
+    openPost(
+      ReaderScreenArgs.FromScreen.Search(
+        searchQuery = activeSearch?.query ?: searchQueryState.text.toString(),
+        sortOrder = activeSearch?.sortOrder ?: searchSortOrder,
+        sourceIds = activeSearch?.sourceIds.orEmpty(),
+        onlyBookmarked = activeFilters.onlyBookmarked,
+        onlyUnread = activeFilters.readStatus == SearchReadStatus.Unread,
+        filters = activeFilters,
+      ),
+      index,
+      post,
+    )
+  }
+
+  val selectedPostIndex =
+    rememberPostListKeyboardSelection(
+      postsProvider = { searchResults },
+      listState = listState,
+      enabled =
+        shortcutsEnabled &&
+          !isLoading &&
+          !isNoResults &&
+          state.hasActiveSearch &&
+          searchResults.itemCount > 0,
+      headerOffset = 1,
+      resetKey = state.activeSearch,
+      onOpenPost = openSearchPost,
+      onToggleBookmark = { post -> dispatch(SearchEvent.OnPostBookmarkClick(post)) },
+      onToggleRead = { post -> dispatch(SearchEvent.UpdatePostReadStatus(post.id, !post.read)) },
+      onOpenInBrowser = { post -> coroutineScope.launch { linkHandler.openLink(post.link) } },
+    )
 
   var showFiltersSheet by remember { mutableStateOf(false) }
   var showSourcePicker by remember { mutableStateOf(false) }
@@ -466,23 +505,10 @@ private fun SearchContent(
                   PostListItem(
                     modifier = Modifier.animateItem(),
                     item = post,
-                    highlighted = isExpandedWidth && post.id == activeReaderPostId,
-                    onClick = {
-                      val activeSearch = state.activeSearch
-                      val activeFilters = activeSearch?.filters ?: state.filters
-                      openPost(
-                        ReaderScreenArgs.FromScreen.Search(
-                          searchQuery = activeSearch?.query ?: searchQueryState.text.toString(),
-                          sortOrder = activeSearch?.sortOrder ?: searchSortOrder,
-                          sourceIds = activeSearch?.sourceIds.orEmpty(),
-                          onlyBookmarked = activeFilters.onlyBookmarked,
-                          onlyUnread = activeFilters.readStatus == SearchReadStatus.Unread,
-                          filters = activeFilters,
-                        ),
-                        index,
-                        post,
-                      )
-                    },
+                    highlighted =
+                      (isExpandedWidth && post.id == activeReaderPostId) ||
+                        index == selectedPostIndex,
+                    onClick = { openSearchPost(index, post) },
                     onPostBookmarkClick = { dispatch(SearchEvent.OnPostBookmarkClick(post)) },
                     onPostCommentsClick = {
                       post.commentsLink?.let { coroutineScope.launch { linkHandler.openLink(it) } }
@@ -795,42 +821,51 @@ private fun SourcePicker(
           )
         }
       } else {
-        LazyColumn(
-          modifier =
-            Modifier.fillMaxWidth()
-              .weight(1f, fill = false)
-              .edgeToEdgeBottomFade(
-                scrollableState = activeListState,
-                includeNavigationBarInset = false,
-                fadeColor = colorScheme.surfaceContainerLow,
-              ),
-          state = activeListState,
-          contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-        ) {
-          if (!isSearching) {
-            item(key = "all_sources", contentType = "AllSourcesItem") {
-              AllSourcesPickerItem(
-                selected = selectedSourceId == null,
-                onClick = { onSourceSelected(null) },
-              )
+        Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+          LazyColumn(
+            modifier =
+              Modifier.fillMaxWidth()
+                .edgeToEdgeBottomFade(
+                  scrollableState = activeListState,
+                  includeNavigationBarInset = false,
+                  fadeColor = colorScheme.surfaceContainerLow,
+                ),
+            state = activeListState,
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+          ) {
+            if (!isSearching) {
+              item(key = "all_sources", contentType = "AllSourcesItem") {
+                AllSourcesPickerItem(
+                  selected = selectedSourceId == null,
+                  onClick = { onSourceSelected(null) },
+                )
+              }
+            }
+
+            items(
+              count = sourceItems.itemCount,
+              key = sourceItems.itemKey { it.id },
+              contentType = { sourceItems.peek(it)?.sourceType },
+            ) { index ->
+              val source = sourceItems[index]
+              if (source != null) {
+                val isSelected = source.id == selectedSourceId
+                SourcePickerItem(
+                  source = source,
+                  selected = isSelected,
+                  onClick = { onSourceSelected(if (isSelected) null else source) },
+                )
+              }
             }
           }
 
-          items(
-            count = sourceItems.itemCount,
-            key = sourceItems.itemKey { it.id },
-            contentType = { sourceItems.peek(it)?.sourceType },
-          ) { index ->
-            val source = sourceItems[index]
-            if (source != null) {
-              val isSelected = source.id == selectedSourceId
-              SourcePickerItem(
-                source = source,
-                selected = isSelected,
-                onClick = { onSourceSelected(if (isSelected) null else source) },
-              )
-            }
-          }
+          VerticalScrollbar(
+            listState = activeListState,
+            modifier =
+              Modifier.align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+          )
         }
       }
     }

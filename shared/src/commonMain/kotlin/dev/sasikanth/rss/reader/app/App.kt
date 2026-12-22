@@ -1411,7 +1411,8 @@ fun App(
             AppCommand.ReaderToggleBookmark,
             AppCommand.ReaderToggleRead,
             AppCommand.ReaderOpenInBrowser,
-            AppCommand.ReaderToggleSettings -> false
+            AppCommand.ReaderToggleSettings,
+            AppCommand.ReaderToggleFullArticle -> false
           }
         }
 

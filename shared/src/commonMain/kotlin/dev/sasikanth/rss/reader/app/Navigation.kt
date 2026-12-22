@@ -437,6 +437,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              shortcutsEnabled = isMainActive,
               onSearchResultsEmpty = {
                 val topReader = navigator.backStack.lastOrNull() as? Screen.Reader
                 if (
@@ -457,6 +458,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              shortcutsEnabled = isMainActive,
               onBookmarksAvailabilityChanged = { foldablePaneHostState.bookmarksAvailability = it },
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
@@ -477,6 +479,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              shortcutsEnabled = isMainActive,
               onDownloadsAvailabilityChanged = { foldablePaneHostState.downloadsAvailability = it },
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
