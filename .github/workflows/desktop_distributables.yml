@@ -9,7 +9,7 @@ on:
         description: "Tramline input"
         required: false
       app_store_only:
-        description: "Build only the Mac App Store package, skipping DMG/MSI/DEB"
+        description: "Build only the Mac App Store package, skipping DMG/MSI/DEB/AppImage"
         type: boolean
         default: false
       upload_to_app_store:
@@ -269,7 +269,7 @@ jobs:
         run: gh release upload ${{ github.event.release.tag_name }} desktopApp/build/compose/binaries/main-release/msi/*.msi --clobber
 
   build-linux:
-    name: Build Linux DEB
+    name: Build Linux DEB and AppImage
     runs-on: ubuntu-latest
     needs: version
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.app_store_only }}
@@ -285,15 +285,34 @@ jobs:
           distribution: zulu
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
-      - name: Build DEB
-        run: ./gradlew :desktopApp:packageReleaseDeb --no-daemon
-      - name: Upload DEB
+      - name: Build DEB and release distributable
+        run: ./gradlew :desktopApp:packageReleaseDeb :desktopApp:createReleaseDistributable --no-daemon
+      - name: Build AppImage
+        run: scripts/package_linux_appimage.sh "${{ needs.version.outputs.name }}"
+      - name: Verify AppImage
+        run: |
+          APPIMAGE="$(realpath desktopApp/build/compose/binaries/main-release/appimage/*.AppImage)"
+          test -x "$APPIMAGE"
+          VERIFY_DIR="$(mktemp -d)"
+          trap 'rm -rf "$VERIFY_DIR"' EXIT
+          (cd "$VERIFY_DIR" && "$APPIMAGE" --appimage-extract >/dev/null)
+          test -x "$VERIFY_DIR/squashfs-root/AppRun"
+          test -f "$VERIFY_DIR/squashfs-root/dev.sasikanth.rss.reader.desktop"
+          test -e "$VERIFY_DIR/squashfs-root/.DirIcon"
+          test -x "$VERIFY_DIR/squashfs-root/opt/twine/bin/Twine"
+      - name: Upload Linux packages
         uses: actions/upload-artifact@v7
         with:
           name: Twine-Linux
-          path: desktopApp/build/compose/binaries/main-release/deb/*.deb
-      - name: Upload DEB to GitHub Release
+          path: |
+            desktopApp/build/compose/binaries/main-release/deb/*.deb
+            desktopApp/build/compose/binaries/main-release/appimage/*.AppImage
+      - name: Upload Linux packages to GitHub Release
         if: github.event_name == 'release'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ${{ github.event.release.tag_name }} desktopApp/build/compose/binaries/main-release/deb/*.deb --clobber
+        run: |
+          gh release upload ${{ github.event.release.tag_name }} \
+            desktopApp/build/compose/binaries/main-release/deb/*.deb \
+            desktopApp/build/compose/binaries/main-release/appimage/*.AppImage \
+            --clobber
