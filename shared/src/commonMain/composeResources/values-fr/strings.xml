@@ -59,12 +59,6 @@
   <string name="readerCollapseScreen">Réduire le lecteur</string>
   <string name="settings">Paramètres</string>
   <string name="settingsAppearanceAndLayout">Apparence &amp; mise en page</string>
-  <string name="settingsAppearanceAndLayoutSubtitle">Personnaliser l'apparence de Twine</string>
-  <string name="settingsFeaturesAndBehaviors">Fonctionnalités &amp; comportements</string>
-  <string name="settingsFeaturesAndBehaviorsSubtitle">Personnaliser le fonctionnement de Twine</string>
-  <string name="settingsServicesAndSync">Services &amp; synchronisation</string>
-  <string name="settingsServicesAndSyncSubtitle">Gérer les services RSS</string>
-  <string name="settingsAppInfoAndFeedback">Informations sur l'appli &amp; commentaires</string>
   <string name="moreMenuOptions">Autres options du menu</string>
   <string name="settingsHeaderBehaviour">Comportement</string>
   <string name="settingsHeaderReadingAndBrowsing">Lecture &amp; navigation</string>
@@ -81,7 +75,6 @@
   <string name="settingsReportIssue">Signaler un problème</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">À propos</string>
-  <string name="settingsAboutSubtitle">Découvrez les auteurs</string>
   <string name="settingsOpmlImport">Import</string>
   <string name="settingsOpmlExport">Export</string>
   <string name="settingsOpmlImporting">Importation… %1$d%</string>
@@ -142,7 +135,6 @@
   <string name="tagSaveButton">Sauvegarder</string>
   <string name="deleteTagTitle">Supprimer l'étiquette ?</string>
   <string name="deleteTagDesc">L'étiquette sera supprimée et retirée de tous les flux auxquels elle est assignée. Vos flux ne seront pas supprimés</string>
-  <string name="settingsHeaderData">Données</string>
   <string name="settingsDeleteAppDataTitle">Supprimer les données de l'application</string>
   <string name="settingsDeleteAppDataSubtitle">Effacez tous vos flux, paramètres et cache d'images. Vous serez également déconnecté.</string>
   <string name="settingsDeleteAppDataDialogTitle">Supprimer les données de l'application ?</string>
@@ -215,6 +207,8 @@
   <string name="twinePremiumSubscribedDesc">Vous êtes abonné à Twine premium.\nMerci de votre soutien ❤️</string>
   <string name="readerCustomisationsTypeface">Police</string>
   <string name="themeVariantColorScheme">Palette de couleurs</string>
+  <string name="themeVariantDynamic">Dynamique</string>
+  <string name="themeVariantSystemDynamic">Material You</string>
   <string name="postsFilter">Filtre des publications</string>
   <string name="postsSortBy">Trier par</string>
   <string name="postsSortByPostDate">Date de publication</string>
