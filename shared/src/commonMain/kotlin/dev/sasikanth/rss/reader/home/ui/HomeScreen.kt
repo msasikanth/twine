@@ -60,8 +60,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -117,6 +115,7 @@ import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
+import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.Feed
@@ -1697,26 +1696,14 @@ private fun PullToRefreshContent(
   onRefresh: () -> Unit,
   content: @Composable BoxScope.() -> Unit,
 ) {
-  PullToRefreshBox(
+  TwinePullToRefreshBox(
     state = pullToRefreshState,
     isRefreshing = isRefreshing,
     onRefresh = onRefresh,
-    // Desktop has no pull gesture, but the indicator still follows isSyncing, so keyboard and
-    // background syncs get the same feedback as a pull on mobile.
     enabled = platform !is Platform.Desktop,
-    indicator = {
-      Indicator(
-        modifier =
-          Modifier.align(Alignment.TopCenter).padding(top = paddingValues.calculateTopPadding()),
-        isRefreshing = isRefreshing,
-        containerColor = AppTheme.colorScheme.surfaceContainerHigh,
-        color = AppTheme.colorScheme.primary,
-        state = pullToRefreshState,
-      )
-    },
-  ) {
-    content()
-  }
+    indicatorTopPadding = paddingValues.calculateTopPadding(),
+    content = content,
+  )
 }
 
 @Composable
