@@ -43,6 +43,11 @@ internal actual fun VerticalScrollbar(
   reverseLayout: Boolean,
 ) {
   val adapter = remember(listState) { MeasuredLazyListScrollbarAdapter(listState) }
+  val canScroll by
+    remember(listState) {
+      derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+    }
+  if (!canScroll) return
 
   DesktopVerticalScrollbar(
     adapter = adapter,
