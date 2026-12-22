@@ -41,7 +41,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -70,6 +69,7 @@ import androidx.window.core.layout.WindowSizeClass
 import coil3.size.Size
 import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.components.AlertDialog
+import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
@@ -92,6 +92,7 @@ import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.DeleteOutline
+import dev.sasikanth.rss.reader.resources.icons.DeleteSweep
 import dev.sasikanth.rss.reader.resources.icons.Download
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
@@ -271,16 +272,12 @@ private fun DownloadsContent(
         showNavigationIcon = showNavigationIcon,
         actions = {
           if (state.summary.hasAnyDownloads) {
-            TextButton(
-              modifier = Modifier.padding(end = 8.dp),
+            CircularIconButton(
+              modifier = Modifier.padding(end = 12.dp),
+              icon = TwineIcons.DeleteSweep,
+              label = stringResource(Res.string.downloadsClearAll),
               onClick = { showClearAllDialog = true },
-            ) {
-              Text(
-                text = stringResource(Res.string.downloadsClearAll),
-                style = MaterialTheme.typography.labelLarge,
-                color = colorScheme.onSurfaceVariant,
-              )
-            }
+            )
           }
         },
       )
