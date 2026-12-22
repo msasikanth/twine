@@ -75,6 +75,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -198,7 +199,6 @@ import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
-import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
 import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderTopBarOverlayModifier
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
@@ -207,6 +207,7 @@ import dev.sasikanth.rss.reader.ui.toSharedElementScope
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.CollectItemTransition
+import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
@@ -237,6 +238,12 @@ import twine.shared.generated.resources.readerPageCount
 private val ReaderActionsPanelShape = SmoothRoundedCornerShape(36.dp)
 private val PanelDarkMaterialColorScheme = darkColorScheme()
 private val PanelSizeTransformSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+
+private sealed interface ReaderSeedResolution {
+  data class Resolved(val color: Color?) : ReaderSeedResolution
+
+  data object Pending : ReaderSeedResolution
+}
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 @Composable
@@ -279,18 +286,46 @@ internal fun ReaderScreen(
   val pageBackdropVisibilityProviders = remember { mutableStateMapOf<String, () -> Float>() }
   val pageScrollStates = remember { mutableStateMapOf<String, LazyListState>() }
   val enrichedPodcastArtworkUrls = remember { mutableStateMapOf<String, String>() }
+  val readerOwnerToken = remember { Any() }
+  var extractedSeedVersion by remember { mutableIntStateOf(0) }
+  val failedSeedUrls = remember { mutableSetOf<String>() }
+  val inFlightSeedUrls = remember { mutableSetOf<String>() }
 
-  val defaultLightValues =
-    remember(appDynamicColorState) { appDynamicColorState.lightAppColorScheme.peekValues() }
-  val defaultDarkValues =
-    remember(appDynamicColorState) { appDynamicColorState.darkAppColorScheme.peekValues() }
-  val localArticleDynamicColorState =
-    rememberDynamicColorState(
-      defaultLightAppColorScheme = defaultLightValues,
-      defaultDarkAppColorScheme = defaultDarkValues,
-    )
-  val activeDynamicColorState =
-    if (useRootAmbientLayer) appDynamicColorState else localArticleDynamicColorState
+  val resolveSeedSync: (ResolvedPost?) -> ReaderSeedResolution = { post ->
+    if (post == null) {
+      ReaderSeedResolution.Pending
+    } else if (post.seedColor != null) {
+      ReaderSeedResolution.Resolved(Color(post.seedColor!!))
+    } else {
+      val seedUrl =
+        post.resolveDynamicThemeSeedUrl(enrichedCoverArtUrl = enrichedPodcastArtworkUrls[post.id])
+      if (seedUrl.isNullOrBlank()) {
+        ReaderSeedResolution.Resolved(null)
+      } else {
+        val cached = seedColorExtractor.cachedSeedColor(url = seedUrl)
+        if (cached != null) {
+          ReaderSeedResolution.Resolved(cached)
+        } else if (seedUrl in failedSeedUrls) {
+          ReaderSeedResolution.Resolved(null)
+        } else {
+          if (inFlightSeedUrls.add(seedUrl)) {
+            coroutineScope.launch {
+              try {
+                val extracted = seedColorExtractor.calculateSeedColor(url = seedUrl)
+                if (extracted == null) {
+                  failedSeedUrls.add(seedUrl)
+                }
+                extractedSeedVersion++
+              } finally {
+                inFlightSeedUrls.remove(seedUrl)
+              }
+            }
+          }
+          ReaderSeedResolution.Pending
+        }
+      }
+    }
+  }
 
   val readerLinkHandler = remember {
     object : UriHandler {
@@ -521,10 +556,7 @@ internal fun ReaderScreen(
     }
   }
 
-  // In a split layout the list pane keeps the app theme, so article-based dynamic colors
-  // in the reader pane would clash with it.
-  val isDynamicColorEnabled =
-    effectiveThemeVariant == ThemeVariant.Dynamic && !isUnexpandedFloatingPane && !isTwoPane
+  val isDynamicColorEnabled = effectiveThemeVariant == ThemeVariant.Dynamic
   val isSettledPostLoaded by
     remember(pagerState, posts, initialPost, targetInitialPage) {
       derivedStateOf {
@@ -539,31 +571,14 @@ internal fun ReaderScreen(
     }
 
   LaunchedEffect(
-    isDynamicColorEnabled,
-    shouldBlockImage,
-    useRootAmbientLayer,
-    activeDynamicColorState,
-    ambientBackdropController,
-  ) {
-    if (!isDynamicColorEnabled || shouldBlockImage) {
-      if (useRootAmbientLayer) {
-        ambientBackdropController.updateReaderSeedTransition(
-          fromSeedColor = null,
-          toSeedColor = null,
-          progress = 0f,
-        )
-      } else {
-        activeDynamicColorState.reset()
-      }
-    }
-  }
-
-  LaunchedEffect(
     pagerState,
     posts,
+    initialPost,
+    targetInitialPage,
     isDynamicColorEnabled,
     shouldBlockImage,
     hasInitialTransitionSettled,
+    enrichedPodcastArtworkUrls.size,
   ) {
     if (!isDynamicColorEnabled || shouldBlockImage) return@LaunchedEffect
 
@@ -575,20 +590,50 @@ internal fun ReaderScreen(
       }
       .distinctUntilChanged()
       .collect { (settledPage, itemCount, _) ->
-        if (itemCount == 0) return@collect
-        val pageRange =
-          if (hasInitialTransitionSettled) {
-            (settledPage - 1).coerceAtLeast(0)..(settledPage + 1).coerceAtMost(itemCount - 1)
+        val postsToWarm =
+          if (itemCount == 0) {
+            listOfNotNull(initialPost)
           } else {
-            settledPage.coerceIn(0, itemCount - 1)..settledPage.coerceIn(0, itemCount - 1)
+            val pageRange =
+              if (hasInitialTransitionSettled) {
+                (settledPage - 1).coerceAtLeast(0)..(settledPage + 1).coerceAtMost(itemCount - 1)
+              } else {
+                settledPage.coerceIn(0, itemCount - 1)..settledPage.coerceIn(0, itemCount - 1)
+              }
+            pageRange.mapNotNull { page ->
+              resolveReaderPagePost(
+                page = page,
+                pagedItemCount = itemCount,
+                getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+                initialPost = initialPost,
+                targetInitialPage = targetInitialPage,
+              )
+            }
           }
 
-        for (page in pageRange) {
-          val post = runCatching { posts.peek(page) }.getOrNull()
-          if (post?.seedColor == null) {
-            val seedUrl = post?.resolveDynamicThemeSeedUrl()
-            if (!seedUrl.isNullOrBlank()) {
-              launch { seedColorExtractor.calculateSeedColor(url = seedUrl) }
+        for (post in postsToWarm) {
+          if (post.seedColor == null) {
+            val seedUrl =
+              post.resolveDynamicThemeSeedUrl(
+                enrichedCoverArtUrl = enrichedPodcastArtworkUrls[post.id]
+              )
+            if (
+              !seedUrl.isNullOrBlank() &&
+                seedColorExtractor.cachedSeedColor(url = seedUrl) == null &&
+                seedUrl !in failedSeedUrls &&
+                inFlightSeedUrls.add(seedUrl)
+            ) {
+              launch {
+                try {
+                  val calculated = seedColorExtractor.calculateSeedColor(url = seedUrl)
+                  if (calculated == null) {
+                    failedSeedUrls.add(seedUrl)
+                  }
+                  extractedSeedVersion++
+                } finally {
+                  inFlightSeedUrls.remove(seedUrl)
+                }
+              }
             }
           }
         }
@@ -600,8 +645,8 @@ internal fun ReaderScreen(
     isSettledPostLoaded,
     isDynamicColorEnabled,
     shouldBlockImage,
-    useRootAmbientLayer,
-    activeDynamicColorState,
+    extractedSeedVersion,
+    enrichedPodcastArtworkUrls.size,
     ambientBackdropController,
     itemProvider = { index ->
       if (shouldBlockImage || index !in 0 until effectivePageCount) {
@@ -617,28 +662,43 @@ internal fun ReaderScreen(
       }
     },
   ) { fromItem, toItem, offset ->
-    if (isDynamicColorEnabled) {
-      val fromUrl = fromItem?.resolveDynamicThemeSeedUrl()
-      val toUrl = toItem?.resolveDynamicThemeSeedUrl()
-      val fromSeedColor =
-        fromItem?.seedColor?.let { Color(it) }
-          ?: seedColorExtractor.cachedSeedColor(url = fromUrl)
-          ?: seedColorExtractor.calculateSeedColor(url = fromUrl)
-      val toSeedColor =
-        toItem?.seedColor?.let { Color(it) }
-          ?: seedColorExtractor.cachedSeedColor(url = toUrl)
-          ?: seedColorExtractor.calculateSeedColor(url = toUrl)
+    if (!isDynamicColorEnabled || shouldBlockImage) return@CollectItemTransition
 
-      if (useRootAmbientLayer) {
+    val isSettled =
+      fromItem == toItem || offset <= Constants.EPSILON || offset >= 1f - Constants.EPSILON
+    if (isSettled) {
+      val targetItem = if (offset >= 1f - Constants.EPSILON) toItem else fromItem
+      when (val resolution = resolveSeedSync(targetItem)) {
+        ReaderSeedResolution.Pending -> Unit
+        is ReaderSeedResolution.Resolved -> {
+          if (ambientBackdropController != null) {
+            ambientBackdropController.updateReaderSeedTransition(
+              fromSeedColor = resolution.color,
+              toSeedColor = resolution.color,
+              progress = 0f,
+            )
+          } else {
+            appDynamicColorState.animateTo(resolution.color)
+          }
+        }
+      }
+    } else {
+      val fromResolution = resolveSeedSync(fromItem)
+      val toResolution = resolveSeedSync(toItem)
+      val fallback = ambientBackdropController?.lastReaderSeedColor
+      val fromColor = (fromResolution as? ReaderSeedResolution.Resolved)?.color ?: fallback
+      val toColor = (toResolution as? ReaderSeedResolution.Resolved)?.color ?: fromColor
+
+      if (ambientBackdropController != null) {
         ambientBackdropController.updateReaderSeedTransition(
-          fromSeedColor = fromSeedColor,
-          toSeedColor = toSeedColor,
+          fromSeedColor = fromColor,
+          toSeedColor = toColor,
           progress = offset,
         )
       } else {
-        activeDynamicColorState.animate(
-          fromSeedColor = fromSeedColor,
-          toSeedColor = toSeedColor,
+        appDynamicColorState.animate(
+          fromSeedColor = fromColor,
+          toSeedColor = toColor,
           progress = offset,
         )
       }
@@ -704,7 +764,6 @@ internal fun ReaderScreen(
     }
 
   CompositionLocalProvider(
-    LocalDynamicColorState provides activeDynamicColorState,
     LocalUriHandler provides readerLinkHandler,
     LocalSnackbarHostState provides snackbarHostState,
   ) {
@@ -996,10 +1055,15 @@ internal fun ReaderScreen(
             entries = rootEntries,
             exactPageProvider = readerExactPageProvider,
             scrollVisibilityProviders = pageBackdropVisibilityProviders,
+            ownerToken = readerOwnerToken,
           )
         }
-        DisposableEffect(ambientBackdropController) {
-          onDispose { ambientBackdropController.clearReaderSource() }
+      } else if (ambientBackdropController != null) {
+        SideEffect { ambientBackdropController.registerReaderOwner(readerOwnerToken) }
+      }
+      if (ambientBackdropController != null) {
+        DisposableEffect(ambientBackdropController, readerOwnerToken) {
+          onDispose { ambientBackdropController.clearReaderSource(ownerToken = readerOwnerToken) }
         }
       }
 
