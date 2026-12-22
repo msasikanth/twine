@@ -5,8 +5,9 @@
 
 <img src="readme_images/banner.png" alt="banner" />
 
-Twine is a modern cross-platform RSS reader app built using Kotlin and Compose Multiplatform. It features a nice user experience
-to browse through your feeds, with [dynamic theming](https://m3.material.io/styles/color/dynamic-color/user-generated-color), changing app ambient color based on content.
+Twine is a modern cross-platform RSS reader for Android, iOS, and Desktop (macOS, Windows, and Linux), built using Kotlin and Compose Multiplatform. It features a clean reading experience with [dynamic theming](https://m3.material.io/styles/color/dynamic-color/user-generated-color) that adapts the app's ambient color to your content.
+
+Learn more at [twine.sasikanth.dev](https://twine.sasikanth.dev).
 
 ## Download
 
@@ -14,37 +15,37 @@ to browse through your feeds, with [dynamic theming](https://m3.material.io/styl
 <a href="https://apps.apple.com/us/app/twine-rss-reader/id6465694958?itsct=apps_box_badge&amp;itscg=30200" style="display: inline-block; overflow: hidden; border-radius: 13px;"><img src="https://tools.applemediaservices.com/api/badges/download-on-the-app-store/white/en-us;releaseDate=1694390400" alt="Download on the App Store" width="200px"></a>
 <a href='https://apt.izzysoft.de/packages/dev.sasikanth.rss.reader'><img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" width="200" alt="Get it at IzzyOnDroid"></a>
 
+For **Desktop** installers (macOS DMG, Windows MSI, Linux DEB & AppImage) and **Android FOSS** APKs, see [GitHub Releases](https://github.com/msasikanth/twine/releases).
+
 ## Features ✨
 
-- Supports **RDF**, **RSS**, **Atom** and **JSON** feeds
-- Feed management: Add, edit, delete, pin and group feeds
-- Bottom bar in home screen to access pinned feeds and groups
-- Smart fetching: Twine looks for feeds when given any website homepage
-- Article shortcut to fetch full article in the reader view
-- Audio player for podcasts and HTML audio tags
-- Reader view customizations (fonts, colors)
-- Bookmark posts to read later
-- Search posts
-- Blocked words: Filter out content based on keywords
-- Background sync
-- Cloud sync support with FreshRSS(GReader), Miniflux, Dropbox (Alpha ⚠)
-- Home screen widgets
-- Import and exports your feeds with OPML
-- App icon customization
-- Light, dark and amoled theme support
+- Supports **RDF**, **RSS**, **Atom**, and **JSON** feeds
+- **Smart feed fetching & Discover**: Find feeds from any website homepage, browse curated starter collections, preview feeds before subscribing, and organize with pins and collapsible groups
+- **Feed Health**: Monitor failing, inactive, or paused feeds with quick retry and URL editing
+- **Reader view**: Fetch full articles with customizable fonts, text scaling, and layouts, plus in-app video playback and YouTube support
+- **Listen to Articles (On-device TTS)**: Offline text-to-speech across Android, iOS, and Desktop with selectable voices, playback speed control, and live sentence highlighting with auto-scroll
+- **Podcast & audio player**: Built-in audio player for podcast feeds and HTML audio with chapters, offline episode downloads (with auto-delete), custom skip intervals, sleep timer, and an expandable Now Playing bar
+- **Adaptive & Desktop UX**: Multi-pane layouts for tablets, foldables, and desktop, customizable navigation drawer/rail, home bottom bar for pinned feeds, Command Palette (`Cmd+K` / `Ctrl+K`), keyboard shortcuts, and a native macOS menu bar
+- **Bookmarks, Search & Saved Searches**: Save posts to read later, search posts, save and sync searches, and filter content with blocked words
+- **Reading Insights**: Reading streaks, daily reading goals, activity heatmap, active hours, and top feeds
+- **Cloud sync**: Sync with **FreshRSS (GReader)**, **Miniflux**, **BazQux Reader**, **Nextcloud News**, **Google Drive**, and **Dropbox**, with background sync and support for self-hosted CA certificates
+- **OPML & Widgets**: Import/export feeds with OPML and home screen widgets
+- **Theming & App Icons**: Content and System adaptive themes alongside presets, light/dark/AMOLED modes, and custom app icons (including macOS)
 
 ## Project Structure 🏗️
 
 The project follows a modular Kotlin Multiplatform structure:
 
-- `androidApp`: Android-specific application code and entry point.
+- `androidApp`: Android-specific application code, widgets, and entry point (`full` and `foss` flavors).
 - `iosApp`: iOS-specific application code (Swift/Xcode project).
-- `shared`: Contains the core UI logic using Compose Multiplatform, ViewModels (using `kotlin-inject`), and shared presentation logic.
-- `core/`: Modularized business logic.
+- `desktopApp`: Compose for Desktop entry point and native packaging (macOS, Windows, Linux).
+- `shared`: Core UI built with Compose Multiplatform, ViewModels (using `kotlin-inject`), and shared presentation logic.
+- `feature/tts`: Android dynamic feature module for Play Feature Delivery of the on-device TTS runtime (FOSS builds exclude this dynamic feature and bundle TTS directly).
+- `core/`:
     - `base`: Base utilities, common interfaces, and platform abstractions.
-    - `data`: Data layer containing repositories, local database (SQLDelight), and sync logic.
+    - `data`: Data layer containing repositories, local database (SQLDelight), offline audio storage, and cloud sync logic.
     - `model`: Domain models used across the project.
-    - `network`: Network layer using Ktor for fetching feeds and parsing.
+    - `network`: Network layer using Ktor for fetching, parsing, and full-article extraction.
 - `resources/icons`: Shared icon resources.
 
 ## Tech Stack 📚
@@ -53,20 +54,41 @@ The project follows a modular Kotlin Multiplatform structure:
 - [Compose Multiplatform](https://www.jetbrains.com/lp/compose-multiplatform/)
 - [Kotlin Coroutines](https://github.com/Kotlin/kotlinx.coroutines)
 - [Ktor](https://ktor.io/)
-- [SQLDelight](https://cashapp.github.io/sqldelight/2.0.0-alpha05/)
+- [SQLDelight](https://sqldelight.github.io/sqldelight/)
 - [Kotlin-inject](https://github.com/evant/kotlin-inject)
 - [Coil](https://coil-kt.github.io/coil/)
 - [Multiplatform Markdown Renderer](https://github.com/mikepenz/multiplatform-markdown-renderer)
+- [Navigation 3](https://developer.android.com/guide/navigation/navigation-3)
+- [Material Kolor](https://github.com/jordond/MaterialKolor)
+- [Media3](https://developer.android.com/media/media3) / [FFmpeg](https://github.com/bytedeco/javacpp-presets/tree/master/ffmpeg)
+- [Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx) (on-device text-to-speech)
+- [Jetpack Glance](https://developer.android.com/develop/ui/compose/glance)
 - [Jetpack Libraries](https://developer.android.com/kotlin/multiplatform)
 
 For full list of dependencies used, please take a look at the [catalog](/gradle/libs.versions.toml) file.
 
 ## Development 🛠️
 
-You can just clone the repo and build it locally without requiring any changes. 
+You can clone the repo and build it locally without requiring any changes.
 
-Project requires JDK 21+, and based on the AGP version defined in [`libs.versions.toml`](/gradle/libs.versions.toml) file, 
-you can use appropriate Android Studio to import the project.
+The project requires JDK 21+. Use an Android Studio version compatible with the AGP version in [`libs.versions.toml`](/gradle/libs.versions.toml) (and Xcode to build `iosApp`).
+
+```bash
+# Android (Full and FOSS debug APKs)
+./gradlew :androidApp:assembleFullDebug
+./gradlew :androidApp:assembleFossDebug -Ptwine.isFoss=true
+
+# Desktop
+./gradlew :desktopApp:run
+
+# iOS shared framework (or open iosApp/ in Xcode)
+./gradlew :shared:linkDebugFrameworkIosArm64
+
+# Formatting, tests, and DB migration check
+./gradlew spotlessApply
+./gradlew jvmTest testAndroidHostTest -x :shared:testAndroidHostTest
+./gradlew verifySqlDelightMigration
+```
 
 ## Contributing 🛠️
 
@@ -91,7 +113,7 @@ You can read the privacy policy [here](https://www.sasikanth.dev/reader-privacy-
 
 ## Error Reporting by
 
-<a href="http://www.bugsnag.com/">
+<a href="https://www.bugsnag.com/">
   <img src="readme_images/bugsnag.png" width="250" alt="bugsnag logo"/>
 </a>
 
