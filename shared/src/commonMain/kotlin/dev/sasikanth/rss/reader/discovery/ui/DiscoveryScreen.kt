@@ -68,8 +68,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -103,6 +101,7 @@ import dev.sasikanth.rss.reader.components.SelectablePillChip
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
@@ -298,20 +297,11 @@ private fun DiscoveryContent(
               bottom = if (showDoneButton) paddingValues.calculateBottomPadding() else 0.dp,
             )
       ) {
-        PullToRefreshBox(
+        TwinePullToRefreshBox(
           state = pullToRefreshState,
           isRefreshing = state.isRefreshing,
           onRefresh = { dispatch(DiscoveryEvent.Refresh) },
           enabled = platform !is Platform.Desktop,
-          indicator = {
-            Indicator(
-              modifier = Modifier.align(Alignment.TopCenter),
-              isRefreshing = state.isRefreshing,
-              containerColor = colorScheme.surfaceContainerHigh,
-              color = colorScheme.primary,
-              state = pullToRefreshState,
-            )
-          },
         ) {
           val filteredGroups = state.filteredGroups
           val bottomContentPadding =

@@ -16,6 +16,7 @@
  */
 package dev.sasikanth.rss.reader.utils
 
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,14 +37,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -54,7 +58,10 @@ import androidx.graphics.shapes.Morph
 import co.touchlab.kermit.Logger
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format.DateTimeFormat
@@ -284,6 +291,65 @@ fun <T> PagerState.CollectItemTransition(
         }
 
         currentOnTransition(fromItem, toItem, normalizedOffset)
+      }
+  }
+}
+
+@Composable
+fun PagerState.PerformHapticOnPageChange(
+  enabled: Boolean = true,
+  isProgrammaticScroll: () -> Boolean = { false },
+  hapticFeedbackType: HapticFeedbackType = HapticFeedbackType.SegmentTick,
+) {
+  if (!enabled) return
+
+  val haptic = LocalHapticFeedback.current
+  val currentIsProgrammaticScroll by rememberUpdatedState(isProgrammaticScroll)
+
+  LaunchedEffect(this, hapticFeedbackType) {
+    var isDragged = false
+    var isUserScroll = false
+    var resetJob: Job? = null
+
+    launch {
+      interactionSource.interactions.collect { interaction ->
+        when (interaction) {
+          is DragInteraction.Start -> {
+            resetJob?.cancel()
+            isDragged = true
+            isUserScroll = true
+          }
+          is DragInteraction.Stop,
+          is DragInteraction.Cancel -> {
+            isDragged = false
+            resetJob?.cancel()
+            resetJob = launch {
+              withFrameNanos {}
+              if (!isDragged) {
+                if (isScrollInProgress) {
+                  snapshotFlow { isScrollInProgress }.first { !it }
+                  withFrameNanos {}
+                }
+                if (!isDragged) {
+                  isUserScroll = false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    var previousPage = currentPage
+    snapshotFlow { currentPage }
+      .distinctUntilChanged()
+      .collect { page ->
+        if (page != previousPage) {
+          if (isUserScroll && !currentIsProgrammaticScroll()) {
+            haptic.performHapticFeedback(hapticFeedbackType)
+          }
+          previousPage = page
+        }
       }
   }
 }
