@@ -169,6 +169,7 @@ import twine.shared.generated.resources.themeVariantCoral
 import twine.shared.generated.resources.themeVariantDynamic
 import twine.shared.generated.resources.themeVariantDynamicBlockedImagesDescription
 import twine.shared.generated.resources.themeVariantDynamicDescription
+import twine.shared.generated.resources.themeVariantDynamicReaderViewOffDescription
 import twine.shared.generated.resources.themeVariantForest
 import twine.shared.generated.resources.themeVariantLavender
 import twine.shared.generated.resources.themeVariantParchment
@@ -297,6 +298,7 @@ private fun SettingsAppearanceContent(
               selectedThemeVariant = state.themeVariant,
               appThemeMode = state.appThemeMode,
               blockImages = state.blockImages,
+              isDynamicPausedByReaderView = !isFeaturedSectionSupported && !state.showReaderView,
               onAppThemeModeChanged = { dispatch(SettingsEvent.OnAppThemeModeChanged(it)) },
             )
           }
@@ -472,8 +474,13 @@ private fun ThemeModeSelection(
   blockImages: Boolean,
   onAppThemeModeChanged: (AppThemeMode) -> Unit,
   modifier: Modifier = Modifier,
+  isDynamicPausedByReaderView: Boolean = false,
 ) {
-  val description = selectedThemeVariant.description(blockImages = blockImages)
+  val description =
+    selectedThemeVariant.description(
+      blockImages = blockImages,
+      isDynamicPausedByReaderView = isDynamicPausedByReaderView,
+    )
   var displayedDescription by remember { mutableStateOf(description) }
   if (description != null) {
     displayedDescription = description
@@ -754,13 +761,17 @@ private fun ThemeVariant.displayName(): String {
 }
 
 @Composable
-private fun ThemeVariant.description(blockImages: Boolean): String? {
+private fun ThemeVariant.description(
+  blockImages: Boolean,
+  isDynamicPausedByReaderView: Boolean = false,
+): String? {
   return when (this) {
     ThemeVariant.Dynamic -> {
-      if (blockImages) {
-        stringResource(Res.string.themeVariantDynamicBlockedImagesDescription)
-      } else {
-        stringResource(Res.string.themeVariantDynamicDescription)
+      when {
+        blockImages -> stringResource(Res.string.themeVariantDynamicBlockedImagesDescription)
+        isDynamicPausedByReaderView ->
+          stringResource(Res.string.themeVariantDynamicReaderViewOffDescription)
+        else -> stringResource(Res.string.themeVariantDynamicDescription)
       }
     }
     ThemeVariant.SystemDynamic -> stringResource(Res.string.themeVariantSystemDynamicDescription)
