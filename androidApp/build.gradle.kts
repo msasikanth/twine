@@ -143,7 +143,16 @@ android {
   }
 
   packaging {
-    resources { excludes.add("/META-INF/{AL2.0,LGPL2.1}") }
+    resources {
+      excludes.addAll(
+        listOf(
+          "/META-INF/{AL2.0,LGPL2.1}",
+          "/META-INF/androidx/**/LICENSE.txt",
+          "/META-INF/*.version",
+          "/org/apache/commons/codec/language/bm/**",
+        )
+      )
+    }
     if (isFoss) {
       jniLibs {
         keepDebugSymbols.add("**/*.so")
@@ -181,7 +190,9 @@ dependencies {
   implementation(libs.androidx.work)
   coreLibraryDesugaring(libs.desugarJdk)
   implementation(libs.kotlinx.datetime)
-  "fullImplementation"(libs.bugsnag)
+  "fullImplementation"(libs.bugsnag) {
+    exclude(group = "com.bugsnag", module = "bugsnag-plugin-android-ndk")
+  }
   "fullImplementation"(libs.purchases.core)
   "fullImplementation"(libs.googlePlayFeatureDelivery)
   "fossImplementation"(libs.sherpa.onnx.android) { artifact { type = "aar" } }
