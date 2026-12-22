@@ -18,7 +18,6 @@ kotlinx_immutable_collections = "0.5.2"
 kotlinx_serialization_json = "1.13.0"
 kotlinx_io = "0.9.3"
 androidx_activity = "1.13.1"
-androidx_appcompat = "1.8.0"
 androidx_core = "1.20.0"
 androidx_collection = "1.7.0"
 androidx_test_runner = "1.7.0"
@@ -114,7 +113,6 @@ sqldelight_extensions_paging = { module = "app.cash.sqldelight:androidx-paging3-
 sqldelight_sqlite_dialect = { module = "app.cash.sqldelight:sqlite-3-35-dialect", version.ref = "sqldelight" }
 androidx_activity_compose = { module = "androidx.activity:activity-compose", version.ref = "androidx_activity" }
 androidx_graphics_shapes = { module = "androidx.graphics:graphics-shapes", version.ref = "androidx_graphics_shapes" }
-androidx_appcompat = { module = "androidx.appcompat:appcompat", version.ref = "androidx_appcompat" }
 androidx_core = { module = "androidx.core:core-ktx", version.ref = "androidx_core" }
 androidx_collection = { module = "androidx.collection:collection", version.ref = "androidx_collection" }
 androidx_test_runner = { module = "androidx.test:runner", version.ref = "androidx_test_runner" }

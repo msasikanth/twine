@@ -188,7 +188,6 @@ kotlin {
 
       dependencies {
         api(libs.androidx.activity.compose)
-        api(libs.androidx.appcompat)
         api(libs.androidx.core)
         api(libs.androidx.browser)
         implementation(libs.ktor.client.okhttp)

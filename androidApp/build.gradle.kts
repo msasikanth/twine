@@ -180,6 +180,12 @@ bugsnag {
 }
 
 dependencies {
+  constraints {
+    implementation("androidx.fragment:fragment:1.5.4") {
+      because("play-services-basement pulls fragment 1.1.0, which fails ActivityResult lint")
+    }
+  }
+
   debugImplementation(libs.compose.ui.tooling)
   debugImplementation(libs.leakcanary)
 
