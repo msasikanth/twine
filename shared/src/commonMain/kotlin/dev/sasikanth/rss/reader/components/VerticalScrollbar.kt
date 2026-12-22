@@ -17,7 +17,9 @@
 
 package dev.sasikanth.rss.reader.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -33,6 +35,20 @@ internal val DesktopScrollbarContentEndPadding: Dp
 @Composable
 internal expect fun VerticalScrollbar(
   listState: LazyListState,
+  modifier: Modifier = Modifier,
+  reverseLayout: Boolean = false,
+)
+
+@Composable
+internal expect fun VerticalScrollbar(
+  scrollState: ScrollState,
+  modifier: Modifier = Modifier,
+  reverseLayout: Boolean = false,
+)
+
+@Composable
+internal expect fun VerticalScrollbar(
+  gridState: LazyGridState,
   modifier: Modifier = Modifier,
   reverseLayout: Boolean = false,
 )

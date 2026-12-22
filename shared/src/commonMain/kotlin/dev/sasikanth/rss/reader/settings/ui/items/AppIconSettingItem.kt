@@ -18,9 +18,11 @@
 package dev.sasikanth.rss.reader.settings.ui.items
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -43,6 +45,7 @@ import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.components.AppIconButton
 import dev.sasikanth.rss.reader.components.AppIconPreview
 import dev.sasikanth.rss.reader.components.ModalSheet
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.displayName
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.StarShine
@@ -128,71 +131,80 @@ internal fun AppIconPickerContent(
       style = MaterialTheme.typography.titleLarge,
     )
 
-    LazyVerticalGrid(
-      state = gridState,
-      columns = GridCells.Adaptive(minSize = 76.dp),
-      modifier =
-        Modifier.fillMaxWidth()
-          .weight(1f, fill = false)
-          .edgeToEdgeBottomFade(
-            scrollableState = gridState,
-            includeNavigationBarInset = false,
-            fadeColor = AppTheme.colorScheme.surfaceContainerLow,
-          ),
-      contentPadding = PaddingValues(start = 24.dp, top = 4.dp, end = 24.dp, bottom = 24.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      AppIconGroup.entries.forEachIndexed { groupIndex, group ->
-        val icons = groupedIcons[group].orEmpty()
-        if (icons.isEmpty()) return@forEachIndexed
+    Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+      LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Adaptive(minSize = 76.dp),
+        modifier =
+          Modifier.fillMaxWidth()
+            .edgeToEdgeBottomFade(
+              scrollableState = gridState,
+              includeNavigationBarInset = false,
+              fadeColor = AppTheme.colorScheme.surfaceContainerLow,
+            ),
+        contentPadding = PaddingValues(start = 24.dp, top = 4.dp, end = 24.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        AppIconGroup.entries.forEachIndexed { groupIndex, group ->
+          val icons = groupedIcons[group].orEmpty()
+          if (icons.isEmpty()) return@forEachIndexed
 
-        val groupTitleRes = group.titleRes()
-        val isAllPremiumGroup = groupTitleRes != null && icons.all { it.isPremium }
-        if (groupTitleRes != null) {
-          item(
-            key = "group-header-${group.name}",
-            span = { GridItemSpan(maxLineSpan) },
-            contentType = "group-header",
-          ) {
-            Row(
-              modifier = Modifier.padding(top = if (groupIndex == 0) 0.dp else 12.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+          val groupTitleRes = group.titleRes()
+          val isAllPremiumGroup = groupTitleRes != null && icons.all { it.isPremium }
+          if (groupTitleRes != null) {
+            item(
+              key = "group-header-${group.name}",
+              span = { GridItemSpan(maxLineSpan) },
+              contentType = "group-header",
             ) {
-              Text(
-                text = stringResource(groupTitleRes),
-                style = MaterialTheme.typography.titleSmall,
-                color = AppTheme.colorScheme.onSurfaceVariant,
-              )
-
-              if (isAllPremiumGroup && !isSubscribed) {
-                Icon(
-                  imageVector = TwineIcons.StarShine,
-                  contentDescription = null,
-                  tint = AppTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(14.dp),
+              Row(
+                modifier = Modifier.padding(top = if (groupIndex == 0) 0.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Text(
+                  text = stringResource(groupTitleRes),
+                  style = MaterialTheme.typography.titleSmall,
+                  color = AppTheme.colorScheme.onSurfaceVariant,
                 )
+
+                if (isAllPremiumGroup && !isSubscribed) {
+                  Icon(
+                    imageVector = TwineIcons.StarShine,
+                    contentDescription = null,
+                    tint = AppTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                  )
+                }
               }
             }
           }
-        }
 
-        items(items = icons, key = { it.name }, contentType = { "app-icon" }) { appIcon ->
-          AppIconButton(
-            appIcon = appIcon,
-            selected = appIcon == selectedAppIcon,
-            isSubscribed = isSubscribed,
-            showLabel = true,
-            label = appIcon.gridLabel(),
-            showPremiumIndicator = !isAllPremiumGroup && appIcon.isPremium && !isSubscribed,
-            foregroundPainter = foregroundPainter,
-            classicForegroundPainter = classicForegroundPainter,
-            onClick = { onAppIconChanged(appIcon) },
-            modifier = Modifier.fillMaxWidth(),
-          )
+          items(items = icons, key = { it.name }, contentType = { "app-icon" }) { appIcon ->
+            AppIconButton(
+              appIcon = appIcon,
+              selected = appIcon == selectedAppIcon,
+              isSubscribed = isSubscribed,
+              showLabel = true,
+              label = appIcon.gridLabel(),
+              showPremiumIndicator = !isAllPremiumGroup && appIcon.isPremium && !isSubscribed,
+              foregroundPainter = foregroundPainter,
+              classicForegroundPainter = classicForegroundPainter,
+              onClick = { onAppIconChanged(appIcon) },
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
         }
       }
+
+      VerticalScrollbar(
+        gridState = gridState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+      )
     }
   }
 }

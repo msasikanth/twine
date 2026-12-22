@@ -17,12 +17,15 @@
 
 package dev.sasikanth.rss.reader.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.ScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar as DesktopVerticalScrollbar
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.v2.ScrollbarAdapter
 import androidx.compose.runtime.Composable
@@ -43,6 +46,45 @@ internal actual fun VerticalScrollbar(
 
   DesktopVerticalScrollbar(
     adapter = adapter,
+    modifier = modifier,
+    reverseLayout = reverseLayout,
+    style = rememberTwineScrollbarStyle(),
+  )
+}
+
+@Composable
+internal actual fun VerticalScrollbar(
+  scrollState: ScrollState,
+  modifier: Modifier,
+  reverseLayout: Boolean,
+) {
+  // maxValue stays at Int.MAX_VALUE until the scrollable content is first measured.
+  val canScroll by
+    remember(scrollState) { derivedStateOf { scrollState.maxValue in 1 until Int.MAX_VALUE } }
+  if (!canScroll) return
+
+  DesktopVerticalScrollbar(
+    adapter = rememberScrollbarAdapter(scrollState),
+    modifier = modifier,
+    reverseLayout = reverseLayout,
+    style = rememberTwineScrollbarStyle(),
+  )
+}
+
+@Composable
+internal actual fun VerticalScrollbar(
+  gridState: LazyGridState,
+  modifier: Modifier,
+  reverseLayout: Boolean,
+) {
+  val canScroll by
+    remember(gridState) {
+      derivedStateOf { gridState.canScrollForward || gridState.canScrollBackward }
+    }
+  if (!canScroll) return
+
+  DesktopVerticalScrollbar(
+    adapter = rememberScrollbarAdapter(gridState),
     modifier = modifier,
     reverseLayout = reverseLayout,
     style = rememberTwineScrollbarStyle(),

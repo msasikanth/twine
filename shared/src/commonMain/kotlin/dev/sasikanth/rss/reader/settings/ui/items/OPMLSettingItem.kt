@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlResult
 import dev.sasikanth.rss.reader.resources.icons.Check
@@ -232,34 +234,43 @@ internal fun OpmlFeedSelectionSheet(
 
       HorizontalDivider(color = colorScheme.outlineVariant)
 
-      LazyColumn(
-        state = listState,
-        modifier =
-          Modifier.fillMaxWidth()
-            .weight(1f, fill = false)
-            .edgeToEdgeBottomFade(
-              scrollableState = listState,
-              includeNavigationBarInset = false,
-              fadeColor = colorScheme.surfaceContainerLow,
-            ),
-        contentPadding = PaddingValues(vertical = 8.dp),
-      ) {
-        items(items = feeds, contentType = { "OpmlFeedItem" }) { feed ->
-          OpmlFeedItem(
-            feed = feed,
-            isSelectedProvider = { selectedFeeds.contains(feed) },
-            canSelectMoreProvider = { selectedFeeds.size < selectionLimit },
-            onClick = {
-              val selection = selectedFeeds
-              selectedFeeds =
-                when {
-                  selection.contains(feed) -> selection - feed
-                  selection.size < selectionLimit -> selection + feed
-                  else -> selection
-                }
-            },
-          )
+      Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+        LazyColumn(
+          state = listState,
+          modifier =
+            Modifier.fillMaxWidth()
+              .edgeToEdgeBottomFade(
+                scrollableState = listState,
+                includeNavigationBarInset = false,
+                fadeColor = colorScheme.surfaceContainerLow,
+              ),
+          contentPadding = PaddingValues(vertical = 8.dp),
+        ) {
+          items(items = feeds, contentType = { "OpmlFeedItem" }) { feed ->
+            OpmlFeedItem(
+              feed = feed,
+              isSelectedProvider = { selectedFeeds.contains(feed) },
+              canSelectMoreProvider = { selectedFeeds.size < selectionLimit },
+              onClick = {
+                val selection = selectedFeeds
+                selectedFeeds =
+                  when {
+                    selection.contains(feed) -> selection - feed
+                    selection.size < selectionLimit -> selection + feed
+                    else -> selection
+                  }
+              },
+            )
+          }
         }
+
+        VerticalScrollbar(
+          listState = listState,
+          modifier =
+            Modifier.align(Alignment.CenterEnd)
+              .fillMaxHeight()
+              .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+        )
       }
 
       HorizontalDivider(color = colorScheme.outlineVariant)

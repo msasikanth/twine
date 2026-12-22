@@ -88,6 +88,7 @@ import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TextField
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.SearchAuthor
@@ -555,209 +556,220 @@ internal fun SearchFiltersSheet(
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
   ) {
-    Column(
-      modifier =
-        Modifier.fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(top = if (platform is Platform.Desktop) 0.dp else 4.dp, bottom = 32.dp)
-          .navigationBarsPadding()
-    ) {
-      Row(
+    val scrollState = rememberScrollState()
+    Box(modifier = Modifier.fillMaxWidth()) {
+      Column(
         modifier =
-          Modifier.fillMaxWidth().padding(horizontal = 24.dp).requiredHeightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+          Modifier.fillMaxWidth()
+            .verticalScroll(scrollState)
+            .padding(top = if (platform is Platform.Desktop) 0.dp else 4.dp, bottom = 32.dp)
+            .navigationBarsPadding()
       ) {
-        Text(
-          text = stringResource(Res.string.searchFiltersTitle),
-          style = MaterialTheme.typography.titleLarge,
-          color = colorScheme.onSurface,
-        )
-        if (hasActiveFilters) {
-          TextButton(onClick = onResetAll, shape = MaterialTheme.shapes.medium) {
-            Text(
-              text = stringResource(Res.string.searchFiltersReset),
-              style = MaterialTheme.typography.labelLarge,
-              color = colorScheme.primary,
-            )
+        Row(
+          modifier =
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).requiredHeightIn(min = 48.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = stringResource(Res.string.searchFiltersTitle),
+            style = MaterialTheme.typography.titleLarge,
+            color = colorScheme.onSurface,
+          )
+          if (hasActiveFilters) {
+            TextButton(onClick = onResetAll, shape = MaterialTheme.shapes.medium) {
+              Text(
+                text = stringResource(Res.string.searchFiltersReset),
+                style = MaterialTheme.typography.labelLarge,
+                color = colorScheme.primary,
+              )
+            }
           }
         }
-      }
 
-      Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(4.dp))
 
-      FilterPickerRow(
-        title = stringResource(Res.string.searchFilterSource),
-        value =
-          when (selectedSource) {
-            is Feed -> selectedSource.name
-            is FeedGroup -> selectedSource.name
-            else -> stringResource(Res.string.searchFilterAllSources)
-          },
-        isSelected = selectedSource != null,
-        onClick = onOpenSourcePicker,
-        onClear = if (selectedSource != null) onClearSource else null,
-      )
+        FilterPickerRow(
+          title = stringResource(Res.string.searchFilterSource),
+          value =
+            when (selectedSource) {
+              is Feed -> selectedSource.name
+              is FeedGroup -> selectedSource.name
+              else -> stringResource(Res.string.searchFilterAllSources)
+            },
+          isSelected = selectedSource != null,
+          onClick = onOpenSourcePicker,
+          onClear = if (selectedSource != null) onClearSource else null,
+        )
 
-      HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 24.dp),
-        color = colorScheme.outlineVariant,
-      )
+        HorizontalDivider(
+          modifier = Modifier.padding(horizontal = 24.dp),
+          color = colorScheme.outlineVariant,
+        )
 
-      FilterPickerRow(
-        title = stringResource(Res.string.searchFilterAuthor),
-        value =
-          filters.author?.takeIf { it.isNotBlank() }
-            ?: stringResource(Res.string.searchFilterAnyAuthor),
-        isSelected = !filters.author.isNullOrBlank(),
-        onClick = onOpenAuthorPicker,
-        onClear = if (!filters.author.isNullOrBlank()) onClearAuthor else null,
-      )
+        FilterPickerRow(
+          title = stringResource(Res.string.searchFilterAuthor),
+          value =
+            filters.author?.takeIf { it.isNotBlank() }
+              ?: stringResource(Res.string.searchFilterAnyAuthor),
+          isSelected = !filters.author.isNullOrBlank(),
+          onClick = onOpenAuthorPicker,
+          onClear = if (!filters.author.isNullOrBlank()) onClearAuthor else null,
+        )
 
-      HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 24.dp),
-        color = colorScheme.outlineVariant,
-      )
+        HorizontalDivider(
+          modifier = Modifier.padding(horizontal = 24.dp),
+          color = colorScheme.outlineVariant,
+        )
 
-      FilterSwitchRow(
-        label = stringResource(Res.string.searchFilterBookmarkedOnly),
-        checked = filters.onlyBookmarked,
-        onCheckedChange = onOnlyBookmarkedChanged,
-      )
+        FilterSwitchRow(
+          label = stringResource(Res.string.searchFilterBookmarkedOnly),
+          checked = filters.onlyBookmarked,
+          onCheckedChange = onOnlyBookmarkedChanged,
+        )
 
-      HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 24.dp),
-        color = colorScheme.outlineVariant,
-      )
+        HorizontalDivider(
+          modifier = Modifier.padding(horizontal = 24.dp),
+          color = colorScheme.outlineVariant,
+        )
 
-      Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(16.dp))
 
-      Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-        FilterSectionLabel(text = stringResource(Res.string.searchFilterStatus))
-        Spacer(Modifier.height(12.dp))
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          SheetFilterTile(
-            label = stringResource(Res.string.postsAll),
-            isSelected = filters.readStatus == SearchReadStatus.All,
-            onClick = { onReadStatusChanged(SearchReadStatus.All) },
-            modifier = Modifier.weight(1f),
-          )
-          SheetFilterTile(
-            label = stringResource(Res.string.postsUnread),
-            isSelected = filters.readStatus == SearchReadStatus.Unread,
-            onClick = { onReadStatusChanged(SearchReadStatus.Unread) },
-            modifier = Modifier.weight(1f),
-          )
-          SheetFilterTile(
-            label = stringResource(Res.string.searchFilterRead),
-            isSelected = filters.readStatus == SearchReadStatus.Read,
-            onClick = { onReadStatusChanged(SearchReadStatus.Read) },
-            modifier = Modifier.weight(1f),
-          )
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        FilterSectionLabel(text = stringResource(Res.string.searchFilterType))
-        Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+          FilterSectionLabel(text = stringResource(Res.string.searchFilterStatus))
+          Spacer(Modifier.height(12.dp))
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             SheetFilterTile(
               label = stringResource(Res.string.postsAll),
-              isSelected = filters.contentType == SearchContentType.All,
-              onClick = { onContentTypeChanged(SearchContentType.All) },
+              isSelected = filters.readStatus == SearchReadStatus.All,
+              onClick = { onReadStatusChanged(SearchReadStatus.All) },
               modifier = Modifier.weight(1f),
             )
             SheetFilterTile(
-              label = stringResource(Res.string.searchFilterTypeArticles),
-              isSelected = filters.contentType == SearchContentType.Articles,
-              onClick = { onContentTypeChanged(SearchContentType.Articles) },
+              label = stringResource(Res.string.postsUnread),
+              isSelected = filters.readStatus == SearchReadStatus.Unread,
+              onClick = { onReadStatusChanged(SearchReadStatus.Unread) },
+              modifier = Modifier.weight(1f),
+            )
+            SheetFilterTile(
+              label = stringResource(Res.string.searchFilterRead),
+              isSelected = filters.readStatus == SearchReadStatus.Read,
+              onClick = { onReadStatusChanged(SearchReadStatus.Read) },
               modifier = Modifier.weight(1f),
             )
           }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            SheetFilterTile(
-              label = stringResource(Res.string.searchFilterTypePodcasts),
-              isSelected = filters.contentType == SearchContentType.Podcasts,
-              onClick = { onContentTypeChanged(SearchContentType.Podcasts) },
-              modifier = Modifier.weight(1f),
-            )
-            SheetFilterTile(
-              label = stringResource(Res.string.searchFilterTypeVideos),
-              isSelected = filters.contentType == SearchContentType.Videos,
-              onClick = { onContentTypeChanged(SearchContentType.Videos) },
-              modifier = Modifier.weight(1f),
-            )
-          }
-        }
 
-        Spacer(Modifier.height(20.dp))
+          Spacer(Modifier.height(20.dp))
 
-        FilterSectionLabel(text = stringResource(Res.string.searchFilterDate))
-        Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            SheetFilterTile(
-              label = stringResource(Res.string.searchFilterDateAny),
-              isSelected = filters.dateRange == SearchDateRange.Any,
-              onClick = { onDateRangeChanged(SearchDateRange.Any) },
-              modifier = Modifier.weight(1f),
-            )
-            SheetFilterTile(
-              label = stringResource(Res.string.postsToday),
-              isSelected = filters.dateRange == SearchDateRange.Today,
-              onClick = { onDateRangeChanged(SearchDateRange.Today) },
-              modifier = Modifier.weight(1f),
+          FilterSectionLabel(text = stringResource(Res.string.searchFilterType))
+          Spacer(Modifier.height(12.dp))
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              SheetFilterTile(
+                label = stringResource(Res.string.postsAll),
+                isSelected = filters.contentType == SearchContentType.All,
+                onClick = { onContentTypeChanged(SearchContentType.All) },
+                modifier = Modifier.weight(1f),
+              )
+              SheetFilterTile(
+                label = stringResource(Res.string.searchFilterTypeArticles),
+                isSelected = filters.contentType == SearchContentType.Articles,
+                onClick = { onContentTypeChanged(SearchContentType.Articles) },
+                modifier = Modifier.weight(1f),
+              )
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              SheetFilterTile(
+                label = stringResource(Res.string.searchFilterTypePodcasts),
+                isSelected = filters.contentType == SearchContentType.Podcasts,
+                onClick = { onContentTypeChanged(SearchContentType.Podcasts) },
+                modifier = Modifier.weight(1f),
+              )
+              SheetFilterTile(
+                label = stringResource(Res.string.searchFilterTypeVideos),
+                isSelected = filters.contentType == SearchContentType.Videos,
+                onClick = { onContentTypeChanged(SearchContentType.Videos) },
+                modifier = Modifier.weight(1f),
+              )
+            }
+          }
+
+          Spacer(Modifier.height(20.dp))
+
+          FilterSectionLabel(text = stringResource(Res.string.searchFilterDate))
+          Spacer(Modifier.height(12.dp))
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              SheetFilterTile(
+                label = stringResource(Res.string.searchFilterDateAny),
+                isSelected = filters.dateRange == SearchDateRange.Any,
+                onClick = { onDateRangeChanged(SearchDateRange.Any) },
+                modifier = Modifier.weight(1f),
+              )
+              SheetFilterTile(
+                label = stringResource(Res.string.postsToday),
+                isSelected = filters.dateRange == SearchDateRange.Today,
+                onClick = { onDateRangeChanged(SearchDateRange.Today) },
+                modifier = Modifier.weight(1f),
+              )
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              SheetFilterTile(
+                label = stringResource(Res.string.searchFilterDateLast7Days),
+                isSelected = filters.dateRange == SearchDateRange.Last7Days,
+                onClick = { onDateRangeChanged(SearchDateRange.Last7Days) },
+                modifier = Modifier.weight(1f),
+              )
+              SheetFilterTile(
+                label = stringResource(Res.string.searchFilterDateLast30Days),
+                isSelected = filters.dateRange == SearchDateRange.Last30Days,
+                onClick = { onDateRangeChanged(SearchDateRange.Last30Days) },
+                modifier = Modifier.weight(1f),
+              )
+            }
+            val customRange = filters.dateRange as? SearchDateRange.Custom
+            CustomDateRangeTile(
+              label =
+                if (customRange != null && customRange.isActive) {
+                  formatCustomDateRangeLabel(customRange)
+                } else {
+                  stringResource(Res.string.searchFilterDateCustom)
+                },
+              isSelected = customRange?.isActive == true,
+              onClick = onOpenCustomDateRange,
+              onClear =
+                if (customRange?.isActive == true) {
+                  { onDateRangeChanged(SearchDateRange.Any) }
+                } else {
+                  null
+                },
             )
           }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            SheetFilterTile(
-              label = stringResource(Res.string.searchFilterDateLast7Days),
-              isSelected = filters.dateRange == SearchDateRange.Last7Days,
-              onClick = { onDateRangeChanged(SearchDateRange.Last7Days) },
-              modifier = Modifier.weight(1f),
-            )
-            SheetFilterTile(
-              label = stringResource(Res.string.searchFilterDateLast30Days),
-              isSelected = filters.dateRange == SearchDateRange.Last30Days,
-              onClick = { onDateRangeChanged(SearchDateRange.Last30Days) },
-              modifier = Modifier.weight(1f),
-            )
-          }
-          val customRange = filters.dateRange as? SearchDateRange.Custom
-          CustomDateRangeTile(
-            label =
-              if (customRange != null && customRange.isActive) {
-                formatCustomDateRangeLabel(customRange)
-              } else {
-                stringResource(Res.string.searchFilterDateCustom)
-              },
-            isSelected = customRange?.isActive == true,
-            onClick = onOpenCustomDateRange,
-            onClear =
-              if (customRange?.isActive == true) {
-                { onDateRangeChanged(SearchDateRange.Any) }
-              } else {
-                null
-              },
-          )
         }
       }
+
+      VerticalScrollbar(
+        scrollState = scrollState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+      )
     }
   }
 }
@@ -838,39 +850,48 @@ internal fun AuthorPickerSheet(
           )
         }
       } else {
-        LazyColumn(
-          modifier =
-            Modifier.fillMaxWidth()
-              .weight(1f, fill = false)
-              .edgeToEdgeBottomFade(
-                scrollableState = listState,
-                includeNavigationBarInset = false,
-                fadeColor = colorScheme.surfaceContainerLow,
-              ),
-          state = listState,
-          contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-        ) {
-          if (query.isBlank()) {
-            item(key = "any_author", contentType = "AnyAuthorItem") {
+        Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+          LazyColumn(
+            modifier =
+              Modifier.fillMaxWidth()
+                .edgeToEdgeBottomFade(
+                  scrollableState = listState,
+                  includeNavigationBarInset = false,
+                  fadeColor = colorScheme.surfaceContainerLow,
+                ),
+            state = listState,
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+          ) {
+            if (query.isBlank()) {
+              item(key = "any_author", contentType = "AnyAuthorItem") {
+                AuthorPickerRow(
+                  name = stringResource(Res.string.searchFilterAnyAuthor),
+                  postCount = 0L,
+                  isSelected = selectedNormalized == null,
+                  onClick = { onAuthorSelected(null) },
+                )
+              }
+            }
+
+            items(items = authors, key = { it.normalizedName }, contentType = { "AuthorItem" }) {
+              author ->
+              val isSelected = selectedNormalized == author.normalizedName
               AuthorPickerRow(
-                name = stringResource(Res.string.searchFilterAnyAuthor),
-                postCount = 0L,
-                isSelected = selectedNormalized == null,
-                onClick = { onAuthorSelected(null) },
+                name = author.name,
+                postCount = author.postCount,
+                isSelected = isSelected,
+                onClick = { onAuthorSelected(if (isSelected) null else author.name) },
               )
             }
           }
 
-          items(items = authors, key = { it.normalizedName }, contentType = { "AuthorItem" }) {
-            author ->
-            val isSelected = selectedNormalized == author.normalizedName
-            AuthorPickerRow(
-              name = author.name,
-              postCount = author.postCount,
-              isSelected = isSelected,
-              onClick = { onAuthorSelected(if (isSelected) null else author.name) },
-            )
-          }
+          VerticalScrollbar(
+            listState = listState,
+            modifier =
+              Modifier.align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+          )
         }
       }
     }

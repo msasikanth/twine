@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -76,6 +77,7 @@ import dev.sasikanth.rss.reader.addfeed.AddFeedErrorType
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
@@ -285,178 +287,185 @@ internal fun DiscoveryFeedPreviewSheetBody(
     }
   val host = remember(displayHomepage, feed.link) { displayHost(displayHomepage, feed.link) }
 
+  val scrollState = rememberScrollState()
   Column(modifier = modifier.fillMaxWidth()) {
-    Column(
-      modifier =
-        Modifier.weight(1f, fill = false)
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(vertical = 8.dp)
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+      Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(scrollState).padding(vertical = 8.dp)
       ) {
-        FeedIcon(
-          icon = displayIcon,
-          homepageLink = displayHomepage,
-          showFeedFavIcon = !feed.useFeedIcon,
-          contentDescription = null,
-          modifier =
-            Modifier.requiredSize(56.dp)
-              .border(1.dp, colorScheme.outlineVariant, PreviewFeedIconShape),
-        )
-
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(
-            text = feed.name,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          FeedIcon(
+            icon = displayIcon,
+            homepageLink = displayHomepage,
+            showFeedFavIcon = !feed.useFeedIcon,
+            contentDescription = null,
+            modifier =
+              Modifier.requiredSize(56.dp)
+                .border(1.dp, colorScheme.outlineVariant, PreviewFeedIconShape),
           )
 
-          val metadataLine =
-            remember(host, category) {
-              listOfNotNull(host.ifBlank { null }, category?.ifBlank { null })
-                .joinToString(" ${Constants.BULLET_POINT} ")
-            }
-          if (metadataLine.isNotBlank()) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-              text = metadataLine,
-              style = MaterialTheme.typography.labelMedium,
-              color = colorScheme.onSurfaceVariant,
-              maxLines = 1,
+              text = feed.name,
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.SemiBold,
+              color = colorScheme.onSurface,
+              maxLines = 2,
               overflow = TextOverflow.Ellipsis,
             )
+
+            val metadataLine =
+              remember(host, category) {
+                listOfNotNull(host.ifBlank { null }, category?.ifBlank { null })
+                  .joinToString(" ${Constants.BULLET_POINT} ")
+              }
+            if (metadataLine.isNotBlank()) {
+              Text(
+                text = metadataLine,
+                style = MaterialTheme.typography.labelMedium,
+                color = colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
-      }
 
-      AnimatedVisibility(
-        visible = loaded != null && (loaded.latestPostDate != null || loaded.cadence != null)
-      ) {
-        if (loaded != null) {
-          val cadenceSummary = buildCadenceSummary(loaded.latestPostDate, loaded.cadence)
-          if (cadenceSummary.isNotBlank()) {
-            Text(
-              text = cadenceSummary,
-              style = MaterialTheme.typography.labelMedium,
-              color = colorScheme.primary,
-              modifier = Modifier.padding(horizontal = 24.dp).padding(top = 12.dp),
-            )
+        AnimatedVisibility(
+          visible = loaded != null && (loaded.latestPostDate != null || loaded.cadence != null)
+        ) {
+          if (loaded != null) {
+            val cadenceSummary = buildCadenceSummary(loaded.latestPostDate, loaded.cadence)
+            if (cadenceSummary.isNotBlank()) {
+              Text(
+                text = cadenceSummary,
+                style = MaterialTheme.typography.labelMedium,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 24.dp).padding(top = 12.dp),
+              )
+            }
           }
         }
-      }
 
-      if (displayDescription.isNotBlank()) {
-        Spacer(Modifier.height(12.dp))
+        if (displayDescription.isNotBlank()) {
+          Spacer(Modifier.height(12.dp))
+
+          Text(
+            text = displayDescription,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp),
+          )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Row(
+          modifier = Modifier.padding(horizontal = 24.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          val websiteTarget = displayHomepage.ifBlank { feed.link }
+          TranslucentButton(
+            leadingIcon = TwineIcons.Website,
+            text = stringResource(Res.string.feedOptionWebsite),
+            onClick = { coroutineScope.launch { linkHandler.openLink(websiteTarget) } },
+          )
+
+          TranslucentButton(
+            leadingIcon = if (copied) TwineIcons.Check else TwineIcons.CopyLink,
+            text =
+              if (copied) {
+                stringResource(Res.string.discoveryCopied)
+              } else {
+                stringResource(Res.string.feedOptionCopyLink)
+              },
+            onClick = {
+              coroutineScope.launch {
+                clipboard.setClipEntry(feed.link.toClipEntry())
+                copied = true
+              }
+            },
+          )
+        }
+
+        HorizontalDivider(
+          modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+          color = colorScheme.outlineVariant,
+        )
 
         Text(
-          text = displayDescription,
-          style = MaterialTheme.typography.bodyMedium,
+          text = stringResource(Res.string.discoveryRecentPosts),
+          style = MaterialTheme.typography.titleSmall,
           color = colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(horizontal = 24.dp),
         )
-      }
 
-      Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
 
-      Row(
-        modifier = Modifier.padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        val websiteTarget = displayHomepage.ifBlank { feed.link }
-        TranslucentButton(
-          leadingIcon = TwineIcons.Website,
-          text = stringResource(Res.string.feedOptionWebsite),
-          onClick = { coroutineScope.launch { linkHandler.openLink(websiteTarget) } },
-        )
-
-        TranslucentButton(
-          leadingIcon = if (copied) TwineIcons.Check else TwineIcons.CopyLink,
-          text =
-            if (copied) {
-              stringResource(Res.string.discoveryCopied)
-            } else {
-              stringResource(Res.string.feedOptionCopyLink)
-            },
-          onClick = {
-            coroutineScope.launch {
-              clipboard.setClipEntry(feed.link.toClipEntry())
-              copied = true
-            }
+        AnimatedContent(
+          targetState = previewState,
+          contentKey = { it::class },
+          transitionSpec = {
+            fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(150))
           },
-        )
-      }
-
-      HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-        color = colorScheme.outlineVariant,
-      )
-
-      Text(
-        text = stringResource(Res.string.discoveryRecentPosts),
-        style = MaterialTheme.typography.titleSmall,
-        color = colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 24.dp),
-      )
-
-      Spacer(Modifier.height(12.dp))
-
-      AnimatedContent(
-        targetState = previewState,
-        contentKey = { it::class },
-        transitionSpec = {
-          fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(150))
-        },
-        label = "DiscoveryPreviewPosts",
-      ) { state ->
-        when (state) {
-          DiscoveryFeedPreviewState.Loading ->
-            PreviewPostsSkeleton(modifier = Modifier.padding(horizontal = 24.dp))
-          is DiscoveryFeedPreviewState.Loaded -> {
-            if (state.posts.isEmpty()) {
-              Text(
-                text = stringResource(Res.string.discoveryNoRecentPosts),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-              )
-            } else {
-              Column {
-                state.posts.forEachIndexed { index, post ->
-                  PreviewPostRow(
-                    post = post,
-                    onClick = {
-                      if (post.link.isNotBlank()) {
-                        coroutineScope.launch { linkHandler.openLink(post.link) }
-                      }
-                    },
-                  )
-                  if (index < state.posts.lastIndex) {
-                    HorizontalDivider(
-                      modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                      color = colorScheme.outlineVariant,
+          label = "DiscoveryPreviewPosts",
+        ) { state ->
+          when (state) {
+            DiscoveryFeedPreviewState.Loading ->
+              PreviewPostsSkeleton(modifier = Modifier.padding(horizontal = 24.dp))
+            is DiscoveryFeedPreviewState.Loaded -> {
+              if (state.posts.isEmpty()) {
+                Text(
+                  text = stringResource(Res.string.discoveryNoRecentPosts),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = colorScheme.onSurfaceVariant,
+                  modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                )
+              } else {
+                Column {
+                  state.posts.forEachIndexed { index, post ->
+                    PreviewPostRow(
+                      post = post,
+                      onClick = {
+                        if (post.link.isNotBlank()) {
+                          coroutineScope.launch { linkHandler.openLink(post.link) }
+                        }
+                      },
                     )
+                    if (index < state.posts.lastIndex) {
+                      HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                        color = colorScheme.outlineVariant,
+                      )
+                    }
                   }
                 }
               }
             }
-          }
-          is DiscoveryFeedPreviewState.Error -> {
-            PreviewErrorRow(
-              errorType = state.errorType,
-              onRetry = onRetryPreview,
-              modifier = Modifier.padding(horizontal = 24.dp),
-            )
+            is DiscoveryFeedPreviewState.Error -> {
+              PreviewErrorRow(
+                errorType = state.errorType,
+                onRetry = onRetryPreview,
+                modifier = Modifier.padding(horizontal = 24.dp),
+              )
+            }
           }
         }
+
+        Spacer(Modifier.height(12.dp))
       }
 
-      Spacer(Modifier.height(12.dp))
+      VerticalScrollbar(
+        scrollState = scrollState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+      )
     }
 
     HorizontalDivider(color = colorScheme.outlineVariant)

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -94,6 +95,7 @@ import dev.sasikanth.rss.reader.components.LocalNetworkPermissionDialog
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TextField
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.groupselection.ui.CreateGroupStepContent
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionStepContent
@@ -256,20 +258,28 @@ private fun AddFeedContent(
       ) { step ->
         when (step) {
           AddFeedStep.FeedLink -> {
+            val scrollState = rememberScrollState()
             Column(modifier = Modifier.fillMaxWidth()) {
-              Column(
-                modifier =
-                  Modifier.weight(1f, fill = false)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp)
-              ) {
-                FeedLinkStep(
-                  state = state,
-                  feedLink = feedLink,
-                  onFeedLinkChanged = { feedLink = it },
-                  sheetState = sheetState,
-                  dispatch = dispatch,
+              Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                Column(
+                  modifier =
+                    Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 24.dp)
+                ) {
+                  FeedLinkStep(
+                    state = state,
+                    feedLink = feedLink,
+                    onFeedLinkChanged = { feedLink = it },
+                    sheetState = sheetState,
+                    dispatch = dispatch,
+                  )
+                }
+
+                VerticalScrollbar(
+                  scrollState = scrollState,
+                  modifier =
+                    Modifier.align(Alignment.CenterEnd)
+                      .fillMaxHeight()
+                      .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
                 )
               }
 
@@ -286,22 +296,30 @@ private fun AddFeedContent(
           }
           AddFeedStep.FeedDetails -> {
             val detailsFeed = addedFeed ?: return@AnimatedContent
+            val scrollState = rememberScrollState()
             Column(modifier = Modifier.fillMaxWidth()) {
-              Column(
-                modifier =
-                  Modifier.weight(1f, fill = false)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp)
-              ) {
-                FeedDetailsStep(
-                  state = state,
-                  addedFeed = detailsFeed,
-                  dispatch = dispatch,
-                  onOpenGroupSelection = { selectedIds ->
-                    draftSelectedGroupIds = selectedIds
-                    postAddSubStep = AddFeedStep.GroupSelection
-                  },
+              Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                Column(
+                  modifier =
+                    Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 24.dp)
+                ) {
+                  FeedDetailsStep(
+                    state = state,
+                    addedFeed = detailsFeed,
+                    dispatch = dispatch,
+                    onOpenGroupSelection = { selectedIds ->
+                      draftSelectedGroupIds = selectedIds
+                      postAddSubStep = AddFeedStep.GroupSelection
+                    },
+                  )
+                }
+
+                VerticalScrollbar(
+                  scrollState = scrollState,
+                  modifier =
+                    Modifier.align(Alignment.CenterEnd)
+                      .fillMaxHeight()
+                      .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
                 )
               }
 

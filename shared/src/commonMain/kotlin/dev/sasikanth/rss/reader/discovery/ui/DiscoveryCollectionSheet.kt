@@ -22,11 +22,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -69,6 +71,7 @@ import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.SubHeader
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.discovery.DiscoveryState
@@ -400,47 +403,56 @@ internal fun DiscoveryCollectionPreviewSheetBody(
 
     HorizontalDivider(color = colorScheme.outlineVariant)
 
-    LazyColumn(
-      state = listState,
-      modifier =
-        Modifier.fillMaxWidth()
-          .weight(1f, fill = false)
-          .edgeToEdgeBottomFade(
-            scrollableState = listState,
-            includeNavigationBarInset = false,
-            fadeColor = colorScheme.surfaceContainerLow,
-          ),
-      contentPadding = PaddingValues(vertical = 8.dp),
-    ) {
-      items(
-        items = collection.feeds,
-        key = { feed -> feed.link },
-        contentType = { "CollectionFeedItem" },
-      ) { feed ->
-        val key = normalizeFeedLink(feed.link)
-        val isAdded = state.isFeedAdded(feed)
-        val isInProgress = state.isFeedInProgress(feed)
-        val isSelected = !isAdded && key in selectedLinks
-        val canSelectMore = selectedLinks.size < selectionLimit
-        val isLimitDisabled = !isAdded && !isSelected && !canSelectMore
+    Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+      LazyColumn(
+        state = listState,
+        modifier =
+          Modifier.fillMaxWidth()
+            .edgeToEdgeBottomFade(
+              scrollableState = listState,
+              includeNavigationBarInset = false,
+              fadeColor = colorScheme.surfaceContainerLow,
+            ),
+        contentPadding = PaddingValues(vertical = 8.dp),
+      ) {
+        items(
+          items = collection.feeds,
+          key = { feed -> feed.link },
+          contentType = { "CollectionFeedItem" },
+        ) { feed ->
+          val key = normalizeFeedLink(feed.link)
+          val isAdded = state.isFeedAdded(feed)
+          val isInProgress = state.isFeedInProgress(feed)
+          val isSelected = !isAdded && key in selectedLinks
+          val canSelectMore = selectedLinks.size < selectionLimit
+          val isLimitDisabled = !isAdded && !isSelected && !canSelectMore
 
-        CollectionFeedItem(
-          feed = feed,
-          isAdded = isAdded,
-          isSelected = isSelected,
-          isInProgress = isInProgress,
-          isLimitDisabled = isLimitDisabled,
-          toggleEnabled = !isAdded && !state.isAddingCollection && (isSelected || canSelectMore),
-          onToggle = {
-            selectedLinks =
-              when {
-                key in selectedLinks -> selectedLinks - key
-                selectedLinks.size < selectionLimit -> selectedLinks + key
-                else -> selectedLinks
-              }
-          },
-        )
+          CollectionFeedItem(
+            feed = feed,
+            isAdded = isAdded,
+            isSelected = isSelected,
+            isInProgress = isInProgress,
+            isLimitDisabled = isLimitDisabled,
+            toggleEnabled = !isAdded && !state.isAddingCollection && (isSelected || canSelectMore),
+            onToggle = {
+              selectedLinks =
+                when {
+                  key in selectedLinks -> selectedLinks - key
+                  selectedLinks.size < selectionLimit -> selectedLinks + key
+                  else -> selectedLinks
+                }
+            },
+          )
+        }
       }
+
+      VerticalScrollbar(
+        listState = listState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+      )
     }
 
     HorizontalDivider(color = colorScheme.outlineVariant)

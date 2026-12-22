@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,6 +72,7 @@ import dev.sasikanth.rss.reader.billing.PackageType
 import dev.sasikanth.rss.reader.billing.TwinePackage
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.shaders.HalftoneBackdrop
 import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
@@ -260,6 +262,15 @@ fun PremiumPaywallScreen(
           onClick = onRestore,
         )
       }
+
+      VerticalScrollbar(
+        scrollState = scrollState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .padding(top = 56.dp, bottom = 8.dp, end = 4.dp),
+      )
     }
 
     // Bottom Sticky Section
