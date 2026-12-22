@@ -492,36 +492,32 @@ internal fun DockedNowPlayingStrip(
       )
 
       ConnectedIconButtonGroup {
-        ActionTooltip(label = playPauseLabel) {
-          ConnectedIconButton(
-            icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
-            label = playPauseLabel,
-            position = ConnectedButtonPosition.Leading,
-            selected = isActive,
-            width = 38.dp,
-            height = 36.dp,
-            iconSize = 18.dp,
-            unselectedContainerColor = colorScheme.surfaceContainerHighest,
-            onClick = onPlayPauseClick,
-          )
-        }
+        ConnectedIconButton(
+          icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
+          label = playPauseLabel,
+          position = ConnectedButtonPosition.Leading,
+          selected = isActive,
+          width = 38.dp,
+          height = 36.dp,
+          iconSize = 18.dp,
+          unselectedContainerColor = colorScheme.surfaceContainerHighest,
+          onClick = onPlayPauseClick,
+        )
 
-        ActionTooltip(label = stopLabel) {
-          ConnectedIconButton(
-            icon = TwineIcons.Stop,
-            label = stopLabel,
-            position = ConnectedButtonPosition.Trailing,
-            width = 38.dp,
-            height = 36.dp,
-            iconSize = 18.dp,
-            unselectedContainerColor = colorScheme.surfaceContainerHighest,
-            unselectedContentColor = colorScheme.onSurfaceVariant,
-            onClick = {
-              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              onStopClick()
-            },
-          )
-        }
+        ConnectedIconButton(
+          icon = TwineIcons.Stop,
+          label = stopLabel,
+          position = ConnectedButtonPosition.Trailing,
+          width = 38.dp,
+          height = 36.dp,
+          iconSize = 18.dp,
+          unselectedContainerColor = colorScheme.surfaceContainerHighest,
+          unselectedContentColor = colorScheme.onSurfaceVariant,
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onStopClick()
+          },
+        )
       }
     }
 

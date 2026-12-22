@@ -437,7 +437,7 @@ internal fun MainScreen(
           modifier
             .fillMaxSize()
             .inlineNavigationSwipeGesture(
-              enabled = !isModalOpen,
+              enabled = !isModalOpen && platform !is Platform.Desktop,
               isExpanded = isSideNavigationExpanded,
               isRtl = isRtl,
               distanceThresholdPx = with(density) { 48.dp.toPx() },
@@ -524,8 +524,9 @@ internal fun MainScreen(
           modifier = modifier,
           drawerState = drawerState,
           gesturesEnabled =
-            drawerState.targetValue == DrawerValue.Open ||
-              (selectedDestination == MainDestination.Home && !hasActiveSource),
+            platform !is Platform.Desktop &&
+              (drawerState.targetValue == DrawerValue.Open ||
+                (selectedDestination == MainDestination.Home && !hasActiveSource)),
           drawerContent = {
             MaterialTheme(motionScheme = TwineMotionScheme) {
               val colorScheme = AppTheme.colorScheme

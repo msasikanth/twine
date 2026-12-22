@@ -91,6 +91,7 @@ internal fun ModalSheet(
         contentWindowInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
       },
       sheetState = sheetState,
+      sheetGesturesEnabled = !isDesktop,
       dragHandle =
         if (isDesktop) null
         else

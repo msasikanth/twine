@@ -244,4 +244,48 @@ class PointerInputTest {
       isSecondaryContextMenuPress(PointerEventPass.Initial, PointerEventType.Press, false)
     )
   }
+
+  @Test
+  fun modifierPrimaryClickMatchesOnlyInitialPrimaryPressWithModifier() {
+    assertTrue(
+      isModifierPrimaryClick(
+        pass = PointerEventPass.Initial,
+        eventType = PointerEventType.Press,
+        isPrimaryPressed = true,
+        isModifierPressed = true,
+      )
+    )
+    assertFalse(
+      isModifierPrimaryClick(
+        pass = PointerEventPass.Main,
+        eventType = PointerEventType.Press,
+        isPrimaryPressed = true,
+        isModifierPressed = true,
+      )
+    )
+    assertFalse(
+      isModifierPrimaryClick(
+        pass = PointerEventPass.Initial,
+        eventType = PointerEventType.Release,
+        isPrimaryPressed = true,
+        isModifierPressed = true,
+      )
+    )
+    assertFalse(
+      isModifierPrimaryClick(
+        pass = PointerEventPass.Initial,
+        eventType = PointerEventType.Press,
+        isPrimaryPressed = false,
+        isModifierPressed = true,
+      )
+    )
+    assertFalse(
+      isModifierPrimaryClick(
+        pass = PointerEventPass.Initial,
+        eventType = PointerEventType.Press,
+        isPrimaryPressed = true,
+        isModifierPressed = false,
+      )
+    )
+  }
 }

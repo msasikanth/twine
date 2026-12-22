@@ -26,7 +26,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.UnplacedAwareModifierNode
@@ -97,6 +101,17 @@ internal fun isSecondaryContextMenuPress(
   isSecondaryPressed: Boolean,
 ): Boolean =
   pass == PointerEventPass.Initial && eventType == PointerEventType.Press && isSecondaryPressed
+
+internal fun isModifierPrimaryClick(
+  pass: PointerEventPass,
+  eventType: PointerEventType,
+  isPrimaryPressed: Boolean,
+  isModifierPressed: Boolean,
+): Boolean =
+  pass == PointerEventPass.Initial &&
+    eventType == PointerEventType.Press &&
+    isPrimaryPressed &&
+    isModifierPressed
 
 internal class PointerHoverState {
   var isHovered: Boolean = false
@@ -190,6 +205,9 @@ fun Modifier.scrollOnMouseWheel(scrollState: ScrollableState): Modifier =
  */
 fun Modifier.onPointerContextMenu(onContextMenu: (Offset) -> Unit): Modifier =
   this then PointerContextMenuElement(onContextMenu)
+
+fun Modifier.onModifierPrimaryClick(onClick: () -> Unit): Modifier =
+  this then ModifierPrimaryClickElement(onClick)
 
 private class PointerDetectionElement(private val onPointerDetected: () -> Unit) :
   ModifierNodeElement<PointerDetectionNode>() {
@@ -364,6 +382,53 @@ private class PointerContextMenuNode(var onContextMenu: (Offset) -> Unit) :
       changes[i].consume()
     }
     onContextMenu(changes[0].position)
+  }
+
+  override fun onCancelPointerInput() = Unit
+}
+
+private class ModifierPrimaryClickElement(private val onClick: () -> Unit) :
+  ModifierNodeElement<ModifierPrimaryClickNode>() {
+  override fun create(): ModifierPrimaryClickNode = ModifierPrimaryClickNode(onClick)
+
+  override fun update(node: ModifierPrimaryClickNode) {
+    node.onClick = onClick
+  }
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "onModifierPrimaryClick"
+  }
+
+  override fun equals(other: Any?): Boolean {
+    if (this === other) return true
+    if (other !is ModifierPrimaryClickElement) return false
+    return onClick === other.onClick
+  }
+
+  override fun hashCode(): Int = onClick.hashCode()
+}
+
+private class ModifierPrimaryClickNode(var onClick: () -> Unit) :
+  Modifier.Node(), PointerInputModifierNode {
+  override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+    val modifiers = pointerEvent.keyboardModifiers
+    val hasModifier = modifiers.isMetaPressed || modifiers.isCtrlPressed || modifiers.isShiftPressed
+    if (
+      !isModifierPrimaryClick(
+        pass = pass,
+        eventType = pointerEvent.type,
+        isPrimaryPressed = pointerEvent.buttons.isPrimaryPressed,
+        isModifierPressed = hasModifier,
+      )
+    ) {
+      return
+    }
+    val changes = pointerEvent.changes
+    if (changes.isEmpty()) return
+    for (i in changes.indices) {
+      changes[i].consume()
+    }
+    onClick()
   }
 
   override fun onCancelPointerInput() = Unit
