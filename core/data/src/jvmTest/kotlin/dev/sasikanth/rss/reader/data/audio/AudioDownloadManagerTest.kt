@@ -172,15 +172,20 @@ class AudioDownloadManagerTest {
     followRedirects: Boolean = true,
     scope: CoroutineScope = managerScope,
     dispatchers: DispatchersProvider = testDispatchers,
+    downloadRepository: AudioDownloadRepository = repository,
     handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
   ): AudioDownloadManager {
     httpClient =
-      HttpClient(MockEngine { request -> handler(request) }) {
+      HttpClient(MockEngine) {
         this.followRedirects = followRedirects
+        engine {
+          dispatcher = dispatchers.io
+          addHandler { request -> handler(request) }
+        }
       }
     return AudioDownloadManager(
       audioDownloadHttpClient = AudioDownloadHttpClient(httpClient),
-      audioDownloadRepository = repository,
+      audioDownloadRepository = downloadRepository,
       audioDownloadStorage = storage,
       dispatchersProvider = dispatchers,
       clock = fixedClock,
@@ -394,8 +399,18 @@ class AudioDownloadManagerTest {
         override val databaseRead: CoroutineDispatcher = dispatcher
         override val databaseWrite: CoroutineDispatcher = dispatcher
       }
+    val scopedRepository =
+      AudioDownloadRepository(
+        audioDownloadQueries = database.audioDownloadQueries,
+        audioDownloadStorage = storage,
+        dispatchersProvider = dispatchers,
+      )
     val manager =
-      createManager(scope = scopedManagerScope, dispatchers = dispatchers) { _ ->
+      createManager(
+        scope = scopedManagerScope,
+        dispatchers = dispatchers,
+        downloadRepository = scopedRepository,
+      ) { _ ->
         started.complete(Unit)
         respond(
           content = channel,
@@ -411,15 +426,17 @@ class AudioDownloadManagerTest {
     try {
       manager.download("post-cancel", "https://example.com/slow.mp3", fixedNow)
       testScheduler.runCurrent()
-      channel.writeFully(ByteArray(128) { 2 })
-      testScheduler.runCurrent()
       assertTrue(started.isCompleted)
 
-      manager.cancelDownload("post-cancel")
+      channel.writeFully(ByteArray(128) { 2 })
       testScheduler.runCurrent()
+      assertTrue(storage.exists(manager.tempFileNameFor("post-cancel")))
+      assertEquals(128L, scopedRepository.getByPostId("post-cancel")?.downloadedBytes)
+
+      manager.cancelDownload("post-cancel")
       testScheduler.advanceUntilIdle()
 
-      assertNull(repository.getByPostId("post-cancel"))
+      assertNull(scopedRepository.getByPostId("post-cancel"))
       assertFalse(storage.exists(manager.tempFileNameFor("post-cancel")))
     } finally {
       channel.close()
