@@ -89,20 +89,26 @@ class DefaultSyncCoordinator(
       .flatMapLatest { it.syncState }
       .stateIn(scope, SharingStarted.WhileSubscribed(), SyncState.Idle)
 
-  override suspend fun pull(): Boolean {
+  override suspend fun pull(): Boolean = pull(isManual = false)
+
+  override suspend fun pull(isManual: Boolean): Boolean {
     return when {
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
-        freshRSSSyncCoordinator.pull()
-      minifluxSyncProvider.isSignedInImmediate() -> minifluxSyncCoordinator.pull()
-      nextcloudNewsSyncProvider.isSignedInImmediate() -> nextcloudNewsSyncCoordinator.pull()
-      dropboxSyncProvider.isSignedInImmediate() -> dropboxSyncCoordinator.pull()
-      googleDriveSyncProvider.isSignedInImmediate() -> googleDriveSyncCoordinator.pull()
-      else -> localSyncCoordinator.pull()
+        freshRSSSyncCoordinator.pull(isManual)
+      minifluxSyncProvider.isSignedInImmediate() -> minifluxSyncCoordinator.pull(isManual)
+      nextcloudNewsSyncProvider.isSignedInImmediate() -> nextcloudNewsSyncCoordinator.pull(isManual)
+      dropboxSyncProvider.isSignedInImmediate() -> dropboxSyncCoordinator.pull(isManual)
+      googleDriveSyncProvider.isSignedInImmediate() -> googleDriveSyncCoordinator.pull(isManual)
+      else -> localSyncCoordinator.pull(isManual)
     }
   }
 
   override fun triggerPull() {
-    scope.launch { pull() }
+    triggerPull(isManual = false)
+  }
+
+  override fun triggerPull(isManual: Boolean) {
+    scope.launch { pull(isManual) }
   }
 
   override suspend fun pull(feedIds: List<String>): Boolean {

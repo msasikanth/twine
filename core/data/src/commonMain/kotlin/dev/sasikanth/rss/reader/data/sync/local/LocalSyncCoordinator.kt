@@ -67,13 +67,29 @@ class LocalSyncCoordinator(
 
   companion object {
     private const val SYNC_CHUNK_SIZE = 3
+    internal val MANUAL_REFRESH_COOLDOWN = 5.minutes
+
+    internal fun shouldRefreshFeed(feed: Feed, now: Instant, isManual: Boolean = false): Boolean {
+      if (feed.isPaused) return false
+      val lastFetchedAt = feed.lastSuccessfulFetchAt ?: feed.lastUpdatedAt ?: return true
+      val timeSinceLastUpdate = (now - lastFetchedAt)
+      val effectiveInterval =
+        if (isManual) {
+          minOf(feed.refreshInterval, MANUAL_REFRESH_COOLDOWN)
+        } else {
+          feed.refreshInterval
+        }
+      return timeSinceLastUpdate >= effectiveInterval
+    }
   }
 
   private val syncMutex = Mutex()
   private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
   override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-  override suspend fun pull(): Boolean {
+  override suspend fun pull(): Boolean = pull(isManual = false)
+
+  override suspend fun pull(isManual: Boolean): Boolean {
     withContext(dispatchersProvider.default) {
       try {
         updateSyncState(SyncState.InProgress(0f))
@@ -84,7 +100,7 @@ class LocalSyncCoordinator(
               rssRepository.allFeedsBlocking().filterNot { it.isDeleted }
             }
           val now = Clock.System.now()
-          val feedsToRefresh = allFeeds.filter { feed -> shouldRefreshFeed(feed, now) }
+          val feedsToRefresh = allFeeds.filter { feed -> shouldRefreshFeed(feed, now, isManual) }
           val feedsChunks = feedsToRefresh.chunked(SYNC_CHUNK_SIZE)
 
           feedsChunks.forEachIndexed { index, feeds ->
@@ -289,13 +305,6 @@ class LocalSyncCoordinator(
 
   private suspend fun updateSyncState(newState: SyncState) {
     syncMutex.withLock { _syncState.value = newState }
-  }
-
-  private fun shouldRefreshFeed(feed: Feed, now: Instant): Boolean {
-    if (feed.isPaused) return false
-    val lastFetchedAt = feed.lastSuccessfulFetchAt ?: feed.lastUpdatedAt ?: return true
-    val timeSinceLastUpdate = (now - lastFetchedAt)
-    return timeSinceLastUpdate >= feed.refreshInterval
   }
 
   /** Returns the adjusted refresh interval, or null when it is unchanged. */
