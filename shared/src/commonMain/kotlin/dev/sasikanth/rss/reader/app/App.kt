@@ -1154,9 +1154,9 @@ fun App(
                     ),
                 colors =
                   DragHandleColors(
-                    color = AppTheme.colorScheme.outlineVariant,
-                    pressedColor = AppTheme.colorScheme.primary,
-                    draggedColor = AppTheme.colorScheme.primary,
+                    color = AppTheme.colorScheme.settledOutlineVariant,
+                    pressedColor = AppTheme.colorScheme.settledPrimary,
+                    draggedColor = AppTheme.colorScheme.settledPrimary,
                   ),
                 interactionSource = interactionSource,
               )
@@ -1509,18 +1509,24 @@ fun App(
         }
 
         val usesFloatingCanvas = isFloatingPaneLayout && isFloatingCanvasRoute(topNonOverlayScreen)
-        val rootCanvasColor =
-          if (usesFloatingCanvas) {
-            foldableCanvasColor(appColorScheme, useDarkTheme)
-          } else {
-            appColorScheme.backdrop
+        val resolveRootCanvasColor =
+          remember(appColorScheme, usesFloatingCanvas, useDarkTheme) {
+            {
+              if (usesFloatingCanvas) {
+                foldableCanvasColor(appColorScheme, useDarkTheme)
+              } else {
+                appColorScheme.backdrop
+              }
+            }
           }
-        LaunchedEffect(rootCanvasColor) {
-          updateWindowBackdropColor(rootCanvasColor)
-          snapshotFlow { rootCanvasColor }
-            .debounce(100.milliseconds)
-            .distinctUntilChanged()
-            .collect { color -> updateWindowBackdropColor(color) }
+        if (platform is Platform.Desktop) {
+          LaunchedEffect(resolveRootCanvasColor) {
+            updateWindowBackdropColor(resolveRootCanvasColor())
+            snapshotFlow { resolveRootCanvasColor() }
+              .distinctUntilChanged()
+              .debounce(100.milliseconds)
+              .collect { color -> updateWindowBackdropColor(color) }
+          }
         }
 
         SharedTransitionLayout {
@@ -1560,7 +1566,9 @@ fun App(
                     }
                   )
             ) {
-              Spacer(modifier = Modifier.fillMaxSize().drawBehind { drawRect(rootCanvasColor) })
+              Spacer(
+                modifier = Modifier.fillMaxSize().drawBehind { drawRect(resolveRootCanvasColor()) }
+              )
 
               if (!isTwoPane && !isFloatingPaneLayout) {
                 AppAmbientBackdropLayer(

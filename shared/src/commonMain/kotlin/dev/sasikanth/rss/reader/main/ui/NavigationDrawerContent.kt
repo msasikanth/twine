@@ -316,11 +316,17 @@ internal fun NavigationDrawerContent(
       )
     }
 
-  val canvasSurfaceColor =
-    if (wrapExpandedInFloatingPane) {
-      foldableCanvasColor(AppTheme.colorScheme, AppTheme.isDark)
-    } else {
-      AppTheme.colorScheme.backdrop
+  val colorScheme = AppTheme.colorScheme
+  val isDarkTheme = AppTheme.isDark
+  val canvasSurfaceColorProvider =
+    remember(wrapExpandedInFloatingPane, colorScheme, isDarkTheme) {
+      {
+        if (wrapExpandedInFloatingPane) {
+          foldableCanvasColor(colorScheme, isDarkTheme)
+        } else {
+          colorScheme.backdrop
+        }
+      }
     }
 
   if (expansionProgress == null) {
@@ -345,7 +351,7 @@ internal fun NavigationDrawerContent(
           dispatch = dispatch,
           closeDrawer = closeDrawer,
           dismissOnSelection = dismissOnSelection,
-          canvasSurfaceColor = canvasSurfaceColor,
+          canvasSurfaceColorProvider = canvasSurfaceColorProvider,
           extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp,
         )
       }
@@ -399,7 +405,7 @@ internal fun NavigationDrawerContent(
           dispatch = dispatch,
           closeDrawer = closeDrawer,
           dismissOnSelection = dismissOnSelection,
-          canvasSurfaceColor = canvasSurfaceColor,
+          canvasSurfaceColorProvider = canvasSurfaceColorProvider,
           extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp,
         )
       }
@@ -1015,7 +1021,7 @@ private fun CollapsedDrawerContent(
   dispatch: (FeedsEvent) -> Unit,
   closeDrawer: () -> Unit,
   dismissOnSelection: Boolean,
-  canvasSurfaceColor: Color,
+  canvasSurfaceColorProvider: () -> Color,
   extraTopPadding: Dp = 0.dp,
 ) {
   val feeds = state.feeds.collectAsLazyPagingItems()
@@ -1055,7 +1061,10 @@ private fun CollapsedDrawerContent(
     modifier =
       Modifier.fillMaxSize()
         .then(startInsetModifier)
-        .edgeToEdgeVerticalFade(listState = lazyListState, fadeColor = canvasSurfaceColor),
+        .edgeToEdgeVerticalFade(
+          listState = lazyListState,
+          fadeColorProvider = canvasSurfaceColorProvider,
+        ),
     state = lazyListState,
     contentPadding =
       PaddingValues(
@@ -1126,7 +1135,7 @@ private fun CollapsedDrawerContent(
             source = source,
             selected = selected,
             hasActiveSource = state.activeSource != null,
-            surfaceColor = canvasSurfaceColor,
+            surfaceColorProvider = canvasSurfaceColorProvider,
             onClick = {
               if (selected) {
                 dispatch(FeedsEvent.OnHomeSelected)
@@ -1169,7 +1178,7 @@ private fun CollapsedDrawerContent(
             source = group,
             selected = selected,
             hasActiveSource = state.activeSource != null,
-            surfaceColor = canvasSurfaceColor,
+            surfaceColorProvider = canvasSurfaceColorProvider,
             onClick = {
               if (selected) {
                 dispatch(FeedsEvent.OnHomeSelected)
@@ -1198,7 +1207,7 @@ private fun CollapsedDrawerContent(
               source = feed,
               selected = selected,
               hasActiveSource = state.activeSource != null,
-              surfaceColor = canvasSurfaceColor,
+              surfaceColorProvider = canvasSurfaceColorProvider,
               onClick = {
                 if (selected) {
                   dispatch(FeedsEvent.OnHomeSelected)
@@ -1223,7 +1232,7 @@ private fun PinnedSourceIcon(
   source: Source,
   selected: Boolean,
   hasActiveSource: Boolean,
-  surfaceColor: Color,
+  surfaceColorProvider: () -> Color,
   onClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -1275,8 +1284,8 @@ private fun PinnedSourceIcon(
       }
       is FeedGroup -> {
         val groupCutoutColor =
-          remember(colorScheme, surfaceColor) {
-            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColor) }
+          remember(colorScheme, surfaceColorProvider) {
+            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColorProvider()) }
           }
         Box(
           modifier =
@@ -1301,6 +1310,7 @@ private fun PinnedSourceIcon(
     Box(
       modifier =
         Modifier.align(Alignment.TopEnd).requiredSize(14.dp).drawBehind {
+          val surfaceColor = surfaceColorProvider()
           drawCircle(color = surfaceColor, radius = 8.dp.toPx())
           drawCircle(color = lerp(surfaceColor, colorScheme.inverseSurface, iconAlpha))
         },
@@ -1321,7 +1331,7 @@ private fun SourceIcon(
   source: Source,
   selected: Boolean,
   hasActiveSource: Boolean,
-  surfaceColor: Color,
+  surfaceColorProvider: () -> Color,
   onClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -1375,8 +1385,8 @@ private fun SourceIcon(
       }
       is FeedGroup -> {
         val groupCutoutColor =
-          remember(colorScheme, surfaceColor) {
-            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColor) }
+          remember(colorScheme, surfaceColorProvider) {
+            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColorProvider()) }
           }
         Box(
           modifier =

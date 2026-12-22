@@ -88,6 +88,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
@@ -1002,15 +1003,20 @@ internal fun ReaderScreen(
         }
       }
 
-      val readerContainerColor =
-        if (isFloatingPane) {
-          foldablePaneSurfaceColor(
-            colorScheme = colorScheme,
-            isDarkTheme = isDarkTheme,
-            useAmoled = LocalAmoledSetting.current,
-          )
-        } else {
-          Color.Transparent
+      val useAmoled = LocalAmoledSetting.current
+      val readerContainerColorProvider =
+        remember(isFloatingPane, colorScheme, isDarkTheme, useAmoled) {
+          {
+            if (isFloatingPane) {
+              foldablePaneSurfaceColor(
+                colorScheme = colorScheme,
+                isDarkTheme = isDarkTheme,
+                useAmoled = useAmoled,
+              )
+            } else {
+              Color.Transparent
+            }
+          }
         }
       val interactionModifier =
         if (isAutoSelected && !hasPromotedAutoSelected) {
@@ -1024,7 +1030,7 @@ internal fun ReaderScreen(
           Modifier
         }
 
-      val edgeFadeSurfaceColor = if (isFloatingPane) readerContainerColor else Color.Unspecified
+      val edgeFadeSurfaceColorProvider = if (isFloatingPane) readerContainerColorProvider else null
       val chromeScrollState = rememberReaderChromeScrollState()
       val isChromeVisible =
         chromeScrollState.isChromeVisible ||
@@ -1047,11 +1053,21 @@ internal fun ReaderScreen(
       LaunchedEffect(pagerState.currentPage, settledPost?.id) { chromeScrollState.show() }
 
       CompositionLocalProvider(
-        LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor,
+        LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColorProvider,
         LocalReaderChromeController provides chromeController,
       ) {
         Scaffold(
-          modifier = modifier.fillMaxSize().clipToBounds().then(interactionModifier),
+          modifier =
+            modifier
+              .fillMaxSize()
+              .drawBehind {
+                val bg = readerContainerColorProvider()
+                if (bg != Color.Transparent) {
+                  drawRect(bg)
+                }
+              }
+              .clipToBounds()
+              .then(interactionModifier),
           topBar = {
             CenterAlignedTopAppBar(
               modifier =
@@ -1116,7 +1132,7 @@ internal fun ReaderScreen(
             )
           },
           snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-          containerColor = readerContainerColor,
+          containerColor = Color.Transparent,
           contentColor = Color.Unspecified,
         ) { paddingValues ->
           Box(modifier = Modifier.fillMaxSize()) {
@@ -1270,7 +1286,7 @@ internal fun ReaderScreen(
                       Modifier.fillMaxWidth().height(backdropHeight).align(Alignment.TopCenter),
                     initialPost = initialPost,
                     initialPostPage = targetInitialPage,
-                    scrimColor = if (isFloatingPane) readerContainerColor else null,
+                    scrimColorProvider = if (isFloatingPane) readerContainerColorProvider else null,
                   )
                 }
 

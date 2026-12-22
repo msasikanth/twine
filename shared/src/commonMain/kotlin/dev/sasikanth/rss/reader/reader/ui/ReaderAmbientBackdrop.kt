@@ -227,7 +227,7 @@ internal fun ReaderAmbientBackdrop(
   modifier: Modifier = Modifier,
   initialPost: ResolvedPost? = null,
   initialPostPage: Int = 0,
-  scrimColor: Color? = null,
+  scrimColorProvider: (() -> Color)? = null,
 ) {
   val pagedItemCount = posts.itemCount
   val itemCount =
@@ -368,7 +368,7 @@ internal fun ReaderAmbientBackdrop(
     ReaderAmbientScrimOverlay(
       alphaProvider = containerBlurredAlphaProvider,
       hasVisibleBlur = hasVisibleBlurredContent,
-      scrimColor = scrimColor,
+      scrimColorProvider = scrimColorProvider,
       modifier = Modifier.matchParentSize(),
     )
 
@@ -385,7 +385,7 @@ internal fun ReaderAmbientBackdrop(
 private fun ReaderAmbientScrimOverlay(
   alphaProvider: () -> Float,
   hasVisibleBlur: () -> Boolean,
-  scrimColor: Color?,
+  scrimColorProvider: (() -> Color)?,
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -403,7 +403,7 @@ private fun ReaderAmbientScrimOverlay(
         var lastBackdrop = Color.Unspecified
         var cachedScrimFilter: ColorFilter? = null
         onDrawBehind {
-          val backdrop = scrimColor ?: colorScheme.backdrop
+          val backdrop = scrimColorProvider?.invoke() ?: colorScheme.backdrop
           val containerAlpha = alphaProvider().coerceIn(0f, 1f)
           if (containerAlpha <= 0f || !hasVisibleBlur()) {
             drawRect(color = backdrop)

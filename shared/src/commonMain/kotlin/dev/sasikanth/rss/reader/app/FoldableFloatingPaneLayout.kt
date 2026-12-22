@@ -282,24 +282,31 @@ internal fun FloatingPaneContainer(
   content: @Composable () -> Unit,
 ) {
   var innerBottomBarPadding = 16.dp
-  var edgeFadeSurfaceColor = LocalEdgeFadeSurfaceColor.current
+  var edgeFadeSurfaceColorProvider = LocalEdgeFadeSurfaceColor.current
   val containerModifier =
     if (enabled) {
       val colorScheme = AppTheme.colorScheme
       val isDarkTheme = AppTheme.isDark
       val useAmoled = LocalAmoledSetting.current
-      val containerColor =
-        backgroundColor
-          ?: foldablePaneSurfaceColor(
-            colorScheme = colorScheme,
-            isDarkTheme = isDarkTheme,
-            useAmoled = useAmoled,
-          )
-      if (containerColor != Color.Transparent) {
-        edgeFadeSurfaceColor = containerColor
+      val containerColorProvider: (() -> Color)? =
+        if (backgroundColor == Color.Transparent) {
+          null
+        } else {
+          remember(backgroundColor, colorScheme, isDarkTheme, useAmoled) {
+            {
+              backgroundColor
+                ?: foldablePaneSurfaceColor(
+                  colorScheme = colorScheme,
+                  isDarkTheme = isDarkTheme,
+                  useAmoled = useAmoled,
+                )
+            }
+          }
+        }
+      if (containerColorProvider != null) {
+        edgeFadeSurfaceColorProvider = containerColorProvider
       }
-      val borderColor =
-        if (isDarkTheme && useAmoled) colorScheme.outlineVariant.copy(alpha = 0.45f) else null
+      val hasAmoledBorder = isDarkTheme && useAmoled
       val allSystemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
       val appliedInsets = floatingPaneOuterSystemInsets(insetSides)
       val rawBottomInset = with(LocalDensity.current) { allSystemInsets.getBottom(this).toDp() }
@@ -319,14 +326,15 @@ internal fun FloatingPaneContainer(
           val outline = FoldablePaneShape.createOutline(size, layoutDirection, this)
           val strokeWidthPx = 1.dp.toPx()
           onDrawWithContent {
+            val containerColor = containerColorProvider?.invoke() ?: Color.Transparent
             if (containerColor != Color.Transparent) {
               drawOutline(outline = outline, color = containerColor)
             }
             drawContent()
-            if (borderColor != null) {
+            if (hasAmoledBorder) {
               drawOutline(
                 outline = outline,
-                color = borderColor,
+                color = colorScheme.outlineVariant.copy(alpha = 0.45f),
                 style = Stroke(width = strokeWidthPx),
               )
             }
@@ -340,7 +348,7 @@ internal fun FloatingPaneContainer(
     CompositionLocalProvider(
       LocalIsFloatingPane provides enabled,
       LocalFloatingPaneBottomBarPadding provides innerBottomBarPadding,
-      LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor,
+      LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColorProvider,
     ) {
       content()
     }
