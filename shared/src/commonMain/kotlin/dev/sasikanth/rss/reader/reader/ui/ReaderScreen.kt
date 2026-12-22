@@ -212,6 +212,7 @@ import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
+import dev.sasikanth.rss.reader.utils.PerformHapticOnPageChange
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
 import kotlin.math.roundToInt
@@ -1356,6 +1357,10 @@ internal fun ReaderScreen(
 
                 Box(modifier = Modifier.fillMaxSize().padding(start = startInset, end = endInset)) {
                   val isPagerUserScrollEnabled = isReaderPagerUserScrollEnabled(platform)
+                  pagerState.PerformHapticOnPageChange(
+                    enabled = isPagerUserScrollEnabled && effectivePageCount > 1,
+                    isProgrammaticScroll = { isReanchoringPager },
+                  )
                   HorizontalPager(
                     modifier =
                       Modifier.widthIn(max = readerContentMaxWidth)

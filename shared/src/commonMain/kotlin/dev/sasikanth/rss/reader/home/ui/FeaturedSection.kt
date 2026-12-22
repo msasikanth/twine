@@ -51,6 +51,7 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.utils.ParallaxAlignment
+import dev.sasikanth.rss.reader.utils.PerformHapticOnPageChange
 import dev.sasikanth.rss.reader.utils.getOffsetFractionForPage
 import dev.sasikanth.rss.reader.utils.inverse
 import kotlin.math.absoluteValue
@@ -194,6 +195,11 @@ internal fun FeaturedSection(
   val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
   val currentMarkFeaturedPostAsReadOnScroll by rememberUpdatedState(markFeaturedPostAsReadOnScroll)
   val currentIsProgrammaticScroll by rememberUpdatedState(isProgrammaticScroll)
+
+  pagerState.PerformHapticOnPageChange(
+    enabled = featuredPosts.size > 1,
+    isProgrammaticScroll = { currentIsProgrammaticScroll() },
+  )
 
   LaunchedEffect(pagerState, markAsReadOn, featuredPosts.size) {
     if (markAsReadOn != MarkAsReadOn.Scroll || featuredPosts.size <= 1) return@LaunchedEffect
