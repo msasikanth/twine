@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -1282,7 +1283,7 @@ private fun CollapsedDrawerContent(
 }
 
 @Composable
-private fun CollapsedSourceContextMenu(
+private fun BoxScope.CollapsedSourceContextMenu(
   source: Source,
   contextMenuOffset: Offset?,
   onDismiss: () -> Unit,
@@ -1294,7 +1295,7 @@ private fun CollapsedSourceContextMenu(
   contextMenuOffset ?: return
   Box(
     modifier =
-      Modifier.offset {
+      Modifier.align(Alignment.TopStart).offset {
         IntOffset(contextMenuOffset.x.roundToInt(), contextMenuOffset.y.roundToInt())
       }
   ) {
