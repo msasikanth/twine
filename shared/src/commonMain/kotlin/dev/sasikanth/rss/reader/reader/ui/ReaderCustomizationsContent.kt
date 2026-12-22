@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.FontScaleSlider
+import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.LocalPreviewSystemDynamicColorScheme
 import dev.sasikanth.rss.reader.components.Slider
 import dev.sasikanth.rss.reader.components.ThemeVariantIconButton
@@ -151,6 +152,11 @@ internal fun ReaderCustomizationsContent(
         )
       }
     }
+
+    HorizontalScrollbar(
+      listState = themeVariantListState,
+      modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = 8.dp),
+    )
 
     CustomisationsTypefaceHeader()
 

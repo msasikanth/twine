@@ -96,6 +96,7 @@ import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ConfirmFeedDeleteDialog
+import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
@@ -775,44 +776,51 @@ private fun DiscoveryCategoryChipRail(
 ) {
   val countStyle = MaterialTheme.typography.labelMedium
 
-  LazyRow(
-    modifier = modifier.fillMaxWidth().scrollOnMouseWheel(chipListState),
-    state = chipListState,
-    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    item(key = "Category:All") {
-      SelectablePillChip(
-        selected = state.selectedCategory == null,
-        label = stringResource(Res.string.discoveryAllCategories),
-        onClick = { onCategorySelected(null) },
-      )
+  Column(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    LazyRow(
+      modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(chipListState),
+      state = chipListState,
+      contentPadding = PaddingValues(horizontal = 24.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      item(key = "Category:All") {
+        SelectablePillChip(
+          selected = state.selectedCategory == null,
+          label = stringResource(Res.string.discoveryAllCategories),
+          onClick = { onCategorySelected(null) },
+        )
+      }
+
+      items(items = state.groups, key = { "Category:${it.name}" }) { group ->
+        val addedCount = state.addedCountForGroup(group)
+        SelectablePillChip(
+          selected = state.selectedCategory == group.name,
+          label = group.name,
+          onClick = {
+            val nextCategory = if (state.selectedCategory == group.name) null else group.name
+            onCategorySelected(nextCategory)
+          },
+          trailingContent =
+            if (addedCount > 0) {
+              { colorProducer ->
+                BasicText(
+                  text = addedCount.toString(),
+                  style = countStyle,
+                  color = { colorProducer().copy(alpha = 0.72f) },
+                )
+              }
+            } else {
+              null
+            },
+        )
+      }
     }
 
-    items(items = state.groups, key = { "Category:${it.name}" }) { group ->
-      val addedCount = state.addedCountForGroup(group)
-      SelectablePillChip(
-        selected = state.selectedCategory == group.name,
-        label = group.name,
-        onClick = {
-          val nextCategory = if (state.selectedCategory == group.name) null else group.name
-          onCategorySelected(nextCategory)
-        },
-        trailingContent =
-          if (addedCount > 0) {
-            { colorProducer ->
-              BasicText(
-                text = addedCount.toString(),
-                style = countStyle,
-                color = { colorProducer().copy(alpha = 0.72f) },
-              )
-            }
-          } else {
-            null
-          },
-      )
-    }
+    HorizontalScrollbar(
+      listState = chipListState,
+      modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 6.dp, end = 24.dp),
+    )
   }
 }
 

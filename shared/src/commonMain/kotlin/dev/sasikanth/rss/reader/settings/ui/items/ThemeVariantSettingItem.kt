@@ -19,9 +19,11 @@ package dev.sasikanth.rss.reader.settings.ui.items
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.VerticalDivider
@@ -30,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.ThemeVariantIconButton
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -55,49 +58,60 @@ internal fun ThemeVariantSettingItem(
   val selectedIndex = themeVariantListIndex(availableVariants, selectedThemeVariant)
   val themeVariantListState = rememberSelectionListState(selectedIndex)
 
-  LazyRow(
-    state = themeVariantListState,
-    modifier = modifier.fillMaxWidth().scrollOnMouseWheel(themeVariantListState),
-    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.Top,
-  ) {
-    items(items = adaptiveVariants, key = { it.name }, contentType = { "theme-variant" }) {
-      themeVariant ->
-      ThemeVariantIconButton(
-        themeVariant = themeVariant,
-        selected = themeVariant == selectedThemeVariant,
-        isSubscribed = isSubscribed,
-        useDarkTheme = useDarkTheme,
-        showLabel = true,
-        onClick =
-          remember(themeVariant, onThemeVariantChanged) { { onThemeVariantChanged(themeVariant) } },
-      )
-    }
+  Column(modifier = modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+    LazyRow(
+      state = themeVariantListState,
+      modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(themeVariantListState),
+      contentPadding = PaddingValues(horizontal = 24.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.Top,
+    ) {
+      items(items = adaptiveVariants, key = { it.name }, contentType = { "theme-variant" }) {
+        themeVariant ->
+        ThemeVariantIconButton(
+          themeVariant = themeVariant,
+          selected = themeVariant == selectedThemeVariant,
+          isSubscribed = isSubscribed,
+          useDarkTheme = useDarkTheme,
+          showLabel = true,
+          onClick =
+            remember(themeVariant, onThemeVariantChanged) {
+              { onThemeVariantChanged(themeVariant) }
+            },
+        )
+      }
 
-    if (adaptiveVariants.isNotEmpty() && presetVariants.isNotEmpty()) {
-      item(key = "theme-variant-divider", contentType = "theme-variant-divider") {
-        Box(modifier = Modifier.height(96.dp), contentAlignment = Alignment.Center) {
-          VerticalDivider(
-            modifier = Modifier.height(56.dp),
-            thickness = 1.dp,
-            color = AppTheme.colorScheme.outlineVariant,
-          )
+      if (adaptiveVariants.isNotEmpty() && presetVariants.isNotEmpty()) {
+        item(key = "theme-variant-divider", contentType = "theme-variant-divider") {
+          Box(modifier = Modifier.height(96.dp), contentAlignment = Alignment.Center) {
+            VerticalDivider(
+              modifier = Modifier.height(56.dp),
+              thickness = 1.dp,
+              color = AppTheme.colorScheme.outlineVariant,
+            )
+          }
         }
+      }
+
+      items(items = presetVariants, key = { it.name }, contentType = { "theme-variant" }) {
+        themeVariant ->
+        ThemeVariantIconButton(
+          themeVariant = themeVariant,
+          selected = themeVariant == selectedThemeVariant,
+          isSubscribed = isSubscribed,
+          useDarkTheme = useDarkTheme,
+          showLabel = true,
+          onClick =
+            remember(themeVariant, onThemeVariantChanged) {
+              { onThemeVariantChanged(themeVariant) }
+            },
+        )
       }
     }
 
-    items(items = presetVariants, key = { it.name }, contentType = { "theme-variant" }) {
-      themeVariant ->
-      ThemeVariantIconButton(
-        themeVariant = themeVariant,
-        selected = themeVariant == selectedThemeVariant,
-        isSubscribed = isSubscribed,
-        useDarkTheme = useDarkTheme,
-        showLabel = true,
-        onClick =
-          remember(themeVariant, onThemeVariantChanged) { { onThemeVariantChanged(themeVariant) } },
-      )
-    }
+    HorizontalScrollbar(
+      listState = themeVariantListState,
+      modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, end = 24.dp),
+    )
   }
 }
