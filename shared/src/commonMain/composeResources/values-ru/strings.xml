@@ -352,6 +352,7 @@
   <string name="settingsSyncStatusFailure">Ошибка синхронизации</string>
   <string name="settingsSyncStatusSessionExpired">Сессия истекла</string>
   <string name="settingsSyncSessionExpiredMessage">Чтобы возобновить синхронизацию, войдите снова.</string>
+  <string name="settingsSyncSignInFailed">Не удалось войти. Пожалуйста, попробуйте снова.</string>
   <string name="settingSyncLabel">Синхронизация</string>
   <string name="settingsSyncSignIn">Войти</string>
   <string name="settingsSyncSignOut">Выйти</string>
@@ -399,6 +400,16 @@
   <string name="bazQuxClearDataPositive">Продолжить</string>
   <string name="bazQuxErrorLoginFailed">Не удалось войти. Проверьте имя пользователя и пароль, а также убедитесь, что подписка BazQux активна.</string>
   <string name="bazQuxErrorUnknown">Произошла неизвестная ошибка</string>
+  <string name="nextcloudNewsLoginSubtitle">Подключите ваш сервер Nextcloud News, используя имя пользователя и пароль приложения.</string>
+  <string name="nextcloudNewsServerUrl">URL-адрес сервера</string>
+  <string name="nextcloudNewsUsername">Имя пользователя</string>
+  <string name="nextcloudNewsPassword">Пароль</string>
+  <string name="nextcloudNewsPasswordHint">Рекомендуется: создайте пароль приложения в Nextcloud Настройки &gt; Безопасность &gt; Устройства &amp; сеансы</string>
+  <string name="nextcloudNewsClearDataTitle">Войти с помощью Nextcloud News?</string>
+  <string name="nextcloudNewsClearDataDesc">Перед продолжением Twine удалит все данные, включая все ленты, статьи и закладки.</string>
+  <string name="nextcloudNewsClearDataPositive">Продолжить</string>
+  <string name="nextcloudNewsErrorLoginFailed">Ошибка входа. Пожалуйста, проверьте ваши учётные данные, URL-адрес сервера, а также убедитесь, что приложение Nextcloud News установлено.</string>
+  <string name="nextcloudNewsErrorUnknown">Произошла неизвестная ошибка</string>
   <string name="switchServiceTitle">Войти с помощью %1$s?</string>
   <string name="switchServiceDescription">Twine удалит все %1$s данные перед продолжением. Это включает все статьи и закладки, связанные с %1$s.</string>
   <string name="settingsNotificationWarningAndroid">Проблемы с уведомлениями? Ваше устройство может закрывать приложение в фоновом режиме. Нажмите здесь, чтобы узнать, как это исправить.</string>
@@ -444,6 +455,10 @@
   <string name="sleep_timer_off">Выключено</string>
   <string name="sleep_timer_end_of_track">Конец трека</string>
   <string name="sleep_timer_minutes">%1$d минуты</string>
+  <string name="sleep_timer_minutes_short">%1$d мин</string>
+  <string name="sleep_timer_turn_off">Выключить</string>
+  <string name="sleep_timer_subtract_minutes">-%1$d мин</string>
+  <string name="sleep_timer_add_minutes">+%1$d мин</string>
   <string name="media_player_unavailable_title">Воспроизведение аудио недоступно</string>
   <string name="media_player_unavailable_message">Не удалось запустить воспроизведение аудио на этом устройстве.</string>
   <string name="media_player_unavailable_copied">Скопировано</string>
@@ -530,6 +545,12 @@
   <string name="discoveryCopied">Скопировано</string>
   <string name="discoveryAddFeedFull">Добавить ленту</string>
   <string name="discoveryFeedError">Не удалось добавить %1$s: %2$s</string>
+  <string name="discoveryCollectionsTitle">Коллекции</string>
+  <string name="discoveryCollectionAddedProgress">Добавлено %1$d из %2$d</string>
+  <string name="discoveryCollectionAllAdded">Все добавлены</string>
+  <string name="discoveryCollectionAddingProgress">Добавление %1$d из %2$d…</string>
+  <string name="discoveryUnlockPro">Разблокировать Twine Pro</string>
+  <string name="discoveryCollectionPartialError">Добавлено %1$d лент, с ошибкой %2$d</string>
   <string name="accountSelectionTitle">Выберите учетную запись</string>
   <string name="accountSelectionSubtitle">Выберите, где вы хотите хранить ваши ленты и закладки.</string>
   <string name="accountSelectionLocal">Локально</string>
@@ -612,6 +633,18 @@
     <item quantity="few">~%1$d поста/месяц</item>
     <item quantity="many">~%1$d постов/месяц</item>
     <item quantity="other">~%1$d постов/месяц</item>
+  </plurals>
+  <plurals name="discoveryCollectionFeedCount">
+    <item quantity="one">%1$d лента</item>
+    <item quantity="few">%1$d ленты</item>
+    <item quantity="many">%1$d лент</item>
+    <item quantity="other">%1$d ленты</item>
+  </plurals>
+  <plurals name="discoveryCollectionAddFeeds">
+    <item quantity="one">Добавить %1$d ленту</item>
+    <item quantity="few">Добавить %1$d ленты</item>
+    <item quantity="many">Добавить %1$d лент</item>
+    <item quantity="other">Добавить %1$d ленты</item>
   </plurals>
   <plurals name="postsMarkedAsRead">
     <item quantity="one">%1$d статья отмечена прочитанной</item>
