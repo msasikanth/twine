@@ -30,16 +30,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,19 +63,14 @@ import dev.sasikanth.rss.reader.settings.ui.items.BlockedWordsSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.DefaultSourceSelectionSheet
 import dev.sasikanth.rss.reader.settings.ui.items.DefaultSourceSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.MarkAsReadOnSettingItem
-import dev.sasikanth.rss.reader.settings.ui.items.OpmlFeedSelectionSheet
-import dev.sasikanth.rss.reader.settings.ui.items.PostsDeletionPeriodSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.restrictContentWidth
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.settingsAlwaysFetchSourceArticleSubtitle
@@ -92,13 +79,12 @@ import twine.shared.generated.resources.settingsBrowserTypeSubtitle
 import twine.shared.generated.resources.settingsBrowserTypeTitle
 import twine.shared.generated.resources.settingsConfirmMarkAllAsReadSubtitle
 import twine.shared.generated.resources.settingsConfirmMarkAllAsReadTitle
-import twine.shared.generated.resources.settingsFeaturesAndBehaviors
-import twine.shared.generated.resources.settingsFreeFeedLimitReached
 import twine.shared.generated.resources.settingsHeaderBehaviour
+import twine.shared.generated.resources.settingsHeaderFiltering
 import twine.shared.generated.resources.settingsHeaderReadingAndBrowsing
+import twine.shared.generated.resources.settingsReadingAndBehavior
 import twine.shared.generated.resources.settingsShowReaderViewSubtitle
 import twine.shared.generated.resources.settingsShowReaderViewTitle
-import twine.shared.generated.resources.settingsUpgradeToPremium
 
 @Composable
 internal fun SettingsBehaviorScreen(
@@ -109,29 +95,11 @@ internal fun SettingsBehaviorScreen(
   showNavigationIcon: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val snackbarHostState = remember { SnackbarHostState() }
-  val freeFeedLimitReachedString = stringResource(Res.string.settingsFreeFeedLimitReached)
-  val upgradeToPremiumString = stringResource(Res.string.settingsUpgradeToPremium)
-
-  LaunchedEffect(state.showFreeFeedLimitWarning) {
-    if (state.showFreeFeedLimitWarning) {
-      launch {
-        delay(2.seconds)
-        viewModel.dispatch(SettingsEvent.MarkFreeFeedLimitWarningAsDone)
-      }
-
-      snackbarHostState.showSnackbar(
-        message = freeFeedLimitReachedString,
-        actionLabel = upgradeToPremiumString,
-      )
-    }
-  }
 
   SettingsBehaviorContent(
     state = state,
     sources = { viewModel.sources },
     dispatch = viewModel::dispatch,
-    snackbarHostState = snackbarHostState,
     goBack = goBack,
     openBlockedWords = openBlockedWords,
     modifier = modifier,
@@ -144,7 +112,6 @@ private fun SettingsBehaviorContent(
   state: SettingsState,
   sources: () -> Flow<PagingData<Source>>,
   dispatch: (SettingsEvent) -> Unit,
-  snackbarHostState: SnackbarHostState,
   goBack: () -> Unit,
   openBlockedWords: () -> Unit,
   modifier: Modifier = Modifier,
@@ -161,51 +128,14 @@ private fun SettingsBehaviorContent(
     modifier = modifier,
     topBar = {
       SimpleTopAppBar(
-        title = stringResource(Res.string.settingsFeaturesAndBehaviors),
+        title = stringResource(Res.string.settingsReadingAndBehavior),
         onBackClick = goBack,
         showNavigationIcon = showNavigationIcon,
       )
     },
-    snackbarHost = {
-      SnackbarHost(hostState = snackbarHostState) { snackbarData ->
-        Snackbar(
-          modifier = Modifier.padding(12.dp),
-          content = {
-            Text(
-              text = snackbarData.visuals.message,
-              maxLines = 4,
-              overflow = TextOverflow.Ellipsis,
-            )
-          },
-          action = {
-            snackbarData.visuals.actionLabel?.let { actionLabel ->
-              TextButton(
-                onClick = { snackbarHostState.currentSnackbarData?.performAction() },
-                colors =
-                  ButtonDefaults.textButtonColors(contentColor = AppTheme.colorScheme.primary),
-                shape = MaterialTheme.shapes.medium,
-              ) {
-                Text(text = actionLabel, style = MaterialTheme.typography.labelLarge)
-              }
-            }
-          },
-          containerColor = AppTheme.colorScheme.inverseSurface,
-          contentColor = AppTheme.colorScheme.inverseOnSurface,
-        )
-      }
-    },
     containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
     content = { padding ->
-      if (state.opmlFeedsToSelect != null) {
-        OpmlFeedSelectionSheet(
-          feeds = state.opmlFeedsToSelect,
-          selectionLimit = state.opmlFeedSelectionLimit,
-          onFeedsSelected = { dispatch(SettingsEvent.OnOpmlFeedsSelected(it)) },
-          onDismiss = { dispatch(SettingsEvent.ClearOpmlFeedsToSelect) },
-        )
-      }
-
       if (showDefaultSourcePicker) {
         DefaultSourceSelectionSheet(
           sources = sourceFlow,
@@ -295,17 +225,6 @@ private fun SettingsBehaviorContent(
           }
 
           item {
-            SettingsSwitchItem(
-              title = stringResource(Res.string.settingsConfirmMarkAllAsReadTitle),
-              subtitle = stringResource(Res.string.settingsConfirmMarkAllAsReadSubtitle),
-              checked = state.confirmMarkAllAsRead,
-              onValueChanged = { newValue ->
-                dispatch(SettingsEvent.ToggleConfirmMarkAllAsRead(newValue))
-              },
-            )
-          }
-
-          item {
             MarkAsReadOnSettingItem(articleMarkAsReadOn = state.markAsReadOn) {
               dispatch(SettingsEvent.MarkAsReadOnChanged(it))
             }
@@ -319,13 +238,17 @@ private fun SettingsBehaviorContent(
           }
 
           item {
-            PostsDeletionPeriodSettingItem(
-              postsDeletionPeriod = state.postsDeletionPeriod,
+            SettingsSwitchItem(
+              title = stringResource(Res.string.settingsConfirmMarkAllAsReadTitle),
+              subtitle = stringResource(Res.string.settingsConfirmMarkAllAsReadSubtitle),
+              checked = state.confirmMarkAllAsRead,
               onValueChanged = { newValue ->
-                dispatch(SettingsEvent.PostsDeletionPeriodChanged(newValue))
+                dispatch(SettingsEvent.ToggleConfirmMarkAllAsRead(newValue))
               },
             )
           }
+
+          item { SubHeader(text = stringResource(Res.string.settingsHeaderFiltering)) }
 
           item {
             BlockedWordsSettingItem(blockedWordsCount = state.blockedWordsCount) {
@@ -350,29 +273,31 @@ private fun SettingsBehaviorContent(
   )
 }
 
-@Preview(locale = "en")
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable
 private fun SettingsBehaviorPreview() {
   AppTheme {
-    SettingsBehaviorContent(
-      state =
-        SettingsState.default(
-          appInfo =
-            AppInfo(
-              versionCode = 1,
-              versionName = "1.0.0",
-              isDebugBuild = true,
-              isFoss = false,
-              isGoogleDriveSupported = true,
-              cachePath = { "" },
-              platform = AppPlatform.Android,
+    Surface(color = AppTheme.colorScheme.backdrop) {
+      SettingsBehaviorContent(
+        state =
+          SettingsState.default(
+              appInfo =
+                AppInfo(
+                  versionCode = 120,
+                  versionName = "3.15.0",
+                  isDebugBuild = false,
+                  isFoss = false,
+                  isGoogleDriveSupported = true,
+                  cachePath = { "" },
+                  platform = AppPlatform.Android,
+                )
             )
-        ),
-      sources = { emptyFlow() },
-      dispatch = {},
-      snackbarHostState = remember { SnackbarHostState() },
-      goBack = {},
-      openBlockedWords = {},
-    )
+            .copy(blockedWordsCount = 3),
+        sources = { emptyFlow() },
+        dispatch = {},
+        goBack = {},
+        openBlockedWords = {},
+      )
+    }
   }
 }

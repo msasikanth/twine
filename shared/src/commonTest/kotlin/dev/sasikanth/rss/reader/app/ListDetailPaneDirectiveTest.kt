@@ -307,6 +307,7 @@ class ListDetailPaneDirectiveTest {
         Screen.SettingsAppearance to SettingsSection.Appearance,
         Screen.SettingsBehavior to SettingsSection.Behavior,
         Screen.SettingsServices to SettingsSection.Services,
+        Screen.SettingsData to SettingsSection.Data,
         Screen.SettingsAppInfo to SettingsSection.AppInfo,
         Screen.SettingsDebug to SettingsSection.Debug,
       )
@@ -320,10 +321,6 @@ class ListDetailPaneDirectiveTest {
     assertFalse(Screen.BlockedWords.isPrimarySettingsDetailRoute())
     assertTrue(Screen.BlockedWords.isSettingsDetailRoute())
     assertEquals(SettingsSection.Behavior, Screen.BlockedWords.toSettingsSection())
-
-    assertFalse(Screen.About.isPrimarySettingsDetailRoute())
-    assertTrue(Screen.About.isSettingsDetailRoute())
-    assertEquals(SettingsSection.AppInfo, Screen.About.toSettingsSection())
 
     val nonSettingsRoutes = listOf(Screen.Main(), Screen.Discovery(), Screen.AddFeed, null)
     nonSettingsRoutes.forEach { route ->
@@ -813,7 +810,7 @@ class ListDetailPaneDirectiveTest {
     )
 
     assertTrue(Screen.Downloads.isSettingsDetailRoute())
-    assertEquals(SettingsSection.Services, Screen.Downloads.toSettingsSection())
+    assertEquals(SettingsSection.Data, Screen.Downloads.toSettingsSection())
     assertEquals(
       ReaderNavIcon.Back,
       resolveReaderNavIcon(

@@ -112,16 +112,14 @@ internal fun NavKey?.isPrimarySettingsDetailRoute(): Boolean =
     is Screen.SettingsAppearance,
     is Screen.SettingsBehavior,
     is Screen.SettingsServices,
+    is Screen.SettingsData,
     is Screen.SettingsAppInfo,
     is Screen.SettingsDebug -> true
     else -> false
   }
 
 internal fun NavKey?.isSettingsDetailRoute(): Boolean =
-  isPrimarySettingsDetailRoute() ||
-    this is Screen.BlockedWords ||
-    this is Screen.Downloads ||
-    this is Screen.About
+  isPrimarySettingsDetailRoute() || this is Screen.BlockedWords || this is Screen.Downloads
 
 internal fun NavKey?.isBottomSheetOverlay(): Boolean = this is Modals || this is Screen.AddFeed
 
@@ -137,10 +135,10 @@ internal fun NavKey?.toSettingsSection(): SettingsSection? =
     is Screen.SettingsAppearance -> SettingsSection.Appearance
     is Screen.SettingsBehavior,
     is Screen.BlockedWords -> SettingsSection.Behavior
-    is Screen.SettingsServices,
-    is Screen.Downloads -> SettingsSection.Services
-    is Screen.SettingsAppInfo,
-    is Screen.About -> SettingsSection.AppInfo
+    is Screen.SettingsServices -> SettingsSection.Services
+    is Screen.SettingsData,
+    is Screen.Downloads -> SettingsSection.Data
+    is Screen.SettingsAppInfo -> SettingsSection.AppInfo
     is Screen.SettingsDebug -> SettingsSection.Debug
     else -> null
   }

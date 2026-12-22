@@ -106,12 +106,6 @@
   <string name="readerCollapseScreen">Свернуть режим чтения</string>
   <string name="settings">Настройки</string>
   <string name="settingsAppearanceAndLayout">Внешний вид</string>
-  <string name="settingsAppearanceAndLayoutSubtitle">Настроить внешний вид Twine</string>
-  <string name="settingsFeaturesAndBehaviors">Возможности и поведение</string>
-  <string name="settingsFeaturesAndBehaviorsSubtitle">Настроить поведение Twine</string>
-  <string name="settingsServicesAndSync">Сервисы и синхронизация</string>
-  <string name="settingsServicesAndSyncSubtitle">Управление сервисами RSS</string>
-  <string name="settingsAppInfoAndFeedback">Информация о приложении и обратная связь</string>
   <string name="moreMenuOptions">Дополнительные опции меню</string>
   <string name="settingsHeaderBehaviour">Настройки приложения</string>
   <string name="settingsHeaderReadingAndBrowsing">Чтение и просмотр</string>
@@ -131,7 +125,6 @@
   <string name="settingsReportIssue">Сообщить о проблеме</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">О приложении</string>
-  <string name="settingsAboutSubtitle">Познакомьтесь с авторами поближе</string>
   <string name="settingsOpmlImport">Импорт</string>
   <string name="settingsOpmlExport">Экспорт</string>
   <string name="settingsOpmlImporting">Импорт.. %1$d%</string>
@@ -201,7 +194,6 @@
   <string name="tagSaveButton">Сохранить</string>
   <string name="deleteTagTitle">Удалить тег?</string>
   <string name="deleteTagDesc">Тег будет удален из всех назначенных лент. Ваши ленты удалены не будут</string>
-  <string name="settingsHeaderData">Использование данных</string>
   <string name="settingsDeleteAppDataTitle">Сбросить данные приложения</string>
   <string name="settingsDeleteAppDataSubtitle">Очистить все ленты, настройки и кэш изображений. Также будет выполнен выход из аккаунта.</string>
   <string name="settingsDeleteAppDataDialogTitle">Удалить данные приложения?</string>

@@ -148,10 +148,10 @@ import twine.shared.generated.resources.homeViewModeCompact
 import twine.shared.generated.resources.homeViewModeDefault
 import twine.shared.generated.resources.homeViewModeExpanded
 import twine.shared.generated.resources.homeViewModeSimple
-import twine.shared.generated.resources.other
 import twine.shared.generated.resources.settingsAmoledSubtitle
 import twine.shared.generated.resources.settingsAmoledTitle
 import twine.shared.generated.resources.settingsAppearanceAndLayout
+import twine.shared.generated.resources.settingsHeaderHomeAndNavigation
 import twine.shared.generated.resources.settingsHeaderTheme
 import twine.shared.generated.resources.settingsHeaderTypography
 import twine.shared.generated.resources.settingsShowFeaturedSectionSubtitle
@@ -398,8 +398,8 @@ private fun SettingsAppearanceContent(
             )
           }
 
-          item(key = "header-other", contentType = "sub-header") {
-            SubHeader(text = stringResource(Res.string.other))
+          item(key = "header-home-and-navigation", contentType = "sub-header") {
+            SubHeader(text = stringResource(Res.string.settingsHeaderHomeAndNavigation))
           }
 
           item(key = "navigation-drawer-config", contentType = "navigation-drawer-config") {
@@ -788,28 +788,30 @@ private fun AppThemeMode.displayName(): String {
   }
 }
 
-@Preview(locale = "en")
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable
 private fun SettingsAppearancePreview() {
   AppTheme {
-    SettingsAppearanceContent(
-      state =
-        SettingsState.default(
-          appInfo =
-            AppInfo(
-              versionCode = 1,
-              versionName = "1.0.0",
-              isDebugBuild = true,
-              isFoss = false,
-              isGoogleDriveSupported = true,
-              cachePath = { "" },
-              platform = AppPlatform.Android,
-            )
-        ),
-      dispatch = {},
-      goBack = {},
-      openPaywall = {},
-    )
+    Surface(color = AppTheme.colorScheme.backdrop) {
+      SettingsAppearanceContent(
+        state =
+          SettingsState.default(
+            appInfo =
+              AppInfo(
+                versionCode = 120,
+                versionName = "3.15.0",
+                isDebugBuild = false,
+                isFoss = false,
+                isGoogleDriveSupported = true,
+                cachePath = { "" },
+                platform = AppPlatform.Android,
+              )
+          ),
+        dispatch = {},
+        goBack = {},
+        openPaywall = {},
+      )
+    }
   }
 }
 
