@@ -159,42 +159,44 @@ fun ConnectedIconButton(
   val endOpticalPadding = if (position == ConnectedButtonPosition.Trailing) 2.dp else 0.dp
 
   Box(modifier = modifier) {
-    Box(
-      modifier =
-        Modifier.size(width = width, height = height)
-          .clip(shape)
-          .drawBehind { drawRect(containerColor) }
-          .clickable(
-            enabled = enabled,
-            interactionSource = interactionSource,
-            indication = indication,
-            onClick = onClick,
-          )
-          .semantics {
-            contentDescription = label
-            role = Role.Button
-          },
-      contentAlignment = Alignment.Center,
-    ) {
+    ActionTooltip(label = label) {
       Box(
-        modifier = Modifier.padding(start = startOpticalPadding, end = endOpticalPadding),
+        modifier =
+          Modifier.size(width = width, height = height)
+            .clip(shape)
+            .drawBehind { drawRect(containerColor) }
+            .clickable(
+              enabled = enabled,
+              interactionSource = interactionSource,
+              indication = indication,
+              onClick = onClick,
+            )
+            .semantics {
+              contentDescription = label
+              role = Role.Button
+            },
         contentAlignment = Alignment.Center,
       ) {
-        Icon(
-          modifier = Modifier.requiredSize(iconSize),
-          imageVector = icon,
-          contentDescription = null,
-          tint = contentColor,
-        )
-
-        if (showBadge) {
-          Box(
-            modifier =
-              Modifier.align(Alignment.TopEnd)
-                .offset(x = 3.dp, y = (-3).dp)
-                .requiredSize(6.dp)
-                .drawBehind { drawCircle(color = badgeColor) }
+        Box(
+          modifier = Modifier.padding(start = startOpticalPadding, end = endOpticalPadding),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            modifier = Modifier.requiredSize(iconSize),
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
           )
+
+          if (showBadge) {
+            Box(
+              modifier =
+                Modifier.align(Alignment.TopEnd)
+                  .offset(x = 3.dp, y = (-3).dp)
+                  .requiredSize(6.dp)
+                  .drawBehind { drawCircle(color = badgeColor) }
+            )
+          }
         }
       }
     }

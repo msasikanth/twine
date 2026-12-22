@@ -106,9 +106,7 @@ fun main() {
         onDispose { DesktopWindowChrome.listener = null }
       }
 
-      if (isMacOs) {
-        TwineMenuBar(commandController = commandController)
-      }
+      TwineMenuBar(commandController = commandController)
 
       CompositionLocalProvider(
         LocalShortcutDispatcher provides shortcutDispatcher,

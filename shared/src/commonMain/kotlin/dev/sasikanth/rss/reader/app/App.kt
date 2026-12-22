@@ -311,7 +311,7 @@ fun App(
   val commandController = windowCommandController ?: remember { AppCommandController() }
   val mainCommandBridge = remember { MainCommandBridge() }
   val commandPaletteVm = viewModel { commandPaletteViewModel() }
-  val hasPointer = remember { mutableStateOf(false) }
+  val hasPointer = remember { mutableStateOf(platform is Platform.Desktop) }
 
   val textInputInterceptor =
     remember(shortcutDispatcher) {
@@ -1411,7 +1411,8 @@ fun App(
             AppCommand.ReaderToggleBookmark,
             AppCommand.ReaderToggleRead,
             AppCommand.ReaderOpenInBrowser,
-            AppCommand.ReaderToggleSettings -> false
+            AppCommand.ReaderToggleSettings,
+            AppCommand.ReaderToggleFullArticle -> false
           }
         }
 

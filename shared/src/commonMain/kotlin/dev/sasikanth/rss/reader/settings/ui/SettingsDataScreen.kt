@@ -61,6 +61,8 @@ import dev.sasikanth.rss.reader.components.AlertDialog
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.AudioDownloadsSummary
 import dev.sasikanth.rss.reader.data.opml.OpmlResult
 import dev.sasikanth.rss.reader.data.repository.Period
@@ -254,7 +256,8 @@ private fun SettingsDataContent(
       }
 
       val listState = rememberLazyListState()
-      Box(modifier = Modifier.fillMaxSize()) {
+      val scrollbarHoverState = rememberScrollbarHoverState()
+      Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
         LazyColumn(
           state = listState,
           modifier =
@@ -441,6 +444,7 @@ private fun SettingsDataContent(
 
         VerticalScrollbar(
           listState = listState,
+          hoverState = scrollbarHoverState,
           modifier =
             Modifier.align(Alignment.CenterEnd)
               .fillMaxHeight()

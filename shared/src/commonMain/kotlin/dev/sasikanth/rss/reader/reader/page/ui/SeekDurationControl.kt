@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.resources.icons.Forward10
 import dev.sasikanth.rss.reader.resources.icons.Forward15
@@ -394,173 +395,175 @@ private fun <T> LongPressOptionPickerButton(
   val interactionSource = remember { MutableInteractionSource() }
   val dragStepPx = with(density) { DragStepWidth.toPx() }
 
-  Box(
-    modifier =
-      modifier
-        .indication(interactionSource = interactionSource, indication = indication)
-        .semantics {
-          role = Role.Button
-          contentDescription = actionLabel
-          onClick {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            currentOnTap()
-            true
+  ActionTooltip(label = actionLabel, enabled = !isPopupOpen) {
+    Box(
+      modifier =
+        modifier
+          .indication(interactionSource = interactionSource, indication = indication)
+          .semantics {
+            role = Role.Button
+            contentDescription = actionLabel
+            onClick {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              currentOnTap()
+              true
+            }
+            onLongClick {
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              highlightedOption = currentOption
+              isHoldingGesture = false
+              isPopupOpen = true
+              true
+            }
           }
-          onLongClick {
+          .onPointerContextMenu {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             highlightedOption = currentOption
             isHoldingGesture = false
             isPopupOpen = true
-            true
           }
-        }
-        .onPointerContextMenu {
-          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-          highlightedOption = currentOption
-          isHoldingGesture = false
-          isPopupOpen = true
-        }
-        .pointerInput(options, isRtl, dragStepPx) {
-          awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = true)
-            if (currentEvent.buttons.isSecondaryPressed) {
-              return@awaitEachGesture
-            }
+          .pointerInput(options, isRtl, dragStepPx) {
+            awaitEachGesture {
+              val down = awaitFirstDown(requireUnconsumed = true)
+              if (currentEvent.buttons.isSecondaryPressed) {
+                return@awaitEachGesture
+              }
 
-            val press = PressInteraction.Press(down.position)
-            interactionSource.tryEmit(press)
+              val press = PressInteraction.Press(down.position)
+              interactionSource.tryEmit(press)
 
-            val touchSlop = viewConfiguration.touchSlop
-            var lastPosition = down.position
-            var longPressTriggered = false
-            var movedBeforeLongPress = false
+              val touchSlop = viewConfiguration.touchSlop
+              var lastPosition = down.position
+              var longPressTriggered = false
+              var movedBeforeLongPress = false
 
-            try {
-              withTimeout(viewConfiguration.longPressTimeoutMillis) {
-                while (true) {
-                  val event = awaitPointerEvent()
-                  val change = event.changes.firstOrNull { it.id == down.id }
-                  if (change == null) {
-                    interactionSource.tryEmit(PressInteraction.Cancel(press))
-                    return@withTimeout
-                  }
-                  if (!change.pressed) {
-                    change.consume()
-                    interactionSource.tryEmit(PressInteraction.Release(press))
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    currentOnTap()
-                    return@withTimeout
-                  }
-                  lastPosition = change.position
-                  if ((change.position - down.position).getDistance() > touchSlop) {
-                    movedBeforeLongPress = true
-                    interactionSource.tryEmit(PressInteraction.Cancel(press))
-                    return@withTimeout
+              try {
+                withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                  while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null) {
+                      interactionSource.tryEmit(PressInteraction.Cancel(press))
+                      return@withTimeout
+                    }
+                    if (!change.pressed) {
+                      change.consume()
+                      interactionSource.tryEmit(PressInteraction.Release(press))
+                      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      currentOnTap()
+                      return@withTimeout
+                    }
+                    lastPosition = change.position
+                    if ((change.position - down.position).getDistance() > touchSlop) {
+                      movedBeforeLongPress = true
+                      interactionSource.tryEmit(PressInteraction.Cancel(press))
+                      return@withTimeout
+                    }
                   }
                 }
+              } catch (_: PointerEventTimeoutCancellationException) {
+                longPressTriggered = true
               }
-            } catch (_: PointerEventTimeoutCancellationException) {
-              longPressTriggered = true
-            }
 
-            if (!longPressTriggered || movedBeforeLongPress) {
-              return@awaitEachGesture
-            }
-
-            interactionSource.tryEmit(PressInteraction.Release(press))
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-
-            val startOption = currentOption
-            val startIndex = options.indexOf(startOption).coerceAtLeast(0)
-            val anchorX = lastPosition.x
-            var hasDraggedBeyondSlop = false
-
-            highlightedOption = startOption
-            isHoldingGesture = true
-            isPopupOpen = true
-
-            while (true) {
-              val event = awaitPointerEvent()
-              val change = event.changes.firstOrNull { it.id == down.id }
-              if (change == null) {
-                isHoldingGesture = false
-                isPopupOpen = false
-                break
+              if (!longPressTriggered || movedBeforeLongPress) {
+                return@awaitEachGesture
               }
-              if (!change.pressed) {
-                change.consume()
-                isHoldingGesture = false
-                if (hasDraggedBeyondSlop) {
-                  val committed = highlightedOption
-                  if (committed != currentOption) {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    currentOnOptionSelected(committed)
-                  }
+
+              interactionSource.tryEmit(PressInteraction.Release(press))
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+              val startOption = currentOption
+              val startIndex = options.indexOf(startOption).coerceAtLeast(0)
+              val anchorX = lastPosition.x
+              var hasDraggedBeyondSlop = false
+
+              highlightedOption = startOption
+              isHoldingGesture = true
+              isPopupOpen = true
+
+              while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null) {
+                  isHoldingGesture = false
                   isPopupOpen = false
+                  break
                 }
-                break
-              }
+                if (!change.pressed) {
+                  change.consume()
+                  isHoldingGesture = false
+                  if (hasDraggedBeyondSlop) {
+                    val committed = highlightedOption
+                    if (committed != currentOption) {
+                      haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                      currentOnOptionSelected(committed)
+                    }
+                    isPopupOpen = false
+                  }
+                  break
+                }
 
-              change.consume()
-              val deltaX = change.position.x - anchorX
-              if (!hasDraggedBeyondSlop && abs(deltaX) > touchSlop) {
-                hasDraggedBeyondSlop = true
-              }
+                change.consume()
+                val deltaX = change.position.x - anchorX
+                if (!hasDraggedBeyondSlop && abs(deltaX) > touchSlop) {
+                  hasDraggedBeyondSlop = true
+                }
 
-              if (hasDraggedBeyondSlop) {
-                val nextOption =
-                  resolveOptionForDrag(
-                    startIndex = startIndex,
-                    deltaX = deltaX,
-                    stepPx = dragStepPx,
-                    isRtl = isRtl,
-                    options = options,
-                    fallback = startOption,
-                  )
-                if (nextOption != highlightedOption) {
-                  highlightedOption = nextOption
-                  haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                if (hasDraggedBeyondSlop) {
+                  val nextOption =
+                    resolveOptionForDrag(
+                      startIndex = startIndex,
+                      deltaX = deltaX,
+                      stepPx = dragStepPx,
+                      isRtl = isRtl,
+                      options = options,
+                      fallback = startOption,
+                    )
+                  if (nextOption != highlightedOption) {
+                    highlightedOption = nextOption
+                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                  }
                 }
               }
             }
-          }
-        },
-    contentAlignment = Alignment.Center,
-  ) {
-    content(displayedOption)
+          },
+      contentAlignment = Alignment.Center,
+    ) {
+      content(displayedOption)
 
-    if (isPopupMounted || isPopupOpen) {
-      InlineOptionPickerPopup(
-        options = options,
-        optionLabel = optionLabel,
-        segmentWidth = segmentWidth,
-        visible = isPopupOpen,
-        isHoldingGesture = isHoldingGesture,
-        highlightedOption = highlightedOption,
-        onHighlightedOptionChange = { next ->
-          if (next != highlightedOption) {
-            highlightedOption = next
-            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-          }
-        },
-        onOptionSelected = { selected ->
-          highlightedOption = selected
-          if (selected != currentOption) {
-            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            currentOnOptionSelected(selected)
-          }
-          isPopupOpen = false
-        },
-        onDismissRequest = {
-          isHoldingGesture = false
-          isPopupOpen = false
-        },
-        onExitFinished = {
-          if (!isPopupOpen) {
-            isPopupMounted = false
-          }
-        },
-      )
+      if (isPopupMounted || isPopupOpen) {
+        InlineOptionPickerPopup(
+          options = options,
+          optionLabel = optionLabel,
+          segmentWidth = segmentWidth,
+          visible = isPopupOpen,
+          isHoldingGesture = isHoldingGesture,
+          highlightedOption = highlightedOption,
+          onHighlightedOptionChange = { next ->
+            if (next != highlightedOption) {
+              highlightedOption = next
+              haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            }
+          },
+          onOptionSelected = { selected ->
+            highlightedOption = selected
+            if (selected != currentOption) {
+              haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+              currentOnOptionSelected(selected)
+            }
+            isPopupOpen = false
+          },
+          onDismissRequest = {
+            isHoldingGesture = false
+            isPopupOpen = false
+          },
+          onExitFinished = {
+            if (!isPopupOpen) {
+              isPopupMounted = false
+            }
+          },
+        )
+      }
     }
   }
 }

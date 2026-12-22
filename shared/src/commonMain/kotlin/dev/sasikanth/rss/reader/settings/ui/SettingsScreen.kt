@@ -50,6 +50,8 @@ import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.billing.SubscriptionResult
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.resources.icons.Appearance
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Behaviors
@@ -184,7 +186,8 @@ private fun SettingsContent(
       )
     },
     content = { padding ->
-      Box(modifier = Modifier.fillMaxSize()) {
+      val scrollbarHoverState = rememberScrollbarHoverState()
+      Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
         LazyColumn(
           state = listState,
           modifier =
@@ -288,6 +291,7 @@ private fun SettingsContent(
 
         VerticalScrollbar(
           listState = listState,
+          hoverState = scrollbarHoverState,
           modifier =
             Modifier.align(Alignment.CenterEnd)
               .fillMaxHeight()

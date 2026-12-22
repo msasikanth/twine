@@ -599,7 +599,7 @@ internal fun FoldableDrawerDeckLayout(
           state = anchoredState,
           reverseDirection = isRtl,
           orientation = Orientation.Horizontal,
-          enabled = enabled && gesturesEnabled,
+          enabled = enabled && gesturesEnabled && platform !is Platform.Desktop,
           flingBehavior = flingBehavior,
         )
   ) {

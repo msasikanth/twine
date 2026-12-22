@@ -260,7 +260,7 @@ class DebugSettingsViewModel(
   private fun forceFullSync() {
     viewModelScope.launch {
       rssRepository.resetFeedsRefreshMetadata()
-      syncCoordinator.triggerPull()
+      syncCoordinator.triggerPull(isManual = true)
       _effects.emit(DebugSettingsEffect.ShowSnackbar("Full sync triggered"))
     }
   }

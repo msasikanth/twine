@@ -23,6 +23,7 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.blockedWords
 import twine.shared.generated.resources.bookmarks
+import twine.shared.generated.resources.cdLoadFullArticle
 import twine.shared.generated.resources.commandCycleTheme
 import twine.shared.generated.resources.commandHideSidebar
 import twine.shared.generated.resources.commandPaletteTitle
@@ -85,6 +86,7 @@ data class AppMenuBarStrings(
   val toggleReadStatus: String,
   val openInBrowser: String,
   val readerSettings: String,
+  val toggleFullArticle: String,
   val play: String,
   val pause: String,
   val seekBackward: String,
@@ -124,6 +126,7 @@ fun rememberAppMenuBarStrings(): AppMenuBarStrings {
     toggleReadStatus = stringResource(Res.string.commandToggleReadStatus),
     openInBrowser = stringResource(Res.string.keyboardShortcutsOpenInBrowser),
     readerSettings = stringResource(Res.string.readerSettings),
+    toggleFullArticle = stringResource(Res.string.cdLoadFullArticle),
     play = stringResource(Res.string.play),
     pause = stringResource(Res.string.pause),
     seekBackward = stringResource(Res.string.commandSeekBackward),

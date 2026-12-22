@@ -68,6 +68,8 @@ import com.mikepenz.markdown.compose.LocalMarkdownInlineContent
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.compose.elements.MarkdownDivider
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.findChildOfType
@@ -142,7 +144,15 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
         Modifier.fillMaxWidth()
       }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val scrollbarHoverState = if (scrollState != null) rememberScrollbarHoverState() else null
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .then(
+            if (scrollbarHoverState != null) Modifier.trackScrollbarHover(scrollbarHoverState)
+            else Modifier
+          )
+    ) {
       Column(modifier = columnModifier) {
         var rowIndex = 1
         model.node.children.forEach { child ->
@@ -181,6 +191,7 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
       if (scrollState != null) {
         HorizontalScrollbar(
           scrollState = scrollState,
+          hoverState = scrollbarHoverState,
           modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         )
       }

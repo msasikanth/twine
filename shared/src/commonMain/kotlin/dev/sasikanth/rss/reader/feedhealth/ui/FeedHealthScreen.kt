@@ -106,6 +106,8 @@ import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthItem
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
@@ -334,7 +336,8 @@ internal fun FeedHealthContent(
       }
     val bottomAlphaProvider = remember(listState) { { if (listState.canScrollForward) 1f else 0f } }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
       Box(
         modifier =
           Modifier.fillMaxSize()
@@ -435,6 +438,7 @@ internal fun FeedHealthContent(
 
       VerticalScrollbar(
         listState = listState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()

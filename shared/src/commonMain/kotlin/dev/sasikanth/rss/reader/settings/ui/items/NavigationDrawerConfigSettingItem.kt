@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -58,6 +61,9 @@ import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
 import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.main.ui.toMainDestination
@@ -175,37 +181,49 @@ internal fun NavigationDrawerConfigContent(
       }
     }
 
-    Column(
-      modifier =
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)
-    ) {
-      ReorderableColumn(
-        modifier = Modifier.fillMaxWidth(),
-        list = orderedItems,
-        onSettle = { fromIndex, toIndex ->
-          if (fromIndex != toIndex) {
-            val updated = orderedItems.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
-            orderedItems = updated
-            onOrderChanged(updated)
-          }
-        },
-        onMove = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-      ) { _, item, isDragging ->
-        key(item) {
-          ReorderableItem {
-            NavigationDrawerConfigRow(
-              item = item,
-              visible = normalized.isVisible(item),
-              isDragging = isDragging,
-              dragHandleModifier =
-                Modifier.draggableHandle(
-                  onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-                ),
-              onVisibilityChanged = { visible -> onItemVisibilityChanged(item, visible) },
-            )
+    val scrollState = rememberScrollState()
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(modifier = Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
+      Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(scrollState).padding(bottom = 24.dp)
+      ) {
+        ReorderableColumn(
+          modifier = Modifier.fillMaxWidth(),
+          list = orderedItems,
+          onSettle = { fromIndex, toIndex ->
+            if (fromIndex != toIndex) {
+              val updated = orderedItems.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+              orderedItems = updated
+              onOrderChanged(updated)
+            }
+          },
+          onMove = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+        ) { _, item, isDragging ->
+          key(item) {
+            ReorderableItem {
+              NavigationDrawerConfigRow(
+                item = item,
+                visible = normalized.isVisible(item),
+                isDragging = isDragging,
+                dragHandleModifier =
+                  Modifier.draggableHandle(
+                    onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                  ),
+                onVisibilityChanged = { visible -> onItemVisibilityChanged(item, visible) },
+              )
+            }
           }
         }
       }
+
+      VerticalScrollbar(
+        scrollState = scrollState,
+        hoverState = scrollbarHoverState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+      )
     }
   }
 }
@@ -240,7 +258,10 @@ private fun NavigationDrawerConfigRow(
           .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Box(modifier = dragHandleModifier.requiredSize(40.dp), contentAlignment = Alignment.Center) {
+      Box(
+        modifier = dragHandleModifier.pointerHoverIcon(PointerIcon.Hand).requiredSize(40.dp),
+        contentAlignment = Alignment.Center,
+      ) {
         Icon(
           modifier = Modifier.requiredSize(20.dp),
           imageVector = TwineIcons.DragIndicator,

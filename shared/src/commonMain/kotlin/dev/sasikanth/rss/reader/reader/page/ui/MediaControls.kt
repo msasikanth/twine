@@ -425,61 +425,64 @@ internal fun MediaTransportControls(
       }
     val colorScheme = AppTheme.colorScheme
 
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
-      Box(
-        modifier =
-          Modifier.matchParentSize()
-            .graphicsLayer {
-              val scale = buttonScaleState.value
-              scaleX = scale
-              scaleY = scale
-              rotationZ = rotationAngleState?.value ?: 0f
-            }
-            .drawWithCache {
-              val path = Path()
-              var lastProgress = Float.NaN
-              var lastScale = Float.NaN
-              onDrawBehind {
-                val progress = morphProgressState.value
-                val scale = size.minDimension
-                if (progress != lastProgress || scale != lastScale) {
-                  fabMorph.toComposePath(progress = progress, scale = scale, path = path)
-                  lastProgress = progress
-                  lastScale = scale
-                }
-                drawPath(path = path, color = colorScheme.primaryContainer)
+    val playPauseLabel =
+      if (isPlaying) stringResource(Res.string.pause) else stringResource(Res.string.play)
+    ActionTooltip(label = playPauseLabel) {
+      Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
+        Box(
+          modifier =
+            Modifier.matchParentSize()
+              .graphicsLayer {
+                val scale = buttonScaleState.value
+                scaleX = scale
+                scaleY = scale
+                rotationZ = rotationAngleState?.value ?: 0f
               }
-            }
-      )
+              .drawWithCache {
+                val path = Path()
+                var lastProgress = Float.NaN
+                var lastScale = Float.NaN
+                onDrawBehind {
+                  val progress = morphProgressState.value
+                  val scale = size.minDimension
+                  if (progress != lastProgress || scale != lastScale) {
+                    fabMorph.toComposePath(progress = progress, scale = scale, path = path)
+                    lastProgress = progress
+                    lastScale = scale
+                  }
+                  drawPath(path = path, color = colorScheme.primaryContainer)
+                }
+              }
+        )
 
-      Box(
-        modifier =
-          Modifier.matchParentSize()
-            .clip(CircleShape)
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null,
-              onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (isPlaying) onPauseClick() else onPlayClick()
-              },
-            ),
-        contentAlignment = Alignment.Center,
-      ) {
-        if (transportState.isBuffering) {
-          CircularProgressIndicator(
-            modifier = Modifier.size(32.dp),
-            color = AppTheme.colorScheme.onPrimaryContainer,
-            strokeWidth = 2.dp,
-          )
-        } else {
-          Icon(
-            modifier = Modifier.size(32.dp),
-            imageVector = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
-            contentDescription =
-              if (isPlaying) stringResource(Res.string.pause) else stringResource(Res.string.play),
-            tint = AppTheme.colorScheme.onPrimaryContainer,
-          )
+        Box(
+          modifier =
+            Modifier.matchParentSize()
+              .clip(CircleShape)
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  if (isPlaying) onPauseClick() else onPlayClick()
+                },
+              ),
+          contentAlignment = Alignment.Center,
+        ) {
+          if (transportState.isBuffering) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(32.dp),
+              color = AppTheme.colorScheme.onPrimaryContainer,
+              strokeWidth = 2.dp,
+            )
+          } else {
+            Icon(
+              modifier = Modifier.size(32.dp),
+              imageVector = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
+              contentDescription = playPauseLabel,
+              tint = AppTheme.colorScheme.onPrimaryContainer,
+            )
+          }
         }
       }
     }
@@ -781,43 +784,45 @@ private fun SleepTimerButton(
     }
   val label = stringResource(Res.string.sleep_timer)
 
-  Box(
-    modifier =
-      Modifier.requiredSize(MediaTransportButtonContainerSize)
-        .clickable(
-          interactionSource = interactionSource,
-          indication = indication,
-          role = Role.Button,
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onSleepTimerClick()
-          },
-        )
-        .semantics {
-          contentDescription = label
-          selected = isActive
-        },
-    contentAlignment = Alignment.Center,
-  ) {
-    AnimatedContent(
-      targetState = isActive,
-      contentAlignment = Alignment.Center,
-      transitionSpec = {
-        (fadeIn(FloatingEnterEffectSpec) +
-            scaleIn(initialScale = 0.85f, animationSpec = floatingQuickSpring()))
-          .togetherWith(
-            fadeOut(FloatingExitEffectSpec) +
-              scaleOut(targetScale = 0.85f, animationSpec = floatingQuickSpring())
+  ActionTooltip(label = label) {
+    Box(
+      modifier =
+        Modifier.requiredSize(MediaTransportButtonContainerSize)
+          .clickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            role = Role.Button,
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onSleepTimerClick()
+            },
           )
-      },
-      label = "SleepTimerIcon",
-    ) { active ->
-      Icon(
-        modifier = Modifier.requiredSize(MediaTransportButtonIconSize),
-        imageVector = if (active) TwineIcons.BedtimeFilled else TwineIcons.Bedtime,
-        contentDescription = null,
-        tint = iconTintState.value,
-      )
+          .semantics {
+            contentDescription = label
+            selected = isActive
+          },
+      contentAlignment = Alignment.Center,
+    ) {
+      AnimatedContent(
+        targetState = isActive,
+        contentAlignment = Alignment.Center,
+        transitionSpec = {
+          (fadeIn(FloatingEnterEffectSpec) +
+              scaleIn(initialScale = 0.85f, animationSpec = floatingQuickSpring()))
+            .togetherWith(
+              fadeOut(FloatingExitEffectSpec) +
+                scaleOut(targetScale = 0.85f, animationSpec = floatingQuickSpring())
+            )
+        },
+        label = "SleepTimerIcon",
+      ) { active ->
+        Icon(
+          modifier = Modifier.requiredSize(MediaTransportButtonIconSize),
+          imageVector = if (active) TwineIcons.BedtimeFilled else TwineIcons.Bedtime,
+          contentDescription = null,
+          tint = iconTintState.value,
+        )
+      }
     }
   }
 }

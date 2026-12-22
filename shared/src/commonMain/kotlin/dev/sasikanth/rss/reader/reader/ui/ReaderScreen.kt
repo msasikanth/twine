@@ -31,6 +31,7 @@ import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -99,10 +100,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -130,13 +133,16 @@ import dev.sasikanth.rss.reader.app.ReaderNavIcon
 import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.CommandHandler
-import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
 import dev.sasikanth.rss.reader.components.ConnectedIconButton
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
+import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.PageIndicatorState
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -168,6 +174,7 @@ import dev.sasikanth.rss.reader.reader.page.ui.toSleepTimerUiState
 import dev.sasikanth.rss.reader.reader.resolveDynamicThemeSeedUrl
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
+import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.CollapseContent
 import dev.sasikanth.rss.reader.resources.icons.ExpandContent
@@ -231,6 +238,8 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.articleTtsNoContent
 import twine.shared.generated.resources.buttonClose
 import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.keyboardShortcutsNextPost
+import twine.shared.generated.resources.keyboardShortcutsPreviousPost
 import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.readerCollapseScreen
 import twine.shared.generated.resources.readerExpandScreen
@@ -859,6 +868,29 @@ internal fun ReaderScreen(
         viewModel.dispatch(ReaderEvent.ShowPanelContent(nextPanel))
         true
       }
+      val toggleCurrentFullArticle: () -> Boolean = {
+        if (settledPageViewModel != null) {
+          settledPageViewModel.toggleFullArticle()
+          true
+        } else {
+          false
+        }
+      }
+      val scrollCurrentArticle: (Boolean) -> Boolean = { forward ->
+        val listState = settledPost?.id?.let { pageScrollStates[it] }
+        if (listState != null) {
+          val viewportHeight =
+            (listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset)
+              .toFloat()
+          val delta = viewportHeight * 0.85f * (if (forward) 1f else -1f)
+          if (delta != 0f) {
+            coroutineScope.launch { listState.animateScrollBy(delta) }
+          }
+          true
+        } else {
+          false
+        }
+      }
 
       CommandHandler { command ->
         when (command) {
@@ -874,6 +906,7 @@ internal fun ReaderScreen(
           AppCommand.ReaderToggleRead -> toggleCurrentRead()
           AppCommand.ReaderOpenInBrowser -> openCurrentInBrowser()
           AppCommand.ReaderToggleSettings -> toggleReaderSettingsPanel()
+          AppCommand.ReaderToggleFullArticle -> toggleCurrentFullArticle()
           else -> false
         }
       }
@@ -989,7 +1022,15 @@ internal fun ReaderScreen(
                 Key.U -> toggleCurrentRead()
                 Key.V -> openCurrentInBrowser()
                 Key.S -> toggleReaderSettingsPanel()
-                Key.Spacebar -> toggleAudioPlayback()
+                Key.F -> toggleCurrentFullArticle()
+                Key.PageDown -> scrollCurrentArticle(true)
+                Key.PageUp -> scrollCurrentArticle(false)
+                Key.Spacebar ->
+                  if (event.isShiftPressed) {
+                    scrollCurrentArticle(false)
+                  } else {
+                    toggleAudioPlayback() || scrollCurrentArticle(true)
+                  }
                 Key.LeftBracket -> seekBackwardIfPlaying()
                 Key.RightBracket -> seekForwardIfPlaying()
                 else -> false
@@ -1002,7 +1043,10 @@ internal fun ReaderScreen(
               event.key == Key.U ||
               event.key == Key.V ||
               event.key == Key.S ||
-              event.key == Key.Spacebar)
+              event.key == Key.F ||
+              (event.key == Key.Spacebar &&
+                viewModel.playbackState.value.playingPostId != null &&
+                !event.isShiftPressed))
         ) {
           armedShortcutKey = event.key
         }
@@ -1117,6 +1161,27 @@ internal fun ReaderScreen(
 
       LaunchedEffect(pagerState.currentPage, settledPost?.id) { chromeScrollState.show() }
 
+      val hoverRevealModifier =
+        if (platform is Platform.Desktop) {
+          Modifier.pointerInput(chromeScrollState) {
+            val topEdgePx = 88.dp.toPx()
+            val bottomEdgePx = 96.dp.toPx()
+            awaitPointerEventScope {
+              while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Move && !chromeScrollState.isChromeVisible) {
+                  val pos = event.changes.firstOrNull()?.position
+                  if (pos != null && (pos.y <= topEdgePx || pos.y >= size.height - bottomEdgePx)) {
+                    chromeScrollState.show()
+                  }
+                }
+              }
+            }
+          }
+        } else {
+          Modifier
+        }
+
       CompositionLocalProvider(
         LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColorProvider,
         LocalReaderChromeController provides chromeController,
@@ -1132,7 +1197,8 @@ internal fun ReaderScreen(
                 }
               }
               .clipToBounds()
-              .then(interactionModifier),
+              .then(interactionModifier)
+              .then(hoverRevealModifier),
           topBar = {
             CenterAlignedTopAppBar(
               modifier =
@@ -1170,7 +1236,24 @@ internal fun ReaderScreen(
                 }
               },
               title = {
-                ReaderTopBarTitle(pagerState = pagerState, totalPageCount = posts.itemCount)
+                ReaderTopBarTitle(
+                  pagerState = pagerState,
+                  totalPageCount = posts.itemCount,
+                  onPreviousClick = {
+                    coroutineScope.launch {
+                      pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                    }
+                  },
+                  onNextClick = {
+                    coroutineScope.launch {
+                      pagerState.animateScrollToPage(
+                        (pagerState.currentPage + 1).coerceAtMost(
+                          (posts.itemCount - 1).coerceAtLeast(0)
+                        )
+                      )
+                    }
+                  },
+                )
               },
               actions = {
                 if (toggleReaderPaneExpanded != null) {
@@ -1355,7 +1438,13 @@ internal fun ReaderScreen(
                   )
                 }
 
-                Box(modifier = Modifier.fillMaxSize().padding(start = startInset, end = endInset)) {
+                val readerScrollbarHoverState = rememberScrollbarHoverState()
+                Box(
+                  modifier =
+                    Modifier.fillMaxSize()
+                      .padding(start = startInset, end = endInset)
+                      .trackScrollbarHover(readerScrollbarHoverState)
+                ) {
                   val isPagerUserScrollEnabled = isReaderPagerUserScrollEnabled(platform)
                   pagerState.PerformHapticOnPageChange(
                     enabled = isPagerUserScrollEnabled && effectivePageCount > 1,
@@ -1527,6 +1616,7 @@ internal fun ReaderScreen(
                   if (activeScrollState != null) {
                     VerticalScrollbar(
                       listState = activeScrollState,
+                      hoverState = readerScrollbarHoverState,
                       modifier =
                         Modifier.align(Alignment.CenterEnd)
                           .fillMaxHeight()
@@ -1589,7 +1679,12 @@ internal fun ReaderScreen(
 }
 
 @Composable
-private fun ReaderTopBarTitle(pagerState: PagerState, totalPageCount: Int) {
+private fun ReaderTopBarTitle(
+  pagerState: PagerState,
+  totalPageCount: Int,
+  onPreviousClick: () -> Unit,
+  onNextClick: () -> Unit,
+) {
   if (totalPageCount <= 1) return
 
   val pageIndicatorState =
@@ -1608,17 +1703,56 @@ private fun ReaderTopBarTitle(pagerState: PagerState, totalPageCount: Int) {
   val colorScheme = AppTheme.colorScheme
   val textColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
 
-  Column(
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    ReaderPageCountLabel(
-      pagerState = pagerState,
-      totalPageCount = totalPageCount,
-      colorProducer = textColorProducer,
-    )
+  if (platform is Platform.Desktop) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      IconButton(
+        icon = TwineIcons.ArrowDown,
+        contentDescription = stringResource(Res.string.keyboardShortcutsPreviousPost),
+        size = IconButtonSize.Small,
+        enabled = pagerState.currentPage > 0,
+        modifier = Modifier.graphicsLayer { rotationZ = if (isRtl) -90f else 90f },
+        onClick = onPreviousClick,
+      )
 
-    HorizontalPageIndicators(pageIndicatorState = pageIndicatorState)
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        ReaderPageCountLabel(
+          pagerState = pagerState,
+          totalPageCount = totalPageCount,
+          colorProducer = textColorProducer,
+        )
+
+        HorizontalPageIndicators(pageIndicatorState = pageIndicatorState)
+      }
+
+      IconButton(
+        icon = TwineIcons.ArrowDown,
+        contentDescription = stringResource(Res.string.keyboardShortcutsNextPost),
+        size = IconButtonSize.Small,
+        enabled = pagerState.currentPage < totalPageCount - 1,
+        modifier = Modifier.graphicsLayer { rotationZ = if (isRtl) 90f else -90f },
+        onClick = onNextClick,
+      )
+    }
+  } else {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      ReaderPageCountLabel(
+        pagerState = pagerState,
+        totalPageCount = totalPageCount,
+        colorProducer = textColorProducer,
+      )
+
+      HorizontalPageIndicators(pageIndicatorState = pageIndicatorState)
+    }
   }
 }
 
@@ -1868,7 +2002,7 @@ private fun ReaderActionsPanel(
           .clip(ReaderActionsPanelShape)
           .pointerInput(Unit) {}
           .then(
-            if (isPanelExpanded) {
+            if (isPanelExpanded && platform !is Platform.Desktop) {
               Modifier.pointerInput(collapsePanel) {
                 var dragTotal = 0f
                 val threshold = 24.dp.toPx()
@@ -2294,23 +2428,21 @@ private fun ReaderPanelPlayer(
           onVoiceSelected = onArticleTtsVoiceChange,
         )
 
-        ActionTooltip(label = stopLabel) {
-          ConnectedIconButton(
-            icon = TwineIcons.Stop,
-            label = stopLabel,
-            position = ConnectedButtonPosition.Single,
-            width = 40.dp,
-            height = 40.dp,
-            iconSize = 20.dp,
-            unselectedContainerColor = colorScheme.surfaceContainerHighest,
-            unselectedContentColor = colorScheme.onSurfaceVariant,
-            onClick = {
-              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              onStopClick()
-              onCollapsePanel()
-            },
-          )
-        }
+        ConnectedIconButton(
+          icon = TwineIcons.Stop,
+          label = stopLabel,
+          position = ConnectedButtonPosition.Single,
+          width = 40.dp,
+          height = 40.dp,
+          iconSize = 20.dp,
+          unselectedContainerColor = colorScheme.surfaceContainerHighest,
+          unselectedContentColor = colorScheme.onSurfaceVariant,
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onStopClick()
+            onCollapsePanel()
+          },
+        )
       }
     }
 

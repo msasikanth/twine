@@ -511,7 +511,7 @@ class SettingsViewModel(
   }
 
   private fun triggerSync() {
-    syncCoordinator.triggerPull()
+    syncCoordinator.triggerPull(isManual = true)
   }
 
   private fun signOutClicked() {

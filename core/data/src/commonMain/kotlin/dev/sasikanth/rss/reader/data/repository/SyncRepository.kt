@@ -252,6 +252,8 @@ class SyncRepository(
     lastFetchErrorType: String?,
     lastFetchErrorMessage: String?,
     isPaused: Boolean,
+    etag: String?,
+    lastModified: String?,
   ): Feed {
     return Feed(
       id = id,
@@ -280,6 +282,8 @@ class SyncRepository(
       lastFetchErrorType = FeedFetchErrorType.fromCode(lastFetchErrorType),
       lastFetchErrorMessage = lastFetchErrorMessage,
       isPaused = isPaused,
+      etag = etag,
+      lastModified = lastModified,
     )
   }
 }

@@ -724,4 +724,134 @@ class FeedFetcherTest {
     assertEquals(2, requestCount)
     assertEquals(FeedFetchResult.HttpStatusError(HttpStatusCode.Forbidden), result)
   }
+
+  @Test
+  fun shouldCaptureEtagAndLastModifiedOnSuccess() = runTest {
+    val feedUrl = "https://example.com/feed.xml"
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler {
+            respond(
+              content = ByteReadChannel(rssXmlContent.toByteArray()),
+              status = HttpStatusCode.OK,
+              headers =
+                headersOf(
+                  HttpHeaders.ContentType to listOf("application/rss+xml; charset=utf-8"),
+                  HttpHeaders.ETag to listOf("\"v1-etag\""),
+                  HttpHeaders.LastModified to listOf("Tue, 22 Dec 2026 10:00:00 GMT"),
+                ),
+            )
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(feedUrl)
+
+    assertTrue(result is FeedFetchResult.Success)
+    assertEquals("\"v1-etag\"", result.etag)
+    assertEquals("Tue, 22 Dec 2026 10:00:00 GMT", result.lastModified)
+  }
+
+  @Test
+  fun shouldSendConditionalHeadersAndReturnNotModifiedOn304() = runTest {
+    val feedUrl = "https://example.com/feed.xml"
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    var sentIfNoneMatch: String? = null
+    var sentIfModifiedSince: String? = null
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            sentIfNoneMatch = request.headers[HttpHeaders.IfNoneMatch]
+            sentIfModifiedSince = request.headers[HttpHeaders.IfModifiedSince]
+            respond(
+              content = ByteReadChannel.Empty,
+              status = HttpStatusCode.NotModified,
+              headers = headersOf(HttpHeaders.ETag, "\"v2-etag\""),
+            )
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result =
+      fetcher.fetch(
+        url = feedUrl,
+        etag = "\"v1-etag\"",
+        lastModified = "Tue, 22 Dec 2026 10:00:00 GMT",
+      )
+
+    assertEquals("\"v1-etag\"", sentIfNoneMatch)
+    assertEquals("Tue, 22 Dec 2026 10:00:00 GMT", sentIfModifiedSince)
+    assertEquals(FeedFetchResult.NotModified(etag = "\"v2-etag\"", lastModified = null), result)
+  }
 }

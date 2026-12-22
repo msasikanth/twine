@@ -83,10 +83,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -114,9 +110,12 @@ import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.CommandHandler
+import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -146,6 +145,7 @@ import dev.sasikanth.rss.reader.media.ui.HomePlayerPanelMode
 import dev.sasikanth.rss.reader.media.ui.StandaloneNowPlayingBar
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
+import dev.sasikanth.rss.reader.resources.icons.Add
 import dev.sasikanth.rss.reader.resources.icons.ArrowUp
 import dev.sasikanth.rss.reader.resources.icons.Newsstand
 import dev.sasikanth.rss.reader.resources.icons.Platform
@@ -173,8 +173,6 @@ import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
-import dev.sasikanth.rss.reader.utils.ShortcutHandler
-import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.collections.immutable.ImmutableList
@@ -199,6 +197,7 @@ import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.buttonAddFeed
 import twine.shared.generated.resources.noFeeds
 import twine.shared.generated.resources.noNewPosts
 import twine.shared.generated.resources.postsMarkedAsRead
@@ -209,8 +208,6 @@ import twine.shared.generated.resources.undo
 private const val BOTTOM_SCRIM_FRACTION = 0.15f
 
 private val EMPTY_STATE_SWITCH_DELAY = 300.milliseconds
-
-private const val NO_POST_SELECTED = -1
 
 @Immutable
 private data class MarkAboveScrollTarget(val anchor: PostKey, val markedPosts: Set<PostKey>)
@@ -639,68 +636,18 @@ private fun HomeContent(
     }
   }
 
-  // Indexes into the paged list, so it cannot outlive the list it points into.
-  var selectedPostIndex by remember { mutableIntStateOf(NO_POST_SELECTED) }
-
-  LaunchedEffect(state.activeSource?.id, state.postsType, state.postsSortOrder) {
-    selectedPostIndex = NO_POST_SELECTED
-  }
-
-  ShortcutHandler(enabled = shortcutsEnabled && !isPlayerPanelExpanded) { event ->
-    if (event.type != KeyEventType.KeyDown || event.hasAnyShortcutModifierPressed) {
-      return@ShortcutHandler false
-    }
-
-    val pagedPosts = posts() ?: return@ShortcutHandler false
-    val lastIndex = pagedPosts.itemCount - 1
-    if (lastIndex < 0) return@ShortcutHandler false
-
-    when (event.key) {
-      Key.J,
-      Key.DirectionDown -> {
-        selectedPostIndex = (selectedPostIndex + 1).coerceAtMost(lastIndex)
-        true
-      }
-      Key.K,
-      Key.DirectionUp -> {
-        selectedPostIndex = (selectedPostIndex - 1).coerceAtLeast(0)
-        true
-      }
-      Key.Enter -> {
-        val selectedPost =
-          if (selectedPostIndex in 0..lastIndex) {
-            runCatching { pagedPosts.peek(selectedPostIndex) }.getOrNull()
-          } else {
-            null
-          }
-
-        if (selectedPost != null) {
-          dispatch(HomeEvent.OnPostClicked(selectedPost))
-          true
-        } else {
-          false
-        }
-      }
-      else -> false
-    }
-  }
-
-  // The featured section always occupies LazyColumn item 0, so post N sits at N + 1.
-  LaunchedEffect(selectedPostIndex) {
-    if (selectedPostIndex == NO_POST_SELECTED) return@LaunchedEffect
-
-    val targetIndex = selectedPostIndex + 1
-    val layoutInfo = postsListState.layoutInfo
-    val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
-    val isFullyVisible =
-      visibleItem != null &&
-        visibleItem.offset >= layoutInfo.viewportStartOffset &&
-        visibleItem.offset + visibleItem.size <= layoutInfo.viewportEndOffset
-
-    if (!isFullyVisible) {
-      postsListState.animateScrollToItem(targetIndex)
-    }
-  }
+  val selectedPostIndex =
+    rememberPostListKeyboardSelection(
+      postsProvider = posts,
+      listState = postsListState,
+      enabled = shortcutsEnabled && !isPlayerPanelExpanded,
+      headerOffset = 1,
+      resetKey = Triple(state.activeSource?.id, state.postsType, state.postsSortOrder),
+      onOpenPost = { _, post -> dispatch(HomeEvent.OnPostClicked(post)) },
+      onToggleBookmark = { post -> dispatch(HomeEvent.OnPostBookmarkClick(post)) },
+      onToggleRead = { post -> dispatch(HomeEvent.UpdatePostReadStatus(post.id, !post.read)) },
+      onOpenInBrowser = { post -> coroutineScope.launch { linkHandler.openLink(post.link) } },
+    )
 
   val onSourceClick =
     remember(feedsDispatch) { { feed: Source -> feedsDispatch(FeedsEvent.OnSourceClick(feed)) } }
@@ -1207,7 +1154,10 @@ private fun HomeContent(
               // no-op
             }
             !state.hasFeeds -> {
-              NoFeeds { onMenuClicked?.invoke() }
+              NoFeeds(
+                onNoFeedsSwipe = { onMenuClicked?.invoke() },
+                onAddFeedClick = { feedsDispatch(FeedsEvent.OnNewFeedClicked) },
+              )
             }
             showEmptyState && hasNoContent -> {
               PullToRefreshContent(
@@ -1220,11 +1170,13 @@ private fun HomeContent(
               }
             }
             else -> {
+              val scrollbarHoverState = rememberScrollbarHoverState()
               PullToRefreshContent(
                 pullToRefreshState = pullToRefreshState,
                 isRefreshing = state.isSyncing,
                 paddingValues = paddingValues,
                 onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
+                modifier = Modifier.trackScrollbarHover(scrollbarHoverState),
               ) {
                 val topFadeDistancePx = with(density) { 56.dp.toPx() }
                 val bottomFadeHeightPx = with(density) { 96.dp.toPx() }
@@ -1303,6 +1255,7 @@ private fun HomeContent(
 
                 VerticalScrollbar(
                   listState = postsListState,
+                  hoverState = scrollbarHoverState,
                   modifier =
                     Modifier.align(Alignment.CenterEnd)
                       .fillMaxHeight()
@@ -1557,7 +1510,7 @@ private fun HomeBottomBar(
           maxWidth = maxWidth,
           height = null,
           onCollapseGesture =
-            if (isExpanded) {
+            if (isExpanded && platform !is Platform.Desktop) {
               { onPanelModeChange(HomePlayerPanelMode.Collapsed) }
             } else {
               null
@@ -1694,9 +1647,11 @@ private fun PullToRefreshContent(
   isRefreshing: Boolean,
   paddingValues: PaddingValues,
   onRefresh: () -> Unit,
+  modifier: Modifier = Modifier,
   content: @Composable BoxScope.() -> Unit,
 ) {
   TwinePullToRefreshBox(
+    modifier = modifier,
     state = pullToRefreshState,
     isRefreshing = isRefreshing,
     onRefresh = onRefresh,
@@ -1707,13 +1662,14 @@ private fun PullToRefreshContent(
 }
 
 @Composable
-private fun NoFeeds(onNoFeedsSwipe: () -> Unit) {
+private fun NoFeeds(onNoFeedsSwipe: () -> Unit, onAddFeedClick: () -> Unit) {
   val layoutDirection = LocalLayoutDirection.current
   val isRtl = layoutDirection == LayoutDirection.Rtl
-
-  Column(
-    modifier =
-      Modifier.padding(horizontal = 16.dp).fillMaxSize().pointerInput(Unit) {
+  val swipeModifier =
+    if (platform is Platform.Desktop) {
+      Modifier
+    } else {
+      Modifier.pointerInput(Unit) {
         detectDragGestures { change, dragAmount ->
           change.consume()
           if (isRtl) {
@@ -1726,7 +1682,11 @@ private fun NoFeeds(onNoFeedsSwipe: () -> Unit) {
             }
           }
         }
-      },
+      }
+    }
+
+  Column(
+    modifier = Modifier.padding(horizontal = 16.dp).fillMaxSize().then(swipeModifier),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
@@ -1737,28 +1697,38 @@ private fun NoFeeds(onNoFeedsSwipe: () -> Unit) {
       textAlign = TextAlign.Center,
     )
 
-    Spacer(Modifier.requiredHeight(8.dp))
+    if (platform is Platform.Desktop) {
+      Spacer(Modifier.requiredHeight(16.dp))
 
-    Text(
-      text =
-        if (isRtl) {
-          stringResource(Res.string.swipeLeftGetStarted)
-        } else {
-          stringResource(Res.string.swipeRightGetStarted)
-        },
-      style = MaterialTheme.typography.labelLarge,
-      color = AppTheme.colorScheme.onSurfaceVariant,
-      textAlign = TextAlign.Center,
-    )
+      InverseButton(
+        text = stringResource(Res.string.buttonAddFeed),
+        icon = TwineIcons.Add,
+        onClick = onAddFeedClick,
+      )
+    } else {
+      Spacer(Modifier.requiredHeight(8.dp))
 
-    Spacer(Modifier.requiredHeight(12.dp))
+      Text(
+        text =
+          if (isRtl) {
+            stringResource(Res.string.swipeLeftGetStarted)
+          } else {
+            stringResource(Res.string.swipeRightGetStarted)
+          },
+        style = MaterialTheme.typography.labelLarge,
+        color = AppTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+      )
 
-    Icon(
-      imageVector = TwineIcons.ArrowUp,
-      contentDescription = null,
-      tint = AppTheme.colorScheme.primary,
-      modifier = Modifier.graphicsLayer { rotationZ = if (isRtl) -90f else 90f },
-    )
+      Spacer(Modifier.requiredHeight(12.dp))
+
+      Icon(
+        imageVector = TwineIcons.ArrowUp,
+        contentDescription = null,
+        tint = AppTheme.colorScheme.primary,
+        modifier = Modifier.graphicsLayer { rotationZ = if (isRtl) -90f else 90f },
+      )
+    }
   }
 }
 

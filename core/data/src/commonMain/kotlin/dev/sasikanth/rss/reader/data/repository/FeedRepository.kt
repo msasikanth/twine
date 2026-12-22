@@ -360,6 +360,8 @@ class FeedRepository(
     lastFetchErrorType: String?,
     lastFetchErrorMessage: String?,
     isPaused: Boolean,
+    etag: String?,
+    lastModified: String?,
   ): Feed {
     return Feed(
       id = id,
@@ -388,6 +390,8 @@ class FeedRepository(
       lastFetchErrorType = FeedFetchErrorType.fromCode(lastFetchErrorType),
       lastFetchErrorMessage = lastFetchErrorMessage,
       isPaused = isPaused,
+      etag = etag,
+      lastModified = lastModified,
     )
   }
 
@@ -536,6 +540,14 @@ class FeedRepository(
           update.coverArtUrl?.let {
             feedQueries.updateCoverArtUrl(coverArtUrl = it, id = update.feedId)
           }
+
+          if (update.updateHttpCacheHeaders) {
+            feedQueries.updateHttpCacheHeaders(
+              etag = update.etag,
+              lastModified = update.lastModified,
+              id = update.feedId,
+            )
+          }
         }
       }
     }
@@ -574,6 +586,9 @@ data class FeedSyncMetadataUpdate(
   val lastUpdatedAt: Instant? = null,
   val refreshInterval: Duration? = null,
   val coverArtUrl: String? = null,
+  val updateHttpCacheHeaders: Boolean = false,
+  val etag: String? = null,
+  val lastModified: String? = null,
 )
 
 data class RemoteFeedHealthUpdate(

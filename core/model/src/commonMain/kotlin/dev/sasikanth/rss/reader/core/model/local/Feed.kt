@@ -51,4 +51,6 @@ data class Feed(
   val lastFetchErrorType: FeedFetchErrorType? = null,
   val lastFetchErrorMessage: String? = null,
   val isPaused: Boolean = false,
+  val etag: String? = null,
+  val lastModified: String? = null,
 ) : Source

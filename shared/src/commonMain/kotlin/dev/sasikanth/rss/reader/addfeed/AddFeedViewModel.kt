@@ -255,6 +255,7 @@ class AddFeedViewModel(
           is FeedFetchResult.TooManyRedirects -> {
             _state.update { it.copy(error = AddFeedErrorType.TooManyRedirects) }
           }
+          is FeedFetchResult.NotModified -> Unit
           is FeedFetchResult.Success -> {
             val feedPayload = feedFetchResult.feedPayload
             try {

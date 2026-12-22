@@ -91,9 +91,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sasikanth.rss.reader.commands.AppCommand
+import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ConfirmFeedDeleteDialog
+import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
@@ -104,6 +107,8 @@ import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.core.model.DiscoveryGroup
 import dev.sasikanth.rss.reader.discovery.DiscoveryEffect
@@ -120,6 +125,7 @@ import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.RSS
+import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
@@ -154,6 +160,7 @@ import twine.shared.generated.resources.discoveryOnboardingContinue
 import twine.shared.generated.resources.discoveryOnboardingLimitOnly
 import twine.shared.generated.resources.discoveryOnboardingSelectMore
 import twine.shared.generated.resources.discoveryOnboardingTitle
+import twine.shared.generated.resources.discoveryRefresh
 import twine.shared.generated.resources.discoverySearchAllCategories
 import twine.shared.generated.resources.discoverySearchHintWithUrl
 import twine.shared.generated.resources.discoveryTitle
@@ -252,6 +259,16 @@ private fun DiscoveryContent(
 
   LaunchedEffect(state.selectedCategory) { listState.scrollToItem(0) }
 
+  CommandHandler(enabled = !showDoneButton) { command ->
+    when (command) {
+      AppCommand.RefreshFeeds -> {
+        dispatch(DiscoveryEvent.Refresh)
+        true
+      }
+      else -> false
+    }
+  }
+
   Scaffold(
     modifier = modifier,
     containerColor = Color.Transparent,
@@ -289,6 +306,7 @@ private fun DiscoveryContent(
         CircularProgressIndicator(color = colorScheme.primary)
       }
     } else {
+      val scrollbarHoverState = rememberScrollbarHoverState()
       Box(
         modifier =
           Modifier.fillMaxSize()
@@ -296,6 +314,7 @@ private fun DiscoveryContent(
               top = paddingValues.calculateTopPadding(),
               bottom = if (showDoneButton) paddingValues.calculateBottomPadding() else 0.dp,
             )
+            .trackScrollbarHover(scrollbarHoverState)
       ) {
         TwinePullToRefreshBox(
           state = pullToRefreshState,
@@ -407,6 +426,7 @@ private fun DiscoveryContent(
 
           VerticalScrollbar(
             listState = listState,
+            hoverState = scrollbarHoverState,
             modifier =
               Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()
@@ -555,6 +575,29 @@ private fun DiscoveryTopBar(
           },
         navigationIconLabel =
           stringResource(if (useMenuIcon) Res.string.moreMenuOptions else Res.string.buttonGoBack),
+        actions = {
+          if (platform is Platform.Desktop) {
+            if (state.isRefreshing) {
+              Box(
+                modifier = Modifier.padding(end = 12.dp).size(40.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                CircularProgressIndicator(
+                  modifier = Modifier.requiredSize(20.dp),
+                  strokeWidth = 2.dp,
+                  color = colorScheme.primary,
+                )
+              }
+            } else {
+              CircularIconButton(
+                modifier = Modifier.padding(end = 12.dp),
+                icon = TwineIcons.Refresh,
+                label = stringResource(Res.string.discoveryRefresh),
+                onClick = { dispatch(DiscoveryEvent.Refresh) },
+              )
+            }
+          }
+        },
       )
     }
 
@@ -738,44 +781,56 @@ private fun DiscoveryCategoryChipRail(
 ) {
   val countStyle = MaterialTheme.typography.labelMedium
 
-  LazyRow(
-    modifier = modifier.fillMaxWidth().scrollOnMouseWheel(chipListState),
-    state = chipListState,
-    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
+  val scrollbarHoverState = rememberScrollbarHoverState()
+  Column(
+    modifier =
+      modifier.fillMaxWidth().padding(vertical = 8.dp).trackScrollbarHover(scrollbarHoverState)
   ) {
-    item(key = "Category:All") {
-      SelectablePillChip(
-        selected = state.selectedCategory == null,
-        label = stringResource(Res.string.discoveryAllCategories),
-        onClick = { onCategorySelected(null) },
-      )
+    LazyRow(
+      modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(chipListState),
+      state = chipListState,
+      contentPadding = PaddingValues(horizontal = 24.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      item(key = "Category:All") {
+        SelectablePillChip(
+          selected = state.selectedCategory == null,
+          label = stringResource(Res.string.discoveryAllCategories),
+          onClick = { onCategorySelected(null) },
+        )
+      }
+
+      items(items = state.groups, key = { "Category:${it.name}" }) { group ->
+        val addedCount = state.addedCountForGroup(group)
+        SelectablePillChip(
+          selected = state.selectedCategory == group.name,
+          label = group.name,
+          onClick = {
+            val nextCategory = if (state.selectedCategory == group.name) null else group.name
+            onCategorySelected(nextCategory)
+          },
+          trailingContent =
+            if (addedCount > 0) {
+              { colorProducer ->
+                BasicText(
+                  text = addedCount.toString(),
+                  style = countStyle,
+                  color = { colorProducer().copy(alpha = 0.72f) },
+                )
+              }
+            } else {
+              null
+            },
+        )
+      }
     }
 
-    items(items = state.groups, key = { "Category:${it.name}" }) { group ->
-      val addedCount = state.addedCountForGroup(group)
-      SelectablePillChip(
-        selected = state.selectedCategory == group.name,
-        label = group.name,
-        onClick = {
-          val nextCategory = if (state.selectedCategory == group.name) null else group.name
-          onCategorySelected(nextCategory)
-        },
-        trailingContent =
-          if (addedCount > 0) {
-            { colorProducer ->
-              BasicText(
-                text = addedCount.toString(),
-                style = countStyle,
-                color = { colorProducer().copy(alpha = 0.72f) },
-              )
-            }
-          } else {
-            null
-          },
-      )
-    }
+    HorizontalScrollbar(
+      listState = chipListState,
+      hoverState = scrollbarHoverState,
+      modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 6.dp, end = 24.dp),
+    )
   }
 }
 

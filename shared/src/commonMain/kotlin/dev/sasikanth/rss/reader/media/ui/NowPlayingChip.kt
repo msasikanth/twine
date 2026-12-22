@@ -390,30 +390,26 @@ internal fun StandaloneNowPlayingBar(
     }
 
     ConnectedIconButtonGroup {
-      ActionTooltip(label = controlLabel) {
-        ConnectedIconButton(
-          icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
-          label = controlLabel,
-          position = ConnectedButtonPosition.Leading,
-          selected = isActive,
-          unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
-          onClick = onPlayPauseClick,
-        )
-      }
+      ConnectedIconButton(
+        icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
+        label = controlLabel,
+        position = ConnectedButtonPosition.Leading,
+        selected = isActive,
+        unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
+        onClick = onPlayPauseClick,
+      )
 
-      ActionTooltip(label = stopLabel) {
-        ConnectedIconButton(
-          icon = TwineIcons.Stop,
-          label = stopLabel,
-          position = ConnectedButtonPosition.Trailing,
-          unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
-          unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onStopClick()
-          },
-        )
-      }
+      ConnectedIconButton(
+        icon = TwineIcons.Stop,
+        label = stopLabel,
+        position = ConnectedButtonPosition.Trailing,
+        unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
+        unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onStopClick()
+        },
+      )
     }
   }
 }
@@ -497,22 +493,20 @@ internal fun HomeExpandedPlayerPanel(
         }
       }
 
-      ActionTooltip(label = stopLabel) {
-        ConnectedIconButton(
-          icon = TwineIcons.Stop,
-          label = stopLabel,
-          position = ConnectedButtonPosition.Single,
-          width = 40.dp,
-          height = 40.dp,
-          iconSize = 20.dp,
-          unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
-          unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onStopClick()
-          },
-        )
-      }
+      ConnectedIconButton(
+        icon = TwineIcons.Stop,
+        label = stopLabel,
+        position = ConnectedButtonPosition.Single,
+        width = 40.dp,
+        height = 40.dp,
+        iconSize = 20.dp,
+        unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
+        unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onStopClick()
+        },
+      )
     }
 
     MediaControls(

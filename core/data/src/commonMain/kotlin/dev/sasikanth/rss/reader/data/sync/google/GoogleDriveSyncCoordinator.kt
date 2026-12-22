@@ -40,7 +40,9 @@ class GoogleDriveSyncCoordinator(
   private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
   override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-  override suspend fun pull(): Boolean {
+  override suspend fun pull(): Boolean = pull(isManual = false)
+
+  override suspend fun pull(isManual: Boolean): Boolean {
     val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
     _syncState.value = SyncState.InProgress(0f)
     val syncResult =
@@ -51,7 +53,7 @@ class GoogleDriveSyncCoordinator(
         return false
       }
     _syncState.value = SyncState.InProgress(0.5f)
-    localSyncCoordinator.pull()
+    localSyncCoordinator.pull(isManual)
     if (!hasLastRefreshedAt) {
       refreshPolicy.updateLastRefreshedAt()
     }

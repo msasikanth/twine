@@ -53,6 +53,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +76,7 @@ import dev.sasikanth.rss.reader.resources.icons.ModeHeat
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.utils.formatReadingTrendDate
+import dev.sasikanth.rss.reader.utils.onPointerHoverChanged
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.math.roundToInt
 import kotlin.time.Clock
@@ -374,6 +377,7 @@ internal fun ReadingActivitySection(
   val colorScheme = AppTheme.colorScheme
   val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
   var selectedDate by remember(period, readingTrends) { mutableStateOf<LocalDate?>(null) }
+  var hoveredDate by remember(period, readingTrends) { mutableStateOf<LocalDate?>(null) }
 
   val trendsMap =
     remember(readingTrends, today) {
@@ -396,7 +400,7 @@ internal fun ReadingActivitySection(
         color = colorScheme.onSurface,
       )
 
-      val inspected = selectedDate
+      val inspected = hoveredDate ?: selectedDate
       if (inspected != null) {
         val count = trendsMap[inspected] ?: 0L
         val countLabel =
@@ -419,7 +423,15 @@ internal fun ReadingActivitySection(
         today = today,
         trendsMap = trendsMap,
         selectedDate = selectedDate,
+        hoveredDate = hoveredDate,
         onSelectDate = { date -> selectedDate = if (selectedDate == date) null else date },
+        onHoverDateChanged = { date, isHovered ->
+          if (isHovered) {
+            hoveredDate = date
+          } else if (hoveredDate == date) {
+            hoveredDate = null
+          }
+        },
       )
     } else {
       ReadingHeatmap(
@@ -428,7 +440,15 @@ internal fun ReadingActivitySection(
         firstReadingDate = firstReadingDate,
         trendsMap = trendsMap,
         selectedDate = selectedDate,
+        hoveredDate = hoveredDate,
         onSelectDate = { date -> selectedDate = if (selectedDate == date) null else date },
+        onHoverDateChanged = { date, isHovered ->
+          if (isHovered) {
+            hoveredDate = date
+          } else if (hoveredDate == date) {
+            hoveredDate = null
+          }
+        },
       )
     }
   }
@@ -440,7 +460,9 @@ private fun ReadingActivityBarChart(
   today: LocalDate,
   trendsMap: Map<LocalDate, Long>,
   selectedDate: LocalDate?,
+  hoveredDate: LocalDate?,
   onSelectDate: (LocalDate) -> Unit,
+  onHoverDateChanged: (LocalDate, Boolean) -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
   val daysCount = if (period == StatisticsPeriod.WEEK) 7 else 30
@@ -468,21 +490,27 @@ private fun ReadingActivityBarChart(
           if (count == 0L) 0f else (count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
         val animatedFraction by animateFloatAsState(targetFraction)
         val isSelected = selectedDate == date
-        val isPeak = selectedDate == null && peakDate == date
+        val isHovered = hoveredDate == date
+        val isPeak = selectedDate == null && hoveredDate == null && peakDate == date
 
         val barColor =
           when {
-            count == 0L -> colorScheme.onSurface.copy(alpha = 0.08f)
-            isSelected || isPeak -> colorScheme.primary
-            selectedDate != null -> colorScheme.primary.copy(alpha = 0.25f)
+            count == 0L ->
+              if (isHovered) colorScheme.onSurface.copy(alpha = 0.2f)
+              else colorScheme.onSurface.copy(alpha = 0.08f)
+            isSelected || isHovered || isPeak -> colorScheme.primary
+            selectedDate != null || hoveredDate != null -> colorScheme.primary.copy(alpha = 0.25f)
             else -> colorScheme.primary.copy(alpha = 0.5f)
           }
 
         Box(
           modifier =
-            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).clickable {
-              onSelectDate(date)
-            },
+            Modifier.weight(1f)
+              .fillMaxHeight()
+              .clip(RoundedCornerShape(6.dp))
+              .pointerHoverIcon(PointerIcon.Hand)
+              .onPointerHoverChanged { hovered -> onHoverDateChanged(date, hovered) }
+              .clickable { onSelectDate(date) },
           contentAlignment = Alignment.BottomCenter,
         ) {
           if (count == 0L) {
@@ -559,7 +587,9 @@ private fun ReadingHeatmap(
   firstReadingDate: String?,
   trendsMap: Map<LocalDate, Long>,
   selectedDate: LocalDate?,
+  hoveredDate: LocalDate?,
   onSelectDate: (LocalDate) -> Unit,
+  onHoverDateChanged: (LocalDate, Boolean) -> Unit,
 ) {
   val sixMonthsAgo = remember(today) { today.minus(6, DateTimeUnit.MONTH) }
   val rangeStart =
@@ -789,7 +819,9 @@ private fun ReadingHeatmap(
                     count = count,
                     size = cellSize,
                     isSelected = selectedDate == date,
+                    isHovered = hoveredDate == date,
                     onClick = { onSelectDate(date) },
+                    onHoverChanged = { hovered -> onHoverDateChanged(date, hovered) },
                   )
                 }
               }
@@ -810,7 +842,9 @@ private fun HeatmapCell(
   count: Long,
   size: Dp = DefaultHeatmapCellSize,
   isSelected: Boolean = false,
+  isHovered: Boolean = false,
   onClick: (() -> Unit)? = null,
+  onHoverChanged: ((Boolean) -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   val color =
@@ -828,8 +862,18 @@ private fun HeatmapCell(
       Modifier.requiredSize(size)
         .clip(shape)
         .background(color)
-        .let { if (isSelected) it.border(1.5.dp, colorScheme.onSurface, shape) else it }
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .let {
+          when {
+            isSelected -> it.border(1.5.dp, colorScheme.onSurface, shape)
+            isHovered -> it.border(1.dp, colorScheme.onSurface.copy(alpha = 0.45f), shape)
+            else -> it
+          }
+        }
+        .let { if (onHoverChanged != null) it.onPointerHoverChanged(onHoverChanged) else it }
+        .let {
+          if (onClick != null) it.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClick)
+          else it
+        }
   )
 }
 

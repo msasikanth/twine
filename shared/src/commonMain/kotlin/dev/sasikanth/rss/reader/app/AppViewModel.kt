@@ -177,7 +177,7 @@ class AppViewModel(
       when (val activeSource = observableActiveSource.currentActiveSource) {
         is FeedGroup -> syncCoordinator.triggerPull(activeSource.feedIds)
         is Feed -> syncCoordinator.triggerPull(activeSource.id)
-        else -> syncCoordinator.triggerPull()
+        else -> syncCoordinator.triggerPull(isManual = true)
       }
     }
   }

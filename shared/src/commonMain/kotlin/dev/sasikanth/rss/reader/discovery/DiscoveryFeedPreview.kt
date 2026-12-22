@@ -168,7 +168,8 @@ internal fun mapFeedFetchResultError(result: FeedFetchResult): AddFeedErrorType 
       }
     }
     FeedFetchResult.TooManyRedirects -> AddFeedErrorType.TooManyRedirects
-    is FeedFetchResult.Success ->
+    is FeedFetchResult.Success,
+    is FeedFetchResult.NotModified ->
       AddFeedErrorType.Unknown(IllegalStateException("Unexpected success result"))
   }
 }
