@@ -262,37 +262,33 @@ fun FilledIconButton(
   val indication =
     remember(colorScheme) { twineSoftPressIndication(color = { colorScheme.secondary }) }
 
-  val buttonBox =
-    @Composable {
-      Box(
-        modifier =
-          Modifier.semantics { role = Role.Button }
-            .requiredSize(size.containerSize)
-            .graphicsLayer { this.blendMode = blendMode }
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(containerColor)
-            .clickable(
-              interactionSource = interactionSource,
-              indication = indication,
-              enabled = enabled,
-              onClick = onClick,
-            )
-            .then(modifier),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          modifier = Modifier.requiredSize(size.iconSize),
-          imageVector = icon,
-          contentDescription = contentDescription,
-          tint = iconTint,
-        )
-      }
+  ActionTooltip(
+    label = contentDescription.orEmpty(),
+    modifier = modifier,
+    enabled = !contentDescription.isNullOrBlank(),
+  ) {
+    Box(
+      modifier =
+        Modifier.semantics { role = Role.Button }
+          .requiredSize(size.containerSize)
+          .graphicsLayer { this.blendMode = blendMode }
+          .clip(MaterialTheme.shapes.extraLarge)
+          .background(containerColor)
+          .clickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = enabled,
+            onClick = onClick,
+          ),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        modifier = Modifier.requiredSize(size.iconSize),
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = iconTint,
+      )
     }
-
-  if (!contentDescription.isNullOrBlank()) {
-    ActionTooltip(label = contentDescription) { buttonBox() }
-  } else {
-    buttonBox()
   }
 }
 
@@ -321,34 +317,30 @@ fun IconButton(
       )
     }
 
-  val buttonBox =
-    @Composable {
-      Box(
-        modifier =
-          Modifier.semantics { role = Role.Button }
-            .requiredSize(size.containerSize)
-            .clickable(
-              interactionSource = interactionSource,
-              indication = indication,
-              enabled = enabled,
-              onClick = onClick,
-            )
-            .then(modifier),
-        contentAlignment = Alignment.Center,
-      ) {
-        DrawPhaseIcon(
-          modifier = Modifier.requiredSize(size.iconSize),
-          imageVector = icon,
-          contentDescription = contentDescription,
-          colorProvider = { tintProducer() },
-        )
-      }
+  ActionTooltip(
+    label = contentDescription.orEmpty(),
+    modifier = modifier,
+    enabled = !contentDescription.isNullOrBlank(),
+  ) {
+    Box(
+      modifier =
+        Modifier.semantics { role = Role.Button }
+          .requiredSize(size.containerSize)
+          .clickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = enabled,
+            onClick = onClick,
+          ),
+      contentAlignment = Alignment.Center,
+    ) {
+      DrawPhaseIcon(
+        modifier = Modifier.requiredSize(size.iconSize),
+        imageVector = icon,
+        contentDescription = contentDescription,
+        colorProvider = { tintProducer() },
+      )
     }
-
-  if (!contentDescription.isNullOrBlank()) {
-    ActionTooltip(label = contentDescription) { buttonBox() }
-  } else {
-    buttonBox()
   }
 }
 

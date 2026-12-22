@@ -53,19 +53,40 @@ private val TooltipShape = RoundedCornerShape(4.dp)
 internal fun ActionTooltip(
   label: String,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   content: @Composable () -> Unit,
 ) {
   if (!LocalHasPointer.current) {
-    content()
+    if (modifier == Modifier) {
+      content()
+    } else {
+      Box(modifier = modifier) { content() }
+    }
     return
   }
 
+  val isTooltipEnabled = enabled && label.isNotBlank()
   var isHovered by remember { mutableStateOf(false) }
 
-  Box(modifier = modifier.onPointerHoverChanged { isHovered = it }) {
+  LaunchedEffect(isTooltipEnabled) {
+    if (!isTooltipEnabled) {
+      isHovered = false
+    }
+  }
+
+  Box(
+    modifier =
+      modifier.then(
+        if (isTooltipEnabled) {
+          Modifier.onPointerHoverChanged { isHovered = it }
+        } else {
+          Modifier
+        }
+      )
+  ) {
     content()
 
-    if (isHovered) {
+    if (isTooltipEnabled && isHovered) {
       ActionTooltipPopup(label = label, onDismissRequest = { isHovered = false })
     }
   }
