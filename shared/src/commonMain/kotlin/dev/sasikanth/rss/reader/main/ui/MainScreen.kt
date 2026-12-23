@@ -334,20 +334,14 @@ internal fun MainScreen(
 
   if (mainCommandBridge != null) {
     val currentNavigateToDestination by rememberUpdatedState(navigateToDestination)
-    val currentSelectedDestination by rememberUpdatedState(selectedDestination)
     SideEffect { mainCommandBridge.activeDestination = selectedDestination }
     LaunchedEffect(mainCommandBridge, feedsViewModel) {
       mainCommandBridge.pendingDestination.collect { request ->
         if (request != null) {
-          if (
-            request.destination == MainDestination.Home &&
-              currentSelectedDestination == MainDestination.Home &&
-              request.resetHomeSource
-          ) {
+          if (request.destination == MainDestination.Home && request.resetHomeSource) {
             feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
-          } else {
-            currentNavigateToDestination(request.destination)
           }
+          currentNavigateToDestination(request.destination)
           if (drawerState.targetValue == DrawerValue.Open) {
             scope.launch { drawerState.close() }
           }

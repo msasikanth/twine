@@ -17,7 +17,6 @@
 
 package dev.sasikanth.rss.reader.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -38,7 +37,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +57,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.ElevationTokens
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import kotlin.math.max
 import kotlin.math.min
@@ -95,16 +96,29 @@ internal fun DropdownMenu(
     onDismissRequest = onDismissRequest,
     popupPositionProvider = positionProvider,
   ) {
+    val menuShape = MaterialTheme.shapes.largeIncreased
+    val borderColor = AppTheme.colorScheme.outlineVariant
+    val isDark = AppTheme.isDark
     Surface(
-      shape = MaterialTheme.shapes.largeIncreased,
+      modifier =
+        Modifier.floatingBorderOuterShadow(
+          shape = menuShape,
+          isDarkTheme = isDark,
+          colorProvider = { borderColor },
+        ),
+      shape = menuShape,
       color = AppTheme.colorScheme.surfaceContainerLow,
-      tonalElevation = MenuDefaults.TonalElevation,
-      shadowElevation = MenuDefaults.ShadowElevation,
-      border = BorderStroke(1.dp, AppTheme.colorScheme.outlineVariant),
+      tonalElevation = ElevationTokens.Level0,
+      shadowElevation = ElevationTokens.Level2,
     ) {
       Column(
         modifier =
           modifier
+            .floatingBorderInnerShadow(
+              shape = menuShape,
+              isDarkTheme = isDark,
+              colorProvider = { borderColor },
+            )
             .sizeIn(minWidth = 216.dp)
             .padding(vertical = 8.dp)
             .width(IntrinsicSize.Max)

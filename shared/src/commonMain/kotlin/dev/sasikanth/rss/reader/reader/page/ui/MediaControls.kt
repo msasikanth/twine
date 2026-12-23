@@ -20,14 +20,8 @@ package dev.sasikanth.rss.reader.reader.page.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -55,10 +49,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -75,14 +67,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorProducer
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -96,12 +85,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.Morph
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.ActionTooltip
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
-import dev.sasikanth.rss.reader.components.ConnectedLabelButton
+import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
@@ -121,7 +107,6 @@ import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.utils.toClipEntry
-import dev.sasikanth.rss.reader.utils.toComposePath
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -143,7 +128,6 @@ import twine.shared.generated.resources.sleep_timer_subtract_minutes
 import twine.shared.generated.resources.sleep_timer_turn_off
 
 internal val ExtendedControlsAnimationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
-private val PlayButtonScaleAnimationSpec = floatingQuickSpring<Float>()
 private val ScrubberThumbAnimationSpec = floatingQuickSpring(Dp.VisibilityThreshold)
 private val SleepTimerMinutes = listOf(5, 10, 15, 30, 45, 60)
 private const val SLEEP_TIMER_ADJUST_STEP_MINUTES = 5
@@ -153,7 +137,12 @@ internal val MediaTransportButtonIconSize = 26.dp
 private val SleepTimerTileShape = SmoothRoundedCornerShape(16.dp)
 private val MediaBannerShape = SmoothRoundedCornerShape(16.dp)
 private val MediaHintShape = SmoothRoundedCornerShape(8.dp)
-private const val PLAY_BUTTON_IDLE_SCALE = 56f / 64f
+
+private enum class PlayPauseButtonVisualState {
+  Buffering,
+  Playing,
+  Paused,
+}
 
 @Immutable
 private data class MediaTransportState(
@@ -239,7 +228,6 @@ internal fun PlaybackState.toSleepTimerUiState(targetPostId: String): SleepTimer
   }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MediaControls(
   playbackStateFlow: StateFlow<PlaybackState>,
@@ -308,7 +296,6 @@ internal fun MediaControls(
   }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MediaTransportControls(
   playbackStateFlow: StateFlow<PlaybackState>,
@@ -401,87 +388,87 @@ internal fun MediaTransportControls(
       }
     }
 
-    val morphProgressState = animateFloatAsState(if (isPlaying) 1f else 0f)
-    val buttonScaleState =
-      animateFloatAsState(
-        targetValue = if (isPlaying) 1f else PLAY_BUTTON_IDLE_SCALE,
-        animationSpec = PlayButtonScaleAnimationSpec,
-      )
-    val fabMorph = remember {
-      Morph(start = MaterialShapes.Circle, end = MaterialShapes.Cookie9Sided)
-    }
-    val rotationAngleState =
-      if (isPlaying) {
-        val infiniteTransition = rememberInfiniteTransition(label = "playButtonRotation")
-        infiniteTransition.animateFloat(
-          initialValue = 0f,
-          targetValue = 360f,
-          animationSpec =
-            infiniteRepeatable(animation = tween(durationMillis = 6000, easing = LinearEasing)),
-          label = "playButtonRotatingAngle",
-        )
-      } else {
-        null
-      }
     val colorScheme = AppTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColorState =
+      animateColorAsState(
+        targetValue = if (isPlaying) colorScheme.primaryContainer else colorScheme.inverseSurface,
+        animationSpec = floatingQuickSpring(),
+      )
+    val contentColorState =
+      animateColorAsState(
+        targetValue =
+          if (isPlaying) colorScheme.onPrimaryContainer else colorScheme.inverseOnSurface,
+        animationSpec = floatingQuickSpring(),
+      )
+    val indication =
+      remember(contentColorState) { twineSoftPressIndication(color = { contentColorState.value }) }
+    val visualState =
+      when {
+        transportState.isBuffering -> PlayPauseButtonVisualState.Buffering
+        transportState.isPlaying -> PlayPauseButtonVisualState.Playing
+        else -> PlayPauseButtonVisualState.Paused
+      }
 
     val playPauseLabel =
       if (isPlaying) stringResource(Res.string.pause) else stringResource(Res.string.play)
     ActionTooltip(label = playPauseLabel) {
-      Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
-        Box(
-          modifier =
-            Modifier.matchParentSize()
-              .graphicsLayer {
-                val scale = buttonScaleState.value
-                scaleX = scale
-                scaleY = scale
-                rotationZ = rotationAngleState?.value ?: 0f
-              }
-              .drawWithCache {
-                val path = Path()
-                var lastProgress = Float.NaN
-                var lastScale = Float.NaN
-                onDrawBehind {
-                  val progress = morphProgressState.value
-                  val scale = size.minDimension
-                  if (progress != lastProgress || scale != lastScale) {
-                    fabMorph.toComposePath(progress = progress, scale = scale, path = path)
-                    lastProgress = progress
-                    lastScale = scale
-                  }
-                  drawPath(path = path, color = colorScheme.primaryContainer)
-                }
-              }
-        )
-
-        Box(
-          modifier =
-            Modifier.matchParentSize()
-              .clip(CircleShape)
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {
-                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  if (isPlaying) onPauseClick() else onPlayClick()
-                },
-              ),
+      Box(
+        modifier =
+          Modifier.size(64.dp)
+            .clip(CircleShape)
+            .drawBehind { drawRect(containerColorState.value) }
+            .clickable(
+              interactionSource = interactionSource,
+              indication = indication,
+              onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (isPlaying) onPauseClick() else onPlayClick()
+              },
+            )
+            .semantics {
+              role = Role.Button
+              contentDescription = playPauseLabel
+            },
+        contentAlignment = Alignment.Center,
+      ) {
+        AnimatedContent(
+          targetState = visualState,
           contentAlignment = Alignment.Center,
-        ) {
-          if (transportState.isBuffering) {
-            CircularProgressIndicator(
-              modifier = Modifier.size(32.dp),
-              color = AppTheme.colorScheme.onPrimaryContainer,
-              strokeWidth = 2.dp,
-            )
-          } else {
-            Icon(
-              modifier = Modifier.size(32.dp),
-              imageVector = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
-              contentDescription = playPauseLabel,
-              tint = AppTheme.colorScheme.onPrimaryContainer,
-            )
+          transitionSpec = {
+            (fadeIn(FloatingEnterEffectSpec) +
+                scaleIn(initialScale = 0.85f, animationSpec = floatingQuickSpring()))
+              .togetherWith(
+                fadeOut(FloatingExitEffectSpec) +
+                  scaleOut(targetScale = 0.85f, animationSpec = floatingQuickSpring())
+              )
+          },
+          label = "MediaPlayPauseIcon",
+        ) { targetVisualState ->
+          when (targetVisualState) {
+            PlayPauseButtonVisualState.Buffering -> {
+              CircularProgressIndicator(
+                modifier = Modifier.size(32.dp),
+                color = contentColorState.value,
+                strokeWidth = 2.dp,
+              )
+            }
+            PlayPauseButtonVisualState.Playing -> {
+              Icon(
+                modifier = Modifier.size(32.dp),
+                imageVector = TwineIcons.Pause,
+                contentDescription = null,
+                tint = contentColorState.value,
+              )
+            }
+            PlayPauseButtonVisualState.Paused -> {
+              Icon(
+                modifier = Modifier.size(32.dp),
+                imageVector = TwineIcons.Play,
+                contentDescription = null,
+                tint = contentColorState.value,
+              )
+            }
           }
         }
       }
@@ -612,14 +599,9 @@ internal fun MediaPlaybackScrubber(
         disabledInactiveTrackColor = colorScheme.onSurface.copy(alpha = 0.08f),
       )
     val isScrubbing = scrubProgress != null
-    val thumbWidth by
+    val thumbSize by
       animateDpAsState(
-        targetValue = if (isScrubbing) 6.dp else 4.dp,
-        animationSpec = ScrubberThumbAnimationSpec,
-      )
-    val thumbHeight by
-      animateDpAsState(
-        targetValue = if (isScrubbing) 24.dp else 20.dp,
+        targetValue = if (isScrubbing) 16.dp else 12.dp,
         animationSpec = ScrubberThumbAnimationSpec,
       )
     val sliderState = rememberSliderState(value = progress)
@@ -642,15 +624,17 @@ internal fun MediaPlaybackScrubber(
         scrubProgress = null
       },
       thumb = {
-        Box(
-          modifier =
-            Modifier.size(width = thumbWidth, height = thumbHeight)
-              .background(
-                color =
-                  if (canSeek) colorScheme.primary else colorScheme.primary.copy(alpha = 0.38f),
-                shape = CircleShape,
-              )
-        )
+        Box(modifier = Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+          Box(
+            modifier =
+              Modifier.size(thumbSize)
+                .background(
+                  color =
+                    if (canSeek) colorScheme.primary else colorScheme.primary.copy(alpha = 0.38f),
+                  shape = CircleShape,
+                )
+          )
+        }
       },
       track = {
         val sponsorColor = colorScheme.secondary.copy(alpha = 0.55f)
@@ -719,7 +703,7 @@ internal fun MediaPlaybackScrubber(
             modifier = Modifier.height(6.dp),
             sliderState = it,
             enabled = canSeek,
-            thumbTrackGapSize = 4.dp,
+            thumbTrackGapSize = 0.dp,
             colors = sliderColors,
             drawStopIndicator = null,
           )
@@ -944,30 +928,29 @@ internal fun ReaderSleepTimerContent(
           )
 
           if (sleepTimerState.canAdjustDuration) {
-            ConnectedIconButtonGroup {
-              ConnectedLabelButton(
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              TranslucentButton(
                 text =
                   stringResource(
                     Res.string.sleep_timer_subtract_minutes,
                     SLEEP_TIMER_ADJUST_STEP_MINUTES,
                   ),
-                position = ConnectedButtonPosition.Leading,
                 enabled = canSubtract,
-                modifier = Modifier.graphicsLayer { alpha = if (canSubtract) 1f else 0.38f },
                 onClick = {
                   haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onAdjustTimer(-SLEEP_TIMER_ADJUST_STEP_MILLIS)
                 },
               )
 
-              ConnectedLabelButton(
+              TranslucentButton(
                 text =
                   stringResource(
                     Res.string.sleep_timer_add_minutes,
                     SLEEP_TIMER_ADJUST_STEP_MINUTES,
                   ),
-                position = ConnectedButtonPosition.Trailing,
-                enabled = true,
                 onClick = {
                   haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onAdjustTimer(SLEEP_TIMER_ADJUST_STEP_MILLIS)

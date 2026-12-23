@@ -54,7 +54,6 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Dp
@@ -67,6 +66,8 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
@@ -150,19 +151,23 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
                 spread = 0f
               }
               .graphicsLayer { alpha = alphaState.value }
+              .floatingBorderOuterShadow(
+                shape = shape,
+                isDarkTheme = AppTheme.isDark,
+                colorProvider = { colorScheme.bottomSheetBorder },
+              )
               .drawWithCache {
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderStroke = Stroke(width = 1.dp.toPx())
                 onDrawWithContent {
                   drawOutline(outline = outline, color = colorScheme.bottomSheet)
                   drawContent()
-                  drawOutline(
-                    outline = outline,
-                    color = colorScheme.bottomSheetBorder,
-                    style = borderStroke,
-                  )
                 }
               }
+              .floatingBorderInnerShadow(
+                shape = shape,
+                isDarkTheme = AppTheme.isDark,
+                colorProvider = { colorScheme.bottomSheetBorder },
+              )
               .padding(4.dp)
               .height(IntrinsicSize.Min),
           verticalAlignment = Alignment.CenterVertically,

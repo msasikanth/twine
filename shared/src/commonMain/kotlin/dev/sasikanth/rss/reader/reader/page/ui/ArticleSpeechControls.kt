@@ -53,8 +53,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButton
+import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.InverseButton
@@ -237,15 +236,11 @@ internal fun ArticleSpeechControlsBlock(
               onVoiceSelected = onVoiceChange,
             )
 
-            ConnectedIconButton(
+            CircularIconButton(
               icon = TwineIcons.Stop,
               label = stopLabel,
-              position = ConnectedButtonPosition.Single,
-              width = 40.dp,
-              height = 40.dp,
-              iconSize = 20.dp,
-              unselectedContainerColor = colorScheme.surfaceContainerHighest,
-              unselectedContentColor = colorScheme.onSurfaceVariant,
+              backgroundColor = colorScheme.surfaceContainerHighest,
+              contentColor = colorScheme.onSurfaceVariant,
               onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onStopClick()

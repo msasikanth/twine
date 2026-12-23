@@ -17,6 +17,8 @@
 
 package dev.sasikanth.rss.reader.components
 
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -24,121 +26,201 @@ import kotlin.test.assertTrue
 class TwinePullToRefreshTest {
 
   @Test
-  fun pullPhaseShowsOnlyVerticalWarpStrandsAtZeroRotation() {
+  fun shoelacePointIsContinuousAtTangentJoinsAndHitsExactApexAtEveryEyelet() {
+    val specs = listOf(CAVITY_SHOELACE_SPEC, PILL_SHOELACE_SPEC)
+    val polarities = listOf(-1f, 1f)
+    val eps = 1e-4f
+
+    for (spec in specs) {
+      for (polarity in polarities) {
+        for (kv in -2..8) {
+          val apex = computeShoelacePointDp(kv.toFloat(), polarity, spec, yScale = 1f)
+          assertEquals(kv * spec.cellWidthDp, apex.x, 1e-3f)
+          assertEquals(spec.yApexDp, abs(apex.y), 1e-3f)
+
+          for (edge in listOf(kv - spec.tangentOffsetCells, kv + spec.tangentOffsetCells)) {
+            val left = computeShoelacePointDp(edge - eps, polarity, spec, yScale = 1f)
+            val right = computeShoelacePointDp(edge + eps, polarity, spec, yScale = 1f)
+            assertTrue(
+              hypot(left.x - right.x, left.y - right.y) < 0.02f,
+              "Discontinuity at edge=$edge for polarity=$polarity",
+            )
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  fun pullPhaseExtendsFromLeftEdgeToCenterAtFullHeight() {
+    val widthDp = 360f
     val start =
-      computeWeaveLoomFrame(
-        distanceFraction = 0.25f,
-        cavityHeightDp = 20f,
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
+        distanceFraction = 0.2f,
         isRefreshing = false,
+        isFinishing = false,
         hasEnteredRefresh = false,
-        refreshAgeSec = 0f,
-        shuttlePhase = 0f,
+        worldScrollCols = 0f,
+        finishProgress = 0f,
+        isFloatingPill = false,
       )
     val full =
-      computeWeaveLoomFrame(
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
         distanceFraction = 1f,
-        cavityHeightDp = 54f,
         isRefreshing = false,
+        isFinishing = false,
         hasEnteredRefresh = false,
-        refreshAgeSec = 0f,
-        shuttlePhase = 0f,
+        worldScrollCols = 0f,
+        finishProgress = 0f,
+        isFloatingPill = false,
       )
 
-    assertEquals(0f, start.rotationDegrees)
-    assertEquals(0f, full.rotationDegrees)
-    assertTrue(start.weftSegments.all { it.end - it.start == 0f })
-    assertTrue(full.weftSegments.all { it.end - it.start == 0f })
-    assertTrue(start.warpSegments.all { it.start == 0f && it.end == 1f })
-    assertTrue(full.warpSegments.all { it.start == 0f && it.end == 1f })
-    assertTrue(full.spacingDp < start.spacingDp)
-    assertEquals(WARP_SPACING_TAUT_DP, full.spacingDp, 1e-4f)
+    val centerCols = widthDp * 0.5f / CAVITY_SHOELACE_SPEC.cellWidthDp
+    assertEquals(-1.5f, start.sTail, 1e-4f)
+    assertEquals(-1.5f, full.sTail, 1e-4f)
+    assertTrue(start.sHead in 0.1f..centerCols)
+    assertEquals(centerCols, full.sHead, 1e-4f)
+    assertEquals(1f, start.yScale, 1e-4f)
+    assertEquals(1f, full.yScale, 1e-4f)
     assertTrue(full.strokeWidthDp > start.strokeWidthDp)
-    assertEquals(SWATCH_STROKE_MAX_DP, full.strokeWidthDp, 1e-4f)
-    assertEquals(17.5f, full.halfWarpDp, 1e-4f)
+    assertEquals(CAVITY_SHOELACE_SPEC.strokeMaxDp, full.strokeWidthDp, 1e-4f)
+    assertEquals(1f, full.colorProgress, 1e-4f)
+    assertEquals(LACE_A_ALPHA, full.laceAAlpha, 1e-4f)
+    assertEquals(LACE_B_ALPHA, full.laceBAlpha, 1e-4f)
   }
 
   @Test
-  fun releasePhaseCinchesRotatesWeavesWeftThenHandsOffToShuttle() {
-    val initial =
-      computeWeaveLoomFrame(
+  fun lacingPhasePinsHeadToCenterAndScrollsContinuously() {
+    val widthDp = 360f
+    val scrollCols = 4.25f
+    val frame =
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
         distanceFraction = 1f,
-        cavityHeightDp = 54f,
         isRefreshing = true,
+        isFinishing = false,
         hasEnteredRefresh = true,
+        worldScrollCols = scrollCols,
+        finishProgress = 0f,
+        isFloatingPill = false,
+      )
+
+    val centerCols = widthDp * 0.5f / CAVITY_SHOELACE_SPEC.cellWidthDp
+    assertEquals(scrollCols - 1.5f, frame.sTail, 1e-4f)
+    assertEquals(scrollCols + centerCols, frame.sHead, 1e-4f)
+    assertEquals(1f, frame.yScale, 1e-4f)
+    assertEquals(1f, frame.masterAlpha, 1e-4f)
+    assertEquals(LACE_A_ALPHA, frame.laceAAlpha, 1e-4f)
+    assertEquals(LACE_B_ALPHA, frame.laceBAlpha, 1e-4f)
+  }
+
+  @Test
+  fun finishingPhaseAdvancesHeadRightTightensStrandsAndFadesOut() {
+    val widthDp = 360f
+    val scrollCols = 3.0f
+    val start =
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
+        distanceFraction = 1f,
+        isRefreshing = false,
+        isFinishing = true,
+        hasEnteredRefresh = true,
+        worldScrollCols = scrollCols,
+        finishProgress = 0f,
+        isFloatingPill = false,
+      )
+    val mid =
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
+        distanceFraction = 0.6f,
+        isRefreshing = false,
+        isFinishing = true,
+        hasEnteredRefresh = true,
+        worldScrollCols = scrollCols,
+        finishProgress = 0.55f,
+        isFloatingPill = false,
+      )
+    val end =
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
+        distanceFraction = 0f,
+        isRefreshing = false,
+        isFinishing = true,
+        hasEnteredRefresh = true,
+        worldScrollCols = scrollCols,
+        finishProgress = 1f,
+        isFloatingPill = false,
+      )
+
+    assertEquals(1f, start.yScale, 1e-4f)
+    assertEquals(1f, start.masterAlpha, 1e-4f)
+    assertTrue(mid.sHead > start.sHead)
+    assertTrue(mid.yScale < start.yScale && mid.yScale > end.yScale)
+    assertTrue(mid.strokeWidthDp < start.strokeWidthDp)
+    assertTrue(mid.dotRadiusDp < start.dotRadiusDp)
+    assertTrue(mid.masterAlpha < 1f && mid.masterAlpha > 0f)
+    assertEquals(0.04f, end.yScale, 1e-4f)
+    assertEquals(0f, end.masterAlpha, 1e-4f)
+    assertEquals(CAVITY_SHOELACE_SPEC.strokeMinDp, end.strokeWidthDp, 1e-4f)
+  }
+
+  @Test
+  fun scrollVelocityRampsInDuringLacingAndDeceleratesSmoothlyToZeroOnFinish() {
+    val zero =
+      computeShoelaceScrollVelocityColsPerSec(
+        isRefreshing = true,
+        isFinishing = false,
         refreshAgeSec = 0f,
-        shuttlePhase = 0f,
+        finishProgress = 0f,
       )
-    assertEquals(0f, initial.rotationDegrees, 1e-4f)
-    assertEquals(17.5f, initial.halfWarpDp, 1e-4f)
-    assertTrue(initial.weftSegments.all { it.end == 0f })
-
-    val midWeft =
-      computeWeaveLoomFrame(
-        distanceFraction = 1f,
-        cavityHeightDp = 54f,
+    val ramped =
+      computeShoelaceScrollVelocityColsPerSec(
         isRefreshing = true,
-        hasEnteredRefresh = true,
-        refreshAgeSec = 0.23f,
-        shuttlePhase = 0f,
+        isFinishing = false,
+        refreshAgeSec = SHOELACE_SCROLL_RAMP_SEC,
+        finishProgress = 0f,
       )
-    assertTrue(midWeft.rotationDegrees in 1f..44.9f)
-    assertTrue(midWeft.halfWarpDp in SWATCH_HALF_LEN_DP..17.5f)
-    assertTrue(midWeft.weftSegments[0].end > midWeft.weftSegments[1].end)
-    assertEquals(0f, midWeft.weftSegments[2].end, 1e-4f)
-
-    val locked =
-      computeWeaveLoomFrame(
-        distanceFraction = 1f,
-        cavityHeightDp = 54f,
-        isRefreshing = true,
-        hasEnteredRefresh = true,
-        refreshAgeSec = 0.48f,
-        shuttlePhase = 0f,
+    val finishStart =
+      computeShoelaceScrollVelocityColsPerSec(
+        isRefreshing = false,
+        isFinishing = true,
+        refreshAgeSec = 1f,
+        finishProgress = 0f,
       )
-    assertEquals(45f, locked.rotationDegrees, 1e-4f)
-    assertEquals(SWATCH_HALF_LEN_DP, locked.halfWarpDp, 1e-4f)
-    assertTrue(locked.warpSegments.all { it.start == 0f && it.end == 1f })
-    assertTrue(locked.weftSegments.all { it.start == 0f && it.end == 1f })
-
-    val shuttleStart =
-      computeWeaveLoomFrame(
-        distanceFraction = 1f,
-        cavityHeightDp = 54f,
-        isRefreshing = true,
-        hasEnteredRefresh = true,
-        refreshAgeSec = WEAVE_SHUTTLE_START_SEC,
-        shuttlePhase = 0f,
+    val finishMid =
+      computeShoelaceScrollVelocityColsPerSec(
+        isRefreshing = false,
+        isFinishing = true,
+        refreshAgeSec = 1f,
+        finishProgress = 0.5f,
       )
-    assertEquals(locked.warpSegments, shuttleStart.warpSegments)
-    assertEquals(locked.weftSegments, shuttleStart.weftSegments)
-  }
-
-  @Test
-  fun shuttleLoopNeverLeavesWeaveCompletelyBlankAndStaysIndividual() {
-    var sawPartialWarp = false
-    var sawPartialWeft = false
-
-    for (i in 0..200) {
-      val phase = i / 200f
-      val (warp, weft) = computeWeaveShuttleSegments(phase)
-      val all = warp + weft
-      assertTrue(all.any { it.end - it.start > 0.05f }, "All strands empty at phase=$phase")
-      assertTrue(
-        all.all { it.start in 0f..1f && it.end in 0f..1f && it.start <= it.end },
-        "Invalid segment range at phase=$phase",
+    val finishEnd =
+      computeShoelaceScrollVelocityColsPerSec(
+        isRefreshing = false,
+        isFinishing = true,
+        refreshAgeSec = 1f,
+        finishProgress = 1f,
       )
-      if (warp.any { it.end - it.start in 0.05f..0.95f }) sawPartialWarp = true
-      if (weft.any { it.end - it.start in 0.05f..0.95f }) sawPartialWeft = true
-    }
 
-    assertTrue(sawPartialWarp)
-    assertTrue(sawPartialWeft)
+    assertEquals(0f, zero, 1e-4f)
+    assertEquals(SHOELACE_SCROLL_COLS_PER_SEC, ramped, 1e-4f)
+    assertEquals(SHOELACE_SCROLL_COLS_PER_SEC, finishStart, 1e-4f)
+    assertTrue(finishMid > 0f && finishMid < finishStart)
+    assertEquals(0f, finishEnd, 1e-4f)
   }
 
   @Test
   fun pullCavityOffsetIsMonotonicAndAsymptoticallyClamped() {
-    val hold = 54f
-    val max = 74f
+    val hold = PULL_CAVITY_HOLD_HEIGHT.value
+    val max = PULL_CAVITY_MAX_HEIGHT.value
 
     assertEquals(0f, computePullCavityOffsetPx(-0.5f, hold, max))
     assertEquals(0f, computePullCavityOffsetPx(0f, hold, max))
@@ -155,152 +237,97 @@ class TwinePullToRefreshTest {
   }
 
   @Test
-  fun modeResolutionKeepsFloatingPillForProgrammaticAndDesktopSyncs() {
+  fun modeResolutionKeepsFloatingPillForProgrammaticAndDesktopSyncsAndHoldsCavityWhileFinishing() {
     assertEquals(
-      WeaveRefreshMode.Idle,
-      resolveWeaveRefreshMode(
+      ShoelaceRefreshMode.Idle,
+      resolveShoelaceRefreshMode(
         isRefreshing = false,
+        isFinishing = false,
         distanceFraction = 0f,
         isPullInitiated = false,
         pullEnabled = true,
       ),
     )
     assertEquals(
-      WeaveRefreshMode.PullCavity,
-      resolveWeaveRefreshMode(
+      ShoelaceRefreshMode.PullCavity,
+      resolveShoelaceRefreshMode(
         isRefreshing = false,
+        isFinishing = false,
         distanceFraction = 0.4f,
         isPullInitiated = false,
         pullEnabled = true,
       ),
     )
     assertEquals(
-      WeaveRefreshMode.PullCavity,
-      resolveWeaveRefreshMode(
+      ShoelaceRefreshMode.PullCavity,
+      resolveShoelaceRefreshMode(
         isRefreshing = true,
+        isFinishing = false,
         distanceFraction = 1f,
         isPullInitiated = true,
         pullEnabled = true,
       ),
     )
     assertEquals(
-      WeaveRefreshMode.PullCavity,
-      resolveWeaveRefreshMode(
+      ShoelaceRefreshMode.PullCavity,
+      resolveShoelaceRefreshMode(
         isRefreshing = false,
-        distanceFraction = 0.3f,
+        isFinishing = true,
+        distanceFraction = 0f,
         isPullInitiated = true,
         pullEnabled = true,
       ),
     )
     assertEquals(
-      WeaveRefreshMode.FloatingPill,
-      resolveWeaveRefreshMode(
+      ShoelaceRefreshMode.FloatingPill,
+      resolveShoelaceRefreshMode(
         isRefreshing = true,
+        isFinishing = false,
         distanceFraction = 0f,
         isPullInitiated = false,
         pullEnabled = true,
       ),
     )
     assertEquals(
-      WeaveRefreshMode.FloatingPill,
-      resolveWeaveRefreshMode(
+      ShoelaceRefreshMode.FloatingPill,
+      resolveShoelaceRefreshMode(
         isRefreshing = true,
+        isFinishing = false,
         distanceFraction = 1f,
         isPullInitiated = false,
         pullEnabled = false,
       ),
     )
-  }
-
-  @Test
-  fun postRefreshSettleFadesAndScalesAtFortyFiveDegrees() {
-    val expectedSegments = computeWeaveShuttleSegments(0.3f)
-    val high =
-      computeWeaveLoomFrame(
-        distanceFraction = 0.8f,
-        cavityHeightDp = 40f,
-        isRefreshing = false,
-        hasEnteredRefresh = true,
-        refreshAgeSec = 1.2f,
-        shuttlePhase = 0.3f,
-      )
-    val low =
-      computeWeaveLoomFrame(
-        distanceFraction = 0.2f,
-        cavityHeightDp = 10f,
-        isRefreshing = false,
-        hasEnteredRefresh = true,
-        refreshAgeSec = 1.2f,
-        shuttlePhase = 0.3f,
-      )
-
-    assertEquals(45f, high.rotationDegrees, 1e-4f)
-    assertEquals(1f, high.alpha, 1e-4f)
-    assertEquals(1f, high.scale, 1e-4f)
-    assertEquals(expectedSegments.first, high.warpSegments)
-    assertEquals(expectedSegments.second, high.weftSegments)
-    assertEquals(0f, low.alpha, 1e-4f)
-    assertEquals(0.86f, low.scale, 1e-4f)
-    assertEquals(expectedSegments.first, low.warpSegments)
-    assertEquals(expectedSegments.second, low.weftSegments)
-  }
-
-  @Test
-  fun crossingPresenceSuppressesOrphanStubsNearGapAndIsFullWhenClear() {
-    val cavityStroke = SWATCH_STROKE_MAX_DP
-    val cavityGap = cavityStroke * 1.92f
     assertEquals(
-      0f,
-      computeCrossingPresence(
-        overDistPx = cavityGap * 0.5f,
-        underDistPx = WARP_SPACING_TAUT_DP,
-        gapWidthPx = cavityGap,
-        strokeWidthPx = cavityStroke,
+      ShoelaceRefreshMode.Idle,
+      resolveShoelaceRefreshMode(
+        isRefreshing = false,
+        isFinishing = true,
+        distanceFraction = 0f,
+        isPullInitiated = false,
+        pullEnabled = true,
       ),
-      1e-4f,
     )
+  }
+
+  @Test
+  fun crossingPresenceSuppressesEdgeStubsAndIsFullWhenClear() {
+    val stroke = CAVITY_SHOELACE_SPEC.strokeMaxDp
+    val gap = stroke * 1.92f
     assertEquals(
       0f,
-      computeCrossingPresence(
-        overDistPx = WARP_SPACING_TAUT_DP,
-        underDistPx = cavityGap * 0.4f,
-        gapWidthPx = cavityGap,
-        strokeWidthPx = cavityStroke,
-      ),
+      computeCrossingPresence(distPx = gap * 0.5f, gapWidthPx = gap, strokeWidthPx = stroke),
       1e-4f,
     )
     assertEquals(
       1f,
       computeCrossingPresence(
-        overDistPx = WARP_SPACING_TAUT_DP,
-        underDistPx = WARP_SPACING_TAUT_DP,
-        gapWidthPx = cavityGap,
-        strokeWidthPx = cavityStroke,
+        distPx = CAVITY_SHOELACE_SPEC.cellWidthDp * 0.5f,
+        gapWidthPx = gap,
+        strokeWidthPx = stroke,
       ),
       1e-4f,
     )
-
-    val pillStroke = PILL_WEAVE_STROKE_DP
-    val pillGap = pillStroke * 1.92f
-    assertEquals(
-      1f,
-      computeCrossingPresence(
-        overDistPx = PILL_WEAVE_SPACING_DP,
-        underDistPx = PILL_WEAVE_SPACING_DP,
-        gapWidthPx = pillGap,
-        strokeWidthPx = pillStroke,
-      ),
-      1e-4f,
-    )
-  }
-
-  @Test
-  fun strandAlphaFactorSuppressesTinyDotStubsAndStaysFullForMainBody() {
-    assertEquals(0f, computeStrandAlphaFactor(StrandSegment(0.95f, 1f)), 1e-4f)
-    assertEquals(0f, computeStrandAlphaFactor(StrandSegment(0f, 0.06f)), 1e-4f)
-    assertTrue(computeStrandAlphaFactor(StrandSegment(0.87f, 1f)) in 0.05f..0.95f)
-    assertEquals(1f, computeStrandAlphaFactor(StrandSegment(0f, 0.25f)), 1e-4f)
-    assertEquals(1f, computeStrandAlphaFactor(StrandSegment(0f, 1f)), 1e-4f)
   }
 
   @Test

@@ -56,14 +56,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -80,79 +85,114 @@ import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
+import kotlin.math.sin
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
 
-internal val PULL_CAVITY_HOLD_HEIGHT = 54.dp
-internal val PULL_CAVITY_MAX_HEIGHT = 74.dp
-internal val FLOATING_PILL_SIZE = 40.dp
+internal val PULL_CAVITY_HOLD_HEIGHT = 34.dp
+internal val PULL_CAVITY_MAX_HEIGHT = 46.dp
+internal val FLOATING_PILL_WIDTH = 72.dp
+internal val FLOATING_PILL_HEIGHT = 34.dp
 internal val FLOATING_PILL_TOP_OFFSET = 14.dp
 
-internal const val WARP_SPACING_LOOSE_DP = 8.25f
-internal const val WARP_SPACING_TAUT_DP = 6.75f
-internal const val SWATCH_HALF_LEN_DP = 13.5f
-internal const val SWATCH_STROKE_MIN_DP = 1.2f
-internal const val SWATCH_STROKE_MAX_DP = 2.1f
-
-internal const val PILL_WEAVE_HALF_LEN_DP = 10.4f
-internal const val PILL_WEAVE_SPACING_DP = 5.2f
-internal const val PILL_WEAVE_STROKE_DP = 1.9f
-
-internal const val WEAVE_SHUTTLE_CYCLE_SEC = 2.0f
-internal const val WEAVE_CINCH_DURATION_SEC = 0.22f
-internal const val WEAVE_ROTATE_DURATION_SEC = 0.26f
-internal val WEAVE_WEFT_ENTRY_STARTS = floatArrayOf(0.16f, 0.21f, 0.26f)
-internal const val WEAVE_WEFT_ENTRY_DURATION_SEC = 0.18f
-internal const val WEAVE_WEFT_ENTRY_END_SEC = 0.44f
-internal const val WEAVE_SHUTTLE_START_SEC = 0.52f
+internal const val SHOELACE_SCROLL_COLS_PER_SEC = 1.5f
+internal const val SHOELACE_SCROLL_RAMP_SEC = 0.24f
+internal const val PULL_FINISH_DURATION_SEC = 0.82f
+internal const val PULL_FINISH_RELEASE_DELAY_MS = 295L
+internal const val PILL_FINISH_DURATION_SEC = 0.54f
+internal const val PILL_FINISH_RELEASE_DELAY_MS = 295L
 
 internal const val PULL_REFRESH_MIN_DISPLAY_DURATION_MS = 1_000L
 internal const val PILL_REFRESH_MIN_DISPLAY_DURATION_MS = 450L
 
-internal val WEAVE_INTERLEAVED_ORDER = intArrayOf(0, 3, 1, 4, 2, 5)
+internal const val LACE_A_ALPHA = 0.62f
+internal const val LACE_B_ALPHA = 0.40f
+internal const val DOT_UNLACED_ALPHA = 0.26f
+internal const val DOT_LACED_ALPHA = 0.38f
 
-@Immutable internal data class StrandSegment(val start: Float, val end: Float)
+private const val SHOELACE_SAMPLES_PER_CELL = 32
+private const val SHOELACE_TAIL_OFFSET_CELLS = 1.5f
 
-internal enum class WeaveRefreshMode {
+@Immutable
+internal data class ShoelaceSpec(
+  val cellWidthDp: Float,
+  val halfHeightDp: Float,
+  val arcRadiusDp: Float,
+  val strokeMinDp: Float,
+  val strokeMaxDp: Float,
+  val dotRadiusDp: Float,
+  val edgeFadeFraction: Float,
+) {
+  val alphaRad: Float = atan2(halfHeightDp, cellWidthDp * 0.5f)
+  val yCenterDp: Float = halfHeightDp - arcRadiusDp / cos(alphaRad)
+  val yApexDp: Float = yCenterDp + arcRadiusDp
+  val tangentOffsetCells: Float = (arcRadiusDp * sin(alphaRad)) / cellWidthDp
+}
+
+internal val CAVITY_SHOELACE_SPEC =
+  ShoelaceSpec(
+    cellWidthDp = 21.0f,
+    halfHeightDp = 9.5f,
+    arcRadiusDp = 6.2f,
+    strokeMinDp = 1.7f,
+    strokeMaxDp = 2.5f,
+    dotRadiusDp = 1.9f,
+    edgeFadeFraction = 0.11f,
+  )
+
+internal val PILL_SHOELACE_SPEC =
+  ShoelaceSpec(
+    cellWidthDp = 14.0f,
+    halfHeightDp = 6.4f,
+    arcRadiusDp = 4.2f,
+    strokeMinDp = 1.45f,
+    strokeMaxDp = 2.0f,
+    dotRadiusDp = 1.4f,
+    edgeFadeFraction = 0.18f,
+  )
+
+internal enum class ShoelaceRefreshMode {
   Idle,
   PullCavity,
   FloatingPill,
 }
 
 @Immutable
-internal data class WeaveLoomFrame(
-  val rotationDegrees: Float,
-  val spacingDp: Float,
+internal data class ShoelaceFrame(
+  val sTail: Float,
+  val sHead: Float,
+  val yScale: Float,
   val strokeWidthDp: Float,
-  val halfWarpDp: Float,
-  val halfWeftDp: Float,
+  val dotRadiusDp: Float,
   val colorProgress: Float,
-  val alpha: Float,
-  val scale: Float,
-  val warpSegments: List<StrandSegment>,
-  val weftSegments: List<StrandSegment>,
+  val laceAAlpha: Float,
+  val laceBAlpha: Float,
+  val masterAlpha: Float,
 )
 
-private val FULL_STRAND = StrandSegment(0f, 1f)
-private val EMPTY_STRAND = StrandSegment(0f, 0f)
-private val FULL_AXIS = listOf(FULL_STRAND, FULL_STRAND, FULL_STRAND)
-private val EMPTY_AXIS = listOf(EMPTY_STRAND, EMPTY_STRAND, EMPTY_STRAND)
-
-internal fun resolveWeaveRefreshMode(
+internal fun resolveShoelaceRefreshMode(
   isRefreshing: Boolean,
+  isFinishing: Boolean,
   distanceFraction: Float,
   isPullInitiated: Boolean,
   pullEnabled: Boolean,
-): WeaveRefreshMode {
+): ShoelaceRefreshMode {
   return when {
-    isPullInitiated && (isRefreshing || distanceFraction > 0.001f) -> WeaveRefreshMode.PullCavity
-    !isRefreshing && pullEnabled && distanceFraction > 0.001f -> WeaveRefreshMode.PullCavity
-    isRefreshing && !isPullInitiated -> WeaveRefreshMode.FloatingPill
-    else -> WeaveRefreshMode.Idle
+    isPullInitiated && (isRefreshing || isFinishing || distanceFraction > 0.001f) ->
+      ShoelaceRefreshMode.PullCavity
+    !isRefreshing && !isFinishing && pullEnabled && distanceFraction > 0.001f ->
+      ShoelaceRefreshMode.PullCavity
+    isRefreshing && !isPullInitiated -> ShoelaceRefreshMode.FloatingPill
+    else -> ShoelaceRefreshMode.Idle
   }
 }
 
@@ -170,127 +210,124 @@ internal fun computePullCavityOffsetPx(
   return holdHeightPx + (maxHeightPx - holdHeightPx) * (1f - 1f / (1f + extra * 1.4f))
 }
 
-internal fun computeWeaveShuttleSegments(
-  phase: Float
-): Pair<List<StrandSegment>, List<StrandSegment>> {
-  val u = phase - kotlin.math.floor(phase)
-  val warp = Array(3) { FULL_STRAND }
-  val weft = Array(3) { FULL_STRAND }
+internal fun computeShoelacePointDp(
+  s: Float,
+  polarity: Float,
+  spec: ShoelaceSpec,
+  yScale: Float,
+): Offset {
+  val kv = round(s).toInt()
+  val d = s - kv
 
-  for (rank in WEAVE_INTERLEAVED_ORDER.indices) {
-    val idx = WEAVE_INTERLEAVED_ORDER[rank]
-    val exitStart = 0.04f + rank * 0.06f
-    val exitEnd = exitStart + 0.22f
-    val enterStart = 0.32f + rank * 0.06f
-    val enterEnd = enterStart + 0.24f
-
-    val segment =
-      when {
-        u < exitStart -> FULL_STRAND
-        u < exitEnd -> StrandSegment(easeInOutCubic((u - exitStart) / 0.22f), 1f)
-        u < enterStart -> EMPTY_STRAND
-        u < enterEnd -> StrandSegment(0f, easeOutCubic((u - enterStart) / 0.24f))
-        else -> FULL_STRAND
-      }
-
-    if (idx < 3) {
-      warp[idx] = segment
-    } else {
-      weft[idx - 3] = segment
-    }
+  if (abs(d) < spec.tangentOffsetCells) {
+    val phi = (d / spec.tangentOffsetCells) * spec.alphaRad
+    val ySign = shoelaceYSign(kv, polarity)
+    return Offset(
+      x = kv * spec.cellWidthDp + spec.arcRadiusDp * sin(phi),
+      y = ySign * (spec.yCenterDp + spec.arcRadiusDp * cos(phi)) * yScale,
+    )
   }
 
-  return warp.toList() to weft.toList()
+  val k = floor(s).toInt()
+  val f = s - k
+  val y0 = shoelaceYSign(k, polarity) * spec.halfHeightDp
+  return Offset(x = (k + f) * spec.cellWidthDp, y = lerpFloat(y0, -y0, f) * yScale)
 }
 
-internal fun computePullHalfWarpDp(distanceFraction: Float, cavityHeightDp: Float): Float {
-  if (cavityHeightDp <= 0f) return 0f
-  val pNorm = distanceFraction.coerceIn(0f, 1f)
-  val eased = easeOutCubic(pNorm)
-  val baseHalf = lerpFloat(5f, SWATCH_HALF_LEN_DP + 4f, eased)
-  val overscrollDp = (cavityHeightDp - PULL_CAVITY_HOLD_HEIGHT.value).coerceAtLeast(0f)
-  val target = baseHalf + overscrollDp * 0.25f
-  return min(target, cavityHeightDp * 0.42f)
+internal fun computeShoelaceScrollVelocityColsPerSec(
+  isRefreshing: Boolean,
+  isFinishing: Boolean,
+  refreshAgeSec: Float,
+  finishProgress: Float,
+  maxColsPerSec: Float = SHOELACE_SCROLL_COLS_PER_SEC,
+): Float {
+  return when {
+    isFinishing -> {
+      val remaining = 1f - finishProgress.coerceIn(0f, 1f)
+      maxColsPerSec * remaining * remaining
+    }
+    isRefreshing -> {
+      maxColsPerSec * easeOutCubic((refreshAgeSec / SHOELACE_SCROLL_RAMP_SEC).coerceIn(0f, 1f))
+    }
+    else -> 0f
+  }
 }
 
 internal fun computeCrossingPresence(
-  overDistPx: Float,
-  underDistPx: Float,
+  distPx: Float,
   gapWidthPx: Float,
   strokeWidthPx: Float,
 ): Float {
   val halfGapPx = gapWidthPx * 0.5f
   val fadeBandPx = strokeWidthPx * 1.25f
   if (fadeBandPx <= 0f) return 0f
-  return smoothstep((overDistPx - halfGapPx) / fadeBandPx) *
-    smoothstep((underDistPx - halfGapPx) / fadeBandPx)
+  return smoothstep((distPx - halfGapPx) / fadeBandPx)
 }
 
-internal fun computeStrandAlphaFactor(segment: StrandSegment): Float {
-  val span = (segment.end - segment.start).coerceIn(0f, 1f)
-  return smoothstep((span - 0.06f) / 0.14f)
-}
-
-internal fun computeWeaveLoomFrame(
+internal fun computeShoelaceFrame(
+  widthDp: Float,
+  spec: ShoelaceSpec,
   distanceFraction: Float,
-  cavityHeightDp: Float,
   isRefreshing: Boolean,
+  isFinishing: Boolean,
   hasEnteredRefresh: Boolean,
-  refreshAgeSec: Float,
-  shuttlePhase: Float,
-): WeaveLoomFrame {
-  if (!isRefreshing && !hasEnteredRefresh) {
+  worldScrollCols: Float,
+  finishProgress: Float,
+  isFloatingPill: Boolean,
+): ShoelaceFrame {
+  if (!isFloatingPill && !isRefreshing && !isFinishing && !hasEnteredRefresh) {
     val pNorm = distanceFraction.coerceIn(0f, 1f)
     val eased = easeOutCubic(pNorm)
-    return WeaveLoomFrame(
-      rotationDegrees = 0f,
-      spacingDp = lerpFloat(WARP_SPACING_LOOSE_DP, WARP_SPACING_TAUT_DP, eased),
-      strokeWidthDp = lerpFloat(SWATCH_STROKE_MIN_DP, SWATCH_STROKE_MAX_DP, eased),
-      halfWarpDp = computePullHalfWarpDp(distanceFraction, cavityHeightDp),
-      halfWeftDp = SWATCH_HALF_LEN_DP,
-      colorProgress = pNorm,
-      alpha = lerpFloat(0.42f, 1f, pNorm),
-      scale = 1f,
-      warpSegments = FULL_AXIS,
-      weftSegments = EMPTY_AXIS,
+    return ShoelaceFrame(
+      sTail = -SHOELACE_TAIL_OFFSET_CELLS,
+      sHead = (widthDp * 0.5f / spec.cellWidthDp) * eased,
+      yScale = 1f,
+      strokeWidthDp = lerpFloat(spec.strokeMinDp, spec.strokeMaxDp, eased),
+      dotRadiusDp = spec.dotRadiusDp,
+      colorProgress = smoothstep((pNorm - 0.15f) / 0.85f),
+      laceAAlpha = if (pNorm > 0.01f) lerpFloat(0.32f, LACE_A_ALPHA, pNorm) else 0f,
+      laceBAlpha = if (pNorm > 0.01f) lerpFloat(0.22f, LACE_B_ALPHA, pNorm) else 0f,
+      masterAlpha = smoothstep(pNorm / 0.28f),
     )
   }
 
-  val age = refreshAgeSec.coerceAtLeast(0f)
-  val cinch = easeOutCubic((age / WEAVE_CINCH_DURATION_SEC).coerceIn(0f, 1f))
-  val rotationDegrees = easeInOutCubic((age / WEAVE_ROTATE_DURATION_SEC).coerceIn(0f, 1f)) * 45f
-  val pullHalfWarp =
-    max(SWATCH_HALF_LEN_DP, computePullHalfWarpDp(distanceFraction, cavityHeightDp))
-  val halfWarpDp = lerpFloat(pullHalfWarp, SWATCH_HALF_LEN_DP, cinch)
+  if (!isFinishing && (isRefreshing || isFloatingPill) && finishProgress <= 0f) {
+    return ShoelaceFrame(
+      sTail = worldScrollCols - SHOELACE_TAIL_OFFSET_CELLS,
+      sHead = worldScrollCols + (widthDp * 0.5f / spec.cellWidthDp),
+      yScale = 1f,
+      strokeWidthDp = spec.strokeMaxDp,
+      dotRadiusDp = spec.dotRadiusDp,
+      colorProgress = 1f,
+      laceAAlpha = LACE_A_ALPHA,
+      laceBAlpha = LACE_B_ALPHA,
+      masterAlpha = 1f,
+    )
+  }
 
-  val (warpSegments, weftSegments) =
-    when {
-      age < WEAVE_WEFT_ENTRY_END_SEC -> {
-        val weft =
-          WEAVE_WEFT_ENTRY_STARTS.map { start ->
-            val local = ((age - start) / WEAVE_WEFT_ENTRY_DURATION_SEC).coerceIn(0f, 1f)
-            StrandSegment(0f, easeOutCubic(local))
-          }
-        FULL_AXIS to weft
-      }
-      age < WEAVE_SHUTTLE_START_SEC -> FULL_AXIS to FULL_AXIS
-      else -> computeWeaveShuttleSegments(shuttlePhase)
+  val u = finishProgress.coerceIn(0f, 1f)
+  val headEndDp =
+    if (isFloatingPill) widthDp + spec.cellWidthDp else widthDp + spec.cellWidthDp * 1.5f
+  val headScreenDp =
+    lerpFloat(widthDp * 0.5f, headEndDp, easeInOutCubic((u / 0.72f).coerceIn(0f, 1f)))
+  val tighten = easeInOutCubic(((u - 0.06f) / 0.86f).coerceIn(0f, 1f))
+  val masterAlpha =
+    if (isFloatingPill) {
+      1f - easeInCubic(((u - 0.35f) / 0.57f).coerceIn(0f, 1f))
+    } else {
+      1f - easeInCubic(((u - 0.25f) / 0.75f).coerceIn(0f, 1f))
     }
 
-  val alpha = if (isRefreshing) 1f else ((cavityHeightDp - 10f) / 30f).coerceIn(0f, 1f)
-  val scale = if (isRefreshing) 1f else lerpFloat(0.86f, 1f, alpha)
-
-  return WeaveLoomFrame(
-    rotationDegrees = rotationDegrees,
-    spacingDp = WARP_SPACING_TAUT_DP,
-    strokeWidthDp = SWATCH_STROKE_MAX_DP,
-    halfWarpDp = halfWarpDp,
-    halfWeftDp = SWATCH_HALF_LEN_DP,
+  return ShoelaceFrame(
+    sTail = worldScrollCols - SHOELACE_TAIL_OFFSET_CELLS,
+    sHead = worldScrollCols + headScreenDp / spec.cellWidthDp,
+    yScale = lerpFloat(1f, 0.04f, tighten),
+    strokeWidthDp = lerpFloat(spec.strokeMaxDp, spec.strokeMinDp, tighten),
+    dotRadiusDp = lerpFloat(spec.dotRadiusDp, spec.dotRadiusDp * 0.65f, tighten),
     colorProgress = 1f,
-    alpha = alpha,
-    scale = scale,
-    warpSegments = warpSegments,
-    weftSegments = weftSegments,
+    laceAAlpha = LACE_A_ALPHA,
+    laceBAlpha = LACE_B_ALPHA,
+    masterAlpha = masterAlpha,
   )
 }
 
@@ -317,28 +354,35 @@ internal fun TwinePullToRefreshBox(
 
   var isPullInitiated by remember { mutableStateOf(false) }
   var hasEnteredRefresh by remember { mutableStateOf(false) }
+  var isFinishing by remember { mutableStateOf(false) }
   var hasTriggeredThresholdHaptic by remember { mutableStateOf(false) }
   var refreshAgeSec by remember { mutableFloatStateOf(0f) }
-  var shuttlePhase by remember { mutableFloatStateOf(0f) }
+  var finishAgeSec by remember { mutableFloatStateOf(0f) }
+  var worldScrollCols by remember { mutableFloatStateOf(0f) }
   var refreshGeneration by remember { mutableIntStateOf(0) }
   val latestIsPullInitiated by rememberUpdatedState(isPullInitiated)
+  val latestIsFinishing by rememberUpdatedState(isFinishing)
 
   val holdHeightPx = with(density) { PULL_CAVITY_HOLD_HEIGHT.toPx() }
   val maxHeightPx = with(density) { PULL_CAVITY_MAX_HEIGHT.toPx() }
+  val lacePath = remember { Path() }
+  val layerPaint = remember { Paint() }
 
-  LaunchedEffect(isRefreshing, displayedIsRefreshing) {
+  LaunchedEffect(isRefreshing) {
     if (isRefreshing) {
-      if (!displayedIsRefreshing) {
+      isFinishing = false
+      finishAgeSec = 0f
+      if (!latestDisplayedIsRefreshing) {
         refreshStartMark = TimeSource.Monotonic.markNow()
         refreshAgeSec = 0f
-        shuttlePhase = 0f
+        worldScrollCols = 0f
         refreshGeneration += 1
         displayedIsRefreshing = true
       }
       if (latestIsPullInitiated) {
         hasEnteredRefresh = true
       }
-    } else if (displayedIsRefreshing) {
+    } else if (latestDisplayedIsRefreshing) {
       val minDurationMs =
         if (latestIsPullInitiated) {
           PULL_REFRESH_MIN_DISPLAY_DURATION_MS
@@ -348,55 +392,95 @@ internal fun TwinePullToRefreshBox(
       val elapsedMs = refreshStartMark?.elapsedNow()?.inWholeMilliseconds ?: minDurationMs
       val remainingMs = computeRemainingMinDisplayDelayMs(elapsedMs, minDurationMs)
       if (remainingMs > 0L) delay(remainingMs)
+
+      isFinishing = true
+      finishAgeSec = 0f
+      val releaseDelayMs =
+        if (latestIsPullInitiated) PULL_FINISH_RELEASE_DELAY_MS else PILL_FINISH_RELEASE_DELAY_MS
+      delay(releaseDelayMs)
+
       displayedIsRefreshing = false
       refreshStartMark = null
     }
   }
 
   LaunchedEffect(state, enabled) {
-    snapshotFlow { Triple(state.distanceFraction, latestDisplayedIsRefreshing, isPullInitiated) }
-      .collect { (fraction, refreshing, pullInitiated) ->
-        if (enabled && !refreshing && fraction >= 1f && !hasTriggeredThresholdHaptic) {
+    snapshotFlow {
+        Triple(
+          state.distanceFraction,
+          latestDisplayedIsRefreshing,
+          isPullInitiated to latestIsFinishing,
+        )
+      }
+      .collect { (fraction, refreshing, flags) ->
+        val (pullInitiated, finishing) = flags
+        if (
+          enabled && !refreshing && !finishing && fraction >= 1f && !hasTriggeredThresholdHaptic
+        ) {
           haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
           hasTriggeredThresholdHaptic = true
         } else if (fraction < 0.85f || refreshing) {
           hasTriggeredThresholdHaptic = false
         }
 
-        if (!refreshing && fraction <= 0.001f && pullInitiated) {
+        if (!refreshing && !finishing && fraction <= 0.001f && pullInitiated) {
           isPullInitiated = false
           hasEnteredRefresh = false
           refreshAgeSec = 0f
-          shuttlePhase = 0f
+          finishAgeSec = 0f
+          worldScrollCols = 0f
         }
       }
   }
 
-  val isWeaveClockRunning = displayedIsRefreshing || (hasEnteredRefresh && isPullInitiated)
+  val isClockRunning = displayedIsRefreshing || isFinishing
 
-  LaunchedEffect(isWeaveClockRunning, refreshGeneration) {
-    if (!isWeaveClockRunning) return@LaunchedEffect
-    if (latestIsPullInitiated && displayedIsRefreshing) {
+  LaunchedEffect(isClockRunning, refreshGeneration) {
+    if (!isClockRunning) return@LaunchedEffect
+    if (latestIsPullInitiated && latestDisplayedIsRefreshing) {
       hasEnteredRefresh = true
     }
-    refreshAgeSec = 0f
-    shuttlePhase = 0f
 
     var lastFrameNanos = 0L
     while (true) {
+      var doneFinishing = false
       withFrameNanos { frameNanos ->
         if (lastFrameNanos != 0L) {
           val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-          if (latestIsPullInitiated) {
-            refreshAgeSec += dt
-            if (refreshAgeSec >= WEAVE_SHUTTLE_START_SEC) {
-              shuttlePhase += dt / WEAVE_SHUTTLE_CYCLE_SEC
+          val finishDurationSec =
+            if (latestIsPullInitiated) PULL_FINISH_DURATION_SEC else PILL_FINISH_DURATION_SEC
+
+          if (latestIsFinishing) {
+            finishAgeSec += dt
+            val progress = (finishAgeSec / finishDurationSec).coerceIn(0f, 1f)
+            val velocity =
+              computeShoelaceScrollVelocityColsPerSec(
+                isRefreshing = false,
+                isFinishing = true,
+                refreshAgeSec = refreshAgeSec,
+                finishProgress = progress,
+              )
+            worldScrollCols += velocity * dt
+            if (finishAgeSec >= finishDurationSec) {
+              doneFinishing = true
             }
-          } else {
-            shuttlePhase += dt / WEAVE_SHUTTLE_CYCLE_SEC
+          } else if (latestDisplayedIsRefreshing) {
+            refreshAgeSec += dt
+            val velocity =
+              computeShoelaceScrollVelocityColsPerSec(
+                isRefreshing = true,
+                isFinishing = false,
+                refreshAgeSec = refreshAgeSec,
+                finishProgress = 0f,
+              )
+            worldScrollCols += velocity * dt
           }
         }
         lastFrameNanos = frameNanos
+      }
+      if (doneFinishing) {
+        isFinishing = false
+        break
       }
     }
   }
@@ -404,8 +488,9 @@ internal fun TwinePullToRefreshBox(
   val mode by
     remember(state, enabled) {
       derivedStateOf {
-        resolveWeaveRefreshMode(
+        resolveShoelaceRefreshMode(
           isRefreshing = latestDisplayedIsRefreshing,
+          isFinishing = latestIsFinishing,
           distanceFraction = state.distanceFraction,
           isPullInitiated = isPullInitiated,
           pullEnabled = enabled,
@@ -420,10 +505,12 @@ internal fun TwinePullToRefreshBox(
     onRefresh = {
       isPullInitiated = true
       hasEnteredRefresh = true
+      isFinishing = false
+      finishAgeSec = 0f
       if (!displayedIsRefreshing) {
         refreshStartMark = TimeSource.Monotonic.markNow()
         refreshAgeSec = 0f
-        shuttlePhase = 0f
+        worldScrollCols = 0f
         refreshGeneration += 1
         displayedIsRefreshing = true
       }
@@ -436,7 +523,7 @@ internal fun TwinePullToRefreshBox(
       modifier =
         Modifier.fillMaxSize().graphicsLayer {
           translationY =
-            if (mode == WeaveRefreshMode.PullCavity) {
+            if (mode == ShoelaceRefreshMode.PullCavity) {
               computePullCavityOffsetPx(state.distanceFraction, holdHeightPx, maxHeightPx)
             } else {
               0f
@@ -445,7 +532,7 @@ internal fun TwinePullToRefreshBox(
       content = content,
     )
 
-    if (mode == WeaveRefreshMode.PullCavity) {
+    if (mode == ShoelaceRefreshMode.PullCavity) {
       Canvas(
         modifier =
           Modifier.align(Alignment.TopCenter)
@@ -458,28 +545,39 @@ internal fun TwinePullToRefreshBox(
         val cavityPx = computePullCavityOffsetPx(state.distanceFraction, holdHeightPx, maxHeightPx)
         if (cavityPx <= 0.5f) return@Canvas
 
-        val cavityDp = cavityPx / density.density
-        val frame =
-          computeWeaveLoomFrame(
-            distanceFraction = state.distanceFraction,
-            cavityHeightDp = cavityDp,
-            isRefreshing = latestDisplayedIsRefreshing,
-            hasEnteredRefresh = hasEnteredRefresh,
-            refreshAgeSec = refreshAgeSec,
-            shuttlePhase = shuttlePhase,
-          )
-        val baseColor = lerp(colorScheme.onSurfaceVariant, colorScheme.primary, frame.colorProgress)
-
-        clipRect(left = 0f, top = 0f, right = size.width, bottom = cavityPx) {
-          translate(left = size.width * 0.5f, top = cavityPx * 0.5f) {
-            drawFlatWeave3x3(frame = frame, color = baseColor)
+        val finishProgress =
+          when {
+            latestIsFinishing -> (finishAgeSec / PULL_FINISH_DURATION_SEC).coerceIn(0f, 1f)
+            hasEnteredRefresh && !latestDisplayedIsRefreshing -> 1f
+            else -> 0f
           }
-        }
+        val frame =
+          computeShoelaceFrame(
+            widthDp = size.width / density.density,
+            spec = CAVITY_SHOELACE_SPEC,
+            distanceFraction = state.distanceFraction,
+            isRefreshing = latestDisplayedIsRefreshing,
+            isFinishing = latestIsFinishing,
+            hasEnteredRefresh = hasEnteredRefresh,
+            worldScrollCols = worldScrollCols,
+            finishProgress = finishProgress,
+            isFloatingPill = false,
+          )
+        drawShoelace(
+          frame = frame,
+          spec = CAVITY_SHOELACE_SPEC,
+          worldScrollCols = worldScrollCols,
+          primaryColor = colorScheme.primary,
+          mutedColor = colorScheme.onSurfaceVariant,
+          clipHeightPx = cavityPx,
+          path = lacePath,
+          layerPaint = layerPaint,
+        )
       }
     }
 
     AnimatedVisibility(
-      visible = mode == WeaveRefreshMode.FloatingPill,
+      visible = mode == ShoelaceRefreshMode.FloatingPill,
       enter =
         fadeIn(FloatingEnterEffectSpec) +
           scaleIn(animationSpec = floatingQuickSpring(), initialScale = 0.78f) +
@@ -491,16 +589,35 @@ internal fun TwinePullToRefreshBox(
         Modifier.align(Alignment.TopCenter)
           .padding(top = indicatorTopPadding + FLOATING_PILL_TOP_OFFSET),
     ) {
-      FloatingWeavePill(shuttlePhase = { shuttlePhase })
+      FloatingShoelacePill(
+        worldScrollCols = { worldScrollCols },
+        finishProgress = {
+          when {
+            latestIsFinishing -> (finishAgeSec / PILL_FINISH_DURATION_SEC).coerceIn(0f, 1f)
+            !latestDisplayedIsRefreshing -> 1f
+            else -> 0f
+          }
+        },
+        isFinishing = { latestIsFinishing },
+      )
     }
   }
 }
 
 @Composable
-private fun FloatingWeavePill(shuttlePhase: () -> Float, modifier: Modifier = Modifier) {
+private fun FloatingShoelacePill(
+  worldScrollCols: () -> Float,
+  finishProgress: () -> Float,
+  isFinishing: () -> Boolean,
+  modifier: Modifier = Modifier,
+) {
+  val density = LocalDensity.current
   val colorScheme = AppTheme.colorScheme
+  val lacePath = remember { Path() }
+  val layerPaint = remember { Paint() }
+
   Surface(
-    modifier = modifier.size(FLOATING_PILL_SIZE),
+    modifier = modifier.size(width = FLOATING_PILL_WIDTH, height = FLOATING_PILL_HEIGHT),
     shape = CircleShape,
     color = colorScheme.surfaceContainerHigh,
     shadowElevation = ElevationTokens.Level2,
@@ -509,159 +626,204 @@ private fun FloatingWeavePill(shuttlePhase: () -> Float, modifier: Modifier = Mo
       modifier =
         Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     ) {
-      val (warpSegments, weftSegments) = computeWeaveShuttleSegments(shuttlePhase())
+      val scrollCols = worldScrollCols()
       val frame =
-        WeaveLoomFrame(
-          rotationDegrees = 45f,
-          spacingDp = PILL_WEAVE_SPACING_DP,
-          strokeWidthDp = PILL_WEAVE_STROKE_DP,
-          halfWarpDp = PILL_WEAVE_HALF_LEN_DP,
-          halfWeftDp = PILL_WEAVE_HALF_LEN_DP,
-          colorProgress = 1f,
-          alpha = 1f,
-          scale = 1f,
-          warpSegments = warpSegments,
-          weftSegments = weftSegments,
+        computeShoelaceFrame(
+          widthDp = size.width / density.density,
+          spec = PILL_SHOELACE_SPEC,
+          distanceFraction = 1f,
+          isRefreshing = !isFinishing(),
+          isFinishing = isFinishing(),
+          hasEnteredRefresh = true,
+          worldScrollCols = scrollCols,
+          finishProgress = finishProgress(),
+          isFloatingPill = true,
         )
-      translate(left = size.width * 0.5f, top = size.height * 0.5f) {
-        drawFlatWeave3x3(frame = frame, color = colorScheme.primary)
-      }
+      drawShoelace(
+        frame = frame,
+        spec = PILL_SHOELACE_SPEC,
+        worldScrollCols = scrollCols,
+        primaryColor = colorScheme.primary,
+        mutedColor = colorScheme.onSurfaceVariant,
+        clipHeightPx = size.height,
+        path = lacePath,
+        layerPaint = layerPaint,
+      )
     }
   }
 }
 
-private data class StrandCoords(val x0: Float, val y0: Float, val x1: Float, val y1: Float)
+private fun DrawScope.drawShoelace(
+  frame: ShoelaceFrame,
+  spec: ShoelaceSpec,
+  worldScrollCols: Float,
+  primaryColor: Color,
+  mutedColor: Color,
+  clipHeightPx: Float,
+  path: Path,
+  layerPaint: Paint,
+) {
+  if (frame.masterAlpha <= 0.005f || clipHeightPx <= 0.5f) return
 
-private fun DrawScope.drawFlatWeave3x3(frame: WeaveLoomFrame, color: Color) {
-  if (frame.alpha <= 0.01f) return
-
-  val spacingPx = frame.spacingDp * density
+  val cellWPx = spec.cellWidthDp * density
   val strokeWidthPx = frame.strokeWidthDp * density
-  val halfWarpPx = frame.halfWarpDp * density
-  val halfWeftPx = frame.halfWeftDp * density
-  val gapWidthPx = strokeWidthPx * 1.92f
-  val bridgeHalfPx = strokeWidthPx * 0.90f
+  val dotRadiusPx = frame.dotRadiusDp * density
+  val yApexPx = spec.yApexDp * density * frame.yScale
+  val worldScrollPx = worldScrollCols * cellWPx
+  val cy = clipHeightPx * 0.5f
 
-  val resolvedColor = color.copy(alpha = color.alpha * frame.alpha)
+  val companionBase = lerp(primaryColor, mutedColor, 0.5f)
+  val colorA = lerp(mutedColor, primaryColor, frame.colorProgress)
+  val colorB = lerp(mutedColor, companionBase, frame.colorProgress)
 
-  val positions = floatArrayOf(-spacingPx, 0f, spacingPx)
-  val warpCoords =
-    arrayOf(
-      StrandCoords(positions[0], -halfWarpPx, positions[0], halfWarpPx),
-      StrandCoords(positions[1], halfWarpPx, positions[1], -halfWarpPx),
-      StrandCoords(positions[2], -halfWarpPx, positions[2], halfWarpPx),
-    )
-  val weftCoords =
-    arrayOf(
-      StrandCoords(-halfWeftPx, positions[0], halfWeftPx, positions[0]),
-      StrandCoords(halfWeftPx, positions[1], -halfWeftPx, positions[1]),
-      StrandCoords(-halfWeftPx, positions[2], halfWeftPx, positions[2]),
-    )
+  clipRect(left = 0f, top = 0f, right = size.width, bottom = clipHeightPx) {
+    val kMin = floor((worldScrollPx - cellWPx * 1.2f) / cellWPx).toInt()
+    val kMax = ceil((worldScrollPx + size.width + cellWPx * 1.2f) / cellWPx).toInt()
 
-  scale(scale = frame.scale, pivot = Offset.Zero) {
-    rotate(degrees = frame.rotationDegrees, pivot = Offset.Zero) {
-      for (c in 0..2) {
-        val seg = frame.warpSegments[c]
-        val strandAlpha = computeStrandAlphaFactor(seg)
-        if (strandAlpha <= 0.01f) continue
-        val sc = warpCoords[c]
-        val start = Offset(sc.x0 + (sc.x1 - sc.x0) * seg.start, sc.y0 + (sc.y1 - sc.y0) * seg.start)
-        val end = Offset(sc.x0 + (sc.x1 - sc.x0) * seg.end, sc.y0 + (sc.y1 - sc.y0) * seg.end)
-        drawLine(
-          color = resolvedColor.copy(alpha = resolvedColor.alpha * strandAlpha),
-          start = start,
-          end = end,
-          strokeWidth = strokeWidthPx,
-          cap = StrokeCap.Round,
-        )
-      }
+    for (k in kMin..kMax) {
+      val x = k * cellWPx - worldScrollPx
+      if (x < -dotRadiusPx * 4f || x > size.width + dotRadiusPx * 4f) continue
 
-      for (r in 0..2) {
-        val seg = frame.weftSegments[r]
-        val strandAlpha = computeStrandAlphaFactor(seg)
-        if (strandAlpha <= 0.01f) continue
-        val sc = weftCoords[r]
-        val start = Offset(sc.x0 + (sc.x1 - sc.x0) * seg.start, sc.y0 + (sc.y1 - sc.y0) * seg.start)
-        val end = Offset(sc.x0 + (sc.x1 - sc.x0) * seg.end, sc.y0 + (sc.y1 - sc.y0) * seg.end)
-        drawLine(
-          color = resolvedColor.copy(alpha = resolvedColor.alpha * strandAlpha),
-          start = start,
-          end = end,
-          strokeWidth = strokeWidthPx,
-          cap = StrokeCap.Round,
-        )
-      }
+      val lacedT = smoothstep((frame.sHead - k + 0.12f) / 0.28f)
+      val dotColor = lerp(mutedColor, primaryColor, lacedT)
+      val dotAlpha = lerpFloat(DOT_UNLACED_ALPHA, DOT_LACED_ALPHA, lacedT) * frame.masterAlpha
+      val resolvedDotColor = dotColor.copy(alpha = dotColor.alpha * dotAlpha)
 
-      for (r in 0..2) {
-        for (c in 0..2) {
-          val horizOver = (r + c) % 2 == 0
-          val overSeg = if (horizOver) frame.weftSegments[r] else frame.warpSegments[c]
-          val underSeg = if (horizOver) frame.warpSegments[c] else frame.weftSegments[r]
-          val overAlpha = computeStrandAlphaFactor(overSeg)
-          val underAlpha = computeStrandAlphaFactor(underSeg)
-          if (overAlpha <= 0.01f || underAlpha <= 0.01f) {
-            continue
+      drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy - yApexPx))
+      drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy + yApexPx))
+    }
+
+    if (frame.laceAAlpha > 0.005f && frame.sHead > frame.sTail + 0.02f) {
+      val canvas = drawContext.canvas
+      canvas.saveLayer(Rect(0f, 0f, size.width, clipHeightPx), layerPaint)
+      try {
+        translate(left = -worldScrollPx, top = cy) {
+          drawLacePath(
+            sTail = frame.sTail,
+            sHead = frame.sHead,
+            polarity = -1f,
+            spec = spec,
+            yScale = frame.yScale,
+            color = colorB.copy(alpha = colorB.alpha * frame.laceBAlpha * frame.masterAlpha),
+            strokeWidthPx = strokeWidthPx,
+            path = path,
+          )
+          drawLacePath(
+            sTail = frame.sTail,
+            sHead = frame.sHead,
+            polarity = 1f,
+            spec = spec,
+            yScale = frame.yScale,
+            color = colorA.copy(alpha = colorA.alpha * frame.laceAAlpha * frame.masterAlpha),
+            strokeWidthPx = strokeWidthPx,
+            path = path,
+          )
+
+          val gapPresenceScale = smoothstep((frame.yScale - 0.18f) / 0.25f)
+          if (gapPresenceScale > 0.02f) {
+            val gapWidthPx = strokeWidthPx * 1.92f
+            val bridgeHalfPx = strokeWidthPx * 0.95f
+            val diagLenPx = hypot(cellWPx, 2f * spec.halfHeightDp * density * frame.yScale)
+            val cStart = floor(frame.sTail).toInt()
+            val cEnd = floor(frame.sHead).toInt()
+
+            for (k in cStart..cEnd) {
+              val sc = k + 0.5f
+              val distCells = min(sc - frame.sTail, frame.sHead - sc)
+              if (distCells <= 0f) continue
+
+              val presence =
+                computeCrossingPresence(
+                  distPx = distCells * diagLenPx,
+                  gapWidthPx = gapWidthPx,
+                  strokeWidthPx = strokeWidthPx,
+                ) * gapPresenceScale
+              if (presence <= 0.02f) continue
+
+              val laceAOnTop = ((k % 2) + 2) % 2 == 0
+              val polarity = if (laceAOnTop) 1f else -1f
+              val topColor = if (laceAOnTop) colorA else colorB
+              val topAlpha =
+                (if (laceAOnTop) frame.laceAAlpha else frame.laceBAlpha) * frame.masterAlpha
+              val ds = (bridgeHalfPx * presence) / max(1f, diagLenPx)
+              val s0 = max(frame.sTail, sc - ds)
+              val s1 = min(frame.sHead, sc + ds)
+              if (s1 <= s0 + 0.002f) continue
+
+              val p0Dp = computeShoelacePointDp(s0, polarity, spec, frame.yScale)
+              val p1Dp = computeShoelacePointDp(s1, polarity, spec, frame.yScale)
+              val p0 = Offset(p0Dp.x * density, p0Dp.y * density)
+              val p1 = Offset(p1Dp.x * density, p1Dp.y * density)
+
+              drawLine(
+                color = Color.Transparent,
+                start = p0,
+                end = p1,
+                strokeWidth = gapWidthPx,
+                cap = StrokeCap.Butt,
+                blendMode = BlendMode.Clear,
+              )
+              drawLine(
+                color = topColor.copy(alpha = topColor.alpha * topAlpha),
+                start = p0,
+                end = p1,
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round,
+              )
+            }
           }
-
-          val overCoord = if (horizOver) weftCoords[r] else warpCoords[c]
-          val underCoord = if (horizOver) warpCoords[c] else weftCoords[r]
-          val ix = if (horizOver) underCoord.x0 else overCoord.x0
-          val iy = if (horizOver) overCoord.y0 else underCoord.y0
-
-          val oDx = overCoord.x1 - overCoord.x0
-          val oDy = overCoord.y1 - overCoord.y0
-          val oLen = hypot(oDx, oDy)
-          if (oLen < 1f) continue
-          val tOver =
-            if (abs(oDx) > 0.001f) (ix - overCoord.x0) / oDx else (iy - overCoord.y0) / oDy
-
-          val uDx = underCoord.x1 - underCoord.x0
-          val uDy = underCoord.y1 - underCoord.y0
-          val uLen = hypot(uDx, uDy)
-          if (uLen < 1f) continue
-          val tUnder =
-            if (abs(uDx) > 0.001f) (ix - underCoord.x0) / uDx else (iy - underCoord.y0) / uDy
-
-          val overDistPx = min(tOver - overSeg.start, overSeg.end - tOver) * oLen
-          val underDistPx = min(tUnder - underSeg.start, underSeg.end - tUnder) * uLen
-          val presence =
-            computeCrossingPresence(
-              overDistPx = overDistPx,
-              underDistPx = underDistPx,
-              gapWidthPx = gapWidthPx,
-              strokeWidthPx = strokeWidthPx,
-            ) * overAlpha * underAlpha
-          if (presence <= 0.01f) continue
-
-          val bridgeHalfFrac = (bridgeHalfPx * presence) / oLen
-          val fStart = max(overSeg.start, tOver - bridgeHalfFrac)
-          val fEnd = min(overSeg.end, tOver + bridgeHalfFrac)
-          if (fEnd <= fStart + 0.002f) continue
-
-          val bStart = Offset(overCoord.x0 + oDx * fStart, overCoord.y0 + oDy * fStart)
-          val bEnd = Offset(overCoord.x0 + oDx * fEnd, overCoord.y0 + oDy * fEnd)
-
-          drawLine(
-            color = Color.Transparent,
-            start = bStart,
-            end = bEnd,
-            strokeWidth = gapWidthPx,
-            cap = StrokeCap.Butt,
-            blendMode = BlendMode.Clear,
-          )
-
-          drawLine(
-            color = resolvedColor.copy(alpha = resolvedColor.alpha * overAlpha),
-            start = bStart,
-            end = bEnd,
-            strokeWidth = strokeWidthPx,
-            cap = StrokeCap.Round,
-          )
         }
+      } finally {
+        canvas.restore()
       }
     }
+
+    drawRect(
+      brush =
+        Brush.horizontalGradient(
+          0f to Color.Transparent,
+          spec.edgeFadeFraction to Color.Black,
+          (1f - spec.edgeFadeFraction) to Color.Black,
+          1f to Color.Transparent,
+          startX = 0f,
+          endX = size.width,
+        ),
+      topLeft = Offset.Zero,
+      size = Size(size.width, clipHeightPx),
+      blendMode = BlendMode.DstIn,
+    )
   }
 }
+
+private fun DrawScope.drawLacePath(
+  sTail: Float,
+  sHead: Float,
+  polarity: Float,
+  spec: ShoelaceSpec,
+  yScale: Float,
+  color: Color,
+  strokeWidthPx: Float,
+  path: Path,
+) {
+  if (sHead <= sTail + 0.005f || color.alpha <= 0.005f) return
+  val steps = max(12, ceil((sHead - sTail) * SHOELACE_SAMPLES_PER_CELL).toInt())
+  path.reset()
+  for (i in 0..steps) {
+    val s = lerpFloat(sTail, sHead, i.toFloat() / steps)
+    val ptDp = computeShoelacePointDp(s, polarity, spec, yScale)
+    val x = ptDp.x * density
+    val y = ptDp.y * density
+    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+  }
+  drawPath(
+    path = path,
+    color = color,
+    style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+  )
+}
+
+private fun shoelaceYSign(vertexIndex: Int, polarity: Float): Float =
+  polarity * (if (((vertexIndex % 2) + 2) % 2 == 0) -1f else 1f)
 
 private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
   start + (stop - start) * fraction
@@ -669,6 +831,11 @@ private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
 private fun smoothstep(t: Float): Float {
   val c = t.coerceIn(0f, 1f)
   return c * c * (3f - 2f * c)
+}
+
+private fun easeInCubic(t: Float): Float {
+  val c = t.coerceIn(0f, 1f)
+  return c * c * c
 }
 
 private fun easeInOutCubic(t: Float): Float {
@@ -690,64 +857,91 @@ private fun easeOutCubic(t: Float): Float {
 @Preview
 @Composable
 private fun TwinePullToRefreshPreviewDark() {
-  AppTheme(useDarkTheme = true) { WeavePreviewRow() }
+  AppTheme(useDarkTheme = true) { ShoelacePreviewRow() }
 }
 
 @Preview
 @Composable
 private fun TwinePullToRefreshPreviewLight() {
-  AppTheme(useDarkTheme = false) { WeavePreviewRow() }
+  AppTheme(useDarkTheme = false) { ShoelacePreviewRow() }
 }
 
 @Composable
-private fun WeavePreviewRow() {
+private fun ShoelacePreviewRow() {
   val colorScheme = AppTheme.colorScheme
+  val density = LocalDensity.current
+  val path = remember { Path() }
+  val layerPaint = remember { Paint() }
+
   Row(
     modifier = Modifier.background(colorScheme.backdrop).padding(24.dp),
-    horizontalArrangement = Arrangement.spacedBy(28.dp),
+    horizontalArrangement = Arrangement.spacedBy(24.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Canvas(
       modifier =
-        Modifier.size(width = 64.dp, height = PULL_CAVITY_HOLD_HEIGHT).graphicsLayer {
+        Modifier.size(width = 160.dp, height = PULL_CAVITY_HOLD_HEIGHT).graphicsLayer {
           compositingStrategy = CompositingStrategy.Offscreen
         }
     ) {
       val frame =
-        computeWeaveLoomFrame(
+        computeShoelaceFrame(
+          widthDp = size.width / density.density,
+          spec = CAVITY_SHOELACE_SPEC,
           distanceFraction = 0.72f,
-          cavityHeightDp = 42f,
           isRefreshing = false,
+          isFinishing = false,
           hasEnteredRefresh = false,
-          refreshAgeSec = 0f,
-          shuttlePhase = 0f,
+          worldScrollCols = 0f,
+          finishProgress = 0f,
+          isFloatingPill = false,
         )
-      translate(left = size.width * 0.5f, top = size.height * 0.5f) {
-        drawFlatWeave3x3(
-          frame = frame,
-          color = lerp(colorScheme.onSurfaceVariant, colorScheme.primary, frame.colorProgress),
-        )
-      }
+      drawShoelace(
+        frame = frame,
+        spec = CAVITY_SHOELACE_SPEC,
+        worldScrollCols = 0f,
+        primaryColor = colorScheme.primary,
+        mutedColor = colorScheme.onSurfaceVariant,
+        clipHeightPx = size.height,
+        path = path,
+        layerPaint = layerPaint,
+      )
     }
 
     Canvas(
       modifier =
-        Modifier.size(64.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        Modifier.size(width = 160.dp, height = PULL_CAVITY_HOLD_HEIGHT).graphicsLayer {
+          compositingStrategy = CompositingStrategy.Offscreen
+        }
     ) {
       val frame =
-        computeWeaveLoomFrame(
+        computeShoelaceFrame(
+          widthDp = size.width / density.density,
+          spec = CAVITY_SHOELACE_SPEC,
           distanceFraction = 1f,
-          cavityHeightDp = 54f,
           isRefreshing = true,
+          isFinishing = false,
           hasEnteredRefresh = true,
-          refreshAgeSec = 1.05f,
-          shuttlePhase = 0.22f,
+          worldScrollCols = 1.4f,
+          finishProgress = 0f,
+          isFloatingPill = false,
         )
-      translate(left = size.width * 0.5f, top = size.height * 0.5f) {
-        drawFlatWeave3x3(frame = frame, color = colorScheme.primary)
-      }
+      drawShoelace(
+        frame = frame,
+        spec = CAVITY_SHOELACE_SPEC,
+        worldScrollCols = 1.4f,
+        primaryColor = colorScheme.primary,
+        mutedColor = colorScheme.onSurfaceVariant,
+        clipHeightPx = size.height,
+        path = path,
+        layerPaint = layerPaint,
+      )
     }
 
-    FloatingWeavePill(shuttlePhase = { 0.22f })
+    FloatingShoelacePill(
+      worldScrollCols = { 1.2f },
+      finishProgress = { 0f },
+      isFinishing = { false },
+    )
   }
 }

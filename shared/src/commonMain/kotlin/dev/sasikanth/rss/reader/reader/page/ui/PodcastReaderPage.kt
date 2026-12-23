@@ -17,13 +17,14 @@
 
 package dev.sasikanth.rss.reader.reader.page.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.widthIn
@@ -44,8 +46,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,7 +64,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -74,10 +81,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.model.State
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
-import dev.sasikanth.rss.reader.components.ConnectedLabelButton
 import dev.sasikanth.rss.reader.components.InverseButton
+import dev.sasikanth.rss.reader.components.ToggleableButtonGroup
+import dev.sasikanth.rss.reader.components.ToggleableButtonItem
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
@@ -94,6 +100,7 @@ import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
+import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
@@ -103,6 +110,7 @@ import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
+import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatCompactDuration
@@ -114,6 +122,7 @@ import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.openWebsite
+import twine.shared.generated.resources.play
 import twine.shared.generated.resources.readerChapterSponsor
 import twine.shared.generated.resources.readerChapters
 import twine.shared.generated.resources.readerShowNotes
@@ -651,58 +660,107 @@ private fun PodcastPlayerControlsBlock(
   DisableSelection {
     if (isPlayerAvailable) {
       val hasSavedProgress = readerPost.audioProgress > 0L && readerPost.audioDuration > 0L
-      val initialShowScrubber =
+      val initialShowFullPlayer =
         remember(playbackStateFlow, readerPost.id, hasSavedProgress) {
           hasSavedProgress ||
-            playbackStateFlow.value.let { it.playingPostId == readerPost.id && it.duration > 0L }
+            playbackStateFlow.value.let {
+              it.playingPostId == readerPost.id &&
+                (it.isPlaying || it.buffering || it.duration > 0L)
+            }
         }
-      val showScrubber by
+      val showFullPlayer by
         remember(playbackStateFlow, readerPost.id, hasSavedProgress) {
             playbackStateFlow
               .map { state ->
-                hasSavedProgress || (state.playingPostId == readerPost.id && state.duration > 0L)
+                hasSavedProgress ||
+                  (state.playingPostId == readerPost.id &&
+                    (state.isPlaying || state.buffering || state.duration > 0L))
               }
               .distinctUntilChanged()
           }
-          .collectAsStateWithLifecycle(initialShowScrubber)
+          .collectAsStateWithLifecycle(initialShowFullPlayer)
 
-      Column(modifier = modifier.fillMaxWidth()) {
-        AnimatedVisibility(
-          visible = showScrubber,
-          enter =
-            fadeIn(FloatingEnterEffectSpec) +
-              expandVertically(animationSpec = ExtendedControlsAnimationSpec),
-          exit =
-            fadeOut(FloatingExitEffectSpec) +
-              shrinkVertically(animationSpec = ExtendedControlsAnimationSpec),
-        ) {
-          MediaPlaybackScrubber(
-            modifier = Modifier.padding(bottom = 16.dp),
-            playbackStateFlow = playbackStateFlow,
-            settledPostId = readerPost.id,
-            onSeek = onSeek,
-            chapters = chapters,
-            fallbackPosition = readerPost.audioProgress,
-            fallbackDuration = readerPost.audioDuration,
-            onSeekBeforePlay = onPlayAtClick,
-          )
+      AnimatedContent(
+        targetState = showFullPlayer,
+        modifier = modifier.fillMaxWidth(),
+        transitionSpec = {
+          fadeIn(FloatingEnterEffectSpec) togetherWith
+            fadeOut(FloatingExitEffectSpec) using
+            SizeTransform(clip = false) { _, _ -> ExtendedControlsAnimationSpec }
+        },
+        label = "podcastPlayerControls",
+      ) { expanded ->
+        if (expanded) {
+          Column(modifier = Modifier.fillMaxWidth()) {
+            MediaPlaybackScrubber(
+              modifier = Modifier.padding(bottom = 16.dp),
+              playbackStateFlow = playbackStateFlow,
+              settledPostId = readerPost.id,
+              onSeek = onSeek,
+              chapters = chapters,
+              fallbackPosition = readerPost.audioProgress,
+              fallbackDuration = readerPost.audioDuration,
+              onSeekBeforePlay = onPlayAtClick,
+            )
+
+            MediaTransportControls(
+              playbackStateFlow = playbackStateFlow,
+              settledPostId = readerPost.id,
+              seekForwardDuration = seekForwardDuration,
+              seekBackwardDuration = seekBackwardDuration,
+              onPlayClick = onPlayClick,
+              onPauseClick = onPauseClick,
+              onSeekForward = onSeekForward,
+              onSeekBackward = onSeekBackward,
+              onSeekForwardDurationChange = onSeekForwardDurationChange,
+              onSeekBackwardDurationChange = onSeekBackwardDurationChange,
+              onPlaybackSpeedChange = onPlaybackSpeedChange,
+              onSleepTimerClick = onSleepTimerClick,
+              alwaysShowExtendedControls = true,
+            )
+          }
+        } else {
+          val colorScheme = AppTheme.colorScheme
+          val haptic = LocalHapticFeedback.current
+          val interactionSource = remember { MutableInteractionSource() }
+          val indication =
+            remember(colorScheme) {
+              twineSoftPressIndication(color = { colorScheme.inverseOnSurface })
+            }
+          Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Row(
+              modifier =
+                Modifier.requiredHeightIn(min = 48.dp)
+                  .clip(CircleShape)
+                  .drawBehind { drawRect(colorScheme.inverseSurface) }
+                  .clickable(
+                    interactionSource = interactionSource,
+                    indication = indication,
+                    role = Role.Button,
+                    onClick = {
+                      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      onPlayClick()
+                    },
+                  )
+                  .padding(start = 20.dp, end = 24.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                modifier = Modifier.requiredSize(20.dp),
+                imageVector = TwineIcons.Play,
+                contentDescription = null,
+                tint = colorScheme.inverseOnSurface,
+              )
+              Text(
+                text = stringResource(Res.string.play),
+                style = MaterialTheme.typography.labelLarge,
+                color = colorScheme.inverseOnSurface,
+                maxLines = 1,
+              )
+            }
+          }
         }
-
-        MediaTransportControls(
-          playbackStateFlow = playbackStateFlow,
-          settledPostId = readerPost.id,
-          seekForwardDuration = seekForwardDuration,
-          seekBackwardDuration = seekBackwardDuration,
-          onPlayClick = onPlayClick,
-          onPauseClick = onPauseClick,
-          onSeekForward = onSeekForward,
-          onSeekBackward = onSeekBackward,
-          onSeekForwardDurationChange = onSeekForwardDurationChange,
-          onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-          onPlaybackSpeedChange = onPlaybackSpeedChange,
-          onSleepTimerClick = onSleepTimerClick,
-          alwaysShowExtendedControls = showScrubber,
-        )
       }
     } else {
       Column(
@@ -741,28 +799,36 @@ private fun LazyListScope.podcastBodyItems(
   if (chapters.isNotEmpty()) {
     item(key = "podcast-content-tabs", contentType = "podcast-content-tabs") {
       DisableSelection {
-        ConnectedIconButtonGroup(
+        val showNotesLabel = stringResource(Res.string.readerShowNotes)
+        val chaptersLabel = stringResource(Res.string.readerChapters)
+        val tabItems =
+          remember(selectedTab, showNotesLabel, chaptersLabel) {
+            listOf(
+              ToggleableButtonItem(
+                label = showNotesLabel,
+                isSelected = selectedTab == PodcastContentTab.ShowNotes,
+                identifier = PodcastContentTab.ShowNotes,
+              ),
+              ToggleableButtonItem(
+                label = chaptersLabel,
+                isSelected = selectedTab == PodcastContentTab.Chapters,
+                identifier = PodcastContentTab.Chapters,
+              ),
+            )
+          }
+
+        ToggleableButtonGroup(
           modifier =
             Modifier.fillMaxWidth()
               .padding(horizontal = 24.dp)
               .padding(bottom = 16.dp)
-              .then(itemModifier)
-        ) {
-          ConnectedLabelButton(
-            text = stringResource(Res.string.readerShowNotes),
-            position = ConnectedButtonPosition.Leading,
-            selected = selectedTab == PodcastContentTab.ShowNotes,
-            onClick = { onTabSelected(PodcastContentTab.ShowNotes) },
-            modifier = Modifier.weight(1f),
-          )
-          ConnectedLabelButton(
-            text = stringResource(Res.string.readerChapters),
-            position = ConnectedButtonPosition.Trailing,
-            selected = selectedTab == PodcastContentTab.Chapters,
-            onClick = { onTabSelected(PodcastContentTab.Chapters) },
-            modifier = Modifier.weight(1f),
-          )
-        }
+              .then(itemModifier),
+          items = tabItems,
+          onItemSelected = { item ->
+            val tab = item.identifier as? PodcastContentTab ?: return@ToggleableButtonGroup
+            onTabSelected(tab)
+          },
+        )
       }
     }
   }

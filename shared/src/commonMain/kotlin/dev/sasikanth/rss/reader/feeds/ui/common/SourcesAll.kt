@@ -25,18 +25,24 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,9 +71,6 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import dev.sasikanth.rss.reader.components.CircularIconButton
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButton
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
@@ -675,88 +678,96 @@ internal fun AllFeedsHeader(
       Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.requiredWidth(12.dp))
 
-        ConnectedIconButtonGroup {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
           if (onFeedHealthClick != null) {
-            ConnectedIconButton(
-              icon = TwineIcons.MonitorHeart,
-              label = stringResource(Res.string.feedHealthTitle),
-              position = ConnectedButtonPosition.Leading,
-              showBadge = issueFeedsCount > 0,
-              onClick = onFeedHealthClick,
-            )
-          }
+            Box {
+              CircularIconButton(
+                icon = TwineIcons.MonitorHeart,
+                label = stringResource(Res.string.feedHealthTitle),
+                onClick = onFeedHealthClick,
+              )
 
-          ConnectedIconButton(
-            icon = TwineIcons.Tune,
-            label = stringResource(Res.string.sort),
-            position =
-              if (onFeedHealthClick != null) {
-                ConnectedButtonPosition.Trailing
-              } else {
-                ConnectedButtonPosition.Single
-              },
-            selected = showSortDropdown,
-            onClick = { showSortDropdown = true },
-            overlay = {
-              DropdownMenu(
-                modifier = Modifier.widthIn(min = 132.dp),
-                expanded = showSortDropdown,
-                onDismissRequest = { showSortDropdown = false },
-              ) {
-                DropdownMenuSectionTitle(text = stringResource(Res.string.feedsSortSectionTitle))
-
-                FeedsOrderBy.entries
-                  .filter { it != FeedsOrderBy.Pinned }
-                  .forEach { sortOrder ->
-                    val label =
-                      when (sortOrder) {
-                        FeedsOrderBy.Latest -> stringResource(Res.string.feedsSortLatest)
-                        FeedsOrderBy.Oldest -> stringResource(Res.string.feedsSortOldest)
-                        FeedsOrderBy.Alphabetical ->
-                          stringResource(Res.string.feedsSortAlphabetical)
-                        FeedsOrderBy.Pinned -> {
-                          throw IllegalStateException(
-                            "Cannot use the following feed sort order here: $feedsSortOrder"
-                          )
-                        }
-                      }
-
-                    DropdownMenuItem(
-                      selected = feedsSortOrder == sortOrder,
-                      text = label,
-                      onClick = {
-                        onFeedsSortChanged(sortOrder)
-                        showSortDropdown = false
-                      },
-                    )
-                  }
-
-                DropdownMenuDivider()
-
-                DropdownMenuSectionTitle(text = stringResource(Res.string.feedsFilterSectionTitle))
-
-                DropdownMenuItem(
-                  selected = hideFeedsWithoutUnreadPosts,
-                  text = stringResource(Res.string.feedsFilterUnreadOnly),
-                  trailingIcon = if (hideFeedsWithoutUnreadPosts) TwineIcons.Check else null,
-                  onClick = {
-                    onHideFeedsWithoutUnreadPostsChanged(!hideFeedsWithoutUnreadPosts)
-                    showSortDropdown = false
-                  },
-                )
-
-                DropdownMenuItem(
-                  selected = hideGroupedFeeds,
-                  text = stringResource(Res.string.feedsFilterHideGrouped),
-                  trailingIcon = if (hideGroupedFeeds) TwineIcons.Check else null,
-                  onClick = {
-                    onHideGroupedFeedsChanged(!hideGroupedFeeds)
-                    showSortDropdown = false
-                  },
+              if (issueFeedsCount > 0) {
+                Box(
+                  modifier =
+                    Modifier.align(Alignment.TopEnd)
+                      .offset(x = (-7).dp, y = 7.dp)
+                      .requiredSize(6.dp)
+                      .background(color = colorScheme.error, shape = CircleShape)
                 )
               }
-            },
-          )
+            }
+          }
+
+          Box {
+            CircularIconButton(
+              icon = TwineIcons.Tune,
+              label = stringResource(Res.string.sort),
+              backgroundColor = if (showSortDropdown) colorScheme.inverseSurface else null,
+              contentColor = if (showSortDropdown) colorScheme.inverseOnSurface else null,
+              onClick = { showSortDropdown = true },
+            )
+
+            DropdownMenu(
+              modifier = Modifier.widthIn(min = 132.dp),
+              expanded = showSortDropdown,
+              onDismissRequest = { showSortDropdown = false },
+            ) {
+              DropdownMenuSectionTitle(text = stringResource(Res.string.feedsSortSectionTitle))
+
+              FeedsOrderBy.entries
+                .filter { it != FeedsOrderBy.Pinned }
+                .forEach { sortOrder ->
+                  val label =
+                    when (sortOrder) {
+                      FeedsOrderBy.Latest -> stringResource(Res.string.feedsSortLatest)
+                      FeedsOrderBy.Oldest -> stringResource(Res.string.feedsSortOldest)
+                      FeedsOrderBy.Alphabetical -> stringResource(Res.string.feedsSortAlphabetical)
+                      FeedsOrderBy.Pinned -> {
+                        throw IllegalStateException(
+                          "Cannot use the following feed sort order here: $feedsSortOrder"
+                        )
+                      }
+                    }
+
+                  DropdownMenuItem(
+                    selected = feedsSortOrder == sortOrder,
+                    text = label,
+                    onClick = {
+                      onFeedsSortChanged(sortOrder)
+                      showSortDropdown = false
+                    },
+                  )
+                }
+
+              DropdownMenuDivider()
+
+              DropdownMenuSectionTitle(text = stringResource(Res.string.feedsFilterSectionTitle))
+
+              DropdownMenuItem(
+                selected = hideFeedsWithoutUnreadPosts,
+                text = stringResource(Res.string.feedsFilterUnreadOnly),
+                trailingIcon = if (hideFeedsWithoutUnreadPosts) TwineIcons.Check else null,
+                onClick = {
+                  onHideFeedsWithoutUnreadPostsChanged(!hideFeedsWithoutUnreadPosts)
+                  showSortDropdown = false
+                },
+              )
+
+              DropdownMenuItem(
+                selected = hideGroupedFeeds,
+                text = stringResource(Res.string.feedsFilterHideGrouped),
+                trailingIcon = if (hideGroupedFeeds) TwineIcons.Check else null,
+                onClick = {
+                  onHideGroupedFeedsChanged(!hideGroupedFeeds)
+                  showSortDropdown = false
+                },
+              )
+            }
+          }
         }
       }
     }
