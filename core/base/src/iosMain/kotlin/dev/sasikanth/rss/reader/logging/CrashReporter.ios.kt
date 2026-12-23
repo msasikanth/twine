@@ -12,9 +12,11 @@
 package dev.sasikanth.rss.reader.logging
 
 import co.touchlab.crashkios.bugsnag.BugsnagKotlin
+import kotlin.coroutines.cancellation.CancellationException
 
 actual object CrashReporter {
   actual fun log(exception: Throwable) {
+    if (exception is CancellationException) return
     BugsnagKotlin.sendHandledException(exception)
   }
 

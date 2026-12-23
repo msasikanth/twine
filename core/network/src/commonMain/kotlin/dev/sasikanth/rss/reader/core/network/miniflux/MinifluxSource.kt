@@ -149,6 +149,8 @@ class MinifluxSource(
         } else {
           null
         }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Logger.e(e) { "Failed to fetch icon for feed: $feedId" }
         null
@@ -308,6 +310,8 @@ class MinifluxSource(
       ids.forEach { entryId ->
         try {
           authenticatedHttpClient().put(MinifluxApi.ToggleEntryBookmark(entryId = entryId))
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "Failed to add bookmark for entry: $entryId" }
           throw e
@@ -321,6 +325,8 @@ class MinifluxSource(
       ids.forEach { entryId ->
         try {
           authenticatedHttpClient().put(MinifluxApi.ToggleEntryBookmark(entryId = entryId))
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "Failed to remove bookmark for entry: $entryId" }
           throw e

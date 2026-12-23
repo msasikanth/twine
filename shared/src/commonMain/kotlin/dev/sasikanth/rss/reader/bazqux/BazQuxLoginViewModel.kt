@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,6 +94,8 @@ class BazQuxLoginViewModel(
         } else {
           _state.update { it.copy(isLoading = false, error = BazQuxLoginError.LoginFailed) }
         }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         _state.update {
           it.copy(isLoading = false, error = BazQuxLoginError.Unknown(e.message ?: ""))
@@ -125,6 +128,8 @@ class BazQuxLoginViewModel(
         Logger.d { "BazQux login: user saved, finishing login" }
         verifiedUserInfo = null
         _state.update { it.copy(password = "", isLoading = false, loginSuccess = true) }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Logger.e(e) { "BazQux login: failed to clear data and save user" }
         _state.update {

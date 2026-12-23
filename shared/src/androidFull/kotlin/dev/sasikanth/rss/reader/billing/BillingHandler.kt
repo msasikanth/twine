@@ -30,6 +30,7 @@ import dev.sasikanth.rss.reader.data.repository.DebugSubscriptionOverride
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.utils.Constants.ENTITLEMENT_PREMIUM
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.withContext
 import me.tatarka.inject.annotations.Inject
 import org.jetbrains.compose.resources.getString
@@ -77,6 +78,8 @@ actual class BillingHandler(
       if (isPremium == true) {
         return SubscriptionResult.Subscribed
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       return SubscriptionResult.Error(e)
     }
@@ -109,6 +112,8 @@ actual class BillingHandler(
           period = periodString,
         )
       } ?: emptyList()
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       emptyList()
     }
@@ -129,6 +134,8 @@ actual class BillingHandler(
       } else {
         SubscriptionResult.Error(Exception("Package not found"))
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       SubscriptionResult.Error(e)
     }
@@ -143,6 +150,8 @@ actual class BillingHandler(
       } else {
         SubscriptionResult.NotSubscribed
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       SubscriptionResult.Error(e)
     }

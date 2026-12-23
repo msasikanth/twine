@@ -33,11 +33,13 @@ import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -118,6 +120,9 @@ class LocalSyncCoordinator(
         refreshPolicy.updateLastSyncedAt()
         updateSyncState(SyncState.Complete)
         widgetUpdater.updateUnreadWidget()
+      } catch (e: CancellationException) {
+        withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
+        throw e
       } catch (e: Exception) {
         updateSyncState(SyncState.Error(e))
       }
@@ -152,6 +157,9 @@ class LocalSyncCoordinator(
         refreshPolicy.updateLastSyncedAt()
         updateSyncState(SyncState.Complete)
         widgetUpdater.updateUnreadWidget()
+      } catch (e: CancellationException) {
+        withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
+        throw e
       } catch (e: Exception) {
         updateSyncState(SyncState.Error(e))
       }
@@ -180,6 +188,9 @@ class LocalSyncCoordinator(
         refreshPolicy.updateLastSyncedAt()
         updateSyncState(SyncState.Complete)
         widgetUpdater.updateUnreadWidget()
+      } catch (e: CancellationException) {
+        withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
+        throw e
       } catch (e: Exception) {
         updateSyncState(SyncState.Error(e))
       }

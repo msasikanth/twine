@@ -175,6 +175,8 @@ class NextcloudNewsLoginViewModel(
         Logger.d { "Nextcloud News login: user saved, finishing login" }
         verifiedUserInfo = null
         _state.update { it.copy(password = "", isLoading = false, loginSuccess = true) }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Logger.e(e) { "Nextcloud News login: failed to clear data and save user" }
         _state.update {

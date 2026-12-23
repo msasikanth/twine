@@ -23,6 +23,7 @@ import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.sync.local.LocalSyncCoordinator
 import dev.sasikanth.rss.reader.di.scopes.AppScope
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,48 +46,68 @@ class DropboxSyncCoordinator(
   override suspend fun pull(isManual: Boolean): Boolean {
     val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
     _syncState.value = SyncState.InProgress(0f)
-    val syncResult =
-      try {
-        fileCloudSyncService.sync(dropboxSyncProvider)
-      } catch (e: OAuthSessionExpiredException) {
-        _syncState.value = SyncState.Error(e)
-        return false
+    return try {
+      val syncResult =
+        try {
+          fileCloudSyncService.sync(dropboxSyncProvider)
+        } catch (e: OAuthSessionExpiredException) {
+          _syncState.value = SyncState.Error(e)
+          return false
+        }
+      _syncState.value = SyncState.InProgress(0.5f)
+      localSyncCoordinator.pull(isManual)
+      if (!hasLastRefreshedAt) {
+        refreshPolicy.updateLastRefreshedAt()
       }
-    _syncState.value = SyncState.InProgress(0.5f)
-    localSyncCoordinator.pull(isManual)
-    if (!hasLastRefreshedAt) {
-      refreshPolicy.updateLastRefreshedAt()
+      _syncState.value =
+        if (syncResult) SyncState.Complete else SyncState.Error(Exception("Dropbox sync failed"))
+      syncResult
+    } catch (e: CancellationException) {
+      _syncState.value = SyncState.Idle
+      throw e
     }
-    _syncState.value =
-      if (syncResult) SyncState.Complete else SyncState.Error(Exception("Dropbox sync failed"))
-    return syncResult
   }
 
   override suspend fun pull(feedIds: List<String>): Boolean {
     _syncState.value = SyncState.InProgress(0f)
-    val result = localSyncCoordinator.pull(feedIds)
-    _syncState.value = SyncState.Complete
-    return result
+    return try {
+      val result = localSyncCoordinator.pull(feedIds)
+      _syncState.value = SyncState.Complete
+      result
+    } catch (e: CancellationException) {
+      _syncState.value = SyncState.Idle
+      throw e
+    }
   }
 
   override suspend fun pull(feedId: String): Boolean {
     _syncState.value = SyncState.InProgress(0f)
-    val result = localSyncCoordinator.pull(feedId)
-    _syncState.value = SyncState.Complete
-    return result
+    return try {
+      val result = localSyncCoordinator.pull(feedId)
+      _syncState.value = SyncState.Complete
+      result
+    } catch (e: CancellationException) {
+      _syncState.value = SyncState.Idle
+      throw e
+    }
   }
 
   override suspend fun push(): Boolean {
     _syncState.value = SyncState.InProgress(0f)
-    val result =
-      try {
-        fileCloudSyncService.sync(dropboxSyncProvider)
-      } catch (e: OAuthSessionExpiredException) {
-        _syncState.value = SyncState.Error(e)
-        return false
-      }
-    _syncState.value =
-      if (result) SyncState.Complete else SyncState.Error(Exception("Dropbox sync failed"))
-    return result
+    return try {
+      val result =
+        try {
+          fileCloudSyncService.sync(dropboxSyncProvider)
+        } catch (e: OAuthSessionExpiredException) {
+          _syncState.value = SyncState.Error(e)
+          return false
+        }
+      _syncState.value =
+        if (result) SyncState.Complete else SyncState.Error(Exception("Dropbox sync failed"))
+      result
+    } catch (e: CancellationException) {
+      _syncState.value = SyncState.Idle
+      throw e
+    }
   }
 }

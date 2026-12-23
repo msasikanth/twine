@@ -408,6 +408,7 @@ internal fun MainScreen(
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
         wrapExpandedInFloatingPane = hasInlineNavigation && foldablePaneHostState != null,
+        onToggleExpand = if (hasInlineNavigation) openDrawer else null,
       )
     }
 

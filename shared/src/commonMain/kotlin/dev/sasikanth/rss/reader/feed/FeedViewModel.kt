@@ -35,6 +35,7 @@ import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.notifications.Notifier
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -183,6 +184,8 @@ class FeedViewModel(
                 urlUpdatedEventId = it.urlUpdatedEventId + 1,
               )
             }
+          } catch (e: CancellationException) {
+            throw e
           } catch (e: Exception) {
             _state.update {
               it.copy(
@@ -241,6 +244,8 @@ class FeedViewModel(
             }
           }
         }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         _state.update {
           it.copy(
