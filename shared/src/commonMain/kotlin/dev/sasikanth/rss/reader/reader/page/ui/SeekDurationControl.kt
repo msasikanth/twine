@@ -19,7 +19,9 @@ package dev.sasikanth.rss.reader.reader.page.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -315,7 +317,13 @@ internal fun PlaybackSpeedButton(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val tintProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
+  val isActive = abs(playbackSpeed - 1f) > 0.01f
+  val contentColorState =
+    animateColorAsState(
+      targetValue = if (isActive) colorScheme.primary else colorScheme.onSurfaceVariant,
+      animationSpec = floatingQuickSpring(),
+    )
+  val tintProducer = remember(contentColorState) { ColorProducer { contentColorState.value } }
   val indication =
     remember(tintProducer) { twineSoftPressIndication(bounded = true, color = tintProducer) }
   val currentSpeed by rememberUpdatedState(playbackSpeed)
@@ -341,16 +349,29 @@ internal fun PlaybackSpeedButton(
         targetState = displayedSpeed,
         contentAlignment = Alignment.Center,
         transitionSpec = {
-          (fadeIn() + scaleIn() + slideInVertically()).togetherWith(
-            fadeOut() + scaleOut() + slideOutVertically { it / 2 }
-          )
+          (fadeIn(animationSpec = FloatingEnterEffectSpec) +
+              scaleIn(initialScale = 0.85f, animationSpec = floatingQuickSpring()) +
+              slideInVertically(
+                animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
+              ) {
+                -it / 3
+              })
+            .togetherWith(
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                scaleOut(targetScale = 0.85f, animationSpec = floatingQuickSpring()) +
+                slideOutVertically(
+                  animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
+                ) {
+                  it / 3
+                }
+            )
         },
         label = "PlaybackSpeedLabel",
       ) { targetSpeed ->
         Text(
           text = stringResource(Res.string.playback_speed, targetSpeed),
           style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-          color = colorScheme.onSurfaceVariant,
+          color = { contentColorState.value },
           maxLines = 1,
         )
       }
