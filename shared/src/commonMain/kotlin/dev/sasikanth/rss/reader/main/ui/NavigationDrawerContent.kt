@@ -227,6 +227,69 @@ private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
   return t * t * (3f - 2f * t)
 }
 
+internal fun activeDrawerSource(
+  selectedDestination: MainDestination,
+  activeSource: Source?,
+): Source? = if (selectedDestination == MainDestination.Home) activeSource else null
+
+internal sealed interface DrawerSelectionAction {
+  data object ClearActiveSource : DrawerSelectionAction
+
+  data class SelectSource(val source: Source) : DrawerSelectionAction
+
+  data class Navigate(val destination: MainDestination) : DrawerSelectionAction
+}
+
+internal fun resolveDrawerDestinationClick(
+  destination: MainDestination,
+  selectedDestination: MainDestination,
+): List<DrawerSelectionAction> = buildList {
+  if (destination == MainDestination.Home) {
+    add(DrawerSelectionAction.ClearActiveSource)
+  }
+  if (destination != selectedDestination) {
+    add(DrawerSelectionAction.Navigate(destination))
+  }
+}
+
+internal fun resolveDrawerSourceClick(
+  source: Source,
+  selectedDestination: MainDestination,
+  activeSource: Source?,
+): List<DrawerSelectionAction> {
+  val isSourceActiveOnHome =
+    selectedDestination == MainDestination.Home && activeSource?.id == source.id
+  return if (isSourceActiveOnHome) {
+    listOf(DrawerSelectionAction.ClearActiveSource)
+  } else {
+    buildList {
+      add(DrawerSelectionAction.SelectSource(source))
+      if (selectedDestination != MainDestination.Home) {
+        add(DrawerSelectionAction.Navigate(MainDestination.Home))
+      }
+    }
+  }
+}
+
+private fun handleDrawerActions(
+  actions: List<DrawerSelectionAction>,
+  dispatch: (FeedsEvent) -> Unit,
+  onDestinationSelected: (MainDestination) -> Unit,
+  dismissOnSelection: Boolean,
+  closeDrawer: () -> Unit,
+) {
+  actions.forEach { action ->
+    when (action) {
+      DrawerSelectionAction.ClearActiveSource -> dispatch(FeedsEvent.OnHomeSelected)
+      is DrawerSelectionAction.SelectSource -> dispatch(FeedsEvent.OnSourceClick(action.source))
+      is DrawerSelectionAction.Navigate -> onDestinationSelected(action.destination)
+    }
+  }
+  if (dismissOnSelection) {
+    closeDrawer()
+  }
+}
+
 @Composable
 internal fun NavigationDrawerContent(
   feedsViewModel: FeedsViewModel,
@@ -638,6 +701,21 @@ private fun ExpandedDrawerContent(
             selectedDestination = selectedDestination,
           )
         }
+      val displayedActiveSource = activeDrawerSource(selectedDestination, state.activeSource)
+      val onSourceClick: (Source) -> Unit = { source ->
+        handleDrawerActions(
+          actions =
+            resolveDrawerSourceClick(
+              source = source,
+              selectedDestination = selectedDestination,
+              activeSource = state.activeSource,
+            ),
+          dispatch = dispatch,
+          onDestinationSelected = onDestinationSelected,
+          dismissOnSelection = dismissOnSelection,
+          closeDrawer = closeDrawer,
+        )
+      }
 
       LazyColumn(
         modifier =
@@ -677,7 +755,7 @@ private fun ExpandedDrawerContent(
         ) { destination ->
           val selected =
             if (destination == MainDestination.Home) {
-              selectedDestination == destination && state.activeSource == null
+              selectedDestination == destination && displayedActiveSource == null
             } else {
               selectedDestination == destination
             }
@@ -721,17 +799,13 @@ private fun ExpandedDrawerContent(
               )
             },
             onClick = {
-              if (
-                destination == MainDestination.Home && selectedDestination == MainDestination.Home
-              ) {
-                dispatch(FeedsEvent.OnHomeSelected)
-              } else {
-                onDestinationSelected(destination)
-              }
-
-              if (dismissOnSelection) {
-                closeDrawer()
-              }
+              handleDrawerActions(
+                actions = resolveDrawerDestinationClick(destination, selectedDestination),
+                dispatch = dispatch,
+                onDestinationSelected = onDestinationSelected,
+                dismissOnSelection = dismissOnSelection,
+                closeDrawer = closeDrawer,
+              )
             },
             icon = {
               val icon = if (selected) destination.selectedIcon else destination.icon
@@ -805,8 +879,8 @@ private fun ExpandedDrawerContent(
 
         pinnedSources(
           pinnedSources = state.pinnedSources,
-          activeSource = state.activeSource,
-          onSourceClick = { dispatch(FeedsEvent.OnSourceClick(it)) },
+          activeSource = displayedActiveSource,
+          onSourceClick = onSourceClick,
           onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
           onPinnedSourceOrderChanged = { dispatch(FeedsEvent.OnPinnedSourcePositionChanged(it)) },
           onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(it)) },
@@ -837,21 +911,10 @@ private fun ExpandedDrawerContent(
             sourcesSearchResults(
               searchResults = searchResults,
               selectedSourceIds = selectedSourceIds,
-              activeSource = state.activeSource,
+              activeSource = displayedActiveSource,
               canShowUnreadPostsCount = state.canShowUnreadPostsCount,
               isInMultiSelectMode = state.isInMultiSelectMode,
-              onSourceClick = {
-                val isSourceActive = state.activeSource?.id == it.id
-                if (isSourceActive) {
-                  dispatch(FeedsEvent.OnHomeSelected)
-                } else {
-                  dispatch(FeedsEvent.OnSourceClick(it))
-                }
-
-                if (dismissOnSelection) {
-                  closeDrawer()
-                }
-              },
+              onSourceClick = onSourceClick,
               onToggleSourceSelection = { dispatch(FeedsEvent.OnToggleFeedSelection(it)) },
               onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
               onSourceEditClick = { openFeedInfoSheet(it.id) },
@@ -868,22 +931,11 @@ private fun ExpandedDrawerContent(
               feeds = allFeeds,
               hideFeedsWithoutUnreadPosts = state.hideFeedsWithoutUnreadPosts,
               selectedSourceIds = selectedSourceIds,
-              activeSource = state.activeSource,
+              activeSource = displayedActiveSource,
               canShowUnreadPostsCount = state.canShowUnreadPostsCount,
               isInMultiSelectMode = state.isInMultiSelectMode,
               haptic = haptic,
-              onSourceClick = {
-                val isSourceActive = state.activeSource?.id == it.id
-                if (isSourceActive) {
-                  dispatch(FeedsEvent.OnHomeSelected)
-                } else {
-                  dispatch(FeedsEvent.OnSourceClick(it))
-                }
-
-                if (dismissOnSelection) {
-                  closeDrawer()
-                }
-              },
+              onSourceClick = onSourceClick,
               onToggleGroupExpanded = { groupId ->
                 dispatch(FeedsEvent.OnToggleGroupExpanded(groupId))
               },
@@ -1083,6 +1135,21 @@ private fun CollapsedDrawerContent(
         selectedDestination = selectedDestination,
       )
     }
+  val displayedActiveSource = activeDrawerSource(selectedDestination, state.activeSource)
+  val onSourceClick: (Source) -> Unit = { source ->
+    handleDrawerActions(
+      actions =
+        resolveDrawerSourceClick(
+          source = source,
+          selectedDestination = selectedDestination,
+          activeSource = state.activeSource,
+        ),
+      dispatch = dispatch,
+      onDestinationSelected = onDestinationSelected,
+      dismissOnSelection = dismissOnSelection,
+      closeDrawer = closeDrawer,
+    )
+  }
 
   LazyColumn(
     modifier =
@@ -1104,7 +1171,7 @@ private fun CollapsedDrawerContent(
       destination ->
       val selected =
         if (destination == MainDestination.Home) {
-          selectedDestination == destination && state.activeSource == null
+          selectedDestination == destination && displayedActiveSource == null
         } else {
           selectedDestination == destination
         }
@@ -1113,17 +1180,13 @@ private fun CollapsedDrawerContent(
         NavigationRailItem(
           selected = selected,
           onClick = {
-            if (
-              destination == MainDestination.Home && selectedDestination == MainDestination.Home
-            ) {
-              dispatch(FeedsEvent.OnHomeSelected)
-            } else {
-              onDestinationSelected(destination)
-            }
-
-            if (dismissOnSelection) {
-              closeDrawer()
-            }
+            handleDrawerActions(
+              actions = resolveDrawerDestinationClick(destination, selectedDestination),
+              dispatch = dispatch,
+              onDestinationSelected = onDestinationSelected,
+              dismissOnSelection = dismissOnSelection,
+              closeDrawer = closeDrawer,
+            )
           },
           icon = {
             val icon = if (selected) destination.selectedIcon else destination.icon
@@ -1159,24 +1222,14 @@ private fun CollapsedDrawerContent(
         key = { "PinnedSource:${it.id}" },
         contentType = { it.sourceType },
       ) { source ->
-        val selected = state.activeSource?.id == source.id
+        val selected = displayedActiveSource?.id == source.id
         Box(modifier = Modifier.padding(bottom = 8.dp)) {
           PinnedSourceIcon(
             source = source,
             selected = selected,
-            hasActiveSource = state.activeSource != null,
+            hasActiveSource = displayedActiveSource != null,
             surfaceColorProvider = canvasSurfaceColorProvider,
-            onClick = {
-              if (selected) {
-                dispatch(FeedsEvent.OnHomeSelected)
-              } else {
-                dispatch(FeedsEvent.OnSourceClick(source))
-              }
-
-              if (dismissOnSelection) {
-                closeDrawer()
-              }
-            },
+            onClick = { onSourceClick(source) },
             onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(source)) },
             onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(source)) },
             onEditClick = {
@@ -1211,24 +1264,14 @@ private fun CollapsedDrawerContent(
         key = { "CollapsedGroup:${it.id}" },
         contentType = { SourceType.FeedGroup },
       ) { group ->
-        val selected = state.activeSource?.id == group.id
+        val selected = displayedActiveSource?.id == group.id
         Box(modifier = Modifier.padding(bottom = 8.dp)) {
           SourceIcon(
             source = group,
             selected = selected,
-            hasActiveSource = state.activeSource != null,
+            hasActiveSource = displayedActiveSource != null,
             surfaceColorProvider = canvasSurfaceColorProvider,
-            onClick = {
-              if (selected) {
-                dispatch(FeedsEvent.OnHomeSelected)
-              } else {
-                dispatch(FeedsEvent.OnSourceClick(group))
-              }
-
-              if (dismissOnSelection) {
-                closeDrawer()
-              }
-            },
+            onClick = { onSourceClick(group) },
             onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(group)) },
             onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(group)) },
             onEditClick = { groupToRename = group },
@@ -1244,24 +1287,14 @@ private fun CollapsedDrawerContent(
       ) { index ->
         val feed = feeds[index]
         if (feed != null) {
-          val selected = state.activeSource?.id == feed.id
+          val selected = displayedActiveSource?.id == feed.id
           Box(modifier = Modifier.padding(bottom = 8.dp)) {
             SourceIcon(
               source = feed,
               selected = selected,
-              hasActiveSource = state.activeSource != null,
+              hasActiveSource = displayedActiveSource != null,
               surfaceColorProvider = canvasSurfaceColorProvider,
-              onClick = {
-                if (selected) {
-                  dispatch(FeedsEvent.OnHomeSelected)
-                } else {
-                  dispatch(FeedsEvent.OnSourceClick(feed))
-                }
-
-                if (dismissOnSelection) {
-                  closeDrawer()
-                }
-              },
+              onClick = { onSourceClick(feed) },
               onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(feed)) },
               onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(feed)) },
               onEditClick = { openFeedInfoSheet(feed.id) },
