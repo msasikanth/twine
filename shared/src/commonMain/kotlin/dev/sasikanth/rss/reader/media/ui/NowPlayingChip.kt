@@ -17,17 +17,21 @@
 
 package dev.sasikanth.rss.reader.media.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -101,6 +106,7 @@ import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
@@ -395,6 +401,8 @@ internal fun StandaloneNowPlayingBar(
         label = controlLabel,
         position = ConnectedButtonPosition.Leading,
         selected = isActive,
+        selectedContainerColor = AppTheme.colorScheme.primaryContainer,
+        selectedContentColor = AppTheme.colorScheme.onPrimaryContainer,
         unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
         onClick = onPlayPauseClick,
       )
@@ -703,42 +711,58 @@ private fun ArtworkImage(
 
 @Composable
 private fun NowPlayingPlayPauseButton(isPlaying: Boolean, label: String, onClick: () -> Unit) {
-  val transition = updateTransition(isPlaying, label = "NowPlayingPlayPause")
-  val containerColor by
-    transition.animateColor(transitionSpec = { floatingQuickSpring() }) { playing ->
-      if (playing) {
-        AppTheme.colorScheme.primaryContainer
-      } else {
-        AppTheme.colorScheme.surfaceContainerHighest
-      }
-    }
-  val contentColor by
-    transition.animateColor(transitionSpec = { floatingQuickSpring() }) { playing ->
-      if (playing) {
-        AppTheme.colorScheme.onPrimaryContainer
-      } else {
-        AppTheme.colorScheme.onSurface
-      }
-    }
+  val colorScheme = AppTheme.colorScheme
+  val interactionSource = remember { MutableInteractionSource() }
+  val containerColorState =
+    animateColorAsState(
+      targetValue =
+        if (isPlaying) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
+      animationSpec = floatingQuickSpring(),
+    )
+  val contentColorState =
+    animateColorAsState(
+      targetValue = if (isPlaying) colorScheme.onPrimaryContainer else colorScheme.onSurface,
+      animationSpec = floatingQuickSpring(),
+    )
+  val indication =
+    remember(contentColorState) { twineSoftPressIndication(color = { contentColorState.value }) }
 
   Box(
     modifier =
       Modifier.requiredSize(PLAY_PAUSE_BUTTON_SIZE)
         .clip(CircleShape)
-        .background(containerColor)
-        .clickable(onClick = onClick)
+        .drawBehind { drawRect(containerColorState.value) }
+        .clickable(
+          interactionSource = interactionSource,
+          indication = indication,
+          onClick = onClick,
+        )
         .semantics {
           role = Role.Button
           contentDescription = label
         },
     contentAlignment = Alignment.Center,
   ) {
-    Icon(
-      modifier = Modifier.requiredSize(if (isPlaying) 20.dp else 22.dp),
-      imageVector = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
-      contentDescription = null,
-      tint = contentColor,
-    )
+    AnimatedContent(
+      targetState = isPlaying,
+      contentAlignment = Alignment.Center,
+      transitionSpec = {
+        (fadeIn(FloatingEnterEffectSpec) +
+            scaleIn(initialScale = 0.85f, animationSpec = floatingQuickSpring()))
+          .togetherWith(
+            fadeOut(FloatingExitEffectSpec) +
+              scaleOut(targetScale = 0.85f, animationSpec = floatingQuickSpring())
+          )
+      },
+      label = "NowPlayingPlayPauseIcon",
+    ) { playing ->
+      Icon(
+        modifier = Modifier.requiredSize(if (playing) 20.dp else 22.dp),
+        imageVector = if (playing) TwineIcons.Pause else TwineIcons.Play,
+        contentDescription = null,
+        tint = contentColorState.value,
+      )
+    }
   }
 }
 

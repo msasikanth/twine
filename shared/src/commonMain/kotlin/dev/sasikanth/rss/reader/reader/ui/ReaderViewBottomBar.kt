@@ -500,6 +500,8 @@ internal fun DockedNowPlayingStrip(
           width = 38.dp,
           height = 36.dp,
           iconSize = 18.dp,
+          selectedContainerColor = colorScheme.primaryContainer,
+          selectedContentColor = colorScheme.onPrimaryContainer,
           unselectedContainerColor = colorScheme.surfaceContainerHighest,
           onClick = onPlayPauseClick,
         )

@@ -18,10 +18,8 @@
 package dev.sasikanth.rss.reader.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -41,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 
 enum class ConnectedButtonPosition {
@@ -68,6 +66,31 @@ enum class ConnectedButtonPosition {
   Middle,
   Trailing,
 }
+
+private val InnerCornerRadius = 8.dp
+private val LeadingButtonShape =
+  RoundedCornerShape(
+    topStart = CornerSize(50),
+    bottomStart = CornerSize(50),
+    topEnd = CornerSize(InnerCornerRadius),
+    bottomEnd = CornerSize(InnerCornerRadius),
+  )
+private val MiddleButtonShape = RoundedCornerShape(InnerCornerRadius)
+private val TrailingButtonShape =
+  RoundedCornerShape(
+    topStart = CornerSize(InnerCornerRadius),
+    bottomStart = CornerSize(InnerCornerRadius),
+    topEnd = CornerSize(50),
+    bottomEnd = CornerSize(50),
+  )
+
+private fun ConnectedButtonPosition.toShape(): Shape =
+  when (this) {
+    ConnectedButtonPosition.Single -> CircleShape
+    ConnectedButtonPosition.Leading -> LeadingButtonShape
+    ConnectedButtonPosition.Middle -> MiddleButtonShape
+    ConnectedButtonPosition.Trailing -> TrailingButtonShape
+  }
 
 @Composable
 fun ConnectedIconButtonGroup(
@@ -97,63 +120,27 @@ fun ConnectedIconButton(
   width: Dp = 42.dp,
   height: Dp = 40.dp,
   iconSize: Dp = 20.dp,
+  selectedContainerColor: Color = AppTheme.colorScheme.inverseSurface,
+  selectedContentColor: Color = AppTheme.colorScheme.inverseOnSurface,
   unselectedContainerColor: Color = LocalTranslucentStyles.current.default.background,
   unselectedContentColor: Color = AppTheme.colorScheme.onSurface,
   overlay: (@Composable () -> Unit)? = null,
 ) {
-  val colorScheme = AppTheme.colorScheme
   val interactionSource = remember { MutableInteractionSource() }
-  val isPressed by interactionSource.collectIsPressedAsState()
+  val shape = position.toShape()
 
-  val innerCornerRadius by
-    animateDpAsState(
-      targetValue =
-        when {
-          isPressed -> 4.dp
-          selected -> height / 2
-          else -> 8.dp
-        }
-    )
-
-  val shape: Shape =
-    when (position) {
-      ConnectedButtonPosition.Single -> CircleShape
-      ConnectedButtonPosition.Leading ->
-        RoundedCornerShape(
-          topStart = CornerSize(50),
-          bottomStart = CornerSize(50),
-          topEnd = CornerSize(innerCornerRadius),
-          bottomEnd = CornerSize(innerCornerRadius),
-        )
-      ConnectedButtonPosition.Middle -> RoundedCornerShape(innerCornerRadius)
-      ConnectedButtonPosition.Trailing ->
-        RoundedCornerShape(
-          topStart = CornerSize(innerCornerRadius),
-          bottomStart = CornerSize(innerCornerRadius),
-          topEnd = CornerSize(50),
-          bottomEnd = CornerSize(50),
-        )
-    }
-
-  val containerColor by
+  val containerColorState =
     animateColorAsState(
-      targetValue =
-        if (selected) {
-          colorScheme.primaryContainer
-        } else {
-          unselectedContainerColor
-        }
+      targetValue = if (selected) selectedContainerColor else unselectedContainerColor,
+      animationSpec = floatingQuickSpring(),
     )
-  val contentColor by
+  val contentColorState =
     animateColorAsState(
-      targetValue =
-        if (selected) {
-          colorScheme.onPrimaryContainer
-        } else {
-          unselectedContentColor
-        }
+      targetValue = if (selected) selectedContentColor else unselectedContentColor,
+      animationSpec = floatingQuickSpring(),
     )
-  val indication = remember(contentColor) { twineSoftPressIndication(color = { contentColor }) }
+  val indication =
+    remember(contentColorState) { twineSoftPressIndication(color = { contentColorState.value }) }
 
   val startOpticalPadding = if (position == ConnectedButtonPosition.Leading) 2.dp else 0.dp
   val endOpticalPadding = if (position == ConnectedButtonPosition.Trailing) 2.dp else 0.dp
@@ -164,7 +151,7 @@ fun ConnectedIconButton(
         modifier =
           Modifier.size(width = width, height = height)
             .clip(shape)
-            .drawBehind { drawRect(containerColor) }
+            .drawBehind { drawRect(containerColorState.value) }
             .clickable(
               enabled = enabled,
               interactionSource = interactionSource,
@@ -185,7 +172,7 @@ fun ConnectedIconButton(
             modifier = Modifier.requiredSize(iconSize),
             imageVector = icon,
             contentDescription = null,
-            tint = contentColor,
+            tint = contentColorState.value,
           )
 
           if (showBadge) {
@@ -214,62 +201,27 @@ fun ConnectedLabelButton(
   trailingIcon: ImageVector? = null,
   enabled: Boolean = true,
   selected: Boolean = false,
+  selectedContainerColor: Color = AppTheme.colorScheme.inverseSurface,
+  selectedContentColor: Color = AppTheme.colorScheme.inverseOnSurface,
+  unselectedContainerColor: Color = LocalTranslucentStyles.current.default.background,
+  unselectedContentColor: Color = AppTheme.colorScheme.onSurface,
   overlay: (@Composable () -> Unit)? = null,
 ) {
-  val translucentStyle = LocalTranslucentStyles.current
-  val colorScheme = AppTheme.colorScheme
   val interactionSource = remember { MutableInteractionSource() }
-  val isPressed by interactionSource.collectIsPressedAsState()
+  val shape = position.toShape()
 
-  val innerCornerRadius by
-    animateDpAsState(
-      targetValue =
-        when {
-          isPressed -> 4.dp
-          selected -> 20.dp
-          else -> 8.dp
-        }
-    )
-
-  val shape: Shape =
-    when (position) {
-      ConnectedButtonPosition.Single -> CircleShape
-      ConnectedButtonPosition.Leading ->
-        RoundedCornerShape(
-          topStart = CornerSize(50),
-          bottomStart = CornerSize(50),
-          topEnd = CornerSize(innerCornerRadius),
-          bottomEnd = CornerSize(innerCornerRadius),
-        )
-      ConnectedButtonPosition.Middle -> RoundedCornerShape(innerCornerRadius)
-      ConnectedButtonPosition.Trailing ->
-        RoundedCornerShape(
-          topStart = CornerSize(innerCornerRadius),
-          bottomStart = CornerSize(innerCornerRadius),
-          topEnd = CornerSize(50),
-          bottomEnd = CornerSize(50),
-        )
-    }
-
-  val containerColor by
+  val containerColorState =
     animateColorAsState(
-      targetValue =
-        if (selected) {
-          colorScheme.primaryContainer
-        } else {
-          translucentStyle.default.background
-        }
+      targetValue = if (selected) selectedContainerColor else unselectedContainerColor,
+      animationSpec = floatingQuickSpring(),
     )
-  val contentColor by
+  val contentColorState =
     animateColorAsState(
-      targetValue =
-        if (selected) {
-          colorScheme.onPrimaryContainer
-        } else {
-          colorScheme.onSurface
-        }
+      targetValue = if (selected) selectedContentColor else unselectedContentColor,
+      animationSpec = floatingQuickSpring(),
     )
-  val indication = remember(contentColor) { twineSoftPressIndication(color = { contentColor }) }
+  val indication =
+    remember(contentColorState) { twineSoftPressIndication(color = { contentColorState.value }) }
 
   val startPadding = if (position == ConnectedButtonPosition.Leading) 14.dp else 12.dp
   val endPadding =
@@ -284,7 +236,7 @@ fun ConnectedLabelButton(
       modifier =
         Modifier.heightIn(min = 40.dp)
           .clip(shape)
-          .drawBehind { drawRect(containerColor) }
+          .drawBehind { drawRect(containerColorState.value) }
           .clickable(
             enabled = enabled,
             interactionSource = interactionSource,
@@ -302,7 +254,7 @@ fun ConnectedLabelButton(
       Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = contentColor,
+        color = { contentColorState.value },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -312,7 +264,7 @@ fun ConnectedLabelButton(
           modifier = Modifier.requiredSize(18.dp),
           imageVector = trailingIcon,
           contentDescription = null,
-          tint = contentColor,
+          tint = contentColorState.value,
         )
       }
     }
