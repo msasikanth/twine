@@ -72,7 +72,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorProducer
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -88,9 +87,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.ActionTooltip
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
-import dev.sasikanth.rss.reader.components.ConnectedLabelButton
+import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
@@ -931,30 +928,29 @@ internal fun ReaderSleepTimerContent(
           )
 
           if (sleepTimerState.canAdjustDuration) {
-            ConnectedIconButtonGroup {
-              ConnectedLabelButton(
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              TranslucentButton(
                 text =
                   stringResource(
                     Res.string.sleep_timer_subtract_minutes,
                     SLEEP_TIMER_ADJUST_STEP_MINUTES,
                   ),
-                position = ConnectedButtonPosition.Leading,
                 enabled = canSubtract,
-                modifier = Modifier.graphicsLayer { alpha = if (canSubtract) 1f else 0.38f },
                 onClick = {
                   haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onAdjustTimer(-SLEEP_TIMER_ADJUST_STEP_MILLIS)
                 },
               )
 
-              ConnectedLabelButton(
+              TranslucentButton(
                 text =
                   stringResource(
                     Res.string.sleep_timer_add_minutes,
                     SLEEP_TIMER_ADJUST_STEP_MINUTES,
                   ),
-                position = ConnectedButtonPosition.Trailing,
-                enabled = true,
                 onClick = {
                   haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onAdjustTimer(SLEEP_TIMER_ADJUST_STEP_MILLIS)

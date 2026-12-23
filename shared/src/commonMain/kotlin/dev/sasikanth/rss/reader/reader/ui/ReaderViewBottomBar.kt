@@ -92,9 +92,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.ActionTooltip
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButton
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
+import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.resources.icons.ArticleShortcut
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
@@ -491,30 +489,24 @@ internal fun DockedNowPlayingStrip(
         overflow = TextOverflow.Ellipsis,
       )
 
-      ConnectedIconButtonGroup {
-        ConnectedIconButton(
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        CircularIconButton(
           icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
           label = playPauseLabel,
-          position = ConnectedButtonPosition.Leading,
-          selected = isActive,
-          width = 38.dp,
-          height = 36.dp,
-          iconSize = 18.dp,
-          selectedContainerColor = colorScheme.primaryContainer,
-          selectedContentColor = colorScheme.onPrimaryContainer,
-          unselectedContainerColor = colorScheme.surfaceContainerHighest,
+          backgroundColor =
+            if (isActive) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
+          contentColor = if (isActive) colorScheme.onPrimaryContainer else colorScheme.onSurface,
           onClick = onPlayPauseClick,
         )
 
-        ConnectedIconButton(
+        CircularIconButton(
           icon = TwineIcons.Stop,
           label = stopLabel,
-          position = ConnectedButtonPosition.Trailing,
-          width = 38.dp,
-          height = 36.dp,
-          iconSize = 18.dp,
-          unselectedContainerColor = colorScheme.surfaceContainerHighest,
-          unselectedContentColor = colorScheme.onSurfaceVariant,
+          backgroundColor = colorScheme.surfaceContainerHighest,
+          contentColor = colorScheme.onSurfaceVariant,
           onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onStopClick()

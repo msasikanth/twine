@@ -81,9 +81,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.ActionTooltip
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButton
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
+import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.image.AsyncImage
@@ -395,24 +393,33 @@ internal fun StandaloneNowPlayingBar(
       }
     }
 
-    ConnectedIconButtonGroup {
-      ConnectedIconButton(
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      CircularIconButton(
         icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
         label = controlLabel,
-        position = ConnectedButtonPosition.Leading,
-        selected = isActive,
-        selectedContainerColor = AppTheme.colorScheme.primaryContainer,
-        selectedContentColor = AppTheme.colorScheme.onPrimaryContainer,
-        unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
+        backgroundColor =
+          if (isActive) {
+            AppTheme.colorScheme.primaryContainer
+          } else {
+            AppTheme.colorScheme.surfaceContainerHighest
+          },
+        contentColor =
+          if (isActive) {
+            AppTheme.colorScheme.onPrimaryContainer
+          } else {
+            AppTheme.colorScheme.onSurface
+          },
         onClick = onPlayPauseClick,
       )
 
-      ConnectedIconButton(
+      CircularIconButton(
         icon = TwineIcons.Stop,
         label = stopLabel,
-        position = ConnectedButtonPosition.Trailing,
-        unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
-        unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
+        backgroundColor = AppTheme.colorScheme.surfaceContainerHighest,
+        contentColor = AppTheme.colorScheme.onSurfaceVariant,
         onClick = {
           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
           onStopClick()
@@ -501,15 +508,11 @@ internal fun HomeExpandedPlayerPanel(
         }
       }
 
-      ConnectedIconButton(
+      CircularIconButton(
         icon = TwineIcons.Stop,
         label = stopLabel,
-        position = ConnectedButtonPosition.Single,
-        width = 40.dp,
-        height = 40.dp,
-        iconSize = 20.dp,
-        unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
-        unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
+        backgroundColor = AppTheme.colorScheme.surfaceContainerHighest,
+        contentColor = AppTheme.colorScheme.onSurfaceVariant,
         onClick = {
           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
           onStopClick()

@@ -21,6 +21,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -47,6 +49,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -100,14 +103,11 @@ import androidx.paging.filter
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.CircularIconButton
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButton
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
-import dev.sasikanth.rss.reader.components.ConnectedLabelButton
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SubHeader
@@ -1203,18 +1203,29 @@ private fun SearchBar(
             )
           }
           SearchBarTrailingAction.FilterOnly -> {
-            ConnectedIconButton(
-              icon = TwineIcons.FilterList,
-              label = stringResource(Res.string.searchFiltersTitle),
-              position = ConnectedButtonPosition.Single,
-              selected = isFiltersSheetOpen || activeFilterCount > 0,
-              showBadge = activeFilterCount > 0,
-              badgeColor = colorScheme.primary,
-              onClick = {
-                focusManager.clearFocus()
-                onFiltersClick()
-              },
-            )
+            val isFilterSelected = isFiltersSheetOpen || activeFilterCount > 0
+            Box {
+              CircularIconButton(
+                icon = TwineIcons.FilterList,
+                label = stringResource(Res.string.searchFiltersTitle),
+                backgroundColor = if (isFilterSelected) colorScheme.inverseSurface else null,
+                contentColor = if (isFilterSelected) colorScheme.inverseOnSurface else null,
+                onClick = {
+                  focusManager.clearFocus()
+                  onFiltersClick()
+                },
+              )
+
+              if (activeFilterCount > 0) {
+                Box(
+                  modifier =
+                    Modifier.align(Alignment.TopEnd)
+                      .offset(x = (-7).dp, y = 7.dp)
+                      .requiredSize(6.dp)
+                      .background(color = colorScheme.primary, shape = CircleShape)
+                )
+              }
+            }
           }
         }
       }
@@ -1241,47 +1252,72 @@ private fun SearchSortAndFilterGroup(
     }
   var isDropdownExpanded by remember { mutableStateOf(false) }
 
-  ConnectedIconButtonGroup {
-    ConnectedLabelButton(
-      text =
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box {
+      val sortLabel =
         when (displayedSortOrder) {
           Relevance -> stringResource(Res.string.searchSortRelevance)
           Newest -> stringResource(Res.string.searchSortNewest)
           Oldest -> stringResource(Res.string.searchSortOldest)
-        },
-      trailingIcon = TwineIcons.Sort,
-      position = ConnectedButtonPosition.Leading,
-      selected = isDropdownExpanded,
-      onClick = {
-        focusManager.clearFocus()
-        isDropdownExpanded = true
-      },
-      overlay = {
-        SortDropdownMenu(
-          isDropdownExpanded = isDropdownExpanded,
-          selectedSortOrder = displayedSortOrder,
-          showRelevanceOption = hasSearchQuery,
-          onDismiss = { isDropdownExpanded = false },
-          onSortOrderChanged = {
-            onSortOrderChanged(it)
-            isDropdownExpanded = false
+        }
+      if (isDropdownExpanded) {
+        InverseButton(
+          text = sortLabel,
+          icon = TwineIcons.Sort,
+          onClick = {
+            focusManager.clearFocus()
+            isDropdownExpanded = true
           },
         )
-      },
-    )
+      } else {
+        TranslucentButton(
+          text = sortLabel,
+          trailingIcon = TwineIcons.Sort,
+          onClick = {
+            focusManager.clearFocus()
+            isDropdownExpanded = true
+          },
+        )
+      }
 
-    ConnectedIconButton(
-      icon = TwineIcons.FilterList,
-      label = stringResource(Res.string.searchFiltersTitle),
-      position = ConnectedButtonPosition.Trailing,
-      selected = isFiltersSheetOpen || activeFilterCount > 0,
-      showBadge = activeFilterCount > 0,
-      badgeColor = colorScheme.primary,
-      onClick = {
-        focusManager.clearFocus()
-        onFiltersClick()
-      },
-    )
+      SortDropdownMenu(
+        isDropdownExpanded = isDropdownExpanded,
+        selectedSortOrder = displayedSortOrder,
+        showRelevanceOption = hasSearchQuery,
+        onDismiss = { isDropdownExpanded = false },
+        onSortOrderChanged = {
+          onSortOrderChanged(it)
+          isDropdownExpanded = false
+        },
+      )
+    }
+
+    val isFilterSelected = isFiltersSheetOpen || activeFilterCount > 0
+    Box {
+      CircularIconButton(
+        icon = TwineIcons.FilterList,
+        label = stringResource(Res.string.searchFiltersTitle),
+        backgroundColor = if (isFilterSelected) colorScheme.inverseSurface else null,
+        contentColor = if (isFilterSelected) colorScheme.inverseOnSurface else null,
+        onClick = {
+          focusManager.clearFocus()
+          onFiltersClick()
+        },
+      )
+
+      if (activeFilterCount > 0) {
+        Box(
+          modifier =
+            Modifier.align(Alignment.TopEnd)
+              .offset(x = (-7).dp, y = 7.dp)
+              .requiredSize(6.dp)
+              .background(color = colorScheme.primary, shape = CircleShape)
+        )
+      }
+    }
   }
 }
 

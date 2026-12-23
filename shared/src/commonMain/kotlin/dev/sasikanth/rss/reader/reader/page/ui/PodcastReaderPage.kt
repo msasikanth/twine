@@ -81,10 +81,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.model.State
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
-import dev.sasikanth.rss.reader.components.ConnectedLabelButton
 import dev.sasikanth.rss.reader.components.InverseButton
+import dev.sasikanth.rss.reader.components.ToggleableButtonGroup
+import dev.sasikanth.rss.reader.components.ToggleableButtonItem
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
@@ -800,28 +799,36 @@ private fun LazyListScope.podcastBodyItems(
   if (chapters.isNotEmpty()) {
     item(key = "podcast-content-tabs", contentType = "podcast-content-tabs") {
       DisableSelection {
-        ConnectedIconButtonGroup(
+        val showNotesLabel = stringResource(Res.string.readerShowNotes)
+        val chaptersLabel = stringResource(Res.string.readerChapters)
+        val tabItems =
+          remember(selectedTab, showNotesLabel, chaptersLabel) {
+            listOf(
+              ToggleableButtonItem(
+                label = showNotesLabel,
+                isSelected = selectedTab == PodcastContentTab.ShowNotes,
+                identifier = PodcastContentTab.ShowNotes,
+              ),
+              ToggleableButtonItem(
+                label = chaptersLabel,
+                isSelected = selectedTab == PodcastContentTab.Chapters,
+                identifier = PodcastContentTab.Chapters,
+              ),
+            )
+          }
+
+        ToggleableButtonGroup(
           modifier =
             Modifier.fillMaxWidth()
               .padding(horizontal = 24.dp)
               .padding(bottom = 16.dp)
-              .then(itemModifier)
-        ) {
-          ConnectedLabelButton(
-            text = stringResource(Res.string.readerShowNotes),
-            position = ConnectedButtonPosition.Leading,
-            selected = selectedTab == PodcastContentTab.ShowNotes,
-            onClick = { onTabSelected(PodcastContentTab.ShowNotes) },
-            modifier = Modifier.weight(1f),
-          )
-          ConnectedLabelButton(
-            text = stringResource(Res.string.readerChapters),
-            position = ConnectedButtonPosition.Trailing,
-            selected = selectedTab == PodcastContentTab.Chapters,
-            onClick = { onTabSelected(PodcastContentTab.Chapters) },
-            modifier = Modifier.weight(1f),
-          )
-        }
+              .then(itemModifier),
+          items = tabItems,
+          onItemSelected = { item ->
+            val tab = item.identifier as? PodcastContentTab ?: return@ToggleableButtonGroup
+            onTabSelected(tab)
+          },
+        )
       }
     }
   }

@@ -134,8 +134,6 @@ import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.CircularIconButton
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButton
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
@@ -2428,15 +2426,11 @@ private fun ReaderPanelPlayer(
           onVoiceSelected = onArticleTtsVoiceChange,
         )
 
-        ConnectedIconButton(
+        CircularIconButton(
           icon = TwineIcons.Stop,
           label = stopLabel,
-          position = ConnectedButtonPosition.Single,
-          width = 40.dp,
-          height = 40.dp,
-          iconSize = 20.dp,
-          unselectedContainerColor = colorScheme.surfaceContainerHighest,
-          unselectedContentColor = colorScheme.onSurfaceVariant,
+          backgroundColor = colorScheme.surfaceContainerHighest,
+          contentColor = colorScheme.onSurfaceVariant,
           onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onStopClick()
