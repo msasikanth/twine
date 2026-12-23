@@ -278,15 +278,16 @@ internal fun computeShoelaceFrame(
   if (!isFloatingPill && !isRefreshing && !isFinishing && !hasEnteredRefresh) {
     val pNorm = distanceFraction.coerceIn(0f, 1f)
     val eased = easeOutCubic(pNorm)
+    val yScale = smoothstep((pNorm - 0.12f) / 0.88f)
     return ShoelaceFrame(
       sTail = -SHOELACE_TAIL_OFFSET_CELLS,
       sHead = (widthDp * 0.5f / spec.cellWidthDp) * eased,
-      yScale = 1f,
+      yScale = yScale,
       strokeWidthDp = lerpFloat(spec.strokeMinDp, spec.strokeMaxDp, eased),
       dotRadiusDp = spec.dotRadiusDp,
       colorProgress = smoothstep((pNorm - 0.15f) / 0.85f),
       laceAAlpha = if (pNorm > 0.01f) lerpFloat(0.32f, LACE_A_ALPHA, pNorm) else 0f,
-      laceBAlpha = if (pNorm > 0.01f) lerpFloat(0.22f, LACE_B_ALPHA, pNorm) else 0f,
+      laceBAlpha = lerpFloat(0f, LACE_B_ALPHA, smoothstep(yScale / 0.35f)),
       masterAlpha = smoothstep(pNorm / 0.28f),
     )
   }
@@ -676,6 +677,8 @@ private fun DrawScope.drawShoelace(
   val colorA = lerp(mutedColor, primaryColor, frame.colorProgress)
   val colorB = lerp(mutedColor, companionBase, frame.colorProgress)
 
+  val dotOverlapScale = lerpFloat(0.55f, 1f, smoothstep(frame.yScale / 0.2f))
+
   clipRect(left = 0f, top = 0f, right = size.width, bottom = clipHeightPx) {
     val kMin = floor((worldScrollPx - cellWPx * 1.2f) / cellWPx).toInt()
     val kMax = ceil((worldScrollPx + size.width + cellWPx * 1.2f) / cellWPx).toInt()
@@ -686,7 +689,8 @@ private fun DrawScope.drawShoelace(
 
       val lacedT = smoothstep((frame.sHead - k + 0.12f) / 0.28f)
       val dotColor = lerp(mutedColor, primaryColor, lacedT)
-      val dotAlpha = lerpFloat(DOT_UNLACED_ALPHA, DOT_LACED_ALPHA, lacedT) * frame.masterAlpha
+      val dotAlpha =
+        lerpFloat(DOT_UNLACED_ALPHA, DOT_LACED_ALPHA, lacedT) * frame.masterAlpha * dotOverlapScale
       val resolvedDotColor = dotColor.copy(alpha = dotColor.alpha * dotAlpha)
 
       drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy - yApexPx))
@@ -698,16 +702,18 @@ private fun DrawScope.drawShoelace(
       canvas.saveLayer(Rect(0f, 0f, size.width, clipHeightPx), layerPaint)
       try {
         translate(left = -worldScrollPx, top = cy) {
-          drawLacePath(
-            sTail = frame.sTail,
-            sHead = frame.sHead,
-            polarity = -1f,
-            spec = spec,
-            yScale = frame.yScale,
-            color = colorB.copy(alpha = colorB.alpha * frame.laceBAlpha * frame.masterAlpha),
-            strokeWidthPx = strokeWidthPx,
-            path = path,
-          )
+          if (frame.laceBAlpha > 0.005f) {
+            drawLacePath(
+              sTail = frame.sTail,
+              sHead = frame.sHead,
+              polarity = -1f,
+              spec = spec,
+              yScale = frame.yScale,
+              color = colorB.copy(alpha = colorB.alpha * frame.laceBAlpha * frame.masterAlpha),
+              strokeWidthPx = strokeWidthPx,
+              path = path,
+            )
+          }
           drawLacePath(
             sTail = frame.sTail,
             sHead = frame.sHead,
@@ -720,7 +726,7 @@ private fun DrawScope.drawShoelace(
           )
 
           val gapPresenceScale = smoothstep((frame.yScale - 0.18f) / 0.25f)
-          if (gapPresenceScale > 0.02f) {
+          if (gapPresenceScale > 0.02f && frame.laceBAlpha > 0.005f) {
             val gapWidthPx = strokeWidthPx * 1.92f
             val bridgeHalfPx = strokeWidthPx * 0.95f
             val diagLenPx = hypot(cellWPx, 2f * spec.halfHeightDp * density * frame.yScale)
