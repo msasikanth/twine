@@ -58,7 +58,7 @@ class TwinePullToRefreshTest {
       computeShoelaceFrame(
         widthDp = widthDp,
         spec = CAVITY_SHOELACE_SPEC,
-        distanceFraction = 0.1f,
+        distanceFraction = 0.08f,
         isRefreshing = false,
         isFinishing = false,
         hasEnteredRefresh = false,
@@ -71,6 +71,18 @@ class TwinePullToRefreshTest {
         widthDp = widthDp,
         spec = CAVITY_SHOELACE_SPEC,
         distanceFraction = 0.5f,
+        isRefreshing = false,
+        isFinishing = false,
+        hasEnteredRefresh = false,
+        worldScrollCols = 0f,
+        finishProgress = 0f,
+        isFloatingPill = false,
+      )
+    val unfolded =
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
+        distanceFraction = 0.8f,
         isRefreshing = false,
         isFinishing = false,
         hasEnteredRefresh = false,
@@ -94,13 +106,19 @@ class TwinePullToRefreshTest {
     val centerCols = widthDp * 0.5f / CAVITY_SHOELACE_SPEC.cellWidthDp
     assertEquals(-1.5f, start.sTail, 1e-4f)
     assertEquals(-1.5f, full.sTail, 1e-4f)
-    assertTrue(start.sHead > 0f && start.sHead < centerCols)
+    assertEquals(centerCols * 0.08f, start.sHead, 1e-4f)
+    assertEquals(centerCols * 0.5f, mid.sHead, 1e-4f)
     assertEquals(centerCols, full.sHead, 1e-4f)
+    assertTrue(start.masterAlpha > 0.8f)
+    assertEquals(1f, mid.masterAlpha, 1e-4f)
     assertEquals(0f, start.yScale, 1e-4f)
     assertEquals(0f, start.laceBAlpha, 1e-4f)
     assertTrue(mid.yScale in 0.1f..0.9f)
     assertTrue(mid.laceBAlpha in 0.05f..LACE_B_ALPHA)
+    assertEquals(1f, unfolded.yScale, 1e-4f)
+    assertEquals(LACE_B_ALPHA, unfolded.laceBAlpha, 1e-4f)
     assertEquals(1f, full.yScale, 1e-4f)
+    assertEquals(1f, full.masterAlpha, 1e-4f)
     assertTrue(full.strokeWidthDp > start.strokeWidthDp)
     assertEquals(CAVITY_SHOELACE_SPEC.strokeMaxDp, full.strokeWidthDp, 1e-4f)
     assertEquals(1f, full.colorProgress, 1e-4f)
@@ -154,12 +172,24 @@ class TwinePullToRefreshTest {
       computeShoelaceFrame(
         widthDp = widthDp,
         spec = CAVITY_SHOELACE_SPEC,
-        distanceFraction = 0.6f,
+        distanceFraction = 0.7f,
         isRefreshing = false,
         isFinishing = true,
         hasEnteredRefresh = true,
         worldScrollCols = scrollCols,
-        finishProgress = 0.55f,
+        finishProgress = 0.45f,
+        isFloatingPill = false,
+      )
+    val collapsedMid =
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
+        distanceFraction = 0.15f,
+        isRefreshing = false,
+        isFinishing = true,
+        hasEnteredRefresh = true,
+        worldScrollCols = scrollCols,
+        finishProgress = 0.45f,
         isFloatingPill = false,
       )
     val end =
@@ -182,7 +212,9 @@ class TwinePullToRefreshTest {
     assertTrue(mid.strokeWidthDp < start.strokeWidthDp)
     assertTrue(mid.dotRadiusDp < start.dotRadiusDp)
     assertTrue(mid.masterAlpha < 1f && mid.masterAlpha > 0f)
+    assertEquals(0f, collapsedMid.masterAlpha, 1e-4f)
     assertEquals(0.04f, end.yScale, 1e-4f)
+    assertEquals(0f, end.laceBAlpha, 1e-4f)
     assertEquals(0f, end.masterAlpha, 1e-4f)
     assertEquals(CAVITY_SHOELACE_SPEC.strokeMinDp, end.strokeWidthDp, 1e-4f)
   }

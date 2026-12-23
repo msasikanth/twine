@@ -146,7 +146,7 @@ internal val CAVITY_SHOELACE_SPEC =
     strokeMinDp = 1.7f,
     strokeMaxDp = 2.5f,
     dotRadiusDp = 1.9f,
-    edgeFadeFraction = 0.11f,
+    edgeFadeFraction = 0.07f,
   )
 
 internal val PILL_SHOELACE_SPEC =
@@ -278,17 +278,17 @@ internal fun computeShoelaceFrame(
   if (!isFloatingPill && !isRefreshing && !isFinishing && !hasEnteredRefresh) {
     val pNorm = distanceFraction.coerceIn(0f, 1f)
     val eased = easeOutCubic(pNorm)
-    val yScale = smoothstep((pNorm - 0.12f) / 0.88f)
+    val yScale = smoothstep((pNorm - 0.08f) / 0.72f)
     return ShoelaceFrame(
       sTail = -SHOELACE_TAIL_OFFSET_CELLS,
-      sHead = (widthDp * 0.5f / spec.cellWidthDp) * eased,
+      sHead = (widthDp * 0.5f / spec.cellWidthDp) * pNorm,
       yScale = yScale,
       strokeWidthDp = lerpFloat(spec.strokeMinDp, spec.strokeMaxDp, eased),
       dotRadiusDp = spec.dotRadiusDp,
       colorProgress = smoothstep((pNorm - 0.15f) / 0.85f),
       laceAAlpha = if (pNorm > 0.01f) lerpFloat(0.32f, LACE_A_ALPHA, pNorm) else 0f,
       laceBAlpha = lerpFloat(0f, LACE_B_ALPHA, smoothstep(yScale / 0.35f)),
-      masterAlpha = smoothstep(pNorm / 0.28f),
+      masterAlpha = smoothstep(pNorm / 0.10f),
     )
   }
 
@@ -311,23 +311,27 @@ internal fun computeShoelaceFrame(
     if (isFloatingPill) widthDp + spec.cellWidthDp else widthDp + spec.cellWidthDp * 1.5f
   val headScreenDp =
     lerpFloat(widthDp * 0.5f, headEndDp, easeInOutCubic((u / 0.72f).coerceIn(0f, 1f)))
-  val tighten = easeInOutCubic(((u - 0.06f) / 0.86f).coerceIn(0f, 1f))
+  val tighten = easeInOutCubic(((u - 0.04f) / 0.68f).coerceIn(0f, 1f))
+  val yScale = lerpFloat(1f, 0.04f, tighten)
+  val laceBAlpha = lerpFloat(0f, LACE_B_ALPHA, smoothstep((yScale - 0.04f) / 0.31f))
   val masterAlpha =
     if (isFloatingPill) {
-      1f - easeInCubic(((u - 0.35f) / 0.57f).coerceIn(0f, 1f))
+      1f - smoothstep((u - 0.22f) / 0.60f)
     } else {
-      1f - easeInCubic(((u - 0.25f) / 0.75f).coerceIn(0f, 1f))
+      val timeFade = 1f - smoothstep((u - 0.18f) / 0.58f)
+      val cavityFade = smoothstep((distanceFraction - 0.18f) / 0.55f)
+      timeFade * cavityFade
     }
 
   return ShoelaceFrame(
     sTail = worldScrollCols - SHOELACE_TAIL_OFFSET_CELLS,
     sHead = worldScrollCols + headScreenDp / spec.cellWidthDp,
-    yScale = lerpFloat(1f, 0.04f, tighten),
+    yScale = yScale,
     strokeWidthDp = lerpFloat(spec.strokeMaxDp, spec.strokeMinDp, tighten),
     dotRadiusDp = lerpFloat(spec.dotRadiusDp, spec.dotRadiusDp * 0.65f, tighten),
     colorProgress = 1f,
     laceAAlpha = LACE_A_ALPHA,
-    laceBAlpha = LACE_B_ALPHA,
+    laceBAlpha = laceBAlpha,
     masterAlpha = masterAlpha,
   )
 }
@@ -837,11 +841,6 @@ private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
 private fun smoothstep(t: Float): Float {
   val c = t.coerceIn(0f, 1f)
   return c * c * (3f - 2f * c)
-}
-
-private fun easeInCubic(t: Float): Float {
-  val c = t.coerceIn(0f, 1f)
-  return c * c * c
 }
 
 private fun easeInOutCubic(t: Float): Float {
