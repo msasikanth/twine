@@ -154,6 +154,8 @@ import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Delete
 import dev.sasikanth.rss.reader.resources.icons.Edit
 import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
+import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.ModeHeat
 import dev.sasikanth.rss.reader.resources.icons.NewGroup
 import dev.sasikanth.rss.reader.resources.icons.Pin
@@ -184,6 +186,8 @@ import twine.shared.generated.resources.actionRename
 import twine.shared.generated.resources.actionUngroup
 import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.commandHideSidebar
+import twine.shared.generated.resources.commandShowSidebar
 import twine.shared.generated.resources.edit
 import twine.shared.generated.resources.feedOptionRemove
 import twine.shared.generated.resources.feedsLetsStart
@@ -196,6 +200,11 @@ private val SourceIconShape = SmoothRoundedCornerShape(8.dp)
 private val SearchBarShape = RoundedCornerShape(50)
 private val ExpandedDrawerBottomContentPadding = 200.dp
 private val ContextActionsBarClearancePadding = 24.dp
+internal val InlineNavToggleButtonSize = 40.dp
+internal val InlineNavToggleHeaderHeight = 64.dp
+internal val InlineNavToggleButtonTopPadding = 12.dp
+internal val InlineNavToggleButtonStartPadding =
+  (InlineNavRailWidth - InlineNavToggleButtonSize) / 2
 
 internal fun expandedDrawerBottomContentPadding(
   navBarBottomPadding: Dp,
@@ -311,6 +320,7 @@ internal fun NavigationDrawerContent(
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
   wrapExpandedInFloatingPane: Boolean = false,
+  onToggleExpand: (() -> Unit)? = null,
 ) {
   val state by feedsViewModel.state.collectAsStateWithLifecycle()
   val focusManager = LocalFocusManager.current
@@ -318,6 +328,13 @@ internal fun NavigationDrawerContent(
     focusManager.clearFocus()
     closeDrawer()
   }
+  val onToggleExpandWithFocusClear =
+    onToggleExpand?.let { callback ->
+      {
+        focusManager.clearFocus()
+        callback()
+      }
+    }
 
   LaunchedEffect(expanded) { focusManager.clearFocus() }
 
@@ -350,6 +367,7 @@ internal fun NavigationDrawerContent(
     showCloseIcon = showCloseIcon,
     dismissOnSelection = dismissOnSelection,
     wrapExpandedInFloatingPane = wrapExpandedInFloatingPane,
+    onToggleExpand = onToggleExpandWithFocusClear,
     scrollIndex = feedsViewModel.drawerListScrollIndex,
     scrollOffset = feedsViewModel.drawerListScrollOffset,
     onScrollPositionChanged = { index, offset ->
@@ -376,10 +394,35 @@ internal fun NavigationDrawerContent(
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
   wrapExpandedInFloatingPane: Boolean = false,
+  onToggleExpand: (() -> Unit)? = null,
   scrollIndex: Int = 0,
   scrollOffset: Int = 0,
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit = { _, _ -> },
 ) {
+  val reserveTopToggleSpace = onToggleExpand != null
+  val extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp
+  val isFloatingPane = LocalIsFloatingPane.current
+  val layoutDirection = LocalLayoutDirection.current
+  val systemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+  val startSystemInset =
+    if (wrapExpandedInFloatingPane) {
+      systemInsets.calculateStartPadding(layoutDirection)
+    } else {
+      0.dp
+    }
+  val toggleStartSystemInset =
+    when {
+      wrapExpandedInFloatingPane -> startSystemInset
+      !isFloatingPane -> systemInsets.calculateStartPadding(layoutDirection)
+      else -> 0.dp
+    }
+  val toggleTopSystemInset =
+    when {
+      wrapExpandedInFloatingPane -> systemInsets.calculateTopPadding()
+      isFloatingPane -> 0.dp
+      else -> WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    }
+
   val expandedContent =
     @Composable {
       ExpandedDrawerContent(
@@ -394,6 +437,7 @@ internal fun NavigationDrawerContent(
         closeDrawer = closeDrawer,
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
+        reserveTopToggleSpace = reserveTopToggleSpace,
         scrollIndex = scrollIndex,
         scrollOffset = scrollOffset,
         onScrollPositionChanged = onScrollPositionChanged,
@@ -437,7 +481,18 @@ internal fun NavigationDrawerContent(
           closeDrawer = closeDrawer,
           dismissOnSelection = dismissOnSelection,
           canvasSurfaceColorProvider = canvasSurfaceColorProvider,
-          extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp,
+          extraTopPadding = extraTopPadding,
+          reserveTopToggleSpace = reserveTopToggleSpace,
+          useDisplayCutoutTopInset = wrapExpandedInFloatingPane,
+        )
+      }
+
+      if (onToggleExpand != null) {
+        InlineNavigationToggleButton(
+          expanded = expanded,
+          onToggleExpand = onToggleExpand,
+          startPadding = toggleStartSystemInset + InlineNavToggleButtonStartPadding,
+          topPadding = toggleTopSystemInset + extraTopPadding + InlineNavToggleButtonTopPadding,
         )
       }
     }
@@ -446,16 +501,6 @@ internal fun NavigationDrawerContent(
 
   val currentExpansionProgress by rememberUpdatedState(expansionProgress)
   val currentExpanded by rememberUpdatedState(expanded)
-  val layoutDirection = LocalLayoutDirection.current
-  val startSystemInset =
-    if (wrapExpandedInFloatingPane) {
-      WindowInsets.systemBars
-        .union(WindowInsets.displayCutout)
-        .asPaddingValues()
-        .calculateStartPadding(layoutDirection)
-    } else {
-      0.dp
-    }
 
   val showCollapsed by remember { derivedStateOf { currentExpansionProgress() < 0.36f } }
   val showExpandedSurface by remember {
@@ -492,7 +537,9 @@ internal fun NavigationDrawerContent(
           closeDrawer = closeDrawer,
           dismissOnSelection = dismissOnSelection,
           canvasSurfaceColorProvider = canvasSurfaceColorProvider,
-          extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp,
+          extraTopPadding = extraTopPadding,
+          reserveTopToggleSpace = reserveTopToggleSpace,
+          useDisplayCutoutTopInset = wrapExpandedInFloatingPane,
         )
       }
     }
@@ -540,6 +587,36 @@ internal fun NavigationDrawerContent(
         fixedExpandedContent()
       }
     }
+
+    if (onToggleExpand != null) {
+      InlineNavigationToggleButton(
+        expanded = expanded,
+        onToggleExpand = onToggleExpand,
+        startPadding = toggleStartSystemInset + InlineNavToggleButtonStartPadding,
+        topPadding = toggleTopSystemInset + extraTopPadding + InlineNavToggleButtonTopPadding,
+      )
+    }
+  }
+}
+
+@Composable
+private fun BoxScope.InlineNavigationToggleButton(
+  expanded: Boolean,
+  onToggleExpand: () -> Unit,
+  startPadding: Dp,
+  topPadding: Dp,
+) {
+  Box(
+    modifier = Modifier.align(Alignment.TopStart).padding(start = startPadding, top = topPadding)
+  ) {
+    CircularIconButton(
+      icon = if (expanded) TwineIcons.MenuOpen else TwineIcons.Menu,
+      label =
+        stringResource(
+          if (expanded) Res.string.commandHideSidebar else Res.string.commandShowSidebar
+        ),
+      onClick = onToggleExpand,
+    )
   }
 }
 
@@ -556,6 +633,7 @@ private fun ExpandedDrawerContent(
   closeDrawer: () -> Unit,
   showCloseIcon: Boolean,
   dismissOnSelection: Boolean,
+  reserveTopToggleSpace: Boolean = false,
   scrollIndex: Int,
   scrollOffset: Int,
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit,
@@ -575,8 +653,12 @@ private fun ExpandedDrawerContent(
     }
 
   Column(modifier = Modifier.fillMaxWidth().fillMaxHeight().then(startInsetModifier)) {
+    if (reserveTopToggleSpace) {
+      Spacer(Modifier.requiredHeight(statusBarTopPadding + InlineNavToggleHeaderHeight))
+    }
+
     val scrollbarHoverState = rememberScrollbarHoverState()
-    Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
+    Box(modifier = Modifier.fillMaxWidth().weight(1f).trackScrollbarHover(scrollbarHoverState)) {
       val density = LocalDensity.current
       var contextActionsBarHeightPx by remember { mutableIntStateOf(0) }
       val contextActionsBarHeight = with(density) { contextActionsBarHeightPx.toDp() }
@@ -722,11 +804,16 @@ private fun ExpandedDrawerContent(
 
       LazyColumn(
         modifier =
-          Modifier.fillMaxSize().imePadding().edgeToEdgeVerticalFade(listState = lazyListState),
+          Modifier.fillMaxSize()
+            .imePadding()
+            .edgeToEdgeVerticalFade(
+              listState = lazyListState,
+              includeStatusBarInset = !reserveTopToggleSpace,
+            ),
         state = lazyListState,
         contentPadding =
           PaddingValues(
-            top = statusBarTopPadding,
+            top = if (reserveTopToggleSpace) 0.dp else statusBarTopPadding,
             end = DesktopScrollbarContentEndPadding,
             bottom = bottomContentPadding,
           ),
@@ -745,7 +832,7 @@ private fun ExpandedDrawerContent(
 
             Spacer(Modifier.requiredHeight(16.dp))
           }
-        } else {
+        } else if (!reserveTopToggleSpace) {
           item(key = "TopSpacerHeader", contentType = "Header") {
             Spacer(Modifier.requiredHeight(8.dp))
           }
@@ -915,7 +1002,7 @@ private fun ExpandedDrawerContent(
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()
             .padding(
-              top = statusBarTopPadding + 8.dp,
+              top = (if (reserveTopToggleSpace) 0.dp else statusBarTopPadding) + 8.dp,
               bottom = navBarBottomPadding + 8.dp,
               end = 2.dp,
             ),
@@ -1124,14 +1211,24 @@ private fun CollapsedDrawerContent(
   dismissOnSelection: Boolean,
   canvasSurfaceColorProvider: () -> Color,
   extraTopPadding: Dp = 0.dp,
+  reserveTopToggleSpace: Boolean = false,
+  useDisplayCutoutTopInset: Boolean = false,
 ) {
   val feeds = state.feeds.collectAsLazyPagingItems()
   val colorScheme = AppTheme.colorScheme
   val lazyListState = rememberLazyListState()
   var groupToRename by remember { mutableStateOf<FeedGroup?>(null) }
   val isFloatingPane = LocalIsFloatingPane.current
-  val statusBarTopPadding =
-    if (isFloatingPane) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val topInsetPadding =
+    when {
+      isFloatingPane -> 0.dp
+      useDisplayCutoutTopInset ->
+        WindowInsets.systemBars
+          .union(WindowInsets.displayCutout)
+          .asPaddingValues()
+          .calculateTopPadding()
+      else -> WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    }
   val navBarBottomPadding =
     if (isFloatingPane) 0.dp
     else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -1174,155 +1271,167 @@ private fun CollapsedDrawerContent(
     )
   }
 
-  LazyColumn(
-    modifier =
-      Modifier.fillMaxSize()
-        .then(startInsetModifier)
-        .edgeToEdgeVerticalFade(
-          listState = lazyListState,
-          fadeColorProvider = canvasSurfaceColorProvider,
+  Column(modifier = Modifier.fillMaxSize().then(startInsetModifier)) {
+    if (reserveTopToggleSpace) {
+      Spacer(
+        Modifier.requiredHeight(topInsetPadding + extraTopPadding + InlineNavToggleHeaderHeight)
+      )
+    }
+
+    LazyColumn(
+      modifier =
+        Modifier.fillMaxWidth()
+          .weight(1f)
+          .edgeToEdgeVerticalFade(
+            listState = lazyListState,
+            includeStatusBarInset = !reserveTopToggleSpace,
+            fadeColorProvider = canvasSurfaceColorProvider,
+          ),
+      state = lazyListState,
+      contentPadding =
+        PaddingValues(
+          top = if (reserveTopToggleSpace) 0.dp else topInsetPadding + extraTopPadding + 16.dp,
+          bottom = navBarBottomPadding + 48.dp,
         ),
-    state = lazyListState,
-    contentPadding =
-      PaddingValues(
-        top = statusBarTopPadding + extraTopPadding + 16.dp,
-        bottom = navBarBottomPadding + 48.dp,
-      ),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    items(items = visibleDestinations, key = { it.name }, contentType = { "MainDestination" }) {
-      destination ->
-      val selected =
-        if (destination == MainDestination.Home) {
-          selectedDestination == destination && displayedActiveSource == null
-        } else {
-          selectedDestination == destination
-        }
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      items(items = visibleDestinations, key = { it.name }, contentType = { "MainDestination" }) {
+        destination ->
+        val selected =
+          if (destination == MainDestination.Home) {
+            selectedDestination == destination && displayedActiveSource == null
+          } else {
+            selectedDestination == destination
+          }
 
-      ActionTooltip(label = stringResource(destination.label), modifier = Modifier.animateItem()) {
-        NavigationRailItem(
-          selected = selected,
-          onClick = {
-            handleDrawerActions(
-              actions = resolveDrawerDestinationClick(destination, selectedDestination),
-              dispatch = dispatch,
-              onDestinationSelected = onDestinationSelected,
-              dismissOnSelection = dismissOnSelection,
-              closeDrawer = closeDrawer,
-            )
-          },
-          icon = {
-            val icon = if (selected) destination.selectedIcon else destination.icon
-            Icon(
-              modifier = Modifier.requiredSize(20.dp),
-              imageVector = icon,
-              contentDescription = stringResource(destination.label),
-            )
-          },
-          label = null,
-          colors = navigationRailItemColors,
-        )
-      }
-    }
-
-    if (state.pinnedSources.isNotEmpty()) {
-      item(key = "PinnedSourcesDivider", contentType = "Divider") {
-        Spacer(Modifier.requiredHeight(16.dp))
-
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(horizontal = 16.dp)
-              .height(DividerDefaults.Thickness)
-              .drawBehind { drawRect(colorScheme.outlineVariant) }
-        )
-
-        Spacer(Modifier.requiredHeight(16.dp))
-      }
-
-      items(
-        items = state.pinnedSources,
-        key = { "PinnedSource:${it.id}" },
-        contentType = { it.sourceType },
-      ) { source ->
-        val selected = displayedActiveSource?.id == source.id
-        Box(modifier = Modifier.padding(bottom = 8.dp)) {
-          PinnedSourceIcon(
-            source = source,
+        ActionTooltip(
+          label = stringResource(destination.label),
+          modifier = Modifier.animateItem(),
+        ) {
+          NavigationRailItem(
             selected = selected,
-            hasActiveSource = displayedActiveSource != null,
-            surfaceColorProvider = canvasSurfaceColorProvider,
-            onClick = { onSourceClick(source) },
-            onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(source)) },
-            onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(source)) },
-            onEditClick = {
-              when (source) {
-                is Feed -> openFeedInfoSheet(source.id)
-                is FeedGroup -> groupToRename = source
-              }
+            onClick = {
+              handleDrawerActions(
+                actions = resolveDrawerDestinationClick(destination, selectedDestination),
+                dispatch = dispatch,
+                onDestinationSelected = onDestinationSelected,
+                dismissOnSelection = dismissOnSelection,
+                closeDrawer = closeDrawer,
+              )
             },
-            onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(source)) },
-          )
-        }
-      }
-    }
-
-    if (state.feedGroups.isNotEmpty() || feeds.itemCount > 0) {
-      item(key = "AllSourcesDivider", contentType = "Divider") {
-        Spacer(Modifier.requiredHeight(16.dp))
-
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(horizontal = 16.dp)
-              .height(DividerDefaults.Thickness)
-              .drawBehind { drawRect(colorScheme.outlineVariant) }
-        )
-
-        Spacer(Modifier.requiredHeight(16.dp))
-      }
-
-      items(
-        items = state.feedGroups,
-        key = { "CollapsedGroup:${it.id}" },
-        contentType = { SourceType.FeedGroup },
-      ) { group ->
-        val selected = displayedActiveSource?.id == group.id
-        Box(modifier = Modifier.padding(bottom = 8.dp)) {
-          SourceIcon(
-            source = group,
-            selected = selected,
-            hasActiveSource = displayedActiveSource != null,
-            surfaceColorProvider = canvasSurfaceColorProvider,
-            onClick = { onSourceClick(group) },
-            onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(group)) },
-            onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(group)) },
-            onEditClick = { groupToRename = group },
-            onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(group)) },
+            icon = {
+              val icon = if (selected) destination.selectedIcon else destination.icon
+              Icon(
+                modifier = Modifier.requiredSize(20.dp),
+                imageVector = icon,
+                contentDescription = stringResource(destination.label),
+              )
+            },
+            label = null,
+            colors = navigationRailItemColors,
           )
         }
       }
 
-      items(
-        count = feeds.itemCount,
-        key = feeds.itemKey { "CollapsedFeed:${it.id}" },
-        contentType = { SourceType.Feed },
-      ) { index ->
-        val feed = feeds[index]
-        if (feed != null) {
-          val selected = displayedActiveSource?.id == feed.id
+      if (state.pinnedSources.isNotEmpty()) {
+        item(key = "PinnedSourcesDivider", contentType = "Divider") {
+          Spacer(Modifier.requiredHeight(16.dp))
+
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(DividerDefaults.Thickness)
+                .drawBehind { drawRect(colorScheme.outlineVariant) }
+          )
+
+          Spacer(Modifier.requiredHeight(16.dp))
+        }
+
+        items(
+          items = state.pinnedSources,
+          key = { "PinnedSource:${it.id}" },
+          contentType = { it.sourceType },
+        ) { source ->
+          val selected = displayedActiveSource?.id == source.id
           Box(modifier = Modifier.padding(bottom = 8.dp)) {
-            SourceIcon(
-              source = feed,
+            PinnedSourceIcon(
+              source = source,
               selected = selected,
               hasActiveSource = displayedActiveSource != null,
               surfaceColorProvider = canvasSurfaceColorProvider,
-              onClick = { onSourceClick(feed) },
-              onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(feed)) },
-              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(feed)) },
-              onEditClick = { openFeedInfoSheet(feed.id) },
-              onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(feed)) },
+              onClick = { onSourceClick(source) },
+              onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(source)) },
+              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(source)) },
+              onEditClick = {
+                when (source) {
+                  is Feed -> openFeedInfoSheet(source.id)
+                  is FeedGroup -> groupToRename = source
+                }
+              },
+              onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(source)) },
             )
+          }
+        }
+      }
+
+      if (state.feedGroups.isNotEmpty() || feeds.itemCount > 0) {
+        item(key = "AllSourcesDivider", contentType = "Divider") {
+          Spacer(Modifier.requiredHeight(16.dp))
+
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(DividerDefaults.Thickness)
+                .drawBehind { drawRect(colorScheme.outlineVariant) }
+          )
+
+          Spacer(Modifier.requiredHeight(16.dp))
+        }
+
+        items(
+          items = state.feedGroups,
+          key = { "CollapsedGroup:${it.id}" },
+          contentType = { SourceType.FeedGroup },
+        ) { group ->
+          val selected = displayedActiveSource?.id == group.id
+          Box(modifier = Modifier.padding(bottom = 8.dp)) {
+            SourceIcon(
+              source = group,
+              selected = selected,
+              hasActiveSource = displayedActiveSource != null,
+              surfaceColorProvider = canvasSurfaceColorProvider,
+              onClick = { onSourceClick(group) },
+              onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(group)) },
+              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(group)) },
+              onEditClick = { groupToRename = group },
+              onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(group)) },
+            )
+          }
+        }
+
+        items(
+          count = feeds.itemCount,
+          key = feeds.itemKey { "CollapsedFeed:${it.id}" },
+          contentType = { SourceType.Feed },
+        ) { index ->
+          val feed = feeds[index]
+          if (feed != null) {
+            val selected = displayedActiveSource?.id == feed.id
+            Box(modifier = Modifier.padding(bottom = 8.dp)) {
+              SourceIcon(
+                source = feed,
+                selected = selected,
+                hasActiveSource = displayedActiveSource != null,
+                surfaceColorProvider = canvasSurfaceColorProvider,
+                onClick = { onSourceClick(feed) },
+                onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(feed)) },
+                onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(feed)) },
+                onEditClick = { openFeedInfoSheet(feed.id) },
+                onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(feed)) },
+              )
+            }
           }
         }
       }

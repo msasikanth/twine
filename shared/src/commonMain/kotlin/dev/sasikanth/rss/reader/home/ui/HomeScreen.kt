@@ -832,7 +832,7 @@ private fun HomeContent(
             showBackButton =
               !hasInlineNavigation && !isFoldablePaneLayout && latestState.activeSource != null,
             isDrawerOpen = isDrawerOpen,
-            onMenuClicked = onMenuClicked,
+            onMenuClicked = if (hasInlineNavigation) null else onMenuClicked,
             onBackClicked = onHomeSelected,
             onShowPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(true)) },
             onApplyPostsSortFilter = { postsType, postsSortOrder ->

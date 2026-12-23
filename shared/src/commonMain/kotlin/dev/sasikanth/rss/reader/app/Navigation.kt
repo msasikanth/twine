@@ -393,14 +393,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               onMenuClicked = openDrawer,
               modifier = screenModifier,
               isFoldablePaneLayout = floatingDrawerEnabled,
-              isDrawerOpen =
-                if (floatingDrawerEnabled) {
-                  foldablePaneHostState.isDrawerOpen
-                } else if (floatingPaneEnabled) {
-                  isSideNavigationExpanded.value
-                } else {
-                  false
-                },
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
               onPostsAvailabilityChanged = { foldablePaneHostState.homePostsAvailability = it },
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&

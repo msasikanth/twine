@@ -109,14 +109,15 @@ internal fun HomeTopAppBar(
   var showConfirmDialog by remember { mutableStateOf(false) }
 
   val colorScheme = AppTheme.colorScheme
+  val hasNavigationIcon = showBackButton || onMenuClicked != null
   TopAppBar(
     expandedHeight =
       TopAppBarDefaults.TopAppBarExpandedHeight * LocalAppFontScale.current.coerceAtLeast(1f),
     modifier = modifier,
     contentPadding = PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
-    title = { SourceInfo(source = source) },
+    title = { SourceInfo(source = source, hasNavigationIcon = hasNavigationIcon) },
     navigationIcon = {
-      if (showBackButton || onMenuClicked != null) {
+      if (hasNavigationIcon) {
         val icon =
           when {
             showBackButton -> TwineIcons.ArrowBack
@@ -247,10 +248,10 @@ internal fun HomeTopAppBar(
 }
 
 @Composable
-private fun SourceInfo(source: Source?, modifier: Modifier = Modifier) {
+private fun SourceInfo(source: Source?, hasNavigationIcon: Boolean, modifier: Modifier = Modifier) {
   val colorScheme = AppTheme.colorScheme
   AnimatedContent(
-    modifier = modifier.fillMaxWidth().padding(start = 12.dp),
+    modifier = modifier.fillMaxWidth().padding(start = if (hasNavigationIcon) 12.dp else 8.dp),
     targetState = source,
     contentKey = { it?.id },
     contentAlignment = Alignment.CenterStart,
