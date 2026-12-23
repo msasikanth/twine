@@ -26,6 +26,7 @@ import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.dateStringToEpochMillis
 import dev.sasikanth.rss.reader.util.decodeHTMLString
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
@@ -154,6 +155,8 @@ class JsonFeedParser(
 
         return@withContext feedPayload
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(throwable = e) { "Failed to parse the feed" }
       throw IllegalStateException(e.stackTraceToString())

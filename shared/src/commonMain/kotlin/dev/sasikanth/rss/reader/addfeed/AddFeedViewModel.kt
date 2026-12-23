@@ -287,6 +287,7 @@ class AddFeedViewModel(
               }
               _effects.emit(AddFeedEffect.RequestInAppRating)
             } catch (e: Exception) {
+              if (e is CancellationException) throw e
               handleDatabaseErrors(FeedAddResult.DatabaseError(e), feedLink)
             }
           }

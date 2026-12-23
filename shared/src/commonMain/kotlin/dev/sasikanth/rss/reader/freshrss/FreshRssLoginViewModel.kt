@@ -181,6 +181,8 @@ class FreshRssLoginViewModel(
         Logger.d { "FreshRSS login: user saved, finishing login" }
         verifiedUserInfo = null
         _state.update { it.copy(password = "", isLoading = false, loginSuccess = true) }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Logger.e(e) { "FreshRSS login: failed to clear data and save user" }
         _state.update {

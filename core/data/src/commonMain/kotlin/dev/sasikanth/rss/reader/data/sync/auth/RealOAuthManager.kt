@@ -30,6 +30,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.isSuccess
 import io.ktor.http.parseQueryString
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -261,6 +262,8 @@ class RealOAuthManager(
       }
 
       OAuthResult.Success
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       Logger.e("AuthError", e)
       OAuthResult.Failure(serviceType = pending.serviceType, message = e.message)
