@@ -334,20 +334,14 @@ internal fun MainScreen(
 
   if (mainCommandBridge != null) {
     val currentNavigateToDestination by rememberUpdatedState(navigateToDestination)
-    val currentSelectedDestination by rememberUpdatedState(selectedDestination)
     SideEffect { mainCommandBridge.activeDestination = selectedDestination }
     LaunchedEffect(mainCommandBridge, feedsViewModel) {
       mainCommandBridge.pendingDestination.collect { request ->
         if (request != null) {
-          if (
-            request.destination == MainDestination.Home &&
-              currentSelectedDestination == MainDestination.Home &&
-              request.resetHomeSource
-          ) {
+          if (request.destination == MainDestination.Home && request.resetHomeSource) {
             feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
-          } else {
-            currentNavigateToDestination(request.destination)
           }
+          currentNavigateToDestination(request.destination)
           if (drawerState.targetValue == DrawerValue.Open) {
             scope.launch { drawerState.close() }
           }
@@ -414,6 +408,7 @@ internal fun MainScreen(
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
         wrapExpandedInFloatingPane = hasInlineNavigation && foldablePaneHostState != null,
+        onToggleExpand = if (hasInlineNavigation) openDrawer else null,
       )
     }
 
@@ -437,7 +432,7 @@ internal fun MainScreen(
           modifier
             .fillMaxSize()
             .inlineNavigationSwipeGesture(
-              enabled = !isModalOpen,
+              enabled = !isModalOpen && platform !is Platform.Desktop,
               isExpanded = isSideNavigationExpanded,
               isRtl = isRtl,
               distanceThresholdPx = with(density) { 48.dp.toPx() },
@@ -524,8 +519,9 @@ internal fun MainScreen(
           modifier = modifier,
           drawerState = drawerState,
           gesturesEnabled =
-            drawerState.targetValue == DrawerValue.Open ||
-              (selectedDestination == MainDestination.Home && !hasActiveSource),
+            platform !is Platform.Desktop &&
+              (drawerState.targetValue == DrawerValue.Open ||
+                (selectedDestination == MainDestination.Home && !hasActiveSource)),
           drawerContent = {
             MaterialTheme(motionScheme = TwineMotionScheme) {
               val colorScheme = AppTheme.colorScheme

@@ -255,12 +255,11 @@ class AddFeedViewModel(
           is FeedFetchResult.TooManyRedirects -> {
             _state.update { it.copy(error = AddFeedErrorType.TooManyRedirects) }
           }
+          is FeedFetchResult.NotModified -> Unit
           is FeedFetchResult.Success -> {
             val feedPayload = feedFetchResult.feedPayload
             try {
-              val showWebsiteFavIcon =
-                settingsRepository.showFeedFavIcon.first() &&
-                  !UrlUtils.prefersFeedProvidedIcon(feedPayload.link)
+              val showWebsiteFavIcon = !UrlUtils.prefersFeedProvidedIcon(feedPayload.link)
               val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
               val globalNotificationsEnabled = settingsRepository.enableNotifications.first()
               val feedId =
@@ -288,6 +287,7 @@ class AddFeedViewModel(
               }
               _effects.emit(AddFeedEffect.RequestInAppRating)
             } catch (e: Exception) {
+              if (e is CancellationException) throw e
               handleDatabaseErrors(FeedAddResult.DatabaseError(e), feedLink)
             }
           }

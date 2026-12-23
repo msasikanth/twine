@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -48,6 +49,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -57,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,6 +95,9 @@ import dev.sasikanth.rss.reader.components.LocalNetworkPermissionDialog
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TextField
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.groupselection.ui.CreateGroupStepContent
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionStepContent
@@ -104,6 +110,7 @@ import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.removeLineBreaks
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.addFeedAddedSubtitle
@@ -253,20 +260,35 @@ private fun AddFeedContent(
       ) { step ->
         when (step) {
           AddFeedStep.FeedLink -> {
+            val scrollState = rememberScrollState()
+            val scrollbarHoverState = rememberScrollbarHoverState()
             Column(modifier = Modifier.fillMaxWidth()) {
-              Column(
+              Box(
                 modifier =
                   Modifier.weight(1f, fill = false)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp)
+                    .trackScrollbarHover(scrollbarHoverState)
               ) {
-                FeedLinkStep(
-                  state = state,
-                  feedLink = feedLink,
-                  onFeedLinkChanged = { feedLink = it },
-                  isSheetSettled = sheetState.currentValue == SheetValue.Expanded,
-                  dispatch = dispatch,
+                Column(
+                  modifier =
+                    Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 24.dp)
+                ) {
+                  FeedLinkStep(
+                    state = state,
+                    feedLink = feedLink,
+                    onFeedLinkChanged = { feedLink = it },
+                    sheetState = sheetState,
+                    dispatch = dispatch,
+                  )
+                }
+
+                VerticalScrollbar(
+                  scrollState = scrollState,
+                  hoverState = scrollbarHoverState,
+                  modifier =
+                    Modifier.align(Alignment.CenterEnd)
+                      .fillMaxHeight()
+                      .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
                 )
               }
 
@@ -283,22 +305,37 @@ private fun AddFeedContent(
           }
           AddFeedStep.FeedDetails -> {
             val detailsFeed = addedFeed ?: return@AnimatedContent
+            val scrollState = rememberScrollState()
+            val scrollbarHoverState = rememberScrollbarHoverState()
             Column(modifier = Modifier.fillMaxWidth()) {
-              Column(
+              Box(
                 modifier =
                   Modifier.weight(1f, fill = false)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp)
+                    .trackScrollbarHover(scrollbarHoverState)
               ) {
-                FeedDetailsStep(
-                  state = state,
-                  addedFeed = detailsFeed,
-                  dispatch = dispatch,
-                  onOpenGroupSelection = { selectedIds ->
-                    draftSelectedGroupIds = selectedIds
-                    postAddSubStep = AddFeedStep.GroupSelection
-                  },
+                Column(
+                  modifier =
+                    Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 24.dp)
+                ) {
+                  FeedDetailsStep(
+                    state = state,
+                    addedFeed = detailsFeed,
+                    dispatch = dispatch,
+                    onOpenGroupSelection = { selectedIds ->
+                      draftSelectedGroupIds = selectedIds
+                      postAddSubStep = AddFeedStep.GroupSelection
+                    },
+                  )
+                }
+
+                VerticalScrollbar(
+                  scrollState = scrollState,
+                  hoverState = scrollbarHoverState,
+                  modifier =
+                    Modifier.align(Alignment.CenterEnd)
+                      .fillMaxHeight()
+                      .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
                 )
               }
 
@@ -352,17 +389,19 @@ private fun ColumnScope.FeedLinkStep(
   state: AddFeedState,
   feedLink: TextFieldValue,
   onFeedLinkChanged: (TextFieldValue) -> Unit,
-  isSheetSettled: Boolean,
+  sheetState: SheetState,
   dispatch: (AddFeedEvent) -> Unit,
 ) {
   val feedLinkFocus = remember { FocusRequester() }
   val isLoading = state.feedFetchingState == FeedFetchingState.Loading
 
   // Requesting focus while the sheet is still sliding up brings the keyboard in first.
-  LaunchedEffect(isSheetSettled) {
-    if (isSheetSettled) {
-      feedLinkFocus.requestFocus()
-    }
+  LaunchedEffect(sheetState) {
+    snapshotFlow {
+        sheetState.currentValue == SheetValue.Expanded && !sheetState.isAnimationRunning
+      }
+      .first { it }
+    feedLinkFocus.requestFocus()
   }
 
   StepHeader(

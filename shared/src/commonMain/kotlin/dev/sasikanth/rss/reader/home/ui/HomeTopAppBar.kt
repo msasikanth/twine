@@ -27,7 +27,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,7 +73,6 @@ import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
-import twine.shared.generated.resources.appBarAllFeeds
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.buttonConfirm
 import twine.shared.generated.resources.buttonGoBack
@@ -113,14 +111,15 @@ internal fun HomeTopAppBar(
   var showConfirmDialog by remember { mutableStateOf(false) }
 
   val colorScheme = AppTheme.colorScheme
+  val hasNavigationIcon = showBackButton || onMenuClicked != null
   TopAppBar(
     expandedHeight =
       TopAppBarDefaults.TopAppBarExpandedHeight * LocalAppFontScale.current.coerceAtLeast(1f),
     modifier = modifier,
     contentPadding = PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
-    title = { SourceInfo(source = source) },
+    title = { SourceInfo(source = source, hasNavigationIcon = hasNavigationIcon) },
     navigationIcon = {
-      if (showBackButton || onMenuClicked != null) {
+      if (hasNavigationIcon) {
         val icon =
           when {
             showBackButton -> TwineIcons.ArrowBack
@@ -253,10 +252,10 @@ internal fun HomeTopAppBar(
 }
 
 @Composable
-private fun SourceInfo(source: Source?, modifier: Modifier = Modifier) {
+private fun SourceInfo(source: Source?, hasNavigationIcon: Boolean, modifier: Modifier = Modifier) {
   val colorScheme = AppTheme.colorScheme
   AnimatedContent(
-    modifier = modifier.fillMaxWidth().padding(start = 12.dp),
+    modifier = modifier.fillMaxWidth().padding(start = if (hasNavigationIcon) 12.dp else 8.dp),
     targetState = source,
     contentKey = { it?.id },
     contentAlignment = Alignment.CenterStart,
@@ -267,32 +266,20 @@ private fun SourceInfo(source: Source?, modifier: Modifier = Modifier) {
     },
     label = "SourceInfo",
   ) { targetSource ->
-    Column(modifier = Modifier.fillMaxWidth()) {
-      val title =
-        when (targetSource) {
-          is Feed -> targetSource.name
-          is FeedGroup -> targetSource.name
-          else -> stringResource(Res.string.screenHome)
-        }
-
-      Text(
-        modifier = Modifier.basicMarquee(),
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        color = { colorScheme.onSurface },
-        maxLines = 1,
-      )
-
-      if (targetSource == null) {
-        Text(
-          modifier = Modifier.basicMarquee(),
-          text = stringResource(Res.string.appBarAllFeeds),
-          style = MaterialTheme.typography.bodySmall,
-          color = { colorScheme.onSurfaceVariant },
-          maxLines = 1,
-        )
+    val title =
+      when (targetSource) {
+        is Feed -> targetSource.name
+        is FeedGroup -> targetSource.name
+        else -> stringResource(Res.string.screenHome)
       }
-    }
+
+    Text(
+      modifier = Modifier.basicMarquee(),
+      text = title,
+      style = MaterialTheme.typography.titleMedium,
+      color = { colorScheme.onSurface },
+      maxLines = 1,
+    )
   }
 }
 

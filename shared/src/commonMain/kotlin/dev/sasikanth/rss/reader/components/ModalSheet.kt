@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,12 +29,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +46,7 @@ import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.ui.TwineSheetMotionScheme
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -72,33 +76,53 @@ internal fun ModalSheet(
 ) {
   val isDesktop = platform is Platform.Desktop
   val coroutineScope = rememberCoroutineScope()
+  val parentMotionScheme = MaterialTheme.motionScheme
+  val parentIndication = LocalIndication.current
 
   SuppressShortcuts()
 
-  ModalBottomSheet(
-    modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-    onDismissRequest = onDismissRequest,
-    containerColor = containerColor,
-    contentColor = contentColor,
-    contentWindowInsets = {
-      contentWindowInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
-    },
-    sheetState = sheetState,
-    dragHandle = if (isDesktop) null else ({ BottomSheetDefaults.DragHandle() }),
-  ) {
-    if (isDesktop) {
-      Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-        CircularIconButton(
-          modifier = Modifier.align(Alignment.CenterEnd),
-          icon = TwineIcons.Close,
-          label = stringResource(Res.string.buttonClose),
-          onClick = {
-            coroutineScope.launch { sheetState.hide() }.invokeOnCompletion { onDismissRequest() }
-          },
-        )
+  MaterialTheme(motionScheme = TwineSheetMotionScheme) {
+    ModalBottomSheet(
+      modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+      onDismissRequest = onDismissRequest,
+      containerColor = containerColor,
+      contentColor = contentColor,
+      contentWindowInsets = {
+        contentWindowInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+      },
+      sheetState = sheetState,
+      sheetGesturesEnabled = !isDesktop,
+      dragHandle =
+        if (isDesktop) null
+        else
+          ({
+            MaterialTheme(motionScheme = parentMotionScheme) {
+              CompositionLocalProvider(LocalIndication provides parentIndication) {
+                BottomSheetDefaults.DragHandle()
+              }
+            }
+          }),
+    ) {
+      MaterialTheme(motionScheme = parentMotionScheme) {
+        CompositionLocalProvider(LocalIndication provides parentIndication) {
+          if (isDesktop) {
+            Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+              CircularIconButton(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                icon = TwineIcons.Close,
+                label = stringResource(Res.string.buttonClose),
+                onClick = {
+                  coroutineScope
+                    .launch { sheetState.hide() }
+                    .invokeOnCompletion { onDismissRequest() }
+                },
+              )
+            }
+          }
+
+          content()
+        }
       }
     }
-
-    content()
   }
 }

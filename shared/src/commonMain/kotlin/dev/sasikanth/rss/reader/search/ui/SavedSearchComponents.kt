@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -44,7 +45,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,13 +55,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
+import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.SubHeader
@@ -86,12 +90,15 @@ import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
+import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentMapOf
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
+import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.postsToday
 import twine.shared.generated.resources.postsUnread
 import twine.shared.generated.resources.savedSearchDelete
@@ -168,67 +175,103 @@ private fun SavedSearchRow(
   val colorScheme = AppTheme.colorScheme
   val summary = buildSavedSearchSummary(savedSearch = savedSearch, sourceName = sourceName)
   var menuExpanded by remember { mutableStateOf(false) }
+  var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
 
-  Row(
-    modifier =
-      Modifier.fillMaxWidth()
-        .clickable(onClick = onClick)
-        .padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  Box(
+    modifier = Modifier.fillMaxWidth().onPointerContextMenu { offset -> contextMenuOffset = offset }
   ) {
-    Icon(
-      imageVector = TwineIcons.Search,
-      contentDescription = null,
-      tint = colorScheme.onSurfaceVariant,
-      modifier = Modifier.requiredSize(20.dp),
-    )
-
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(
-        text = savedSearch.name,
-        style = MaterialTheme.typography.titleSmall,
-        color = colorScheme.onSurface,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .clickable(onClick = onClick)
+          .padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Icon(
+        imageVector = TwineIcons.Search,
+        contentDescription = null,
+        tint = colorScheme.onSurfaceVariant,
+        modifier = Modifier.requiredSize(20.dp),
       )
-      if (summary.isNotEmpty()) {
+
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-          text = summary,
-          style = MaterialTheme.typography.bodySmall,
-          color = colorScheme.onSurfaceVariant,
+          text = savedSearch.name,
+          style = MaterialTheme.typography.titleSmall,
+          color = colorScheme.onSurface,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        if (summary.isNotEmpty()) {
+          Text(
+            text = summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+
+      Box {
+        IconButton(
+          icon = TwineIcons.MoreVert,
+          contentDescription = stringResource(Res.string.moreMenuOptions),
+          tint = colorScheme.onSurfaceVariant,
+          onClick = { menuExpanded = true },
+        )
+
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+          DropdownMenuItem(
+            text = stringResource(Res.string.savedSearchRename),
+            leadingIcon = TwineIcons.Edit,
+            onClick = {
+              menuExpanded = false
+              onRenameClick()
+            },
+          )
+          DropdownMenuItem(
+            text = stringResource(Res.string.savedSearchDelete),
+            leadingIcon = TwineIcons.DeleteOutline,
+            onClick = {
+              menuExpanded = false
+              onDeleteClick()
+            },
+          )
+        }
       }
     }
 
-    Box {
-      IconButton(onClick = { menuExpanded = true }) {
-        Icon(
-          imageVector = TwineIcons.MoreVert,
-          contentDescription = null,
-          tint = colorScheme.onSurfaceVariant,
-        )
-      }
-
-      DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-        DropdownMenuItem(
-          text = stringResource(Res.string.savedSearchRename),
-          leadingIcon = TwineIcons.Edit,
-          onClick = {
-            menuExpanded = false
-            onRenameClick()
-          },
-        )
-        DropdownMenuItem(
-          text = stringResource(Res.string.savedSearchDelete),
-          leadingIcon = TwineIcons.DeleteOutline,
-          onClick = {
-            menuExpanded = false
-            onDeleteClick()
-          },
-        )
+    contextMenuOffset?.let { offset ->
+      Box(
+        modifier =
+          Modifier.align(Alignment.TopStart).offset {
+            IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
+          }
+      ) {
+        DropdownMenu(
+          expanded = true,
+          onDismissRequest = { contextMenuOffset = null },
+          offset = DpOffset.Zero,
+        ) {
+          DropdownMenuItem(
+            text = stringResource(Res.string.savedSearchRename),
+            leadingIcon = TwineIcons.Edit,
+            onClick = {
+              contextMenuOffset = null
+              onRenameClick()
+            },
+          )
+          DropdownMenuItem(
+            text = stringResource(Res.string.savedSearchDelete),
+            leadingIcon = TwineIcons.DeleteOutline,
+            onClick = {
+              contextMenuOffset = null
+              onDeleteClick()
+            },
+          )
+        }
       }
     }
   }

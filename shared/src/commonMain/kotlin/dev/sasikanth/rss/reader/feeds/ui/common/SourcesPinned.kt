@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.widthIn
@@ -46,26 +47,56 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.components.ActionTooltip
+import dev.sasikanth.rss.reader.components.DropdownMenu
+import dev.sasikanth.rss.reader.components.DropdownMenuDivider
+import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
+import dev.sasikanth.rss.reader.resources.icons.Edit
+import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
+import dev.sasikanth.rss.reader.resources.icons.Pin
+import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.Remove
+import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
+import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.actionRename
+import twine.shared.generated.resources.actionUnpin
+import twine.shared.generated.resources.edit
+import twine.shared.generated.resources.feedOptionRemove
+import twine.shared.generated.resources.markAllAsRead
 
 private val SelectedPinnedSourceShape = SmoothRoundedCornerShape(16.dp)
 private val PinnedSourceIconShape = SmoothRoundedCornerShape(25)
@@ -76,6 +107,10 @@ internal fun LazyListScope.pinnedSources(
   onSourceClick: (Source) -> Unit,
   onPinClick: (Source) -> Unit,
   onPinnedSourceOrderChanged: (List<Source>) -> Unit,
+  onMarkAsReadClick: ((Source) -> Unit)? = null,
+  onFeedEditClick: ((Feed) -> Unit)? = null,
+  onRenameGroupClick: ((FeedGroup) -> Unit)? = null,
+  onRemoveSourceClick: ((Source) -> Unit)? = null,
 ) {
   if (pinnedSources.isNotEmpty()) {
     item(key = "PinnedSourcesRow", contentType = "PinnedSourcesRow") {
@@ -91,8 +126,13 @@ internal fun LazyListScope.pinnedSources(
           },
         )
 
+      val scrollbarHoverState = rememberScrollbarHoverState()
       Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).animateItem()
+        modifier =
+          Modifier.fillMaxWidth()
+            .padding(top = 12.dp, bottom = 16.dp)
+            .animateItem()
+            .trackScrollbarHover(scrollbarHoverState)
       ) {
         LazyRow(
           state = lazyListState,
@@ -108,18 +148,33 @@ internal fun LazyListScope.pinnedSources(
             ReorderableItem(state = reorderableLazyRowState, key = "PinnedSource: ${source.id}") {
               isDragging ->
               val interactionSource = remember { MutableInteractionSource() }
+              val dragModifier =
+                if (platform is Platform.Desktop) {
+                  Modifier.draggableHandle(
+                      onDragStarted = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                      },
+                      interactionSource = interactionSource,
+                    )
+                    .pointerHoverIcon(PointerIcon.Hand)
+                } else {
+                  Modifier.longPressDraggableHandle(
+                    onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    interactionSource = interactionSource,
+                  )
+                }
 
               PinnedSourceItem(
                 source = source,
                 selected = activeSource?.id == source.id,
                 onSourceClick = onSourceClick,
                 onRemoveClick = onPinClick,
+                onMarkAsReadClick = onMarkAsReadClick,
+                onFeedEditClick = onFeedEditClick,
+                onRenameGroupClick = onRenameGroupClick,
+                onRemoveSourceClick = onRemoveSourceClick,
                 isDragging = isDragging,
-                modifier =
-                  Modifier.longPressDraggableHandle(
-                    onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                    interactionSource = interactionSource,
-                  ),
+                modifier = dragModifier,
               )
             }
           }
@@ -127,6 +182,7 @@ internal fun LazyListScope.pinnedSources(
 
         HorizontalScrollbar(
           listState = lazyListState,
+          hoverState = scrollbarHoverState,
           modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 16.dp),
         )
       }
@@ -140,6 +196,10 @@ private fun PinnedSourceItem(
   selected: Boolean,
   onSourceClick: (Source) -> Unit,
   onRemoveClick: (Source) -> Unit,
+  onMarkAsReadClick: ((Source) -> Unit)?,
+  onFeedEditClick: ((Feed) -> Unit)?,
+  onRenameGroupClick: ((FeedGroup) -> Unit)?,
+  onRemoveSourceClick: ((Source) -> Unit)?,
   isDragging: Boolean,
   modifier: Modifier = Modifier,
 ) {
@@ -154,104 +214,204 @@ private fun PinnedSourceItem(
       selectionAlpha.animateTo(targetSelectionAlpha)
     }
   }
+  var showContextMenu by remember { mutableStateOf(false) }
+  var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
+  val unpinLabel = stringResource(Res.string.actionUnpin)
 
-  Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(modifier = modifier.requiredSize(64.dp), contentAlignment = Alignment.Center) {
-      Box(
-        modifier =
-          Modifier.requiredSize(56.dp).drawWithCache {
-            val outline = SelectedPinnedSourceShape.createOutline(size, layoutDirection, this)
-            onDrawBehind {
-              val alpha = selectionAlpha.value
-              if (alpha > 0f) {
-                drawOutline(outline, colorScheme.primaryContainer.copy(alpha = alpha))
+  Box(
+    modifier =
+      Modifier.onPointerContextMenu { offset ->
+        contextMenuOffset = offset
+        showContextMenu = true
+      }
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Box(modifier = modifier.requiredSize(64.dp), contentAlignment = Alignment.Center) {
+        Box(
+          modifier =
+            Modifier.requiredSize(56.dp).drawWithCache {
+              val outline = SelectedPinnedSourceShape.createOutline(size, layoutDirection, this)
+              onDrawBehind {
+                val alpha = selectionAlpha.value
+                if (alpha > 0f) {
+                  drawOutline(outline, colorScheme.primaryContainer.copy(alpha = alpha))
+                }
+              }
+            }
+        )
+
+        ActionTooltip(label = source.name) {
+          Box(
+            modifier =
+              Modifier.requiredSize(48.dp)
+                .drawWithCache {
+                  val outline = PinnedSourceIconShape.createOutline(size, layoutDirection, this)
+                  val strokeWidth = 1.dp.toPx()
+                  val halfStroke = strokeWidth / 2f
+                  val borderStroke = Stroke(width = strokeWidth)
+                  val borderPath =
+                    buildSmoothRectPath(
+                      size = size,
+                      radiusPx = size.minDimension * 0.25f,
+                      inset = halfStroke,
+                    )
+                  onDrawWithContent {
+                    drawOutline(outline, colorScheme.backdrop)
+                    drawContent()
+                    drawPath(
+                      path = borderPath,
+                      color = colorScheme.outlineVariant,
+                      style = borderStroke,
+                    )
+                  }
+                }
+                .clip(PinnedSourceIconShape)
+                .clickable(enabled = !isDragging) { onSourceClick(source) },
+            contentAlignment = Alignment.Center,
+          ) {
+            when (source) {
+              is Feed -> {
+                FeedIcon(
+                  icon = source.icon,
+                  homepageLink = source.homepageLink,
+                  showFeedFavIcon = source.showFeedFavIcon,
+                  contentDescription = null,
+                  modifier = Modifier.requiredSize(48.dp),
+                )
+              }
+              is FeedGroup -> {
+                FeedGroupIconGrid(
+                  feedHomepageLinks = source.feedHomepageLinks,
+                  feedIconLinks = source.feedIconLinks,
+                  feedShowFavIconSettings = source.feedShowFavIconSettings,
+                  modifier = Modifier.requiredSize(48.dp),
+                )
               }
             }
           }
-      )
+        }
 
-      Box(
-        modifier =
-          Modifier.requiredSize(48.dp)
-            .drawWithCache {
-              val outline = PinnedSourceIconShape.createOutline(size, layoutDirection, this)
-              val strokeWidth = 1.dp.toPx()
-              val halfStroke = strokeWidth / 2f
-              val borderStroke = Stroke(width = strokeWidth)
-              val borderPath =
-                buildSmoothRectPath(
-                  size = size,
-                  radiusPx = size.minDimension * 0.25f,
-                  inset = halfStroke,
-                )
-              onDrawWithContent {
-                drawOutline(outline, colorScheme.backdrop)
-                drawContent()
-                drawPath(
-                  path = borderPath,
-                  color = colorScheme.outlineVariant,
-                  style = borderStroke,
-                )
-              }
+        if (!isDragging) {
+          ActionTooltip(label = unpinLabel, modifier = Modifier.align(Alignment.TopEnd)) {
+            Box(
+              modifier =
+                Modifier.requiredSize(20.dp)
+                  .drawBehind {
+                    drawCircle(color = colorScheme.backdrop, radius = 11.dp.toPx())
+                    drawCircle(color = colorScheme.inverseSurface)
+                  }
+                  .semantics {
+                    role = Role.Button
+                    contentDescription = unpinLabel
+                  }
+                  .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { onRemoveClick(source) },
+                  ),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = TwineIcons.Remove,
+                contentDescription = null,
+                tint = colorScheme.settledInverseOnSurface,
+                modifier = Modifier.padding(4.dp),
+              )
             }
-            .clip(PinnedSourceIconShape)
-            .clickable(enabled = !isDragging) { onSourceClick(source) },
-        contentAlignment = Alignment.Center,
-      ) {
-        when (source) {
-          is Feed -> {
-            FeedIcon(
-              icon = source.icon,
-              homepageLink = source.homepageLink,
-              showFeedFavIcon = source.showFeedFavIcon,
-              contentDescription = null,
-              modifier = Modifier.requiredSize(48.dp),
-            )
-          }
-          is FeedGroup -> {
-            FeedGroupIconGrid(
-              feedHomepageLinks = source.feedHomepageLinks,
-              feedIconLinks = source.feedIconLinks,
-              feedShowFavIconSettings = source.feedShowFavIconSettings,
-              modifier = Modifier.requiredSize(48.dp),
-            )
           }
         }
       }
 
-      if (!isDragging) {
-        Box(
-          modifier =
-            Modifier.align(Alignment.TopEnd)
-              .requiredSize(20.dp)
-              .drawBehind {
-                drawCircle(color = colorScheme.backdrop, radius = 11.dp.toPx())
-                drawCircle(color = colorScheme.inverseSurface)
-              }
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { onRemoveClick(source) },
-              ),
-          contentAlignment = Alignment.Center,
+      Text(
+        modifier = Modifier.widthIn(max = 64.dp),
+        text = source.name,
+        style = MaterialTheme.typography.labelMedium,
+        color = { colorScheme.onSurfaceVariant },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+
+    contextMenuOffset?.let { offset ->
+      Box(
+        modifier =
+          Modifier.align(Alignment.TopStart).offset {
+            IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
+          }
+      ) {
+        DropdownMenu(
+          expanded = showContextMenu,
+          onDismissRequest = {
+            showContextMenu = false
+            contextMenuOffset = null
+          },
+          offset = DpOffset.Zero,
         ) {
-          Icon(
-            imageVector = TwineIcons.Remove,
-            contentDescription = null,
-            tint = colorScheme.settledInverseOnSurface,
-            modifier = Modifier.padding(4.dp),
+          if (onMarkAsReadClick != null) {
+            DropdownMenuItem(
+              text = stringResource(Res.string.markAllAsRead),
+              leadingIcon = TwineIcons.MarkAllAsRead,
+              enabled =
+                when (source) {
+                  is Feed -> source.numberOfUnreadPosts > 0
+                  is FeedGroup -> source.numberOfUnreadPosts > 0
+                  else -> false
+                },
+              onClick = {
+                onMarkAsReadClick(source)
+                showContextMenu = false
+                contextMenuOffset = null
+              },
+            )
+          }
+
+          if (source is Feed && onFeedEditClick != null) {
+            DropdownMenuItem(
+              text = stringResource(Res.string.edit),
+              leadingIcon = TwineIcons.Edit,
+              onClick = {
+                onFeedEditClick(source)
+                showContextMenu = false
+                contextMenuOffset = null
+              },
+            )
+          } else if (source is FeedGroup && onRenameGroupClick != null) {
+            DropdownMenuItem(
+              text = stringResource(Res.string.actionRename),
+              leadingIcon = TwineIcons.Edit,
+              onClick = {
+                onRenameGroupClick(source)
+                showContextMenu = false
+                contextMenuOffset = null
+              },
+            )
+          }
+
+          DropdownMenuItem(
+            text = unpinLabel,
+            leadingIcon = TwineIcons.Pin,
+            onClick = {
+              onRemoveClick(source)
+              showContextMenu = false
+              contextMenuOffset = null
+            },
           )
+
+          if (onRemoveSourceClick != null) {
+            DropdownMenuDivider()
+
+            DropdownMenuItem(
+              text = stringResource(Res.string.feedOptionRemove),
+              leadingIcon = TwineIcons.RemoveFeed,
+              onClick = {
+                onRemoveSourceClick(source)
+                showContextMenu = false
+                contextMenuOffset = null
+              },
+            )
+          }
         }
       }
     }
-
-    Text(
-      modifier = Modifier.widthIn(max = 64.dp),
-      text = source.name,
-      style = MaterialTheme.typography.labelMedium,
-      color = { colorScheme.onSurfaceVariant },
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
   }
 }

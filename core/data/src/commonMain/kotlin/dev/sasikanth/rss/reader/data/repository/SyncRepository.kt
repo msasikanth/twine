@@ -259,6 +259,8 @@ class SyncRepository(
     lastFetchErrorMessage: String?,
     isPaused: Boolean,
     @Suppress("UNUSED_PARAMETER") websiteHost: String?,
+    etag: String?,
+    lastModified: String?,
   ): Feed {
     return Feed(
       id = id,
@@ -287,6 +289,8 @@ class SyncRepository(
       lastFetchErrorType = FeedFetchErrorType.fromCode(lastFetchErrorType),
       lastFetchErrorMessage = lastFetchErrorMessage,
       isPaused = isPaused,
+      etag = etag,
+      lastModified = lastModified,
     )
   }
 }

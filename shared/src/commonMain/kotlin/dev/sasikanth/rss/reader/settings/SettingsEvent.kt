@@ -42,7 +42,7 @@ sealed interface SettingsEvent {
 
   data class ToggleAutoSync(val value: Boolean) : SettingsEvent
 
-  data class ToggleShowFeedFavIcon(val value: Boolean) : SettingsEvent
+  data class ToggleSyncOnAppLaunch(val value: Boolean) : SettingsEvent
 
   data class ToggleShowFeaturedSection(val value: Boolean) : SettingsEvent
 

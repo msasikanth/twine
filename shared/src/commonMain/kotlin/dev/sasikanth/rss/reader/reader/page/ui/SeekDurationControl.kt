@@ -19,7 +19,9 @@ package dev.sasikanth.rss.reader.reader.page.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -31,7 +33,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -94,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.resources.icons.Forward10
 import dev.sasikanth.rss.reader.resources.icons.Forward15
@@ -109,10 +111,13 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -313,7 +318,13 @@ internal fun PlaybackSpeedButton(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val tintProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
+  val isActive = abs(playbackSpeed - 1f) > 0.01f
+  val contentColorState =
+    animateColorAsState(
+      targetValue = if (isActive) colorScheme.primary else colorScheme.onSurfaceVariant,
+      animationSpec = floatingQuickSpring(),
+    )
+  val tintProducer = remember(contentColorState) { ColorProducer { contentColorState.value } }
   val indication =
     remember(tintProducer) { twineSoftPressIndication(bounded = true, color = tintProducer) }
   val currentSpeed by rememberUpdatedState(playbackSpeed)
@@ -339,16 +350,29 @@ internal fun PlaybackSpeedButton(
         targetState = displayedSpeed,
         contentAlignment = Alignment.Center,
         transitionSpec = {
-          (fadeIn() + scaleIn() + slideInVertically()).togetherWith(
-            fadeOut() + scaleOut() + slideOutVertically { it / 2 }
-          )
+          (fadeIn(animationSpec = FloatingEnterEffectSpec) +
+              scaleIn(initialScale = 0.85f, animationSpec = floatingQuickSpring()) +
+              slideInVertically(
+                animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
+              ) {
+                -it / 3
+              })
+            .togetherWith(
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                scaleOut(targetScale = 0.85f, animationSpec = floatingQuickSpring()) +
+                slideOutVertically(
+                  animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
+                ) {
+                  it / 3
+                }
+            )
         },
         label = "PlaybackSpeedLabel",
       ) { targetSpeed ->
         Text(
           text = stringResource(Res.string.playback_speed, targetSpeed),
           style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-          color = colorScheme.onSurfaceVariant,
+          color = { contentColorState.value },
           maxLines = 1,
         )
       }
@@ -393,172 +417,175 @@ private fun <T> LongPressOptionPickerButton(
   val interactionSource = remember { MutableInteractionSource() }
   val dragStepPx = with(density) { DragStepWidth.toPx() }
 
-  Box(
-    modifier =
-      modifier
-        .indication(interactionSource = interactionSource, indication = indication)
-        .semantics {
-          role = Role.Button
-          contentDescription = actionLabel
-          onClick {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            currentOnTap()
-            true
-          }
-          onLongClick {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            highlightedOption = currentOption
-            isHoldingGesture = false
-            isPopupOpen = true
-            true
-          }
-        }
-        .pointerInput(options, isRtl, dragStepPx) {
-          awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (currentEvent.buttons.isSecondaryPressed) {
-              down.consume()
+  ActionTooltip(label = actionLabel, enabled = !isPopupOpen) {
+    Box(
+      modifier =
+        modifier
+          .indication(interactionSource = interactionSource, indication = indication)
+          .semantics {
+            role = Role.Button
+            contentDescription = actionLabel
+            onClick {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              currentOnTap()
+              true
+            }
+            onLongClick {
               haptic.performHapticFeedback(HapticFeedbackType.LongPress)
               highlightedOption = currentOption
               isHoldingGesture = false
               isPopupOpen = true
-              return@awaitEachGesture
+              true
             }
-
-            val press = PressInteraction.Press(down.position)
-            interactionSource.tryEmit(press)
-
-            val touchSlop = viewConfiguration.touchSlop
-            var lastPosition = down.position
-            var longPressTriggered = false
-            var movedBeforeLongPress = false
-
-            try {
-              withTimeout(viewConfiguration.longPressTimeoutMillis) {
-                while (true) {
-                  val event = awaitPointerEvent()
-                  val change = event.changes.firstOrNull { it.id == down.id }
-                  if (change == null) {
-                    interactionSource.tryEmit(PressInteraction.Cancel(press))
-                    return@withTimeout
-                  }
-                  if (!change.pressed) {
-                    change.consume()
-                    interactionSource.tryEmit(PressInteraction.Release(press))
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    currentOnTap()
-                    return@withTimeout
-                  }
-                  lastPosition = change.position
-                  if ((change.position - down.position).getDistance() > touchSlop) {
-                    movedBeforeLongPress = true
-                    interactionSource.tryEmit(PressInteraction.Cancel(press))
-                    return@withTimeout
-                  }
-                }
-              }
-            } catch (_: PointerEventTimeoutCancellationException) {
-              longPressTriggered = true
-            }
-
-            if (!longPressTriggered || movedBeforeLongPress) {
-              return@awaitEachGesture
-            }
-
-            interactionSource.tryEmit(PressInteraction.Release(press))
+          }
+          .onPointerContextMenu {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-
-            val startOption = currentOption
-            val startIndex = options.indexOf(startOption).coerceAtLeast(0)
-            val anchorX = lastPosition.x
-            var hasDraggedBeyondSlop = false
-
-            highlightedOption = startOption
-            isHoldingGesture = true
+            highlightedOption = currentOption
+            isHoldingGesture = false
             isPopupOpen = true
-
-            while (true) {
-              val event = awaitPointerEvent()
-              val change = event.changes.firstOrNull { it.id == down.id }
-              if (change == null) {
-                isHoldingGesture = false
-                isPopupOpen = false
-                break
+          }
+          .pointerInput(options, isRtl, dragStepPx) {
+            awaitEachGesture {
+              val down = awaitFirstDown(requireUnconsumed = true)
+              if (currentEvent.buttons.isSecondaryPressed) {
+                return@awaitEachGesture
               }
-              if (!change.pressed) {
-                change.consume()
-                isHoldingGesture = false
-                if (hasDraggedBeyondSlop) {
-                  val committed = highlightedOption
-                  if (committed != currentOption) {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    currentOnOptionSelected(committed)
+
+              val press = PressInteraction.Press(down.position)
+              interactionSource.tryEmit(press)
+
+              val touchSlop = viewConfiguration.touchSlop
+              var lastPosition = down.position
+              var longPressTriggered = false
+              var movedBeforeLongPress = false
+
+              try {
+                withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                  while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null) {
+                      interactionSource.tryEmit(PressInteraction.Cancel(press))
+                      return@withTimeout
+                    }
+                    if (!change.pressed) {
+                      change.consume()
+                      interactionSource.tryEmit(PressInteraction.Release(press))
+                      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      currentOnTap()
+                      return@withTimeout
+                    }
+                    lastPosition = change.position
+                    if ((change.position - down.position).getDistance() > touchSlop) {
+                      movedBeforeLongPress = true
+                      interactionSource.tryEmit(PressInteraction.Cancel(press))
+                      return@withTimeout
+                    }
                   }
-                  isPopupOpen = false
                 }
-                break
+              } catch (_: PointerEventTimeoutCancellationException) {
+                longPressTriggered = true
               }
 
-              change.consume()
-              val deltaX = change.position.x - anchorX
-              if (!hasDraggedBeyondSlop && abs(deltaX) > touchSlop) {
-                hasDraggedBeyondSlop = true
+              if (!longPressTriggered || movedBeforeLongPress) {
+                return@awaitEachGesture
               }
 
-              if (hasDraggedBeyondSlop) {
-                val nextOption =
-                  resolveOptionForDrag(
-                    startIndex = startIndex,
-                    deltaX = deltaX,
-                    stepPx = dragStepPx,
-                    isRtl = isRtl,
-                    options = options,
-                    fallback = startOption,
-                  )
-                if (nextOption != highlightedOption) {
-                  highlightedOption = nextOption
-                  haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+              interactionSource.tryEmit(PressInteraction.Release(press))
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+              val startOption = currentOption
+              val startIndex = options.indexOf(startOption).coerceAtLeast(0)
+              val anchorX = lastPosition.x
+              var hasDraggedBeyondSlop = false
+
+              highlightedOption = startOption
+              isHoldingGesture = true
+              isPopupOpen = true
+
+              while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null) {
+                  isHoldingGesture = false
+                  isPopupOpen = false
+                  break
+                }
+                if (!change.pressed) {
+                  change.consume()
+                  isHoldingGesture = false
+                  if (hasDraggedBeyondSlop) {
+                    val committed = highlightedOption
+                    if (committed != currentOption) {
+                      haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                      currentOnOptionSelected(committed)
+                    }
+                    isPopupOpen = false
+                  }
+                  break
+                }
+
+                change.consume()
+                val deltaX = change.position.x - anchorX
+                if (!hasDraggedBeyondSlop && abs(deltaX) > touchSlop) {
+                  hasDraggedBeyondSlop = true
+                }
+
+                if (hasDraggedBeyondSlop) {
+                  val nextOption =
+                    resolveOptionForDrag(
+                      startIndex = startIndex,
+                      deltaX = deltaX,
+                      stepPx = dragStepPx,
+                      isRtl = isRtl,
+                      options = options,
+                      fallback = startOption,
+                    )
+                  if (nextOption != highlightedOption) {
+                    highlightedOption = nextOption
+                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                  }
                 }
               }
             }
-          }
-        },
-    contentAlignment = Alignment.Center,
-  ) {
-    content(displayedOption)
+          },
+      contentAlignment = Alignment.Center,
+    ) {
+      content(displayedOption)
 
-    if (isPopupMounted || isPopupOpen) {
-      InlineOptionPickerPopup(
-        options = options,
-        optionLabel = optionLabel,
-        segmentWidth = segmentWidth,
-        visible = isPopupOpen,
-        isHoldingGesture = isHoldingGesture,
-        highlightedOption = highlightedOption,
-        onHighlightedOptionChange = { next ->
-          if (next != highlightedOption) {
-            highlightedOption = next
-            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-          }
-        },
-        onOptionSelected = { selected ->
-          highlightedOption = selected
-          if (selected != currentOption) {
-            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            currentOnOptionSelected(selected)
-          }
-          isPopupOpen = false
-        },
-        onDismissRequest = {
-          isHoldingGesture = false
-          isPopupOpen = false
-        },
-        onExitFinished = {
-          if (!isPopupOpen) {
-            isPopupMounted = false
-          }
-        },
-      )
+      if (isPopupMounted || isPopupOpen) {
+        InlineOptionPickerPopup(
+          options = options,
+          optionLabel = optionLabel,
+          segmentWidth = segmentWidth,
+          visible = isPopupOpen,
+          isHoldingGesture = isHoldingGesture,
+          highlightedOption = highlightedOption,
+          onHighlightedOptionChange = { next ->
+            if (next != highlightedOption) {
+              highlightedOption = next
+              haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            }
+          },
+          onOptionSelected = { selected ->
+            highlightedOption = selected
+            if (selected != currentOption) {
+              haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+              currentOnOptionSelected(selected)
+            }
+            isPopupOpen = false
+          },
+          onDismissRequest = {
+            isHoldingGesture = false
+            isPopupOpen = false
+          },
+          onExitFinished = {
+            if (!isPopupOpen) {
+              isPopupMounted = false
+            }
+          },
+        )
+      }
     }
   }
 }
@@ -692,9 +719,18 @@ private fun <T> InlineOptionPickerPopup(
               isDarkTheme = isDarkTheme,
               alphaProvider = { if (isDarkTheme) 0.65f else 0.45f },
             )
+            .floatingBorderOuterShadow(
+              shape = CircleShape,
+              isDarkTheme = isDarkTheme,
+              colorProvider = { pillBorderColor },
+            )
             .clip(CircleShape)
             .background(color = pillContainerColor, shape = CircleShape)
-            .border(width = 1.dp, color = pillBorderColor, shape = CircleShape)
+            .floatingBorderInnerShadow(
+              shape = CircleShape,
+              isDarkTheme = isDarkTheme,
+              colorProvider = { pillBorderColor },
+            )
             .padding(PickerPadding)
       ) {
         Row(

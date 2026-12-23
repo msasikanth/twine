@@ -29,7 +29,9 @@ CREATE TABLE feed(
   lastFetchErrorType TEXT,
   lastFetchErrorMessage TEXT,
   isPaused INTEGER AS Boolean NOT NULL DEFAULT 0,
-  websiteHost TEXT
+  websiteHost TEXT,
+  etag TEXT,
+  lastModified TEXT
 );
 
 CREATE INDEX feed_link_index ON feed(link);
@@ -235,7 +237,9 @@ SET link = :newLink,
     consecutiveFetchErrors = 0,
     lastFetchErrorType = NULL,
     lastFetchErrorMessage = NULL,
-    syncError = NULL
+    syncError = NULL,
+    etag = NULL,
+    lastModified = NULL
 WHERE id = :id;
 
 updateFeedPaused:
@@ -323,6 +327,9 @@ UPDATE feed SET consecutiveFetchErrors = 0 WHERE id = :id AND consecutiveFetchEr
 updateSyncError:
 UPDATE feed SET syncError = :syncError WHERE id = :id AND syncError IS NOT :syncError;
 
+updateHttpCacheHeaders:
+UPDATE feed SET etag = :etag, lastModified = :lastModified WHERE id = :id;
+
 resetFeedsRefreshMetadata:
 UPDATE feed
 SET lastUpdatedAt = NULL,
@@ -332,5 +339,7 @@ SET lastUpdatedAt = NULL,
     lastFetchAttemptAt = NULL,
     lastSuccessfulFetchAt = NULL,
     lastFetchErrorType = NULL,
-    lastFetchErrorMessage = NULL
+    lastFetchErrorMessage = NULL,
+    etag = NULL,
+    lastModified = NULL
 WHERE isDeleted = 0;

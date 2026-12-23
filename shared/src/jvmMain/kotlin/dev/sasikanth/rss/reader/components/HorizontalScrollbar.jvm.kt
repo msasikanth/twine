@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.components
 
 import androidx.compose.foundation.HorizontalScrollbar as DesktopHorizontalScrollbar
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.runtime.Composable
@@ -26,9 +27,14 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 
 @Composable
-internal actual fun HorizontalScrollbar(listState: LazyListState, modifier: Modifier) {
+internal actual fun HorizontalScrollbar(
+  listState: LazyListState,
+  modifier: Modifier,
+  hoverState: ScrollbarHoverState?,
+) {
   val canScroll by
     remember(listState) {
       derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
@@ -36,23 +42,49 @@ internal actual fun HorizontalScrollbar(listState: LazyListState, modifier: Modi
   if (!canScroll) return
 
   val adapter = remember(listState) { MeasuredLazyListScrollbarAdapter(listState) }
+  val interactionSource = remember { MutableInteractionSource() }
+  val scrollbarAlpha =
+    rememberScrollbarAlpha(
+      stateKey = listState,
+      hoverState = hoverState,
+      isScrollInProgress = listState.isScrollInProgress,
+      scrollPositionProvider = { packScrollPosition(listState) },
+      interactionSource = interactionSource,
+    )
+
   DesktopHorizontalScrollbar(
     adapter = adapter,
-    modifier = modifier,
+    modifier = modifier.graphicsLayer { alpha = scrollbarAlpha.value },
     style = rememberTwineScrollbarStyle(),
+    interactionSource = interactionSource,
   )
 }
 
 @Composable
-internal actual fun HorizontalScrollbar(scrollState: ScrollState, modifier: Modifier) {
+internal actual fun HorizontalScrollbar(
+  scrollState: ScrollState,
+  modifier: Modifier,
+  hoverState: ScrollbarHoverState?,
+) {
   // maxValue stays at Int.MAX_VALUE until the scrollable content is first measured.
   val canScroll by
     remember(scrollState) { derivedStateOf { scrollState.maxValue in 1 until Int.MAX_VALUE } }
   if (!canScroll) return
 
+  val interactionSource = remember { MutableInteractionSource() }
+  val scrollbarAlpha =
+    rememberScrollbarAlpha(
+      stateKey = scrollState,
+      hoverState = hoverState,
+      isScrollInProgress = scrollState.isScrollInProgress,
+      scrollPositionProvider = { scrollState.value },
+      interactionSource = interactionSource,
+    )
+
   DesktopHorizontalScrollbar(
     adapter = rememberScrollbarAdapter(scrollState),
-    modifier = modifier,
+    modifier = modifier.graphicsLayer { alpha = scrollbarAlpha.value },
     style = rememberTwineScrollbarStyle(),
+    interactionSource = interactionSource,
   )
 }

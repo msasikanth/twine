@@ -54,7 +54,6 @@ data class SettingsState(
   val appFont: AppFont,
   val appFontScaleFactor: Float,
   val enableAutoSync: Boolean,
-  val showFeedFavIcon: Boolean,
   val showFeaturedSection: Boolean,
   val showPinnedSources: Boolean,
   val markAsReadOn: MarkAsReadOn,
@@ -88,6 +87,7 @@ data class SettingsState(
   val articleTtsModelState: ArticleTtsModelState = ArticleTtsModelState.Unsupported,
   val articleTtsModelDisplayName: String = "",
   val articleTtsEstimatedDownloadBytes: Long = 0L,
+  val syncOnAppLaunch: Boolean = false,
 ) {
 
   val isSubscribed: Boolean
@@ -121,7 +121,6 @@ data class SettingsState(
         appFont = AppFont.Outfit,
         appFontScaleFactor = 1f,
         enableAutoSync = true,
-        showFeedFavIcon = true,
         showFeaturedSection = true,
         showPinnedSources = true,
         markAsReadOn = MarkAsReadOn.Open,

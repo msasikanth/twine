@@ -71,6 +71,8 @@ sealed interface AppCommand {
   data object ReaderOpenInBrowser : AppCommand
 
   data object ReaderToggleSettings : AppCommand
+
+  data object ReaderToggleFullArticle : AppCommand
 }
 
 enum class CommandSource {

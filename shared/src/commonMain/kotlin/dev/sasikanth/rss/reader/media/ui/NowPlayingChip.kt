@@ -17,17 +17,21 @@
 
 package dev.sasikanth.rss.reader.media.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +40,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -55,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -70,12 +76,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.ActionTooltip
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButton
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
+import dev.sasikanth.rss.reader.components.CircularIconButton
+import dev.sasikanth.rss.reader.components.DropdownMenu
+import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
@@ -96,8 +104,11 @@ import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -221,34 +232,68 @@ internal fun CompactNowPlayingSlot(
       if (isActive) stringResource(Res.string.pause) else stringResource(Res.string.play)
     val expandLabel = stringResource(Res.string.readerExpandPlayer)
     val stopLabel = stringResource(Res.string.nowPlayingStop)
+    var showContextMenu by remember { mutableStateOf(false) }
+    var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
 
     Row(
       modifier = Modifier.padding(start = 16.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      ActionTooltip(label = expandLabel) {
-        NowPlayingProgressArtwork(
-          coverUrl = snapshot.coverUrl,
-          isBuffering = snapshot.isBuffering,
-          progress = progress,
-          slotSize = COMPACT_ARTWORK_SLOT_SIZE,
-          artworkSize = COMPACT_ARTWORK_SIZE,
-          fallbackIconSize = 18.dp,
-          modifier =
-            Modifier.clip(CircleShape)
-              .combinedClickable(
-                onClick = onExpandClick,
-                onLongClick = {
-                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+      Box {
+        ActionTooltip(label = expandLabel) {
+          NowPlayingProgressArtwork(
+            coverUrl = snapshot.coverUrl,
+            isBuffering = snapshot.isBuffering,
+            progress = progress,
+            slotSize = COMPACT_ARTWORK_SLOT_SIZE,
+            artworkSize = COMPACT_ARTWORK_SIZE,
+            fallbackIconSize = 18.dp,
+            modifier =
+              Modifier.clip(CircleShape)
+                .combinedClickable(
+                  onClick = onExpandClick,
+                  onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onStopClick()
+                  },
+                  onLongClickLabel = stopLabel,
+                )
+                .onPointerContextMenu { offset ->
+                  contextMenuOffset = offset
+                  showContextMenu = true
+                }
+                .semantics {
+                  role = Role.Button
+                  contentDescription = expandLabel
+                },
+          )
+        }
+
+        contextMenuOffset?.let { offset ->
+          Box(
+            modifier = Modifier.offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
+          ) {
+            DropdownMenu(
+              expanded = showContextMenu,
+              onDismissRequest = {
+                showContextMenu = false
+                contextMenuOffset = null
+              },
+              offset = DpOffset.Zero,
+            ) {
+              DropdownMenuItem(
+                text = stopLabel,
+                leadingIcon = TwineIcons.Stop,
+                onClick = {
+                  showContextMenu = false
+                  contextMenuOffset = null
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onStopClick()
                 },
-                onLongClickLabel = stopLabel,
               )
-              .semantics {
-                role = Role.Button
-                contentDescription = expandLabel
-              },
-        )
+            }
+          }
+        }
       }
 
       Spacer(Modifier.width(8.dp))
@@ -348,31 +393,38 @@ internal fun StandaloneNowPlayingBar(
       }
     }
 
-    ConnectedIconButtonGroup {
-      ActionTooltip(label = controlLabel) {
-        ConnectedIconButton(
-          icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
-          label = controlLabel,
-          position = ConnectedButtonPosition.Leading,
-          selected = isActive,
-          unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
-          onClick = onPlayPauseClick,
-        )
-      }
-
-      ActionTooltip(label = stopLabel) {
-        ConnectedIconButton(
-          icon = TwineIcons.Stop,
-          label = stopLabel,
-          position = ConnectedButtonPosition.Trailing,
-          unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
-          unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onStopClick()
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      CircularIconButton(
+        icon = if (isActive) TwineIcons.Pause else TwineIcons.Play,
+        label = controlLabel,
+        backgroundColor =
+          if (isActive) {
+            AppTheme.colorScheme.primaryContainer
+          } else {
+            AppTheme.colorScheme.surfaceContainerHighest
           },
-        )
-      }
+        contentColor =
+          if (isActive) {
+            AppTheme.colorScheme.onPrimaryContainer
+          } else {
+            AppTheme.colorScheme.onSurface
+          },
+        onClick = onPlayPauseClick,
+      )
+
+      CircularIconButton(
+        icon = TwineIcons.Stop,
+        label = stopLabel,
+        backgroundColor = AppTheme.colorScheme.surfaceContainerHighest,
+        contentColor = AppTheme.colorScheme.onSurfaceVariant,
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onStopClick()
+        },
+      )
     }
   }
 }
@@ -456,22 +508,16 @@ internal fun HomeExpandedPlayerPanel(
         }
       }
 
-      ActionTooltip(label = stopLabel) {
-        ConnectedIconButton(
-          icon = TwineIcons.Stop,
-          label = stopLabel,
-          position = ConnectedButtonPosition.Single,
-          width = 40.dp,
-          height = 40.dp,
-          iconSize = 20.dp,
-          unselectedContainerColor = AppTheme.colorScheme.surfaceContainerHighest,
-          unselectedContentColor = AppTheme.colorScheme.onSurfaceVariant,
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onStopClick()
-          },
-        )
-      }
+      CircularIconButton(
+        icon = TwineIcons.Stop,
+        label = stopLabel,
+        backgroundColor = AppTheme.colorScheme.surfaceContainerHighest,
+        contentColor = AppTheme.colorScheme.onSurfaceVariant,
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onStopClick()
+        },
+      )
     }
 
     MediaControls(
@@ -668,42 +714,58 @@ private fun ArtworkImage(
 
 @Composable
 private fun NowPlayingPlayPauseButton(isPlaying: Boolean, label: String, onClick: () -> Unit) {
-  val transition = updateTransition(isPlaying, label = "NowPlayingPlayPause")
-  val containerColor by
-    transition.animateColor(transitionSpec = { floatingQuickSpring() }) { playing ->
-      if (playing) {
-        AppTheme.colorScheme.primaryContainer
-      } else {
-        AppTheme.colorScheme.surfaceContainerHighest
-      }
-    }
-  val contentColor by
-    transition.animateColor(transitionSpec = { floatingQuickSpring() }) { playing ->
-      if (playing) {
-        AppTheme.colorScheme.onPrimaryContainer
-      } else {
-        AppTheme.colorScheme.onSurface
-      }
-    }
+  val colorScheme = AppTheme.colorScheme
+  val interactionSource = remember { MutableInteractionSource() }
+  val containerColorState =
+    animateColorAsState(
+      targetValue =
+        if (isPlaying) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
+      animationSpec = floatingQuickSpring(),
+    )
+  val contentColorState =
+    animateColorAsState(
+      targetValue = if (isPlaying) colorScheme.onPrimaryContainer else colorScheme.onSurface,
+      animationSpec = floatingQuickSpring(),
+    )
+  val indication =
+    remember(contentColorState) { twineSoftPressIndication(color = { contentColorState.value }) }
 
   Box(
     modifier =
       Modifier.requiredSize(PLAY_PAUSE_BUTTON_SIZE)
         .clip(CircleShape)
-        .background(containerColor)
-        .clickable(onClick = onClick)
+        .drawBehind { drawRect(containerColorState.value) }
+        .clickable(
+          interactionSource = interactionSource,
+          indication = indication,
+          onClick = onClick,
+        )
         .semantics {
           role = Role.Button
           contentDescription = label
         },
     contentAlignment = Alignment.Center,
   ) {
-    Icon(
-      modifier = Modifier.requiredSize(if (isPlaying) 20.dp else 22.dp),
-      imageVector = if (isPlaying) TwineIcons.Pause else TwineIcons.Play,
-      contentDescription = null,
-      tint = contentColor,
-    )
+    AnimatedContent(
+      targetState = isPlaying,
+      contentAlignment = Alignment.Center,
+      transitionSpec = {
+        (fadeIn(FloatingEnterEffectSpec) +
+            scaleIn(initialScale = 0.85f, animationSpec = floatingQuickSpring()))
+          .togetherWith(
+            fadeOut(FloatingExitEffectSpec) +
+              scaleOut(targetScale = 0.85f, animationSpec = floatingQuickSpring())
+          )
+      },
+      label = "NowPlayingPlayPauseIcon",
+    ) { playing ->
+      Icon(
+        modifier = Modifier.requiredSize(if (playing) 20.dp else 22.dp),
+        imageVector = if (playing) TwineIcons.Pause else TwineIcons.Play,
+        contentDescription = null,
+        tint = contentColorState.value,
+      )
+    }
   }
 }
 

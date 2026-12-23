@@ -68,17 +68,20 @@ import dev.sasikanth.rss.reader.resources.icons.Pin
 import dev.sasikanth.rss.reader.resources.icons.PinFilled
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.utils.onModifierPrimaryClick
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.actionPin
+import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.feedGroupCollapse
 import twine.shared.generated.resources.feedGroupExpand
 import twine.shared.generated.resources.feedGroupFeeds
 import twine.shared.generated.resources.feedGroupNoFeeds
+import twine.shared.generated.resources.moreMenuOptions
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -99,7 +102,6 @@ internal fun FeedGroupItem(
   haptic: HapticFeedback = LocalHapticFeedback.current,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val translucentStyle = LocalTranslucentStyles.current
   val targetSelectionAlpha = if (selected) 1f else 0f
   val initialSelectionAlpha = remember { targetSelectionAlpha }
   var hasSelectionTransitioned by remember { mutableStateOf(false) }
@@ -121,9 +123,12 @@ internal fun FeedGroupItem(
         .drawBehind {
           val alpha = selectionAlpha.value
           if (alpha > 0f) {
-            val color = translucentStyle.default.background
-            drawRect(color.copy(alpha = color.alpha * alpha))
+            drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
           }
+        }
+        .onModifierPrimaryClick {
+          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          onFeedGroupSelected(feedGroup)
         }
         .combinedClickable(
           interactionSource = interactionSource ?: remember { MutableInteractionSource() },
@@ -247,8 +252,11 @@ internal fun FeedGroupItem(
 
       if (!isInMultiSelectMode) {
         if (onPinClick != null) {
-          val pinIcon = if (feedGroup.pinnedAt != null) TwineIcons.PinFilled else TwineIcons.Pin
-          IconButton(icon = pinIcon, contentDescription = null) { onPinClick(feedGroup) }
+          val isPinned = feedGroup.pinnedAt != null
+          val pinIcon = if (isPinned) TwineIcons.PinFilled else TwineIcons.Pin
+          val pinLabel =
+            stringResource(if (isPinned) Res.string.actionUnpin else Res.string.actionPin)
+          IconButton(icon = pinIcon, contentDescription = pinLabel) { onPinClick(feedGroup) }
         }
       }
 
@@ -256,7 +264,7 @@ internal fun FeedGroupItem(
         Box {
           IconButton(
             icon = TwineIcons.MoreVert,
-            contentDescription = null,
+            contentDescription = stringResource(Res.string.moreMenuOptions),
             onClick = {
               contextMenuOffset = null
               showDropdownMenu = true

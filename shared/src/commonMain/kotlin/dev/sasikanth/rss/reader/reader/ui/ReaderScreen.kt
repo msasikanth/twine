@@ -31,6 +31,7 @@ import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -75,6 +76,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,19 +90,19 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -128,13 +130,14 @@ import dev.sasikanth.rss.reader.app.ReaderNavIcon
 import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.CommandHandler
-import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.CircularIconButton
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButton
 import dev.sasikanth.rss.reader.components.HorizontalPageIndicators
+import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.PageIndicatorState
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -166,6 +169,7 @@ import dev.sasikanth.rss.reader.reader.page.ui.toSleepTimerUiState
 import dev.sasikanth.rss.reader.reader.resolveDynamicThemeSeedUrl
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
+import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.CollapseContent
 import dev.sasikanth.rss.reader.resources.icons.ExpandContent
@@ -193,11 +197,12 @@ import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.TranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
-import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
 import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedTransition
 import dev.sasikanth.rss.reader.ui.rememberReaderTopBarOverlayModifier
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
@@ -206,10 +211,12 @@ import dev.sasikanth.rss.reader.ui.toSharedElementScope
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.CollectItemTransition
+import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
+import dev.sasikanth.rss.reader.utils.PerformHapticOnPageChange
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
 import kotlin.math.roundToInt
@@ -228,6 +235,8 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.articleTtsNoContent
 import twine.shared.generated.resources.buttonClose
 import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.keyboardShortcutsNextPost
+import twine.shared.generated.resources.keyboardShortcutsPreviousPost
 import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.readerCollapseScreen
 import twine.shared.generated.resources.readerExpandScreen
@@ -236,6 +245,12 @@ import twine.shared.generated.resources.readerPageCount
 private val ReaderActionsPanelShape = SmoothRoundedCornerShape(36.dp)
 private val PanelDarkMaterialColorScheme = darkColorScheme()
 private val PanelSizeTransformSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+
+private sealed interface ReaderSeedResolution {
+  data class Resolved(val color: Color?) : ReaderSeedResolution
+
+  data object Pending : ReaderSeedResolution
+}
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 @Composable
@@ -278,18 +293,46 @@ internal fun ReaderScreen(
   val pageBackdropVisibilityProviders = remember { mutableStateMapOf<String, () -> Float>() }
   val pageScrollStates = remember { mutableStateMapOf<String, LazyListState>() }
   val enrichedPodcastArtworkUrls = remember { mutableStateMapOf<String, String>() }
+  val readerOwnerToken = remember { Any() }
+  var extractedSeedVersion by remember { mutableIntStateOf(0) }
+  val failedSeedUrls = remember { mutableSetOf<String>() }
+  val inFlightSeedUrls = remember { mutableSetOf<String>() }
 
-  val defaultLightValues =
-    remember(appDynamicColorState) { appDynamicColorState.lightAppColorScheme.peekValues() }
-  val defaultDarkValues =
-    remember(appDynamicColorState) { appDynamicColorState.darkAppColorScheme.peekValues() }
-  val localArticleDynamicColorState =
-    rememberDynamicColorState(
-      defaultLightAppColorScheme = defaultLightValues,
-      defaultDarkAppColorScheme = defaultDarkValues,
-    )
-  val activeDynamicColorState =
-    if (useRootAmbientLayer) appDynamicColorState else localArticleDynamicColorState
+  val resolveSeedSync: (ResolvedPost?) -> ReaderSeedResolution = { post ->
+    if (post == null) {
+      ReaderSeedResolution.Pending
+    } else if (post.seedColor != null) {
+      ReaderSeedResolution.Resolved(Color(post.seedColor!!))
+    } else {
+      val seedUrl =
+        post.resolveDynamicThemeSeedUrl(enrichedCoverArtUrl = enrichedPodcastArtworkUrls[post.id])
+      if (seedUrl.isNullOrBlank()) {
+        ReaderSeedResolution.Resolved(null)
+      } else {
+        val cached = seedColorExtractor.cachedSeedColor(url = seedUrl)
+        if (cached != null) {
+          ReaderSeedResolution.Resolved(cached)
+        } else if (seedUrl in failedSeedUrls) {
+          ReaderSeedResolution.Resolved(null)
+        } else {
+          if (inFlightSeedUrls.add(seedUrl)) {
+            coroutineScope.launch {
+              try {
+                val extracted = seedColorExtractor.calculateSeedColor(url = seedUrl)
+                if (extracted == null) {
+                  failedSeedUrls.add(seedUrl)
+                }
+                extractedSeedVersion++
+              } finally {
+                inFlightSeedUrls.remove(seedUrl)
+              }
+            }
+          }
+          ReaderSeedResolution.Pending
+        }
+      }
+    }
+  }
 
   val readerLinkHandler = remember {
     object : UriHandler {
@@ -520,10 +563,7 @@ internal fun ReaderScreen(
     }
   }
 
-  // In a split layout the list pane keeps the app theme, so article-based dynamic colors
-  // in the reader pane would clash with it.
-  val isDynamicColorEnabled =
-    effectiveThemeVariant == ThemeVariant.Dynamic && !isUnexpandedFloatingPane && !isTwoPane
+  val isDynamicColorEnabled = effectiveThemeVariant == ThemeVariant.Dynamic
   val isSettledPostLoaded by
     remember(pagerState, posts, initialPost, targetInitialPage) {
       derivedStateOf {
@@ -538,31 +578,14 @@ internal fun ReaderScreen(
     }
 
   LaunchedEffect(
-    isDynamicColorEnabled,
-    shouldBlockImage,
-    useRootAmbientLayer,
-    activeDynamicColorState,
-    ambientBackdropController,
-  ) {
-    if (!isDynamicColorEnabled || shouldBlockImage) {
-      if (useRootAmbientLayer) {
-        ambientBackdropController.updateReaderSeedTransition(
-          fromSeedColor = null,
-          toSeedColor = null,
-          progress = 0f,
-        )
-      } else {
-        activeDynamicColorState.reset()
-      }
-    }
-  }
-
-  LaunchedEffect(
     pagerState,
     posts,
+    initialPost,
+    targetInitialPage,
     isDynamicColorEnabled,
     shouldBlockImage,
     hasInitialTransitionSettled,
+    enrichedPodcastArtworkUrls.size,
   ) {
     if (!isDynamicColorEnabled || shouldBlockImage) return@LaunchedEffect
 
@@ -574,20 +597,50 @@ internal fun ReaderScreen(
       }
       .distinctUntilChanged()
       .collect { (settledPage, itemCount, _) ->
-        if (itemCount == 0) return@collect
-        val pageRange =
-          if (hasInitialTransitionSettled) {
-            (settledPage - 1).coerceAtLeast(0)..(settledPage + 1).coerceAtMost(itemCount - 1)
+        val postsToWarm =
+          if (itemCount == 0) {
+            listOfNotNull(initialPost)
           } else {
-            settledPage.coerceIn(0, itemCount - 1)..settledPage.coerceIn(0, itemCount - 1)
+            val pageRange =
+              if (hasInitialTransitionSettled) {
+                (settledPage - 1).coerceAtLeast(0)..(settledPage + 1).coerceAtMost(itemCount - 1)
+              } else {
+                settledPage.coerceIn(0, itemCount - 1)..settledPage.coerceIn(0, itemCount - 1)
+              }
+            pageRange.mapNotNull { page ->
+              resolveReaderPagePost(
+                page = page,
+                pagedItemCount = itemCount,
+                getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+                initialPost = initialPost,
+                targetInitialPage = targetInitialPage,
+              )
+            }
           }
 
-        for (page in pageRange) {
-          val post = runCatching { posts.peek(page) }.getOrNull()
-          if (post?.seedColor == null) {
-            val seedUrl = post?.resolveDynamicThemeSeedUrl()
-            if (!seedUrl.isNullOrBlank()) {
-              launch { seedColorExtractor.calculateSeedColor(url = seedUrl) }
+        for (post in postsToWarm) {
+          if (post.seedColor == null) {
+            val seedUrl =
+              post.resolveDynamicThemeSeedUrl(
+                enrichedCoverArtUrl = enrichedPodcastArtworkUrls[post.id]
+              )
+            if (
+              !seedUrl.isNullOrBlank() &&
+                seedColorExtractor.cachedSeedColor(url = seedUrl) == null &&
+                seedUrl !in failedSeedUrls &&
+                inFlightSeedUrls.add(seedUrl)
+            ) {
+              launch {
+                try {
+                  val calculated = seedColorExtractor.calculateSeedColor(url = seedUrl)
+                  if (calculated == null) {
+                    failedSeedUrls.add(seedUrl)
+                  }
+                  extractedSeedVersion++
+                } finally {
+                  inFlightSeedUrls.remove(seedUrl)
+                }
+              }
             }
           }
         }
@@ -599,8 +652,8 @@ internal fun ReaderScreen(
     isSettledPostLoaded,
     isDynamicColorEnabled,
     shouldBlockImage,
-    useRootAmbientLayer,
-    activeDynamicColorState,
+    extractedSeedVersion,
+    enrichedPodcastArtworkUrls.size,
     ambientBackdropController,
     itemProvider = { index ->
       if (shouldBlockImage || index !in 0 until effectivePageCount) {
@@ -616,28 +669,43 @@ internal fun ReaderScreen(
       }
     },
   ) { fromItem, toItem, offset ->
-    if (isDynamicColorEnabled) {
-      val fromUrl = fromItem?.resolveDynamicThemeSeedUrl()
-      val toUrl = toItem?.resolveDynamicThemeSeedUrl()
-      val fromSeedColor =
-        fromItem?.seedColor?.let { Color(it) }
-          ?: seedColorExtractor.cachedSeedColor(url = fromUrl)
-          ?: seedColorExtractor.calculateSeedColor(url = fromUrl)
-      val toSeedColor =
-        toItem?.seedColor?.let { Color(it) }
-          ?: seedColorExtractor.cachedSeedColor(url = toUrl)
-          ?: seedColorExtractor.calculateSeedColor(url = toUrl)
+    if (!isDynamicColorEnabled || shouldBlockImage) return@CollectItemTransition
 
-      if (useRootAmbientLayer) {
+    val isSettled =
+      fromItem == toItem || offset <= Constants.EPSILON || offset >= 1f - Constants.EPSILON
+    if (isSettled) {
+      val targetItem = if (offset >= 1f - Constants.EPSILON) toItem else fromItem
+      when (val resolution = resolveSeedSync(targetItem)) {
+        ReaderSeedResolution.Pending -> Unit
+        is ReaderSeedResolution.Resolved -> {
+          if (ambientBackdropController != null) {
+            ambientBackdropController.updateReaderSeedTransition(
+              fromSeedColor = resolution.color,
+              toSeedColor = resolution.color,
+              progress = 0f,
+            )
+          } else {
+            appDynamicColorState.animateTo(resolution.color)
+          }
+        }
+      }
+    } else {
+      val fromResolution = resolveSeedSync(fromItem)
+      val toResolution = resolveSeedSync(toItem)
+      val fallback = ambientBackdropController?.lastReaderSeedColor
+      val fromColor = (fromResolution as? ReaderSeedResolution.Resolved)?.color ?: fallback
+      val toColor = (toResolution as? ReaderSeedResolution.Resolved)?.color ?: fromColor
+
+      if (ambientBackdropController != null) {
         ambientBackdropController.updateReaderSeedTransition(
-          fromSeedColor = fromSeedColor,
-          toSeedColor = toSeedColor,
+          fromSeedColor = fromColor,
+          toSeedColor = toColor,
           progress = offset,
         )
       } else {
-        activeDynamicColorState.animate(
-          fromSeedColor = fromSeedColor,
-          toSeedColor = toSeedColor,
+        appDynamicColorState.animate(
+          fromSeedColor = fromColor,
+          toSeedColor = toColor,
           progress = offset,
         )
       }
@@ -703,7 +771,6 @@ internal fun ReaderScreen(
     }
 
   CompositionLocalProvider(
-    LocalDynamicColorState provides activeDynamicColorState,
     LocalUriHandler provides readerLinkHandler,
     LocalSnackbarHostState provides snackbarHostState,
   ) {
@@ -798,6 +865,29 @@ internal fun ReaderScreen(
         viewModel.dispatch(ReaderEvent.ShowPanelContent(nextPanel))
         true
       }
+      val toggleCurrentFullArticle: () -> Boolean = {
+        if (settledPageViewModel != null) {
+          settledPageViewModel.toggleFullArticle()
+          true
+        } else {
+          false
+        }
+      }
+      val scrollCurrentArticle: (Boolean) -> Boolean = { forward ->
+        val listState = settledPost?.id?.let { pageScrollStates[it] }
+        if (listState != null) {
+          val viewportHeight =
+            (listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset)
+              .toFloat()
+          val delta = viewportHeight * 0.85f * (if (forward) 1f else -1f)
+          if (delta != 0f) {
+            coroutineScope.launch { listState.animateScrollBy(delta) }
+          }
+          true
+        } else {
+          false
+        }
+      }
 
       CommandHandler { command ->
         when (command) {
@@ -813,6 +903,7 @@ internal fun ReaderScreen(
           AppCommand.ReaderToggleRead -> toggleCurrentRead()
           AppCommand.ReaderOpenInBrowser -> openCurrentInBrowser()
           AppCommand.ReaderToggleSettings -> toggleReaderSettingsPanel()
+          AppCommand.ReaderToggleFullArticle -> toggleCurrentFullArticle()
           else -> false
         }
       }
@@ -928,7 +1019,15 @@ internal fun ReaderScreen(
                 Key.U -> toggleCurrentRead()
                 Key.V -> openCurrentInBrowser()
                 Key.S -> toggleReaderSettingsPanel()
-                Key.Spacebar -> toggleAudioPlayback()
+                Key.F -> toggleCurrentFullArticle()
+                Key.PageDown -> scrollCurrentArticle(true)
+                Key.PageUp -> scrollCurrentArticle(false)
+                Key.Spacebar ->
+                  if (event.isShiftPressed) {
+                    scrollCurrentArticle(false)
+                  } else {
+                    toggleAudioPlayback() || scrollCurrentArticle(true)
+                  }
                 Key.LeftBracket -> seekBackwardIfPlaying()
                 Key.RightBracket -> seekForwardIfPlaying()
                 else -> false
@@ -941,7 +1040,10 @@ internal fun ReaderScreen(
               event.key == Key.U ||
               event.key == Key.V ||
               event.key == Key.S ||
-              event.key == Key.Spacebar)
+              event.key == Key.F ||
+              (event.key == Key.Spacebar &&
+                viewModel.playbackState.value.playingPostId != null &&
+                !event.isShiftPressed))
         ) {
           armedShortcutKey = event.key
         }
@@ -995,22 +1097,32 @@ internal fun ReaderScreen(
             entries = rootEntries,
             exactPageProvider = readerExactPageProvider,
             scrollVisibilityProviders = pageBackdropVisibilityProviders,
+            ownerToken = readerOwnerToken,
           )
         }
-        DisposableEffect(ambientBackdropController) {
-          onDispose { ambientBackdropController.clearReaderSource() }
+      } else if (ambientBackdropController != null) {
+        SideEffect { ambientBackdropController.registerReaderOwner(readerOwnerToken) }
+      }
+      if (ambientBackdropController != null) {
+        DisposableEffect(ambientBackdropController, readerOwnerToken) {
+          onDispose { ambientBackdropController.clearReaderSource(ownerToken = readerOwnerToken) }
         }
       }
 
-      val readerContainerColor =
-        if (isFloatingPane) {
-          foldablePaneSurfaceColor(
-            colorScheme = colorScheme,
-            isDarkTheme = isDarkTheme,
-            useAmoled = LocalAmoledSetting.current,
-          )
-        } else {
-          Color.Transparent
+      val useAmoled = LocalAmoledSetting.current
+      val readerContainerColorProvider =
+        remember(isFloatingPane, colorScheme, isDarkTheme, useAmoled) {
+          {
+            if (isFloatingPane) {
+              foldablePaneSurfaceColor(
+                colorScheme = colorScheme,
+                isDarkTheme = isDarkTheme,
+                useAmoled = useAmoled,
+              )
+            } else {
+              Color.Transparent
+            }
+          }
         }
       val interactionModifier =
         if (isAutoSelected && !hasPromotedAutoSelected) {
@@ -1024,7 +1136,7 @@ internal fun ReaderScreen(
           Modifier
         }
 
-      val edgeFadeSurfaceColor = if (isFloatingPane) readerContainerColor else Color.Unspecified
+      val edgeFadeSurfaceColorProvider = if (isFloatingPane) readerContainerColorProvider else null
       val chromeScrollState = rememberReaderChromeScrollState()
       val isChromeVisible =
         chromeScrollState.isChromeVisible ||
@@ -1046,12 +1158,44 @@ internal fun ReaderScreen(
 
       LaunchedEffect(pagerState.currentPage, settledPost?.id) { chromeScrollState.show() }
 
+      val hoverRevealModifier =
+        if (platform is Platform.Desktop) {
+          Modifier.pointerInput(chromeScrollState) {
+            val topEdgePx = 88.dp.toPx()
+            val bottomEdgePx = 96.dp.toPx()
+            awaitPointerEventScope {
+              while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Move && !chromeScrollState.isChromeVisible) {
+                  val pos = event.changes.firstOrNull()?.position
+                  if (pos != null && (pos.y <= topEdgePx || pos.y >= size.height - bottomEdgePx)) {
+                    chromeScrollState.show()
+                  }
+                }
+              }
+            }
+          }
+        } else {
+          Modifier
+        }
+
       CompositionLocalProvider(
-        LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor,
+        LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColorProvider,
         LocalReaderChromeController provides chromeController,
       ) {
         Scaffold(
-          modifier = modifier.fillMaxSize().clipToBounds().then(interactionModifier),
+          modifier =
+            modifier
+              .fillMaxSize()
+              .drawBehind {
+                val bg = readerContainerColorProvider()
+                if (bg != Color.Transparent) {
+                  drawRect(bg)
+                }
+              }
+              .clipToBounds()
+              .then(interactionModifier)
+              .then(hoverRevealModifier),
           topBar = {
             CenterAlignedTopAppBar(
               modifier =
@@ -1089,7 +1233,24 @@ internal fun ReaderScreen(
                 }
               },
               title = {
-                ReaderTopBarTitle(pagerState = pagerState, totalPageCount = posts.itemCount)
+                ReaderTopBarTitle(
+                  pagerState = pagerState,
+                  totalPageCount = posts.itemCount,
+                  onPreviousClick = {
+                    coroutineScope.launch {
+                      pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                    }
+                  },
+                  onNextClick = {
+                    coroutineScope.launch {
+                      pagerState.animateScrollToPage(
+                        (pagerState.currentPage + 1).coerceAtMost(
+                          (posts.itemCount - 1).coerceAtLeast(0)
+                        )
+                      )
+                    }
+                  },
+                )
               },
               actions = {
                 if (toggleReaderPaneExpanded != null) {
@@ -1116,7 +1277,7 @@ internal fun ReaderScreen(
             )
           },
           snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-          containerColor = readerContainerColor,
+          containerColor = Color.Transparent,
           contentColor = Color.Unspecified,
         ) { paddingValues ->
           Box(modifier = Modifier.fillMaxSize()) {
@@ -1270,12 +1431,22 @@ internal fun ReaderScreen(
                       Modifier.fillMaxWidth().height(backdropHeight).align(Alignment.TopCenter),
                     initialPost = initialPost,
                     initialPostPage = targetInitialPage,
-                    scrimColor = if (isFloatingPane) readerContainerColor else null,
+                    scrimColorProvider = if (isFloatingPane) readerContainerColorProvider else null,
                   )
                 }
 
-                Box(modifier = Modifier.fillMaxSize().padding(start = startInset, end = endInset)) {
+                val readerScrollbarHoverState = rememberScrollbarHoverState()
+                Box(
+                  modifier =
+                    Modifier.fillMaxSize()
+                      .padding(start = startInset, end = endInset)
+                      .trackScrollbarHover(readerScrollbarHoverState)
+                ) {
                   val isPagerUserScrollEnabled = isReaderPagerUserScrollEnabled(platform)
+                  pagerState.PerformHapticOnPageChange(
+                    enabled = isPagerUserScrollEnabled && effectivePageCount > 1,
+                    isProgrammaticScroll = { isReanchoringPager },
+                  )
                   HorizontalPager(
                     modifier =
                       Modifier.widthIn(max = readerContentMaxWidth)
@@ -1442,6 +1613,7 @@ internal fun ReaderScreen(
                   if (activeScrollState != null) {
                     VerticalScrollbar(
                       listState = activeScrollState,
+                      hoverState = readerScrollbarHoverState,
                       modifier =
                         Modifier.align(Alignment.CenterEnd)
                           .fillMaxHeight()
@@ -1504,7 +1676,12 @@ internal fun ReaderScreen(
 }
 
 @Composable
-private fun ReaderTopBarTitle(pagerState: PagerState, totalPageCount: Int) {
+private fun ReaderTopBarTitle(
+  pagerState: PagerState,
+  totalPageCount: Int,
+  onPreviousClick: () -> Unit,
+  onNextClick: () -> Unit,
+) {
   if (totalPageCount <= 1) return
 
   val pageIndicatorState =
@@ -1523,17 +1700,56 @@ private fun ReaderTopBarTitle(pagerState: PagerState, totalPageCount: Int) {
   val colorScheme = AppTheme.colorScheme
   val textColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
 
-  Column(
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    ReaderPageCountLabel(
-      pagerState = pagerState,
-      totalPageCount = totalPageCount,
-      colorProducer = textColorProducer,
-    )
+  if (platform is Platform.Desktop) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      IconButton(
+        icon = TwineIcons.ArrowDown,
+        contentDescription = stringResource(Res.string.keyboardShortcutsPreviousPost),
+        size = IconButtonSize.Small,
+        enabled = pagerState.currentPage > 0,
+        modifier = Modifier.graphicsLayer { rotationZ = if (isRtl) -90f else 90f },
+        onClick = onPreviousClick,
+      )
 
-    HorizontalPageIndicators(pageIndicatorState = pageIndicatorState)
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        ReaderPageCountLabel(
+          pagerState = pagerState,
+          totalPageCount = totalPageCount,
+          colorProducer = textColorProducer,
+        )
+
+        HorizontalPageIndicators(pageIndicatorState = pageIndicatorState)
+      }
+
+      IconButton(
+        icon = TwineIcons.ArrowDown,
+        contentDescription = stringResource(Res.string.keyboardShortcutsNextPost),
+        size = IconButtonSize.Small,
+        enabled = pagerState.currentPage < totalPageCount - 1,
+        modifier = Modifier.graphicsLayer { rotationZ = if (isRtl) 90f else -90f },
+        onClick = onNextClick,
+      )
+    }
+  } else {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      ReaderPageCountLabel(
+        pagerState = pagerState,
+        totalPageCount = totalPageCount,
+        colorProducer = textColorProducer,
+      )
+
+      HorizontalPageIndicators(pageIndicatorState = pageIndicatorState)
+    }
   }
 }
 
@@ -1780,10 +1996,19 @@ private fun ReaderActionsPanel(
             isDarkTheme = isDarkTheme,
             alphaProvider = sharedPillTransition.shadowAlphaProvider,
           )
+          .floatingBorderOuterShadow(
+            shape = ReaderActionsPanelShape,
+            isDarkTheme = isDarkTheme,
+            colorProvider = {
+              colorScheme.bottomSheetBorder.copy(
+                alpha = sharedPillTransition.surfaceAlphaProvider()
+              )
+            },
+          )
           .clip(ReaderActionsPanelShape)
           .pointerInput(Unit) {}
           .then(
-            if (isPanelExpanded) {
+            if (isPanelExpanded && platform !is Platform.Desktop) {
               Modifier.pointerInput(collapsePanel) {
                 var dragTotal = 0f
                 val threshold = 24.dp.toPx()
@@ -1802,24 +2027,21 @@ private fun ReaderActionsPanel(
               Modifier
             }
           )
-          .drawWithCache {
-            val outline = ReaderActionsPanelShape.createOutline(size, layoutDirection, this)
-            val borderStroke = Stroke(width = 1.dp.toPx())
-            onDrawWithContent {
-              val surfaceAlpha = sharedPillTransition.surfaceAlphaProvider()
-              if (surfaceAlpha > 0.001f) {
-                drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
-              }
-              drawContent()
-              if (surfaceAlpha > 0.001f) {
-                drawOutline(
-                  outline = outline,
-                  color = colorScheme.bottomSheetBorder.copy(alpha = surfaceAlpha),
-                  style = borderStroke,
-                )
-              }
+          .drawBehind {
+            val surfaceAlpha = sharedPillTransition.surfaceAlphaProvider()
+            if (surfaceAlpha > 0.001f) {
+              drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
             }
           }
+          .floatingBorderInnerShadow(
+            shape = ReaderActionsPanelShape,
+            isDarkTheme = isDarkTheme,
+            colorProvider = {
+              colorScheme.bottomSheetBorder.copy(
+                alpha = sharedPillTransition.surfaceAlphaProvider()
+              )
+            },
+          )
     ) {
       ReaderActionsPanelTheme(overriddenColorScheme = overriddenColorScheme) {
         Column(
@@ -2209,23 +2431,17 @@ private fun ReaderPanelPlayer(
           onVoiceSelected = onArticleTtsVoiceChange,
         )
 
-        ActionTooltip(label = stopLabel) {
-          ConnectedIconButton(
-            icon = TwineIcons.Stop,
-            label = stopLabel,
-            position = ConnectedButtonPosition.Single,
-            width = 40.dp,
-            height = 40.dp,
-            iconSize = 20.dp,
-            unselectedContainerColor = colorScheme.surfaceContainerHighest,
-            unselectedContentColor = colorScheme.onSurfaceVariant,
-            onClick = {
-              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              onStopClick()
-              onCollapsePanel()
-            },
-          )
-        }
+        CircularIconButton(
+          icon = TwineIcons.Stop,
+          label = stopLabel,
+          backgroundColor = colorScheme.surfaceContainerHighest,
+          contentColor = colorScheme.onSurfaceVariant,
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onStopClick()
+            onCollapsePanel()
+          },
+        )
       }
     }
 

@@ -28,7 +28,14 @@ import kotlinx.serialization.SerializationException
 
 sealed interface FeedFetchResult {
 
-  data class Success(val feedPayload: FeedPayload) : FeedFetchResult
+  data class Success(
+    val feedPayload: FeedPayload,
+    val etag: String? = null,
+    val lastModified: String? = null,
+  ) : FeedFetchResult
+
+  data class NotModified(val etag: String? = null, val lastModified: String? = null) :
+    FeedFetchResult
 
   data class HttpStatusError(val statusCode: HttpStatusCode) : FeedFetchResult
 
@@ -38,7 +45,8 @@ sealed interface FeedFetchResult {
 
   fun classifyError(): Pair<FeedFetchErrorType, String?>? {
     return when (this) {
-      is Success -> null
+      is Success,
+      is NotModified -> null
       is TooManyRedirects -> FeedFetchErrorType.TOO_MANY_REDIRECTS to null
       is HttpStatusError -> {
         val errorType =

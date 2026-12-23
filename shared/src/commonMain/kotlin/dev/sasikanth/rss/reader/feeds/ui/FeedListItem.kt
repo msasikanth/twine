@@ -64,13 +64,16 @@ import dev.sasikanth.rss.reader.resources.icons.PinFilled
 import dev.sasikanth.rss.reader.resources.icons.SyncError
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.utils.onModifierPrimaryClick
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.actionPin
+import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.feedSyncErrorTitle
+import twine.shared.generated.resources.moreMenuOptions
 
 private val FeedListItemShape = SmoothRoundedCornerShape(16.dp)
 
@@ -91,7 +94,6 @@ internal fun FeedListItem(
   haptic: HapticFeedback = LocalHapticFeedback.current,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val translucentStyle = LocalTranslucentStyles.current
   val targetSelectionAlpha = if (isFeedSelected) 1f else 0f
   val initialSelectionAlpha = remember { targetSelectionAlpha }
   var hasSelectionTransitioned by remember { mutableStateOf(false) }
@@ -113,9 +115,12 @@ internal fun FeedListItem(
         .drawBehind {
           val alpha = selectionAlpha.value
           if (alpha > 0f) {
-            val color = translucentStyle.default.background
-            drawRect(color.copy(alpha = color.alpha * alpha))
+            drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
           }
+        }
+        .onModifierPrimaryClick {
+          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          onFeedSelected(feed)
         }
         .combinedClickable(
           interactionSource = interactionSource ?: remember { MutableInteractionSource() },
@@ -197,9 +202,12 @@ internal fun FeedListItem(
 
       if (!isInMultiSelectMode) {
         if (onPinClick != null) {
-          val pinIcon = if (feed.pinnedAt != null) TwineIcons.PinFilled else TwineIcons.Pin
+          val isPinned = feed.pinnedAt != null
+          val pinIcon = if (isPinned) TwineIcons.PinFilled else TwineIcons.Pin
+          val pinLabel =
+            stringResource(if (isPinned) Res.string.actionUnpin else Res.string.actionPin)
 
-          IconButton(icon = pinIcon, contentDescription = null) { onPinClick(feed) }
+          IconButton(icon = pinIcon, contentDescription = pinLabel) { onPinClick(feed) }
         }
       }
 
@@ -207,7 +215,7 @@ internal fun FeedListItem(
         Box {
           IconButton(
             icon = TwineIcons.MoreVert,
-            contentDescription = null,
+            contentDescription = stringResource(Res.string.moreMenuOptions),
             onClick = {
               contextMenuOffset = null
               showDropdownMenu = true

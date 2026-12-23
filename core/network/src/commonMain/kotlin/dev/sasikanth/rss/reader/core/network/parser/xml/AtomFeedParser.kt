@@ -59,6 +59,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.asSource
+import kotlin.coroutines.cancellation.CancellationException
 import me.tatarka.inject.annotations.Inject
 import org.kobjects.ktxml.api.EventType
 import org.kobjects.ktxml.api.XmlPullParser
@@ -203,6 +204,8 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
       val response = youTubeIconHttpClient.get(urlString = link)
       val document = Ksoup.parseSource(response.bodyAsChannel().asSource(), baseUri = link)
       document.selectFirst(SELECTOR_OG_IMAGE)?.attr(ATTR_CONTENT)?.ifBlank { null }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       null
     }

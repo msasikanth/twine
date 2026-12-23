@@ -107,12 +107,22 @@
   <string name="readerCollapseScreen">Collapse reader</string>
   <string name="settings">Settings</string>
   <string name="settingsAppearanceAndLayout">Appearance &amp; layout</string>
-  <string name="settingsAppearanceAndLayoutSubtitle">Customize how Twine looks</string>
-  <string name="settingsFeaturesAndBehaviors">Features &amp; behaviors</string>
-  <string name="settingsFeaturesAndBehaviorsSubtitle">Customize how Twine works</string>
-  <string name="settingsServicesAndSync">Services &amp; sync</string>
-  <string name="settingsServicesAndSyncSubtitle">Manage RSS services</string>
-  <string name="settingsAppInfoAndFeedback">App info &amp; feedback</string>
+  <string name="settingsAppearanceSubtitle">Theme, fonts, app icon, drawer</string>
+  <string name="settingsReadingAndBehavior">Reading &amp; behavior</string>
+  <string name="settingsReadingAndBehaviorSubtitle">Reader view, mark as read, blocked words</string>
+  <string name="settingsSyncAndNotifications">Sync &amp; notifications</string>
+  <string name="settingsSyncAndNotificationsSubtitle">Accounts, background sync, alerts</string>
+  <string name="settingsDataAndStorage">Data &amp; storage</string>
+  <string name="settingsDataAndStorageSubtitle">OPML, offline content, downloads, reset</string>
+  <string name="settingsAboutScreenSubtitle">What's new, feedback, authors</string>
+  <string name="settingsHeaderHomeAndNavigation">Home &amp; navigation</string>
+  <string name="settingsHeaderFiltering">Filtering</string>
+  <string name="settingsHeaderSync">Sync</string>
+  <string name="settingsHeaderNotifications">Notifications</string>
+  <string name="settingsHeaderBackupAndImport">Backup &amp; import</string>
+  <string name="settingsHeaderOfflineAndData">Offline &amp; data</string>
+  <string name="settingsHeaderStorage">Storage</string>
+  <string name="settingsHeaderAuthors">Authors</string>
   <string name="moreMenuOptions">More menu options</string>
   <string name="settingsHeaderBehaviour">Behavior</string>
   <string name="settingsHeaderReadingAndBrowsing">Reading &amp; browsing</string>
@@ -141,7 +151,6 @@
   <string name="settingsReportIssue">Report an issue</string>
   <string name="settingsVersion">%1$s (%2$s)</string>
   <string name="settingsAboutTitle">About</string>
-  <string name="settingsAboutSubtitle">Get to know the authors</string>
   <string name="settingsOpmlImport">Import</string>
   <string name="settingsOpmlExport">Export</string>
   <string name="settingsOpmlImporting">Importing.. %1$d%</string>
@@ -214,7 +223,6 @@
   <string name="tagSaveButton">Save</string>
   <string name="deleteTagTitle">Delete tag?</string>
   <string name="deleteTagDesc">Tag will be deleted and removed from all the assigned feeds. Your feeds won't be deleted</string>
-  <string name="settingsHeaderData">Data usage</string>
   <string name="settingsDeleteAppDataTitle">Reset app data</string>
   <string name="settingsDeleteAppDataSubtitle">Clear all your feeds, settings and image cache. You will be logged out as well.</string>
   <string name="settingsDeleteAppDataDialogTitle">Delete app data?</string>
@@ -280,8 +288,8 @@
   <string name="cdWatchVideo">Watch video</string>
   <string name="enableAutoSyncTitle">Enable background sync</string>
   <string name="enableAutoSyncDesc">Articles will be fetched in the background</string>
-  <string name="showFeedFavIconTitle">Use website icons for new feeds</string>
-  <string name="showFeedFavIconDesc">Sets which icon newly added feeds start with. You can change it per feed at any time.</string>
+  <string name="settingsSyncOnAppLaunchTitle">Sync on app launch</string>
+  <string name="settingsSyncOnAppLaunchSubtitle">Fetch updates whenever Twine starts</string>
   <string name="settingsShowFeaturedSectionTitle">Show featured section</string>
   <string name="settingsShowFeaturedSectionSubtitle">Displays a carousel with the most recent articles</string>
   <string name="hidePostsFromHome">Hide from "Home"</string>
@@ -314,8 +322,12 @@
   <string name="twinePremiumSubscribedDesc">You are subscribed to Twine premium.\nThanks for supporting ❤️</string>
   <string name="readerCustomisationsTypeface">Typeface</string>
   <string name="themeVariantColorScheme">Color scheme</string>
-  <string name="themeVariantDynamic">Dynamic</string>
-  <string name="themeVariantSystemDynamic">Material You</string>
+  <string name="themeVariantDynamic">Content</string>
+  <string name="themeVariantSystemDynamic">System</string>
+  <string name="themeVariantDynamicDescription">Adapts to posts and articles</string>
+  <string name="themeVariantDynamicBlockedImagesDescription">Paused while images are off</string>
+  <string name="themeVariantDynamicReaderViewOffDescription">Paused while reader view is off</string>
+  <string name="themeVariantSystemDynamicDescription">Matches wallpaper colors</string>
   <string name="themeVariantSepia" translatable="false">Sepia</string>
   <string name="themeVariantSolarized" translatable="false">Solarized</string>
   <string name="themeVariantParchment" translatable="false">Parchment</string>
@@ -869,7 +881,6 @@
   <string name="downloadsClearAll">Clear all</string>
   <string name="downloadsClearAllTitle">Clear all downloads?</string>
   <string name="downloadsClearAllMessage">Episodes stay in your feeds and can be downloaded again.</string>
-  <string name="removeDownloadDialogTitle">Remove download?</string>
   <string name="downloadsSectionActive">Downloading</string>
   <string name="downloadsSectionFailed">Failed</string>
   <plurals name="downloadsEpisodeCount">
@@ -917,4 +928,9 @@
   <string name="settingsArticleVoiceReady">%1$s • %2$s</string>
   <string name="settingsArticleVoiceRemoveTitle">Remove voice model?</string>
   <string name="settingsArticleVoiceRemoveMessage">You can download it again anytime to listen to articles.</string>
+  <string name="imageViewerZoomIn">Zoom in</string>
+  <string name="imageViewerZoomOut">Zoom out</string>
+  <string name="imageViewerResetZoom">Reset zoom</string>
+  <string name="keyboardShortcutsScrollDown">Scroll down</string>
+  <string name="keyboardShortcutsPlayPause">Play / pause</string>
 </resources>

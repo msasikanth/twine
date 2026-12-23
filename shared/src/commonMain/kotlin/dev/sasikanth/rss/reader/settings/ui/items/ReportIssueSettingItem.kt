@@ -18,17 +18,11 @@
 package dev.sasikanth.rss.reader.settings.ui.items
 
 import androidx.compose.runtime.Composable
-import dev.sasikanth.rss.reader.app.AppInfo
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.settingsReportIssue
-import twine.shared.generated.resources.settingsVersion
 
 @Composable
-internal fun ReportIssueSettingItem(appInfo: AppInfo, onClick: () -> Unit) {
-  SettingItem(
-    title = stringResource(Res.string.settingsReportIssue),
-    subtitle = stringResource(Res.string.settingsVersion, appInfo.versionName, appInfo.versionCode),
-    onClick = onClick,
-  )
+internal fun ReportIssueSettingItem(onClick: () -> Unit) {
+  SettingItem(title = stringResource(Res.string.settingsReportIssue), onClick = onClick)
 }

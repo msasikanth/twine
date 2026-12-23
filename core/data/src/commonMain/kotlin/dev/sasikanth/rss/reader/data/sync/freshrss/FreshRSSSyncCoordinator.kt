@@ -38,6 +38,7 @@ import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.decodeHTMLString
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -103,6 +104,8 @@ class FreshRSSSyncCoordinator(
         try {
           pushChanges()
           true
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "FreshRSS push failed" }
           false
@@ -152,6 +155,9 @@ class FreshRSSSyncCoordinator(
       widgetUpdater.updateUnreadWidget()
 
       true
+    } catch (e: CancellationException) {
+      updateSyncState(SyncState.Idle)
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "FreshRSS pull failed" }
       updateSyncState(SyncState.Error(e))
@@ -180,6 +186,9 @@ class FreshRSSSyncCoordinator(
       }
 
       true
+    } catch (e: CancellationException) {
+      updateSyncState(SyncState.Idle)
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "FreshRSS pull failed for feed: $feedId" }
       updateSyncState(SyncState.Error(e))
@@ -243,6 +252,8 @@ class FreshRSSSyncCoordinator(
         val response =
           try {
             freshRssSource.addFeed(feed.link)
+          } catch (e: CancellationException) {
+            throw e
           } catch (e: Exception) {
             Logger.e(e) { "Failed to add feed to FreshRSS: ${feed.link}" }
             rssRepository.updateFeedSyncError(

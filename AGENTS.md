@@ -40,6 +40,13 @@ The project follows a modular Kotlin Multiplatform structure:
 - Use apples-to-apples scenarios and platform profiling tools (`xcrun xctrace` with `Animation Hitches`, `Time Profiler`, or `App Launch` on iOS; `adb shell dumpsys gfxinfo` or Perfetto traces on Android) to record metrics such as launch/transition latency, frame times, hitch duration/count, or janky frame percentage.
 - Report the before-and-after numbers alongside the device, build variant, and scenario tested.
 
+## Shared UI & Cross-Platform Guidelines
+- **Modifier preservation in gated wrappers**: Any composable gated by platform or input capability (e.g. `LocalHasPointer`, `platform is Platform.Desktop`) that accepts `modifier: Modifier = Modifier` must apply `modifier` on every branch, including touch/no-pointer fast-paths.
+- **Stable composition slots for interactive children**: Never toggle a wrapper around stateful or `pointerInput` children with `if/else` (which disposes children and cancels active gestures); pass an `enabled` parameter and keep the wrapper in a single composition slot.
+- **Audit callers when lifting shared behavior**: When moving a wrapper (such as `ActionTooltip`) into a shared primitive (such as `Button.kt`), grep all call sites of that wrapper to remove duplicates.
+- **Scrollbar overlays in shrink-wrapping containers**: Desktop `VerticalScrollbar` / `HorizontalScrollbar` overloads must skip composition when the target state cannot scroll so `fillMaxHeight()` / `fillMaxWidth()` does not stretch `weight(..., fill = false)` sheets.
+- **Verify both touch and pointer modes**: Whenever modifying shared UI primitives or layouts—even for desktop-only features—verify visually on a touch device/emulator (`LocalHasPointer = false`) in addition to Desktop.
+
 ## Key Features
 - Supports **RDF**, **RSS**, **Atom**, and **JSON** feeds.
 - Feed management: Add, edit, delete, pin, and group feeds.

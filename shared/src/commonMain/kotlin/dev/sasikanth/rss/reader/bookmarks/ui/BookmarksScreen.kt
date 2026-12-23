@@ -60,10 +60,13 @@ import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.rememberPostListKeyboardSelection
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.BookmarkStacks
@@ -103,6 +106,7 @@ internal fun BookmarksScreen(
   onBookmarksAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
+  shortcutsEnabled: Boolean = true,
 ) {
   val state by bookmarksViewModel.state.collectAsStateWithLifecycle()
   val activeReaderPostId by bookmarksViewModel.activeReaderPostId.collectAsStateWithLifecycle()
@@ -120,6 +124,7 @@ internal fun BookmarksScreen(
     onBookmarksAvailabilityChanged = onBookmarksAvailabilityChanged,
     onAutoSelectFirstPost = onAutoSelectFirstPost,
     canAutoSelectFirstPost = canAutoSelectFirstPost,
+    shortcutsEnabled = shortcutsEnabled,
   )
 }
 
@@ -136,6 +141,7 @@ private fun BookmarksContent(
   onBookmarksAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
+  shortcutsEnabled: Boolean = true,
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
@@ -162,6 +168,18 @@ private fun BookmarksContent(
       else -> PaneContentAvailability.Loading
     }
   LaunchedEffect(availability) { currentOnBookmarksAvailabilityChanged(availability) }
+
+  val selectedPostIndex =
+    rememberPostListKeyboardSelection(
+      postsProvider = { bookmarks },
+      listState = listState,
+      enabled = shortcutsEnabled && hasBookmarks,
+      headerOffset = 0,
+      onOpenPost = openPost,
+      onToggleBookmark = { post -> dispatch(BookmarksEvent.OnPostBookmarkClick(post)) },
+      onToggleRead = null,
+      onOpenInBrowser = { post -> coroutineScope.launch { linkHandler.openLink(post.link) } },
+    )
 
   LaunchedEffect(canAutoSelectFirstPost, bookmarks) {
     if (!canAutoSelectFirstPost) return@LaunchedEffect
@@ -196,7 +214,13 @@ private fun BookmarksContent(
     },
     content = { padding ->
       if (hasBookmarks) {
-        Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(top = padding.calculateTopPadding())
+              .trackScrollbarHover(scrollbarHoverState)
+        ) {
           LazyColumn(
             modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
             contentPadding =
@@ -216,7 +240,9 @@ private fun BookmarksContent(
               if (post != null) {
                 PostListItem(
                   item = post,
-                  highlighted = isExpandedWidth && post.id == activeReaderPostId,
+                  highlighted =
+                    (isExpandedWidth && post.id == activeReaderPostId) ||
+                      index == selectedPostIndex,
                   onClick = { openPost(index, post) },
                   onPostBookmarkClick = { dispatch(BookmarksEvent.OnPostBookmarkClick(post)) },
                   onPostCommentsClick = {
@@ -251,6 +277,7 @@ private fun BookmarksContent(
 
           VerticalScrollbar(
             listState = listState,
+            hoverState = scrollbarHoverState,
             modifier =
               Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()

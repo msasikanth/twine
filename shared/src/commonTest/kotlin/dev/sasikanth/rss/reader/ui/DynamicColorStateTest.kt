@@ -17,18 +17,31 @@
 
 package dev.sasikanth.rss.reader.ui
 
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.graphics.Color
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+
+private class SteppingFrameClock(private val stepNanos: Long = 100_000_000L) : MonotonicFrameClock {
+  private var currentNanos = 0L
+
+  override suspend fun <R> withFrameNanos(onFrame: (frameTimeNanos: Long) -> R): R {
+    currentNanos += stepNanos
+    return onFrame(currentNanos)
+  }
+}
 
 class DynamicColorStateTest {
 
@@ -134,5 +147,119 @@ class DynamicColorStateTest {
     state.animate(fromSeedColor = fromSeed, toSeedColor = toSeed, progress = 1f)
     assertEquals(state.darkAppColorScheme.secondary, state.darkAppColorScheme.settledSecondary)
     assertTrue(!state.darkAppColorScheme.isAnimating)
+  }
+
+  @Test
+  fun dynamicColorState_nullSeedUsesExactDefaultValues() = runTest {
+    val defaultLight = lightAppColorScheme()
+    val defaultDark = darkAppColorScheme()
+    val state =
+      DynamicColorState(
+        defaultLightValues = defaultLight,
+        defaultDarkValues = defaultDark,
+        scheme = TwineDynamicColors.Scheme.TonalSpot,
+      )
+
+    state.animate(fromSeedColor = Color(0xFFB71C1C), toSeedColor = null, progress = 1f)
+    assertEquals(defaultLight, state.lightAppColorScheme.peekValues())
+    assertEquals(defaultDark, state.darkAppColorScheme.peekValues())
+
+    state.animate(fromSeedColor = null, toSeedColor = null, progress = 0f)
+    assertEquals(defaultLight, state.lightAppColorScheme.peekValues())
+    assertEquals(defaultDark, state.darkAppColorScheme.peekValues())
+  }
+
+  @Test
+  fun dynamicColorState_skipLightUpdatesOnlyDarkUntilSynced() = runTest {
+    val defaultLight = lightAppColorScheme()
+    val defaultDark = darkAppColorScheme()
+    val state =
+      DynamicColorState(
+        defaultLightValues = defaultLight,
+        defaultDarkValues = defaultDark,
+        scheme = TwineDynamicColors.Scheme.TonalSpot,
+      )
+
+    val redSeed = Color(0xFFB71C1C)
+    state.animate(
+      fromSeedColor = redSeed,
+      toSeedColor = redSeed,
+      progress = 1f,
+      includeLight = false,
+    )
+
+    assertNotEquals(defaultDark, state.darkAppColorScheme.peekValues())
+    assertEquals(defaultLight, state.lightAppColorScheme.peekValues())
+
+    state.syncLightIfNeeded()
+    assertNotEquals(defaultLight, state.lightAppColorScheme.peekValues())
+    assertFalse(state.lightAppColorScheme.isAnimating)
+  }
+
+  @Test
+  fun dynamicColorState_animateToInterpolatesAndFreezesSettledSecondary() = runTest {
+    val defaultLight = lightAppColorScheme()
+    val defaultDark = darkAppColorScheme()
+    val state =
+      DynamicColorState(
+        defaultLightValues = defaultLight,
+        defaultDarkValues = defaultDark,
+        scheme = TwineDynamicColors.Scheme.TonalSpot,
+      )
+
+    val targetSeed = Color(0xFF0D47A1)
+    val initialSettled = state.darkAppColorScheme.settledSecondary
+    val seenAnimating = mutableListOf<Boolean>()
+    val dispose =
+      state.darkAppColorScheme.observeValues { _, isAnimating -> seenAnimating.add(isAnimating) }
+
+    withContext(SteppingFrameClock(stepNanos = 100_000_000L)) {
+      state.animateTo(targetSeedColor = targetSeed, durationMillis = 300, includeLight = true)
+    }
+
+    assertTrue(seenAnimating.any { it })
+    assertFalse(state.darkAppColorScheme.isAnimating)
+    assertNotEquals(initialSettled, state.darkAppColorScheme.settledSecondary)
+    assertEquals(state.darkAppColorScheme.secondary, state.darkAppColorScheme.settledSecondary)
+    assertNotEquals(defaultLight, state.lightAppColorScheme.peekValues())
+
+    withContext(SteppingFrameClock(stepNanos = 100_000_000L)) {
+      state.animateTo(targetSeedColor = null, durationMillis = 0, includeLight = true)
+    }
+    assertEquals(defaultDark, state.darkAppColorScheme.peekValues())
+    assertEquals(defaultLight, state.lightAppColorScheme.peekValues())
+
+    dispose()
+  }
+
+  @Test
+  fun dynamicColorState_animateToCanBeInterruptedAndRecomputed() = runTest {
+    val defaultLight = lightAppColorScheme()
+    val defaultDark = darkAppColorScheme()
+    val state =
+      DynamicColorState(
+        defaultLightValues = defaultLight,
+        defaultDarkValues = defaultDark,
+        scheme = TwineDynamicColors.Scheme.TonalSpot,
+      )
+
+    val firstSeed = Color(0xFFB71C1C)
+    val secondSeed = Color(0xFF004D40)
+
+    val firstJob = launch {
+      withContext(SteppingFrameClock(stepNanos = 16_000_000L)) {
+        state.animateTo(targetSeedColor = firstSeed, durationMillis = 500, includeLight = true)
+      }
+    }
+    firstJob.cancel()
+
+    state.animateTo(targetSeedColor = secondSeed, durationMillis = 0, includeLight = true)
+    val expectedSecondDark =
+      TwineDynamicColors.calculateColorScheme(
+        seedColor = secondSeed,
+        useDarkTheme = true,
+        scheme = TwineDynamicColors.Scheme.TonalSpot,
+      )
+    assertEquals(expectedSecondDark, state.darkAppColorScheme.peekValues())
   }
 }

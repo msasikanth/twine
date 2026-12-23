@@ -21,6 +21,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -47,6 +49,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -100,14 +103,11 @@ import androidx.paging.filter
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.CircularIconButton
-import dev.sasikanth.rss.reader.components.ConnectedButtonPosition
-import dev.sasikanth.rss.reader.components.ConnectedIconButton
-import dev.sasikanth.rss.reader.components.ConnectedIconButtonGroup
-import dev.sasikanth.rss.reader.components.ConnectedLabelButton
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
+import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SubHeader
@@ -115,6 +115,8 @@ import dev.sasikanth.rss.reader.components.TextField as TwineTextField
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
@@ -130,6 +132,7 @@ import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.rememberPostListKeyboardSelection
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.resources.icons.All
@@ -199,6 +202,7 @@ internal fun SearchScreen(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   onSearchResultsEmpty: () -> Unit = {},
+  shortcutsEnabled: Boolean = true,
 ) {
   val state by searchViewModel.state.collectAsStateWithLifecycle()
   val activeReaderPostId by searchViewModel.activeReaderPostId.collectAsStateWithLifecycle()
@@ -218,6 +222,7 @@ internal fun SearchScreen(
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
     onSearchResultsEmpty = onSearchResultsEmpty,
+    shortcutsEnabled = shortcutsEnabled,
   )
 }
 
@@ -237,6 +242,7 @@ private fun SearchContent(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   onSearchResultsEmpty: () -> Unit = {},
+  shortcutsEnabled: Boolean = true,
 ) {
   val listState = rememberLazyListState()
   val savedSearchesListState = rememberLazyListState()
@@ -286,6 +292,41 @@ private fun SearchContent(
       currentOnSearchResultsEmpty()
     }
   }
+
+  val openSearchPost: (Int, ResolvedPost) -> Unit = { index, post ->
+    val activeSearch = state.activeSearch
+    val activeFilters = activeSearch?.filters ?: state.filters
+    openPost(
+      ReaderScreenArgs.FromScreen.Search(
+        searchQuery = activeSearch?.query ?: searchQueryState.text.toString(),
+        sortOrder = activeSearch?.sortOrder ?: searchSortOrder,
+        sourceIds = activeSearch?.sourceIds.orEmpty(),
+        onlyBookmarked = activeFilters.onlyBookmarked,
+        onlyUnread = activeFilters.readStatus == SearchReadStatus.Unread,
+        filters = activeFilters,
+      ),
+      index,
+      post,
+    )
+  }
+
+  val selectedPostIndex =
+    rememberPostListKeyboardSelection(
+      postsProvider = { searchResults },
+      listState = listState,
+      enabled =
+        shortcutsEnabled &&
+          !isLoading &&
+          !isNoResults &&
+          state.hasActiveSearch &&
+          searchResults.itemCount > 0,
+      headerOffset = 1,
+      resetKey = state.activeSearch,
+      onOpenPost = openSearchPost,
+      onToggleBookmark = { post -> dispatch(SearchEvent.OnPostBookmarkClick(post)) },
+      onToggleRead = { post -> dispatch(SearchEvent.UpdatePostReadStatus(post.id, !post.read)) },
+      onOpenInBrowser = { post -> coroutineScope.launch { linkHandler.openLink(post.link) } },
+    )
 
   var showFiltersSheet by remember { mutableStateOf(false) }
   var showSourcePicker by remember { mutableStateOf(false) }
@@ -361,7 +402,8 @@ private fun SearchContent(
       }
     },
     content = { padding ->
-      Box(modifier = Modifier.fillMaxSize()) {
+      val scrollbarHoverState = rememberScrollbarHoverState()
+      Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
         LaunchedEffect(state.activeSearch) {
           if (listState.firstVisibleItemIndex > 0) {
             listState.animateScrollToItem(0)
@@ -412,6 +454,7 @@ private fun SearchContent(
 
             VerticalScrollbar(
               listState = savedSearchesListState,
+              hoverState = scrollbarHoverState,
               modifier =
                 Modifier.align(Alignment.CenterEnd)
                   .fillMaxHeight()
@@ -466,23 +509,10 @@ private fun SearchContent(
                   PostListItem(
                     modifier = Modifier.animateItem(),
                     item = post,
-                    highlighted = isExpandedWidth && post.id == activeReaderPostId,
-                    onClick = {
-                      val activeSearch = state.activeSearch
-                      val activeFilters = activeSearch?.filters ?: state.filters
-                      openPost(
-                        ReaderScreenArgs.FromScreen.Search(
-                          searchQuery = activeSearch?.query ?: searchQueryState.text.toString(),
-                          sortOrder = activeSearch?.sortOrder ?: searchSortOrder,
-                          sourceIds = activeSearch?.sourceIds.orEmpty(),
-                          onlyBookmarked = activeFilters.onlyBookmarked,
-                          onlyUnread = activeFilters.readStatus == SearchReadStatus.Unread,
-                          filters = activeFilters,
-                        ),
-                        index,
-                        post,
-                      )
-                    },
+                    highlighted =
+                      (isExpandedWidth && post.id == activeReaderPostId) ||
+                        index == selectedPostIndex,
+                    onClick = { openSearchPost(index, post) },
                     onPostBookmarkClick = { dispatch(SearchEvent.OnPostBookmarkClick(post)) },
                     onPostCommentsClick = {
                       post.commentsLink?.let { coroutineScope.launch { linkHandler.openLink(it) } }
@@ -517,6 +547,7 @@ private fun SearchContent(
 
             VerticalScrollbar(
               listState = listState,
+              hoverState = scrollbarHoverState,
               modifier =
                 Modifier.align(Alignment.CenterEnd)
                   .fillMaxHeight()
@@ -795,42 +826,58 @@ private fun SourcePicker(
           )
         }
       } else {
-        LazyColumn(
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(
           modifier =
             Modifier.fillMaxWidth()
               .weight(1f, fill = false)
-              .edgeToEdgeBottomFade(
-                scrollableState = activeListState,
-                includeNavigationBarInset = false,
-                fadeColor = colorScheme.surfaceContainerLow,
-              ),
-          state = activeListState,
-          contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+              .trackScrollbarHover(scrollbarHoverState)
         ) {
-          if (!isSearching) {
-            item(key = "all_sources", contentType = "AllSourcesItem") {
-              AllSourcesPickerItem(
-                selected = selectedSourceId == null,
-                onClick = { onSourceSelected(null) },
-              )
+          LazyColumn(
+            modifier =
+              Modifier.fillMaxWidth()
+                .edgeToEdgeBottomFade(
+                  scrollableState = activeListState,
+                  includeNavigationBarInset = false,
+                  fadeColor = colorScheme.surfaceContainerLow,
+                ),
+            state = activeListState,
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+          ) {
+            if (!isSearching) {
+              item(key = "all_sources", contentType = "AllSourcesItem") {
+                AllSourcesPickerItem(
+                  selected = selectedSourceId == null,
+                  onClick = { onSourceSelected(null) },
+                )
+              }
+            }
+
+            items(
+              count = sourceItems.itemCount,
+              key = sourceItems.itemKey { it.id },
+              contentType = { sourceItems.peek(it)?.sourceType },
+            ) { index ->
+              val source = sourceItems[index]
+              if (source != null) {
+                val isSelected = source.id == selectedSourceId
+                SourcePickerItem(
+                  source = source,
+                  selected = isSelected,
+                  onClick = { onSourceSelected(if (isSelected) null else source) },
+                )
+              }
             }
           }
 
-          items(
-            count = sourceItems.itemCount,
-            key = sourceItems.itemKey { it.id },
-            contentType = { sourceItems.peek(it)?.sourceType },
-          ) { index ->
-            val source = sourceItems[index]
-            if (source != null) {
-              val isSelected = source.id == selectedSourceId
-              SourcePickerItem(
-                source = source,
-                selected = isSelected,
-                onClick = { onSourceSelected(if (isSelected) null else source) },
-              )
-            }
-          }
+          VerticalScrollbar(
+            listState = activeListState,
+            hoverState = scrollbarHoverState,
+            modifier =
+              Modifier.align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+          )
         }
       }
     }
@@ -1156,18 +1203,29 @@ private fun SearchBar(
             )
           }
           SearchBarTrailingAction.FilterOnly -> {
-            ConnectedIconButton(
-              icon = TwineIcons.FilterList,
-              label = stringResource(Res.string.searchFiltersTitle),
-              position = ConnectedButtonPosition.Single,
-              selected = isFiltersSheetOpen || activeFilterCount > 0,
-              showBadge = activeFilterCount > 0,
-              badgeColor = colorScheme.primary,
-              onClick = {
-                focusManager.clearFocus()
-                onFiltersClick()
-              },
-            )
+            val isFilterSelected = isFiltersSheetOpen || activeFilterCount > 0
+            Box {
+              CircularIconButton(
+                icon = TwineIcons.FilterList,
+                label = stringResource(Res.string.searchFiltersTitle),
+                backgroundColor = if (isFilterSelected) colorScheme.inverseSurface else null,
+                contentColor = if (isFilterSelected) colorScheme.inverseOnSurface else null,
+                onClick = {
+                  focusManager.clearFocus()
+                  onFiltersClick()
+                },
+              )
+
+              if (activeFilterCount > 0) {
+                Box(
+                  modifier =
+                    Modifier.align(Alignment.TopEnd)
+                      .offset(x = (-7).dp, y = 7.dp)
+                      .requiredSize(6.dp)
+                      .background(color = colorScheme.primary, shape = CircleShape)
+                )
+              }
+            }
           }
         }
       }
@@ -1194,47 +1252,72 @@ private fun SearchSortAndFilterGroup(
     }
   var isDropdownExpanded by remember { mutableStateOf(false) }
 
-  ConnectedIconButtonGroup {
-    ConnectedLabelButton(
-      text =
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box {
+      val sortLabel =
         when (displayedSortOrder) {
           Relevance -> stringResource(Res.string.searchSortRelevance)
           Newest -> stringResource(Res.string.searchSortNewest)
           Oldest -> stringResource(Res.string.searchSortOldest)
-        },
-      trailingIcon = TwineIcons.Sort,
-      position = ConnectedButtonPosition.Leading,
-      selected = isDropdownExpanded,
-      onClick = {
-        focusManager.clearFocus()
-        isDropdownExpanded = true
-      },
-      overlay = {
-        SortDropdownMenu(
-          isDropdownExpanded = isDropdownExpanded,
-          selectedSortOrder = displayedSortOrder,
-          showRelevanceOption = hasSearchQuery,
-          onDismiss = { isDropdownExpanded = false },
-          onSortOrderChanged = {
-            onSortOrderChanged(it)
-            isDropdownExpanded = false
+        }
+      if (isDropdownExpanded) {
+        InverseButton(
+          text = sortLabel,
+          icon = TwineIcons.Sort,
+          onClick = {
+            focusManager.clearFocus()
+            isDropdownExpanded = true
           },
         )
-      },
-    )
+      } else {
+        TranslucentButton(
+          text = sortLabel,
+          trailingIcon = TwineIcons.Sort,
+          onClick = {
+            focusManager.clearFocus()
+            isDropdownExpanded = true
+          },
+        )
+      }
 
-    ConnectedIconButton(
-      icon = TwineIcons.FilterList,
-      label = stringResource(Res.string.searchFiltersTitle),
-      position = ConnectedButtonPosition.Trailing,
-      selected = isFiltersSheetOpen || activeFilterCount > 0,
-      showBadge = activeFilterCount > 0,
-      badgeColor = colorScheme.primary,
-      onClick = {
-        focusManager.clearFocus()
-        onFiltersClick()
-      },
-    )
+      SortDropdownMenu(
+        isDropdownExpanded = isDropdownExpanded,
+        selectedSortOrder = displayedSortOrder,
+        showRelevanceOption = hasSearchQuery,
+        onDismiss = { isDropdownExpanded = false },
+        onSortOrderChanged = {
+          onSortOrderChanged(it)
+          isDropdownExpanded = false
+        },
+      )
+    }
+
+    val isFilterSelected = isFiltersSheetOpen || activeFilterCount > 0
+    Box {
+      CircularIconButton(
+        icon = TwineIcons.FilterList,
+        label = stringResource(Res.string.searchFiltersTitle),
+        backgroundColor = if (isFilterSelected) colorScheme.inverseSurface else null,
+        contentColor = if (isFilterSelected) colorScheme.inverseOnSurface else null,
+        onClick = {
+          focusManager.clearFocus()
+          onFiltersClick()
+        },
+      )
+
+      if (activeFilterCount > 0) {
+        Box(
+          modifier =
+            Modifier.align(Alignment.TopEnd)
+              .offset(x = (-7).dp, y = 7.dp)
+              .requiredSize(6.dp)
+              .background(color = colorScheme.primary, shape = CircleShape)
+        )
+      }
+    }
   }
 }
 

@@ -63,7 +63,7 @@ class FullArticleFetcher(
     private const val MAX_CONCURRENT_FETCHES = 3
     private val fetchSemaphore = Semaphore(MAX_CONCURRENT_FETCHES)
     private const val CHROME_VERSION = "140"
-    private const val BROWSER_USER_AGENT =
+    internal const val BROWSER_USER_AGENT =
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
         "Chrome/$CHROME_VERSION.0.0.0 Safari/537.36"
     private val BLOCKED_STATUS_CODES =

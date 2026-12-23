@@ -384,7 +384,7 @@ class DiscoveryViewModel(
       }
 
       try {
-        val showWebsiteFavIcon = settingsRepository.showFeedFavIcon.first() && !feed.useFeedIcon
+        val showWebsiteFavIcon = !feed.useFeedIcon
         val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
 
         when (
@@ -449,7 +449,6 @@ class DiscoveryViewModel(
         )
       }
 
-      val showFeedFavIcon = settingsRepository.showFeedFavIcon.first()
       val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
       val semaphore = Semaphore(COLLECTION_ADD_CONCURRENCY)
       val progressMutex = Mutex()
@@ -468,7 +467,7 @@ class DiscoveryViewModel(
                     val outcome =
                       fetchAndUpsertFeed(
                         feed = feed,
-                        showWebsiteFavIcon = showFeedFavIcon && !feed.useFeedIcon,
+                        showWebsiteFavIcon = !feed.useFeedIcon,
                         alwaysFetchSourceArticle = alwaysFetchSourceArticle,
                       )
                     progressMutex.withLock {

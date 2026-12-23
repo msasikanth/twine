@@ -556,4 +556,69 @@ class TwineMotionTest {
     assertNoTail(openSpec, startPx = -1200f, targetPx = 0f)
     assertNoTail(closeSpec, startPx = 0f, targetPx = -1200f)
   }
+
+  @Test
+  fun sheetMotionSchemeSettlesWithoutInvisibleSubPixelTail() {
+    val openSpec = assertIs<SpringSpec<Float>>(TwineSheetMotionScheme.defaultSpatialSpec<Float>())
+    val closeSpec = assertIs<SpringSpec<Float>>(TwineSheetMotionScheme.fastEffectsSpec<Float>())
+    assertEquals(1f, openSpec.dampingRatio)
+    assertEquals(SHEET_OPEN_STIFFNESS, openSpec.stiffness)
+    assertEquals(SHEET_PIXEL_VISIBILITY_THRESHOLD, openSpec.visibilityThreshold)
+    assertEquals(1f, closeSpec.dampingRatio)
+    assertEquals(SHEET_CLOSE_STIFFNESS, closeSpec.stiffness)
+    assertEquals(SHEET_PIXEL_VISIBILITY_THRESHOLD, closeSpec.visibilityThreshold)
+    assertEquals(
+      TwineMotionScheme.defaultEffectsSpec<Float>(),
+      TwineSheetMotionScheme.defaultEffectsSpec<Float>(),
+    )
+
+    fun durationMs(spec: SpringSpec<Float>, startPx: Float, targetPx: Float): Long {
+      val anim =
+        TargetBasedAnimation(
+          animationSpec = spec,
+          typeConverter = Float.VectorConverter,
+          initialValue = startPx,
+          targetValue = targetPx,
+        )
+      return anim.durationNanos / 1_000_000L
+    }
+
+    fun assertNoTail(spec: SpringSpec<Float>, startPx: Float, targetPx: Float) {
+      val anim =
+        TargetBasedAnimation(
+          animationSpec = spec,
+          typeConverter = Float.VectorConverter,
+          initialValue = startPx,
+          targetValue = targetPx,
+        )
+      val totalDurationMs = anim.durationNanos / 1_000_000L
+      var firstSubPixelMs: Long? = null
+      var tMs = 0L
+      while (tMs <= totalDurationMs + 16L) {
+        val value = anim.getValueFromNanos(tMs * 1_000_000L)
+        if (kotlin.math.abs(value - targetPx) < 1f) {
+          firstSubPixelMs = tMs
+          break
+        }
+        tMs += 2L
+      }
+      val visualStopMs = firstSubPixelMs ?: totalDurationMs
+      assertTrue(
+        totalDurationMs - visualStopMs <= 10L,
+        "Expected settle tail <= 10ms after reaching 1px, got ${totalDurationMs - visualStopMs}ms (visualStop=$visualStopMs, duration=$totalDurationMs)",
+      )
+    }
+
+    assertNoTail(openSpec, startPx = 930f, targetPx = 0f)
+    assertNoTail(closeSpec, startPx = 0f, targetPx = 930f)
+    assertNoTail(openSpec, startPx = 1500f, targetPx = 0f)
+
+    val defaultSpec = assertIs<SpringSpec<Float>>(TwineMotionScheme.defaultSpatialSpec<Float>())
+    val sheetDurationMs = durationMs(openSpec, startPx = 930f, targetPx = 0f)
+    val defaultDurationMs = durationMs(defaultSpec, startPx = 930f, targetPx = 0f)
+    assertTrue(
+      defaultDurationMs - sheetDurationMs >= 200L,
+      "Expected TwineSheetMotionScheme to finish at least 200ms earlier than TwineMotionScheme, got sheet=${sheetDurationMs}ms vs default=${defaultDurationMs}ms",
+    )
+  }
 }

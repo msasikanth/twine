@@ -16,6 +16,7 @@
  */
 package dev.sasikanth.rss.reader.utils
 
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,25 +37,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.packInts
 import androidx.compose.ui.util.unpackInt1
 import androidx.compose.ui.util.unpackInt2
-import androidx.graphics.shapes.Morph
 import co.touchlab.kermit.Logger
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format.DateTimeFormat
@@ -288,44 +289,63 @@ fun <T> PagerState.CollectItemTransition(
   }
 }
 
-fun Morph.toShape(progress: Float): Shape {
-  return object : Shape {
-    private val path = Path()
+@Composable
+fun PagerState.PerformHapticOnPageChange(
+  enabled: Boolean = true,
+  isProgrammaticScroll: () -> Boolean = { false },
+  hapticFeedbackType: HapticFeedbackType = HapticFeedbackType.SegmentTick,
+) {
+  if (!enabled) return
 
-    override fun createOutline(
-      size: androidx.compose.ui.geometry.Size,
-      layoutDirection: LayoutDirection,
-      density: Density,
-    ): Outline {
-      toComposePath(progress = progress, scale = size.minDimension, path = path)
-      return Outline.Generic(path)
-    }
-  }
-}
+  val haptic = LocalHapticFeedback.current
+  val currentIsProgrammaticScroll by rememberUpdatedState(isProgrammaticScroll)
 
-/**
- * Transforms the morph at a given progress into a [Path]. It can optionally be scaled, using the
- * origin (0,0) as pivot point.
- */
-fun Morph.toComposePath(progress: Float, scale: Float = 1f, path: Path = Path()): Path {
-  var first = true
-  path.rewind()
-  forEachCubic(progress) { bezier ->
-    if (first) {
-      path.moveTo(bezier.anchor0X * scale, bezier.anchor0Y * scale)
-      first = false
+  LaunchedEffect(this, hapticFeedbackType) {
+    var isDragged = false
+    var isUserScroll = false
+    var resetJob: Job? = null
+
+    launch {
+      interactionSource.interactions.collect { interaction ->
+        when (interaction) {
+          is DragInteraction.Start -> {
+            resetJob?.cancel()
+            isDragged = true
+            isUserScroll = true
+          }
+          is DragInteraction.Stop,
+          is DragInteraction.Cancel -> {
+            isDragged = false
+            resetJob?.cancel()
+            resetJob = launch {
+              withFrameNanos {}
+              if (!isDragged) {
+                if (isScrollInProgress) {
+                  snapshotFlow { isScrollInProgress }.first { !it }
+                  withFrameNanos {}
+                }
+                if (!isDragged) {
+                  isUserScroll = false
+                }
+              }
+            }
+          }
+        }
+      }
     }
-    path.cubicTo(
-      bezier.control0X * scale,
-      bezier.control0Y * scale,
-      bezier.control1X * scale,
-      bezier.control1Y * scale,
-      bezier.anchor1X * scale,
-      bezier.anchor1Y * scale,
-    )
+
+    var previousPage = currentPage
+    snapshotFlow { currentPage }
+      .distinctUntilChanged()
+      .collect { page ->
+        if (page != previousPage) {
+          if (isUserScroll && !currentIsProgrammaticScroll()) {
+            haptic.performHapticFeedback(hapticFeedbackType)
+          }
+          previousPage = page
+        }
+      }
   }
-  path.close()
-  return path
 }
 
 /**

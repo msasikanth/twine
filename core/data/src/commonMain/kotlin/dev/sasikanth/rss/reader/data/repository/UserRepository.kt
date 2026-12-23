@@ -26,6 +26,7 @@ import dev.sasikanth.rss.reader.data.database.UserQueries
 import dev.sasikanth.rss.reader.data.security.SecureStorage
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -129,10 +130,20 @@ class UserRepository(
   suspend fun deleteUser() {
     credentialMutex.withLock {
       withContext(dispatchersProvider.databaseWrite) { userQueries.delete() }
-      runCatching { secureStorage.delete(USER_TOKEN_KEY) }
-        .onFailure { Logger.e(it) { "Failed to delete token from secure storage" } }
-      runCatching { secureStorage.delete(USER_REFRESH_TOKEN_KEY) }
-        .onFailure { Logger.e(it) { "Failed to delete refresh token from secure storage" } }
+      try {
+        secureStorage.delete(USER_TOKEN_KEY)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Failed to delete token from secure storage" }
+      }
+      try {
+        secureStorage.delete(USER_REFRESH_TOKEN_KEY)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Failed to delete refresh token from secure storage" }
+      }
     }
   }
 
@@ -151,6 +162,8 @@ class UserRepository(
             userQueries.updateToken("")
             userQueries.updateRefreshToken("")
           }
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "Failed to migrate user credentials to secure storage" }
         }

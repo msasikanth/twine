@@ -31,6 +31,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.UserAgent
 import io.ktor.client.request.get
 import io.ktor.client.request.headers
 import io.ktor.client.statement.HttpResponse
@@ -74,10 +75,25 @@ class FeedFetcher(
 
   private val networkDispatcher = dispatchersProvider.io.limitedParallelism(4)
 
+  private val browserFallbackHttpClient by lazy {
+    httpClient.config {
+      followRedirects = false
+
+      install(UserAgent) { agent = FullArticleFetcher.BROWSER_USER_AGENT }
+    }
+  }
+
   companion object {
     private const val MAX_REDIRECTS_ALLOWED = 5
     private const val FULL_CONTENT_CONCURRENCY = 3
     private const val SNIFF_PREFIX_BYTES = 512
+
+    private const val FEED_ACCEPT_HEADER =
+      "text/html,application/xhtml+xml,application/xml;q=0.9,application/rss+xml,application/atom+xml,application/json;q=0.8,*/*;q=0.5"
+    private const val BROWSER_ACCEPT_HEADER =
+      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+    private const val BROWSER_ACCEPT_LANGUAGE = "en-US,en;q=0.9"
+    private val BLOCKED_STATUS_CODES = setOf(HttpStatusCode.Forbidden, HttpStatusCode.NotAcceptable)
 
     private val XHTML_CONTENT_TYPE = ContentType("application", "xhtml+xml")
     private val XML_SNIFF_PREFIXES = listOf("<?xml", "<rss", "<feed", "<rdf:RDF")
@@ -85,10 +101,22 @@ class FeedFetcher(
 
   private fun ContentType.isXml() = contentSubtype.endsWith("xml", ignoreCase = true)
 
-  suspend fun fetch(url: String, fetchFullContent: Boolean = false): FeedFetchResult {
+  suspend fun fetch(
+    url: String,
+    fetchFullContent: Boolean = false,
+    etag: String? = null,
+    lastModified: String? = null,
+  ): FeedFetchResult {
     return withContext(networkDispatcher) {
       val resolvedUrl = feedUrlResolver.resolve(url)
-      val result = fetch(resolvedUrl, fetchFullContent, redirectCount = 0)
+      val result =
+        fetch(
+          url = resolvedUrl,
+          fetchFullContent = fetchFullContent,
+          redirectCount = 0,
+          etag = etag,
+          lastModified = lastModified,
+        )
       val fallbackUrl = FeedUrlResolver.youTubeChannelFallbackUrl(resolvedUrl)
       if (fallbackUrl != null) {
         fallbackYouTubeUploadsFeedIfNeeded(result, fallbackUrl, fetchFullContent)
@@ -114,13 +142,13 @@ class FeedFetcher(
       is FeedFetchResult.Success -> {
         val posts = result.feedPayload.posts.toList()
         if (posts.isNotEmpty()) {
-          FeedFetchResult.Success(result.feedPayload.copy(posts = posts.asFlow()))
+          result.copy(feedPayload = result.feedPayload.copy(posts = posts.asFlow()))
         } else {
           val fallbackResult = fetch(fallbackUrl, fetchFullContent, redirectCount = 0)
           if (fallbackResult is FeedFetchResult.Success) {
             fallbackResult
           } else {
-            FeedFetchResult.Success(result.feedPayload.copy(posts = emptyFlow()))
+            result.copy(feedPayload = result.feedPayload.copy(posts = emptyFlow()))
           }
         }
       }
@@ -132,6 +160,8 @@ class FeedFetcher(
     url: String,
     fetchFullContent: Boolean,
     redirectCount: Int,
+    etag: String? = null,
+    lastModified: String? = null,
   ): FeedFetchResult {
     if (redirectCount >= MAX_REDIRECTS_ALLOWED) {
       return FeedFetchResult.TooManyRedirects
@@ -140,18 +170,17 @@ class FeedFetcher(
     return try {
       val transformedUrl = buildFeedUrl(url)
       val response =
-        httpClient.get(transformedUrl.toString()) {
-          headers {
-            append(
-              HttpHeaders.Accept,
-              "text/html,application/xhtml+xml,application/xml;q=0.9,application/rss+xml,application/atom+xml,application/json;q=0.8,*/*;q=0.5",
-            )
-          }
-        }
+        fetchResponse(url = transformedUrl.toString(), etag = etag, lastModified = lastModified)
 
       when (response.status) {
         HttpStatusCode.OK -> {
           parseContent(response, transformedUrl.toString(), fetchFullContent, redirectCount)
+        }
+        HttpStatusCode.NotModified -> {
+          FeedFetchResult.NotModified(
+            etag = response.headers[HttpHeaders.ETag]?.takeIf { it.isNotBlank() },
+            lastModified = response.headers[HttpHeaders.LastModified]?.takeIf { it.isNotBlank() },
+          )
         }
         HttpStatusCode.MultipleChoices,
         HttpStatusCode.MovedPermanently,
@@ -159,7 +188,14 @@ class FeedFetcher(
         HttpStatusCode.SeeOther,
         HttpStatusCode.TemporaryRedirect,
         HttpStatusCode.PermanentRedirect -> {
-          handleHttpRedirect(response, transformedUrl, fetchFullContent, redirectCount)
+          handleHttpRedirect(
+            response = response,
+            url = transformedUrl,
+            fetchFullContent = fetchFullContent,
+            redirectCount = redirectCount,
+            etag = etag,
+            lastModified = lastModified,
+          )
         }
         else -> {
           FeedFetchResult.HttpStatusError(statusCode = response.status)
@@ -169,6 +205,41 @@ class FeedFetcher(
       throw e
     } catch (e: Exception) {
       FeedFetchResult.Error(e)
+    }
+  }
+
+  private suspend fun fetchResponse(
+    url: String,
+    etag: String?,
+    lastModified: String?,
+  ): HttpResponse {
+    val response =
+      httpClient.get(url) {
+        headers {
+          append(HttpHeaders.Accept, FEED_ACCEPT_HEADER)
+          if (!etag.isNullOrBlank()) {
+            append(HttpHeaders.IfNoneMatch, etag)
+          }
+          if (!lastModified.isNullOrBlank()) {
+            append(HttpHeaders.IfModifiedSince, lastModified)
+          }
+        }
+      }
+    if (response.status !in BLOCKED_STATUS_CODES) {
+      return response
+    }
+
+    return browserFallbackHttpClient.get(url) {
+      headers {
+        append(HttpHeaders.Accept, BROWSER_ACCEPT_HEADER)
+        append(HttpHeaders.AcceptLanguage, BROWSER_ACCEPT_LANGUAGE)
+        if (!etag.isNullOrBlank()) {
+          append(HttpHeaders.IfNoneMatch, etag)
+        }
+        if (!lastModified.isNullOrBlank()) {
+          append(HttpHeaders.IfModifiedSince, lastModified)
+        }
+      }
     }
   }
 
@@ -229,6 +300,7 @@ class FeedFetcher(
       }
       contentType == ContentType.Application.Json -> {
         return parseJsonFeed(
+          response = response,
           content = responseChannel.readBuffer(),
           url = url,
           fetchFullContent = fetchFullContent,
@@ -250,7 +322,12 @@ class FeedFetcher(
           }
           prefix.startsWith("{") -> {
             val buffer = Buffer().apply { write(bytes) }
-            return parseJsonFeed(content = buffer, url = url, fetchFullContent = fetchFullContent)
+            return parseJsonFeed(
+              response = response,
+              content = buffer,
+              url = url,
+              fetchFullContent = fetchFullContent,
+            )
           }
         }
       }
@@ -287,10 +364,15 @@ class FeedFetcher(
       feedPayload = fetchFullContentForPosts(feedPayload)
     }
 
-    return FeedFetchResult.Success(feedPayload)
+    return FeedFetchResult.Success(
+      feedPayload = feedPayload,
+      etag = response.headers[HttpHeaders.ETag]?.takeIf { it.isNotBlank() },
+      lastModified = response.headers[HttpHeaders.LastModified]?.takeIf { it.isNotBlank() },
+    )
   }
 
   private suspend fun parseJsonFeed(
+    response: HttpResponse,
     content: Source,
     url: String,
     fetchFullContent: Boolean,
@@ -301,7 +383,11 @@ class FeedFetcher(
       feedPayload = fetchFullContentForPosts(feedPayload)
     }
 
-    return FeedFetchResult.Success(feedPayload)
+    return FeedFetchResult.Success(
+      feedPayload = feedPayload,
+      etag = response.headers[HttpHeaders.ETag]?.takeIf { it.isNotBlank() },
+      lastModified = response.headers[HttpHeaders.LastModified]?.takeIf { it.isNotBlank() },
+    )
   }
 
   private fun fetchFullContentForPosts(feedPayload: FeedPayload): FeedPayload {
@@ -336,6 +422,8 @@ class FeedFetcher(
     url: Url,
     fetchFullContent: Boolean,
     redirectCount: Int,
+    etag: String?,
+    lastModified: String?,
   ): FeedFetchResult {
     val headerLocation = response.headers["Location"]
     val redirectToUrl =
@@ -354,6 +442,8 @@ class FeedFetcher(
       url = redirectToUrl,
       fetchFullContent = fetchFullContent,
       redirectCount = redirectCount + 1,
+      etag = etag,
+      lastModified = lastModified,
     )
   }
 

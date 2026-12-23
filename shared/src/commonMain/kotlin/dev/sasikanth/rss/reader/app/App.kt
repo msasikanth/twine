@@ -16,9 +16,7 @@
  */
 package dev.sasikanth.rss.reader.app
 
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,9 +46,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.VerticalDragHandle
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
-import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldValue
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
@@ -73,7 +69,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -137,6 +132,7 @@ import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
+import dev.sasikanth.rss.reader.home.ui.isFeaturedSectionSupported
 import dev.sasikanth.rss.reader.main.ui.KeyboardShortcutsSheet
 import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.NavigationDrawerContent
@@ -171,13 +167,11 @@ import dev.sasikanth.rss.reader.ui.AppAmbientBackdropLayer
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
 import dev.sasikanth.rss.reader.ui.ContentWashShaderWarmup
-import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
-import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.DynamicColorTarget
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
-import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
@@ -200,7 +194,6 @@ import dev.sasikanth.rss.reader.utils.LocalHasPointer
 import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
-import dev.sasikanth.rss.reader.utils.LocalShowFeedFavIconSetting
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
@@ -318,7 +311,7 @@ fun App(
   val commandController = windowCommandController ?: remember { AppCommandController() }
   val mainCommandBridge = remember { MainCommandBridge() }
   val commandPaletteVm = viewModel { commandPaletteViewModel() }
-  val hasPointer = remember { mutableStateOf(false) }
+  val hasPointer = remember { mutableStateOf(platform is Platform.Desktop) }
 
   val textInputInterceptor =
     remember(shortcutDispatcher) {
@@ -346,7 +339,6 @@ fun App(
     LocalVideoPlayer provides videoPlayer,
     LocalInAppRating provides inAppRating,
     LocalDynamicColorState provides dynamicColorState,
-    LocalShowFeedFavIconSetting provides appState.showFeedFavIcon,
     LocalSeedColorExtractor provides seedColorExtractor,
     LocalBlockImage provides appState.blockImages,
     LocalAmoledSetting provides appState.useAmoled,
@@ -973,14 +965,6 @@ fun App(
                 modifier = screenModifier,
               )
 
-              aboutScreen(
-                modifier = screenModifier,
-                navigator = navigator,
-                isFoldablePaneLayout = isFloatingPaneLayoutState,
-                isTwoPane = isTwoPaneState,
-                detailPaneSizeClass = readerPaneSizeClassState,
-              )
-
               feedHealthScreen(
                 feedHealthViewModel = feedHealthViewModel,
                 navigator = navigator,
@@ -1038,6 +1022,15 @@ fun App(
               )
 
               settingsServicesScreen(
+                modifier = screenModifier,
+                settingsViewModel = settingsViewModel,
+                navigator = navigator,
+                isFoldablePaneLayout = isFloatingPaneLayoutState,
+                isTwoPane = isTwoPaneState,
+                detailPaneSizeClass = readerPaneSizeClassState,
+              )
+
+              settingsDataScreen(
                 modifier = screenModifier,
                 settingsViewModel = settingsViewModel,
                 navigator = navigator,
@@ -1149,28 +1142,6 @@ fun App(
                   Modifier
                 }
 
-              val navTransition = LocalNavAnimatedContentScopeOrNull.current?.transition
-              val isDragHandleVisible by
-                remember(this, scaffoldStateTransition, navTransition) {
-                  derivedStateOf {
-                    shouldShowPaneDragHandle(
-                      isTwoPane = isTwoPaneState.value,
-                      scaffoldCurrentState = scaffoldStateTransition.currentState,
-                      scaffoldTargetState = scaffoldStateTransition.targetState,
-                      scaffoldMotionProgress = motionProgress,
-                      navCurrentState = navTransition?.currentState,
-                      navTargetState = navTransition?.targetState,
-                    )
-                  }
-                }
-              val dragHandleAlphaState =
-                animateFloatAsState(
-                  targetValue = if (isDragHandleVisible) 1f else 0f,
-                  animationSpec =
-                    if (isDragHandleVisible) FloatingEnterEffectSpec else FloatingExitEffectSpec,
-                  label = "dragHandleAlpha",
-                )
-
               VerticalDragHandle(
                 modifier =
                   dragHandleInsetModifier
@@ -1183,15 +1154,12 @@ fun App(
                       state = state,
                       minTouchTargetSize = LocalMinimumInteractiveComponentSize.current,
                       interactionSource = interactionSource,
-                    )
-                    .graphicsLayer {
-                      alpha = if (isTwoPaneState.value) dragHandleAlphaState.value else 0f
-                    },
+                    ),
                 colors =
                   DragHandleColors(
-                    color = AppTheme.colorScheme.outlineVariant,
-                    pressedColor = AppTheme.colorScheme.primary,
-                    draggedColor = AppTheme.colorScheme.primary,
+                    color = AppTheme.colorScheme.settledOutlineVariant,
+                    pressedColor = AppTheme.colorScheme.settledPrimary,
+                    draggedColor = AppTheme.colorScheme.settledPrimary,
                   ),
                 interactionSource = interactionSource,
               )
@@ -1443,7 +1411,8 @@ fun App(
             AppCommand.ReaderToggleBookmark,
             AppCommand.ReaderToggleRead,
             AppCommand.ReaderOpenInBrowser,
-            AppCommand.ReaderToggleSettings -> false
+            AppCommand.ReaderToggleSettings,
+            AppCommand.ReaderToggleFullArticle -> false
           }
         }
 
@@ -1523,39 +1492,76 @@ fun App(
             listOf(bottomSheetSceneStrategy, listDetailSceneStrategy)
           }
 
+        val isFeaturedSupported =
+          isFeaturedSectionSupported(
+            platform = platform,
+            rootWindowSizeClass = windowInfo.windowSizeClass,
+          )
         val isDynamicColorSyncEnabled =
           appState.themeVariant == ThemeVariant.Dynamic &&
             !appState.blockImages &&
-            !isTwoPane &&
-            !isFloatingPaneLayout
-        LaunchedEffect(isDynamicColorSyncEnabled, dynamicColorState, ambientBackdropController) {
+            (isFeaturedSupported || appState.showReaderView)
+        val preferReaderOnlyDynamicColor = !isFeaturedSupported
+        LaunchedEffect(
+          isDynamicColorSyncEnabled,
+          preferReaderOnlyDynamicColor,
+          useDarkTheme,
+          dynamicColorState,
+          ambientBackdropController,
+        ) {
           if (!isDynamicColorSyncEnabled) {
+            ambientBackdropController.resetReaderSeed()
             dynamicColorState.reset()
             return@LaunchedEffect
           }
-          snapshotFlow { ambientBackdropController.resolveDynamicColorParameters() }
-            .collectLatest { (fromSeed, toSeed, progress) ->
-              dynamicColorState.animate(
-                fromSeedColor = fromSeed,
-                toSeedColor = toSeed,
-                progress = progress,
+          val includeLight = !useDarkTheme
+          if (includeLight) {
+            dynamicColorState.syncLightIfNeeded()
+          }
+          snapshotFlow {
+              ambientBackdropController.resolveDynamicColorTarget(
+                preferReaderOnly = preferReaderOnlyDynamicColor
               )
+            }
+            .distinctUntilChanged()
+            .collectLatest { target ->
+              when (target) {
+                is DynamicColorTarget.Continuous ->
+                  dynamicColorState.animate(
+                    fromSeedColor = target.fromSeedColor,
+                    toSeedColor = target.toSeedColor,
+                    progress = target.progress,
+                    includeLight = includeLight,
+                  )
+                is DynamicColorTarget.Animated ->
+                  dynamicColorState.animateTo(
+                    targetSeedColor = target.seedColor,
+                    includeLight = includeLight,
+                  )
+                DynamicColorTarget.KeepCurrent -> Unit
+              }
             }
         }
 
         val usesFloatingCanvas = isFloatingPaneLayout && isFloatingCanvasRoute(topNonOverlayScreen)
-        val rootCanvasColor =
-          if (usesFloatingCanvas) {
-            foldableCanvasColor(appColorScheme, useDarkTheme)
-          } else {
-            appColorScheme.backdrop
+        val resolveRootCanvasColor =
+          remember(appColorScheme, usesFloatingCanvas, useDarkTheme) {
+            {
+              if (usesFloatingCanvas) {
+                foldableCanvasColor(appColorScheme, useDarkTheme)
+              } else {
+                appColorScheme.backdrop
+              }
+            }
           }
-        LaunchedEffect(rootCanvasColor) {
-          updateWindowBackdropColor(rootCanvasColor)
-          snapshotFlow { rootCanvasColor }
-            .debounce(100.milliseconds)
-            .distinctUntilChanged()
-            .collect { color -> updateWindowBackdropColor(color) }
+        if (platform is Platform.Desktop) {
+          LaunchedEffect(resolveRootCanvasColor) {
+            updateWindowBackdropColor(resolveRootCanvasColor())
+            snapshotFlow { resolveRootCanvasColor() }
+              .distinctUntilChanged()
+              .debounce(100.milliseconds)
+              .collect { color -> updateWindowBackdropColor(color) }
+          }
         }
 
         SharedTransitionLayout {
@@ -1595,7 +1601,9 @@ fun App(
                     }
                   )
             ) {
-              Spacer(modifier = Modifier.fillMaxSize().drawBehind { drawRect(rootCanvasColor) })
+              Spacer(
+                modifier = Modifier.fillMaxSize().drawBehind { drawRect(resolveRootCanvasColor()) }
+              )
 
               if (!isTwoPane && !isFloatingPaneLayout) {
                 AppAmbientBackdropLayer(
@@ -1823,11 +1831,11 @@ private fun isFloatingCanvasRoute(route: NavKey?): Boolean =
     is Screen.SettingsAppearance,
     is Screen.SettingsBehavior,
     is Screen.SettingsServices,
+    is Screen.SettingsData,
     is Screen.SettingsAppInfo,
     is Screen.SettingsDebug,
     is Screen.BlockedWords,
-    is Screen.Downloads,
-    is Screen.About -> true
+    is Screen.Downloads -> true
     else -> false
   }
 
@@ -1869,32 +1877,4 @@ internal fun calculateReaderPaneWidth(
   minReaderPaneWidth: Dp,
 ): Dp {
   return (windowWidth - partitionSpacerWidth - listPaneWidth).coerceAtLeast(minReaderPaneWidth)
-}
-
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
-internal fun ThreePaneScaffoldValue.isTwoPaneExpanded(): Boolean {
-  var count = 0
-  if (primary == PaneAdaptedValue.Expanded) count++
-  if (secondary == PaneAdaptedValue.Expanded) count++
-  if (tertiary == PaneAdaptedValue.Expanded) count++
-  return count == 2
-}
-
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
-internal fun shouldShowPaneDragHandle(
-  isTwoPane: Boolean,
-  scaffoldCurrentState: ThreePaneScaffoldValue,
-  scaffoldTargetState: ThreePaneScaffoldValue,
-  scaffoldMotionProgress: Float,
-  navCurrentState: EnterExitState?,
-  navTargetState: EnterExitState?,
-): Boolean {
-  if (!isTwoPane) return false
-  val isScaffoldReady =
-    scaffoldTargetState.isTwoPaneExpanded() &&
-      (scaffoldCurrentState.isTwoPaneExpanded() || scaffoldMotionProgress >= 0.5f)
-  val isNavReady =
-    navCurrentState == null ||
-      (navCurrentState == EnterExitState.Visible && navTargetState == EnterExitState.Visible)
-  return isScaffoldReady && isNavReady
 }

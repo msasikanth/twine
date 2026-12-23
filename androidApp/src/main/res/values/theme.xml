@@ -16,7 +16,7 @@
   -->
 
 <resources>
-    <style name="Theme.Twine.App" parent="Theme.AppCompat.NoActionBar">
+    <style name="Theme.Twine.App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_background_color</item>
     </style>
 </resources>

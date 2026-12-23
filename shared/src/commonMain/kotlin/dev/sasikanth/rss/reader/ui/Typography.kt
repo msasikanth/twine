@@ -31,25 +31,10 @@ import dev.sasikanth.rss.reader.data.repository.AppFont
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
-import twine.shared.generated.resources.comic_neue_bold
-import twine.shared.generated.resources.comic_neue_regular
 import twine.shared.generated.resources.fontSystem
-import twine.shared.generated.resources.golos_bold
-import twine.shared.generated.resources.golos_medium
-import twine.shared.generated.resources.golos_regular
-import twine.shared.generated.resources.google_sans
-import twine.shared.generated.resources.lora_bold
-import twine.shared.generated.resources.lora_medium
-import twine.shared.generated.resources.lora_regular
-import twine.shared.generated.resources.merriweather_bold
-import twine.shared.generated.resources.merriweather_medium
-import twine.shared.generated.resources.merriweather_regular
 import twine.shared.generated.resources.outfit_bold
 import twine.shared.generated.resources.outfit_medium
 import twine.shared.generated.resources.outfit_regular
-import twine.shared.generated.resources.robot_serif_bold
-import twine.shared.generated.resources.roboto_serif_medium
-import twine.shared.generated.resources.roboto_serif_regular
 
 expect fun createDefaultTextStyle(): TextStyle
 
@@ -212,34 +197,12 @@ internal fun typography(
 internal val LocalAppFont = staticCompositionLocalOf { AppFont.Outfit }
 internal val LocalAppFontScale = staticCompositionLocalOf { 1f }
 
-@Composable
-internal fun AppFont.toFontFamily(): FontFamily =
-  when (this) {
-    AppFont.System -> FontFamily.Default
-    AppFont.Outfit -> OutfitFontFamily
-    AppFont.Golos -> GolosFontFamily
-    AppFont.ComicNeue -> ComicNeueFontFamily
-    AppFont.RobotoSerif -> RobotoSerifFontFamily
-    AppFont.GoogleSans -> GoogleSansFontFamily
-    AppFont.Lora -> LoraFontFamily
-    AppFont.Merriweather -> MerriWeatherFontFamily
-  }
+@Composable internal expect fun AppFont.toFontFamily(): FontFamily
+
+@Composable internal expect fun AppFont.toPreviewFontFamily(): FontFamily
 
 @Composable
-internal fun AppFont.toPreviewFontFamily(): FontFamily =
-  when (this) {
-    AppFont.System -> FontFamily.Default
-    AppFont.Outfit -> rememberPreviewFontFamily(Res.font.outfit_regular)
-    AppFont.Golos -> rememberPreviewFontFamily(Res.font.golos_regular)
-    AppFont.ComicNeue -> rememberPreviewFontFamily(Res.font.comic_neue_regular)
-    AppFont.RobotoSerif -> rememberPreviewFontFamily(Res.font.roboto_serif_regular)
-    AppFont.GoogleSans -> rememberPreviewFontFamily(Res.font.google_sans)
-    AppFont.Lora -> rememberPreviewFontFamily(Res.font.lora_regular)
-    AppFont.Merriweather -> rememberPreviewFontFamily(Res.font.merriweather_regular)
-  }
-
-@Composable
-private fun rememberPreviewFontFamily(
+internal fun rememberPreviewFontFamily(
   resource: org.jetbrains.compose.resources.FontResource
 ): FontFamily {
   val font = Font(resource, weight = FontWeight.Normal)
@@ -267,66 +230,11 @@ internal val DefaultTypography: Typography
     }
   }
 
-internal val ComicNeueFontFamily: FontFamily
-  @Composable
-  get() {
-    val regular = Font(Res.font.comic_neue_regular, weight = FontWeight.Normal)
-    val medium = Font(Res.font.comic_neue_regular, weight = FontWeight.Medium)
-    val bold = Font(Res.font.comic_neue_bold, weight = FontWeight.Bold)
-    return remember(regular, medium, bold) { FontFamily(regular, medium, bold) }
-  }
-
-internal val GoogleSansFontFamily: FontFamily
-  @Composable
-  get() {
-    val regular = Font(Res.font.google_sans, weight = FontWeight.Normal)
-    val medium = Font(Res.font.google_sans, weight = FontWeight.Medium)
-    val semiBold = Font(Res.font.google_sans, weight = FontWeight.SemiBold)
-    val bold = Font(Res.font.google_sans, weight = FontWeight.Bold)
-    return remember(regular, medium, semiBold, bold) { FontFamily(regular, medium, semiBold, bold) }
-  }
-
 internal val OutfitFontFamily: FontFamily
   @Composable
   get() {
     val regular = Font(Res.font.outfit_regular, weight = FontWeight.Normal)
     val medium = Font(Res.font.outfit_medium, weight = FontWeight.Medium)
     val bold = Font(Res.font.outfit_bold, weight = FontWeight.Bold)
-    return remember(regular, medium, bold) { FontFamily(regular, medium, bold) }
-  }
-
-internal val GolosFontFamily: FontFamily
-  @Composable
-  get() {
-    val regular = Font(Res.font.golos_regular, weight = FontWeight.Normal)
-    val medium = Font(Res.font.golos_medium, weight = FontWeight.Medium)
-    val bold = Font(Res.font.golos_bold, weight = FontWeight.Bold)
-    return remember(regular, medium, bold) { FontFamily(regular, medium, bold) }
-  }
-
-internal val LoraFontFamily: FontFamily
-  @Composable
-  get() {
-    val regular = Font(Res.font.lora_regular, weight = FontWeight.Normal)
-    val medium = Font(Res.font.lora_medium, weight = FontWeight.Medium)
-    val bold = Font(Res.font.lora_bold, weight = FontWeight.Bold)
-    return remember(regular, medium, bold) { FontFamily(regular, medium, bold) }
-  }
-
-internal val MerriWeatherFontFamily: FontFamily
-  @Composable
-  get() {
-    val regular = Font(Res.font.merriweather_regular, weight = FontWeight.Normal)
-    val medium = Font(Res.font.merriweather_medium, weight = FontWeight.Medium)
-    val bold = Font(Res.font.merriweather_bold, weight = FontWeight.Bold)
-    return remember(regular, medium, bold) { FontFamily(regular, medium, bold) }
-  }
-
-internal val RobotoSerifFontFamily: FontFamily
-  @Composable
-  get() {
-    val regular = Font(Res.font.roboto_serif_regular, weight = FontWeight.Normal)
-    val medium = Font(Res.font.roboto_serif_medium, weight = FontWeight.Medium)
-    val bold = Font(Res.font.robot_serif_bold, weight = FontWeight.Bold)
     return remember(regular, medium, bold) { FontFamily(regular, medium, bold) }
   }

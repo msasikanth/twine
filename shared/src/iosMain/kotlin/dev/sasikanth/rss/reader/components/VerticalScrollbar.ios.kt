@@ -17,7 +17,9 @@
 
 package dev.sasikanth.rss.reader.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
@@ -26,4 +28,21 @@ internal actual fun VerticalScrollbar(
   listState: LazyListState,
   modifier: Modifier,
   reverseLayout: Boolean,
+  hoverState: ScrollbarHoverState?,
+) = Unit
+
+@Composable
+internal actual fun VerticalScrollbar(
+  scrollState: ScrollState,
+  modifier: Modifier,
+  reverseLayout: Boolean,
+  hoverState: ScrollbarHoverState?,
+) = Unit
+
+@Composable
+internal actual fun VerticalScrollbar(
+  gridState: LazyGridState,
+  modifier: Modifier,
+  reverseLayout: Boolean,
+  hoverState: ScrollbarHoverState?,
 ) = Unit

@@ -21,11 +21,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
@@ -91,6 +93,9 @@ import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.feed.FeedEvent
 import dev.sasikanth.rss.reader.feed.FeedState
@@ -230,112 +235,125 @@ internal fun FeedInfoSheetContent(
   ) { currentStep ->
     when (currentStep) {
       FeedInfoStep.Details -> {
-        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-          if (feed != null) {
-            FeedIconPicker(
-              modifier = Modifier.align(Alignment.CenterHorizontally),
-              icon = feed.icon,
-              homepageLink = feed.homepageLink,
-              showFeedFavIcon = feed.showFeedFavIcon,
-              onShowFeedFavIconChanged = { newValue ->
-                dispatch(FeedEvent.OnShowFeedFavIconChanged(newValue, feed.id))
-              },
-            )
+        val scrollState = rememberScrollState()
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(modifier = Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
+          Column(modifier = Modifier.fillMaxWidth().verticalScroll(scrollState)) {
+            if (feed != null) {
+              FeedIconPicker(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                icon = feed.icon,
+                homepageLink = feed.homepageLink,
+                showFeedFavIcon = feed.showFeedFavIcon,
+                onShowFeedFavIconChanged = { newValue ->
+                  dispatch(FeedEvent.OnShowFeedFavIconChanged(newValue, feed.id))
+                },
+              )
 
-            Spacer(Modifier.requiredHeight(16.dp))
-
-            FeedLabelInput(
-              modifier = Modifier.padding(horizontal = HORIZONTAL_PADDING),
-              feed = feed,
-              canEditUrl = state.canEditFeedUrl,
-              onFeedNameChange = { newFeedName ->
-                dispatch(FeedEvent.OnFeedNameChanged(newFeedName = newFeedName, feedId = feed.id))
-              },
-              onEditUrlClick = {
-                dispatch(FeedEvent.ClearUrlUpdateError)
-                step = FeedInfoStep.EditUrl
-              },
-            )
-
-            val hasHealthError =
-              feed.syncError != null || (feed.consecutiveFetchErrors > 0 && !feed.isPaused)
-            if (hasHealthError) {
               Spacer(Modifier.requiredHeight(16.dp))
 
-              FeedHealthErrorBanner(
+              FeedLabelInput(
+                modifier = Modifier.padding(horizontal = HORIZONTAL_PADDING),
+                feed = feed,
+                canEditUrl = state.canEditFeedUrl,
+                onFeedNameChange = { newFeedName ->
+                  dispatch(FeedEvent.OnFeedNameChanged(newFeedName = newFeedName, feedId = feed.id))
+                },
+                onEditUrlClick = {
+                  dispatch(FeedEvent.ClearUrlUpdateError)
+                  step = FeedInfoStep.EditUrl
+                },
+              )
+
+              val hasHealthError =
+                feed.syncError != null || (feed.consecutiveFetchErrors > 0 && !feed.isPaused)
+              if (hasHealthError) {
+                Spacer(Modifier.requiredHeight(16.dp))
+
+                FeedHealthErrorBanner(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = HORIZONTAL_PADDING),
+                  feed = feed,
+                  isRetrying = state.isRetrying,
+                  canRetry = !state.isServerManagedWithoutHealth || feed.syncError != null,
+                  onRetryClick = { dispatch(FeedEvent.OnRetryFeed(feed.id)) },
+                  onOpenFeedHealth = openFeedHealth,
+                )
+              }
+
+              Spacer(Modifier.requiredHeight(8.dp))
+
+              FeedUnreadCount(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = HORIZONTAL_PADDING),
-                feed = feed,
-                isRetrying = state.isRetrying,
-                canRetry = !state.isServerManagedWithoutHealth || feed.syncError != null,
-                onRetryClick = { dispatch(FeedEvent.OnRetryFeed(feed.id)) },
-                onOpenFeedHealth = openFeedHealth,
+                numberOfUnreadPosts = feed.numberOfUnreadPosts,
+                onMarkPostsAsRead = { dispatch(FeedEvent.OnMarkPostsAsRead(feed.id)) },
               )
-            }
 
-            Spacer(Modifier.requiredHeight(8.dp))
+              Divider()
 
-            FeedUnreadCount(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = HORIZONTAL_PADDING),
-              numberOfUnreadPosts = feed.numberOfUnreadPosts,
-              onMarkPostsAsRead = { dispatch(FeedEvent.OnMarkPostsAsRead(feed.id)) },
-            )
-
-            Divider()
-
-            AlwaysFetchSourceArticleSwitch(
-              feed = feed,
-              onValueChanged = { newValue, feedId ->
-                dispatch(FeedEvent.OnAlwaysFetchSourceArticleChanged(newValue, feedId))
-              },
-            )
-
-            Divider(horizontalInsets = HORIZONTAL_PADDING)
-
-            HidePostsFromAllFeedsSwitch(
-              feed = feed,
-              onValueChanged = { newValue, feedId ->
-                dispatch(FeedEvent.OnHideFromAllFeedsChanged(newValue, feedId))
-              },
-            )
-
-            if (state.canPauseFeed) {
-              Divider(horizontalInsets = HORIZONTAL_PADDING)
-
-              PauseFeedUpdatesSwitch(
+              AlwaysFetchSourceArticleSwitch(
                 feed = feed,
-                onValueChanged = { isPaused, feedId ->
-                  dispatch(FeedEvent.OnPauseFeedChanged(isPaused, feedId))
-                },
-              )
-            }
-
-            if (isNotificationsSupported) {
-              Divider(horizontalInsets = HORIZONTAL_PADDING)
-
-              EnableNotificationsSwitch(
-                feed = feed,
-                globalNotificationsEnabled = state.globalNotificationsEnabled,
                 onValueChanged = { newValue, feedId ->
-                  dispatch(FeedEvent.OnEnableNotificationsChanged(newValue, feedId))
+                  dispatch(FeedEvent.OnAlwaysFetchSourceArticleChanged(newValue, feedId))
                 },
               )
+
+              Divider(horizontalInsets = HORIZONTAL_PADDING)
+
+              HidePostsFromAllFeedsSwitch(
+                feed = feed,
+                onValueChanged = { newValue, feedId ->
+                  dispatch(FeedEvent.OnHideFromAllFeedsChanged(newValue, feedId))
+                },
+              )
+
+              if (state.canPauseFeed) {
+                Divider(horizontalInsets = HORIZONTAL_PADDING)
+
+                PauseFeedUpdatesSwitch(
+                  feed = feed,
+                  onValueChanged = { isPaused, feedId ->
+                    dispatch(FeedEvent.OnPauseFeedChanged(isPaused, feedId))
+                  },
+                )
+              }
+
+              if (isNotificationsSupported) {
+                Divider(horizontalInsets = HORIZONTAL_PADDING)
+
+                EnableNotificationsSwitch(
+                  feed = feed,
+                  globalNotificationsEnabled = state.globalNotificationsEnabled,
+                  onValueChanged = { newValue, feedId ->
+                    dispatch(FeedEvent.OnEnableNotificationsChanged(newValue, feedId))
+                  },
+                )
+              }
+
+              Divider()
+
+              FeedOptions(
+                modifier = Modifier.padding(horizontal = HORIZONTAL_PADDING),
+                feed = feed,
+                onRequestDelete = { step = FeedInfoStep.ConfirmDelete },
+              )
+
+              Spacer(Modifier.requiredHeight(8.dp))
+            } else {
+              CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                color = AppTheme.colorScheme.primary,
+              )
             }
-
-            Divider()
-
-            FeedOptions(
-              modifier = Modifier.padding(horizontal = HORIZONTAL_PADDING),
-              feed = feed,
-              onRequestDelete = { step = FeedInfoStep.ConfirmDelete },
-            )
-
-            Spacer(Modifier.requiredHeight(8.dp))
-          } else {
-            CircularProgressIndicator(
-              modifier = Modifier.align(Alignment.CenterHorizontally),
-              color = AppTheme.colorScheme.primary,
-            )
           }
+
+          VerticalScrollbar(
+            scrollState = scrollState,
+            hoverState = scrollbarHoverState,
+            modifier =
+              Modifier.align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+          )
         }
       }
       FeedInfoStep.EditUrl -> {

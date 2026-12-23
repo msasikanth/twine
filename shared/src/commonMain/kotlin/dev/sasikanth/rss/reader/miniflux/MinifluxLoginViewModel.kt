@@ -195,6 +195,8 @@ class MinifluxLoginViewModel(
         _state.update {
           it.copy(apiKey = "", password = "", isLoading = false, loginSuccess = true)
         }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Logger.e(e) { "Miniflux login: failed to clear data and save user" }
         _state.update {

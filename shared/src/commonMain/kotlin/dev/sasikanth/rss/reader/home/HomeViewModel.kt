@@ -778,7 +778,7 @@ class HomeViewModel(
       when (val selectedSource = state.value.activeSource) {
         is FeedGroup -> syncCoordinator.triggerPull(selectedSource.feedIds)
         is Feed -> syncCoordinator.triggerPull(selectedSource.id)
-        else -> syncCoordinator.triggerPull()
+        else -> syncCoordinator.triggerPull(isManual = true)
       }
     }
   }

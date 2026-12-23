@@ -18,11 +18,13 @@
 package dev.sasikanth.rss.reader.reader.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
@@ -33,25 +35,37 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.FontScaleSlider
+import dev.sasikanth.rss.reader.components.HorizontalScrollbar
+import dev.sasikanth.rss.reader.components.LocalPreviewSystemDynamicColorScheme
 import dev.sasikanth.rss.reader.components.Slider
 import dev.sasikanth.rss.reader.components.ThemeVariantIconButton
 import dev.sasikanth.rss.reader.components.TypefacePickerRow
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.resources.icons.CustomTypography
 import dev.sasikanth.rss.reader.resources.icons.FormatLineSpacing
 import dev.sasikanth.rss.reader.resources.icons.Palette
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.TwineDynamicColors
 import dev.sasikanth.rss.reader.ui.availableThemeVariants
+import dev.sasikanth.rss.reader.ui.isAdaptiveSource
+import dev.sasikanth.rss.reader.ui.themeVariantListIndex
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -76,6 +90,7 @@ internal fun ReaderCustomizationsContent(
   onThemeVariantChange: (ThemeVariant) -> Unit,
   onFontScaleFactorChange: (Float) -> Unit,
   onFontLineHeightFactorChange: (Float) -> Unit,
+  availableVariants: List<ThemeVariant> = remember { availableThemeVariants() },
 ) {
   val colorScheme = AppTheme.colorScheme
   Column(
@@ -86,31 +101,69 @@ internal fun ReaderCustomizationsContent(
   ) {
     ColorSchemeHeader()
 
-    val availableThemeVariants = remember { availableThemeVariants() }
+    val adaptiveVariants =
+      remember(availableVariants) { availableVariants.filter { it.isAdaptiveSource() } }
+    val presetVariants =
+      remember(availableVariants) { availableVariants.filterNot { it.isAdaptiveSource() } }
     val themeVariantListState =
       rememberLazyListState(
         initialFirstVisibleItemIndex =
-          availableThemeVariants.indexOf(selectedThemeVariant).coerceAtLeast(0)
+          themeVariantListIndex(availableVariants, selectedThemeVariant).coerceAtLeast(0)
       )
 
-    LazyRow(
-      state = themeVariantListState,
-      modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(themeVariantListState),
-      contentPadding = ThemeVariantRowPadding,
-      horizontalArrangement = Arrangement.spacedBy(16.dp),
-      verticalAlignment = Alignment.Top,
+    val themeVariantScrollbarHoverState = rememberScrollbarHoverState()
+    Column(
+      modifier = Modifier.fillMaxWidth().trackScrollbarHover(themeVariantScrollbarHoverState)
     ) {
-      items(items = availableThemeVariants, key = { it.name }, contentType = { "theme-variant" }) {
-        themeVariant ->
-        ThemeVariantIconButton(
-          themeVariant = themeVariant,
-          selected = themeVariant == selectedThemeVariant,
-          isSubscribed = isSubscribed,
-          useDarkTheme = isParentThemeDark,
-          showLabel = true,
-          onClick = { onThemeVariantChange(themeVariant) },
-        )
+      LazyRow(
+        state = themeVariantListState,
+        modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(themeVariantListState),
+        contentPadding = ThemeVariantRowPadding,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.Top,
+      ) {
+        items(items = adaptiveVariants, key = { it.name }, contentType = { "theme-variant" }) {
+          themeVariant ->
+          ThemeVariantIconButton(
+            themeVariant = themeVariant,
+            selected = themeVariant == selectedThemeVariant,
+            isSubscribed = isSubscribed,
+            useDarkTheme = isParentThemeDark,
+            showLabel = true,
+            onClick = { onThemeVariantChange(themeVariant) },
+          )
+        }
+
+        if (adaptiveVariants.isNotEmpty() && presetVariants.isNotEmpty()) {
+          item(key = "theme-variant-divider", contentType = "theme-variant-divider") {
+            Box(modifier = Modifier.height(96.dp), contentAlignment = Alignment.Center) {
+              VerticalDivider(
+                modifier = Modifier.height(56.dp),
+                thickness = 1.dp,
+                color = AppTheme.colorScheme.outlineVariant,
+              )
+            }
+          }
+        }
+
+        items(items = presetVariants, key = { it.name }, contentType = { "theme-variant" }) {
+          themeVariant ->
+          ThemeVariantIconButton(
+            themeVariant = themeVariant,
+            selected = themeVariant == selectedThemeVariant,
+            isSubscribed = isSubscribed,
+            useDarkTheme = isParentThemeDark,
+            showLabel = true,
+            onClick = { onThemeVariantChange(themeVariant) },
+          )
+        }
       }
+
+      HorizontalScrollbar(
+        listState = themeVariantListState,
+        hoverState = themeVariantScrollbarHoverState,
+        modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = 8.dp),
+      )
     }
 
     CustomisationsTypefaceHeader()
@@ -226,4 +279,48 @@ private fun Float.roundToDecimals(decimals: Int): Float {
   repeat(decimals) { dotAt *= 10 }
   val roundedValue = (this * dotAt).roundToInt()
   return (roundedValue / dotAt) + (roundedValue % dotAt).toFloat() / dotAt
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=500dp,dpi=420")
+@Composable
+internal fun ReaderCustomizationsThemePickerPreview() {
+  val previewSystemScheme: (Boolean) -> AppColorScheme = remember {
+    val light =
+      AppColorScheme(
+        TwineDynamicColors.calculateColorScheme(
+          seedColor = Color(0xFF4C7EEB),
+          useDarkTheme = false,
+          scheme = TwineDynamicColors.Scheme.TonalSpot,
+        )
+      )
+    val dark =
+      AppColorScheme(
+        TwineDynamicColors.calculateColorScheme(
+          seedColor = Color(0xFF4C7EEB),
+          useDarkTheme = true,
+          scheme = TwineDynamicColors.Scheme.TonalSpot,
+        )
+      )
+    val provider: (Boolean) -> AppColorScheme = { isDark -> if (isDark) dark else light }
+    provider
+  }
+
+  CompositionLocalProvider(LocalPreviewSystemDynamicColorScheme provides previewSystemScheme) {
+    AppTheme(useDarkTheme = true) {
+      ReaderCustomizationsContent(
+        selectedFont = null,
+        appFont = AppFont.Outfit,
+        selectedThemeVariant = ThemeVariant.Dynamic,
+        fontScaleFactor = 1f,
+        fontLineHeightFactor = 1.2f,
+        isSubscribed = false,
+        isParentThemeDark = true,
+        onFontChange = {},
+        onThemeVariantChange = {},
+        onFontScaleFactorChange = {},
+        onFontLineHeightFactorChange = {},
+        availableVariants = ThemeVariant.entries,
+      )
+    }
+  }
 }

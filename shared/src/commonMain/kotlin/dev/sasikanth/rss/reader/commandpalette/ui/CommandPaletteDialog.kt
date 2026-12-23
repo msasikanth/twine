@@ -17,7 +17,6 @@
 
 package dev.sasikanth.rss.reader.commandpalette.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -89,10 +88,13 @@ import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.resources.icons.Add
+import dev.sasikanth.rss.reader.resources.icons.ArticleShortcut
 import dev.sasikanth.rss.reader.resources.icons.Bookmark
 import dev.sasikanth.rss.reader.resources.icons.Changelog
 import dev.sasikanth.rss.reader.resources.icons.CheckCircle
@@ -117,6 +119,8 @@ import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import dev.sasikanth.rss.reader.utils.formatPrimaryShortcut
 import dev.sasikanth.rss.reader.utils.matchesPrimaryShortcut
@@ -124,6 +128,7 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.blockedWords
 import twine.shared.generated.resources.bookmarks
+import twine.shared.generated.resources.cdLoadFullArticle
 import twine.shared.generated.resources.commandCycleTheme
 import twine.shared.generated.resources.commandHideSidebar
 import twine.shared.generated.resources.commandPaletteClear
@@ -292,12 +297,19 @@ internal fun CommandPaletteDialog(
           },
       contentAlignment = Alignment.TopCenter,
     ) {
+      val outlineColor = colorScheme.outlineVariant
+      val isDark = AppTheme.isDark
       Surface(
         modifier =
           Modifier.padding(top = 72.dp, bottom = 24.dp, start = 16.dp, end = 16.dp)
             .widthIn(max = 580.dp)
             .fillMaxWidth()
             .heightIn(max = 520.dp)
+            .floatingBorderOuterShadow(
+              shape = PaletteShape,
+              isDarkTheme = isDark,
+              colorProvider = { outlineColor },
+            )
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
@@ -308,9 +320,16 @@ internal fun CommandPaletteDialog(
         contentColor = colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 16.dp,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
       ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .floatingBorderInnerShadow(
+                shape = PaletteShape,
+                isDarkTheme = isDark,
+                colorProvider = { outlineColor },
+              )
+        ) {
           Row(
             modifier =
               Modifier.fillMaxWidth()
@@ -385,7 +404,13 @@ internal fun CommandPaletteDialog(
               )
             }
           } else {
-            Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            val scrollbarHoverState = rememberScrollbarHoverState()
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .weight(1f, fill = false)
+                  .trackScrollbarHover(scrollbarHoverState)
+            ) {
               LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxWidth(),
@@ -427,6 +452,7 @@ internal fun CommandPaletteDialog(
 
               VerticalScrollbar(
                 listState = listState,
+                hoverState = scrollbarHoverState,
                 modifier =
                   Modifier.align(Alignment.CenterEnd)
                     .fillMaxHeight()
@@ -599,6 +625,7 @@ private fun rememberStaticCommandPaletteEntries(
   val toggleReadLabel = stringResource(Res.string.commandToggleReadStatus)
   val openInBrowserLabel = stringResource(Res.string.keyboardShortcutsOpenInBrowser)
   val readerSettingsLabel = stringResource(Res.string.readerSettings)
+  val toggleFullArticleLabel = stringResource(Res.string.cdLoadFullArticle)
 
   return remember(
     menuState.isSideNavigationAvailable,
@@ -630,6 +657,7 @@ private fun rememberStaticCommandPaletteEntries(
     toggleReadLabel,
     openInBrowserLabel,
     readerSettingsLabel,
+    toggleFullArticleLabel,
   ) {
     buildList {
       add(
@@ -784,6 +812,15 @@ private fun rememberStaticCommandPaletteEntries(
             title = readerSettingsLabel,
             keywords = listOf("font", "reader", "appearance", "typography"),
             shortcutLabel = "S",
+          )
+        )
+        add(
+          CommandPaletteEntry.Action(
+            command = AppCommand.ReaderToggleFullArticle,
+            icon = TwineIcons.ArticleShortcut,
+            title = toggleFullArticleLabel,
+            keywords = listOf("full", "article", "reader", "content", "fetch"),
+            shortcutLabel = "F",
           )
         )
       }

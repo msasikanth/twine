@@ -17,4 +17,4 @@
 
 package dev.sasikanth.rss.reader.data.repository
 
-actual val isDynamicThemeSupported: Boolean = false
+actual val isDynamicThemeSupported: Boolean = true

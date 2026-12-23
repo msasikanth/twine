@@ -98,6 +98,8 @@ import com.mikepenz.markdown.utils.MARKDOWN_TAG_IMAGE_URL
 import com.mikepenz.markdown.utils.codeSpanStyle
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.media.tts.SpeechTextHighlightMatcher
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
@@ -916,7 +918,8 @@ private fun SafeMarkdownHighlightedCode(
     language = language,
     code = code,
   ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Column(modifier = Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
       if (codeChunks.size == 1) {
         BasicText(
           text = codeChunks[0],
@@ -936,6 +939,7 @@ private fun SafeMarkdownHighlightedCode(
 
       HorizontalScrollbar(
         scrollState = scrollState,
+        hoverState = scrollbarHoverState,
         modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
       )
     }

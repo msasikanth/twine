@@ -20,11 +20,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,11 +43,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -52,14 +57,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -70,6 +74,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -80,6 +85,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
@@ -87,15 +93,21 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
@@ -108,13 +120,19 @@ import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.floatingPaneOuterTopPadding
 import dev.sasikanth.rss.reader.app.foldableCanvasColor
 import dev.sasikanth.rss.reader.app.inlineNavExpandedDrawerPanePadding
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ContextActionItem
 import dev.sasikanth.rss.reader.components.ContextActionsBottomBar
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
+import dev.sasikanth.rss.reader.components.DropdownMenu
+import dev.sasikanth.rss.reader.components.DropdownMenuDivider
+import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.AudioDownloadsSummary
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -135,9 +153,13 @@ import dev.sasikanth.rss.reader.resources.icons.CheckCircle
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Delete
 import dev.sasikanth.rss.reader.resources.icons.Edit
+import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
+import dev.sasikanth.rss.reader.resources.icons.Menu
+import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.ModeHeat
 import dev.sasikanth.rss.reader.resources.icons.NewGroup
 import dev.sasikanth.rss.reader.resources.icons.Pin
+import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.UnGroup
@@ -150,6 +172,8 @@ import dev.sasikanth.rss.reader.ui.lightExitVertical
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -162,14 +186,39 @@ import twine.shared.generated.resources.actionRename
 import twine.shared.generated.resources.actionUngroup
 import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.commandHideSidebar
+import twine.shared.generated.resources.commandShowSidebar
 import twine.shared.generated.resources.edit
+import twine.shared.generated.resources.feedOptionRemove
 import twine.shared.generated.resources.feedsLetsStart
 import twine.shared.generated.resources.feedsSearchHint
+import twine.shared.generated.resources.markAllAsRead
 
-private val NavigationItemShape = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+private val NavigationItemShape = SmoothRoundedCornerShape(16.dp)
 private val SelectedSourceColorShape = SmoothRoundedCornerShape(12.dp)
 private val SourceIconShape = SmoothRoundedCornerShape(8.dp)
 private val SearchBarShape = RoundedCornerShape(50)
+private val ExpandedDrawerBottomContentPadding = 200.dp
+private val ContextActionsBarClearancePadding = 24.dp
+internal val InlineNavToggleButtonSize = 40.dp
+internal val InlineNavToggleHeaderHeight = 64.dp
+internal val InlineNavToggleButtonTopPadding = 12.dp
+internal val InlineNavToggleButtonStartPadding =
+  (InlineNavRailWidth - InlineNavToggleButtonSize) / 2
+
+internal fun expandedDrawerBottomContentPadding(
+  navBarBottomPadding: Dp,
+  contextActionsBarHeight: Dp = 0.dp,
+): Dp {
+  val defaultBottomPadding = navBarBottomPadding + ExpandedDrawerBottomContentPadding
+  val actionsBarBottomPadding =
+    if (contextActionsBarHeight > 0.dp) {
+      contextActionsBarHeight + ContextActionsBarClearancePadding
+    } else {
+      0.dp
+    }
+  return maxOf(defaultBottomPadding, actionsBarBottomPadding)
+}
 
 internal data class InlineNavigationTransitionAlphas(
   val collapsedAlpha: Float,
@@ -191,6 +240,69 @@ private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
   return t * t * (3f - 2f * t)
 }
 
+internal fun activeDrawerSource(
+  selectedDestination: MainDestination,
+  activeSource: Source?,
+): Source? = if (selectedDestination == MainDestination.Home) activeSource else null
+
+internal sealed interface DrawerSelectionAction {
+  data object ClearActiveSource : DrawerSelectionAction
+
+  data class SelectSource(val source: Source) : DrawerSelectionAction
+
+  data class Navigate(val destination: MainDestination) : DrawerSelectionAction
+}
+
+internal fun resolveDrawerDestinationClick(
+  destination: MainDestination,
+  selectedDestination: MainDestination,
+): List<DrawerSelectionAction> = buildList {
+  if (destination == MainDestination.Home) {
+    add(DrawerSelectionAction.ClearActiveSource)
+  }
+  if (destination != selectedDestination) {
+    add(DrawerSelectionAction.Navigate(destination))
+  }
+}
+
+internal fun resolveDrawerSourceClick(
+  source: Source,
+  selectedDestination: MainDestination,
+  activeSource: Source?,
+): List<DrawerSelectionAction> {
+  val isSourceActiveOnHome =
+    selectedDestination == MainDestination.Home && activeSource?.id == source.id
+  return if (isSourceActiveOnHome) {
+    listOf(DrawerSelectionAction.ClearActiveSource)
+  } else {
+    buildList {
+      add(DrawerSelectionAction.SelectSource(source))
+      if (selectedDestination != MainDestination.Home) {
+        add(DrawerSelectionAction.Navigate(MainDestination.Home))
+      }
+    }
+  }
+}
+
+private fun handleDrawerActions(
+  actions: List<DrawerSelectionAction>,
+  dispatch: (FeedsEvent) -> Unit,
+  onDestinationSelected: (MainDestination) -> Unit,
+  dismissOnSelection: Boolean,
+  closeDrawer: () -> Unit,
+) {
+  actions.forEach { action ->
+    when (action) {
+      DrawerSelectionAction.ClearActiveSource -> dispatch(FeedsEvent.OnHomeSelected)
+      is DrawerSelectionAction.SelectSource -> dispatch(FeedsEvent.OnSourceClick(action.source))
+      is DrawerSelectionAction.Navigate -> onDestinationSelected(action.destination)
+    }
+  }
+  if (dismissOnSelection) {
+    closeDrawer()
+  }
+}
+
 @Composable
 internal fun NavigationDrawerContent(
   feedsViewModel: FeedsViewModel,
@@ -208,6 +320,7 @@ internal fun NavigationDrawerContent(
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
   wrapExpandedInFloatingPane: Boolean = false,
+  onToggleExpand: (() -> Unit)? = null,
 ) {
   val state by feedsViewModel.state.collectAsStateWithLifecycle()
   val focusManager = LocalFocusManager.current
@@ -215,6 +328,13 @@ internal fun NavigationDrawerContent(
     focusManager.clearFocus()
     closeDrawer()
   }
+  val onToggleExpandWithFocusClear =
+    onToggleExpand?.let { callback ->
+      {
+        focusManager.clearFocus()
+        callback()
+      }
+    }
 
   LaunchedEffect(expanded) { focusManager.clearFocus() }
 
@@ -247,6 +367,7 @@ internal fun NavigationDrawerContent(
     showCloseIcon = showCloseIcon,
     dismissOnSelection = dismissOnSelection,
     wrapExpandedInFloatingPane = wrapExpandedInFloatingPane,
+    onToggleExpand = onToggleExpandWithFocusClear,
     scrollIndex = feedsViewModel.drawerListScrollIndex,
     scrollOffset = feedsViewModel.drawerListScrollOffset,
     onScrollPositionChanged = { index, offset ->
@@ -273,10 +394,35 @@ internal fun NavigationDrawerContent(
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
   wrapExpandedInFloatingPane: Boolean = false,
+  onToggleExpand: (() -> Unit)? = null,
   scrollIndex: Int = 0,
   scrollOffset: Int = 0,
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit = { _, _ -> },
 ) {
+  val reserveTopToggleSpace = onToggleExpand != null
+  val extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp
+  val isFloatingPane = LocalIsFloatingPane.current
+  val layoutDirection = LocalLayoutDirection.current
+  val systemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+  val startSystemInset =
+    if (wrapExpandedInFloatingPane) {
+      systemInsets.calculateStartPadding(layoutDirection)
+    } else {
+      0.dp
+    }
+  val toggleStartSystemInset =
+    when {
+      wrapExpandedInFloatingPane -> startSystemInset
+      !isFloatingPane -> systemInsets.calculateStartPadding(layoutDirection)
+      else -> 0.dp
+    }
+  val toggleTopSystemInset =
+    when {
+      wrapExpandedInFloatingPane -> systemInsets.calculateTopPadding()
+      isFloatingPane -> 0.dp
+      else -> WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    }
+
   val expandedContent =
     @Composable {
       ExpandedDrawerContent(
@@ -291,17 +437,24 @@ internal fun NavigationDrawerContent(
         closeDrawer = closeDrawer,
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
+        reserveTopToggleSpace = reserveTopToggleSpace,
         scrollIndex = scrollIndex,
         scrollOffset = scrollOffset,
         onScrollPositionChanged = onScrollPositionChanged,
       )
     }
 
-  val canvasSurfaceColor =
-    if (wrapExpandedInFloatingPane) {
-      foldableCanvasColor(AppTheme.colorScheme, AppTheme.isDark)
-    } else {
-      AppTheme.colorScheme.backdrop
+  val colorScheme = AppTheme.colorScheme
+  val isDarkTheme = AppTheme.isDark
+  val canvasSurfaceColorProvider =
+    remember(wrapExpandedInFloatingPane, colorScheme, isDarkTheme) {
+      {
+        if (wrapExpandedInFloatingPane) {
+          foldableCanvasColor(colorScheme, isDarkTheme)
+        } else {
+          colorScheme.backdrop
+        }
+      }
     }
 
   if (expansionProgress == null) {
@@ -324,10 +477,22 @@ internal fun NavigationDrawerContent(
           selectedDestination = selectedDestination,
           onDestinationSelected = onDestinationSelected,
           dispatch = dispatch,
+          openFeedInfoSheet = openFeedInfoSheet,
           closeDrawer = closeDrawer,
           dismissOnSelection = dismissOnSelection,
-          canvasSurfaceColor = canvasSurfaceColor,
-          extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp,
+          canvasSurfaceColorProvider = canvasSurfaceColorProvider,
+          extraTopPadding = extraTopPadding,
+          reserveTopToggleSpace = reserveTopToggleSpace,
+          useDisplayCutoutTopInset = wrapExpandedInFloatingPane,
+        )
+      }
+
+      if (onToggleExpand != null) {
+        InlineNavigationToggleButton(
+          expanded = expanded,
+          onToggleExpand = onToggleExpand,
+          startPadding = toggleStartSystemInset + InlineNavToggleButtonStartPadding,
+          topPadding = toggleTopSystemInset + extraTopPadding + InlineNavToggleButtonTopPadding,
         )
       }
     }
@@ -336,16 +501,6 @@ internal fun NavigationDrawerContent(
 
   val currentExpansionProgress by rememberUpdatedState(expansionProgress)
   val currentExpanded by rememberUpdatedState(expanded)
-  val layoutDirection = LocalLayoutDirection.current
-  val startSystemInset =
-    if (wrapExpandedInFloatingPane) {
-      WindowInsets.systemBars
-        .union(WindowInsets.displayCutout)
-        .asPaddingValues()
-        .calculateStartPadding(layoutDirection)
-    } else {
-      0.dp
-    }
 
   val showCollapsed by remember { derivedStateOf { currentExpansionProgress() < 0.36f } }
   val showExpandedSurface by remember {
@@ -378,10 +533,13 @@ internal fun NavigationDrawerContent(
           selectedDestination = selectedDestination,
           onDestinationSelected = onDestinationSelected,
           dispatch = dispatch,
+          openFeedInfoSheet = openFeedInfoSheet,
           closeDrawer = closeDrawer,
           dismissOnSelection = dismissOnSelection,
-          canvasSurfaceColor = canvasSurfaceColor,
-          extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp,
+          canvasSurfaceColorProvider = canvasSurfaceColorProvider,
+          extraTopPadding = extraTopPadding,
+          reserveTopToggleSpace = reserveTopToggleSpace,
+          useDisplayCutoutTopInset = wrapExpandedInFloatingPane,
         )
       }
     }
@@ -429,6 +587,36 @@ internal fun NavigationDrawerContent(
         fixedExpandedContent()
       }
     }
+
+    if (onToggleExpand != null) {
+      InlineNavigationToggleButton(
+        expanded = expanded,
+        onToggleExpand = onToggleExpand,
+        startPadding = toggleStartSystemInset + InlineNavToggleButtonStartPadding,
+        topPadding = toggleTopSystemInset + extraTopPadding + InlineNavToggleButtonTopPadding,
+      )
+    }
+  }
+}
+
+@Composable
+private fun BoxScope.InlineNavigationToggleButton(
+  expanded: Boolean,
+  onToggleExpand: () -> Unit,
+  startPadding: Dp,
+  topPadding: Dp,
+) {
+  Box(
+    modifier = Modifier.align(Alignment.TopStart).padding(start = startPadding, top = topPadding)
+  ) {
+    CircularIconButton(
+      icon = if (expanded) TwineIcons.MenuOpen else TwineIcons.Menu,
+      label =
+        stringResource(
+          if (expanded) Res.string.commandHideSidebar else Res.string.commandShowSidebar
+        ),
+      onClick = onToggleExpand,
+    )
   }
 }
 
@@ -445,6 +633,7 @@ private fun ExpandedDrawerContent(
   closeDrawer: () -> Unit,
   showCloseIcon: Boolean,
   dismissOnSelection: Boolean,
+  reserveTopToggleSpace: Boolean = false,
   scrollIndex: Int,
   scrollOffset: Int,
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit,
@@ -464,7 +653,20 @@ private fun ExpandedDrawerContent(
     }
 
   Column(modifier = Modifier.fillMaxWidth().fillMaxHeight().then(startInsetModifier)) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    if (reserveTopToggleSpace) {
+      Spacer(Modifier.requiredHeight(statusBarTopPadding + InlineNavToggleHeaderHeight))
+    }
+
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(modifier = Modifier.fillMaxWidth().weight(1f).trackScrollbarHover(scrollbarHoverState)) {
+      val density = LocalDensity.current
+      var contextActionsBarHeightPx by remember { mutableIntStateOf(0) }
+      val contextActionsBarHeight = with(density) { contextActionsBarHeightPx.toDp() }
+      val bottomContentPadding =
+        expandedDrawerBottomContentPadding(
+          navBarBottomPadding = navBarBottomPadding,
+          contextActionsBarHeight = contextActionsBarHeight,
+        )
       val allFeeds = state.feeds.collectAsLazyPagingItems()
       val isInSearchMode = searchQuery.text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS
       val searchResults =
@@ -488,7 +690,6 @@ private fun ExpandedDrawerContent(
           initialFirstVisibleItemIndex = scrollIndex,
           initialFirstVisibleItemScrollOffset = scrollOffset,
         )
-      val translucentStyle = LocalTranslucentStyles.current
       val haptic = LocalHapticFeedback.current
       val currentScrollIndex by rememberUpdatedState(scrollIndex)
       val currentScrollOffset by rememberUpdatedState(scrollOffset)
@@ -585,16 +786,36 @@ private fun ExpandedDrawerContent(
             selectedDestination = selectedDestination,
           )
         }
+      val displayedActiveSource = activeDrawerSource(selectedDestination, state.activeSource)
+      val onSourceClick: (Source) -> Unit = { source ->
+        handleDrawerActions(
+          actions =
+            resolveDrawerSourceClick(
+              source = source,
+              selectedDestination = selectedDestination,
+              activeSource = state.activeSource,
+            ),
+          dispatch = dispatch,
+          onDestinationSelected = onDestinationSelected,
+          dismissOnSelection = dismissOnSelection,
+          closeDrawer = closeDrawer,
+        )
+      }
 
       LazyColumn(
         modifier =
-          Modifier.fillMaxSize().imePadding().edgeToEdgeVerticalFade(listState = lazyListState),
+          Modifier.fillMaxSize()
+            .imePadding()
+            .edgeToEdgeVerticalFade(
+              listState = lazyListState,
+              includeStatusBarInset = !reserveTopToggleSpace,
+            ),
         state = lazyListState,
         contentPadding =
           PaddingValues(
-            top = statusBarTopPadding,
+            top = if (reserveTopToggleSpace) 0.dp else statusBarTopPadding,
             end = DesktopScrollbarContentEndPadding,
-            bottom = navBarBottomPadding + 100.dp,
+            bottom = bottomContentPadding,
           ),
         overscrollEffect = null,
       ) {
@@ -611,9 +832,9 @@ private fun ExpandedDrawerContent(
 
             Spacer(Modifier.requiredHeight(16.dp))
           }
-        } else {
+        } else if (!reserveTopToggleSpace) {
           item(key = "TopSpacerHeader", contentType = "Header") {
-            Spacer(Modifier.requiredHeight(16.dp))
+            Spacer(Modifier.requiredHeight(8.dp))
           }
         }
 
@@ -624,69 +845,21 @@ private fun ExpandedDrawerContent(
         ) { destination ->
           val selected =
             if (destination == MainDestination.Home) {
-              selectedDestination == destination && state.activeSource == null
+              selectedDestination == destination && displayedActiveSource == null
             } else {
               selectedDestination == destination
             }
-          val targetSelectionAlpha = if (selected) 1f else 0f
-          val initialSelectionAlpha = remember { targetSelectionAlpha }
-          var hasSelectionTransitioned by remember { mutableStateOf(false) }
-          val selectionAlpha = remember { Animatable(initialSelectionAlpha) }
-          if (hasSelectionTransitioned || targetSelectionAlpha != initialSelectionAlpha) {
-            LaunchedEffect(targetSelectionAlpha) {
-              hasSelectionTransitioned = true
-              selectionAlpha.animateTo(targetSelectionAlpha)
-            }
-          }
 
-          NavigationDrawerItem(
-            modifier =
-              Modifier.animateItem()
-                .requiredHeightIn(min = 44.dp)
-                .padding(end = 16.dp)
-                .drawWithCache {
-                  val outline = NavigationItemShape.createOutline(size, layoutDirection, this)
-                  onDrawBehind {
-                    val alpha = selectionAlpha.value
-                    if (alpha > 0f) {
-                      val color = translucentStyle.default.background
-                      drawOutline(outline, color.copy(alpha = color.alpha * alpha))
-                    }
-                  }
-                },
-            label = {
-              val style =
-                if (selected) {
-                  MaterialTheme.typography.titleSmall
-                } else {
-                  MaterialTheme.typography.bodyMedium
-                }
-              Text(
-                text = stringResource(destination.label),
-                style = style,
-                color = { colorScheme.onSurface },
-              )
-            },
+          NavigationDrawerDestinationItem(
+            destination = destination,
+            selected = selected,
             onClick = {
-              if (
-                destination == MainDestination.Home && selectedDestination == MainDestination.Home
-              ) {
-                dispatch(FeedsEvent.OnHomeSelected)
-              } else {
-                onDestinationSelected(destination)
-              }
-
-              if (dismissOnSelection) {
-                closeDrawer()
-              }
-            },
-            icon = {
-              val icon = if (selected) destination.selectedIcon else destination.icon
-              Icon(
-                modifier =
-                  Modifier.padding(start = if (isFloatingPane) 6.dp else 4.dp).requiredSize(20.dp),
-                imageVector = icon,
-                contentDescription = stringResource(destination.label),
+              handleDrawerActions(
+                actions = resolveDrawerDestinationClick(destination, selectedDestination),
+                dispatch = dispatch,
+                onDestinationSelected = onDestinationSelected,
+                dismissOnSelection = dismissOnSelection,
+                closeDrawer = closeDrawer,
               )
             },
             badge =
@@ -703,17 +876,7 @@ private fun ExpandedDrawerContent(
                 }
                 else -> null
               },
-            selected = selected,
-            shape = NavigationItemShape,
-            colors =
-              NavigationDrawerItemDefaults.colors(
-                selectedIconColor = colorScheme.settledOnSurface,
-                unselectedIconColor = colorScheme.settledOnSurface,
-                selectedTextColor = colorScheme.settledOnSurface,
-                unselectedTextColor = colorScheme.settledOnSurface,
-                selectedContainerColor = Color.Transparent,
-                unselectedContainerColor = Color.Transparent,
-              ),
+            modifier = Modifier.animateItem(),
           )
         }
 
@@ -752,10 +915,14 @@ private fun ExpandedDrawerContent(
 
         pinnedSources(
           pinnedSources = state.pinnedSources,
-          activeSource = state.activeSource,
-          onSourceClick = { dispatch(FeedsEvent.OnSourceClick(it)) },
+          activeSource = displayedActiveSource,
+          onSourceClick = onSourceClick,
           onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
           onPinnedSourceOrderChanged = { dispatch(FeedsEvent.OnPinnedSourcePositionChanged(it)) },
+          onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(it)) },
+          onFeedEditClick = { openFeedInfoSheet(it.id) },
+          onRenameGroupClick = { groupToRename = it },
+          onRemoveSourceClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(it)) },
         )
 
         val hasSources = state.numberOfFeeds > 0 || state.numberOfFeedGroups > 0
@@ -780,21 +947,10 @@ private fun ExpandedDrawerContent(
             sourcesSearchResults(
               searchResults = searchResults,
               selectedSourceIds = selectedSourceIds,
-              activeSource = state.activeSource,
+              activeSource = displayedActiveSource,
               canShowUnreadPostsCount = state.canShowUnreadPostsCount,
               isInMultiSelectMode = state.isInMultiSelectMode,
-              onSourceClick = {
-                val isSourceActive = state.activeSource?.id == it.id
-                if (isSourceActive) {
-                  dispatch(FeedsEvent.OnHomeSelected)
-                } else {
-                  dispatch(FeedsEvent.OnSourceClick(it))
-                }
-
-                if (dismissOnSelection) {
-                  closeDrawer()
-                }
-              },
+              onSourceClick = onSourceClick,
               onToggleSourceSelection = { dispatch(FeedsEvent.OnToggleFeedSelection(it)) },
               onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
               onSourceEditClick = { openFeedInfoSheet(it.id) },
@@ -811,22 +967,11 @@ private fun ExpandedDrawerContent(
               feeds = allFeeds,
               hideFeedsWithoutUnreadPosts = state.hideFeedsWithoutUnreadPosts,
               selectedSourceIds = selectedSourceIds,
-              activeSource = state.activeSource,
+              activeSource = displayedActiveSource,
               canShowUnreadPostsCount = state.canShowUnreadPostsCount,
               isInMultiSelectMode = state.isInMultiSelectMode,
               haptic = haptic,
-              onSourceClick = {
-                val isSourceActive = state.activeSource?.id == it.id
-                if (isSourceActive) {
-                  dispatch(FeedsEvent.OnHomeSelected)
-                } else {
-                  dispatch(FeedsEvent.OnSourceClick(it))
-                }
-
-                if (dismissOnSelection) {
-                  closeDrawer()
-                }
-              },
+              onSourceClick = onSourceClick,
               onToggleGroupExpanded = { groupId ->
                 dispatch(FeedsEvent.OnToggleGroupExpanded(groupId))
               },
@@ -852,17 +997,23 @@ private fun ExpandedDrawerContent(
 
       VerticalScrollbar(
         listState = lazyListState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()
             .padding(
-              top = statusBarTopPadding + 8.dp,
+              top = (if (reserveTopToggleSpace) 0.dp else statusBarTopPadding) + 8.dp,
               bottom = navBarBottomPadding + 8.dp,
               end = 2.dp,
             ),
       )
 
-      Box(modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
+      Box(
+        modifier =
+          Modifier.fillMaxWidth().align(Alignment.BottomCenter).onSizeChanged { size ->
+            contextActionsBarHeightPx = size.height
+          }
+      ) {
         androidx.compose.animation.AnimatedVisibility(
           visible = state.isInMultiSelectMode || state.showDeleteConfirmation,
           enter = lightEnterVertical(),
@@ -976,22 +1127,108 @@ private fun ExpandedDrawerContent(
 }
 
 @Composable
+private fun NavigationDrawerDestinationItem(
+  destination: MainDestination,
+  selected: Boolean,
+  onClick: () -> Unit,
+  badge: (@Composable () -> Unit)?,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val targetSelectionAlpha = if (selected) 1f else 0f
+  val initialSelectionAlpha = remember { targetSelectionAlpha }
+  var hasSelectionTransitioned by remember { mutableStateOf(false) }
+  val selectionAlpha = remember { Animatable(initialSelectionAlpha) }
+  if (hasSelectionTransitioned || targetSelectionAlpha != initialSelectionAlpha) {
+    LaunchedEffect(targetSelectionAlpha) {
+      hasSelectionTransitioned = true
+      selectionAlpha.animateTo(targetSelectionAlpha)
+    }
+  }
+
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .padding(horizontal = 8.dp, vertical = 2.dp)
+        .requiredHeightIn(min = 48.dp)
+        .clip(NavigationItemShape)
+        .drawBehind {
+          val alpha = selectionAlpha.value
+          if (alpha > 0f) {
+            drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
+          }
+        }
+        .selectable(
+          selected = selected,
+          interactionSource = remember { MutableInteractionSource() },
+          indication = LocalIndication.current,
+          role = Role.Tab,
+          onClick = onClick,
+        )
+        .padding(horizontal = 14.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    val icon = if (selected) destination.selectedIcon else destination.icon
+    Icon(
+      modifier = Modifier.requiredSize(20.dp),
+      imageVector = icon,
+      contentDescription = null,
+      tint = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+    )
+
+    Spacer(Modifier.requiredWidth(14.dp))
+
+    Text(
+      modifier = Modifier.weight(1f),
+      text = stringResource(destination.label),
+      style =
+        if (selected) {
+          MaterialTheme.typography.titleSmall
+        } else {
+          MaterialTheme.typography.bodyMedium
+        },
+      color = { if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant },
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+
+    if (badge != null) {
+      Spacer(Modifier.requiredWidth(12.dp))
+      badge()
+    }
+  }
+}
+
+@Composable
 private fun CollapsedDrawerContent(
   state: FeedsState,
   selectedDestination: MainDestination,
   onDestinationSelected: (MainDestination) -> Unit,
   dispatch: (FeedsEvent) -> Unit,
+  openFeedInfoSheet: (id: String) -> Unit,
   closeDrawer: () -> Unit,
   dismissOnSelection: Boolean,
-  canvasSurfaceColor: Color,
+  canvasSurfaceColorProvider: () -> Color,
   extraTopPadding: Dp = 0.dp,
+  reserveTopToggleSpace: Boolean = false,
+  useDisplayCutoutTopInset: Boolean = false,
 ) {
   val feeds = state.feeds.collectAsLazyPagingItems()
   val colorScheme = AppTheme.colorScheme
   val lazyListState = rememberLazyListState()
+  var groupToRename by remember { mutableStateOf<FeedGroup?>(null) }
   val isFloatingPane = LocalIsFloatingPane.current
-  val statusBarTopPadding =
-    if (isFloatingPane) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val topInsetPadding =
+    when {
+      isFloatingPane -> 0.dp
+      useDisplayCutoutTopInset ->
+        WindowInsets.systemBars
+          .union(WindowInsets.displayCutout)
+          .asPaddingValues()
+          .calculateTopPadding()
+      else -> WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    }
   val navBarBottomPadding =
     if (isFloatingPane) 0.dp
     else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -1018,170 +1255,267 @@ private fun CollapsedDrawerContent(
         selectedDestination = selectedDestination,
       )
     }
+  val displayedActiveSource = activeDrawerSource(selectedDestination, state.activeSource)
+  val onSourceClick: (Source) -> Unit = { source ->
+    handleDrawerActions(
+      actions =
+        resolveDrawerSourceClick(
+          source = source,
+          selectedDestination = selectedDestination,
+          activeSource = state.activeSource,
+        ),
+      dispatch = dispatch,
+      onDestinationSelected = onDestinationSelected,
+      dismissOnSelection = dismissOnSelection,
+      closeDrawer = closeDrawer,
+    )
+  }
 
-  LazyColumn(
-    modifier =
-      Modifier.fillMaxSize()
-        .then(startInsetModifier)
-        .edgeToEdgeVerticalFade(listState = lazyListState, fadeColor = canvasSurfaceColor),
-    state = lazyListState,
-    contentPadding =
-      PaddingValues(
-        top = statusBarTopPadding + extraTopPadding + 16.dp,
-        bottom = navBarBottomPadding + 48.dp,
-      ),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    items(items = visibleDestinations, key = { it.name }, contentType = { "MainDestination" }) {
-      destination ->
-      val selected =
-        if (destination == MainDestination.Home) {
-          selectedDestination == destination && state.activeSource == null
-        } else {
-          selectedDestination == destination
-        }
-
-      NavigationRailItem(
-        modifier = Modifier.animateItem(),
-        selected = selected,
-        onClick = {
-          if (destination == MainDestination.Home && selectedDestination == MainDestination.Home) {
-            dispatch(FeedsEvent.OnHomeSelected)
-          } else {
-            onDestinationSelected(destination)
-          }
-
-          if (dismissOnSelection) {
-            closeDrawer()
-          }
-        },
-        icon = {
-          val icon = if (selected) destination.selectedIcon else destination.icon
-          Icon(
-            modifier = Modifier.requiredSize(20.dp),
-            imageVector = icon,
-            contentDescription = stringResource(destination.label),
-          )
-        },
-        label = null,
-        colors = navigationRailItemColors,
+  Column(modifier = Modifier.fillMaxSize().then(startInsetModifier)) {
+    if (reserveTopToggleSpace) {
+      Spacer(
+        Modifier.requiredHeight(topInsetPadding + extraTopPadding + InlineNavToggleHeaderHeight)
       )
     }
 
-    if (state.pinnedSources.isNotEmpty()) {
-      item(key = "PinnedSourcesDivider", contentType = "Divider") {
-        Spacer(Modifier.requiredHeight(16.dp))
+    LazyColumn(
+      modifier =
+        Modifier.fillMaxWidth()
+          .weight(1f)
+          .edgeToEdgeVerticalFade(
+            listState = lazyListState,
+            includeStatusBarInset = !reserveTopToggleSpace,
+            fadeColorProvider = canvasSurfaceColorProvider,
+          ),
+      state = lazyListState,
+      contentPadding =
+        PaddingValues(
+          top = if (reserveTopToggleSpace) 0.dp else topInsetPadding + extraTopPadding + 16.dp,
+          bottom = navBarBottomPadding + 48.dp,
+        ),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      items(items = visibleDestinations, key = { it.name }, contentType = { "MainDestination" }) {
+        destination ->
+        val selected =
+          if (destination == MainDestination.Home) {
+            selectedDestination == destination && displayedActiveSource == null
+          } else {
+            selectedDestination == destination
+          }
 
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(horizontal = 16.dp)
-              .height(DividerDefaults.Thickness)
-              .drawBehind { drawRect(colorScheme.outlineVariant) }
-        )
-
-        Spacer(Modifier.requiredHeight(16.dp))
-      }
-
-      items(
-        items = state.pinnedSources,
-        key = { "PinnedSource:${it.id}" },
-        contentType = { it.sourceType },
-      ) { source ->
-        val selected = state.activeSource?.id == source.id
-        Box(modifier = Modifier.padding(bottom = 8.dp)) {
-          PinnedSourceIcon(
-            source = source,
+        ActionTooltip(
+          label = stringResource(destination.label),
+          modifier = Modifier.animateItem(),
+        ) {
+          NavigationRailItem(
             selected = selected,
-            hasActiveSource = state.activeSource != null,
-            surfaceColor = canvasSurfaceColor,
             onClick = {
-              if (selected) {
-                dispatch(FeedsEvent.OnHomeSelected)
-              } else {
-                dispatch(FeedsEvent.OnSourceClick(source))
-              }
-
-              if (dismissOnSelection) {
-                closeDrawer()
-              }
+              handleDrawerActions(
+                actions = resolveDrawerDestinationClick(destination, selectedDestination),
+                dispatch = dispatch,
+                onDestinationSelected = onDestinationSelected,
+                dismissOnSelection = dismissOnSelection,
+                closeDrawer = closeDrawer,
+              )
             },
-          )
-        }
-      }
-    }
-
-    if (state.feedGroups.isNotEmpty() || feeds.itemCount > 0) {
-      item(key = "AllSourcesDivider", contentType = "Divider") {
-        Spacer(Modifier.requiredHeight(16.dp))
-
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(horizontal = 16.dp)
-              .height(DividerDefaults.Thickness)
-              .drawBehind { drawRect(colorScheme.outlineVariant) }
-        )
-
-        Spacer(Modifier.requiredHeight(16.dp))
-      }
-
-      items(
-        items = state.feedGroups,
-        key = { "CollapsedGroup:${it.id}" },
-        contentType = { SourceType.FeedGroup },
-      ) { group ->
-        val selected = state.activeSource?.id == group.id
-        Box(modifier = Modifier.padding(bottom = 8.dp)) {
-          SourceIcon(
-            source = group,
-            selected = selected,
-            hasActiveSource = state.activeSource != null,
-            surfaceColor = canvasSurfaceColor,
-            onClick = {
-              if (selected) {
-                dispatch(FeedsEvent.OnHomeSelected)
-              } else {
-                dispatch(FeedsEvent.OnSourceClick(group))
-              }
-
-              if (dismissOnSelection) {
-                closeDrawer()
-              }
+            icon = {
+              val icon = if (selected) destination.selectedIcon else destination.icon
+              Icon(
+                modifier = Modifier.requiredSize(20.dp),
+                imageVector = icon,
+                contentDescription = stringResource(destination.label),
+              )
             },
+            label = null,
+            colors = navigationRailItemColors,
           )
         }
       }
 
-      items(
-        count = feeds.itemCount,
-        key = feeds.itemKey { "CollapsedFeed:${it.id}" },
-        contentType = { SourceType.Feed },
-      ) { index ->
-        val feed = feeds[index]
-        if (feed != null) {
-          val selected = state.activeSource?.id == feed.id
+      if (state.pinnedSources.isNotEmpty()) {
+        item(key = "PinnedSourcesDivider", contentType = "Divider") {
+          Spacer(Modifier.requiredHeight(16.dp))
+
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(DividerDefaults.Thickness)
+                .drawBehind { drawRect(colorScheme.outlineVariant) }
+          )
+
+          Spacer(Modifier.requiredHeight(16.dp))
+        }
+
+        items(
+          items = state.pinnedSources,
+          key = { "PinnedSource:${it.id}" },
+          contentType = { it.sourceType },
+        ) { source ->
+          val selected = displayedActiveSource?.id == source.id
           Box(modifier = Modifier.padding(bottom = 8.dp)) {
-            SourceIcon(
-              source = feed,
+            PinnedSourceIcon(
+              source = source,
               selected = selected,
-              hasActiveSource = state.activeSource != null,
-              surfaceColor = canvasSurfaceColor,
-              onClick = {
-                if (selected) {
-                  dispatch(FeedsEvent.OnHomeSelected)
-                } else {
-                  dispatch(FeedsEvent.OnSourceClick(feed))
-                }
-
-                if (dismissOnSelection) {
-                  closeDrawer()
+              hasActiveSource = displayedActiveSource != null,
+              surfaceColorProvider = canvasSurfaceColorProvider,
+              onClick = { onSourceClick(source) },
+              onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(source)) },
+              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(source)) },
+              onEditClick = {
+                when (source) {
+                  is Feed -> openFeedInfoSheet(source.id)
+                  is FeedGroup -> groupToRename = source
                 }
               },
+              onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(source)) },
             )
           }
         }
       }
+
+      if (state.feedGroups.isNotEmpty() || feeds.itemCount > 0) {
+        item(key = "AllSourcesDivider", contentType = "Divider") {
+          Spacer(Modifier.requiredHeight(16.dp))
+
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(DividerDefaults.Thickness)
+                .drawBehind { drawRect(colorScheme.outlineVariant) }
+          )
+
+          Spacer(Modifier.requiredHeight(16.dp))
+        }
+
+        items(
+          items = state.feedGroups,
+          key = { "CollapsedGroup:${it.id}" },
+          contentType = { SourceType.FeedGroup },
+        ) { group ->
+          val selected = displayedActiveSource?.id == group.id
+          Box(modifier = Modifier.padding(bottom = 8.dp)) {
+            SourceIcon(
+              source = group,
+              selected = selected,
+              hasActiveSource = displayedActiveSource != null,
+              surfaceColorProvider = canvasSurfaceColorProvider,
+              onClick = { onSourceClick(group) },
+              onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(group)) },
+              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(group)) },
+              onEditClick = { groupToRename = group },
+              onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(group)) },
+            )
+          }
+        }
+
+        items(
+          count = feeds.itemCount,
+          key = feeds.itemKey { "CollapsedFeed:${it.id}" },
+          contentType = { SourceType.Feed },
+        ) { index ->
+          val feed = feeds[index]
+          if (feed != null) {
+            val selected = displayedActiveSource?.id == feed.id
+            Box(modifier = Modifier.padding(bottom = 8.dp)) {
+              SourceIcon(
+                source = feed,
+                selected = selected,
+                hasActiveSource = displayedActiveSource != null,
+                surfaceColorProvider = canvasSurfaceColorProvider,
+                onClick = { onSourceClick(feed) },
+                onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(feed)) },
+                onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(feed)) },
+                onEditClick = { openFeedInfoSheet(feed.id) },
+                onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(feed)) },
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
+  val renameTarget = groupToRename
+  if (renameTarget != null) {
+    RenameGroupSheet(
+      feedGroup = renameTarget,
+      onRename = { newName ->
+        dispatch(FeedsEvent.OnGroupNameUpdated(newGroupName = newName, groupId = renameTarget.id))
+        groupToRename = null
+      },
+      onDismiss = { groupToRename = null },
+    )
+  }
+}
+
+@Composable
+private fun BoxScope.CollapsedSourceContextMenu(
+  source: Source,
+  contextMenuOffset: Offset?,
+  onDismiss: () -> Unit,
+  onMarkAsReadClick: () -> Unit,
+  onPinClick: () -> Unit,
+  onEditClick: () -> Unit,
+  onRemoveClick: () -> Unit,
+) {
+  contextMenuOffset ?: return
+  Box(
+    modifier =
+      Modifier.align(Alignment.TopStart).offset {
+        IntOffset(contextMenuOffset.x.roundToInt(), contextMenuOffset.y.roundToInt())
+      }
+  ) {
+    DropdownMenu(expanded = true, onDismissRequest = onDismiss, offset = DpOffset.Zero) {
+      DropdownMenuItem(
+        text = stringResource(Res.string.markAllAsRead),
+        leadingIcon = TwineIcons.MarkAllAsRead,
+        enabled =
+          when (source) {
+            is Feed -> source.numberOfUnreadPosts > 0
+            is FeedGroup -> source.numberOfUnreadPosts > 0
+            else -> false
+          },
+        onClick = {
+          onMarkAsReadClick()
+          onDismiss()
+        },
+      )
+
+      DropdownMenuItem(
+        text =
+          stringResource(
+            if (source.pinnedAt != null) Res.string.actionUnpin else Res.string.actionPin
+          ),
+        leadingIcon = TwineIcons.Pin,
+        onClick = {
+          onPinClick()
+          onDismiss()
+        },
+      )
+
+      DropdownMenuItem(
+        text =
+          stringResource(if (source is FeedGroup) Res.string.actionRename else Res.string.edit),
+        leadingIcon = TwineIcons.Edit,
+        onClick = {
+          onEditClick()
+          onDismiss()
+        },
+      )
+
+      DropdownMenuDivider()
+
+      DropdownMenuItem(
+        text = stringResource(Res.string.feedOptionRemove),
+        leadingIcon = TwineIcons.RemoveFeed,
+        onClick = {
+          onRemoveClick()
+          onDismiss()
+        },
+      )
     }
   }
 }
@@ -1191,8 +1525,12 @@ private fun PinnedSourceIcon(
   source: Source,
   selected: Boolean,
   hasActiveSource: Boolean,
-  surfaceColor: Color,
+  surfaceColorProvider: () -> Color,
   onClick: () -> Unit,
+  onMarkAsReadClick: () -> Unit,
+  onPinClick: () -> Unit,
+  onEditClick: () -> Unit,
+  onRemoveClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
   val iconSize = 32.dp
@@ -1200,6 +1538,7 @@ private fun PinnedSourceIcon(
   val initialSelectionAlpha = remember { targetSelectionAlpha }
   var hasSelectionTransitioned by remember { mutableStateOf(false) }
   val selectionAlpha = remember { Animatable(initialSelectionAlpha) }
+  var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
   if (hasSelectionTransitioned || targetSelectionAlpha != initialSelectionAlpha) {
     LaunchedEffect(targetSelectionAlpha) {
       hasSelectionTransitioned = true
@@ -1209,76 +1548,95 @@ private fun PinnedSourceIcon(
 
   val iconAlpha = if (selected || !hasActiveSource) 1f else 0.25f
 
-  Box(modifier = Modifier.requiredSize(iconSize + 8.dp), contentAlignment = Alignment.Center) {
+  ActionTooltip(label = source.name) {
     Box(
       modifier =
-        Modifier.matchParentSize().drawWithCache {
-          val outline = SelectedSourceColorShape.createOutline(size, layoutDirection, this)
-          onDrawBehind {
-            val alpha = selectionAlpha.value * iconAlpha
-            if (alpha > 0f) {
-              drawOutline(outline, colorScheme.primaryContainer.copy(alpha = alpha))
-            }
-          }
-        }
-    )
-
-    val clickableModifier =
-      Modifier.requiredSize(iconSize).clip(SourceIconShape).clickable { onClick() }
-
-    when (source) {
-      is Feed -> {
-        FeedIcon(
-          icon = source.icon,
-          homepageLink = source.homepageLink,
-          showFeedFavIcon = source.showFeedFavIcon,
-          contentDescription = null,
-          modifier =
-            Modifier.graphicsLayer {
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-                alpha = iconAlpha
-              }
-              .then(clickableModifier),
-        )
-      }
-      is FeedGroup -> {
-        val groupCutoutColor =
-          remember(colorScheme, surfaceColor) {
-            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColor) }
-          }
-        Box(
-          modifier =
-            Modifier.graphicsLayer { alpha = iconAlpha }
-              .then(clickableModifier)
-              .drawWithCache {
-                val outline = SourceIconShape.createOutline(size, layoutDirection, this)
-                onDrawBehind { drawOutline(outline, colorScheme.secondary.copy(alpha = 0.16f)) }
-              },
-          contentAlignment = Alignment.Center,
-        ) {
-          FeedGroupIconGrid(
-            feedHomepageLinks = source.feedHomepageLinks,
-            feedIconLinks = source.feedIconLinks,
-            feedShowFavIconSettings = source.feedShowFavIconSettings,
-            cutoutColor = groupCutoutColor,
-          )
-        }
-      }
-    }
-
-    Box(
-      modifier =
-        Modifier.align(Alignment.TopEnd).requiredSize(14.dp).drawBehind {
-          drawCircle(color = surfaceColor, radius = 8.dp.toPx())
-          drawCircle(color = lerp(surfaceColor, colorScheme.inverseSurface, iconAlpha))
+        Modifier.requiredSize(iconSize + 8.dp).onPointerContextMenu { offset ->
+          contextMenuOffset = offset
         },
       contentAlignment = Alignment.Center,
     ) {
-      Icon(
-        imageVector = TwineIcons.Pin,
-        contentDescription = null,
-        tint = colorScheme.settledInverseOnSurface.copy(alpha = iconAlpha),
-        modifier = Modifier.padding(2.dp),
+      Box(
+        modifier =
+          Modifier.matchParentSize().drawWithCache {
+            val outline = SelectedSourceColorShape.createOutline(size, layoutDirection, this)
+            onDrawBehind {
+              val alpha = selectionAlpha.value * iconAlpha
+              if (alpha > 0f) {
+                drawOutline(outline, colorScheme.primaryContainer.copy(alpha = alpha))
+              }
+            }
+          }
+      )
+
+      val clickableModifier =
+        Modifier.requiredSize(iconSize).clip(SourceIconShape).clickable { onClick() }
+
+      when (source) {
+        is Feed -> {
+          FeedIcon(
+            icon = source.icon,
+            homepageLink = source.homepageLink,
+            showFeedFavIcon = source.showFeedFavIcon,
+            contentDescription = null,
+            modifier =
+              Modifier.graphicsLayer {
+                  compositingStrategy = CompositingStrategy.ModulateAlpha
+                  alpha = iconAlpha
+                }
+                .then(clickableModifier),
+          )
+        }
+        is FeedGroup -> {
+          val groupCutoutColor =
+            remember(colorScheme, surfaceColorProvider) {
+              { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColorProvider()) }
+            }
+          Box(
+            modifier =
+              Modifier.graphicsLayer { alpha = iconAlpha }
+                .then(clickableModifier)
+                .drawWithCache {
+                  val outline = SourceIconShape.createOutline(size, layoutDirection, this)
+                  onDrawBehind { drawOutline(outline, colorScheme.secondary.copy(alpha = 0.16f)) }
+                },
+            contentAlignment = Alignment.Center,
+          ) {
+            FeedGroupIconGrid(
+              feedHomepageLinks = source.feedHomepageLinks,
+              feedIconLinks = source.feedIconLinks,
+              feedShowFavIconSettings = source.feedShowFavIconSettings,
+              cutoutColor = groupCutoutColor,
+            )
+          }
+        }
+      }
+
+      Box(
+        modifier =
+          Modifier.align(Alignment.TopEnd).requiredSize(14.dp).drawBehind {
+            val surfaceColor = surfaceColorProvider()
+            drawCircle(color = surfaceColor, radius = 8.dp.toPx())
+            drawCircle(color = lerp(surfaceColor, colorScheme.inverseSurface, iconAlpha))
+          },
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = TwineIcons.Pin,
+          contentDescription = null,
+          tint = colorScheme.settledInverseOnSurface.copy(alpha = iconAlpha),
+          modifier = Modifier.padding(2.dp),
+        )
+      }
+
+      CollapsedSourceContextMenu(
+        source = source,
+        contextMenuOffset = contextMenuOffset,
+        onDismiss = { contextMenuOffset = null },
+        onMarkAsReadClick = onMarkAsReadClick,
+        onPinClick = onPinClick,
+        onEditClick = onEditClick,
+        onRemoveClick = onRemoveClick,
       )
     }
   }
@@ -1289,8 +1647,12 @@ private fun SourceIcon(
   source: Source,
   selected: Boolean,
   hasActiveSource: Boolean,
-  surfaceColor: Color,
+  surfaceColorProvider: () -> Color,
   onClick: () -> Unit,
+  onMarkAsReadClick: () -> Unit,
+  onPinClick: () -> Unit,
+  onEditClick: () -> Unit,
+  onRemoveClick: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
   val iconSize = 32.dp
@@ -1298,6 +1660,7 @@ private fun SourceIcon(
   val initialSelectionAlpha = remember { targetSelectionAlpha }
   var hasSelectionTransitioned by remember { mutableStateOf(false) }
   val selectionAlpha = remember { Animatable(initialSelectionAlpha) }
+  var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
   if (hasSelectionTransitioned || targetSelectionAlpha != initialSelectionAlpha) {
     LaunchedEffect(targetSelectionAlpha) {
       hasSelectionTransitioned = true
@@ -1307,61 +1670,74 @@ private fun SourceIcon(
 
   val iconAlpha = if (selected || !hasActiveSource) 1f else 0.25f
 
-  Box(
-    contentAlignment = Alignment.Center,
-    modifier =
-      Modifier.graphicsLayer {
-        compositingStrategy =
-          if (source is Feed) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
-        alpha = iconAlpha
-      },
-  ) {
+  ActionTooltip(label = source.name) {
     Box(
+      contentAlignment = Alignment.Center,
       modifier =
-        Modifier.requiredSize(iconSize + 8.dp).drawWithCache {
-          val outline = SelectedSourceColorShape.createOutline(size, layoutDirection, this)
-          onDrawBehind {
-            val alpha = selectionAlpha.value
-            if (alpha > 0f) {
-              drawOutline(outline, colorScheme.primaryContainer.copy(alpha = alpha))
+        Modifier.onPointerContextMenu { offset -> contextMenuOffset = offset }
+          .graphicsLayer {
+            compositingStrategy =
+              if (source is Feed) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
+            alpha = iconAlpha
+          },
+    ) {
+      Box(
+        modifier =
+          Modifier.requiredSize(iconSize + 8.dp).drawWithCache {
+            val outline = SelectedSourceColorShape.createOutline(size, layoutDirection, this)
+            onDrawBehind {
+              val alpha = selectionAlpha.value
+              if (alpha > 0f) {
+                drawOutline(outline, colorScheme.primaryContainer.copy(alpha = alpha))
+              }
             }
           }
-        }
-    )
+      )
 
-    val clickableModifier = Modifier.requiredSize(iconSize).clickable { onClick() }
+      val clickableModifier = Modifier.requiredSize(iconSize).clickable { onClick() }
 
-    when (source) {
-      is Feed -> {
-        FeedIcon(
-          icon = source.icon,
-          homepageLink = source.homepageLink,
-          showFeedFavIcon = source.showFeedFavIcon,
-          contentDescription = null,
-          modifier = clickableModifier,
-        )
-      }
-      is FeedGroup -> {
-        val groupCutoutColor =
-          remember(colorScheme, surfaceColor) {
-            { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColor) }
-          }
-        Box(
-          modifier =
-            Modifier.clip(SourceIconShape).then(clickableModifier).drawWithCache {
-              val outline = SourceIconShape.createOutline(size, layoutDirection, this)
-              onDrawBehind { drawOutline(outline, colorScheme.secondary.copy(alpha = 0.16f)) }
-            },
-          contentAlignment = Alignment.Center,
-        ) {
-          FeedGroupIconGrid(
-            feedHomepageLinks = source.feedHomepageLinks,
-            feedIconLinks = source.feedIconLinks,
-            feedShowFavIconSettings = source.feedShowFavIconSettings,
-            cutoutColor = groupCutoutColor,
+      when (source) {
+        is Feed -> {
+          FeedIcon(
+            icon = source.icon,
+            homepageLink = source.homepageLink,
+            showFeedFavIcon = source.showFeedFavIcon,
+            contentDescription = null,
+            modifier = clickableModifier,
           )
         }
+        is FeedGroup -> {
+          val groupCutoutColor =
+            remember(colorScheme, surfaceColorProvider) {
+              { colorScheme.secondary.copy(alpha = 0.16f).compositeOver(surfaceColorProvider()) }
+            }
+          Box(
+            modifier =
+              Modifier.clip(SourceIconShape).then(clickableModifier).drawWithCache {
+                val outline = SourceIconShape.createOutline(size, layoutDirection, this)
+                onDrawBehind { drawOutline(outline, colorScheme.secondary.copy(alpha = 0.16f)) }
+              },
+            contentAlignment = Alignment.Center,
+          ) {
+            FeedGroupIconGrid(
+              feedHomepageLinks = source.feedHomepageLinks,
+              feedIconLinks = source.feedIconLinks,
+              feedShowFavIconSettings = source.feedShowFavIconSettings,
+              cutoutColor = groupCutoutColor,
+            )
+          }
+        }
       }
+
+      CollapsedSourceContextMenu(
+        source = source,
+        contextMenuOffset = contextMenuOffset,
+        onDismiss = { contextMenuOffset = null },
+        onMarkAsReadClick = onMarkAsReadClick,
+        onPinClick = onPinClick,
+        onEditClick = onEditClick,
+        onRemoveClick = onRemoveClick,
+      )
     }
   }
 }

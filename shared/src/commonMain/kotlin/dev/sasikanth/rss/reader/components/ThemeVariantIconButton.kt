@@ -37,21 +37,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.MeshGradientPainter
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.DarkMode
-import dev.sasikanth.rss.reader.resources.icons.LightAndDarkMode
+import dev.sasikanth.rss.reader.resources.icons.FormatImageLeft
 import dev.sasikanth.rss.reader.resources.icons.LightMode
 import dev.sasikanth.rss.reader.resources.icons.StarShine
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.Wallpaper
+import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
 import dev.sasikanth.rss.reader.ui.cachedColorValues
@@ -72,6 +79,9 @@ import twine.shared.generated.resources.themeVariantSlate
 import twine.shared.generated.resources.themeVariantSolarized
 import twine.shared.generated.resources.themeVariantSystemDynamic
 
+internal val LocalPreviewSystemDynamicColorScheme =
+  staticCompositionLocalOf<((Boolean) -> AppColorScheme)?> { null }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ThemeVariantIconButton(
@@ -84,18 +94,25 @@ fun ThemeVariantIconButton(
   showLabel: Boolean = false,
 ) {
   val isDark = themeVariant.isDark(useDarkTheme)
+  val dynamicScheme =
+    if (themeVariant == ThemeVariant.Dynamic) {
+      val appDynamicColorState = LocalDynamicColorState.current
+      if (isDark) appDynamicColorState.darkAppColorScheme
+      else appDynamicColorState.lightAppColorScheme
+    } else {
+      null
+    }
   val (backgroundColor, contentColor) =
     when (themeVariant) {
       ThemeVariant.Dynamic -> {
-        val appDynamicColorState = LocalDynamicColorState.current
-        val dynamicScheme =
-          if (isDark) appDynamicColorState.darkAppColorScheme
-          else appDynamicColorState.lightAppColorScheme
-        Pair(Color.Transparent, dynamicScheme.inverseOnSurface)
+        Pair(Color.Transparent, dynamicScheme!!.onPrimaryContainer)
       }
 
       ThemeVariant.SystemDynamic -> {
-        val systemColors = systemDynamicColorScheme(isDark).peekValues()
+        val systemColors =
+          (LocalPreviewSystemDynamicColorScheme.current?.invoke(isDark)
+              ?: systemDynamicColorScheme(isDark))
+            .peekValues()
         Pair(systemColors.primaryContainer, systemColors.onPrimaryContainer)
       }
 
@@ -161,78 +178,53 @@ fun ThemeVariantIconButton(
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
       ) {
-        if (themeVariant == ThemeVariant.Dynamic) {
-          val appDynamicColorState = LocalDynamicColorState.current
-          val dynamicScheme =
-            if (isDark) appDynamicColorState.darkAppColorScheme
-            else appDynamicColorState.lightAppColorScheme
-          val surfaceContainerHighest = dynamicScheme.surfaceContainerHighest
-          val coralColor = ThemeVariant.Coral.cachedColorValues(isDark)!!.primary
-          val forestColor = ThemeVariant.Forest.cachedColorValues(isDark)!!.primary
-          val raspberryColor = ThemeVariant.Raspberry.cachedColorValues(isDark)!!.primary
-          val skylineColor = ThemeVariant.Skyline.cachedColorValues(isDark)!!.primary
+        if (themeVariant == ThemeVariant.Dynamic && dynamicScheme != null) {
+          val meshPainter =
+            remember(dynamicScheme, isDark) {
+              MeshGradientPainter(rows = 2, columns = 2, hasBicubicColor = true) {
+                val surfaceTone = dynamicScheme.surfaceContainerLow
+                val containerTone = dynamicScheme.primaryContainer
+                val accentSoft = dynamicScheme.inversePrimary
+                val accentDeep =
+                  lerp(dynamicScheme.primary, containerTone, if (isDark) 0.45f else 0.35f)
+                val mutedTone = lerp(dynamicScheme.secondary, containerTone, 0.65f)
 
-          Spacer(
-            modifier =
-              Modifier.matchParentSize().drawWithCache {
-                val meshRadius = size.maxDimension * 1.25f
-                val coralBrush =
-                  Brush.radialGradient(
-                    0f to coralColor.copy(alpha = 0.72f),
-                    0.45f to coralColor.copy(alpha = 0.32f),
-                    1f to Color.Transparent,
-                    center = Offset.Zero,
-                    radius = meshRadius,
-                  )
-                val forestBrush =
-                  Brush.radialGradient(
-                    0f to forestColor.copy(alpha = 0.72f),
-                    0.45f to forestColor.copy(alpha = 0.32f),
-                    1f to Color.Transparent,
-                    center = Offset(size.width, size.height),
-                    radius = meshRadius,
-                  )
-                val raspberryBrush =
-                  Brush.radialGradient(
-                    0f to raspberryColor.copy(alpha = 0.72f),
-                    0.45f to raspberryColor.copy(alpha = 0.32f),
-                    1f to Color.Transparent,
-                    center = Offset(0f, size.height),
-                    radius = meshRadius,
-                  )
-                val skylineBrush =
-                  Brush.radialGradient(
-                    0f to skylineColor.copy(alpha = 0.72f),
-                    0.45f to skylineColor.copy(alpha = 0.32f),
-                    1f to Color.Transparent,
-                    center = Offset(size.width, 0f),
-                    radius = meshRadius,
-                  )
-                onDrawBehind {
-                  drawRect(surfaceContainerHighest)
-                  drawRect(brush = coralBrush)
-                  drawRect(brush = forestBrush)
-                  drawRect(brush = raspberryBrush)
-                  drawRect(brush = skylineBrush)
-                }
+                setVertex(0, 0, Offset(0f, 0f), accentSoft)
+                setVertex(0, 1, Offset(0.5f, 0f), containerTone)
+                setVertex(0, 2, Offset(1f, 0f), surfaceTone)
+
+                setVertex(1, 0, Offset(0f, 0.5f), mutedTone)
+                setVertex(1, 1, Offset(0.58f, 0.44f), containerTone)
+                setVertex(1, 2, Offset(1f, 0.5f), accentSoft)
+
+                setVertex(2, 0, Offset(0f, 1f), surfaceTone)
+                setVertex(2, 1, Offset(0.5f, 1f), accentSoft)
+                setVertex(2, 2, Offset(1f, 1f), accentDeep)
               }
-          )
+            }
+
+          Spacer(modifier = Modifier.matchParentSize().paint(meshPainter))
         }
 
         val icon =
           when {
             themeVariant.isPremium && !isSubscribed -> TwineIcons.StarShine
+            themeVariant == ThemeVariant.Dynamic -> TwineIcons.FormatImageLeft
+            themeVariant == ThemeVariant.SystemDynamic -> TwineIcons.Wallpaper
             themeVariant.isDarkModeOnly -> TwineIcons.DarkMode
             themeVariant.isLightModeOnly -> TwineIcons.LightMode
-            else -> TwineIcons.LightAndDarkMode
+            selected -> TwineIcons.Check
+            else -> null
           }
 
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = contentColor,
-          modifier = Modifier.requiredSize(24.dp),
-        )
+        if (icon != null) {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.requiredSize(24.dp),
+          )
+        }
       }
     }
 
@@ -260,7 +252,9 @@ fun ThemeVariantIconButton(
         modifier = Modifier.fillMaxWidth(),
         text = themeName,
         style = MaterialTheme.typography.bodyMedium,
-        color = AppTheme.colorScheme.onSurfaceVariant,
+        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+        color =
+          if (selected) AppTheme.colorScheme.onSurface else AppTheme.colorScheme.onSurfaceVariant,
         minLines = 2,
         maxLines = 2,
         textAlign = TextAlign.Center,

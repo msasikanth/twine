@@ -26,10 +26,27 @@ interface SyncCoordinator {
   suspend fun pull(): Boolean
 
   /**
+   * Syncs feeds and posts from the remote source and updates the local database.
+   *
+   * @param isManual Whether the sync was explicitly initiated by the user.
+   */
+  suspend fun pull(isManual: Boolean): Boolean = pull()
+
+  /**
    * Triggers a sync from the remote source and updates the local database. This is a non-suspending
    * call and the sync will happen in the background.
    */
   fun triggerPull() {}
+
+  /**
+   * Triggers a sync from the remote source and updates the local database. This is a non-suspending
+   * call and the sync will happen in the background.
+   *
+   * @param isManual Whether the sync was explicitly initiated by the user.
+   */
+  fun triggerPull(isManual: Boolean) {
+    triggerPull()
+  }
 
   /**
    * Fetches the latest posts for a list of specific feeds from the remote source and updates the

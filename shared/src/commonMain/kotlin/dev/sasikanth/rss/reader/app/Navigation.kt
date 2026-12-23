@@ -51,7 +51,6 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
-import dev.sasikanth.rss.reader.about.ui.AboutScreen
 import dev.sasikanth.rss.reader.accountselection.AccountSelectionViewModel
 import dev.sasikanth.rss.reader.accountselection.ui.AccountSelectionScreen
 import dev.sasikanth.rss.reader.addfeed.AddFeedViewModel
@@ -116,6 +115,7 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.SettingsAppInfoScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsAppearanceScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsBehaviorScreen
+import dev.sasikanth.rss.reader.settings.ui.SettingsDataScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsServicesScreen
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
@@ -393,14 +393,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               onMenuClicked = openDrawer,
               modifier = screenModifier,
               isFoldablePaneLayout = floatingDrawerEnabled,
-              isDrawerOpen =
-                if (floatingDrawerEnabled) {
-                  foldablePaneHostState.isDrawerOpen
-                } else if (floatingPaneEnabled) {
-                  isSideNavigationExpanded.value
-                } else {
-                  false
-                },
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
               onPostsAvailabilityChanged = { foldablePaneHostState.homePostsAvailability = it },
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
@@ -437,6 +430,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              shortcutsEnabled = isMainActive,
               onSearchResultsEmpty = {
                 val topReader = navigator.backStack.lastOrNull() as? Screen.Reader
                 if (
@@ -457,6 +451,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              shortcutsEnabled = isMainActive,
               onBookmarksAvailabilityChanged = { foldablePaneHostState.bookmarksAvailability = it },
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
@@ -477,6 +472,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              shortcutsEnabled = isMainActive,
               onDownloadsAvailabilityChanged = { foldablePaneHostState.downloadsAvailability = it },
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
@@ -538,6 +534,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               openAppearanceSettings = { openSettingsSection(Screen.SettingsAppearance) },
               openBehaviorSettings = { openSettingsSection(Screen.SettingsBehavior) },
               openServicesSettings = { openSettingsSection(Screen.SettingsServices) },
+              openDataSettings = { openSettingsSection(Screen.SettingsData) },
               openAppInfoSettings = { openSettingsSection(Screen.SettingsAppInfo) },
               openDebugSettings = { openSettingsSection(Screen.SettingsDebug) },
               openPaywall = { navigator.navigate(Screen.Paywall) },
@@ -684,6 +681,34 @@ fun EntryProviderScope<NavKey>.settingsServicesScreen(
         openMinifluxLogin = { navigator.navigate(Screen.MinifluxLogin) },
         openBazQuxLogin = { navigator.navigate(Screen.BazQuxLogin) },
         openNextcloudNewsLogin = { navigator.navigate(Screen.NextcloudNewsLogin) },
+        showNavigationIcon = !twoPaneActive,
+      )
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+fun EntryProviderScope<NavKey>.settingsDataScreen(
+  settingsViewModel: () -> SettingsViewModel,
+  navigator: AppNavigator,
+  isFoldablePaneLayout: State<Boolean>,
+  isTwoPane: State<Boolean>,
+  detailPaneSizeClass: State<WindowSizeClass>,
+  modifier: Modifier = Modifier,
+) {
+  entry<Screen.SettingsData>(metadata = ListDetailSceneStrategy.detailPane()) {
+    val viewModel = viewModel { settingsViewModel() }
+    val twoPaneActive = isTwoPane.value
+    DetailFloatingPane(
+      enabled = isFoldablePaneLayout.value,
+      isTwoPane = twoPaneActive,
+      detailPaneSizeClass = detailPaneSizeClass.value,
+    ) {
+      SettingsDataScreen(
+        modifier = modifier,
+        viewModel = viewModel,
+        goBack = { navigator.goBack() },
+        openPaywall = { navigator.navigate(Screen.Paywall) },
         openDownloads = { navigator.navigate(Screen.Downloads) },
         showNavigationIcon = !twoPaneActive,
       )
@@ -713,7 +738,6 @@ fun EntryProviderScope<NavKey>.settingsAppInfoScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
-        openAbout = { navigator.navigate(Screen.About) },
         openChangelog = openChangelog,
         showNavigationIcon = !twoPaneActive,
       )
@@ -1010,25 +1034,6 @@ fun EntryProviderScope<NavKey>.opmlImportScreen(
       onImportComplete = { navigator.navigateToMain() },
       openPaywall = { navigator.navigate(Screen.Paywall) },
     )
-  }
-}
-
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
-fun EntryProviderScope<NavKey>.aboutScreen(
-  modifier: Modifier = Modifier,
-  navigator: AppNavigator,
-  isFoldablePaneLayout: State<Boolean>,
-  isTwoPane: State<Boolean>,
-  detailPaneSizeClass: State<WindowSizeClass>,
-) {
-  entry<Screen.About>(metadata = ListDetailSceneStrategy.detailPane()) {
-    DetailFloatingPane(
-      enabled = isFoldablePaneLayout.value,
-      isTwoPane = isTwoPane.value,
-      detailPaneSizeClass = detailPaneSizeClass.value,
-    ) {
-      AboutScreen(modifier = modifier, goBack = { navigator.goBack() })
-    }
   }
 }
 

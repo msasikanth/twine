@@ -53,12 +53,12 @@ val hostSherpaOnnxNativeArtifact: String = run {
   }
 }
 
+val isFoss =
+  project.findProperty("twine.isFoss")?.toString()?.toBoolean()
+    ?: gradle.startParameter.taskNames.any { it.contains("Foss", ignoreCase = true) }
+
 @OptIn(ExperimentalKotlinGradlePluginApi::class)
 kotlin {
-  val isFoss =
-    project.findProperty("twine.isFoss")?.toString()?.toBoolean()
-      ?: gradle.startParameter.taskNames.any { it.contains("Foss", ignoreCase = true) }
-
   jvmToolchain(21)
 
   // spotless:off
@@ -160,8 +160,6 @@ kotlin {
       api(libs.coil.svg)
       implementation(libs.kermit)
       implementation(libs.reorderable)
-      implementation(libs.landscapist.image)
-      implementation(libs.landscapist.coil3)
       implementation(libs.landscapist.zoomable)
       implementation(libs.markdown.renderer)
       implementation(libs.markdown.material3)
@@ -190,9 +188,11 @@ kotlin {
 
       dependencies {
         api(libs.androidx.activity.compose)
-        api(libs.androidx.appcompat)
         api(libs.androidx.core)
         api(libs.androidx.browser)
+        if (!isFoss) {
+          implementation(libs.compose.ui.text.google.fonts)
+        }
         implementation(libs.ktor.client.okhttp)
         if (!isFoss) {
           api(libs.crashkios.bugsnag)
@@ -200,7 +200,6 @@ kotlin {
         }
         if (!isFoss) {
           implementation(libs.purchases.core)
-          implementation(libs.purchases.ui)
         }
         api(libs.androidx.media3.exoplayer)
         api(libs.androidx.media3.session)
@@ -220,7 +219,6 @@ kotlin {
       implementation(libs.crashkios.bugsnag)
       implementation(libs.kermit.bugsnag)
       implementation(libs.purchases.core)
-      implementation(libs.purchases.ui)
     }
 
     jvmMain.dependencies {
@@ -250,6 +248,33 @@ composeCompiler {
   metricsDestination = layout.buildDirectory.dir("compose_compiler")
   stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_compiler_config.conf"))
 }
+
+compose.resources {
+  customDirectory(
+    sourceSetName = "iosMain",
+    directoryProvider =
+      provider { layout.projectDirectory.dir("src/bundledFonts/composeResources") },
+  )
+  customDirectory(
+    sourceSetName = "jvmMain",
+    directoryProvider =
+      provider { layout.projectDirectory.dir("src/bundledFonts/composeResources") },
+  )
+  if (isFoss) {
+    customDirectory(
+      sourceSetName = "androidMain",
+      directoryProvider =
+        provider { layout.projectDirectory.dir("src/bundledFonts/composeResources") },
+    )
+  }
+}
+
+tasks
+  .matching { it.name == "copyAndroidMainComposeResourcesToAndroidAssets" }
+  .configureEach {
+    inputs.property("isFoss", isFoss)
+    doFirst { outputs.files.forEach { it.deleteRecursively() } }
+  }
 
 val appVersionName =
   providers.gradleProperty("VERSION_NAME").map { it.removePrefix("v") }.orElse("1.0.0")

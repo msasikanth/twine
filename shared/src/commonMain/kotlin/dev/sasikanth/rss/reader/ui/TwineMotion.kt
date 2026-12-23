@@ -50,17 +50,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -252,6 +253,75 @@ internal object TwineDrawerMotionScheme : MotionScheme {
 
   override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.slowEffectsSpec()
 }
+
+internal const val SHEET_OPEN_STIFFNESS = 800f
+internal const val SHEET_CLOSE_STIFFNESS = 3200f
+internal const val SHEET_PIXEL_VISIBILITY_THRESHOLD = 1f
+
+@Immutable
+internal object TwineSheetMotionScheme : MotionScheme {
+  private val sheetOpenSpatial =
+    spring<Float>(
+      dampingRatio = 1f,
+      stiffness = SHEET_OPEN_STIFFNESS,
+      visibilityThreshold = SHEET_PIXEL_VISIBILITY_THRESHOLD,
+    )
+  private val sheetCloseEffects =
+    spring<Float>(
+      dampingRatio = 1f,
+      stiffness = SHEET_CLOSE_STIFFNESS,
+      visibilityThreshold = SHEET_PIXEL_VISIBILITY_THRESHOLD,
+    )
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
+    sheetOpenSpatial as FiniteAnimationSpec<T>
+
+  override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.fastSpatialSpec()
+
+  override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.slowSpatialSpec()
+
+  override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
+    TwineMotionScheme.defaultEffectsSpec()
+
+  @Suppress("UNCHECKED_CAST")
+  override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
+    sheetCloseEffects as FiniteAnimationSpec<T>
+
+  override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.slowEffectsSpec()
+}
+
+internal fun Modifier.floatingBorderOuterShadow(
+  shape: Shape,
+  isDarkTheme: Boolean,
+  colorProvider: () -> Color,
+): Modifier =
+  if (isDarkTheme) {
+    this
+  } else {
+    this.dropShadow(shape = shape) {
+      color = colorProvider()
+      offset = Offset.Zero
+      radius = 0f
+      spread = 1.dp.toPx()
+    }
+  }
+
+internal fun Modifier.floatingBorderInnerShadow(
+  shape: Shape,
+  isDarkTheme: Boolean,
+  colorProvider: () -> Color,
+): Modifier =
+  if (isDarkTheme) {
+    this.innerShadow(shape = shape) {
+      color = colorProvider()
+      offset = Offset.Zero
+      radius = 0f
+      spread = 1.dp.toPx()
+    }
+  } else {
+    this
+  }
 
 @Composable
 internal fun Modifier.floatingSurfaceDropShadow(
@@ -669,7 +739,7 @@ private val DEFAULT_BOTTOM_EDGE_FADE_EXTRA = 32.dp
 private val DEFAULT_TOP_EDGE_FADE_DISTANCE = 36.dp
 private const val TOP_EDGE_FADE_SCROLL_THRESHOLD_PX = 200f
 
-internal val LocalEdgeFadeSurfaceColor = compositionLocalOf { Color.Unspecified }
+internal val LocalEdgeFadeSurfaceColor = staticCompositionLocalOf<(() -> Color)?> { null }
 
 @Composable
 internal fun Modifier.verticalAlphaEdgeFade(
@@ -680,18 +750,19 @@ internal fun Modifier.verticalAlphaEdgeFade(
   topAlphaProvider: () -> Float = { 0f },
   bottomFadeHeightPx: Float = 0f,
   bottomAlphaProvider: () -> Float = { 0f },
-  fadeColor: Color = LocalEdgeFadeSurfaceColor.current,
+  fadeColor: Color = Color.Unspecified,
   fadeColorProvider: (() -> Color)? = null,
   useAlphaCutoutTopProvider: (() -> Boolean)? = null,
 ): Modifier {
   val colorScheme = AppTheme.colorScheme
+  val localFadeColorProvider = LocalEdgeFadeSurfaceColor.current
   val resolvedFadeColorProvider =
-    remember(fadeColorProvider, fadeColor, colorScheme) {
+    remember(fadeColorProvider, fadeColor, localFadeColorProvider, colorScheme) {
       fadeColorProvider
         ?: if (fadeColor != Color.Unspecified) {
           { fadeColor }
         } else {
-          { colorScheme.backdrop }
+          localFadeColorProvider ?: { colorScheme.backdrop }
         }
     }
 
@@ -879,7 +950,8 @@ internal fun Modifier.edgeToEdgeBottomFade(
   scrollableState: ScrollableState,
   includeNavigationBarInset: Boolean = true,
   extraFadeHeight: Dp = DEFAULT_BOTTOM_EDGE_FADE_EXTRA,
-  fadeColor: Color = LocalEdgeFadeSurfaceColor.current,
+  fadeColor: Color = Color.Unspecified,
+  fadeColorProvider: (() -> Color)? = null,
 ): Modifier {
   val density = LocalDensity.current
   val navBarBottomPx =
@@ -893,6 +965,7 @@ internal fun Modifier.edgeToEdgeBottomFade(
     bottomFadeHeightPx = bottomFadeHeightPx,
     bottomAlphaProvider = bottomAlphaProvider,
     fadeColor = fadeColor,
+    fadeColorProvider = fadeColorProvider,
   )
 }
 
@@ -903,7 +976,8 @@ internal fun Modifier.edgeToEdgeVerticalFade(
   includeNavigationBarInset: Boolean = true,
   topFadeDistance: Dp = DEFAULT_TOP_EDGE_FADE_DISTANCE,
   bottomExtraFadeHeight: Dp = DEFAULT_BOTTOM_EDGE_FADE_EXTRA,
-  fadeColor: Color = LocalEdgeFadeSurfaceColor.current,
+  fadeColor: Color = Color.Unspecified,
+  fadeColorProvider: (() -> Color)? = null,
 ): Modifier {
   val density = LocalDensity.current
   val statusBarTopPx =
@@ -937,6 +1011,7 @@ internal fun Modifier.edgeToEdgeVerticalFade(
     bottomFadeHeightPx = bottomFadeHeightPx,
     bottomAlphaProvider = bottomAlphaProvider,
     fadeColor = fadeColor,
+    fadeColorProvider = fadeColorProvider,
   )
 }
 
