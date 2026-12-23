@@ -33,7 +33,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -112,6 +111,8 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
@@ -718,9 +719,18 @@ private fun <T> InlineOptionPickerPopup(
               isDarkTheme = isDarkTheme,
               alphaProvider = { if (isDarkTheme) 0.65f else 0.45f },
             )
+            .floatingBorderOuterShadow(
+              shape = CircleShape,
+              isDarkTheme = isDarkTheme,
+              colorProvider = { pillBorderColor },
+            )
             .clip(CircleShape)
             .background(color = pillContainerColor, shape = CircleShape)
-            .border(width = 1.dp, color = pillBorderColor, shape = CircleShape)
+            .floatingBorderInnerShadow(
+              shape = CircleShape,
+              isDarkTheme = isDarkTheme,
+              colorProvider = { pillBorderColor },
+            )
             .padding(PickerPadding)
       ) {
         Row(

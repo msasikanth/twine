@@ -37,13 +37,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +56,8 @@ import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingBottomBarSharedTransition
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.utils.BOTTOM_BAR_MAX_WIDTH
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
@@ -106,6 +107,13 @@ internal fun FloatingBottomBarPill(
             isDarkTheme = isDarkTheme,
             alphaProvider = sharedTransition.shadowAlphaProvider,
           )
+          .floatingBorderOuterShadow(
+            shape = shape,
+            isDarkTheme = isDarkTheme,
+            colorProvider = {
+              colorScheme.bottomSheetBorder.copy(alpha = sharedTransition.surfaceAlphaProvider())
+            },
+          )
           .clip(shape)
           .pointerInput(Unit) {}
           .then(
@@ -128,24 +136,19 @@ internal fun FloatingBottomBarPill(
               Modifier
             }
           )
-          .drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val borderStroke = Stroke(width = 1.dp.toPx())
-            onDrawWithContent {
-              val surfaceAlpha = sharedTransition.surfaceAlphaProvider()
-              if (surfaceAlpha > 0.001f) {
-                drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
-              }
-              drawContent()
-              if (surfaceAlpha > 0.001f) {
-                drawOutline(
-                  outline = outline,
-                  color = colorScheme.bottomSheetBorder.copy(alpha = surfaceAlpha),
-                  style = borderStroke,
-                )
-              }
+          .drawBehind {
+            val surfaceAlpha = sharedTransition.surfaceAlphaProvider()
+            if (surfaceAlpha > 0.001f) {
+              drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
             }
           }
+          .floatingBorderInnerShadow(
+            shape = shape,
+            isDarkTheme = isDarkTheme,
+            colorProvider = {
+              colorScheme.bottomSheetBorder.copy(alpha = sharedTransition.surfaceAlphaProvider())
+            },
+          )
           .fillMaxWidth()
           .then(if (height != null) Modifier.height(height) else Modifier)
     ) {

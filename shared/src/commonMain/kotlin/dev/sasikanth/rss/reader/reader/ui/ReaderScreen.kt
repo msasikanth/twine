@@ -91,11 +91,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
@@ -200,6 +197,8 @@ import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.TranslucentStyles
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
@@ -1997,6 +1996,15 @@ private fun ReaderActionsPanel(
             isDarkTheme = isDarkTheme,
             alphaProvider = sharedPillTransition.shadowAlphaProvider,
           )
+          .floatingBorderOuterShadow(
+            shape = ReaderActionsPanelShape,
+            isDarkTheme = isDarkTheme,
+            colorProvider = {
+              colorScheme.bottomSheetBorder.copy(
+                alpha = sharedPillTransition.surfaceAlphaProvider()
+              )
+            },
+          )
           .clip(ReaderActionsPanelShape)
           .pointerInput(Unit) {}
           .then(
@@ -2019,24 +2027,21 @@ private fun ReaderActionsPanel(
               Modifier
             }
           )
-          .drawWithCache {
-            val outline = ReaderActionsPanelShape.createOutline(size, layoutDirection, this)
-            val borderStroke = Stroke(width = 1.dp.toPx())
-            onDrawWithContent {
-              val surfaceAlpha = sharedPillTransition.surfaceAlphaProvider()
-              if (surfaceAlpha > 0.001f) {
-                drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
-              }
-              drawContent()
-              if (surfaceAlpha > 0.001f) {
-                drawOutline(
-                  outline = outline,
-                  color = colorScheme.bottomSheetBorder.copy(alpha = surfaceAlpha),
-                  style = borderStroke,
-                )
-              }
+          .drawBehind {
+            val surfaceAlpha = sharedPillTransition.surfaceAlphaProvider()
+            if (surfaceAlpha > 0.001f) {
+              drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
             }
           }
+          .floatingBorderInnerShadow(
+            shape = ReaderActionsPanelShape,
+            isDarkTheme = isDarkTheme,
+            colorProvider = {
+              colorScheme.bottomSheetBorder.copy(
+                alpha = sharedPillTransition.surfaceAlphaProvider()
+              )
+            },
+          )
     ) {
       ReaderActionsPanelTheme(overriddenColorScheme = overriddenColorScheme) {
         Column(

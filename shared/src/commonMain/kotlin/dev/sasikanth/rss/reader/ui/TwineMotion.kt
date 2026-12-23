@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -289,6 +290,38 @@ internal object TwineSheetMotionScheme : MotionScheme {
 
   override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = TwineMotionScheme.slowEffectsSpec()
 }
+
+internal fun Modifier.floatingBorderOuterShadow(
+  shape: Shape,
+  isDarkTheme: Boolean,
+  colorProvider: () -> Color,
+): Modifier =
+  if (isDarkTheme) {
+    this
+  } else {
+    this.dropShadow(shape = shape) {
+      color = colorProvider()
+      offset = Offset.Zero
+      radius = 0f
+      spread = 1.dp.toPx()
+    }
+  }
+
+internal fun Modifier.floatingBorderInnerShadow(
+  shape: Shape,
+  isDarkTheme: Boolean,
+  colorProvider: () -> Color,
+): Modifier =
+  if (isDarkTheme) {
+    this.innerShadow(shape = shape) {
+      color = colorProvider()
+      offset = Offset.Zero
+      radius = 0f
+      spread = 1.dp.toPx()
+    }
+  } else {
+    this
+  }
 
 @Composable
 internal fun Modifier.floatingSurfaceDropShadow(

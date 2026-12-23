@@ -17,7 +17,6 @@
 
 package dev.sasikanth.rss.reader.commandpalette.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -120,6 +119,8 @@ import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import dev.sasikanth.rss.reader.utils.formatPrimaryShortcut
 import dev.sasikanth.rss.reader.utils.matchesPrimaryShortcut
@@ -296,12 +297,19 @@ internal fun CommandPaletteDialog(
           },
       contentAlignment = Alignment.TopCenter,
     ) {
+      val outlineColor = colorScheme.outlineVariant
+      val isDark = AppTheme.isDark
       Surface(
         modifier =
           Modifier.padding(top = 72.dp, bottom = 24.dp, start = 16.dp, end = 16.dp)
             .widthIn(max = 580.dp)
             .fillMaxWidth()
             .heightIn(max = 520.dp)
+            .floatingBorderOuterShadow(
+              shape = PaletteShape,
+              isDarkTheme = isDark,
+              colorProvider = { outlineColor },
+            )
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
@@ -312,9 +320,16 @@ internal fun CommandPaletteDialog(
         contentColor = colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 16.dp,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
       ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .floatingBorderInnerShadow(
+                shape = PaletteShape,
+                isDarkTheme = isDark,
+                colorProvider = { outlineColor },
+              )
+        ) {
           Row(
             modifier =
               Modifier.fillMaxWidth()
