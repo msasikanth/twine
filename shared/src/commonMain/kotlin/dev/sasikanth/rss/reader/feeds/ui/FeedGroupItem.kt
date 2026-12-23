@@ -68,7 +68,6 @@ import dev.sasikanth.rss.reader.resources.icons.Pin
 import dev.sasikanth.rss.reader.resources.icons.PinFilled
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.onModifierPrimaryClick
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
@@ -103,7 +102,6 @@ internal fun FeedGroupItem(
   haptic: HapticFeedback = LocalHapticFeedback.current,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val translucentStyle = LocalTranslucentStyles.current
   val targetSelectionAlpha = if (selected) 1f else 0f
   val initialSelectionAlpha = remember { targetSelectionAlpha }
   var hasSelectionTransitioned by remember { mutableStateOf(false) }
@@ -125,8 +123,7 @@ internal fun FeedGroupItem(
         .drawBehind {
           val alpha = selectionAlpha.value
           if (alpha > 0f) {
-            val color = translucentStyle.default.background
-            drawRect(color.copy(alpha = color.alpha * alpha))
+            drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
           }
         }
         .onModifierPrimaryClick {

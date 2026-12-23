@@ -20,9 +20,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -47,6 +49,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -54,14 +57,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -96,10 +98,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -186,7 +190,7 @@ import twine.shared.generated.resources.feedsLetsStart
 import twine.shared.generated.resources.feedsSearchHint
 import twine.shared.generated.resources.markAllAsRead
 
-private val NavigationItemShape = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+private val NavigationItemShape = SmoothRoundedCornerShape(16.dp)
 private val SelectedSourceColorShape = SmoothRoundedCornerShape(12.dp)
 private val SourceIconShape = SmoothRoundedCornerShape(8.dp)
 private val SearchBarShape = RoundedCornerShape(50)
@@ -604,7 +608,6 @@ private fun ExpandedDrawerContent(
           initialFirstVisibleItemIndex = scrollIndex,
           initialFirstVisibleItemScrollOffset = scrollOffset,
         )
-      val translucentStyle = LocalTranslucentStyles.current
       val haptic = LocalHapticFeedback.current
       val currentScrollIndex by rememberUpdatedState(scrollIndex)
       val currentScrollOffset by rememberUpdatedState(scrollOffset)
@@ -744,7 +747,7 @@ private fun ExpandedDrawerContent(
           }
         } else {
           item(key = "TopSpacerHeader", contentType = "Header") {
-            Spacer(Modifier.requiredHeight(16.dp))
+            Spacer(Modifier.requiredHeight(8.dp))
           }
         }
 
@@ -759,45 +762,10 @@ private fun ExpandedDrawerContent(
             } else {
               selectedDestination == destination
             }
-          val targetSelectionAlpha = if (selected) 1f else 0f
-          val initialSelectionAlpha = remember { targetSelectionAlpha }
-          var hasSelectionTransitioned by remember { mutableStateOf(false) }
-          val selectionAlpha = remember { Animatable(initialSelectionAlpha) }
-          if (hasSelectionTransitioned || targetSelectionAlpha != initialSelectionAlpha) {
-            LaunchedEffect(targetSelectionAlpha) {
-              hasSelectionTransitioned = true
-              selectionAlpha.animateTo(targetSelectionAlpha)
-            }
-          }
 
-          NavigationDrawerItem(
-            modifier =
-              Modifier.animateItem()
-                .requiredHeightIn(min = 44.dp)
-                .padding(end = 16.dp)
-                .drawWithCache {
-                  val outline = NavigationItemShape.createOutline(size, layoutDirection, this)
-                  onDrawBehind {
-                    val alpha = selectionAlpha.value
-                    if (alpha > 0f) {
-                      val color = translucentStyle.default.background
-                      drawOutline(outline, color.copy(alpha = color.alpha * alpha))
-                    }
-                  }
-                },
-            label = {
-              val style =
-                if (selected) {
-                  MaterialTheme.typography.titleSmall
-                } else {
-                  MaterialTheme.typography.bodyMedium
-                }
-              Text(
-                text = stringResource(destination.label),
-                style = style,
-                color = { colorScheme.onSurface },
-              )
-            },
+          NavigationDrawerDestinationItem(
+            destination = destination,
+            selected = selected,
             onClick = {
               handleDrawerActions(
                 actions = resolveDrawerDestinationClick(destination, selectedDestination),
@@ -805,15 +773,6 @@ private fun ExpandedDrawerContent(
                 onDestinationSelected = onDestinationSelected,
                 dismissOnSelection = dismissOnSelection,
                 closeDrawer = closeDrawer,
-              )
-            },
-            icon = {
-              val icon = if (selected) destination.selectedIcon else destination.icon
-              Icon(
-                modifier =
-                  Modifier.padding(start = if (isFloatingPane) 6.dp else 4.dp).requiredSize(20.dp),
-                imageVector = icon,
-                contentDescription = stringResource(destination.label),
               )
             },
             badge =
@@ -830,17 +789,7 @@ private fun ExpandedDrawerContent(
                 }
                 else -> null
               },
-            selected = selected,
-            shape = NavigationItemShape,
-            colors =
-              NavigationDrawerItemDefaults.colors(
-                selectedIconColor = colorScheme.settledOnSurface,
-                unselectedIconColor = colorScheme.settledOnSurface,
-                selectedTextColor = colorScheme.settledOnSurface,
-                unselectedTextColor = colorScheme.settledOnSurface,
-                selectedContainerColor = Color.Transparent,
-                unselectedContainerColor = Color.Transparent,
-              ),
+            modifier = Modifier.animateItem(),
           )
         }
 
@@ -1086,6 +1035,80 @@ private fun ExpandedDrawerContent(
           onDismiss = { groupToRename = null },
         )
       }
+    }
+  }
+}
+
+@Composable
+private fun NavigationDrawerDestinationItem(
+  destination: MainDestination,
+  selected: Boolean,
+  onClick: () -> Unit,
+  badge: (@Composable () -> Unit)?,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val targetSelectionAlpha = if (selected) 1f else 0f
+  val initialSelectionAlpha = remember { targetSelectionAlpha }
+  var hasSelectionTransitioned by remember { mutableStateOf(false) }
+  val selectionAlpha = remember { Animatable(initialSelectionAlpha) }
+  if (hasSelectionTransitioned || targetSelectionAlpha != initialSelectionAlpha) {
+    LaunchedEffect(targetSelectionAlpha) {
+      hasSelectionTransitioned = true
+      selectionAlpha.animateTo(targetSelectionAlpha)
+    }
+  }
+
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .padding(horizontal = 8.dp, vertical = 2.dp)
+        .requiredHeightIn(min = 48.dp)
+        .clip(NavigationItemShape)
+        .drawBehind {
+          val alpha = selectionAlpha.value
+          if (alpha > 0f) {
+            drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
+          }
+        }
+        .selectable(
+          selected = selected,
+          interactionSource = remember { MutableInteractionSource() },
+          indication = LocalIndication.current,
+          role = Role.Tab,
+          onClick = onClick,
+        )
+        .padding(horizontal = 14.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    val icon = if (selected) destination.selectedIcon else destination.icon
+    Icon(
+      modifier = Modifier.requiredSize(20.dp),
+      imageVector = icon,
+      contentDescription = null,
+      tint = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+    )
+
+    Spacer(Modifier.requiredWidth(14.dp))
+
+    Text(
+      modifier = Modifier.weight(1f),
+      text = stringResource(destination.label),
+      style =
+        if (selected) {
+          MaterialTheme.typography.titleSmall
+        } else {
+          MaterialTheme.typography.bodyMedium
+        },
+      color = { if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant },
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+
+    if (badge != null) {
+      Spacer(Modifier.requiredWidth(12.dp))
+      badge()
     }
   }
 }
