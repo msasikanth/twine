@@ -42,6 +42,7 @@ import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
 import dev.sasikanth.rss.reader.data.utils.syncPostAuthors
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -257,6 +258,8 @@ class FileCloudSyncService(
       } catch (e: OAuthSessionExpiredException) {
         Logger.e(e) { "Auth session expired while syncing with ${provider.cloudService}" }
         userRepository.updateLastSyncStatus("FAILURE")
+        throw e
+      } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         Logger.e(e) { "Failed to sync with ${provider.cloudService}" }

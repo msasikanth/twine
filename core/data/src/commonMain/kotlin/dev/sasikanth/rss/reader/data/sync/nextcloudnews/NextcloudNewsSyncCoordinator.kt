@@ -41,6 +41,7 @@ import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.decodeHTMLString
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -106,6 +107,8 @@ class NextcloudNewsSyncCoordinator(
         try {
           pushChanges()
           true
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "Nextcloud News push failed" }
           false
@@ -161,6 +164,9 @@ class NextcloudNewsSyncCoordinator(
       updateSyncState(SyncState.Complete)
       widgetUpdater.updateUnreadWidget()
       true
+    } catch (e: CancellationException) {
+      updateSyncState(SyncState.Idle)
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Nextcloud News pull failed: $e" }
       updateSyncState(SyncState.Error(e))
@@ -179,17 +185,18 @@ class NextcloudNewsSyncCoordinator(
       val remoteFeedId = feed?.remoteId?.toLongOrNull()
       if (feed != null && remoteFeedId != null) {
         val syncStartTime = Clock.System.now()
-        runCatching { nextcloudNewsSource.feeds().feeds.find { it.id == remoteFeedId } }
-          .onSuccess { remoteFeed ->
-            if (remoteFeed != null) {
-              rssRepository.applyRemoteFeedsHealth(
-                listOf(remoteFeed.toHealthUpdate(feed.id, syncStartTime))
-              )
-            }
+        try {
+          val remoteFeed = nextcloudNewsSource.feeds().feeds.find { it.id == remoteFeedId }
+          if (remoteFeed != null) {
+            rssRepository.applyRemoteFeedsHealth(
+              listOf(remoteFeed.toHealthUpdate(feed.id, syncStartTime))
+            )
           }
-          .onFailure {
-            Logger.w(it) { "Nextcloud News failed to fetch feed metadata for feed: $feedId" }
-          }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Logger.w(e) { "Nextcloud News failed to fetch feed metadata for feed: $feedId" }
+        }
 
         val latestRemoteId = rssRepository.latestPostRemoteIdForFeed(feed.id)?.toLongOrNull()
         if (latestRemoteId != null) {
@@ -219,6 +226,9 @@ class NextcloudNewsSyncCoordinator(
       }
 
       true
+    } catch (e: CancellationException) {
+      updateSyncState(SyncState.Idle)
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Nextcloud News pull failed for feed: $feedId" }
       updateSyncState(SyncState.Error(e))
@@ -288,6 +298,8 @@ class NextcloudNewsSyncCoordinator(
           }
           rssRepository.updateFeedRemoteId(remoteFeed.id.toString(), feed.id, syncStartTime)
           rssRepository.updateFeedSyncError(feed.id, null)
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "Failed to add feed to Nextcloud News: ${feed.link}" }
           rssRepository.updateFeedSyncError(

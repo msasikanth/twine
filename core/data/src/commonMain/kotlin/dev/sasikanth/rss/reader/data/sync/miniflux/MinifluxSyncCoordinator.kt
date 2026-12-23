@@ -43,6 +43,7 @@ import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.dateStringToEpochMillis
 import dev.sasikanth.rss.reader.util.decodeHTMLString
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -109,6 +110,8 @@ class MinifluxSyncCoordinator(
         try {
           pushChanges()
           true
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "Miniflux push failed" }
           false
@@ -161,6 +164,9 @@ class MinifluxSyncCoordinator(
       updateSyncState(SyncState.Complete)
       widgetUpdater.updateUnreadWidget()
       true
+    } catch (e: CancellationException) {
+      updateSyncState(SyncState.Idle)
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Miniflux pull failed: $e" }
       updateSyncState(SyncState.Error(e))
@@ -179,12 +185,19 @@ class MinifluxSyncCoordinator(
       val feed = withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId) }
       if (feed?.remoteId != null) {
         val remoteFeedId = feed.remoteId!!.toLong()
-        runCatching { minifluxSource.refreshFeed(remoteFeedId) }
-          .onFailure { Logger.w(it) { "Miniflux server refresh reported error for feed: $feedId" } }
-        runCatching { minifluxSource.feed(remoteFeedId) }
-          .onSuccess { remoteFeed ->
-            rssRepository.applyRemoteFeedsHealth(listOf(remoteFeed.toHealthUpdate(feed.id)))
-          }
+        try {
+          minifluxSource.refreshFeed(remoteFeedId)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Logger.w(e) { "Miniflux server refresh reported error for feed: $feedId" }
+        }
+        try {
+          val remoteFeed = minifluxSource.feed(remoteFeedId)
+          rssRepository.applyRemoteFeedsHealth(listOf(remoteFeed.toHealthUpdate(feed.id)))
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {}
         syncArticles(feedId = remoteFeedId)
         if (!hasLastRefreshedAt) {
           refreshPolicy.updateLastRefreshedAt()
@@ -196,6 +209,9 @@ class MinifluxSyncCoordinator(
       }
 
       true
+    } catch (e: CancellationException) {
+      updateSyncState(SyncState.Idle)
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Miniflux pull failed for feed: $feedId" }
       updateSyncState(SyncState.Error(e))
@@ -262,6 +278,8 @@ class MinifluxSyncCoordinator(
           val remoteFeed = minifluxSource.addFeed(feed.link, defaultCategory.id)
           rssRepository.updateFeedRemoteId(remoteFeed.id.toString(), feed.id, syncStartTime)
           rssRepository.updateFeedSyncError(feed.id, null)
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           // Miniflux fetches the feed itself when subscribing, so a feed it can't reach
           // (Cloudflare challenges, etc.) stays local instead of failing the whole sync.
