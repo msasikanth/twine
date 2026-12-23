@@ -1656,7 +1656,7 @@ private fun PullToRefreshContent(
     isRefreshing = isRefreshing,
     onRefresh = onRefresh,
     enabled = platform !is Platform.Desktop,
-    indicatorTopPadding = paddingValues.calculateTopPadding(),
+    indicatorTopPadding = (paddingValues.calculateTopPadding() - 10.dp).coerceAtLeast(0.dp),
     content = content,
   )
 }
