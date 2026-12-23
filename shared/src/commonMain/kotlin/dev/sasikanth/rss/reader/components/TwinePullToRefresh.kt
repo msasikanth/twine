@@ -176,6 +176,7 @@ internal data class ShoelaceFrame(
   val colorProgress: Float,
   val laceAAlpha: Float,
   val laceBAlpha: Float,
+  val dotAlphaScale: Float,
   val masterAlpha: Float,
 )
 
@@ -288,6 +289,7 @@ internal fun computeShoelaceFrame(
       colorProgress = smoothstep((pNorm - 0.15f) / 0.85f),
       laceAAlpha = if (pNorm > 0.01f) lerpFloat(0.32f, LACE_A_ALPHA, pNorm) else 0f,
       laceBAlpha = lerpFloat(0f, LACE_B_ALPHA, smoothstep(yScale / 0.35f)),
+      dotAlphaScale = smoothstep((pNorm - 0.15f) / 0.65f),
       masterAlpha = smoothstep(pNorm / 0.10f),
     )
   }
@@ -302,6 +304,7 @@ internal fun computeShoelaceFrame(
       colorProgress = 1f,
       laceAAlpha = LACE_A_ALPHA,
       laceBAlpha = LACE_B_ALPHA,
+      dotAlphaScale = 1f,
       masterAlpha = 1f,
     )
   }
@@ -332,6 +335,7 @@ internal fun computeShoelaceFrame(
     colorProgress = 1f,
     laceAAlpha = LACE_A_ALPHA,
     laceBAlpha = laceBAlpha,
+    dotAlphaScale = 1f,
     masterAlpha = masterAlpha,
   )
 }
@@ -344,6 +348,7 @@ internal fun TwinePullToRefreshBox(
   state: PullToRefreshState = rememberPullToRefreshState(),
   enabled: Boolean = true,
   indicatorTopPadding: Dp = 0.dp,
+  indicatorHorizontalPadding: Dp = 16.dp,
   content: @Composable BoxScope.() -> Unit,
 ) {
   val density = LocalDensity.current
@@ -541,7 +546,11 @@ internal fun TwinePullToRefreshBox(
       Canvas(
         modifier =
           Modifier.align(Alignment.TopCenter)
-            .padding(top = indicatorTopPadding)
+            .padding(
+              start = indicatorHorizontalPadding,
+              top = indicatorTopPadding,
+              end = indicatorHorizontalPadding,
+            )
             .fillMaxWidth()
             .height(PULL_CAVITY_MAX_HEIGHT)
             .clipToBounds()
@@ -687,18 +696,23 @@ private fun DrawScope.drawShoelace(
     val kMin = floor((worldScrollPx - cellWPx * 1.2f) / cellWPx).toInt()
     val kMax = ceil((worldScrollPx + size.width + cellWPx * 1.2f) / cellWPx).toInt()
 
-    for (k in kMin..kMax) {
-      val x = k * cellWPx - worldScrollPx
-      if (x < -dotRadiusPx * 4f || x > size.width + dotRadiusPx * 4f) continue
+    if (frame.dotAlphaScale > 0.005f) {
+      for (k in kMin..kMax) {
+        val x = k * cellWPx - worldScrollPx
+        if (x < -dotRadiusPx * 4f || x > size.width + dotRadiusPx * 4f) continue
 
-      val lacedT = smoothstep((frame.sHead - k + 0.12f) / 0.28f)
-      val dotColor = lerp(mutedColor, primaryColor, lacedT)
-      val dotAlpha =
-        lerpFloat(DOT_UNLACED_ALPHA, DOT_LACED_ALPHA, lacedT) * frame.masterAlpha * dotOverlapScale
-      val resolvedDotColor = dotColor.copy(alpha = dotColor.alpha * dotAlpha)
+        val lacedT = smoothstep((frame.sHead - k + 0.12f) / 0.28f)
+        val dotColor = lerp(mutedColor, primaryColor, lacedT)
+        val dotAlpha =
+          lerpFloat(DOT_UNLACED_ALPHA, DOT_LACED_ALPHA, lacedT) *
+            frame.masterAlpha *
+            dotOverlapScale *
+            frame.dotAlphaScale
+        val resolvedDotColor = dotColor.copy(alpha = dotColor.alpha * dotAlpha)
 
-      drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy - yApexPx))
-      drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy + yApexPx))
+        drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy - yApexPx))
+        drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy + yApexPx))
+      }
     }
 
     if (frame.laceAAlpha > 0.005f && frame.sHead > frame.sTail + 0.02f) {

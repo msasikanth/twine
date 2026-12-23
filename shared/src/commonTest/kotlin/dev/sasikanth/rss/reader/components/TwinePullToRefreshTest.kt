@@ -113,11 +113,15 @@ class TwinePullToRefreshTest {
     assertEquals(1f, mid.masterAlpha, 1e-4f)
     assertEquals(0f, start.yScale, 1e-4f)
     assertEquals(0f, start.laceBAlpha, 1e-4f)
+    assertEquals(0f, start.dotAlphaScale, 1e-4f)
     assertTrue(mid.yScale in 0.1f..0.9f)
     assertTrue(mid.laceBAlpha in 0.05f..LACE_B_ALPHA)
+    assertTrue(mid.dotAlphaScale in 0.2f..0.8f)
     assertEquals(1f, unfolded.yScale, 1e-4f)
     assertEquals(LACE_B_ALPHA, unfolded.laceBAlpha, 1e-4f)
+    assertEquals(1f, unfolded.dotAlphaScale, 1e-4f)
     assertEquals(1f, full.yScale, 1e-4f)
+    assertEquals(1f, full.dotAlphaScale, 1e-4f)
     assertEquals(1f, full.masterAlpha, 1e-4f)
     assertTrue(full.strokeWidthDp > start.strokeWidthDp)
     assertEquals(CAVITY_SHOELACE_SPEC.strokeMaxDp, full.strokeWidthDp, 1e-4f)
@@ -150,6 +154,7 @@ class TwinePullToRefreshTest {
     assertEquals(1f, frame.masterAlpha, 1e-4f)
     assertEquals(LACE_A_ALPHA, frame.laceAAlpha, 1e-4f)
     assertEquals(LACE_B_ALPHA, frame.laceBAlpha, 1e-4f)
+    assertEquals(1f, frame.dotAlphaScale, 1e-4f)
   }
 
   @Test
