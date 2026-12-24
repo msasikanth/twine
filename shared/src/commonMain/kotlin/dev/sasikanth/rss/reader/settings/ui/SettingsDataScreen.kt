@@ -58,10 +58,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.components.AlertDialog
-import dev.sasikanth.rss.reader.components.AnnotationsExportSheet
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.SubHeader
-import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
@@ -94,10 +92,6 @@ import twine.shared.generated.resources.articleTtsExtracting
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.downloadsEpisodeCount
 import twine.shared.generated.resources.downloadsSectionActive
-import twine.shared.generated.resources.highlightsArticleCount
-import twine.shared.generated.resources.highlightsExport
-import twine.shared.generated.resources.highlightsExportFailed
-import twine.shared.generated.resources.highlightsExportSuccess
 import twine.shared.generated.resources.remove
 import twine.shared.generated.resources.retryDownload
 import twine.shared.generated.resources.settingsArticleVoiceNotDownloaded
@@ -119,7 +113,6 @@ import twine.shared.generated.resources.settingsFreeFeedLimitReached
 import twine.shared.generated.resources.settingsHeaderBackupAndImport
 import twine.shared.generated.resources.settingsHeaderOfflineAndData
 import twine.shared.generated.resources.settingsHeaderStorage
-import twine.shared.generated.resources.settingsHighlightsExportTitle
 import twine.shared.generated.resources.settingsUpgradeToPremium
 
 @Composable
@@ -135,16 +128,6 @@ internal fun SettingsDataScreen(
   val snackbarHostState = remember { SnackbarHostState() }
   val freeFeedLimitReachedString = stringResource(Res.string.settingsFreeFeedLimitReached)
   val upgradeToPremiumString = stringResource(Res.string.settingsUpgradeToPremium)
-  val highlightsExportSuccessString = stringResource(Res.string.highlightsExportSuccess)
-  val highlightsExportFailedString = stringResource(Res.string.highlightsExportFailed)
-
-  LaunchedEffect(state.highlightsExportSucceeded) {
-    val succeeded = state.highlightsExportSucceeded ?: return@LaunchedEffect
-    viewModel.dispatch(SettingsEvent.MarkHighlightsExportFeedbackDone)
-    snackbarHostState.showSnackbar(
-      if (succeeded) highlightsExportSuccessString else highlightsExportFailedString
-    )
-  }
 
   LaunchedEffect(state.openPaywall) {
     if (state.openPaywall) {
@@ -197,18 +180,6 @@ private fun SettingsDataContent(
   val layoutDirection = LocalLayoutDirection.current
   var showRemoveArticleVoiceDialog by remember { mutableStateOf(false) }
   var showDeleteAppDataConfirmation by remember { mutableStateOf(false) }
-  var showHighlightsExportSheet by remember { mutableStateOf(false) }
-
-  if (showHighlightsExportSheet) {
-    AnnotationsExportSheet(
-      selectedFormat = state.markdownExportFormat,
-      onFormatChange = { dispatch(SettingsEvent.UpdateMarkdownExportFormat(it)) },
-      onExport = { format, asZip ->
-        dispatch(SettingsEvent.ExportAllHighlights(format = format, asZip = asZip))
-      },
-      onDismiss = { showHighlightsExportSheet = false },
-    )
-  }
 
   if (showRemoveArticleVoiceDialog) {
     AlertDialog(
@@ -309,32 +280,6 @@ private fun SettingsDataContent(
               onImportClicked = { dispatch(SettingsEvent.ImportOpmlClicked) },
               onExportClicked = { dispatch(SettingsEvent.ExportOpmlClicked) },
               onCancelClicked = { dispatch(SettingsEvent.CancelOpmlImportOrExport) },
-            )
-          }
-
-          item {
-            val hasAnnotations = state.annotatedPostsCount > 0
-            SettingItem(
-              title = stringResource(Res.string.settingsHighlightsExportTitle),
-              subtitle =
-                if (hasAnnotations) {
-                  pluralStringResource(
-                    Res.plurals.highlightsArticleCount,
-                    state.annotatedPostsCount,
-                    state.annotatedPostsCount,
-                  )
-                } else {
-                  null
-                },
-              enabled = hasAnnotations,
-              action = {
-                TranslucentButton(
-                  text = stringResource(Res.string.highlightsExport),
-                  enabled = hasAnnotations,
-                  onClick = { showHighlightsExportSheet = true },
-                )
-              },
-              onClick = { showHighlightsExportSheet = true },
             )
           }
 

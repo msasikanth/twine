@@ -967,11 +967,6 @@
   <string name="highlightsExportCopied">Markdown copied</string>
   <string name="highlightsExportFailed">Export failed</string>
   <string name="highlightsUnmatchedIndicator">Not in current view</string>
-  <string name="settingsHighlightsExportTitle">Highlights &amp; notes</string>
   <string name="highlightsActionBarCopy">Copy</string>
   <string name="highlightsActionBarNote">Note</string>
-  <plurals name="highlightsArticleCount">
-    <item quantity="one">%d article</item>
-    <item quantity="other">%d articles</item>
-  </plurals>
 </resources>

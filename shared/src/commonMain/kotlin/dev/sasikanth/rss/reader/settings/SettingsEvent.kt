@@ -18,7 +18,6 @@ package dev.sasikanth.rss.reader.settings
 
 import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
-import dev.sasikanth.rss.reader.core.model.local.MarkdownExportFormat
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
@@ -134,11 +133,4 @@ sealed interface SettingsEvent {
   data object CancelArticleTtsModelDownload : SettingsEvent
 
   data object DeleteArticleTtsModel : SettingsEvent
-
-  data class UpdateMarkdownExportFormat(val format: MarkdownExportFormat) : SettingsEvent
-
-  data class ExportAllHighlights(val format: MarkdownExportFormat, val asZip: Boolean) :
-    SettingsEvent
-
-  data object MarkHighlightsExportFeedbackDone : SettingsEvent
 }
