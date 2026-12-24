@@ -111,6 +111,11 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
         onClick = { dispatch(AppCommand.GoBookmarks) },
       )
       Item(
+        text = strings.highlights,
+        enabled = isMain,
+        onClick = { dispatch(AppCommand.GoHighlights) },
+      )
+      Item(
         text = strings.downloads,
         enabled = isMain,
         shortcut = primaryKeyShortcut(Key.Four),

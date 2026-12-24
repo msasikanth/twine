@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.resources.icons.Download
 import dev.sasikanth.rss.reader.resources.icons.Home
 import dev.sasikanth.rss.reader.resources.icons.HomeFilled
 import dev.sasikanth.rss.reader.resources.icons.Newsstand
+import dev.sasikanth.rss.reader.resources.icons.Notes
 import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.Settings
 import dev.sasikanth.rss.reader.resources.icons.SettingsFilled
@@ -36,6 +37,7 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.bookmarks
 import twine.shared.generated.resources.discoveryTitle
 import twine.shared.generated.resources.downloads
+import twine.shared.generated.resources.highlightsTitle
 import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.postsSearchHint
 import twine.shared.generated.resources.screenHome
@@ -62,6 +64,11 @@ internal enum class MainDestination(
     selectedIcon = TwineIcons.BookmarkFilled,
     label = Res.string.bookmarks,
   ),
+  Highlights(
+    icon = TwineIcons.Notes,
+    selectedIcon = TwineIcons.Notes,
+    label = Res.string.highlightsTitle,
+  ),
   Downloads(
     icon = TwineIcons.Download,
     selectedIcon = TwineIcons.Download,
@@ -84,6 +91,7 @@ internal fun DrawerNavigationItem.toMainDestination(): MainDestination =
     DrawerNavigationItem.Search -> MainDestination.Search
     DrawerNavigationItem.Discovery -> MainDestination.Discovery
     DrawerNavigationItem.Bookmarks -> MainDestination.Bookmarks
+    DrawerNavigationItem.Highlights -> MainDestination.Highlights
     DrawerNavigationItem.Downloads -> MainDestination.Downloads
     DrawerNavigationItem.Insights -> MainDestination.Insights
   }

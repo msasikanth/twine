@@ -38,10 +38,12 @@ import dev.sasikanth.rss.reader.core.model.local.User
 import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionManager
 import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionResult
 import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
+import dev.sasikanth.rss.reader.data.export.MarkdownAnnotationsExporter
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlFeedGroup
 import dev.sasikanth.rss.reader.data.opml.OpmlManager
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.AnnotationsRepository
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
@@ -102,6 +104,8 @@ class SettingsViewModel(
   private val audioDownloadRepository: AudioDownloadRepository,
   private val audioDownloadManager: AudioDownloadManager,
   private val articleTtsManager: ArticleTtsManager,
+  private val annotationsRepository: AnnotationsRepository,
+  private val markdownAnnotationsExporter: MarkdownAnnotationsExporter,
   val availableProviders: Set<CloudServiceProvider>,
 ) : ViewModel() {
 
@@ -310,6 +314,15 @@ class SettingsViewModel(
       .onEach { result -> _state.update { it.copy(opmlResult = result) } }
       .launchIn(viewModelScope)
 
+    annotationsRepository
+      .annotatedPostsCount()
+      .onEach { count -> _state.update { it.copy(annotatedPostsCount = count.toInt()) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.markdownExportFormat
+      .onEach { format -> _state.update { it.copy(markdownExportFormat = format) } }
+      .launchIn(viewModelScope)
+
     settingsRepository.defaultSourceId
       .flatMapLatest { defaultSourceId ->
         if (defaultSourceId != null) {
@@ -399,6 +412,27 @@ class SettingsViewModel(
       SettingsEvent.CancelArticleTtsModelDownload -> articleTtsManager.cancelDownload()
       SettingsEvent.DeleteArticleTtsModel -> {
         viewModelScope.launch { articleTtsManager.deleteModel() }
+      }
+      is SettingsEvent.UpdateMarkdownExportFormat -> {
+        _state.update { it.copy(markdownExportFormat = event.format) }
+        viewModelScope.launch { settingsRepository.updateMarkdownExportFormat(event.format) }
+      }
+      is SettingsEvent.ExportAllHighlights -> {
+        viewModelScope.launch {
+          runCatching {
+              markdownAnnotationsExporter.exportAllToFile(
+                format = event.format,
+                asZip = event.asZip,
+              )
+            }
+            .onSuccess { saved ->
+              if (saved) _state.update { it.copy(highlightsExportSucceeded = true) }
+            }
+            .onFailure { _state.update { it.copy(highlightsExportSucceeded = false) } }
+        }
+      }
+      SettingsEvent.MarkHighlightsExportFeedbackDone -> {
+        _state.update { it.copy(highlightsExportSucceeded = null) }
       }
     }
   }

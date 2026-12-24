@@ -17,6 +17,8 @@
 
 package dev.sasikanth.rss.reader.reader
 
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.MarkdownExportFormat
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
@@ -60,4 +62,8 @@ sealed interface ReaderEvent {
   data object CancelArticleTtsModelDownload : ReaderEvent
 
   data class UpdateArticleTtsVoice(val voiceId: Int) : ReaderEvent
+
+  data class UpdateLastUsedHighlightColor(val color: HighlightColor) : ReaderEvent
+
+  data class UpdateMarkdownExportFormat(val format: MarkdownExportFormat) : ReaderEvent
 }

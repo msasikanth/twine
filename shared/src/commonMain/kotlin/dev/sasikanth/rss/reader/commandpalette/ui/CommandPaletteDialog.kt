@@ -108,6 +108,7 @@ import dev.sasikanth.rss.reader.resources.icons.LightAndDarkMode
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.MonitorHeart
 import dev.sasikanth.rss.reader.resources.icons.Newsstand
+import dev.sasikanth.rss.reader.resources.icons.Notes
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
@@ -147,6 +148,7 @@ import twine.shared.generated.resources.commandToggleReadStatus
 import twine.shared.generated.resources.discoveryTitle
 import twine.shared.generated.resources.downloads
 import twine.shared.generated.resources.feedHealthTitle
+import twine.shared.generated.resources.highlightsTitle
 import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.keyboardShortcutsAddFeed
 import twine.shared.generated.resources.keyboardShortcutsOpenInBrowser
@@ -603,6 +605,7 @@ private fun rememberStaticCommandPaletteEntries(
   val searchLabel = stringResource(Res.string.postsSearchHint)
   val discoveryLabel = stringResource(Res.string.discoveryTitle)
   val bookmarksLabel = stringResource(Res.string.bookmarks)
+  val highlightsLabel = stringResource(Res.string.highlightsTitle)
   val downloadsLabel = stringResource(Res.string.downloads)
   val insightsLabel = stringResource(Res.string.insights)
   val settingsLabel = stringResource(Res.string.settings)
@@ -641,6 +644,7 @@ private fun rememberStaticCommandPaletteEntries(
     searchLabel,
     discoveryLabel,
     bookmarksLabel,
+    highlightsLabel,
     downloadsLabel,
     insightsLabel,
     settingsLabel,
@@ -698,6 +702,14 @@ private fun rememberStaticCommandPaletteEntries(
           title = bookmarksLabel,
           keywords = listOf("saved", "starred", "favorites"),
           shortcutLabel = formatPrimaryShortcut("3"),
+        )
+      )
+      add(
+        CommandPaletteEntry.Destination(
+          command = AppCommand.GoHighlights,
+          icon = TwineIcons.Notes,
+          title = highlightsLabel,
+          keywords = listOf("notes", "annotations", "quotes", "export"),
         )
       )
       add(

@@ -25,8 +25,12 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.billing.BillingHandler
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.MarkdownExportFormat
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.export.MarkdownAnnotationsExporter
+import dev.sasikanth.rss.reader.data.repository.AnnotationsRepository
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
@@ -46,6 +50,7 @@ import dev.sasikanth.rss.reader.posts.AllPostsPager
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.AudioPlayer
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Bookmarks
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Downloads
+import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Highlights
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Home
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Search
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.UnreadWidget
@@ -85,6 +90,8 @@ class ReaderViewModel(
   private val observableActiveReaderPost: ObservableActiveReaderPost,
   private val observableActiveSource: ObservableActiveSource,
   private val readerSessionRegistry: ReaderSessionRegistry,
+  private val annotationsRepository: AnnotationsRepository,
+  val markdownAnnotationsExporter: MarkdownAnnotationsExporter,
   @Assisted private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -128,6 +135,7 @@ class ReaderViewModel(
         articleTtsVoices = articleTtsManager.availableVoices,
         articleTtsModelDisplayName = articleTtsManager.modelDisplayName,
         articleTtsEstimatedDownloadBytes = articleTtsManager.estimatedDownloadSizeBytes,
+        initialHighlightId = readerScreenArgs.initialHighlightId,
       )
   private val _state = MutableStateFlow(defaultReaderState)
   val state: StateFlow<ReaderState>
@@ -234,7 +242,19 @@ class ReaderViewModel(
       ReaderEvent.DownloadArticleTtsModel -> articleTtsManager.downloadModel()
       ReaderEvent.CancelArticleTtsModelDownload -> articleTtsManager.cancelDownload()
       is ReaderEvent.UpdateArticleTtsVoice -> updateArticleTtsVoice(event.voiceId)
+      is ReaderEvent.UpdateLastUsedHighlightColor -> updateLastUsedHighlightColor(event.color)
+      is ReaderEvent.UpdateMarkdownExportFormat -> updateMarkdownExportFormat(event.format)
     }
+  }
+
+  private fun updateLastUsedHighlightColor(color: HighlightColor) {
+    _state.update { it.copy(lastUsedHighlightColor = color) }
+    viewModelScope.launch { settingsRepository.updateLastUsedHighlightColor(color) }
+  }
+
+  private fun updateMarkdownExportFormat(format: MarkdownExportFormat) {
+    _state.update { it.copy(markdownExportFormat = format) }
+    viewModelScope.launch { settingsRepository.updateMarkdownExportFormat(format) }
   }
 
   private fun updateArticleTtsVoice(voiceId: Int) {
@@ -377,6 +397,9 @@ class ReaderViewModel(
                 Bookmarks -> {
                   rssRepository.bookmarks()
                 }
+                Highlights -> {
+                  annotationsRepository.annotatedPostsPagingSource()
+                }
                 Downloads -> {
                   audioDownloadRepository.downloadedPostsForReader(sessionPostIds = sessionPostIds)
                 }
@@ -446,6 +469,16 @@ class ReaderViewModel(
         }
         .onEach { (modelState, voiceId) ->
           _state.update { it.copy(articleTtsModelState = modelState, articleTtsVoiceId = voiceId) }
+        }
+        .launchIn(viewModelScope)
+
+      combine(settingsRepository.lastUsedHighlightColor, settingsRepository.markdownExportFormat) {
+          color,
+          format ->
+          color to format
+        }
+        .onEach { (color, format) ->
+          _state.update { it.copy(lastUsedHighlightColor = color, markdownExportFormat = format) }
         }
         .launchIn(viewModelScope)
     }

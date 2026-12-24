@@ -22,6 +22,7 @@ import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.billing.SubscriptionResult
 import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.AudioDownloadsSummary
+import dev.sasikanth.rss.reader.core.model.local.MarkdownExportFormat
 import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.model.local.Source
@@ -88,6 +89,9 @@ data class SettingsState(
   val articleTtsModelDisplayName: String = "",
   val articleTtsEstimatedDownloadBytes: Long = 0L,
   val syncOnAppLaunch: Boolean = false,
+  val annotatedPostsCount: Int = 0,
+  val markdownExportFormat: MarkdownExportFormat = MarkdownExportFormat.Obsidian,
+  val highlightsExportSucceeded: Boolean? = null,
 ) {
 
   val isSubscribed: Boolean

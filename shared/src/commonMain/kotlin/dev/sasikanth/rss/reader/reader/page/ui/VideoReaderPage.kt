@@ -145,6 +145,8 @@ internal fun VideoReaderPage(
   findScrollRequest: ReaderFindScrollRequest? = null,
   latestFindBounds: ActiveFindMatchBounds? = null,
   onFindContextUpdated: (ReaderPageFindContext) -> Unit = {},
+  highlightScrollRequest: ReaderHighlightScrollRequest? = null,
+  latestJumpHighlightBounds: Triple<String, Float, Float>? = null,
 ) {
   val listState = rememberLazyListState()
   val density = LocalDensity.current
@@ -189,6 +191,8 @@ internal fun VideoReaderPage(
   var listRootTopPx by remember(readerPost.id) { mutableStateOf<Float?>(null) }
   var isFindScrolling by remember(readerPost.id) { mutableStateOf(false) }
   var lastRefinedFindToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+  var isHighlightScrolling by remember(readerPost.id) { mutableStateOf(false) }
+  var lastRefinedHighlightToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
 
   val descriptionItemIndex =
     2 + (if (contentParsingProgress == ReaderProcessingProgress.Loading) 1 else 0)
@@ -255,6 +259,56 @@ internal fun VideoReaderPage(
       listState = listState,
       listRootTopPx = rootTop,
       bounds = bounds,
+      topPaddingPx = topPaddingPx,
+      bottomPaddingPx = bottomPaddingPx,
+      safeTopMarginPx = safeTopMarginPx,
+      safeBottomMarginPx = safeBottomMarginPx,
+      scrollTolerancePx = scrollTolerancePx,
+    )
+  }
+
+  LaunchedEffect(highlightScrollRequest?.token) {
+    val request = highlightScrollRequest ?: return@LaunchedEffect
+    if (!isDescriptionExpanded) {
+      isDescriptionExpanded = true
+      withFrameNanos {}
+    }
+    val targetIndex = resolveFindLazyIndex(request.target)
+    if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+      val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
+      val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+      val idealTopPx =
+        (topPaddingPx + (usableHeightPx * 0.25f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+      isHighlightScrolling = true
+      try {
+        listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+      } finally {
+        isHighlightScrolling = false
+      }
+    }
+  }
+
+  LaunchedEffect(
+    highlightScrollRequest?.token,
+    latestJumpHighlightBounds,
+    listRootTopPx,
+    isHighlightScrolling,
+  ) {
+    val request = highlightScrollRequest ?: return@LaunchedEffect
+    if (isHighlightScrolling || request.token == lastRefinedHighlightToken) return@LaunchedEffect
+    val (id, topInRoot, bottomInRoot) = latestJumpHighlightBounds ?: return@LaunchedEffect
+    if (id != request.highlightId) return@LaunchedEffect
+    val rootTop = listRootTopPx ?: return@LaunchedEffect
+    lastRefinedHighlightToken = request.token
+    refineScrollToActiveMatch(
+      listState = listState,
+      listRootTopPx = rootTop,
+      bounds =
+        ActiveFindMatchBounds(
+          matchIndex = 0,
+          topInRootPx = topInRoot,
+          bottomInRootPx = bottomInRoot,
+        ),
       topPaddingPx = topPaddingPx,
       bottomPaddingPx = bottomPaddingPx,
       safeTopMarginPx = safeTopMarginPx,
@@ -361,7 +415,9 @@ internal fun VideoReaderPage(
             onTogglePostReadClick = onMarkAsUnread,
             showDropdown = showDropdown,
             alwaysShowMarkAsUnread = true,
-            hideMarkAsOptions = fromScreen == ReaderScreenArgs.FromScreen.Bookmarks,
+            hideMarkAsOptions =
+              fromScreen == ReaderScreenArgs.FromScreen.Bookmarks ||
+                fromScreen == ReaderScreenArgs.FromScreen.Highlights,
             config = ReaderPostMetadataConfig,
             onDropdownChange = { showDropdown = it },
             onSourceClick = {},

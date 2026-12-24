@@ -34,6 +34,7 @@ import twine.shared.generated.resources.commandToggleReadStatus
 import twine.shared.generated.resources.discoveryTitle
 import twine.shared.generated.resources.downloads
 import twine.shared.generated.resources.feedHealthTitle
+import twine.shared.generated.resources.highlightsTitle
 import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.keyboardShortcutsAddFeed
 import twine.shared.generated.resources.keyboardShortcutsNextPost
@@ -74,6 +75,7 @@ data class AppMenuBarStrings(
   val search: String,
   val discovery: String,
   val bookmarks: String,
+  val highlights: String,
   val downloads: String,
   val insights: String,
   val feedHealth: String,
@@ -115,6 +117,7 @@ fun rememberAppMenuBarStrings(): AppMenuBarStrings {
     search = stringResource(Res.string.postsSearchHint),
     discovery = stringResource(Res.string.discoveryTitle),
     bookmarks = stringResource(Res.string.bookmarks),
+    highlights = stringResource(Res.string.highlightsTitle),
     downloads = stringResource(Res.string.downloads),
     insights = stringResource(Res.string.insights),
     feedHealth = stringResource(Res.string.feedHealthTitle),

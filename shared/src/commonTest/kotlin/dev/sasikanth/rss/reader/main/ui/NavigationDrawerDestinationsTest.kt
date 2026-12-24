@@ -38,6 +38,7 @@ class NavigationDrawerDestinationsTest {
         MainDestination.Search,
         MainDestination.Discovery,
         MainDestination.Bookmarks,
+        MainDestination.Highlights,
         MainDestination.Downloads,
         MainDestination.Insights,
         MainDestination.Settings,
@@ -53,6 +54,7 @@ class NavigationDrawerDestinationsTest {
         order =
           listOf(
             DrawerNavigationItem.Bookmarks,
+            DrawerNavigationItem.Highlights,
             DrawerNavigationItem.Insights,
             DrawerNavigationItem.Search,
             DrawerNavigationItem.Discovery,
@@ -68,6 +70,7 @@ class NavigationDrawerDestinationsTest {
       listOf(
         MainDestination.Home,
         MainDestination.Bookmarks,
+        MainDestination.Highlights,
         MainDestination.Insights,
         MainDestination.Search,
         MainDestination.Settings,
@@ -93,6 +96,7 @@ class NavigationDrawerDestinationsTest {
         order =
           listOf(
             DrawerNavigationItem.Bookmarks,
+            DrawerNavigationItem.Highlights,
             DrawerNavigationItem.Search,
             DrawerNavigationItem.Discovery,
             DrawerNavigationItem.Downloads,
@@ -105,6 +109,7 @@ class NavigationDrawerDestinationsTest {
       listOf(
         MainDestination.Home,
         MainDestination.Bookmarks,
+        MainDestination.Highlights,
         MainDestination.Search,
         MainDestination.Discovery,
         MainDestination.Downloads,
@@ -118,6 +123,7 @@ class NavigationDrawerDestinationsTest {
       listOf(
         MainDestination.Home,
         MainDestination.Bookmarks,
+        MainDestination.Highlights,
         MainDestination.Discovery,
         MainDestination.Downloads,
         MainDestination.Insights,

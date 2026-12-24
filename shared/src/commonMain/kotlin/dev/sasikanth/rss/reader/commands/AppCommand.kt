@@ -32,6 +32,8 @@ sealed interface AppCommand {
 
   data object GoBookmarks : AppCommand
 
+  data object GoHighlights : AppCommand
+
   data object GoDownloads : AppCommand
 
   data object GoInsights : AppCommand
@@ -88,6 +90,7 @@ enum class AppMenuDestination {
   Search,
   Discovery,
   Bookmarks,
+  Highlights,
   Downloads,
   Insights,
   Settings,

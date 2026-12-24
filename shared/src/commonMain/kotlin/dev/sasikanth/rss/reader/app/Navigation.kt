@@ -82,6 +82,8 @@ import dev.sasikanth.rss.reader.freshrss.ui.FreshRssLoginScreen
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionSheet
 import dev.sasikanth.rss.reader.groupselection.ui.SELECTED_GROUPS_KEY
+import dev.sasikanth.rss.reader.highlights.HighlightsViewModel
+import dev.sasikanth.rss.reader.highlights.ui.HighlightsScreen
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.home.ui.HomeScreen
 import dev.sasikanth.rss.reader.main.ui.MainDestination
@@ -228,11 +230,15 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   feedsViewModel: () -> FeedsViewModel,
   searchViewModel: () -> SearchViewModel,
   bookmarksViewModel: () -> BookmarksViewModel,
+  highlightsViewModel: () -> HighlightsViewModel,
   downloadsViewModel: () -> DownloadsViewModel,
   settingsViewModel: () -> SettingsViewModel,
   discoveryViewModel: () -> DiscoveryViewModel,
   statisticsViewModel: () -> StatisticsViewModel,
   openPost: (Int, ResolvedPost, FromScreen) -> Unit,
+  openHighlightPost: (Int, ResolvedPost, String?) -> Unit = { index, post, _ ->
+    openPost(index, post, FromScreen.Highlights)
+  },
   openCurrentlyPlaying: () -> Unit,
   screenModifier: Modifier,
   isSideNavigationExpanded: MutableState<Boolean>,
@@ -459,6 +465,26 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   !isDetailOpen,
               onAutoSelectFirstPost = { index, post ->
                 autoSelectPost(index, post, FromScreen.Bookmarks, "bookmarks")
+              },
+            )
+          },
+          highlightsContent = { goBack ->
+            val viewModel = viewModel { highlightsViewModel() }
+
+            HighlightsScreen(
+              highlightsViewModel = viewModel,
+              goBack = goBack,
+              openHighlightPost = openHighlightPost,
+              modifier = screenModifier,
+              useMenuIcon = floatingDrawerEnabled,
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              onHighlightsAvailabilityChanged = foldablePaneHostState::updateHighlightsAvailability,
+              canAutoSelectFirstPost =
+                floatingPaneEnabled &&
+                  foldablePaneHostState.selectedDestination == MainDestination.Highlights &&
+                  !isDetailOpen,
+              onAutoSelectFirstPost = { index, post ->
+                autoSelectPost(index, post, FromScreen.Highlights, "highlights")
               },
             )
           },
@@ -962,7 +988,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
             ),
           isReaderPaneExpanded = isReaderPaneExpanded.value,
           toggleReaderPaneExpanded =
-            if (isSplitCapableWindow) {
+            if (isSplitCapableWindow && (twoPaneActive || isReaderPaneExpanded.value)) {
               { isReaderPaneExpanded.value = !isReaderPaneExpanded.value }
             } else {
               null

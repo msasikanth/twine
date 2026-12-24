@@ -101,6 +101,7 @@ internal fun ReaderScreenArgs.FromScreen.toSharedElementScope(): PostSharedEleme
   when (this) {
     ReaderScreenArgs.FromScreen.Home -> PostSharedElementScope.Home
     ReaderScreenArgs.FromScreen.Bookmarks -> PostSharedElementScope.Bookmarks
+    ReaderScreenArgs.FromScreen.Highlights -> null
     ReaderScreenArgs.FromScreen.Downloads -> PostSharedElementScope.Downloads
     is ReaderScreenArgs.FromScreen.Search -> PostSharedElementScope.Search
     ReaderScreenArgs.FromScreen.UnreadWidget,

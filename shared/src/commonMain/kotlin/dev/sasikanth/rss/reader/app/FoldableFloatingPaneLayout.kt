@@ -219,6 +219,9 @@ internal class FoldablePaneHostState {
   var bookmarksAvailability by mutableStateOf(PaneContentAvailability.Loading)
     private set
 
+  var highlightsAvailability by mutableStateOf(PaneContentAvailability.Loading)
+    private set
+
   var downloadsAvailability by mutableStateOf(PaneContentAvailability.Loading)
     private set
 
@@ -237,6 +240,11 @@ internal class FoldablePaneHostState {
   fun updateBookmarksAvailability(availability: PaneContentAvailability) {
     bookmarksAvailability =
       resolvePaneContentAvailability(previous = bookmarksAvailability, next = availability)
+  }
+
+  fun updateHighlightsAvailability(availability: PaneContentAvailability) {
+    highlightsAvailability =
+      resolvePaneContentAvailability(previous = highlightsAvailability, next = availability)
   }
 
   fun updateDownloadsAvailability(availability: PaneContentAvailability) {
@@ -273,6 +281,7 @@ internal fun shouldForceSinglePaneOnFoldable(
   hasSearchReaderOnBackStack: Boolean,
   showReaderView: Boolean,
   downloadsAvailability: PaneContentAvailability = PaneContentAvailability.Loading,
+  highlightsAvailability: PaneContentAvailability = PaneContentAvailability.Loading,
 ): Boolean {
   return when (selectedDestination) {
     MainDestination.Settings -> false
@@ -282,6 +291,8 @@ internal fun shouldForceSinglePaneOnFoldable(
       !showReaderView || homePostsAvailability == PaneContentAvailability.Empty
     MainDestination.Bookmarks ->
       !showReaderView || bookmarksAvailability == PaneContentAvailability.Empty
+    MainDestination.Highlights ->
+      !showReaderView || highlightsAvailability == PaneContentAvailability.Empty
     MainDestination.Downloads ->
       !showReaderView || downloadsAvailability == PaneContentAvailability.Empty
     MainDestination.Search -> !showReaderView || !hasSearchReaderOnBackStack

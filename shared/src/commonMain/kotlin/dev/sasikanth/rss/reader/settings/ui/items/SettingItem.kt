@@ -37,10 +37,11 @@ fun SettingItem(
   title: String,
   modifier: Modifier = Modifier,
   subtitle: String? = null,
+  enabled: Boolean = true,
   action: (@Composable () -> Unit)? = null,
   onClick: () -> Unit,
 ) {
-  Box(modifier = modifier.clickable { onClick() }) {
+  Box(modifier = modifier.clickable(enabled = enabled) { onClick() }) {
     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
       Spacer(Modifier.width(8.dp))
       Column(modifier = Modifier.weight(1f)) {

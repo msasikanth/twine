@@ -132,6 +132,7 @@ import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
+import dev.sasikanth.rss.reader.highlights.HighlightsViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.home.ui.isFeaturedSectionSupported
 import dev.sasikanth.rss.reader.main.ui.KeyboardShortcutsSheet
@@ -273,6 +274,7 @@ fun App(
   groupSelectionViewModel: (SavedStateHandle) -> GroupSelectionViewModel,
   searchViewModel: () -> SearchViewModel,
   bookmarksViewModel: () -> BookmarksViewModel,
+  highlightsViewModel: () -> HighlightsViewModel,
   downloadsViewModel: () -> DownloadsViewModel,
   settingsViewModel: () -> SettingsViewModel,
   debugSettingsViewModel: () -> DebugSettingsViewModel,
@@ -418,7 +420,7 @@ fun App(
       val hasFloatingDrawerDeckState = remember { mutableStateOf(false) }
       val foldablePaneHostState = remember { FoldablePaneHostState() }
       val currentShowReaderView = rememberUpdatedState(appState.showReaderView)
-      val openPost: (Int, ResolvedPost, FromScreen) -> Unit =
+      val openPostWithHighlight: (Int, ResolvedPost, FromScreen, String?) -> Unit =
         remember(
           navigator,
           linkHandler,
@@ -431,11 +433,13 @@ fun App(
           currentShowReaderView,
           foldablePaneHostState,
         ) {
-          { index, post, fromScreen ->
-            val showReader = currentShowReaderView.value
+          { index, post, fromScreen, initialHighlightId ->
+            val forceReader = initialHighlightId != null || fromScreen == FromScreen.Highlights
+            val showReader = forceReader || currentShowReaderView.value
             val currentReader = navigator.backStack.lastOrNull() as? Screen.Reader
             if (
               showReader &&
+                initialHighlightId == null &&
                 foldablePaneHostState.isAutoSelectedReader &&
                 currentReader != null &&
                 currentReader.readerScreenArgs.postId == post.id &&
@@ -470,6 +474,7 @@ fun App(
                 index = index,
                 post = post,
                 fromScreen = fromScreen,
+                initialHighlightId = initialHighlightId,
                 openLink = {
                   coroutineScope.launch {
                     linkHandler.openLink(post.link)
@@ -478,6 +483,16 @@ fun App(
                 },
               )
             }
+          }
+        }
+      val openPost: (Int, ResolvedPost, FromScreen) -> Unit =
+        remember(openPostWithHighlight) {
+          { index, post, fromScreen -> openPostWithHighlight(index, post, fromScreen, null) }
+        }
+      val openHighlightPost: (Int, ResolvedPost, String?) -> Unit =
+        remember(openPostWithHighlight) {
+          { index, post, highlightId ->
+            openPostWithHighlight(index, post, FromScreen.Highlights, highlightId)
           }
         }
       val autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit =
@@ -635,6 +650,7 @@ fun App(
               hasSearchReaderOnBackStack = hasSearchReaderOnBackStack,
               showReaderView = appState.showReaderView,
               downloadsAvailability = foldablePaneHostState.downloadsAvailability,
+              highlightsAvailability = foldablePaneHostState.highlightsAvailability,
             )
 
         LaunchedEffect(hasFloatingDrawerDeck) {
@@ -891,11 +907,13 @@ fun App(
                 feedsViewModel = feedsViewModel,
                 searchViewModel = searchViewModel,
                 bookmarksViewModel = bookmarksViewModel,
+                highlightsViewModel = highlightsViewModel,
                 downloadsViewModel = downloadsViewModel,
                 settingsViewModel = settingsViewModel,
                 discoveryViewModel = discoveryViewModel,
                 statisticsViewModel = statisticsViewModel,
                 openPost = openPost,
+                openHighlightPost = openHighlightPost,
                 openCurrentlyPlaying = openCurrentlyPlaying,
                 screenModifier = screenModifier,
                 isSideNavigationExpanded = isSideNavigationExpanded,
@@ -1314,6 +1332,10 @@ fun App(
             }
             AppCommand.GoBookmarks -> {
               navigateToMainDestination(MainDestination.Bookmarks, false)
+              true
+            }
+            AppCommand.GoHighlights -> {
+              navigateToMainDestination(MainDestination.Highlights, false)
               true
             }
             AppCommand.GoDownloads -> {
@@ -1797,11 +1819,19 @@ private fun AppNavigator.navigateToReaderOrOpenLink(
   index: Int,
   post: ResolvedPost,
   fromScreen: FromScreen,
+  initialHighlightId: String? = null,
   openLink: () -> Unit,
 ) {
   if (showReader) {
     val route =
-      Screen.Reader(ReaderScreenArgs(postIndex = index, postId = post.id, fromScreen = fromScreen))
+      Screen.Reader(
+        ReaderScreenArgs(
+          postIndex = index,
+          postId = post.id,
+          fromScreen = fromScreen,
+          initialHighlightId = initialHighlightId,
+        )
+      )
 
     navigate(route)
   } else {

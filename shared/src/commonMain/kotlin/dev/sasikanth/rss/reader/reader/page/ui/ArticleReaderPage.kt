@@ -161,6 +161,8 @@ internal fun ArticleReaderPage(
   findScrollRequest: ReaderFindScrollRequest? = null,
   latestFindBounds: ActiveFindMatchBounds? = null,
   onFindContextUpdated: (ReaderPageFindContext) -> Unit = {},
+  highlightScrollRequest: ReaderHighlightScrollRequest? = null,
+  latestJumpHighlightBounds: Triple<String, Float, Float>? = null,
 ) {
   val listState = rememberLazyListState()
   DisposableEffect(readerPost.id, listState) {
@@ -388,6 +390,8 @@ internal fun ArticleReaderPage(
 
   var isFindScrolling by remember(readerPost.id) { mutableStateOf(false) }
   var lastRefinedFindToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+  var isHighlightScrolling by remember(readerPost.id) { mutableStateOf(false) }
+  var lastRefinedHighlightToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
 
   val resolveFindLazyIndex =
     remember(headerItemsCount) {
@@ -454,6 +458,60 @@ internal fun ArticleReaderPage(
         listState = listState,
         listRootTopPx = rootTop,
         bounds = bounds,
+        topPaddingPx = topPaddingPx,
+        bottomPaddingPx = bottomPaddingPx,
+        safeTopMarginPx = safeTopMarginPx,
+        safeBottomMarginPx = safeBottomMarginPx,
+        scrollTolerancePx = scrollTolerancePx,
+      )
+    } finally {
+      isProgrammaticScroll = false
+    }
+  }
+
+  LaunchedEffect(highlightScrollRequest?.token) {
+    val request = highlightScrollRequest ?: return@LaunchedEffect
+    isAutoFollowEnabled = false
+    val targetIndex = resolveFindLazyIndex(request.target)
+    if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+      val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
+      val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+      val idealTopPx =
+        (topPaddingPx + (usableHeightPx * 0.25f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+      isHighlightScrolling = true
+      isProgrammaticScroll = true
+      try {
+        listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+      } finally {
+        isProgrammaticScroll = false
+        isHighlightScrolling = false
+      }
+    }
+  }
+
+  LaunchedEffect(
+    highlightScrollRequest?.token,
+    latestJumpHighlightBounds,
+    listRootTopPx,
+    isHighlightScrolling,
+  ) {
+    val request = highlightScrollRequest ?: return@LaunchedEffect
+    if (isHighlightScrolling || request.token == lastRefinedHighlightToken) return@LaunchedEffect
+    val (id, topInRoot, bottomInRoot) = latestJumpHighlightBounds ?: return@LaunchedEffect
+    if (id != request.highlightId) return@LaunchedEffect
+    val rootTop = listRootTopPx ?: return@LaunchedEffect
+    lastRefinedHighlightToken = request.token
+    isProgrammaticScroll = true
+    try {
+      refineScrollToActiveMatch(
+        listState = listState,
+        listRootTopPx = rootTop,
+        bounds =
+          ActiveFindMatchBounds(
+            matchIndex = 0,
+            topInRootPx = topInRoot,
+            bottomInRootPx = bottomInRoot,
+          ),
         topPaddingPx = topPaddingPx,
         bottomPaddingPx = bottomPaddingPx,
         safeTopMarginPx = safeTopMarginPx,

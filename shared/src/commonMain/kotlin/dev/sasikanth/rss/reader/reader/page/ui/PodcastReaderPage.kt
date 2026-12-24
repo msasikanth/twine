@@ -191,6 +191,8 @@ internal fun PodcastReaderPage(
   findScrollRequest: ReaderFindScrollRequest? = null,
   latestFindBounds: ActiveFindMatchBounds? = null,
   onFindContextUpdated: (ReaderPageFindContext) -> Unit = {},
+  highlightScrollRequest: ReaderHighlightScrollRequest? = null,
+  latestJumpHighlightBounds: Triple<String, Float, Float>? = null,
 ) {
   val sizeClass = LocalWindowSizeClass.current
   val isWideLayout = sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
@@ -376,6 +378,62 @@ internal fun PodcastReaderPage(
       )
     }
 
+    var isHighlightScrolling by remember(readerPost.id) { mutableStateOf(false) }
+    var lastRefinedHighlightToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+
+    LaunchedEffect(highlightScrollRequest?.token) {
+      val request = highlightScrollRequest ?: return@LaunchedEffect
+      if (selectedTab != PodcastContentTab.ShowNotes) {
+        selectedTab = PodcastContentTab.ShowNotes
+        withFrameNanos {}
+      }
+      val targetIndex = resolveFindLazyIndex(request.target)
+      if (notesListState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+        val viewportHeightPx = notesListState.layoutInfo.viewportSize.height.toFloat()
+        val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+        val idealTopPx =
+          (topPaddingPx + (usableHeightPx * 0.25f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+        isHighlightScrolling = true
+        try {
+          notesListState.scrollToReaderIndex(
+            targetIndex = targetIndex,
+            idealTopOffsetPx = idealTopPx,
+          )
+        } finally {
+          isHighlightScrolling = false
+        }
+      }
+    }
+
+    LaunchedEffect(
+      highlightScrollRequest?.token,
+      latestJumpHighlightBounds,
+      notesRootTopPx,
+      isHighlightScrolling,
+    ) {
+      val request = highlightScrollRequest ?: return@LaunchedEffect
+      if (isHighlightScrolling || request.token == lastRefinedHighlightToken) return@LaunchedEffect
+      val (id, topInRoot, bottomInRoot) = latestJumpHighlightBounds ?: return@LaunchedEffect
+      if (id != request.highlightId) return@LaunchedEffect
+      val rootTop = notesRootTopPx ?: return@LaunchedEffect
+      lastRefinedHighlightToken = request.token
+      refineScrollToActiveMatch(
+        listState = notesListState,
+        listRootTopPx = rootTop,
+        bounds =
+          ActiveFindMatchBounds(
+            matchIndex = 0,
+            topInRootPx = topInRoot,
+            bottomInRootPx = bottomInRoot,
+          ),
+        topPaddingPx = topPaddingPx,
+        bottomPaddingPx = bottomPaddingPx,
+        safeTopMarginPx = safeTopMarginPx,
+        safeBottomMarginPx = safeBottomMarginPx,
+        scrollTolerancePx = scrollTolerancePx,
+      )
+    }
+
     val notesPadding =
       remember(topPadding, bottomPadding) {
         PaddingValues(top = topPadding + 16.dp, bottom = bottomPadding + 24.dp)
@@ -538,6 +596,59 @@ internal fun PodcastReaderPage(
         listState = listState,
         listRootTopPx = rootTop,
         bounds = bounds,
+        topPaddingPx = topPaddingPx,
+        bottomPaddingPx = bottomPaddingPx,
+        safeTopMarginPx = safeTopMarginPx,
+        safeBottomMarginPx = safeBottomMarginPx,
+        scrollTolerancePx = scrollTolerancePx,
+      )
+    }
+
+    var isHighlightScrolling by remember(readerPost.id) { mutableStateOf(false) }
+    var lastRefinedHighlightToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+
+    LaunchedEffect(highlightScrollRequest?.token) {
+      val request = highlightScrollRequest ?: return@LaunchedEffect
+      if (selectedTab != PodcastContentTab.ShowNotes) {
+        selectedTab = PodcastContentTab.ShowNotes
+        withFrameNanos {}
+      }
+      val targetIndex = resolveFindLazyIndex(request.target)
+      if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+        val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
+        val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+        val idealTopPx =
+          (topPaddingPx + (usableHeightPx * 0.25f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+        isHighlightScrolling = true
+        try {
+          listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+        } finally {
+          isHighlightScrolling = false
+        }
+      }
+    }
+
+    LaunchedEffect(
+      highlightScrollRequest?.token,
+      latestJumpHighlightBounds,
+      listRootTopPx,
+      isHighlightScrolling,
+    ) {
+      val request = highlightScrollRequest ?: return@LaunchedEffect
+      if (isHighlightScrolling || request.token == lastRefinedHighlightToken) return@LaunchedEffect
+      val (id, topInRoot, bottomInRoot) = latestJumpHighlightBounds ?: return@LaunchedEffect
+      if (id != request.highlightId) return@LaunchedEffect
+      val rootTop = listRootTopPx ?: return@LaunchedEffect
+      lastRefinedHighlightToken = request.token
+      refineScrollToActiveMatch(
+        listState = listState,
+        listRootTopPx = rootTop,
+        bounds =
+          ActiveFindMatchBounds(
+            matchIndex = 0,
+            topInRootPx = topInRoot,
+            bottomInRootPx = bottomInRoot,
+          ),
         topPaddingPx = topPaddingPx,
         bottomPaddingPx = bottomPaddingPx,
         safeTopMarginPx = safeTopMarginPx,
@@ -819,7 +930,9 @@ private fun PodcastHeroIdentity(
         commentsLink = readerPost.commentsLink,
         showDropdown = showDropdown,
         alwaysShowMarkAsUnread = false,
-        hideMarkAsOptions = fromScreen == ReaderScreenArgs.FromScreen.Bookmarks,
+        hideMarkAsOptions =
+          fromScreen == ReaderScreenArgs.FromScreen.Bookmarks ||
+            fromScreen == ReaderScreenArgs.FromScreen.Highlights,
         onDropdownChange = { showDropdown = it },
         onBookmarkClick = onBookmarkClick,
         onCommentsClick = onCommentsClick,

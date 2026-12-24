@@ -286,7 +286,12 @@ private fun BookmarksContent(
         }
       } else {
         Box(
-          modifier = Modifier.fillMaxSize().padding(padding),
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding(),
+              ),
           contentAlignment = Alignment.Center,
         ) {
           Column(horizontalAlignment = Alignment.CenterHorizontally) {

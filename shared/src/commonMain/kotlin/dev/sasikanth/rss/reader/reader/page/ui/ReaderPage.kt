@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
@@ -42,15 +43,24 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -60,6 +70,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.mikepenz.markdown.compose.LocalImageTransformer
 import com.mikepenz.markdown.compose.LocalMarkdownAnimations
 import com.mikepenz.markdown.compose.LocalMarkdownAnnotator
@@ -82,6 +95,9 @@ import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.model.markdownPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.PostHighlight
+import dev.sasikanth.rss.reader.core.model.local.PostNote
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
@@ -95,8 +111,10 @@ import dev.sasikanth.rss.reader.markdown.LocalMarkdownTextColorProducer
 import dev.sasikanth.rss.reader.markdown.LocalOnVideoClick
 import dev.sasikanth.rss.reader.markdown.LocalReaderContentWidth
 import dev.sasikanth.rss.reader.markdown.LocalReaderFindPresentation
+import dev.sasikanth.rss.reader.markdown.LocalReaderHighlightsPresentation
 import dev.sasikanth.rss.reader.markdown.MarkdownVideo
 import dev.sasikanth.rss.reader.markdown.ReaderFindPresentation
+import dev.sasikanth.rss.reader.markdown.ReaderHighlightsPresentation
 import dev.sasikanth.rss.reader.markdown.rememberAnnotatorSettings
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
@@ -106,6 +124,10 @@ import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.find.ReaderFindMatch
 import dev.sasikanth.rss.reader.reader.find.ReaderFindTarget
+import dev.sasikanth.rss.reader.reader.highlights.ReaderAnnotatableDocument
+import dev.sasikanth.rss.reader.reader.highlights.ReaderHighlightMatcher
+import dev.sasikanth.rss.reader.reader.highlights.ReaderResolvedHighlights
+import dev.sasikanth.rss.reader.reader.highlights.readerSelectionContextMenu
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
@@ -113,23 +135,34 @@ import dev.sasikanth.rss.reader.reader.ui.LocalOnImageClick
 import dev.sasikanth.rss.reader.reader.ui.LocalReaderChromeController
 import dev.sasikanth.rss.reader.reader.ui.LocalReaderIsCurrentPageProvider
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
+import dev.sasikanth.rss.reader.reader.ui.ReaderSelectionPillPopup
 import dev.sasikanth.rss.reader.reader.ui.readerChromeNestedScroll
+import dev.sasikanth.rss.reader.reader.ui.rememberReaderTextContextMenuProvider
+import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.share.LocalShareHandler
+import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.toClipEntry
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.ast.ASTNode
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.highlightAction
+import twine.shared.generated.resources.highlightAddNoteAction
 import twine.shared.generated.resources.readerPostByline
 
 private const val TOP_SCRIM_OPAQUE_THRESHOLD = 200f
@@ -146,6 +179,24 @@ private val NoOpAnimateTextSize: Modifier.() -> Modifier = { this }
 private val ReaderMarkdownAnimations = DefaultMarkdownAnimation(NoOpAnimateTextSize)
 
 @Immutable internal data class ReaderFindScrollRequest(val token: Long, val match: ReaderFindMatch)
+
+@Immutable
+internal data class ReaderHighlightScrollRequest(
+  val token: Long,
+  val highlightId: String,
+  val target: ReaderFindTarget.MarkdownBlock,
+)
+
+@Immutable
+internal data class ReaderPageAnnotationsContext(
+  val postId: String,
+  val highlights: List<PostHighlight>,
+  val postNote: PostNote?,
+  val unmatchedHighlightIds: Set<String>,
+  val resolvedTargetsById: Map<String, ReaderFindTarget.MarkdownBlock>,
+  val triggerHighlightFromSelection: (color: HighlightColor, openNote: Boolean) -> Boolean,
+  val hasActiveSelection: () -> Boolean,
+)
 
 @Immutable
 internal data class ReaderPageFindContext(
@@ -274,6 +325,13 @@ internal fun ReaderPage(
   findPresentation: ReaderFindPresentation? = null,
   findScrollRequest: ReaderFindScrollRequest? = null,
   onFindContextUpdated: (ReaderPageFindContext) -> Unit = {},
+  lastUsedHighlightColor: HighlightColor = HighlightColor.Amber,
+  onLastUsedHighlightColorChange: (HighlightColor) -> Unit = {},
+  highlightScrollRequest: ReaderHighlightScrollRequest? = null,
+  onHighlightClick: (PostHighlight, Rect) -> Unit = { _, _ -> },
+  onHighlightCreated: (PostHighlight, Boolean) -> Unit = { _, _ -> },
+  onAnnotationsContextUpdated: (ReaderPageAnnotationsContext) -> Unit = {},
+  onSelectionFeedback: (String) -> Unit = {},
 ) {
   val markdownContentState by pageViewModel.contentState.collectAsStateWithLifecycle()
   val contentParsingProgress by pageViewModel.parsingProgress.collectAsStateWithLifecycle()
@@ -282,13 +340,58 @@ internal fun ReaderPage(
   val authors by pageViewModel.authors.collectAsStateWithLifecycle()
   val speechSegments by pageViewModel.speechSegments.collectAsStateWithLifecycle()
   val speechSourceContent by pageViewModel.speechSourceContent.collectAsStateWithLifecycle()
+  val highlights by pageViewModel.highlights.collectAsStateWithLifecycle()
+  val postNote by pageViewModel.postNote.collectAsStateWithLifecycle()
+  val shouldBlockImage = LocalBlockImage.current
 
   var latestFindBounds by remember(readerPost.id) { mutableStateOf<ActiveFindMatchBounds?>(null) }
+  var latestJumpHighlightBounds by
+    remember(readerPost.id) { mutableStateOf<Triple<String, Float, Float>?>(null) }
+  var firstVisibleLazyIndexProvider by remember(readerPost.id) { mutableStateOf<() -> Int>({ 0 }) }
   LaunchedEffect(findPresentation == null) {
     if (findPresentation == null) {
       latestFindBounds = null
     }
   }
+  LaunchedEffect(highlightScrollRequest == null) {
+    if (highlightScrollRequest == null) {
+      latestJumpHighlightBounds = null
+    }
+  }
+
+  val annotatableDocument by
+    produceState(
+      initialValue = ReaderAnnotatableDocument.Empty,
+      markdownContentState,
+      shouldBlockImage,
+    ) {
+      val successState = markdownContentState as? State.Success
+      value =
+        if (successState == null) {
+          ReaderAnnotatableDocument.Empty
+        } else {
+          withContext(Dispatchers.Default) {
+            ReaderAnnotatableDocument.build(
+              markdownNode = successState.node,
+              markdownContent = successState.content,
+              blockImages = shouldBlockImage,
+            )
+          }
+        }
+    }
+
+  val resolvedHighlights by
+    produceState(initialValue = ReaderResolvedHighlights.Empty, annotatableDocument, highlights) {
+      value =
+        if (highlights.isEmpty()) {
+          ReaderResolvedHighlights.Empty
+        } else {
+          withContext(Dispatchers.Default) {
+            ReaderHighlightMatcher.resolveHighlights(annotatableDocument, highlights)
+          }
+        }
+    }
+
   val pageFindPresentation =
     remember(findPresentation, readerPost.id) {
       findPresentation?.copy(onActiveMatchBoundsMeasured = { bounds -> latestFindBounds = bounds })
@@ -332,12 +435,191 @@ internal fun ReaderPage(
   }
 
   val isCurrentPageProvider = remember(pagerState, page) { { pagerState.currentPage == page } }
+  val isCurrentPage = pagerState.currentPage == page
+  val selectionState = remember(readerPost.id) { SelectionState() }
+  var activeHighlightPill by
+    remember(readerPost.id) { mutableStateOf<ActiveHighlightPillState?>(null) }
+  val currentHighlights by rememberUpdatedState(highlights)
+  val currentDocument by rememberUpdatedState(annotatableDocument)
+  val currentLastUsedColor by rememberUpdatedState(lastUsedHighlightColor)
+  val currentOnHighlightClick by rememberUpdatedState(onHighlightClick)
+  val currentOnHighlightCreated by rememberUpdatedState(onHighlightCreated)
+  val currentOnColorChange by rememberUpdatedState(onLastUsedHighlightColorChange)
+
+  LaunchedEffect(isCurrentPage) {
+    if (!isCurrentPage) {
+      activeHighlightPill = null
+    }
+  }
+
+  LaunchedEffect(selectionState.selectedTexts) {
+    if (selectionState.selectedTexts.isNotEmpty()) {
+      activeHighlightPill = null
+    }
+  }
+
+  NavigationBackHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled = activeHighlightPill != null,
+  ) {
+    activeHighlightPill = null
+  }
+
+  val createHighlightForPill: (HighlightColor, Rect, () -> Unit) -> Unit =
+    remember(readerPost.id, pageViewModel, selectionState, coroutineScope) {
+      { color, anchorBounds, onSelectionClosed ->
+        val selected = selectionState.selectedTexts
+        val payload =
+          if (selected.isEmpty()) {
+            null
+          } else {
+            ReaderHighlightMatcher.extractSelectionPayload(
+              document = currentDocument,
+              selectedTexts = selected,
+              existingHighlights = currentHighlights,
+              preferredBlockIndex = firstVisibleLazyIndexProvider(),
+            )
+          }
+        if (payload == null) {
+          onSelectionClosed()
+        } else {
+          currentOnColorChange(color)
+          coroutineScope.launch {
+            val saved =
+              pageViewModel.saveHighlight(
+                exactText = payload.exactText,
+                markdownQuote = payload.markdownQuote,
+                prefix = payload.prefix,
+                suffix = payload.suffix,
+                positionRatio = payload.positionRatio,
+                color = color,
+                overlappingIdsToMerge = payload.overlappingHighlightIds,
+              )
+            activeHighlightPill =
+              ActiveHighlightPillState(highlight = saved, anchorBoundsInWindow = anchorBounds)
+            selectionState.clear()
+            onSelectionClosed()
+          }
+        }
+      }
+    }
+
+  val createHighlightFromSelection: (HighlightColor, Boolean) -> Boolean =
+    remember(readerPost.id, pageViewModel, selectionState, coroutineScope) {
+      { color, openNote ->
+        val selected = selectionState.selectedTexts
+        val payload =
+          if (selected.isEmpty()) {
+            null
+          } else {
+            ReaderHighlightMatcher.extractSelectionPayload(
+              document = currentDocument,
+              selectedTexts = selected,
+              existingHighlights = currentHighlights,
+              preferredBlockIndex = firstVisibleLazyIndexProvider(),
+            )
+          }
+        if (payload == null) {
+          false
+        } else {
+          currentOnColorChange(color)
+          selectionState.clear()
+          coroutineScope.launch {
+            val saved =
+              pageViewModel.saveHighlight(
+                exactText = payload.exactText,
+                markdownQuote = payload.markdownQuote,
+                prefix = payload.prefix,
+                suffix = payload.suffix,
+                positionRatio = payload.positionRatio,
+                color = color,
+                overlappingIdsToMerge = payload.overlappingHighlightIds,
+              )
+            currentOnHighlightCreated(saved, openNote)
+          }
+          true
+        }
+      }
+    }
+
+  LaunchedEffect(
+    readerPost.id,
+    highlights,
+    postNote,
+    resolvedHighlights,
+    createHighlightFromSelection,
+    selectionState,
+  ) {
+    onAnnotationsContextUpdated(
+      ReaderPageAnnotationsContext(
+        postId = readerPost.id,
+        highlights = highlights,
+        postNote = postNote,
+        unmatchedHighlightIds = resolvedHighlights.unmatchedIds,
+        resolvedTargetsById = resolvedHighlights.resolvedTargetsById,
+        triggerHighlightFromSelection = createHighlightFromSelection,
+        hasActiveSelection = { selectionState.selectedTexts.isNotEmpty() },
+      )
+    )
+  }
+
+  val highlightsPresentation =
+    remember(
+      resolvedHighlights.spansByLeafKey,
+      isDarkTheme,
+      highlightScrollRequest?.highlightId,
+      selectionState,
+      readerPost.id,
+    ) {
+      ReaderHighlightsPresentation(
+        spansByLeafKey = resolvedHighlights.spansByLeafKey,
+        isDarkTheme = isDarkTheme,
+        activeJumpHighlightId = highlightScrollRequest?.highlightId,
+        hasActiveSelection = { selectionState.selectedTexts.isNotEmpty() },
+        onHighlightClick = { highlightId, rect ->
+          val target = currentHighlights.firstOrNull { it.id == highlightId }
+          if (target != null) {
+            currentOnHighlightClick(target, rect)
+          }
+        },
+        onJumpHighlightBoundsMeasured = { id, top, bottom ->
+          latestJumpHighlightBounds = Triple(id, top, bottom)
+        },
+      )
+    }
 
   ProvideReaderMarkdownLocals(
     markdownComponents = markdownComponents,
     onImageClick = onImageClick,
     onVideoClick = onVideoClick,
     findPresentation = pageFindPresentation,
+    highlightsPresentation = highlightsPresentation,
+    selectionState = selectionState,
+    isDarkTheme = isDarkTheme,
+    lastUsedHighlightColor = lastUsedHighlightColor,
+    onHighlightSelection = { color, openNote ->
+      createHighlightFromSelection(color, openNote)
+      Unit
+    },
+    activeHighlightPill = activeHighlightPill,
+    onHighlightSelectionForPill = createHighlightForPill,
+    onActiveHighlightColorChange = { newColor ->
+      activeHighlightPill?.let { active ->
+        pageViewModel.updateHighlightColor(active.highlight.id, newColor)
+        activeHighlightPill = active.copy(highlight = active.highlight.copy(color = newColor))
+        currentOnColorChange(newColor)
+      }
+    },
+    onActiveHighlightAddNote = { highlight ->
+      activeHighlightPill = null
+      currentOnHighlightCreated(highlight, true)
+    },
+    onActiveHighlightDelete = { id ->
+      pageViewModel.deleteHighlight(id)
+      activeHighlightPill = null
+    },
+    onDismissActiveHighlightPill = { activeHighlightPill = null },
+    onSelectionFeedback = onSelectionFeedback,
   ) { updateContentWidth ->
     CompositionLocalProvider(LocalReaderIsCurrentPageProvider provides isCurrentPageProvider) {
       Box(modifier = modifier.clipToBounds()) {
@@ -396,7 +678,12 @@ internal fun ReaderPage(
               isFindOpen = isFindOpen,
               findScrollRequest = findScrollRequest,
               latestFindBounds = latestFindBounds,
-              onFindContextUpdated = onFindContextUpdated,
+              onFindContextUpdated = { ctx ->
+                firstVisibleLazyIndexProvider = ctx.firstVisibleLazyIndexProvider
+                onFindContextUpdated(ctx)
+              },
+              highlightScrollRequest = highlightScrollRequest,
+              latestJumpHighlightBounds = latestJumpHighlightBounds,
             )
           }
           is ReaderContentType.Podcast -> {
@@ -442,7 +729,12 @@ internal fun ReaderPage(
               bylineText = bylineText,
               findScrollRequest = findScrollRequest,
               latestFindBounds = latestFindBounds,
-              onFindContextUpdated = onFindContextUpdated,
+              onFindContextUpdated = { ctx ->
+                firstVisibleLazyIndexProvider = ctx.firstVisibleLazyIndexProvider
+                onFindContextUpdated(ctx)
+              },
+              highlightScrollRequest = highlightScrollRequest,
+              latestJumpHighlightBounds = latestJumpHighlightBounds,
             )
           }
           is ReaderContentType.Video -> {
@@ -468,7 +760,12 @@ internal fun ReaderPage(
               bylineText = bylineText,
               findScrollRequest = findScrollRequest,
               latestFindBounds = latestFindBounds,
-              onFindContextUpdated = onFindContextUpdated,
+              onFindContextUpdated = { ctx ->
+                firstVisibleLazyIndexProvider = ctx.firstVisibleLazyIndexProvider
+                onFindContextUpdated(ctx)
+              },
+              highlightScrollRequest = highlightScrollRequest,
+              latestJumpHighlightBounds = latestJumpHighlightBounds,
             )
           }
         }
@@ -477,12 +774,32 @@ internal fun ReaderPage(
   }
 }
 
+internal data class ActiveHighlightPillState(
+  val highlight: PostHighlight,
+  val anchorBoundsInWindow: Rect,
+)
+
 @Composable
 internal fun ProvideReaderMarkdownLocals(
   markdownComponents: MarkdownComponents,
   onImageClick: (ImageClickEvent) -> Unit,
   onVideoClick: (MarkdownVideo) -> Unit = {},
   findPresentation: ReaderFindPresentation? = null,
+  highlightsPresentation: ReaderHighlightsPresentation? = null,
+  selectionState: SelectionState = remember { SelectionState() },
+  isDarkTheme: Boolean = AppTheme.isDark,
+  lastUsedHighlightColor: HighlightColor = HighlightColor.Amber,
+  onHighlightSelection: (HighlightColor, Boolean) -> Unit = { _, _ -> },
+  activeHighlightPill: ActiveHighlightPillState? = null,
+  onHighlightSelectionForPill: (HighlightColor, Rect, () -> Unit) -> Unit = { color, _, onClosed ->
+    onHighlightSelection(color, false)
+    onClosed()
+  },
+  onActiveHighlightColorChange: (HighlightColor) -> Unit = {},
+  onActiveHighlightAddNote: (PostHighlight) -> Unit = {},
+  onActiveHighlightDelete: (String) -> Unit = {},
+  onDismissActiveHighlightPill: () -> Unit = {},
+  onSelectionFeedback: (String) -> Unit = {},
   content: @Composable (updateContentWidth: (Dp) -> Unit) -> Unit,
 ) {
   val shouldBlockImage = LocalBlockImage.current
@@ -565,27 +882,216 @@ internal fun ProvideReaderMarkdownLocals(
       }
     }
 
-  val selectionState = remember { SelectionState() }
-  CompositionLocalProvider(LocalTextSelectionColors provides textSelectionColors) {
-    SelectionContainer(state = selectionState) {
-      CompositionLocalProvider(
-        LocalOnImageClick provides onImageClick,
-        LocalOnVideoClick provides onVideoClick,
-        LocalMarkdownComponents provides markdownComponents,
-        LocalReferenceLinkHandler provides referenceLinkHandler,
-        LocalMarkdownPadding provides padding,
-        LocalMarkdownDimens provides dimens,
-        LocalImageTransformer provides CoilMarkdownTransformer,
-        LocalMarkdownAnnotator provides annotator,
-        LocalMarkdownAnimations provides ReaderMarkdownAnimations,
-        LocalMarkdownColors provides colors,
-        LocalMarkdownTypography provides typography,
-        LocalMarkdownAnnotatorSettings provides annotatorSettings,
-        LocalMarkdownTextColorProducer provides markdownTextColorProducer,
-        LocalReaderContentWidth provides readerContentWidthProvider,
-        LocalReaderFindPresentation provides findPresentation,
+  val clipboard = LocalClipboard.current
+  val shareHandler = LocalShareHandler.current
+  val coroutineScope = rememberCoroutineScope()
+  val highlightLabel = stringResource(Res.string.highlightAction)
+  val addNoteLabel = stringResource(Res.string.highlightAddNoteAction)
+  val currentLastUsedColor by rememberUpdatedState(lastUsedHighlightColor)
+  val currentOnHighlight by rememberUpdatedState(onHighlightSelection)
+  val currentActiveHighlightPill by rememberUpdatedState(activeHighlightPill)
+  val currentOnHighlightForPill by rememberUpdatedState(onHighlightSelectionForPill)
+  val currentOnActiveHighlightColorChange by rememberUpdatedState(onActiveHighlightColorChange)
+  val currentOnActiveHighlightAddNote by rememberUpdatedState(onActiveHighlightAddNote)
+  val currentOnActiveHighlightDelete by rememberUpdatedState(onActiveHighlightDelete)
+  val currentOnDismissActiveHighlightPill by rememberUpdatedState(onDismissActiveHighlightPill)
+  var desktopSelectionAnchor by remember { mutableStateOf<Rect?>(null) }
+  var containerCoords by remember {
+    mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)
+  }
+  var lastPointerDownInRoot by remember { mutableStateOf<Offset?>(null) }
+  var isPointerPressed by remember { mutableStateOf(false) }
+
+  val selectedPlainText = {
+    selectionState.selectedTexts.map { it.text }.filter { it.isNotEmpty() }.joinToString("\n\n")
+  }
+  val copyText: (String) -> Unit = { text ->
+    if (text.isNotEmpty()) {
+      coroutineScope.launch { clipboard.setClipEntry(text.toClipEntry()) }
+    }
+  }
+  val shareText: (String) -> Unit = { text ->
+    if (text.isNotEmpty()) {
+      if (shareHandler.share(text) == ShareResult.CopiedToClipboard) {
+        onSelectionFeedback(text)
+      }
+    }
+  }
+  val copySelection = { copyText(selectedPlainText()) }
+  val shareSelection = { shareText(selectedPlainText()) }
+
+  LaunchedEffect(selectionState.selectedTexts) {
+    if (selectionState.selectedTexts.isEmpty()) {
+      desktopSelectionAnchor = null
+    }
+  }
+
+  var toolbarAnchorCoords by remember {
+    mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(
+      null,
+      androidx.compose.runtime.neverEqualPolicy(),
+    )
+  }
+  val toolbarProvider =
+    rememberReaderTextContextMenuProvider { session, dataProvider, anchorLayoutCoordinates ->
+      val coords = anchorLayoutCoordinates()
+      val bounds = dataProvider.contentBounds(coords)
+      ReaderSelectionPillPopup(
+        anchorBoundsInWindow = bounds,
+        isDarkTheme = isDarkTheme,
+        onColorSelected = { color -> currentOnHighlightForPill(color, bounds) { session.close() } },
+        onAddNote = {
+          currentOnHighlight(currentLastUsedColor, true)
+          session.close()
+        },
+        onCopy = {
+          copySelection()
+          session.close()
+        },
+        onShare = {
+          shareSelection()
+          session.close()
+        },
+        onDismiss = { session.close() },
+      )
+    }
+
+  CompositionLocalProvider(
+    LocalTextSelectionColors provides textSelectionColors,
+    LocalTextContextMenuToolbarProvider provides toolbarProvider,
+  ) {
+    Box(
+      propagateMinConstraints = true,
+      modifier = Modifier.onGloballyPositioned { toolbarAnchorCoords = it },
+    ) {
+      SelectionContainer(
+        state = selectionState,
+        modifier =
+          Modifier.onGloballyPositioned { coords -> containerCoords = coords }
+            .readerSelectionContextMenu(
+              enabled = selectionState.selectedTexts.isNotEmpty(),
+              highlightLabel = highlightLabel,
+              addNoteLabel = addNoteLabel,
+              onHighlight = { currentOnHighlight(currentLastUsedColor, false) },
+              onAddNote = { currentOnHighlight(currentLastUsedColor, true) },
+            )
+            .pointerInput(Unit) {
+              awaitPointerEventScope {
+                while (true) {
+                  val event = awaitPointerEvent(PointerEventPass.Initial)
+                  if (
+                    (event.type == PointerEventType.Press ||
+                      event.type == PointerEventType.Scroll) && currentActiveHighlightPill != null
+                  ) {
+                    currentOnDismissActiveHighlightPill()
+                  }
+                  if (platform !is Platform.Desktop) continue
+                  val change = event.changes.firstOrNull() ?: continue
+                  val coords = containerCoords?.takeIf { it.isAttached } ?: continue
+                  val posInRoot = coords.localToRoot(change.position)
+                  when (event.type) {
+                    PointerEventType.Press -> {
+                      isPointerPressed = true
+                      lastPointerDownInRoot = posInRoot
+                    }
+                    PointerEventType.Release -> {
+                      isPointerPressed = false
+                      val downPos = lastPointerDownInRoot ?: posInRoot
+                      if (selectionState.selectedTexts.isNotEmpty()) {
+                        desktopSelectionAnchor =
+                          Rect(
+                            left = minOf(downPos.x, posInRoot.x),
+                            top = minOf(downPos.y, posInRoot.y),
+                            right = maxOf(downPos.x, posInRoot.x),
+                            bottom = maxOf(downPos.y, posInRoot.y),
+                          )
+                      } else {
+                        desktopSelectionAnchor = null
+                      }
+                    }
+                    PointerEventType.Scroll -> {
+                      desktopSelectionAnchor = null
+                    }
+                    else -> Unit
+                  }
+                }
+              }
+            },
       ) {
-        content(updateContentWidth)
+        CompositionLocalProvider(
+          LocalOnImageClick provides onImageClick,
+          LocalOnVideoClick provides onVideoClick,
+          LocalMarkdownComponents provides markdownComponents,
+          LocalReferenceLinkHandler provides referenceLinkHandler,
+          LocalMarkdownPadding provides padding,
+          LocalMarkdownDimens provides dimens,
+          LocalImageTransformer provides CoilMarkdownTransformer,
+          LocalMarkdownAnnotator provides annotator,
+          LocalMarkdownAnimations provides ReaderMarkdownAnimations,
+          LocalMarkdownColors provides colors,
+          LocalMarkdownTypography provides typography,
+          LocalMarkdownAnnotatorSettings provides annotatorSettings,
+          LocalMarkdownTextColorProducer provides markdownTextColorProducer,
+          LocalReaderContentWidth provides readerContentWidthProvider,
+          LocalReaderFindPresentation provides findPresentation,
+          LocalReaderHighlightsPresentation provides highlightsPresentation,
+        ) {
+          content(updateContentWidth)
+        }
+      }
+
+      toolbarProvider.ContextMenu {
+        checkNotNull(toolbarAnchorCoords) { "Reader selection anchor coordinates not measured" }
+      }
+
+      val showDesktopPill =
+        platform is Platform.Desktop &&
+          !isPointerPressed &&
+          selectionState.selectedTexts.isNotEmpty() &&
+          desktopSelectionAnchor != null
+      if (showDesktopPill) {
+        ReaderSelectionPillPopup(
+          anchorBoundsInWindow = desktopSelectionAnchor!!,
+          isDarkTheme = isDarkTheme,
+          onColorSelected = { color ->
+            val bounds = desktopSelectionAnchor!!
+            currentOnHighlightForPill(color, bounds) { desktopSelectionAnchor = null }
+          },
+          onAddNote = {
+            desktopSelectionAnchor = null
+            currentOnHighlight(currentLastUsedColor, true)
+          },
+          onCopy = {
+            desktopSelectionAnchor = null
+            copySelection()
+          },
+          onShare = {
+            desktopSelectionAnchor = null
+            shareSelection()
+          },
+          onDismiss = { desktopSelectionAnchor = null },
+        )
+      }
+
+      val activePill = activeHighlightPill
+      if (activePill != null && selectionState.selectedTexts.isEmpty()) {
+        ReaderSelectionPillPopup(
+          anchorBoundsInWindow = activePill.anchorBoundsInWindow,
+          isDarkTheme = isDarkTheme,
+          selectedColor = activePill.highlight.color,
+          onColorSelected = currentOnActiveHighlightColorChange,
+          onAddNote = { currentOnActiveHighlightAddNote(activePill.highlight) },
+          onCopy = {
+            copyText(activePill.highlight.exactText)
+            currentOnDismissActiveHighlightPill()
+          },
+          onShare = {
+            shareText(activePill.highlight.exactText)
+            currentOnDismissActiveHighlightPill()
+          },
+          onDelete = { currentOnActiveHighlightDelete(activePill.highlight.id) },
+          onDismiss = currentOnDismissActiveHighlightPill,
+        )
       }
     }
   }

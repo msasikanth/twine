@@ -234,7 +234,9 @@ internal fun PostHeader(
           onTogglePostReadClick = onMarkAsUnread,
           showDropdown = showDropdown,
           alwaysShowMarkAsUnread = true,
-          hideMarkAsOptions = fromScreen == ReaderScreenArgs.FromScreen.Bookmarks,
+          hideMarkAsOptions =
+            fromScreen == ReaderScreenArgs.FromScreen.Bookmarks ||
+              fromScreen == ReaderScreenArgs.FromScreen.Highlights,
           config = ReaderPostMetadataConfig,
           onDropdownChange = { showDropdown = it },
           onSourceClick = {},

@@ -14,9 +14,20 @@
  * limitations under the License.
  *
  */
+package dev.sasikanth.rss.reader.highlights
 
-package dev.sasikanth.rss.reader.bookmarks
+import dev.sasikanth.rss.reader.core.model.local.PostHighlight
+import dev.sasikanth.rss.reader.core.model.local.PostNote
 
-sealed interface BookmarksEffect
+sealed interface HighlightsEffect {
+  data object ExportSucceeded : HighlightsEffect
 
-data class OpenLink(val link: String) : BookmarksEffect
+  data object ExportFailed : HighlightsEffect
+
+  data class ShowDeleteHighlightUndo(val highlight: PostHighlight) : HighlightsEffect
+
+  data class ShowDeletePostAnnotationsUndo(
+    val highlights: List<PostHighlight>,
+    val postNote: PostNote?,
+  ) : HighlightsEffect
+}

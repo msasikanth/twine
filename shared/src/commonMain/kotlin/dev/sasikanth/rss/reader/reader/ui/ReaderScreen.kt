@@ -111,6 +111,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
@@ -146,6 +147,7 @@ import dev.sasikanth.rss.reader.components.PageIndicatorState
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
+import dev.sasikanth.rss.reader.core.model.local.PostHighlight
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
@@ -176,7 +178,9 @@ import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ui.ArticleTtsVoiceMenuButton
 import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderFindScrollRequest
+import dev.sasikanth.rss.reader.reader.page.ui.ReaderHighlightScrollRequest
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderPage
+import dev.sasikanth.rss.reader.reader.page.ui.ReaderPageAnnotationsContext
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderPageFindContext
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderSleepTimerContent
 import dev.sasikanth.rss.reader.reader.page.ui.toSleepTimerUiState
@@ -187,11 +191,14 @@ import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.CollapseContent
 import dev.sasikanth.rss.reader.resources.icons.ExpandContent
+import dev.sasikanth.rss.reader.resources.icons.Notes
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.share.LocalShareHandler
+import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AmbientSourceEntry
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
@@ -236,6 +243,7 @@ import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import dev.sasikanth.rss.reader.utils.ShortcutScope
 import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
 import dev.sasikanth.rss.reader.utils.matchesPrimaryShortcut
+import dev.sasikanth.rss.reader.utils.toClipEntry
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
@@ -254,8 +262,14 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.articleTtsNoContent
 import twine.shared.generated.resources.buttonClose
 import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.highlightCopied
+import twine.shared.generated.resources.highlightSaved
+import twine.shared.generated.resources.highlightsExportCopied
+import twine.shared.generated.resources.highlightsExportFailed
+import twine.shared.generated.resources.highlightsExportSuccess
 import twine.shared.generated.resources.keyboardShortcutsNextPost
 import twine.shared.generated.resources.keyboardShortcutsPreviousPost
+import twine.shared.generated.resources.notesTitle
 import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.readerCollapseScreen
 import twine.shared.generated.resources.readerExpandScreen
@@ -314,8 +328,27 @@ internal fun ReaderScreen(
   val pageScrollStates = remember { mutableStateMapOf<String, LazyListState>() }
   val enrichedPodcastArtworkUrls = remember { mutableStateMapOf<String, String>() }
   val pageFindContexts = remember { mutableStateMapOf<String, ReaderPageFindContext>() }
+  val pageAnnotationsContexts = remember {
+    mutableStateMapOf<String, ReaderPageAnnotationsContext>()
+  }
+  val clipboard = LocalClipboard.current
+  val shareHandler = LocalShareHandler.current
   val readerOwnerToken = remember { Any() }
   var isFindOpen by remember { mutableStateOf(false) }
+  var showAnnotationsSheet by remember { mutableStateOf(false) }
+  var editingHighlight by remember { mutableStateOf<PostHighlight?>(null) }
+  var autoFocusEditingNote by remember { mutableStateOf(false) }
+  var pendingJumpHighlightId by rememberSaveable { mutableStateOf(state.initialHighlightId) }
+  var pendingJumpPostId by rememberSaveable {
+    mutableStateOf<String?>(if (state.initialHighlightId != null) state.activePostId else null)
+  }
+  var highlightScrollToken by remember { mutableLongStateOf(0L) }
+  var highlightScrollRequest by remember { mutableStateOf<ReaderHighlightScrollRequest?>(null) }
+  val highlightSavedLabel = stringResource(Res.string.highlightSaved)
+  val highlightCopiedLabel = stringResource(Res.string.highlightCopied)
+  val exportCopiedLabel = stringResource(Res.string.highlightsExportCopied)
+  val exportSuccessLabel = stringResource(Res.string.highlightsExportSuccess)
+  val exportFailedLabel = stringResource(Res.string.highlightsExportFailed)
   val findQueryState = rememberTextFieldState()
   var findFocusRequestTick by remember { mutableIntStateOf(0) }
   var activeFindMatchIndex by remember { mutableIntStateOf(-1) }
@@ -860,11 +893,44 @@ internal fun ReaderScreen(
       val settledPageViewModel = settledPost?.let { pageViewModelFactory.invoke(it) }
 
       val settledFindContext = settledPost?.id?.let { pageFindContexts[it] }
+      val settledAnnotationsContext = settledPost?.id?.let { pageAnnotationsContexts[it] }
+      val settledHasAnnotations =
+        settledAnnotationsContext != null &&
+          (settledAnnotationsContext.highlights.isNotEmpty() ||
+            !settledAnnotationsContext.postNote?.note.isNullOrBlank())
+
+      LaunchedEffect(
+        pendingJumpHighlightId,
+        pendingJumpPostId,
+        settledPost?.id,
+        settledAnnotationsContext?.resolvedTargetsById,
+      ) {
+        val jumpId = pendingJumpHighlightId ?: return@LaunchedEffect
+        val postId = settledPost?.id ?: return@LaunchedEffect
+        if (postId != pendingJumpPostId) return@LaunchedEffect
+        val target = settledAnnotationsContext?.resolvedTargetsById?.get(jumpId)
+        if (target != null) {
+          highlightScrollRequest =
+            ReaderHighlightScrollRequest(
+              token = ++highlightScrollToken,
+              highlightId = jumpId,
+              target = target,
+            )
+          pendingJumpHighlightId = null
+          pendingJumpPostId = null
+        }
+      }
+
       var lastFindPostId by remember { mutableStateOf<String?>(null) }
       LaunchedEffect(settledPost?.id) {
         val nextId = settledPost?.id
-        if (lastFindPostId != null && lastFindPostId != nextId && isFindOpen) {
-          closeFindInArticle()
+        if (lastFindPostId != null && lastFindPostId != nextId) {
+          if (isFindOpen) {
+            closeFindInArticle()
+          }
+          editingHighlight = null
+          showAnnotationsSheet = false
+          highlightScrollRequest = null
         }
         lastFindPostId = nextId
       }
@@ -1223,6 +1289,22 @@ internal fun ReaderScreen(
                 Key.V -> openCurrentInBrowser()
                 Key.S -> toggleReaderSettingsPanel()
                 Key.F -> toggleCurrentFullArticle()
+                Key.H ->
+                  settledAnnotationsContext?.let { ctx ->
+                    if (ctx.hasActiveSelection()) {
+                      ctx.triggerHighlightFromSelection(state.lastUsedHighlightColor, false)
+                    } else {
+                      false
+                    }
+                  } ?: false
+                Key.N ->
+                  settledAnnotationsContext?.let { ctx ->
+                    if (ctx.hasActiveSelection()) {
+                      ctx.triggerHighlightFromSelection(state.lastUsedHighlightColor, true)
+                    } else {
+                      false
+                    }
+                  } ?: false
                 Key.PageDown -> scrollCurrentArticle(true)
                 Key.PageUp -> scrollCurrentArticle(false)
                 Key.Spacebar ->
@@ -1502,6 +1584,20 @@ internal fun ReaderScreen(
                       verticalAlignment = Alignment.CenterVertically,
                     ) {
                       CircularIconButton(
+                        icon = TwineIcons.Notes,
+                        label = stringResource(Res.string.notesTitle),
+                        backgroundColor =
+                          if (settledHasAnnotations) colorScheme.inverseSurface else null,
+                        contentColor =
+                          if (settledHasAnnotations) colorScheme.inverseOnSurface else null,
+                        onClick = {
+                          if (settledPost != null) {
+                            promoteAutoSelected()
+                            showAnnotationsSheet = true
+                          }
+                        },
+                      )
+                      CircularIconButton(
                         icon = TwineIcons.Search,
                         label = stringResource(Res.string.readerFindInArticle),
                         onClick = { openFindInArticle() },
@@ -1747,6 +1843,7 @@ internal fun ReaderScreen(
                           pageScrollStates.remove(readerPost.id)
                           enrichedPodcastArtworkUrls.remove(readerPost.id)
                           pageFindContexts.remove(readerPost.id)
+                          pageAnnotationsContexts.remove(readerPost.id)
                         }
                       }
 
@@ -1870,6 +1967,34 @@ internal fun ReaderScreen(
                         onFindContextUpdated = { context ->
                           pageFindContexts[context.postId] = context
                         },
+                        lastUsedHighlightColor = state.lastUsedHighlightColor,
+                        onLastUsedHighlightColorChange = { color ->
+                          viewModel.dispatch(ReaderEvent.UpdateLastUsedHighlightColor(color))
+                        },
+                        highlightScrollRequest =
+                          if (isCurrentSettledPage) highlightScrollRequest else null,
+                        onHighlightClick = { highlight, _ ->
+                          autoFocusEditingNote = false
+                          editingHighlight = highlight
+                        },
+                        onHighlightCreated = { saved, openNote ->
+                          if (openNote) {
+                            autoFocusEditingNote = true
+                            editingHighlight = saved
+                          } else {
+                            coroutineScope.launch {
+                              snackbarHostState.showSnackbar(highlightSavedLabel)
+                            }
+                          }
+                        },
+                        onAnnotationsContextUpdated = { ctx ->
+                          pageAnnotationsContexts[ctx.postId] = ctx
+                        },
+                        onSelectionFeedback = {
+                          coroutineScope.launch {
+                            snackbarHostState.showSnackbar(highlightCopiedLabel)
+                          }
+                        },
                       )
                     }
                   }
@@ -1931,6 +2056,116 @@ internal fun ReaderScreen(
                 articleTtsVoiceId = state.articleTtsVoiceId,
                 articleTtsVoices = state.articleTtsVoices,
                 overriddenDarkColorScheme = overriddenDarkColorScheme,
+              )
+            }
+
+            if (showAnnotationsSheet && settledPost != null && settledPageViewModel != null) {
+              val ctx = settledAnnotationsContext
+              ReaderAnnotationsSheet(
+                postId = settledPost.id,
+                postNote = ctx?.postNote,
+                highlights = ctx?.highlights.orEmpty(),
+                unmatchedHighlightIds = ctx?.unmatchedHighlightIds.orEmpty(),
+                exportFormat = state.markdownExportFormat,
+                isDarkTheme = isDarkTheme,
+                onSavePostNote = { note -> settledPageViewModel.savePostNote(note) },
+                onHighlightClick = { highlight ->
+                  showAnnotationsSheet = false
+                  val target = ctx?.resolvedTargetsById?.get(highlight.id)
+                  if (target != null) {
+                    highlightScrollRequest =
+                      ReaderHighlightScrollRequest(
+                        token = ++highlightScrollToken,
+                        highlightId = highlight.id,
+                        target = target,
+                      )
+                  } else {
+                    pendingJumpPostId = settledPost.id
+                    pendingJumpHighlightId = highlight.id
+                    settledPageViewModel.showFullArticleIfNeeded()
+                  }
+                },
+                onEditHighlight = { highlight ->
+                  showAnnotationsSheet = false
+                  autoFocusEditingNote = true
+                  editingHighlight = highlight
+                },
+                onExportFormatChange = { format ->
+                  viewModel.dispatch(ReaderEvent.UpdateMarkdownExportFormat(format))
+                },
+                onCopyMarkdown = {
+                  coroutineScope.launch {
+                    val md =
+                      viewModel.markdownAnnotationsExporter.formatSinglePost(
+                        postId = settledPost.id,
+                        format = state.markdownExportFormat,
+                      )
+                    if (md != null) {
+                      clipboard.setClipEntry(md.toClipEntry())
+                      snackbarHostState.showSnackbar(exportCopiedLabel)
+                    }
+                  }
+                },
+                onSaveMarkdownFile = {
+                  coroutineScope.launch {
+                    val saved =
+                      runCatching {
+                          viewModel.markdownAnnotationsExporter.exportSinglePostToFile(
+                            postId = settledPost.id,
+                            format = state.markdownExportFormat,
+                          )
+                        }
+                        .getOrDefault(false)
+                    if (saved) {
+                      snackbarHostState.showSnackbar(exportSuccessLabel)
+                    }
+                  }
+                },
+                onShareMarkdown = {
+                  coroutineScope.launch {
+                    val md =
+                      viewModel.markdownAnnotationsExporter.formatSinglePost(
+                        postId = settledPost.id,
+                        format = state.markdownExportFormat,
+                      )
+                    if (md != null) {
+                      if (shareHandler.share(md) == ShareResult.CopiedToClipboard) {
+                        snackbarHostState.showSnackbar(exportCopiedLabel)
+                      }
+                    } else {
+                      snackbarHostState.showSnackbar(exportFailedLabel)
+                    }
+                  }
+                },
+                onDismiss = { showAnnotationsSheet = false },
+              )
+            }
+
+            val currentEditingHighlight = editingHighlight
+            if (currentEditingHighlight != null && settledPageViewModel != null) {
+              ReaderHighlightEditorSheet(
+                highlight = currentEditingHighlight,
+                isDarkTheme = isDarkTheme,
+                autoFocusNote = autoFocusEditingNote,
+                onColorChange = { newColor ->
+                  settledPageViewModel.updateHighlightColor(currentEditingHighlight.id, newColor)
+                  editingHighlight = currentEditingHighlight.copy(color = newColor)
+                  viewModel.dispatch(ReaderEvent.UpdateLastUsedHighlightColor(newColor))
+                },
+                onSaveNote = { newNote ->
+                  settledPageViewModel.updateHighlightNote(currentEditingHighlight.id, newNote)
+                },
+                onCopyQuote = { quote ->
+                  coroutineScope.launch {
+                    clipboard.setClipEntry(quote.toClipEntry())
+                    snackbarHostState.showSnackbar(highlightCopiedLabel)
+                  }
+                },
+                onDelete = {
+                  settledPageViewModel.deleteHighlight(currentEditingHighlight.id)
+                  editingHighlight = null
+                },
+                onDismiss = { editingHighlight = null },
               )
             }
           }
