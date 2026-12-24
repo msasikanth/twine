@@ -87,7 +87,8 @@ WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
 updateSearchBody:
 UPDATE post_search
 SET body = :body
-WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
+WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id)
+  AND body != :body;
 
 updateSearchAuthors:
 UPDATE post_search
@@ -106,6 +107,11 @@ WHERE postId = :postId;
 insertPostAuthor:
 INSERT OR REPLACE INTO postAuthor(postId, name, normalizedName)
 VALUES (:postId, :name, :normalizedName);
+
+postAuthorsByPostIds:
+SELECT postId, normalizedName
+FROM postAuthor
+WHERE postId IN :postIds;
 
 postMediaMetadataByIds:
 SELECT DISTINCT id, audioUrl, link, contentType
@@ -126,7 +132,6 @@ FROM postAuthor pa
 INNER JOIN post p ON p.id = pa.postId
 INNER JOIN feed f ON p.sourceId = f.id
 WHERE f.isDeleted = 0
-  AND (p.flags & 4) == 0
   AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
   AND (
@@ -153,7 +158,6 @@ INNER JOIN feed f ON p.sourceId = f.id
 INNER JOIN postAuthor pa ON pa.postId = p.id
 WHERE ps.post_search MATCH :searchQuery
   AND f.isDeleted = 0
-  AND (p.flags & 4) == 0
   AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
   AND (
@@ -176,7 +180,6 @@ INNER JOIN post p ON p.id = ps.id
 INNER JOIN feed f ON p.sourceId = f.id
 WHERE ps.post_search MATCH :searchQuery
   AND f.isDeleted = 0
-  AND (p.flags & 4) == 0
   AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
   AND (
@@ -228,7 +231,6 @@ INNER JOIN feed ON post.sourceId == feed.id
 LEFT JOIN postContent pc ON post.id == pc.id
 WHERE post_search MATCH :searchQuery
   AND feed.isDeleted = 0
-  AND (post.flags & 4) == 0
   AND (:isSourceIdsEmpty OR post.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0)
   AND (
@@ -258,7 +260,6 @@ SELECT COUNT(*) FROM (
   FROM post p
   INNER JOIN feed f ON p.sourceId = f.id
   WHERE f.isDeleted = 0
-    AND (p.flags & 4) == 0
     AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
     AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
     AND (
@@ -307,7 +308,6 @@ FROM post
 INNER JOIN feed ON post.sourceId == feed.id
 LEFT JOIN postContent pc ON post.id == pc.id
 WHERE feed.isDeleted = 0
-  AND (post.flags & 4) == 0
   AND (:isSourceIdsEmpty OR post.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0)
   AND (

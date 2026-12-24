@@ -106,6 +106,31 @@ class SourceRepository(
       .mapToOneOrNull(dispatchersProvider.databaseRead)
   }
 
+  fun activeSourceNames(): Flow<Map<String, String>> {
+    return sourceQueries
+      .activeSourceNames { id, name -> id to name }
+      .asFlow()
+      .mapToList(dispatchersProvider.databaseRead)
+      .map { it.toMap() }
+  }
+
+  fun searchSources(searchQuery: String): PagingSource<Int, Source> {
+    val escapedQuery =
+      searchQuery.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return ReadOnlyQueryPagingSource(
+      countQuery = sourceQueries.searchSourcesCount(searchQuery = escapedQuery),
+      context = dispatchersProvider.databaseRead,
+      queryProvider = { limit, offset ->
+        sourceQueries.searchSources(
+          searchQuery = escapedQuery,
+          limit = limit,
+          offset = offset,
+          mapper = ::mapToSource,
+        )
+      },
+    )
+  }
+
   fun feedGroups(
     postsAfter: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,

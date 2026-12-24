@@ -108,6 +108,7 @@ import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.CopyLink
 import dev.sasikanth.rss.reader.resources.icons.DeleteOutline
 import dev.sasikanth.rss.reader.resources.icons.Edit
+import dev.sasikanth.rss.reader.resources.icons.FilterList
 import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.Website
@@ -128,7 +129,9 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.actionDelete
 import twine.shared.generated.resources.alwaysFetchSourceArticle
+import twine.shared.generated.resources.blockedWords
 import twine.shared.generated.resources.buttonCancel
+import twine.shared.generated.resources.contentFiltersActiveCount
 import twine.shared.generated.resources.delete
 import twine.shared.generated.resources.enableNotifications
 import twine.shared.generated.resources.feedEditUrlAction
@@ -167,6 +170,7 @@ fun FeedInfoBottomSheet(
   dismiss: () -> Unit,
   modifier: Modifier = Modifier,
   openFeedHealth: (() -> Unit)? = null,
+  openBlockedWords: ((feedId: String, openAddSheet: Boolean) -> Unit)? = null,
 ) {
   val state by feedViewModel.state.collectAsStateWithLifecycle()
 
@@ -194,6 +198,7 @@ fun FeedInfoBottomSheet(
         state = state,
         dispatch = feedViewModel::dispatch,
         openFeedHealth = openFeedHealth,
+        openBlockedWords = openBlockedWords,
       )
     }
   }
@@ -204,6 +209,7 @@ internal fun FeedInfoSheetContent(
   state: FeedState,
   dispatch: (FeedEvent) -> Unit,
   openFeedHealth: (() -> Unit)? = null,
+  openBlockedWords: ((feedId: String, openAddSheet: Boolean) -> Unit)? = null,
   initialStep: FeedInfoStep = FeedInfoStep.Details,
 ) {
   val feed = state.feed
@@ -326,6 +332,15 @@ internal fun FeedInfoSheetContent(
                   onValueChanged = { newValue, feedId ->
                     dispatch(FeedEvent.OnEnableNotificationsChanged(newValue, feedId))
                   },
+                )
+              }
+
+              if (openBlockedWords != null) {
+                Divider(horizontalInsets = HORIZONTAL_PADDING)
+
+                ContentFiltersRow(
+                  activeCount = state.activeContentFiltersCount,
+                  onClick = { openBlockedWords(feed.id, state.scopedContentFiltersCount == 0) },
                 )
               }
 
@@ -938,6 +953,48 @@ private fun FeedOptionSwitch(
       modifier = modifier,
       checked = checkedState,
       onCheckedChange = { newValue -> onValueChanged(newValue) },
+    )
+  }
+}
+
+@Composable
+private fun ContentFiltersRow(
+  activeCount: Int,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .clickable(onClick = onClick)
+        .padding(vertical = 12.dp, horizontal = HORIZONTAL_PADDING),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text(
+        text = stringResource(Res.string.blockedWords),
+        color = AppTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.titleMedium,
+      )
+
+      if (activeCount > 0) {
+        Text(
+          text =
+            pluralStringResource(Res.plurals.contentFiltersActiveCount, activeCount, activeCount),
+          color = AppTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodySmall,
+        )
+      }
+    }
+
+    Spacer(Modifier.width(16.dp))
+
+    Icon(
+      imageVector = TwineIcons.FilterList,
+      contentDescription = null,
+      tint = AppTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.requiredSize(20.dp),
     )
   }
 }

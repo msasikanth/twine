@@ -58,10 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
@@ -77,7 +74,7 @@ import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.MarkdownExportFormat
 import dev.sasikanth.rss.reader.core.model.local.PostHighlight
 import dev.sasikanth.rss.reader.core.model.local.PostNote
-import dev.sasikanth.rss.reader.reader.highlights.fillColor
+import dev.sasikanth.rss.reader.reader.highlights.HighlightedQuoteText
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.Copy
 import dev.sasikanth.rss.reader.resources.icons.Download
@@ -183,11 +180,10 @@ internal fun ReaderAnnotationsSheet(
       modifier =
         Modifier.fillMaxWidth()
           .heightIn(max = 560.dp)
-          .padding(horizontal = 24.dp)
           .padding(top = if (platform is Platform.Desktop) 0.dp else 4.dp, bottom = 24.dp)
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -259,6 +255,7 @@ internal fun ReaderAnnotationsSheet(
       Box(
         modifier =
           Modifier.fillMaxWidth()
+            .padding(horizontal = 24.dp)
             .clip(ArticleNoteFieldShape)
             .background(translucentStyles.default.background)
             .border(1.dp, translucentStyles.default.outline, ArticleNoteFieldShape)
@@ -284,7 +281,7 @@ internal fun ReaderAnnotationsSheet(
 
       AnimatedVisibility(visible = isDirty) {
         Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 10.dp),
           horizontalArrangement = Arrangement.End,
         ) {
           InverseButton(
@@ -299,7 +296,10 @@ internal fun ReaderAnnotationsSheet(
       }
 
       Spacer(Modifier.height(16.dp))
-      HorizontalDivider(color = colorScheme.outlineVariant)
+      HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 24.dp),
+        color = colorScheme.outlineVariant,
+      )
       Spacer(Modifier.height(12.dp))
 
       if (highlights.isEmpty()) {
@@ -307,13 +307,14 @@ internal fun ReaderAnnotationsSheet(
           text = stringResource(Res.string.highlightsPlaceholder),
           style = MaterialTheme.typography.bodyMedium,
           color = colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(vertical = 12.dp),
+          modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
         )
       } else {
         Text(
           text = "${stringResource(Res.string.highlightsTitle)} · ${highlights.size}",
           style = MaterialTheme.typography.labelMedium,
           color = colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 24.dp),
         )
         Spacer(Modifier.height(8.dp))
 
@@ -343,7 +344,7 @@ internal fun ReaderAnnotationsSheet(
                       flushSave()
                       onHighlightClick(highlight)
                     }
-                    .padding(vertical = 12.dp),
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
@@ -351,16 +352,10 @@ internal fun ReaderAnnotationsSheet(
                   modifier = Modifier.weight(1f),
                   verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                  val tintedQuote =
-                    remember(highlight.exactText, highlight.color, isDarkTheme) {
-                      buildAnnotatedString {
-                        withStyle(SpanStyle(background = highlight.color.fillColor(isDarkTheme))) {
-                          append(highlight.exactText)
-                        }
-                      }
-                    }
-                  Text(
-                    text = tintedQuote,
+                  HighlightedQuoteText(
+                    text = highlight.exactText,
+                    highlightColor = highlight.color,
+                    isDarkTheme = isDarkTheme,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorScheme.onSurface,
                     maxLines = 4,
@@ -396,7 +391,10 @@ internal fun ReaderAnnotationsSheet(
               }
 
               if (index < highlights.lastIndex) {
-                HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
+                HorizontalDivider(
+                  modifier = Modifier.padding(horizontal = 24.dp),
+                  color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
               }
             }
           }

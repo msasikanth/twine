@@ -26,6 +26,7 @@ import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.Query
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.cash.sqldelight.paging3.QueryPagingSource
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
@@ -229,6 +230,13 @@ class AndroidPagingAndSearchDeviceTest {
         SearchIndexBackfillCoordinator(
           postContentQueries = db.postContentQueries,
           postSearchFTSQueries = db.postSearchFTSQueries,
+          blockedWordsQueries = db.blockedWordsQueries,
+          postQueries = db.postQueries,
+          feedGroupFeedQueries = db.feedGroupFeedQueries,
+          widgetUpdater =
+            object : WidgetUpdater {
+              override fun updateUnreadWidget() = Unit
+            },
           transactionRunner = TransactionRunner(db),
           sqlDriver = driver,
           readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),

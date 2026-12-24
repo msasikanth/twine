@@ -17,9 +17,14 @@
 
 package dev.sasikanth.rss.reader.reader.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -45,12 +50,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -63,6 +76,7 @@ import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.reader.highlights.onSwatchColor
 import dev.sasikanth.rss.reader.reader.highlights.swatchColor
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.Copy
@@ -74,6 +88,8 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
 import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
+import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
+import dev.sasikanth.rss.reader.utils.matchesPrimaryShortcut
 import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.Channel
 import org.jetbrains.compose.resources.stringResource
@@ -124,6 +140,9 @@ internal class ReaderTextContextMenuProvider(
   private val mutatorMutex = MutatorMutex()
   private var activeSession: SessionImpl? by mutableStateOf(null)
 
+  val isActive: Boolean
+    get() = activeSession != null
+
   override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
     val localSession = SessionImpl(dataProvider)
     mutatorMutex.mutate {
@@ -171,9 +190,10 @@ internal fun ReaderSelectionPillPopup(
   onDismiss: () -> Unit,
   selectedColor: HighlightColor? = null,
   onDelete: (() -> Unit)? = null,
+  dismissOnOutsideClickAndBack: Boolean = true,
 ) {
   val density = LocalDensity.current
-  val marginPx = with(density) { 10.dp.roundToPx() }
+  val marginPx = with(density) { 8.dp.roundToPx() }
   val screenPadPx = with(density) { 12.dp.roundToPx() }
   val shadowHorizontalBleedPx = with(density) { ShadowHorizontalBleed.roundToPx() }
   val shadowTopBleedPx = with(density) { ShadowTopBleed.roundToPx() }
@@ -190,11 +210,14 @@ internal fun ReaderSelectionPillPopup(
         val pillHeight =
           (popupContentSize.height - shadowTopBleedPx - shadowBottomBleedPx).coerceAtLeast(1)
         val centerX = ((anchorBoundsInWindow.left + anchorBoundsInWindow.right) / 2f).roundToInt()
-        val pillX =
-          (centerX - pillWidth / 2).coerceIn(
-            screenPadPx,
-            (windowSize.width - pillWidth - screenPadPx).coerceAtLeast(screenPadPx),
-          )
+        val minX = maxOf(screenPadPx, anchorBounds.left + screenPadPx)
+        val maxX =
+          minOf(
+              windowSize.width - pillWidth - screenPadPx,
+              anchorBounds.right - pillWidth - screenPadPx,
+            )
+            .coerceAtLeast(minX)
+        val pillX = (centerX - pillWidth / 2).coerceIn(minX, maxX)
         val aboveY = anchorBoundsInWindow.top.roundToInt() - pillHeight - marginPx
         val belowY = anchorBoundsInWindow.bottom.roundToInt() + marginPx
         val pillY =
@@ -213,16 +236,43 @@ internal fun ReaderSelectionPillPopup(
   Popup(
     popupPositionProvider = positionProvider,
     onDismissRequest = onDismiss,
-    properties = PopupProperties(focusable = false, clippingEnabled = false),
+    properties =
+      PopupProperties(
+        focusable = dismissOnOutsideClickAndBack,
+        dismissOnBackPress = dismissOnOutsideClickAndBack,
+        dismissOnClickOutside = dismissOnOutsideClickAndBack,
+        clippingEnabled = false,
+      ),
   ) {
     Box(
       modifier =
-        Modifier.padding(
-          start = ShadowHorizontalBleed,
-          top = ShadowTopBleed,
-          end = ShadowHorizontalBleed,
-          bottom = ShadowBottomBleed,
-        )
+        Modifier.then(
+            if (dismissOnOutsideClickAndBack) {
+              Modifier.onPreviewKeyEvent { event ->
+                  if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                  when {
+                    event.key == Key.Escape && !event.hasAnyShortcutModifierPressed -> {
+                      onDismiss()
+                      true
+                    }
+                    event.matchesPrimaryShortcut(Key.C, requireShift = false) -> {
+                      onCopy()
+                      true
+                    }
+                    else -> false
+                  }
+                }
+                .pointerInput(onDismiss) { detectTapGestures(onTap = { onDismiss() }) }
+            } else {
+              Modifier
+            }
+          )
+          .padding(
+            start = ShadowHorizontalBleed,
+            top = ShadowTopBleed,
+            end = ShadowHorizontalBleed,
+            bottom = ShadowBottomBleed,
+          )
     ) {
       ReaderSelectionPill(
         isDarkTheme = isDarkTheme,
@@ -272,44 +322,21 @@ internal fun ReaderSelectionPill(
           isDarkTheme = isDarkTheme,
           colorProvider = { colorScheme.outlineVariant },
         )
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = {},
+        )
         .padding(horizontal = 10.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(0.dp),
   ) {
-    HighlightColor.entries.forEach { color ->
-      val label = color.labelString()
-      val isSelected = color == selectedColor
-      ActionTooltip(label = label) {
-        Box(
-          modifier =
-            Modifier.size(36.dp)
-              .clip(CircleShape)
-              .semantics {
-                role = Role.Button
-                contentDescription = label
-              }
-              .clickable { onColorSelected(color) },
-          contentAlignment = Alignment.Center,
-        ) {
-          Box(
-            modifier =
-              Modifier.size(if (isSelected) 24.dp else 22.dp)
-                .clip(CircleShape)
-                .background(color.swatchColor(isDarkTheme)),
-            contentAlignment = Alignment.Center,
-          ) {
-            if (isSelected) {
-              Icon(
-                imageVector = TwineIcons.Check,
-                contentDescription = null,
-                tint = if (isDarkTheme) colorScheme.surface else colorScheme.onSurface,
-                modifier = Modifier.size(14.dp),
-              )
-            }
-          }
-        }
-      }
-    }
+    HighlightColorPicker(
+      selectedColor = selectedColor,
+      isDarkTheme = isDarkTheme,
+      onColorSelected = onColorSelected,
+      horizontalSpacing = 2.dp,
+    )
 
     Box(
       modifier =
@@ -348,6 +375,97 @@ internal fun ReaderSelectionPill(
         tint = colorScheme.error,
         onClick = onDelete,
       )
+    }
+  }
+}
+
+@Composable
+internal fun HighlightColorPicker(
+  selectedColor: HighlightColor?,
+  isDarkTheme: Boolean,
+  onColorSelected: (HighlightColor) -> Unit,
+  modifier: Modifier = Modifier,
+  horizontalSpacing: Dp = 4.dp,
+) {
+  Row(
+    modifier = modifier,
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+  ) {
+    HighlightColor.entries.forEach { color ->
+      HighlightColorSwatch(
+        color = color,
+        selected = color == selectedColor,
+        isDarkTheme = isDarkTheme,
+        onClick = { onColorSelected(color) },
+      )
+    }
+  }
+}
+
+@Composable
+private fun HighlightColorSwatch(
+  color: HighlightColor,
+  selected: Boolean,
+  isDarkTheme: Boolean,
+  onClick: () -> Unit,
+) {
+  val label = color.labelString()
+  val borderWidth by animateDpAsState(if (selected) 2.dp else 1.dp)
+  val borderColor by
+    animateColorAsState(
+      if (selected) AppTheme.colorScheme.outline else AppTheme.colorScheme.outlineVariant
+    )
+
+  ActionTooltip(label = label) {
+    Box(
+      modifier =
+        Modifier.size(36.dp)
+          .clip(CircleShape)
+          .semantics {
+            role = Role.RadioButton
+            this.selected = selected
+            contentDescription = label
+          }
+          .clickable(onClick = onClick),
+      contentAlignment = Alignment.Center,
+    ) {
+      Box(
+        modifier =
+          Modifier.size(30.dp)
+            .then(
+              if (selected) {
+                Modifier.border(borderWidth, borderColor, CircleShape)
+              } else {
+                Modifier
+              }
+            ),
+        contentAlignment = Alignment.Center,
+      ) {
+        Box(
+          modifier =
+            Modifier.size(22.dp)
+              .clip(CircleShape)
+              .background(color.swatchColor(isDarkTheme))
+              .then(
+                if (!selected) {
+                  Modifier.border(borderWidth, borderColor, CircleShape)
+                } else {
+                  Modifier
+                }
+              ),
+          contentAlignment = Alignment.Center,
+        ) {
+          if (selected) {
+            Icon(
+              imageVector = TwineIcons.Check,
+              contentDescription = null,
+              tint = color.onSwatchColor(isDarkTheme),
+              modifier = Modifier.size(14.dp),
+            )
+          }
+        }
+      }
     }
   }
 }

@@ -185,6 +185,8 @@ class RssRepositoryTest {
             feedQueries = database.feedQueries,
             postQueries = database.postQueries,
             blockedWordsQueries = database.blockedWordsQueries,
+            postSearchFTSQueries = database.postSearchFTSQueries,
+            feedGroupFeedQueries = database.feedGroupFeedQueries,
             transactionRunner = TransactionRunner(database),
             widgetUpdater = NoopWidgetUpdater,
             dispatchersProvider = testDispatchersProvider,
@@ -195,6 +197,9 @@ class RssRepositoryTest {
         transactionRunner = TransactionRunner(database),
         blockedWordsQueries = database.blockedWordsQueries,
         postQueries = database.postQueries,
+        postSearchFTSQueries = database.postSearchFTSQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = testDispatchersProvider,
       )
   }
@@ -923,6 +928,231 @@ class RssRepositoryTest {
     try {
       CrossFeedBlockedWordsTestSuite(driver)
         .directUpsertAndSyncRepositoryUpsertPreserveCrossFeedHiddenFlag()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun scopedRuleHidesOnlyTargetedFeedCopyOfSharedUrl() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver).scopedRuleHidesOnlyTargetedFeedCopyOfSharedUrl()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun dynamicGroupScopingUpdatesHiddenFlagOnMembershipChange() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .dynamicGroupScopingUpdatesHiddenFlagOnMembershipChange()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun bodyAndAuthorTargetsMatchPlainTextAndNormalizedAuthors() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .bodyAndAuthorTargetsMatchPlainTextAndNormalizedAuthors()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun deletingScopedSourcePrunesOrSoftDeletesWithoutPromotingToGlobal() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .deletingScopedSourcePrunesOrSoftDeletesWithoutPromotingToGlobal()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun syncEntitySerializesAndDeserializesLegacyAndScopedRules() {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .syncEntitySerializesAndDeserializesLegacyAndScopedRules()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun editingDefaultGlobalRuleIntoScopedRuleDoesNotCollideWithQuickAdd() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .editingDefaultGlobalRuleIntoScopedRuleDoesNotCollideWithQuickAdd()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun editingRuleToMatchExistingRuleDeduplicates() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver).editingRuleToMatchExistingRuleDeduplicates()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun syncingScopedRuleReferencingLocallyDeletedFeedPrunesOrSoftDeletes() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .syncingScopedRuleReferencingLocallyDeletedFeedPrunesOrSoftDeletes()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun syncingScopedRuleReferencingHardDeletedOrMissingSourcePrunesOrSoftDeletes() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .syncingScopedRuleReferencingHardDeletedOrMissingSourcePrunesOrSoftDeletes()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun editingAndDeletingClockSkewedRuleProducesMonotonicUpdatedAt() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .editingAndDeletingClockSkewedRuleProducesMonotonicUpdatedAt()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun activeSourceNamesAndSearchSourcesExcludeDeletedAndMatchCaseInsensitively() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .activeSourceNamesAndSearchSourcesExcludeDeletedAndMatchCaseInsensitively()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun renamingDefaultGlobalRuleAndReAddingOriginalWordPreservesBoth() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .renamingDefaultGlobalRuleAndReAddingOriginalWordPreservesBoth()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun reconcilePostIdsIgnoresBookmarkedCopyInSoftDeletedFeed() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .reconcilePostIdsIgnoresBookmarkedCopyInSoftDeletedFeed()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun reconcileAllPostsHandlesMoreThanSingleBatch() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver).reconcileAllPostsHandlesMoreThanSingleBatch()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun savingScopedRuleForDeletedSourceDoesNotPromoteToGlobal() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .savingScopedRuleForDeletedSourceDoesNotPromoteToGlobal()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun activeFiltersSummaryForFeedCountsGlobalAndScopedSeparately() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .activeFiltersSummaryForFeedCountsGlobalAndScopedSeparately()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun unchangedBlockedWordsSyncSkipsReconciliationAndWidgetUpdate() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .unchangedBlockedWordsSyncSkipsReconciliationAndWidgetUpdate()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun unchangedFeedRefreshSkipsUnchangedPostsAndReconcilesModifiedAndNewPosts() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .unchangedFeedRefreshSkipsUnchangedPostsAndReconcilesModifiedAndNewPosts()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun syncPostUpsertSkipsStaleTimestampRowsAndReconcilesNewerUpdates() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .syncPostUpsertSkipsStaleTimestampRowsAndReconcilesNewerUpdates()
     } finally {
       driver.close()
     }
@@ -2465,7 +2695,7 @@ class RssRepositoryTest {
           ) as PagingSource.LoadResult.Page)
         .data
     assertEquals(
-      listOf("f1-unread-bookmarked", "f1-read-bookmarked"),
+      listOf("f1-unread-bookmarked", "f1-read-bookmarked", "f1-hidden"),
       feedOneUnreadWithSessionPin.map { it.id },
     )
 
@@ -2481,7 +2711,7 @@ class RssRepositoryTest {
             PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
           ) as PagingSource.LoadResult.Page)
         .data
-    assertEquals(listOf("f1-unread-bookmarked"), feedOneUnreadOnly.map { it.id })
+    assertEquals(listOf("f1-unread-bookmarked", "f1-hidden"), feedOneUnreadOnly.map { it.id })
 
     val operatorOnly =
       (repository

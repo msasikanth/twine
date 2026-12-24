@@ -19,9 +19,14 @@ package dev.sasikanth.rss.reader.data.sync
 
 import app.cash.sqldelight.db.SqlDriver
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
+import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
+import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.PostContentQueries
+import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
+import dev.sasikanth.rss.reader.data.repository.BlockedWordsEvaluator
 import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
@@ -45,11 +50,23 @@ import me.tatarka.inject.annotations.Inject
 class SearchIndexBackfillCoordinator(
   private val postContentQueries: PostContentQueries,
   private val postSearchFTSQueries: PostSearchFTSQueries,
+  private val blockedWordsQueries: BlockedWordsQueries,
+  private val postQueries: PostQueries,
+  private val feedGroupFeedQueries: FeedGroupFeedQueries,
+  private val widgetUpdater: WidgetUpdater,
   private val transactionRunner: TransactionRunner,
   private val sqlDriver: SqlDriver,
   private val readingTimeCalculator: ReadingTimeCalculator,
   private val dispatchersProvider: DispatchersProvider,
 ) {
+
+  private val blockedWordsEvaluator =
+    BlockedWordsEvaluator(
+      blockedWordsQueries = blockedWordsQueries,
+      postQueries = postQueries,
+      postSearchFTSQueries = postSearchFTSQueries,
+      feedGroupFeedQueries = feedGroupFeedQueries,
+    )
 
   private val scope = CoroutineScope(SupervisorJob() + dispatchersProvider.io)
   private val mutex = Mutex()
@@ -103,6 +120,7 @@ class SearchIndexBackfillCoordinator(
     interBatchDelayMs: Long = DEFAULT_INTER_BATCH_DELAY_MS,
   ): Int {
     var totalIndexed = 0
+    var anyVisibilityChanged = false
 
     while (true) {
       val batch =
@@ -127,8 +145,12 @@ class SearchIndexBackfillCoordinator(
       val prepared =
         withContext(dispatchersProvider.default) {
           batch.map { row ->
-            val bodySource = row.articleContent?.takeUnless { it.isBlank() } ?: row.feedContent
-            val body = readingTimeCalculator.extract(bodySource).plainText
+            val hasArticleContent = !row.articleContent.isNullOrBlank()
+            val bodySource = if (hasArticleContent) row.articleContent else row.feedContent
+            val body =
+              readingTimeCalculator
+                .extract(bodySource, stripPageChrome = hasArticleContent)
+                .plainText
             val authors = formatAuthorsForSearchIndex(row.authors)
             val media = mediaMetadataById[row.id]
             val contentTypeToUpdate =
@@ -170,6 +192,9 @@ class SearchIndexBackfillCoordinator(
             version = CURRENT_SEARCH_INDEX_VERSION,
             ids = batchIds,
           )
+          if (blockedWordsEvaluator.reconcileBackfilledPostIds(batchIds)) {
+            anyVisibilityChanged = true
+          }
         }
       }
 
@@ -178,6 +203,10 @@ class SearchIndexBackfillCoordinator(
       if (interBatchDelayMs > 0L) {
         delay(interBatchDelayMs)
       }
+    }
+
+    if (anyVisibilityChanged) {
+      widgetUpdater.updateUnreadWidget()
     }
 
     if (totalIndexed > 0) {

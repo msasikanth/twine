@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.data.sync
 
+import dev.sasikanth.rss.reader.core.model.local.BlockedWordTarget
 import dev.sasikanth.rss.reader.core.model.local.HighlightColor
 import dev.sasikanth.rss.reader.core.model.local.HighlightContentSource
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
@@ -201,6 +202,11 @@ data class BlockedWordSyncEntity(
   val content: String,
   val isDeleted: Boolean,
   val updatedAt: Long,
+  val targets: Set<BlockedWordTarget> = BlockedWordTarget.DEFAULT,
+  val matchWholeWord: Boolean = false,
+  val isGlobal: Boolean = true,
+  val feedIds: Set<String> = emptySet(),
+  val groupIds: Set<String> = emptySet(),
 )
 
 object BlockedWordSyncEntityListSerializer : KSerializer<List<BlockedWordSyncEntity>> {

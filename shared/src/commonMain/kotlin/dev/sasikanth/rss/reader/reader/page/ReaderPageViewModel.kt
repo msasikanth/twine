@@ -444,9 +444,14 @@ class ReaderPageViewModel(
               feedContent = readerPost.description,
               articleContent = article,
               createdAt = readerPost.createdAt,
+              reconcileBlockedWords = false,
             )
           } else {
-            postContentRepository.updateFullArticleContent(readerPost.id, article)
+            postContentRepository.updateFullArticleContent(
+              postId = readerPost.id,
+              articleContent = article,
+              reconcileBlockedWords = false,
+            )
           }
         } finally {
           if (loadFullArticleToken == token) {
@@ -460,27 +465,27 @@ class ReaderPageViewModel(
     combine(postContentRepository.postContent(readerPost.id), showFullArticle) {
         postContent,
         alwaysFetchFullArticle ->
-        if (alwaysFetchFullArticle) {
-          postContent?.articleContent?.takeUnless { it.isBlank() }
-            ?: postContent?.feedContent?.takeUnless { it.isBlank() }
-            ?: readerPost.description
+        val fullArticleContent = postContent?.articleContent?.takeUnless { it.isBlank() }
+        if (alwaysFetchFullArticle && fullArticleContent != null) {
+          fullArticleContent to true
         } else {
-          postContent?.feedContent?.takeUnless { it.isBlank() } ?: readerPost.description
+          val fallbackContent =
+            postContent?.feedContent?.takeUnless { it.isBlank() } ?: readerPost.description
+          fallbackContent to false
         }
       }
       .distinctUntilChanged()
-      .onEach { content ->
+      .onEach { (content, isFullArticle) ->
         isParsingContent.value = true
+        var parsedWithReadability = false
         val readabilityResult =
           if (content.isBlank()) {
             ReadabilityResult(content = "")
           } else {
             try {
-              readabilityRunner.parseHtml(
-                link = readerPost.link,
-                content = content,
-                image = readerPost.imageUrl,
-              )
+              readabilityRunner
+                .parseHtml(link = readerPost.link, content = content, image = readerPost.imageUrl)
+                .also { parsedWithReadability = true }
             } catch (e: CancellationException) {
               throw e
             } catch (e: Exception) {
@@ -490,6 +495,18 @@ class ReaderPageViewModel(
           }
 
         onParsingComplete(readabilityResult)
+
+        if (isFullArticle && parsedWithReadability) {
+          val parsedMarkdown = readabilityResult.content
+          if (!parsedMarkdown.isNullOrBlank()) {
+            viewModelScope.launch {
+              postContentRepository.updateParsedArticleIndex(
+                postId = readerPost.id,
+                markdownContent = parsedMarkdown,
+              )
+            }
+          }
+        }
       }
       .launchIn(viewModelScope)
   }

@@ -271,6 +271,8 @@ class OpmlManagerTest {
             feedQueries = database.feedQueries,
             postQueries = database.postQueries,
             blockedWordsQueries = database.blockedWordsQueries,
+            postSearchFTSQueries = database.postSearchFTSQueries,
+            feedGroupFeedQueries = database.feedGroupFeedQueries,
             transactionRunner = TransactionRunner(database),
             widgetUpdater = NoopWidgetUpdater,
             dispatchersProvider = dispatchersProvider,

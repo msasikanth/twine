@@ -54,6 +54,8 @@ internal data class ReaderLeafHighlightSpan(
   val color: HighlightColor,
   val hasNote: Boolean,
   val isFirstLeaf: Boolean,
+  val roundStart: Boolean = true,
+  val roundEnd: Boolean = true,
 )
 
 @Immutable

@@ -41,7 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorProducer
@@ -403,13 +403,15 @@ private fun TableCellBasicText(
   modifier: Modifier = Modifier,
 ) {
   if (findPresentation == null || findMatches.isEmpty()) {
+    val selectionTracker = rememberSelectionBoundsTracker(text.text)
     BasicText(
       text = text,
-      modifier = modifier,
+      modifier = modifier.then(selectionTracker.modifier),
       style = style,
       maxLines = Int.MAX_VALUE,
       overflow = TextOverflow.Clip,
       inlineContent = inlineContent,
+      onTextLayout = selectionTracker.onTextLayout,
       color = colorProducer,
     )
     return
@@ -454,19 +456,30 @@ private fun TableCellBasicText(
     )
   }
 
+  val selectionTracker = rememberSelectionBoundsTracker(text.text)
   BasicText(
     text = text,
     modifier =
       modifier
-        .drawBehind {
-          val layout = textLayoutResult ?: return@drawBehind
-          drawRoundedFindHighlights(
-            layoutResult = layout,
-            matches = findMatches,
-            activeMatchIndex = findPresentation.activeMatchIndex,
-            passiveColor = findPresentation.passiveHighlightColor,
-            activeColor = findPresentation.activeHighlightColor,
-          )
+        .then(selectionTracker.modifier)
+        .drawWithCache {
+          val layout = textLayoutResult
+          val findGeometries =
+            if (layout != null) {
+              buildFindHighlightGeometries(layoutResult = layout, matches = findMatches)
+            } else {
+              emptyList()
+            }
+          onDrawBehind {
+            if (findGeometries.isNotEmpty()) {
+              drawCachedFindHighlights(
+                geometries = findGeometries,
+                activeMatchIndex = findPresentation.activeMatchIndex,
+                passiveColor = findPresentation.passiveHighlightColor,
+                activeColor = findPresentation.activeHighlightColor,
+              )
+            }
+          }
         }
         .onGloballyPositioned { coords ->
           if (activeMatchIndex != null && coords.isAttached) {
@@ -483,6 +496,7 @@ private fun TableCellBasicText(
     inlineContent = inlineContent,
     onTextLayout = { result ->
       textLayoutResult = result
+      selectionTracker.onTextLayout?.invoke(result)
       if (activeMatch != null && text.isNotEmpty() && !activeMatch.range.isEmpty()) {
         val lastIdx = text.length - 1
         val startOffset = activeMatch.range.first.coerceIn(0, lastIdx)

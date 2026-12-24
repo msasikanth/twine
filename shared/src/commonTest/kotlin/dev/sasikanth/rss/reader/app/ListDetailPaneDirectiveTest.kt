@@ -298,6 +298,16 @@ class ListDetailPaneDirectiveTest {
         showReaderView = false,
       )
     )
+    assertFalse(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Home,
+        homePostsAvailability = PaneContentAvailability.Empty,
+        bookmarksAvailability = PaneContentAvailability.Empty,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = true,
+        hasSettingsDetailOnBackStack = true,
+      )
+    )
   }
 
   @Test
@@ -318,9 +328,9 @@ class ListDetailPaneDirectiveTest {
       assertEquals(expectedSection, route.toSettingsSection())
     }
 
-    assertFalse(Screen.BlockedWords.isPrimarySettingsDetailRoute())
-    assertTrue(Screen.BlockedWords.isSettingsDetailRoute())
-    assertEquals(SettingsSection.Behavior, Screen.BlockedWords.toSettingsSection())
+    assertFalse(Screen.BlockedWords().isPrimarySettingsDetailRoute())
+    assertTrue(Screen.BlockedWords().isSettingsDetailRoute())
+    assertEquals(SettingsSection.Behavior, Screen.BlockedWords().toSettingsSection())
 
     val nonSettingsRoutes = listOf(Screen.Main(), Screen.Discovery(), Screen.AddFeed, null)
     nonSettingsRoutes.forEach { route ->

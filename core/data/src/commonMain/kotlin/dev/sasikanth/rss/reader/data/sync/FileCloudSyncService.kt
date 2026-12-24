@@ -160,6 +160,11 @@ class FileCloudSyncService(
               content = it.content,
               isDeleted = it.isDeleted,
               updatedAt = it.updatedAt.toEpochMilliseconds(),
+              targets = it.targets,
+              matchWholeWord = it.matchWholeWord,
+              isGlobal = it.isGlobal,
+              feedIds = it.feedIds,
+              groupIds = it.groupIds,
             )
           }
 
@@ -345,6 +350,10 @@ class FileCloudSyncService(
           null
         }
       }
+    val feedDeletionStateChanged =
+      remoteFeedsToUpsert.any { remoteFeed ->
+        allLocalFeeds[remoteFeed.id]?.isDeleted != remoteFeed.isDeleted
+      }
     rssRepository.upsertFeeds(remoteFeedsToUpsert)
 
     remoteData.feeds.forEach { remoteFeed ->
@@ -383,7 +392,10 @@ class FileCloudSyncService(
       }
     }
 
-    blockedWordsRepository.upsertBlockedWords(remoteData.blockedWords)
+    blockedWordsRepository.upsertBlockedWords(
+      blockedWords = remoteData.blockedWords,
+      forceReconcile = feedDeletionStateChanged,
+    )
     savedSearchRepository.upsertSyncSavedSearches(remoteData.savedSearches)
     annotationsRepository.upsertSyncAnnotations(
       highlights = remoteData.highlights,
@@ -425,7 +437,9 @@ class FileCloudSyncService(
           remotePostsWithContent.map { remotePost ->
             val extractedFeed = readingTimeCalculator.extract(remotePost.feedContent)
             val extractedArticle =
-              remotePost.articleContent?.let { readingTimeCalculator.extract(it) }
+              remotePost.articleContent?.let {
+                readingTimeCalculator.extract(it, stripPageChrome = true)
+              }
             PreparedCloudContentUpsert(
               remotePost = remotePost,
               feedPlainText = extractedFeed.plainText,
@@ -457,6 +471,7 @@ class FileCloudSyncService(
         emptyList()
       }
 
+    val changedContentPostIds = mutableSetOf<String>()
     if (postIdsToMarkRead.isNotEmpty() || contentUpserts.isNotEmpty()) {
       val now = Clock.System.now()
       withContext(dispatchersProvider.databaseWrite) {
@@ -486,6 +501,9 @@ class FileCloudSyncService(
               prepared.articlePlainText != null ||
                 existing == null ||
                 (!existing.hasArticleContent && newFeedLen > existingFeedLen)
+            val authorsChanged =
+              existing == null ||
+                (remotePost.authors != null && remotePost.authors != existing.authors)
             val indexedBody =
               prepared.articlePlainText?.takeIf { it.isNotBlank() } ?: prepared.feedPlainText
 
@@ -516,15 +534,15 @@ class FileCloudSyncService(
                 id = remotePost.id,
               )
             }
-            if (
-              existing == null ||
-                (remotePost.authors != null && remotePost.authors != existing.authors)
-            ) {
+            if (authorsChanged) {
               syncPostAuthors(
                 postSearchFTSQueries = postSearchFTSQueries,
                 postId = remotePost.id,
                 encodedAuthors = effectiveEncodedAuthors,
               )
+            }
+            if (shouldUpdateBody || authorsChanged) {
+              changedContentPostIds.add(remotePost.id)
             }
           }
 
@@ -540,6 +558,10 @@ class FileCloudSyncService(
             }
         }
       }
+    }
+
+    if (changedContentPostIds.isNotEmpty()) {
+      blockedWordsRepository.reconcilePostIds(changedContentPostIds)
     }
 
     widgetUpdater.updateUnreadWidget()

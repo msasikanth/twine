@@ -674,7 +674,7 @@ fun EntryProviderScope<NavKey>.settingsBehaviorScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
-        openBlockedWords = { navigator.navigate(Screen.BlockedWords) },
+        openBlockedWords = { navigator.navigate(Screen.BlockedWords()) },
         showNavigationIcon = !twoPaneActive,
       )
     }
@@ -1080,6 +1080,8 @@ fun EntryProviderScope<NavKey>.feedHealthScreen(
   }
 }
 
+private var nextBlockedWordsLaunchToken = 0L
+
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.blockedWordsScreen(
   modifier: Modifier = Modifier,
@@ -1089,17 +1091,27 @@ fun EntryProviderScope<NavKey>.blockedWordsScreen(
   isTwoPane: State<Boolean>,
   detailPaneSizeClass: State<WindowSizeClass>,
 ) {
-  entry<Screen.BlockedWords>(metadata = ListDetailSceneStrategy.detailPane()) {
+  entry<Screen.BlockedWords>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
     val viewModel = viewModel { blockedWordsViewModel() }
+    val hasListPaneParent =
+      navigator.backStack
+        .dropLastWhile { it is Screen.BlockedWords || it.isBottomSheetOverlay() }
+        .lastOrNull()
+        ?.let { it is Screen.Main || it is Screen.Reader || it.isSettingsDetailRoute() } == true
+    val effectiveTwoPane = isTwoPane.value && hasListPaneParent
     DetailFloatingPane(
       enabled = isFoldablePaneLayout.value,
-      isTwoPane = isTwoPane.value,
-      detailPaneSizeClass = detailPaneSizeClass.value,
+      isTwoPane = effectiveTwoPane,
+      detailPaneSizeClass =
+        if (effectiveTwoPane) detailPaneSizeClass.value else LocalRootWindowSizeClass.current,
     ) {
       BlockedWordsScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
+        preselectedFeedId = route.preselectedFeedId,
+        openAddSheet = route.openAddSheet,
+        launchToken = route.launchToken,
       )
     }
   }
@@ -1219,6 +1231,19 @@ fun EntryProviderScope<NavKey>.feedInfoDialog(
         } else {
           null
         },
+      openBlockedWords = { feedId, openAddSheet ->
+        navigator.goBack()
+        if (navigator.backStack.lastOrNull() is Screen.BlockedWords) {
+          navigator.goBack()
+        }
+        navigator.navigate(
+          Screen.BlockedWords(
+            preselectedFeedId = feedId,
+            openAddSheet = openAddSheet,
+            launchToken = ++nextBlockedWordsLaunchToken,
+          )
+        )
+      },
     )
   }
 }
