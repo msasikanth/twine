@@ -182,10 +182,6 @@
   <string name="settingsShowFeaturedSectionTitle">Öne çıkanlar bölümü</string>
   <string name="settingsShowFeaturedSectionSubtitle">En yeni yazıları ana ekranda kaydırılabilir bir vitrin olarak listeler</string>
   <string name="hidePostsFromHome">"Ana Sayfa"da gösterme</string>
-  <string name="blockedWords">Engellenen kelimeler</string>
-  <string name="blockedWordsHint">Kelime girin</string>
-  <string name="blockedWordsDesc">İstemediğiniz kelimeleri içeren yazılar ana sayfanızdan gizlenir. Çok yaygın kelimeleri engellemek akışın boş kalmasına veya uygulamanın yavaşlamasına sebep olabilir.\n\nGizlenen yazılara arama yaparak veya yer işaretlerinizden erişmeye devam edebilirsiniz.</string>
-  <string name="blockedWordsEmpty">Henüz hiçbir kelimeyi engellemediniz</string>
   <string name="readMore">Devamını oku</string>
   <string name="readLess">Daha az göster</string>
   <string name="markArticleAsRead">Yazıyı okundu işaretle</string>
