@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.feeds.ui.common
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -83,8 +84,11 @@ import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.math.roundToInt
@@ -104,6 +108,7 @@ private val PinnedSourceIconShape = SmoothRoundedCornerShape(25)
 internal fun LazyListScope.pinnedSources(
   pinnedSources: List<Source>,
   activeSource: Source?,
+  suppressPlacementAnimations: Boolean = false,
   onSourceClick: (Source) -> Unit,
   onPinClick: (Source) -> Unit,
   onPinnedSourceOrderChanged: (List<Source>) -> Unit,
@@ -131,7 +136,16 @@ internal fun LazyListScope.pinnedSources(
         modifier =
           Modifier.fillMaxWidth()
             .padding(top = 12.dp, bottom = 16.dp)
-            .animateItem()
+            .animateItem(
+              fadeInSpec = FloatingEnterEffectSpec,
+              placementSpec =
+                if (suppressPlacementAnimations) {
+                  null
+                } else {
+                  floatingSpatialSpring(IntOffset.VisibilityThreshold)
+                },
+              fadeOutSpec = FloatingExitEffectSpec,
+            )
             .trackScrollbarHover(scrollbarHoverState)
       ) {
         LazyRow(

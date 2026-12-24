@@ -22,7 +22,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -57,9 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -93,9 +90,10 @@ import dev.sasikanth.rss.reader.resources.icons.UnGroup
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.SidebarExpansionSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
+import dev.sasikanth.rss.reader.ui.sidebarChildReveal
 import dev.sasikanth.rss.reader.utils.bottomPaddingOfSourceItem
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -124,8 +122,6 @@ import twine.shared.generated.resources.sort
 import twine.shared.generated.resources.sourcesCount
 
 private val SourceItemPlacementSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
-private val GroupExpansionSpring =
-  spring(dampingRatio = 0.92f, stiffness = 320f, visibilityThreshold = 0.001f)
 
 @Stable
 internal class GroupExpansionMotionState(initialExpandedIds: Set<String>) {
@@ -214,12 +210,12 @@ internal class GroupExpansionMotionState(initialExpandedIds: Set<String>) {
         progressByGroup[groupId] = animatable
         if (startValue < 1f) {
           launchGroupAnimation(scope, groupId) {
-            animatable.animateTo(1f, animationSpec = GroupExpansionSpring)
+            animatable.animateTo(1f, animationSpec = SidebarExpansionSpring)
           }
         }
       } else if (existing.targetValue != 1f) {
         launchGroupAnimation(scope, groupId) {
-          existing.animateTo(1f, animationSpec = GroupExpansionSpring)
+          existing.animateTo(1f, animationSpec = SidebarExpansionSpring)
         }
       }
     }
@@ -233,7 +229,7 @@ internal class GroupExpansionMotionState(initialExpandedIds: Set<String>) {
       val animatable = progressByGroup[groupId] ?: return@forEach
       if (animatable.targetValue != 0f) {
         launchGroupAnimation(scope, groupId) {
-          animatable.animateTo(0f, animationSpec = GroupExpansionSpring)
+          animatable.animateTo(0f, animationSpec = SidebarExpansionSpring)
           if (animatable.value == 0f) {
             progressByGroup.remove(groupId)
             cachedFeedsByGroup.remove(groupId)
@@ -274,19 +270,6 @@ internal fun rememberGroupExpansionMotionState(
   return state
 }
 
-private fun Modifier.groupChildReveal(progressProvider: () -> Float): Modifier =
-  this.graphicsLayer {
-      val progress = progressProvider().coerceIn(0f, 1f)
-      clip = progress < 0.999f
-      alpha = progress
-    }
-    .layout { measurable, constraints ->
-      val placeable = measurable.measure(constraints)
-      val progress = progressProvider().coerceIn(0f, 1f)
-      val height = (placeable.height * progress).roundToInt()
-      layout(placeable.width, height) { placeable.placeRelative(0, height - placeable.height) }
-    }
-
 internal fun LazyListScope.allSources(
   feedGroups: List<FeedGroup>,
   expandedGroupIds: Set<String>,
@@ -298,6 +281,7 @@ internal fun LazyListScope.allSources(
   activeSource: Source?,
   canShowUnreadPostsCount: Boolean,
   isInMultiSelectMode: Boolean,
+  suppressPlacementAnimations: Boolean = false,
   haptic: HapticFeedback? = null,
   onSourceClick: (Source) -> Unit,
   onToggleGroupExpanded: (String) -> Unit,
@@ -317,7 +301,11 @@ internal fun LazyListScope.allSources(
 
     item(key = "Group:${group.id}", contentType = "FeedGroupItem") {
       val itemPlacementSpec =
-        if (groupExpansionMotionState.isAnimating) null else SourceItemPlacementSpec
+        if (suppressPlacementAnimations || groupExpansionMotionState.isAnimating) {
+          null
+        } else {
+          SourceItemPlacementSpec
+        }
       val targetBottomPadding =
         if (isExpanded) {
           2.dp
@@ -413,7 +401,11 @@ internal fun LazyListScope.allSources(
         contentType = { "FeedListItem" },
       ) { feed ->
         val itemPlacementSpec =
-          if (groupExpansionMotionState.isAnimating) null else SourceItemPlacementSpec
+          if (suppressPlacementAnimations || groupExpansionMotionState.isAnimating) {
+            null
+          } else {
+            SourceItemPlacementSpec
+          }
         FeedListItem(
           feed = feed,
           canShowUnreadPostsCount = canShowUnreadPostsCount,
@@ -430,7 +422,7 @@ internal fun LazyListScope.allSources(
           onSyncErrorClick = onFeedEditClick,
           haptic = haptic ?: LocalHapticFeedback.current,
           modifier =
-            Modifier.groupChildReveal {
+            Modifier.sidebarChildReveal {
                 groupExpansionMotionState.progressOf(groupId = group.id, isExpanded = isExpanded)
               }
               .padding(start = 36.dp, top = 2.dp, end = 8.dp, bottom = 2.dp)
@@ -460,7 +452,11 @@ internal fun LazyListScope.allSources(
   if (feedGroups.isNotEmpty() && feeds.itemCount > 0) {
     item(key = "SourcesSeparator", contentType = "Separator") {
       val itemPlacementSpec =
-        if (groupExpansionMotionState.isAnimating) null else SourceItemPlacementSpec
+        if (suppressPlacementAnimations || groupExpansionMotionState.isAnimating) {
+          null
+        } else {
+          SourceItemPlacementSpec
+        }
       Spacer(
         Modifier.requiredHeight(8.dp)
           .animateItem(
@@ -481,7 +477,11 @@ internal fun LazyListScope.allSources(
       val feed = feeds[index]
       if (feed != null) {
         val itemPlacementSpec =
-          if (groupExpansionMotionState.isAnimating) null else SourceItemPlacementSpec
+          if (suppressPlacementAnimations || groupExpansionMotionState.isAnimating) {
+            null
+          } else {
+            SourceItemPlacementSpec
+          }
         val bottomPadding = bottomPaddingOfSourceItem(index, feeds.itemCount)
 
         FeedListItem(

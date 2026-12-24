@@ -19,10 +19,14 @@ package dev.sasikanth.rss.reader.main.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,11 +80,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -176,18 +182,26 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.UnGroup
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SidebarExpansionSpring
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeVerticalFade
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
+import dev.sasikanth.rss.reader.ui.sidebarChildReveal
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import dev.sasikanth.rss.reader.utils.onPointerHoverChanged
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -256,6 +270,139 @@ internal fun inlineNavigationTransitionAlphas(progress: Float): InlineNavigation
 private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
   val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
   return t * t * (3f - 2f * t)
+}
+
+internal fun shouldIncludeHiddenDrawerSlots(
+  effectiveMoreExpanded: Boolean,
+  hasVisibleExpansionProgress: Boolean,
+): Boolean = effectiveMoreExpanded || hasVisibleExpansionProgress
+
+internal fun hiddenDrawerSlotRevealProgress(
+  isHiddenSlot: Boolean,
+  isDraggingItem: Boolean,
+  expansionProgress: Float,
+): Float = if (!isHiddenSlot || isDraggingItem) 1f else expansionProgress.coerceIn(0f, 1f)
+
+internal fun isDrawerDestinationInteractive(
+  isHiddenSlot: Boolean,
+  effectiveMoreExpanded: Boolean,
+): Boolean = !isHiddenSlot || effectiveMoreExpanded
+
+internal fun isDrawerMoreExpansionAnimating(
+  hasHiddenItems: Boolean,
+  effectiveMoreExpanded: Boolean,
+  isAtTargetProgress: Boolean,
+  isAnimationRunning: Boolean,
+  isMoreBoundaryAnimating: Boolean = false,
+): Boolean =
+  isMoreBoundaryAnimating || (hasHiddenItems && (isAnimationRunning || !isAtTargetProgress))
+
+@Stable
+internal class DrawerMoreExpansionMotionState(initialExpanded: Boolean = false) {
+  private val animatable = Animatable(if (initialExpanded) 1f else 0f)
+  private var animationJob: Job? = null
+
+  var isAnimating by mutableStateOf(false)
+    private set
+
+  val progress: Float
+    get() = animatable.value
+
+  val hasVisibleProgress: Boolean by derivedStateOf { animatable.value > 0f }
+
+  val isAtExpanded: Boolean by derivedStateOf { animatable.value == 1f }
+
+  val isAtCollapsed: Boolean by derivedStateOf { animatable.value == 0f }
+
+  fun sync(
+    scope: CoroutineScope,
+    effectiveMoreExpanded: Boolean,
+    hasHiddenItems: Boolean,
+    isDrawerVisible: Boolean,
+  ) {
+    animationJob?.cancel()
+    animationJob = null
+
+    val target = if (effectiveMoreExpanded) 1f else 0f
+    if (!isDrawerVisible) {
+      isAnimating = false
+      if (animatable.value != 0f) {
+        var job: Job? = null
+        job =
+          scope.launch {
+            try {
+              animatable.snapTo(0f)
+            } finally {
+              if (animationJob === job) {
+                animationJob = null
+              }
+            }
+          }
+        animationJob = job
+      }
+      return
+    }
+
+    if (!hasHiddenItems) {
+      isAnimating = false
+      if (animatable.value != target) {
+        var job: Job? = null
+        job =
+          scope.launch {
+            try {
+              animatable.snapTo(target)
+            } finally {
+              if (animationJob === job) {
+                animationJob = null
+              }
+            }
+          }
+        animationJob = job
+      }
+      return
+    }
+
+    if (animatable.value == target && !animatable.isRunning) {
+      isAnimating = false
+      return
+    }
+
+    isAnimating = true
+    var job: Job? = null
+    job =
+      scope.launch {
+        try {
+          animatable.animateTo(target, animationSpec = SidebarExpansionSpring)
+        } finally {
+          if (animationJob === job) {
+            animationJob = null
+            isAnimating = false
+          }
+        }
+      }
+    animationJob = job
+  }
+}
+
+@Composable
+private fun rememberDrawerMoreExpansionMotionState(
+  effectiveMoreExpanded: Boolean,
+  hasHiddenItems: Boolean,
+  isDrawerVisible: Boolean,
+): DrawerMoreExpansionMotionState {
+  val state = remember { DrawerMoreExpansionMotionState() }
+  val animationScope = rememberCoroutineScope()
+
+  LaunchedEffect(effectiveMoreExpanded, hasHiddenItems, isDrawerVisible) {
+    state.sync(
+      scope = animationScope,
+      effectiveMoreExpanded = effectiveMoreExpanded,
+      hasHiddenItems = hasHiddenItems,
+      isDrawerVisible = isDrawerVisible,
+    )
+  }
+
+  return state
 }
 
 internal fun activeDrawerSource(
@@ -453,7 +600,7 @@ internal fun NavigationDrawerContent(
     }
 
   val expandedContent =
-    @Composable {
+    @Composable { isDrawerVisible: Boolean ->
       ExpandedDrawerContent(
         state = state,
         searchQuery = searchQuery,
@@ -467,6 +614,7 @@ internal fun NavigationDrawerContent(
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
         reserveTopToggleSpace = reserveTopToggleSpace,
+        isDrawerVisible = isDrawerVisible,
         isMoreExpanded = isMoreExpanded,
         onToggleMoreExpanded = { isMoreExpanded = !isMoreExpanded },
         onSetMoreExpanded = { isMoreExpanded = it },
@@ -504,10 +652,10 @@ internal fun NavigationDrawerContent(
             outerPadding = inlineNavExpandedDrawerPanePadding(),
             insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
           ) {
-            expandedContent()
+            expandedContent(isDrawerOpen)
           }
         } else {
-          expandedContent()
+          expandedContent(isDrawerOpen)
         }
       } else {
         CollapsedDrawerContent(
@@ -609,7 +757,7 @@ internal fun NavigationDrawerContent(
                         .expandedContentAlpha
                   }
             ) {
-              expandedContent()
+              expandedContent(showExpandedContent)
             }
           }
         }
@@ -678,6 +826,7 @@ private fun ExpandedDrawerContent(
   showCloseIcon: Boolean,
   dismissOnSelection: Boolean,
   reserveTopToggleSpace: Boolean = false,
+  isDrawerVisible: Boolean = true,
   isMoreExpanded: Boolean = false,
   onToggleMoreExpanded: () -> Unit = {},
   onSetMoreExpanded: (Boolean) -> Unit = {},
@@ -837,10 +986,39 @@ private fun ExpandedDrawerContent(
       }
 
       val effectiveMoreExpanded = isMoreExpanded || isDraggingDestination
+      val hasHiddenItems = localConfig.hiddenItems.isNotEmpty()
+      val moreExpansionState =
+        rememberDrawerMoreExpansionMotionState(
+          effectiveMoreExpanded = effectiveMoreExpanded,
+          hasHiddenItems = hasHiddenItems,
+          isDrawerVisible = isDrawerVisible,
+        )
+      val showMoreBoundaryItem = hasHiddenItems || isDraggingDestination
+      val moreBoundaryTransitionState = remember { MutableTransitionState(showMoreBoundaryItem) }
+      moreBoundaryTransitionState.targetState = showMoreBoundaryItem
+      val isAtTargetProgress =
+        if (effectiveMoreExpanded) {
+          moreExpansionState.isAtExpanded
+        } else {
+          moreExpansionState.isAtCollapsed
+        }
+      val isMoreAnimating =
+        isDrawerMoreExpansionAnimating(
+          hasHiddenItems = hasHiddenItems,
+          effectiveMoreExpanded = effectiveMoreExpanded,
+          isAtTargetProgress = isAtTargetProgress,
+          isAnimationRunning = moreExpansionState.isAnimating,
+          isMoreBoundaryAnimating = !moreBoundaryTransitionState.isIdle,
+        )
+      val includeHiddenSlots =
+        shouldIncludeHiddenDrawerSlots(
+          effectiveMoreExpanded = effectiveMoreExpanded,
+          hasVisibleExpansionProgress = moreExpansionState.hasVisibleProgress,
+        )
       val resolvedDestinations = remember(localConfig) { resolveDrawerDestinations(localConfig) }
       val drawerSlots =
-        remember(localConfig, effectiveMoreExpanded) {
-          buildDrawerReorderableSlots(config = localConfig, includeHidden = effectiveMoreExpanded)
+        remember(localConfig, includeHiddenSlots) {
+          buildDrawerReorderableSlots(config = localConfig, includeHidden = includeHiddenSlots)
         }
       val currentDrawerSlots by rememberUpdatedState(drawerSlots)
       val currentLocalConfig by rememberUpdatedState(localConfig)
@@ -965,10 +1143,37 @@ private fun ExpandedDrawerContent(
             is DrawerReorderableSlot.Destination -> {
               val destination = slot.item.toMainDestination()
               val isDesktop = platform is Platform.Desktop
-              ReorderableItem(state = reorderableLazyListState, key = slot.lazyKey) { isDragging ->
+              val isHiddenSlot = slot.item in localConfig.hiddenItems
+              val isInteractive =
+                isDrawerDestinationInteractive(
+                  isHiddenSlot = isHiddenSlot,
+                  effectiveMoreExpanded = effectiveMoreExpanded,
+                )
+              val animateItemModifier =
+                if (isHiddenSlot) {
+                  Modifier.animateItem(
+                    fadeInSpec = null,
+                    placementSpec =
+                      if (isMoreAnimating) {
+                        null
+                      } else {
+                        floatingSpatialSpring(IntOffset.VisibilityThreshold)
+                      },
+                    fadeOutSpec = null,
+                  )
+                } else {
+                  Modifier.animateItem()
+                }
+              ReorderableItem(
+                state = reorderableLazyListState,
+                key = slot.lazyKey,
+                enabled = isInteractive,
+                animateItemModifier = animateItemModifier,
+              ) { isDragging ->
                 val dragHandleModifier =
                   if (isDesktop) {
                     Modifier.draggableHandle(
+                        enabled = isInteractive,
                         onDragStarted = { onDestinationDragStarted() },
                         onDragStopped = { onDestinationDragStopped() },
                       )
@@ -979,6 +1184,7 @@ private fun ExpandedDrawerContent(
                 val rowDragModifier =
                   if (!isDesktop) {
                     Modifier.longPressDraggableHandle(
+                      enabled = isInteractive,
                       onDragStarted = { onDestinationDragStarted() },
                       onDragStopped = { onDestinationDragStopped() },
                     )
@@ -990,6 +1196,7 @@ private fun ExpandedDrawerContent(
                   destination = destination,
                   selected = selectedDestination == destination,
                   onClick = { onDestinationClick(destination) },
+                  enabled = isInteractive,
                   badge =
                     when {
                       destination == MainDestination.Downloads &&
@@ -1006,7 +1213,15 @@ private fun ExpandedDrawerContent(
                     },
                   isDragging = isDragging,
                   dragHandleModifier = dragHandleModifier,
-                  modifier = rowDragModifier,
+                  modifier =
+                    Modifier.sidebarChildReveal {
+                        hiddenDrawerSlotRevealProgress(
+                          isHiddenSlot = isHiddenSlot,
+                          isDraggingItem = isDragging,
+                          expansionProgress = moreExpansionState.progress,
+                        )
+                      }
+                      .then(rowDragModifier),
                 )
               }
             }
@@ -1021,7 +1236,15 @@ private fun ExpandedDrawerContent(
                     badge = null,
                   )
 
-                  if (localConfig.hiddenItems.isNotEmpty() || isDraggingDestination) {
+                  AnimatedVisibility(
+                    visibleState = moreBoundaryTransitionState,
+                    enter =
+                      fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                        expandVertically(animationSpec = floatingSpatialSpring()),
+                    exit =
+                      fadeOut(animationSpec = FloatingExitEffectSpec) +
+                        shrinkVertically(animationSpec = floatingSpatialSpring()),
+                  ) {
                     NavigationDrawerMoreItem(
                       expanded = effectiveMoreExpanded,
                       selected =
@@ -1072,6 +1295,7 @@ private fun ExpandedDrawerContent(
         pinnedSources(
           pinnedSources = state.pinnedSources,
           activeSource = displayedActiveSource,
+          suppressPlacementAnimations = isMoreAnimating,
           onSourceClick = onSourceClick,
           onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
           onPinnedSourceOrderChanged = { dispatch(FeedsEvent.OnPinnedSourcePositionChanged(it)) },
@@ -1126,6 +1350,7 @@ private fun ExpandedDrawerContent(
               activeSource = displayedActiveSource,
               canShowUnreadPostsCount = state.canShowUnreadPostsCount,
               isInMultiSelectMode = state.isInMultiSelectMode,
+              suppressPlacementAnimations = isMoreAnimating,
               haptic = haptic,
               onSourceClick = onSourceClick,
               onToggleGroupExpanded = { groupId ->
@@ -1289,6 +1514,7 @@ private fun NavigationDrawerDestinationItem(
   onClick: () -> Unit,
   badge: (@Composable () -> Unit)?,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   isDragging: Boolean = false,
   dragHandleModifier: Modifier? = null,
 ) {
@@ -1341,6 +1567,7 @@ private fun NavigationDrawerDestinationItem(
           }
           .selectable(
             selected = selected,
+            enabled = enabled,
             interactionSource = remember { MutableInteractionSource() },
             indication = LocalIndication.current,
             role = Role.Tab,
@@ -1414,7 +1641,11 @@ private fun NavigationDrawerMoreItem(
       selectionAlpha.animateTo(targetSelectionAlpha)
     }
   }
-  val chevronRotation by animateFloatAsState(targetValue = if (expanded) 180f else 0f)
+  val chevronRotation by
+    animateFloatAsState(
+      targetValue = if (expanded) 180f else 0f,
+      animationSpec = floatingSpatialSpring(),
+    )
 
   Row(
     modifier =
