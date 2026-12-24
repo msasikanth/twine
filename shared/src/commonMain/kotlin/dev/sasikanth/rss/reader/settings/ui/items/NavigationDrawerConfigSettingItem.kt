@@ -58,8 +58,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.ModalSheet
-import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
@@ -70,6 +70,8 @@ import dev.sasikanth.rss.reader.main.ui.toMainDestination
 import dev.sasikanth.rss.reader.resources.icons.DragIndicator
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.Visibility
+import dev.sasikanth.rss.reader.resources.icons.VisibilityOff
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
@@ -78,6 +80,8 @@ import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableColumn
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdDragToReorder
+import twine.shared.generated.resources.cdHideNavigationItem
+import twine.shared.generated.resources.cdShowNavigationItem
 import twine.shared.generated.resources.edit
 import twine.shared.generated.resources.settingsNavigationDrawerAllShown
 import twine.shared.generated.resources.settingsNavigationDrawerHiddenCount
@@ -255,7 +259,7 @@ private fun NavigationDrawerConfigRow(
       modifier =
         Modifier.fillMaxWidth()
           .clickable { onVisibilityChanged(!visible) }
-          .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+          .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(
@@ -292,7 +296,20 @@ private fun NavigationDrawerConfigRow(
 
       Spacer(Modifier.width(16.dp))
 
-      Switch(checked = visible, onCheckedChange = onVisibilityChanged)
+      IconButton(
+        icon = if (visible) TwineIcons.Visibility else TwineIcons.VisibilityOff,
+        contentDescription =
+          stringResource(
+            if (visible) Res.string.cdHideNavigationItem else Res.string.cdShowNavigationItem
+          ),
+        tint =
+          if (visible) {
+            colorScheme.onSurface
+          } else {
+            colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+          },
+        onClick = { onVisibilityChanged(!visible) },
+      )
     }
   }
 }

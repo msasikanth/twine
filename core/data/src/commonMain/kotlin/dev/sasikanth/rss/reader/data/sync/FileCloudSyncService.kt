@@ -29,6 +29,7 @@ import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.AnnotationsRepository
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.repository.RssRepository
@@ -58,6 +59,7 @@ class FileCloudSyncService(
   private val postContentRepository: PostContentRepository,
   private val blockedWordsRepository: BlockedWordsRepository,
   private val savedSearchRepository: SavedSearchRepository,
+  private val annotationsRepository: AnnotationsRepository,
   private val userRepository: UserRepository,
   private val settingsRepository: SettingsRepository,
   private val appConfigQueries: AppConfigQueries,
@@ -179,8 +181,41 @@ class FileCloudSyncService(
             )
           }
 
+        val highlights =
+          annotationsRepository.allHighlightsBlocking().map {
+            HighlightSyncEntity(
+              id = it.id,
+              postId = it.postId,
+              exactText = it.exactText,
+              markdownQuote = it.markdownQuote,
+              prefix = it.prefix,
+              suffix = it.suffix,
+              positionRatio = it.positionRatio,
+              color = it.color,
+              note = it.note,
+              contentSource = it.contentSource,
+              createdAt = it.createdAt.toEpochMilliseconds(),
+              updatedAt = it.updatedAt.toEpochMilliseconds(),
+              isDeleted = it.isDeleted,
+            )
+          }
+
+        val postNotes =
+          annotationsRepository.allNotesBlocking().map {
+            PostNoteSyncEntity(
+              postId = it.postId,
+              note = it.note,
+              createdAt = it.createdAt.toEpochMilliseconds(),
+              updatedAt = it.updatedAt.toEpochMilliseconds(),
+              isDeleted = it.isDeleted,
+            )
+          }
+
+        val annotatedPostIds = annotationsRepository.allAnnotatedPostIdsBlocking()
+        val preservedPostIds = (bookmarks + annotatedPostIds).distinct()
+
         val bookmarkedPosts =
-          bookmarks
+          preservedPostIds
             .chunked(SQLITE_BATCH_SIZE)
             .flatMap { chunk -> rssRepository.postsByIds(chunk.toSet()) }
             .distinctBy { it.id }
@@ -228,6 +263,8 @@ class FileCloudSyncService(
             postChunks = postChunks,
             readPosts = readPosts,
             savedSearches = savedSearches,
+            highlights = highlights,
+            postNotes = postNotes,
           )
 
         val serializedData =
@@ -348,11 +385,16 @@ class FileCloudSyncService(
 
     blockedWordsRepository.upsertBlockedWords(remoteData.blockedWords)
     savedSearchRepository.upsertSyncSavedSearches(remoteData.savedSearches)
+    annotationsRepository.upsertSyncAnnotations(
+      highlights = remoteData.highlights,
+      notes = remoteData.postNotes,
+    )
 
     val allFeeds = rssRepository.allFeedsBlocking()
     val cleanUpAtByFeed = allFeeds.associate { it.id to (it.lastCleanUpAt ?: Instant.DISTANT_PAST) }
 
-    val filteredRemotePosts = filterPosts(remoteData.posts, cleanUpAtByFeed)
+    val activeAnnotatedPostIds = annotationsRepository.allAnnotatedPostIdsBlocking().toSet()
+    val filteredRemotePosts = filterPosts(remoteData.posts, cleanUpAtByFeed, activeAnnotatedPostIds)
     val remotePosts =
       filteredRemotePosts.map {
         Post(
@@ -509,6 +551,7 @@ class FileCloudSyncService(
     internal fun filterPosts(
       remotePosts: List<PostSyncEntity>,
       cleanUpAtByFeed: Map<String, Instant>,
+      annotatedPostIds: Set<String> = emptySet(),
     ): List<PostSyncEntity> {
       return remotePosts.filter { remotePost ->
         val cleanUpAt = cleanUpAtByFeed[remotePost.sourceId] ?: Instant.DISTANT_PAST
@@ -516,7 +559,7 @@ class FileCloudSyncService(
         val isRead = remotePost.flags.contains(PostFlag.Read)
         val isBookmarked = remotePost.flags.contains(PostFlag.Bookmarked)
 
-        if (isBookmarked) return@filter true
+        if (isBookmarked || remotePost.id in annotatedPostIds) return@filter true
 
         !(isRead && postDate < cleanUpAt)
       }

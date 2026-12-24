@@ -83,6 +83,15 @@ class ReadOnlyQueryPagingSourceTest {
           updatedAtAdapter = instantAdapter,
           lastUsedAtAdapter = instantAdapter,
         ),
+      postHighlightAdapter =
+        PostHighlight.Adapter(
+          colorAdapter = EnumColumnAdapter(),
+          contentSourceAdapter = EnumColumnAdapter(),
+          createdAtAdapter = instantAdapter,
+          updatedAtAdapter = instantAdapter,
+        ),
+      postNoteAdapter =
+        PostNote.Adapter(createdAtAdapter = instantAdapter, updatedAtAdapter = instantAdapter),
     )
   }
 

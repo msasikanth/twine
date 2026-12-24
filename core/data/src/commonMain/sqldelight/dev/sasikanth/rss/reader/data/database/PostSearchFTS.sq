@@ -5,6 +5,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS post_search USING FTS5(
   authors TEXT NOT NULL,
   body TEXT NOT NULL,
   link TEXT NOT NULL,
+  annotations TEXT NOT NULL,
   tokenize="unicode61 remove_diacritics 2",
   prefix='2 3'
 );
@@ -64,8 +65,8 @@ WHEN NOT EXISTS (SELECT 1 FROM postSearchRow WHERE postId = new.id)
 BEGIN
   INSERT INTO postSearchRow(postId, createdAt)
   VALUES (new.id, new.createdAt);
-  INSERT INTO post_search(rowid, id, title, description, authors, body, link)
-  VALUES (last_insert_rowid(), new.id, new.title, new.description, '', '', new.link);
+  INSERT INTO post_search(rowid, id, title, description, authors, body, link, annotations)
+  VALUES (last_insert_rowid(), new.id, new.title, new.description, '', '', new.link, '');
 END;
 
 CREATE TRIGGER IF NOT EXISTS
@@ -91,6 +92,11 @@ WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
 updateSearchAuthors:
 UPDATE post_search
 SET authors = :authors
+WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
+
+updateSearchAnnotations:
+UPDATE post_search
+SET annotations = :annotations
 WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
 
 deletePostAuthors:
@@ -241,7 +247,7 @@ WHERE post_search MATCH :searchQuery
     )
   )
 ORDER BY
-  CASE WHEN :sortOrder = 'relevance' THEN bm25(post_search, 0.0, 10.0, 5.0, 6.0, 1.0, 2.0) END ASC,
+  CASE WHEN :sortOrder = 'relevance' THEN bm25(post_search, 0.0, 10.0, 5.0, 6.0, 1.0, 2.0, 4.0) END ASC,
   CASE WHEN :sortOrder = 'oldest' THEN post.postDate END ASC,
   post.postDate DESC
 LIMIT :limit OFFSET :offset;

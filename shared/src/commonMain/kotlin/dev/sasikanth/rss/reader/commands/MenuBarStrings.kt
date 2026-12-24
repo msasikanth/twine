@@ -34,6 +34,7 @@ import twine.shared.generated.resources.commandToggleReadStatus
 import twine.shared.generated.resources.discoveryTitle
 import twine.shared.generated.resources.downloads
 import twine.shared.generated.resources.feedHealthTitle
+import twine.shared.generated.resources.highlightsTitle
 import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.keyboardShortcutsAddFeed
 import twine.shared.generated.resources.keyboardShortcutsNextPost
@@ -52,6 +53,7 @@ import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.pause
 import twine.shared.generated.resources.play
 import twine.shared.generated.resources.postsSearchHint
+import twine.shared.generated.resources.readerFindInArticle
 import twine.shared.generated.resources.readerOpenCurrentEpisode
 import twine.shared.generated.resources.readerSettings
 import twine.shared.generated.resources.screenHome
@@ -73,6 +75,7 @@ data class AppMenuBarStrings(
   val search: String,
   val discovery: String,
   val bookmarks: String,
+  val highlights: String,
   val downloads: String,
   val insights: String,
   val feedHealth: String,
@@ -87,6 +90,7 @@ data class AppMenuBarStrings(
   val openInBrowser: String,
   val readerSettings: String,
   val toggleFullArticle: String,
+  val findInArticle: String,
   val play: String,
   val pause: String,
   val seekBackward: String,
@@ -113,6 +117,7 @@ fun rememberAppMenuBarStrings(): AppMenuBarStrings {
     search = stringResource(Res.string.postsSearchHint),
     discovery = stringResource(Res.string.discoveryTitle),
     bookmarks = stringResource(Res.string.bookmarks),
+    highlights = stringResource(Res.string.highlightsTitle),
     downloads = stringResource(Res.string.downloads),
     insights = stringResource(Res.string.insights),
     feedHealth = stringResource(Res.string.feedHealthTitle),
@@ -127,6 +132,7 @@ fun rememberAppMenuBarStrings(): AppMenuBarStrings {
     openInBrowser = stringResource(Res.string.keyboardShortcutsOpenInBrowser),
     readerSettings = stringResource(Res.string.readerSettings),
     toggleFullArticle = stringResource(Res.string.cdLoadFullArticle),
+    findInArticle = "${stringResource(Res.string.readerFindInArticle)}…",
     play = stringResource(Res.string.play),
     pause = stringResource(Res.string.pause),
     seekBackward = stringResource(Res.string.commandSeekBackward),

@@ -27,6 +27,8 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
@@ -112,6 +114,15 @@ interface DataComponent :
           updatedAtAdapter = DateAdapter,
           lastUsedAtAdapter = DateAdapter,
         ),
+      postHighlightAdapter =
+        PostHighlight.Adapter(
+          colorAdapter = EnumColumnAdapter(),
+          contentSourceAdapter = EnumColumnAdapter(),
+          createdAtAdapter = DateAdapter,
+          updatedAtAdapter = DateAdapter,
+        ),
+      postNoteAdapter =
+        PostNote.Adapter(createdAtAdapter = DateAdapter, updatedAtAdapter = DateAdapter),
     )
   }
 
@@ -148,6 +159,9 @@ interface DataComponent :
   fun providesReadingHistoryQueries(database: ReaderDatabase) = database.readingHistoryQueries
 
   @Provides fun providesSavedSearchQueries(database: ReaderDatabase) = database.savedSearchQueries
+
+  @Provides
+  fun providesPostAnnotationQueries(database: ReaderDatabase) = database.postAnnotationQueries
 
   @Provides fun providesUserQueries(database: ReaderDatabase) = database.userQueries
 

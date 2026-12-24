@@ -79,6 +79,7 @@ internal fun MainDestination.toMenuDestination(): AppMenuDestination =
     MainDestination.Search -> AppMenuDestination.Search
     MainDestination.Discovery -> AppMenuDestination.Discovery
     MainDestination.Bookmarks -> AppMenuDestination.Bookmarks
+    MainDestination.Highlights -> AppMenuDestination.Highlights
     MainDestination.Downloads -> AppMenuDestination.Downloads
     MainDestination.Insights -> AppMenuDestination.Insights
     MainDestination.Settings -> AppMenuDestination.Settings

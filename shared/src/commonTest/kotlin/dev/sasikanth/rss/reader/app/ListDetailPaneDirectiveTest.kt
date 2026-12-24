@@ -777,6 +777,40 @@ class ListDetailPaneDirectiveTest {
   }
 
   @Test
+  fun highlightsDestinationSupportsTwoPaneLayoutWhenPopulated() {
+    assertTrue(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Highlights,
+        homePostsAvailability = PaneContentAvailability.HasPosts,
+        bookmarksAvailability = PaneContentAvailability.HasPosts,
+        highlightsAvailability = PaneContentAvailability.Empty,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = true,
+      )
+    )
+    assertFalse(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Highlights,
+        homePostsAvailability = PaneContentAvailability.Empty,
+        bookmarksAvailability = PaneContentAvailability.Empty,
+        highlightsAvailability = PaneContentAvailability.HasPosts,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = true,
+      )
+    )
+    assertTrue(
+      shouldForceSinglePaneOnFoldable(
+        selectedDestination = MainDestination.Highlights,
+        homePostsAvailability = PaneContentAvailability.HasPosts,
+        bookmarksAvailability = PaneContentAvailability.HasPosts,
+        highlightsAvailability = PaneContentAvailability.HasPosts,
+        hasSearchReaderOnBackStack = false,
+        showReaderView = false,
+      )
+    )
+  }
+
+  @Test
   fun downloadsDestinationAndSettingsRoutesBehaveCorrectlyInTwoPaneLayout() {
     assertTrue(
       shouldForceSinglePaneOnFoldable(

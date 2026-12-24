@@ -26,6 +26,8 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
@@ -112,6 +114,15 @@ class UserRepositoryTest {
             updatedAtAdapter = dateAdapter,
             lastUsedAtAdapter = dateAdapter,
           ),
+        postHighlightAdapter =
+          PostHighlight.Adapter(
+            colorAdapter = EnumColumnAdapter(),
+            contentSourceAdapter = EnumColumnAdapter(),
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+          ),
+        postNoteAdapter =
+          PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
     secureStorage = FakeSecureStorage()
     userRepository =

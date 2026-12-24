@@ -114,6 +114,8 @@ sealed interface Screen : NavKey {
 
   @Serializable data object MainBookmarks : Screen
 
+  @Serializable data object MainHighlights : Screen
+
   @Serializable data object MainDownloads : Screen
 
   @Serializable data object MainSettings : Screen

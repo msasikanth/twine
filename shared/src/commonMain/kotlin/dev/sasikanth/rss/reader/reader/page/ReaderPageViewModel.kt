@@ -23,7 +23,11 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.parseMarkdown
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.HighlightContentSource
 import dev.sasikanth.rss.reader.core.model.local.MediaChapter
+import dev.sasikanth.rss.reader.core.model.local.PostHighlight
+import dev.sasikanth.rss.reader.core.model.local.PostNote
 import dev.sasikanth.rss.reader.core.model.local.ReadabilityResult
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.decodePostAuthors
@@ -31,6 +35,7 @@ import dev.sasikanth.rss.reader.core.model.local.filterDisplayAuthors
 import dev.sasikanth.rss.reader.core.model.local.sanitizeReadabilityByline
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
 import dev.sasikanth.rss.reader.core.network.FullArticleUnavailableException
+import dev.sasikanth.rss.reader.data.repository.AnnotationsRepository
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.sync.PodcastChaptersCoordinator
 import dev.sasikanth.rss.reader.data.sync.PodcastCoverArtCoordinator
@@ -85,6 +90,7 @@ class ReaderPageViewModel(
   private val readabilityRunner: ReadabilityRunner,
   private val podcastCoverArtCoordinator: PodcastCoverArtCoordinator,
   private val podcastChaptersCoordinator: PodcastChaptersCoordinator,
+  private val annotationsRepository: AnnotationsRepository,
   val audioPlayer: AudioPlayer,
   @Assisted private val readerPost: ResolvedPost,
 ) : ViewModel() {
@@ -189,6 +195,16 @@ class ReaderPageViewModel(
   private val _showFullArticle = MutableStateFlow(shouldAutoFetchFullArticle)
   val showFullArticle: StateFlow<Boolean> = _showFullArticle
 
+  val highlights: StateFlow<List<PostHighlight>> =
+    annotationsRepository
+      .highlightsForPost(readerPost.id)
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+  val postNote: StateFlow<PostNote?> =
+    annotationsRepository
+      .noteForPost(readerPost.id)
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
   private var loadFullArticleJob: Job? = null
   private var loadFullArticleToken = 0L
 
@@ -199,6 +215,15 @@ class ReaderPageViewModel(
     // preloads. toggleFullArticle() fetches it on demand otherwise.
     if (shouldAutoFetchFullArticle) {
       loadFullArticle(forceRetry = false)
+    } else if (canLoadFullArticle) {
+      viewModelScope.launch {
+        if (
+          annotationsRepository.hasFullArticleHighlights(readerPost.id) && !_showFullArticle.value
+        ) {
+          _showFullArticle.value = true
+          loadFullArticle(forceRetry = false)
+        }
+      }
     }
     if (
       contentType is ReaderContentType.Podcast &&
@@ -253,6 +278,59 @@ class ReaderPageViewModel(
       loadFullArticleJob?.cancel()
       loadFullArticleJob = null
       isFetchingFullArticle.value = false
+    }
+  }
+
+  fun showFullArticleIfNeeded() {
+    if (!canLoadFullArticle || _showFullArticle.value) return
+    _showFullArticle.value = true
+    loadFullArticle(forceRetry = true)
+  }
+
+  suspend fun saveHighlight(
+    exactText: String,
+    markdownQuote: String,
+    prefix: String,
+    suffix: String,
+    positionRatio: Float,
+    color: HighlightColor,
+    note: String? = null,
+    overlappingIdsToMerge: List<String> = emptyList(),
+  ): PostHighlight {
+    val contentSource =
+      if (_showFullArticle.value) HighlightContentSource.FullArticle
+      else HighlightContentSource.FeedContent
+    return annotationsRepository.saveHighlight(
+      postId = readerPost.id,
+      exactText = exactText,
+      markdownQuote = markdownQuote,
+      prefix = prefix,
+      suffix = suffix,
+      positionRatio = positionRatio,
+      color = color,
+      note = note,
+      contentSource = contentSource,
+      overlappingIdsToMerge = overlappingIdsToMerge,
+    )
+  }
+
+  fun updateHighlightColor(id: String, color: HighlightColor) {
+    viewModelScope.launch { annotationsRepository.updateHighlightColor(id = id, color = color) }
+  }
+
+  fun updateHighlightNote(id: String, note: String?) {
+    viewModelScope.launch {
+      annotationsRepository.updateHighlightNote(id = id, postId = readerPost.id, note = note)
+    }
+  }
+
+  fun deleteHighlight(id: String) {
+    viewModelScope.launch { annotationsRepository.deleteHighlight(id = id, postId = readerPost.id) }
+  }
+
+  fun savePostNote(note: String) {
+    viewModelScope.launch {
+      annotationsRepository.savePostNote(postId = readerPost.id, note = note)
     }
   }
 

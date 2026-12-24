@@ -9,6 +9,8 @@ package dev.sasikanth.rss.reader.markdown
 
 import androidx.collection.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -37,16 +40,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.heading
@@ -101,6 +109,12 @@ import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.media.tts.SpeechTextHighlightMatcher
+import dev.sasikanth.rss.reader.reader.find.ReaderFindLeafMatch
+import dev.sasikanth.rss.reader.reader.find.ReaderFindResults
+import dev.sasikanth.rss.reader.reader.highlights.ReaderLeafHighlightSpan
+import dev.sasikanth.rss.reader.reader.highlights.fillColor
+import dev.sasikanth.rss.reader.reader.highlights.underlineColor
+import dev.sasikanth.rss.reader.reader.page.ui.markdownNodeKey
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.snipme.highlights.Highlights
@@ -130,13 +144,118 @@ internal data class ActiveSpeechHighlight(
     (segmentIndex: Int, topInRootPx: Float, bottomInRootPx: Float) -> Unit,
 )
 
+@Immutable
+internal data class ActiveFindMatchBounds(
+  val matchIndex: Int,
+  val topInRootPx: Float,
+  val bottomInRootPx: Float,
+  val horizontalScrollState: ScrollState? = null,
+  val leftInScrollContentPx: Float = 0f,
+  val rightInScrollContentPx: Float = 0f,
+  val horizontalViewportWidthPx: Int = 0,
+)
+
+@Immutable
+internal data class ReaderFindPresentation(
+  val results: ReaderFindResults,
+  val activeMatchIndex: Int,
+  val passiveHighlightColor: Color,
+  val activeHighlightColor: Color,
+  val onActiveMatchBoundsMeasured: (ActiveFindMatchBounds) -> Unit,
+) {
+  fun matchesForLeaf(leafKey: String): List<ReaderFindLeafMatch> =
+    results.matchesByLeafKey[leafKey].orEmpty()
+}
+
+@Immutable
+internal data class ReaderHighlightsPresentation(
+  val spansByLeafKey: Map<String, List<ReaderLeafHighlightSpan>>,
+  val isDarkTheme: Boolean,
+  val activeJumpHighlightId: String? = null,
+  val hasActiveSelection: () -> Boolean = { false },
+  val onHighlightClick: (highlightId: String, anchorRectInRoot: Rect) -> Unit = { _, _ -> },
+  val onJumpHighlightBoundsMeasured:
+    (highlightId: String, topInRootPx: Float, bottomInRootPx: Float) -> Unit =
+    { _, _, _ ->
+    },
+) {
+  fun spansForLeaf(leafKey: String): List<ReaderLeafHighlightSpan> =
+    spansByLeafKey[leafKey].orEmpty()
+}
+
 internal val LocalMarkdownAnnotatorSettings = compositionLocalOf<AnnotatorSettings?> { null }
 internal val LocalMarkdownTextColorProducer = compositionLocalOf<ColorProducer?> { null }
 internal val LocalActiveSpeechHighlight = compositionLocalOf<ActiveSpeechHighlight?> { null }
+internal val LocalReaderFindPresentation = compositionLocalOf<ReaderFindPresentation?> { null }
+internal val LocalReaderHighlightsPresentation =
+  compositionLocalOf<ReaderHighlightsPresentation?> { null }
 
 private val SpeechSentenceHorizontalPad = 3.dp
 private val SpeechHighlightVerticalInset = 1.dp
 private val SpeechHighlightCornerRadius = 6.dp
+private val FindHighlightHorizontalPad = 2.dp
+private val FindHighlightVerticalInset = 1.dp
+private val FindHighlightCornerRadius = 4.dp
+private val UserHighlightHorizontalPad = 2.dp
+private val UserHighlightVerticalInset = 1.dp
+private val UserHighlightCornerRadius = 4.dp
+
+internal fun DrawScope.drawRoundedUserHighlights(
+  layoutResult: TextLayoutResult,
+  spans: List<ReaderLeafHighlightSpan>,
+  isDarkTheme: Boolean,
+) {
+  if (spans.isEmpty()) return
+  val cornerRadiusPx = UserHighlightCornerRadius.toPx()
+  val horizontalPadPx = UserHighlightHorizontalPad.toPx()
+  val verticalInsetPx = UserHighlightVerticalInset.toPx()
+  val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+  val underlineStrokePx = 1.25.dp.toPx()
+  val textLength = layoutResult.layoutInput.text.length
+  if (textLength == 0) return
+
+  spans.forEach { span ->
+    val fill = span.color.fillColor(isDarkTheme)
+    drawRoundedRangeHighlight(
+      layoutResult = layoutResult,
+      range = span.range,
+      color = fill,
+      horizontalPadPx = horizontalPadPx,
+      verticalInsetPx = verticalInsetPx,
+      cornerRadius = cornerRadius,
+    )
+    if (span.hasNote && !span.range.isEmpty()) {
+      val lineColor = span.color.underlineColor(isDarkTheme)
+      val safeStart = span.range.first.coerceIn(0, textLength - 1)
+      val safeEnd = span.range.last.coerceIn(safeStart, textLength - 1)
+      val startLine = layoutResult.getLineForOffset(safeStart)
+      val endLine = layoutResult.getLineForOffset(safeEnd)
+      for (line in startLine..endLine) {
+        val lineStart = layoutResult.getLineStart(line)
+        val lineEndExclusive = layoutResult.getLineEnd(line, visibleEnd = true)
+        val segStart = maxOf(safeStart, lineStart)
+        val segEnd = minOf(safeEnd, lineEndExclusive - 1)
+        if (segEnd < segStart) continue
+        val left =
+          if (segStart == lineStart) layoutResult.getLineLeft(line)
+          else layoutResult.getBoundingBox(segStart).left
+        val right =
+          if (segEnd == lineEndExclusive - 1) layoutResult.getLineRight(line)
+          else layoutResult.getBoundingBox(segEnd).right
+        val y = layoutResult.getLineBottom(line) - underlineStrokePx
+        if (right > left) {
+          drawLine(
+            color = lineColor,
+            start = Offset(left, y),
+            end = Offset(right, y),
+            strokeWidth = underlineStrokePx,
+            cap = StrokeCap.Round,
+          )
+        }
+      }
+    }
+  }
+}
 
 internal fun DrawScope.drawRoundedSpeechHighlight(
   layoutResult: TextLayoutResult,
@@ -154,7 +273,56 @@ internal fun DrawScope.drawRoundedSpeechHighlight(
   )
 }
 
-private fun DrawScope.drawRoundedRangeHighlight(
+internal fun DrawScope.drawRoundedFindHighlights(
+  layoutResult: TextLayoutResult,
+  matches: List<ReaderFindLeafMatch>,
+  activeMatchIndex: Int,
+  passiveColor: Color,
+  activeColor: Color,
+) {
+  if (matches.isEmpty()) return
+  val cornerRadiusPx = FindHighlightCornerRadius.toPx()
+  val horizontalPadPx = FindHighlightHorizontalPad.toPx()
+  val verticalInsetPx = FindHighlightVerticalInset.toPx()
+  val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+
+  matches.forEach { match ->
+    if (match.matchIndex != activeMatchIndex) {
+      drawRoundedRangeHighlight(
+        layoutResult = layoutResult,
+        range = match.range,
+        color = passiveColor,
+        horizontalPadPx = horizontalPadPx,
+        verticalInsetPx = verticalInsetPx,
+        cornerRadius = cornerRadius,
+      )
+    }
+  }
+  matches
+    .firstOrNull { it.matchIndex == activeMatchIndex }
+    ?.let { activeMatch ->
+      drawRoundedRangeHighlight(
+        layoutResult = layoutResult,
+        range = activeMatch.range,
+        color = activeColor,
+        horizontalPadPx = horizontalPadPx,
+        verticalInsetPx = verticalInsetPx,
+        cornerRadius = cornerRadius,
+      )
+    }
+}
+
+internal fun TextLayoutResult.findHorizontalRangeBounds(range: IntRange): Pair<Float, Float>? {
+  val textLength = layoutInput.text.length
+  if (textLength == 0 || range.isEmpty()) return null
+  val safeStart = range.first.coerceIn(0, textLength - 1)
+  val safeEnd = range.last.coerceIn(safeStart, textLength - 1)
+  val startBox = getBoundingBox(safeStart)
+  val endBox = getBoundingBox(safeEnd)
+  return minOf(startBox.left, endBox.left) to maxOf(startBox.right, endBox.right)
+}
+
+internal fun DrawScope.drawRoundedRangeHighlight(
   layoutResult: TextLayoutResult,
   range: IntRange,
   color: Color,
@@ -376,6 +544,10 @@ fun SafeMarkdownText(
   val activeSegmentIndex = if (highlightRange != null) speechHighlight?.segmentIndex else null
   val onHighlightBoundsMeasured =
     if (highlightRange != null) speechHighlight?.onHighlightBoundsMeasured else null
+  val findPresentation = LocalReaderFindPresentation.current
+  val leafFindMatches = findPresentation?.matchesForLeaf(node.markdownNodeKey()).orEmpty()
+  val highlightsPresentation = LocalReaderHighlightsPresentation.current
+  val leafUserHighlights = highlightsPresentation?.spansForLeaf(node.markdownNodeKey()).orEmpty()
 
   if (imageNodes.isEmpty()) {
     val hasLinks = remember(content) { content.getLinkAnnotations(0, content.length).isNotEmpty() }
@@ -393,6 +565,10 @@ fun SafeMarkdownText(
           speechSegmentIndex = activeSegmentIndex,
           onHighlightBoundsMeasured = onHighlightBoundsMeasured,
           highlightColor = highlightColor,
+          findMatches = leafFindMatches,
+          findPresentation = findPresentation,
+          userHighlights = leafUserHighlights,
+          highlightsPresentation = highlightsPresentation,
         )
       }
     } else {
@@ -408,6 +584,10 @@ fun SafeMarkdownText(
         speechSegmentIndex = activeSegmentIndex,
         onHighlightBoundsMeasured = onHighlightBoundsMeasured,
         highlightColor = highlightColor,
+        findMatches = leafFindMatches,
+        findPresentation = findPresentation,
+        userHighlights = leafUserHighlights,
+        highlightsPresentation = highlightsPresentation,
       )
     }
     return
@@ -427,6 +607,10 @@ fun SafeMarkdownText(
     speechSegmentIndex = activeSegmentIndex,
     onHighlightBoundsMeasured = onHighlightBoundsMeasured,
     highlightColor = highlightColor,
+    findMatches = leafFindMatches,
+    findPresentation = findPresentation,
+    userHighlights = leafUserHighlights,
+    highlightsPresentation = highlightsPresentation,
   )
 }
 
@@ -445,6 +629,10 @@ private fun SafeMarkdownTextWithInlineImages(
   speechSegmentIndex: Int? = null,
   onHighlightBoundsMeasured: ((Int, Float, Float) -> Unit)? = null,
   highlightColor: Color = Color.Unspecified,
+  findMatches: List<ReaderFindLeafMatch> = emptyList(),
+  findPresentation: ReaderFindPresentation? = null,
+  userHighlights: List<ReaderLeafHighlightSpan> = emptyList(),
+  highlightsPresentation: ReaderHighlightsPresentation? = null,
 ) {
   val transformer = LocalImageTransformer.current
   val inlineImageWidth = LocalImageWidth.current
@@ -524,6 +712,10 @@ private fun SafeMarkdownTextWithInlineImages(
           speechSegmentIndex = speechSegmentIndex,
           onHighlightBoundsMeasured = onHighlightBoundsMeasured,
           highlightColor = highlightColor,
+          findMatches = findMatches,
+          findPresentation = findPresentation,
+          userHighlights = userHighlights,
+          highlightsPresentation = highlightsPresentation,
         )
       }
     } else {
@@ -539,6 +731,10 @@ private fun SafeMarkdownTextWithInlineImages(
         speechSegmentIndex = speechSegmentIndex,
         onHighlightBoundsMeasured = onHighlightBoundsMeasured,
         highlightColor = highlightColor,
+        findMatches = findMatches,
+        findPresentation = findPresentation,
+        userHighlights = userHighlights,
+        highlightsPresentation = highlightsPresentation,
       )
     }
   } else {
@@ -557,6 +753,9 @@ private fun SafeMarkdownTextWithInlineImages(
           val sliceEnd = range.start
           val segment = content.subSequence(sliceStart, sliceEnd)
           val segmentHighlightRange = clipRangeToSlice(highlightRange, sliceStart, sliceEnd)
+          val segmentFindMatches = clipFindMatchesToSlice(findMatches, sliceStart, sliceEnd)
+          val segmentUserHighlights =
+            clipUserHighlightsToSlice(userHighlights, sliceStart, sliceEnd)
           SafeMarkdownTextSegment(
             segment = segment,
             modifier = Modifier,
@@ -570,6 +769,10 @@ private fun SafeMarkdownTextWithInlineImages(
             onHighlightBoundsMeasured =
               if (segmentHighlightRange != null) onHighlightBoundsMeasured else null,
             highlightColor = highlightColor,
+            findMatches = segmentFindMatches,
+            findPresentation = findPresentation,
+            userHighlights = segmentUserHighlights,
+            highlightsPresentation = highlightsPresentation,
           )
         }
         CompositionLocalProvider(
@@ -589,6 +792,8 @@ private fun SafeMarkdownTextWithInlineImages(
         val sliceEnd = content.length
         val segment = content.subSequence(sliceStart, sliceEnd)
         val segmentHighlightRange = clipRangeToSlice(highlightRange, sliceStart, sliceEnd)
+        val segmentFindMatches = clipFindMatchesToSlice(findMatches, sliceStart, sliceEnd)
+        val segmentUserHighlights = clipUserHighlightsToSlice(userHighlights, sliceStart, sliceEnd)
         SafeMarkdownTextSegment(
           segment = segment,
           modifier = Modifier,
@@ -602,6 +807,10 @@ private fun SafeMarkdownTextWithInlineImages(
           onHighlightBoundsMeasured =
             if (segmentHighlightRange != null) onHighlightBoundsMeasured else null,
           highlightColor = highlightColor,
+          findMatches = segmentFindMatches,
+          findPresentation = findPresentation,
+          userHighlights = segmentUserHighlights,
+          highlightsPresentation = highlightsPresentation,
         )
       }
     }
@@ -621,6 +830,10 @@ private fun SafeMarkdownTextSegment(
   speechSegmentIndex: Int? = null,
   onHighlightBoundsMeasured: ((Int, Float, Float) -> Unit)? = null,
   highlightColor: Color = Color.Unspecified,
+  findMatches: List<ReaderFindLeafMatch> = emptyList(),
+  findPresentation: ReaderFindPresentation? = null,
+  userHighlights: List<ReaderLeafHighlightSpan> = emptyList(),
+  highlightsPresentation: ReaderHighlightsPresentation? = null,
 ) {
   val animations = LocalMarkdownAnimations.current
   val textColorProducer = LocalMarkdownTextColorProducer.current
@@ -650,8 +863,10 @@ private fun SafeMarkdownTextSegment(
       segmentDrawModifier
     }
 
-  val shouldMeasureHighlight =
+  val shouldMeasureSpeechHighlight =
     highlightRange != null && speechSegmentIndex != null && onHighlightBoundsMeasured != null
+  val hasFindMatches = findPresentation != null && findMatches.isNotEmpty()
+  val hasUserHighlights = highlightsPresentation != null && userHighlights.isNotEmpty()
 
   if (
     extendedSpans == null &&
@@ -673,15 +888,29 @@ private fun SafeMarkdownTextSegment(
               Modifier
             }
           val chunkHighlightRange =
-            if (shouldMeasureHighlight) {
+            if (shouldMeasureSpeechHighlight) {
               clipRangeToSlice(highlightRange, range.first, range.last + 1)
             } else {
               null
             }
+          val chunkFindMatches =
+            if (hasFindMatches) {
+              clipFindMatchesToSlice(findMatches, range.first, range.last + 1)
+            } else {
+              emptyList()
+            }
+          val chunkUserHighlights =
+            if (hasUserHighlights) {
+              clipUserHighlightsToSlice(userHighlights, range.first, range.last + 1)
+            } else {
+              emptyList()
+            }
           if (
-            chunkHighlightRange != null &&
+            (chunkHighlightRange != null &&
               speechSegmentIndex != null &&
-              onHighlightBoundsMeasured != null
+              onHighlightBoundsMeasured != null) ||
+              (findPresentation != null && chunkFindMatches.isNotEmpty()) ||
+              (highlightsPresentation != null && chunkUserHighlights.isNotEmpty())
           ) {
             MeasuredHighlightBasicText(
               text = chunk,
@@ -690,10 +919,15 @@ private fun SafeMarkdownTextSegment(
               inlineContent = emptyMap(),
               colorProducer = colorProducer,
               highlightRange = chunkHighlightRange,
-              speechSegmentIndex = speechSegmentIndex,
+              speechSegmentIndex = if (chunkHighlightRange != null) speechSegmentIndex else null,
               onTextLayout = null,
-              onHighlightBoundsMeasured = onHighlightBoundsMeasured,
+              onHighlightBoundsMeasured =
+                if (chunkHighlightRange != null) onHighlightBoundsMeasured else null,
               highlightColor = highlightColor,
+              findMatches = chunkFindMatches,
+              findPresentation = findPresentation,
+              userHighlights = chunkUserHighlights,
+              highlightsPresentation = highlightsPresentation,
             )
           } else {
             BasicText(
@@ -719,7 +953,7 @@ private fun SafeMarkdownTextSegment(
       null
     }
 
-  if (shouldMeasureHighlight) {
+  if (shouldMeasureSpeechHighlight || hasFindMatches || hasUserHighlights) {
     MeasuredHighlightBasicText(
       text = extended,
       modifier = animations.animateTextSize(finalModifier),
@@ -731,6 +965,10 @@ private fun SafeMarkdownTextSegment(
       onTextLayout = textLayoutCallback,
       onHighlightBoundsMeasured = onHighlightBoundsMeasured,
       highlightColor = highlightColor,
+      findMatches = findMatches,
+      findPresentation = findPresentation,
+      userHighlights = userHighlights,
+      highlightsPresentation = highlightsPresentation,
     )
   } else {
     BasicText(
@@ -751,22 +989,99 @@ private fun MeasuredHighlightBasicText(
   style: TextStyle,
   inlineContent: Map<String, InlineTextContent>,
   colorProducer: ColorProducer,
-  highlightRange: IntRange,
-  speechSegmentIndex: Int,
+  highlightRange: IntRange?,
+  speechSegmentIndex: Int?,
   onTextLayout: ((TextLayoutResult) -> Unit)?,
-  onHighlightBoundsMeasured: (Int, Float, Float) -> Unit,
+  onHighlightBoundsMeasured: ((Int, Float, Float) -> Unit)?,
   highlightColor: Color = Color.Unspecified,
+  findMatches: List<ReaderFindLeafMatch> = emptyList(),
+  findPresentation: ReaderFindPresentation? = null,
+  userHighlights: List<ReaderLeafHighlightSpan> = emptyList(),
+  highlightsPresentation: ReaderHighlightsPresentation? = null,
 ) {
   var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+  var layoutCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
   var textRootTopPx by remember(speechSegmentIndex) { mutableStateOf<Float?>(null) }
   var lineTopPx by remember(speechSegmentIndex, highlightRange) { mutableStateOf<Float?>(null) }
   var lineBottomPx by remember(speechSegmentIndex, highlightRange) { mutableStateOf<Float?>(null) }
 
-  LaunchedEffect(speechSegmentIndex, textRootTopPx, lineTopPx, lineBottomPx) {
+  val activeFindMatch =
+    if (findPresentation != null) {
+      findMatches.firstOrNull { it.matchIndex == findPresentation.activeMatchIndex }
+    } else {
+      null
+    }
+  val activeFindMatchIndex = activeFindMatch?.matchIndex
+  var findRootTopPx by remember(activeFindMatchIndex) { mutableStateOf<Float?>(null) }
+  var findLineTopPx by
+    remember(activeFindMatchIndex, activeFindMatch?.range) { mutableStateOf<Float?>(null) }
+  var findLineBottomPx by
+    remember(activeFindMatchIndex, activeFindMatch?.range) { mutableStateOf<Float?>(null) }
+
+  val activeJumpSpan =
+    if (highlightsPresentation?.activeJumpHighlightId != null) {
+      userHighlights.firstOrNull {
+        it.highlightId == highlightsPresentation.activeJumpHighlightId && it.isFirstLeaf
+      }
+    } else {
+      null
+    }
+  val activeJumpHighlightId = activeJumpSpan?.highlightId
+  var jumpRootTopPx by remember(activeJumpHighlightId) { mutableStateOf<Float?>(null) }
+  var jumpLineTopPx by
+    remember(activeJumpHighlightId, activeJumpSpan?.range) { mutableStateOf<Float?>(null) }
+  var jumpLineBottomPx by
+    remember(activeJumpHighlightId, activeJumpSpan?.range) { mutableStateOf<Float?>(null) }
+
+  LaunchedEffect(
+    speechSegmentIndex,
+    onHighlightBoundsMeasured,
+    textRootTopPx,
+    lineTopPx,
+    lineBottomPx,
+  ) {
+    val segIndex = speechSegmentIndex ?: return@LaunchedEffect
+    val callback = onHighlightBoundsMeasured ?: return@LaunchedEffect
     val rootTop = textRootTopPx ?: return@LaunchedEffect
     val top = lineTopPx ?: return@LaunchedEffect
     val bottom = lineBottomPx ?: return@LaunchedEffect
-    onHighlightBoundsMeasured(speechSegmentIndex, rootTop + top, rootTop + bottom)
+    callback(segIndex, rootTop + top, rootTop + bottom)
+  }
+
+  LaunchedEffect(
+    activeFindMatchIndex,
+    findPresentation?.onActiveMatchBoundsMeasured,
+    findRootTopPx,
+    findLineTopPx,
+    findLineBottomPx,
+  ) {
+    val matchIdx = activeFindMatchIndex ?: return@LaunchedEffect
+    val callback = findPresentation?.onActiveMatchBoundsMeasured ?: return@LaunchedEffect
+    val rootTop = findRootTopPx ?: return@LaunchedEffect
+    val top = findLineTopPx ?: return@LaunchedEffect
+    val bottom = findLineBottomPx ?: return@LaunchedEffect
+    callback(
+      ActiveFindMatchBounds(
+        matchIndex = matchIdx,
+        topInRootPx = rootTop + top,
+        bottomInRootPx = rootTop + bottom,
+      )
+    )
+  }
+
+  LaunchedEffect(
+    activeJumpHighlightId,
+    highlightsPresentation?.onJumpHighlightBoundsMeasured,
+    jumpRootTopPx,
+    jumpLineTopPx,
+    jumpLineBottomPx,
+  ) {
+    val jumpId = activeJumpHighlightId ?: return@LaunchedEffect
+    val callback = highlightsPresentation?.onJumpHighlightBoundsMeasured ?: return@LaunchedEffect
+    val rootTop = jumpRootTopPx ?: return@LaunchedEffect
+    val top = jumpLineTopPx ?: return@LaunchedEffect
+    val bottom = jumpLineBottomPx ?: return@LaunchedEffect
+    callback(jumpId, rootTop + top, rootTop + bottom)
   }
 
   BasicText(
@@ -774,16 +1089,73 @@ private fun MeasuredHighlightBasicText(
     modifier =
       Modifier.drawBehind {
           val layout = textLayoutResult ?: return@drawBehind
-          drawRoundedSpeechHighlight(
-            layoutResult = layout,
-            range = highlightRange,
-            color = highlightColor,
-          )
+          if (highlightsPresentation != null && userHighlights.isNotEmpty()) {
+            drawRoundedUserHighlights(
+              layoutResult = layout,
+              spans = userHighlights,
+              isDarkTheme = highlightsPresentation.isDarkTheme,
+            )
+          }
+          if (highlightRange != null && highlightColor.isSpecified) {
+            drawRoundedSpeechHighlight(
+              layoutResult = layout,
+              range = highlightRange,
+              color = highlightColor,
+            )
+          }
+          if (findPresentation != null && findMatches.isNotEmpty()) {
+            drawRoundedFindHighlights(
+              layoutResult = layout,
+              matches = findMatches,
+              activeMatchIndex = findPresentation.activeMatchIndex,
+              passiveColor = findPresentation.passiveHighlightColor,
+              activeColor = findPresentation.activeHighlightColor,
+            )
+          }
+        }
+        .pointerInput(text, userHighlights, highlightsPresentation) {
+          val presentation = highlightsPresentation ?: return@pointerInput
+          if (userHighlights.isEmpty()) return@pointerInput
+          detectTapGestures { tapOffset ->
+            if (presentation.hasActiveSelection()) return@detectTapGestures
+            val layout = textLayoutResult ?: return@detectTapGestures
+            if (text.isEmpty()) return@detectTapGestures
+            val charOffset = layout.getOffsetForPosition(tapOffset)
+            if (text.getLinkAnnotations(charOffset, charOffset).isNotEmpty()) {
+              return@detectTapGestures
+            }
+            val hitSpan =
+              userHighlights.firstOrNull { charOffset in it.range } ?: return@detectTapGestures
+            val coords = layoutCoords?.takeIf { it.isAttached } ?: return@detectTapGestures
+            val safeStart = hitSpan.range.first.coerceIn(0, text.length - 1)
+            val safeEnd = hitSpan.range.last.coerceIn(safeStart, text.length - 1)
+            val startBox = layout.getBoundingBox(safeStart)
+            val endBox = layout.getBoundingBox(safeEnd)
+            val originInRoot = coords.localToRoot(Offset.Zero)
+            val rect =
+              Rect(
+                left = originInRoot.x + minOf(startBox.left, endBox.left),
+                top = originInRoot.y + minOf(startBox.top, endBox.top),
+                right = originInRoot.x + maxOf(startBox.right, endBox.right),
+                bottom = originInRoot.y + maxOf(startBox.bottom, endBox.bottom),
+              )
+            presentation.onHighlightClick(hitSpan.highlightId, rect)
+          }
         }
         .then(modifier)
         .onGloballyPositioned { coords ->
+          layoutCoords = coords
           if (coords.isAttached) {
-            textRootTopPx = coords.localToRoot(Offset.Zero).y
+            val rootY = coords.localToRoot(Offset.Zero).y
+            if (speechSegmentIndex != null) {
+              textRootTopPx = rootY
+            }
+            if (activeFindMatchIndex != null) {
+              findRootTopPx = rootY
+            }
+            if (activeJumpHighlightId != null) {
+              jumpRootTopPx = rootY
+            }
           }
         },
     style = style,
@@ -792,17 +1164,55 @@ private fun MeasuredHighlightBasicText(
       textLayoutResult = result
       if (text.isNotEmpty()) {
         val lastIdx = text.length - 1
-        val startOffset = highlightRange.first.coerceIn(0, lastIdx)
-        val endOffset = highlightRange.last.coerceIn(startOffset, lastIdx)
-        val startLine = result.getLineForOffset(startOffset)
-        val endLine = result.getLineForOffset(endOffset)
-        lineTopPx = result.getLineTop(startLine)
-        lineBottomPx = result.getLineBottom(endLine)
+        if (highlightRange != null && !highlightRange.isEmpty()) {
+          val startOffset = highlightRange.first.coerceIn(0, lastIdx)
+          val endOffset = highlightRange.last.coerceIn(startOffset, lastIdx)
+          val startLine = result.getLineForOffset(startOffset)
+          val endLine = result.getLineForOffset(endOffset)
+          lineTopPx = result.getLineTop(startLine)
+          lineBottomPx = result.getLineBottom(endLine)
+        }
+        if (activeFindMatch != null && !activeFindMatch.range.isEmpty()) {
+          val startOffset = activeFindMatch.range.first.coerceIn(0, lastIdx)
+          val endOffset = activeFindMatch.range.last.coerceIn(startOffset, lastIdx)
+          val startLine = result.getLineForOffset(startOffset)
+          val endLine = result.getLineForOffset(endOffset)
+          findLineTopPx = result.getLineTop(startLine)
+          findLineBottomPx = result.getLineBottom(endLine)
+        }
+        if (activeJumpSpan != null && !activeJumpSpan.range.isEmpty()) {
+          val startOffset = activeJumpSpan.range.first.coerceIn(0, lastIdx)
+          val endOffset = activeJumpSpan.range.last.coerceIn(startOffset, lastIdx)
+          val startLine = result.getLineForOffset(startOffset)
+          val endLine = result.getLineForOffset(endOffset)
+          jumpLineTopPx = result.getLineTop(startLine)
+          jumpLineBottomPx = result.getLineBottom(endLine)
+        }
       }
       onTextLayout?.invoke(result)
     },
     color = colorProducer,
   )
+}
+
+private fun clipUserHighlightsToSlice(
+  spans: List<ReaderLeafHighlightSpan>,
+  sliceStart: Int,
+  sliceEndExclusive: Int,
+): List<ReaderLeafHighlightSpan> {
+  if (spans.isEmpty() || sliceEndExclusive <= sliceStart) return emptyList()
+  var result: MutableList<ReaderLeafHighlightSpan>? = null
+  for (span in spans) {
+    val clipped = clipRangeToSlice(span.range, sliceStart, sliceEndExclusive) ?: continue
+    if (result == null) result = mutableListOf()
+    result.add(
+      span.copy(
+        range = clipped,
+        isFirstLeaf = span.isFirstLeaf && span.range.first in sliceStart until sliceEndExclusive,
+      )
+    )
+  }
+  return result ?: emptyList()
 }
 
 private fun clipRangeToSlice(range: IntRange?, sliceStart: Int, sliceEndExclusive: Int): IntRange? {
@@ -813,6 +1223,21 @@ private fun clipRangeToSlice(range: IntRange?, sliceStart: Int, sliceEndExclusiv
   return (clippedStart - sliceStart)..(clippedEnd - sliceStart)
 }
 
+internal fun clipFindMatchesToSlice(
+  matches: List<ReaderFindLeafMatch>,
+  sliceStart: Int,
+  sliceEndExclusive: Int,
+): List<ReaderFindLeafMatch> {
+  if (matches.isEmpty() || sliceEndExclusive <= sliceStart) return emptyList()
+  var result: MutableList<ReaderFindLeafMatch>? = null
+  for (match in matches) {
+    val clipped = clipRangeToSlice(match.range, sliceStart, sliceEndExclusive) ?: continue
+    if (result == null) result = mutableListOf()
+    result.add(ReaderFindLeafMatch(matchIndex = match.matchIndex, range = clipped))
+  }
+  return result ?: emptyList()
+}
+
 @Composable
 internal fun SafeMarkdownHighlightedCodeFence(
   content: String,
@@ -821,6 +1246,7 @@ internal fun SafeMarkdownHighlightedCodeFence(
   showHeader: Boolean = true,
   style: TextStyle = LocalMarkdownTypography.current.code,
 ) {
+  val leafKey = remember(node) { node.markdownNodeKey() }
   MarkdownCodeFence(content, node, style) { code, language, codeStyle ->
     val video = remember(language, code) { parseMarkdownVideo(language, code) }
     if (video != null) {
@@ -830,6 +1256,7 @@ internal fun SafeMarkdownHighlightedCodeFence(
       SafeMarkdownHighlightedCode(
         code = code,
         language = language,
+        leafKey = leafKey,
         style = codeStyle,
         isDarkTheme = isDarkTheme,
         showHeader = showHeader,
@@ -846,10 +1273,12 @@ internal fun SafeMarkdownHighlightedCodeBlock(
   showHeader: Boolean = true,
   style: TextStyle = LocalMarkdownTypography.current.code,
 ) {
+  val leafKey = remember(node) { node.markdownNodeKey() }
   MarkdownCodeBlock(content, node, style) { code, language, codeStyle ->
     SafeMarkdownHighlightedCode(
       code = code,
       language = language,
+      leafKey = leafKey,
       style = codeStyle,
       isDarkTheme = isDarkTheme,
       showHeader = showHeader,
@@ -861,6 +1290,7 @@ internal fun SafeMarkdownHighlightedCodeBlock(
 private fun SafeMarkdownHighlightedCode(
   code: String,
   language: String?,
+  leafKey: String,
   style: TextStyle,
   isDarkTheme: Boolean,
   showHeader: Boolean,
@@ -870,6 +1300,10 @@ private fun SafeMarkdownHighlightedCode(
   val codeBlockPadding = LocalMarkdownPadding.current.codeBlock
   val textColorProducer = LocalMarkdownTextColorProducer.current
   val fallbackColor = LocalMarkdownColors.current.text
+  val findPresentation = LocalReaderFindPresentation.current
+  val leafFindMatches = findPresentation?.matchesForLeaf(leafKey).orEmpty()
+  val highlightsPresentation = LocalReaderHighlightsPresentation.current
+  val leafUserHighlights = highlightsPresentation?.spansForLeaf(leafKey).orEmpty()
   val colorProducer =
     remember(style, textColorProducer, fallbackColor) {
       ColorProducer {
@@ -906,10 +1340,28 @@ private fun SafeMarkdownHighlightedCode(
       produced
     }
 
-  val codeChunks = remember(codeHighlights) { chunkCodeAnnotatedString(codeHighlights) }
+  val chunkRanges = remember(codeHighlights.text) { chunkCodeRanges(codeHighlights.text) }
+  val codeChunks =
+    remember(codeHighlights, chunkRanges) {
+      if (
+        chunkRanges.size == 1 &&
+          chunkRanges[0].first == 0 &&
+          chunkRanges[0].last == codeHighlights.length - 1
+      ) {
+        listOf(codeHighlights)
+      } else {
+        chunkRanges.map { range -> codeHighlights.subSequence(range.first, range.last + 1) }
+      }
+    }
   val codeShape =
     remember(codeBackgroundCornerSize) { SmoothRoundedCornerShape(codeBackgroundCornerSize) }
   val scrollState = rememberScrollState()
+  val density = LocalDensity.current
+  val layoutDirection = LocalLayoutDirection.current
+  val startPaddingPx =
+    with(density) { codeBlockPadding.calculateLeftPadding(layoutDirection).toPx() }
+  var horizontalViewportWidthPx by remember { mutableIntStateOf(0) }
+
   MarkdownCodeBackground(
     color = backgroundCodeColor,
     shape = codeShape,
@@ -919,20 +1371,69 @@ private fun SafeMarkdownHighlightedCode(
     code = code,
   ) {
     val scrollbarHoverState = rememberScrollbarHoverState()
-    Column(modifier = Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
+    Column(
+      modifier =
+        Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState).onSizeChanged {
+          horizontalViewportWidthPx = it.width
+        }
+    ) {
       if (codeChunks.size == 1) {
-        BasicText(
-          text = codeChunks[0],
+        val chunkRange = chunkRanges.firstOrNull()
+        val chunkMatches =
+          if (chunkRange != null && leafFindMatches.isNotEmpty()) {
+            clipFindMatchesToSlice(leafFindMatches, chunkRange.first, chunkRange.last + 1)
+          } else {
+            emptyList()
+          }
+        val chunkUserHighlights =
+          if (chunkRange != null && leafUserHighlights.isNotEmpty()) {
+            clipUserHighlightsToSlice(leafUserHighlights, chunkRange.first, chunkRange.last + 1)
+          } else {
+            emptyList()
+          }
+        CodeChunkText(
+          chunk = codeChunks[0],
           style = style,
-          color = colorProducer,
+          colorProducer = colorProducer,
+          findMatches = chunkMatches,
+          findPresentation = findPresentation,
+          userHighlights = chunkUserHighlights,
+          highlightsPresentation = highlightsPresentation,
+          horizontalScrollState = scrollState,
+          contentStartPaddingPx = startPaddingPx,
+          horizontalViewportWidthPx = horizontalViewportWidthPx,
           modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState).padding(codeBlockPadding),
         )
       } else {
         Column(
           modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState).padding(codeBlockPadding)
         ) {
-          codeChunks.forEach { chunk ->
-            BasicText(text = chunk, style = style, color = colorProducer)
+          codeChunks.forEachIndexed { idx, chunk ->
+            val chunkRange = chunkRanges[idx]
+            val chunkMatches =
+              if (leafFindMatches.isNotEmpty()) {
+                clipFindMatchesToSlice(leafFindMatches, chunkRange.first, chunkRange.last + 1)
+              } else {
+                emptyList()
+              }
+            val chunkUserHighlights =
+              if (leafUserHighlights.isNotEmpty()) {
+                clipUserHighlightsToSlice(leafUserHighlights, chunkRange.first, chunkRange.last + 1)
+              } else {
+                emptyList()
+              }
+            CodeChunkText(
+              chunk = chunk,
+              style = style,
+              colorProducer = colorProducer,
+              findMatches = chunkMatches,
+              findPresentation = findPresentation,
+              userHighlights = chunkUserHighlights,
+              highlightsPresentation = highlightsPresentation,
+              horizontalScrollState = scrollState,
+              contentStartPaddingPx = startPaddingPx,
+              horizontalViewportWidthPx = horizontalViewportWidthPx,
+            )
           }
         }
       }
@@ -946,6 +1447,183 @@ private fun SafeMarkdownHighlightedCode(
   }
 }
 
+@Composable
+private fun CodeChunkText(
+  chunk: AnnotatedString,
+  style: TextStyle,
+  colorProducer: ColorProducer,
+  findMatches: List<ReaderFindLeafMatch>,
+  findPresentation: ReaderFindPresentation?,
+  userHighlights: List<ReaderLeafHighlightSpan> = emptyList(),
+  highlightsPresentation: ReaderHighlightsPresentation? = null,
+  horizontalScrollState: ScrollState,
+  contentStartPaddingPx: Float,
+  horizontalViewportWidthPx: Int,
+  modifier: Modifier = Modifier,
+) {
+  val hasFind = findPresentation != null && findMatches.isNotEmpty()
+  val hasUser = highlightsPresentation != null && userHighlights.isNotEmpty()
+  if (!hasFind && !hasUser) {
+    BasicText(text = chunk, style = style, color = colorProducer, modifier = modifier)
+    return
+  }
+
+  val activeMatch =
+    if (findPresentation != null) {
+      findMatches.firstOrNull { it.matchIndex == findPresentation.activeMatchIndex }
+    } else {
+      null
+    }
+  val activeMatchIndex = activeMatch?.matchIndex
+  val activeJumpSpan =
+    if (highlightsPresentation?.activeJumpHighlightId != null) {
+      userHighlights.firstOrNull {
+        it.highlightId == highlightsPresentation.activeJumpHighlightId && it.isFirstLeaf
+      }
+    } else {
+      null
+    }
+  val activeJumpHighlightId = activeJumpSpan?.highlightId
+  var textLayoutResult by remember(chunk) { mutableStateOf<TextLayoutResult?>(null) }
+  var layoutCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+  var rootTopPx by
+    remember(activeMatchIndex, activeJumpHighlightId) { mutableStateOf<Float?>(null) }
+  var lineTopPx by remember(activeMatchIndex, activeMatch?.range) { mutableStateOf<Float?>(null) }
+  var lineBottomPx by
+    remember(activeMatchIndex, activeMatch?.range) { mutableStateOf<Float?>(null) }
+  var leftPx by remember(activeMatchIndex, activeMatch?.range) { mutableStateOf(0f) }
+  var rightPx by remember(activeMatchIndex, activeMatch?.range) { mutableStateOf(0f) }
+  var jumpLineTopPx by
+    remember(activeJumpHighlightId, activeJumpSpan?.range) { mutableStateOf<Float?>(null) }
+  var jumpLineBottomPx by
+    remember(activeJumpHighlightId, activeJumpSpan?.range) { mutableStateOf<Float?>(null) }
+
+  LaunchedEffect(
+    activeMatchIndex,
+    findPresentation?.onActiveMatchBoundsMeasured,
+    rootTopPx,
+    lineTopPx,
+    lineBottomPx,
+    leftPx,
+    rightPx,
+    horizontalViewportWidthPx,
+  ) {
+    val matchIdx = activeMatchIndex ?: return@LaunchedEffect
+    val rTop = rootTopPx ?: return@LaunchedEffect
+    val top = lineTopPx ?: return@LaunchedEffect
+    val bottom = lineBottomPx ?: return@LaunchedEffect
+    findPresentation
+      ?.onActiveMatchBoundsMeasured
+      ?.invoke(
+        ActiveFindMatchBounds(
+          matchIndex = matchIdx,
+          topInRootPx = rTop + top,
+          bottomInRootPx = rTop + bottom,
+          horizontalScrollState = horizontalScrollState,
+          leftInScrollContentPx = contentStartPaddingPx + leftPx,
+          rightInScrollContentPx = contentStartPaddingPx + rightPx,
+          horizontalViewportWidthPx = horizontalViewportWidthPx,
+        )
+      )
+  }
+
+  LaunchedEffect(
+    activeJumpHighlightId,
+    highlightsPresentation?.onJumpHighlightBoundsMeasured,
+    rootTopPx,
+    jumpLineTopPx,
+    jumpLineBottomPx,
+  ) {
+    val jumpId = activeJumpHighlightId ?: return@LaunchedEffect
+    val rTop = rootTopPx ?: return@LaunchedEffect
+    val top = jumpLineTopPx ?: return@LaunchedEffect
+    val bottom = jumpLineBottomPx ?: return@LaunchedEffect
+    highlightsPresentation?.onJumpHighlightBoundsMeasured?.invoke(jumpId, rTop + top, rTop + bottom)
+  }
+
+  BasicText(
+    text = chunk,
+    style = style,
+    color = colorProducer,
+    onTextLayout = { result ->
+      textLayoutResult = result
+      if (chunk.isNotEmpty()) {
+        val lastIdx = chunk.length - 1
+        if (activeMatch != null && !activeMatch.range.isEmpty()) {
+          val startOffset = activeMatch.range.first.coerceIn(0, lastIdx)
+          val endOffset = activeMatch.range.last.coerceIn(startOffset, lastIdx)
+          lineTopPx = result.getLineTop(result.getLineForOffset(startOffset))
+          lineBottomPx = result.getLineBottom(result.getLineForOffset(endOffset))
+          result.findHorizontalRangeBounds(activeMatch.range)?.let { (left, right) ->
+            leftPx = left
+            rightPx = right
+          }
+        }
+        if (activeJumpSpan != null && !activeJumpSpan.range.isEmpty()) {
+          val startOffset = activeJumpSpan.range.first.coerceIn(0, lastIdx)
+          val endOffset = activeJumpSpan.range.last.coerceIn(startOffset, lastIdx)
+          jumpLineTopPx = result.getLineTop(result.getLineForOffset(startOffset))
+          jumpLineBottomPx = result.getLineBottom(result.getLineForOffset(endOffset))
+        }
+      }
+    },
+    modifier =
+      modifier
+        .drawBehind {
+          val layout = textLayoutResult ?: return@drawBehind
+          if (highlightsPresentation != null && userHighlights.isNotEmpty()) {
+            drawRoundedUserHighlights(
+              layoutResult = layout,
+              spans = userHighlights,
+              isDarkTheme = highlightsPresentation.isDarkTheme,
+            )
+          }
+          if (findPresentation != null && findMatches.isNotEmpty()) {
+            drawRoundedFindHighlights(
+              layoutResult = layout,
+              matches = findMatches,
+              activeMatchIndex = findPresentation.activeMatchIndex,
+              passiveColor = findPresentation.passiveHighlightColor,
+              activeColor = findPresentation.activeHighlightColor,
+            )
+          }
+        }
+        .pointerInput(chunk, userHighlights, highlightsPresentation) {
+          val presentation = highlightsPresentation ?: return@pointerInput
+          if (userHighlights.isEmpty()) return@pointerInput
+          detectTapGestures { tapOffset ->
+            if (presentation.hasActiveSelection()) return@detectTapGestures
+            val layout = textLayoutResult ?: return@detectTapGestures
+            if (chunk.isEmpty()) return@detectTapGestures
+            val charOffset = layout.getOffsetForPosition(tapOffset)
+            val hitSpan =
+              userHighlights.firstOrNull { charOffset in it.range } ?: return@detectTapGestures
+            val coords = layoutCoords?.takeIf { it.isAttached } ?: return@detectTapGestures
+            val safeStart = hitSpan.range.first.coerceIn(0, chunk.length - 1)
+            val safeEnd = hitSpan.range.last.coerceIn(safeStart, chunk.length - 1)
+            val startBox = layout.getBoundingBox(safeStart)
+            val endBox = layout.getBoundingBox(safeEnd)
+            val originInRoot = coords.localToRoot(Offset.Zero)
+            presentation.onHighlightClick(
+              hitSpan.highlightId,
+              Rect(
+                left = originInRoot.x + minOf(startBox.left, endBox.left),
+                top = originInRoot.y + minOf(startBox.top, endBox.top),
+                right = originInRoot.x + maxOf(startBox.right, endBox.right),
+                bottom = originInRoot.y + maxOf(startBox.bottom, endBox.bottom),
+              ),
+            )
+          }
+        }
+        .onGloballyPositioned { coords ->
+          layoutCoords = coords
+          if ((activeMatchIndex != null || activeJumpHighlightId != null) && coords.isAttached) {
+            rootTopPx = coords.localToRoot(Offset.Zero).y
+          }
+        },
+  )
+}
+
 internal fun chunkCodeAnnotatedString(
   annotated: AnnotatedString,
   maxLinesPerChunk: Int = MAX_CODE_CHUNK_LINES,
@@ -953,9 +1631,22 @@ internal fun chunkCodeAnnotatedString(
   maxLineLength: Int = MAX_CODE_LINE_LENGTH,
 ): List<AnnotatedString> {
   if (annotated.isEmpty()) return listOf(annotated)
+  val ranges = chunkCodeRanges(annotated.text, maxLinesPerChunk, maxCharsPerChunk, maxLineLength)
+  if (ranges.size == 1 && ranges[0].first == 0 && ranges[0].last == annotated.length - 1) {
+    return listOf(annotated)
+  }
+  return ranges.map { range -> annotated.subSequence(range.first, range.last + 1) }
+}
 
-  val text = annotated.text
-  val chunks = mutableListOf<AnnotatedString>()
+private fun chunkCodeRanges(
+  text: String,
+  maxLinesPerChunk: Int = MAX_CODE_CHUNK_LINES,
+  maxCharsPerChunk: Int = MAX_CODE_CHUNK_CHARS,
+  maxLineLength: Int = MAX_CODE_LINE_LENGTH,
+): List<IntRange> {
+  if (text.isEmpty()) return emptyList()
+
+  val ranges = mutableListOf<IntRange>()
   var lineStart = 0
   var chunkStart = 0
   var chunkLineCount = 0
@@ -969,14 +1660,14 @@ internal fun chunkCodeAnnotatedString(
       chunkLineCount > 0 &&
         (chunkLineCount >= maxLinesPerChunk || lineEnd - chunkStart > maxCharsPerChunk)
     ) {
-      chunks += annotated.subSequence(chunkStart, lineStart - 1)
+      ranges += chunkStart..(lineStart - 2)
       chunkStart = lineStart
       chunkLineCount = 0
     }
 
     if (lineLength > maxLineLength) {
       if (chunkLineCount > 0) {
-        chunks += annotated.subSequence(chunkStart, lineStart - 1)
+        ranges += chunkStart..(lineStart - 2)
         chunkLineCount = 0
       }
 
@@ -989,7 +1680,7 @@ internal fun chunkCodeAnnotatedString(
         if (sliceEnd <= sliceStart) {
           sliceEnd = minOf(sliceStart + 1, lineEnd)
         }
-        chunks += annotated.subSequence(sliceStart, sliceEnd)
+        ranges += sliceStart..(sliceEnd - 1)
         sliceStart = sliceEnd
       }
 
@@ -1002,13 +1693,13 @@ internal fun chunkCodeAnnotatedString(
   }
 
   if (chunkLineCount > 0) {
-    if (chunks.isEmpty() && chunkStart == 0) {
-      return listOf(annotated)
+    if (ranges.isEmpty() && chunkStart == 0) {
+      return listOf(0..(text.length - 1))
     }
-    chunks += annotated.subSequence(chunkStart, text.length)
+    ranges += chunkStart..(text.length - 1)
   }
 
-  return chunks.ifEmpty { listOf(annotated) }
+  return ranges.ifEmpty { listOf(0..(text.length - 1)) }
 }
 
 internal fun chunkMarkdownAnnotatedString(

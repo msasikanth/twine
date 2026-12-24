@@ -23,6 +23,7 @@ enum class DrawerNavigationItem {
   Search,
   Discovery,
   Bookmarks,
+  Highlights,
   Downloads,
   Insights,
 }

@@ -31,6 +31,7 @@ import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
@@ -180,6 +181,7 @@ class FeedsViewModel(
       is FeedsEvent.OnHideFeedsWithoutUnreadPostsChanged ->
         onHideFeedsWithoutUnreadPostsChanged(event.hide)
       is FeedsEvent.OnHideGroupedFeedsChanged -> onHideGroupedFeedsChanged(event.hide)
+      is FeedsEvent.OnNavigationDrawerConfigUpdated -> onNavigationDrawerConfigUpdated(event.config)
       is FeedsEvent.OnHomeSelected -> onHomeSelected()
       FeedsEvent.CancelSourcesSelection -> onCancelSourcesSelection()
       FeedsEvent.DeleteSelectedSourcesClicked -> onDeleteSelectedSourcesClicked()
@@ -511,6 +513,12 @@ class FeedsViewModel(
 
   private fun onGroupNameUpdated(newGroupName: String, groupId: String) {
     viewModelScope.launch { rssRepository.updateGroupName(groupId = groupId, name = newGroupName) }
+  }
+
+  private fun onNavigationDrawerConfigUpdated(config: NavigationDrawerConfig) {
+    val normalized = config.normalized()
+    _state.update { it.copy(navigationDrawerConfig = normalized) }
+    viewModelScope.launch { settingsRepository.updateNavigationDrawerConfig(normalized) }
   }
 
   private fun onDeleteFeed(feed: Feed) {
