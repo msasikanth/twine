@@ -148,6 +148,7 @@ class TwinePullToRefreshTest {
       )
 
     val centerCols = widthDp * 0.5f / CAVITY_SHOELACE_SPEC.cellWidthDp
+    assertEquals(scrollCols, frame.worldScrollCols, 1e-4f)
     assertEquals(scrollCols - 1.5f, frame.sTail, 1e-4f)
     assertEquals(scrollCols + centerCols, frame.sHead, 1e-4f)
     assertEquals(1f, frame.yScale, 1e-4f)
@@ -210,6 +211,9 @@ class TwinePullToRefreshTest {
         isFloatingPill = false,
       )
 
+    assertEquals(scrollCols, start.worldScrollCols, 1e-4f)
+    assertEquals(scrollCols, mid.worldScrollCols, 1e-4f)
+    assertEquals(scrollCols, end.worldScrollCols, 1e-4f)
     assertEquals(1f, start.yScale, 1e-4f)
     assertEquals(1f, start.masterAlpha, 1e-4f)
     assertTrue(mid.sHead > start.sHead)
@@ -222,6 +226,43 @@ class TwinePullToRefreshTest {
     assertEquals(0f, end.laceBAlpha, 1e-4f)
     assertEquals(0f, end.masterAlpha, 1e-4f)
     assertEquals(CAVITY_SHOELACE_SPEC.strokeMinDp, end.strokeWidthDp, 1e-4f)
+  }
+
+  @Test
+  fun pullPhaseIgnoresStaleWorldScrollColsFromPreviousSync() {
+    val widthDp = 360f
+    val centerCols = widthDp * 0.5f / CAVITY_SHOELACE_SPEC.cellWidthDp
+    val mid =
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
+        distanceFraction = 0.5f,
+        isRefreshing = false,
+        isFinishing = false,
+        hasEnteredRefresh = false,
+        worldScrollCols = 12.5f,
+        finishProgress = 0f,
+        isFloatingPill = false,
+      )
+    val full =
+      computeShoelaceFrame(
+        widthDp = widthDp,
+        spec = CAVITY_SHOELACE_SPEC,
+        distanceFraction = 1f,
+        isRefreshing = false,
+        isFinishing = false,
+        hasEnteredRefresh = false,
+        worldScrollCols = 12.5f,
+        finishProgress = 0f,
+        isFloatingPill = false,
+      )
+
+    assertEquals(0f, mid.worldScrollCols, 1e-4f)
+    assertEquals(-1.5f, mid.sTail, 1e-4f)
+    assertEquals(centerCols * 0.5f, mid.sHead, 1e-4f)
+    assertEquals(0f, full.worldScrollCols, 1e-4f)
+    assertEquals(-1.5f, full.sTail, 1e-4f)
+    assertEquals(centerCols, full.sHead, 1e-4f)
   }
 
   @Test
