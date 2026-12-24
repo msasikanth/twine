@@ -28,6 +28,8 @@ import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.LegacyAppIcon
 import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.MarkdownExportFormat
 import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
@@ -104,6 +106,8 @@ class SettingsRepository(
   private val navigationDrawerOrderKey = stringPreferencesKey("pref_navigation_drawer_order")
   private val navigationDrawerHiddenItemsKey =
     stringPreferencesKey("pref_navigation_drawer_hidden_items")
+  private val lastUsedHighlightColorKey = stringPreferencesKey("last_used_highlight_color")
+  private val markdownExportFormatKey = stringPreferencesKey("markdown_export_format")
 
   val browserType: Flow<BrowserType> =
     dataStore.data
@@ -354,6 +358,32 @@ class SettingsRepository(
         )
       }
       .distinctUntilChanged()
+
+  val lastUsedHighlightColor: Flow<HighlightColor> =
+    dataStore.data
+      .map { preferences ->
+        preferences[lastUsedHighlightColorKey]?.let {
+          runCatching { HighlightColor.valueOf(it) }.getOrNull()
+        } ?: HighlightColor.Amber
+      }
+      .distinctUntilChanged()
+
+  val markdownExportFormat: Flow<MarkdownExportFormat> =
+    dataStore.data
+      .map { preferences ->
+        preferences[markdownExportFormatKey]?.let {
+          runCatching { MarkdownExportFormat.valueOf(it) }.getOrNull()
+        } ?: MarkdownExportFormat.Obsidian
+      }
+      .distinctUntilChanged()
+
+  suspend fun updateLastUsedHighlightColor(color: HighlightColor) {
+    dataStore.edit { preferences -> preferences[lastUsedHighlightColorKey] = color.name }
+  }
+
+  suspend fun updateMarkdownExportFormat(format: MarkdownExportFormat) {
+    dataStore.edit { preferences -> preferences[markdownExportFormatKey] = format.name }
+  }
 
   suspend fun enableAutoSyncImmediate(): Boolean {
     return enableAutoSync.first()

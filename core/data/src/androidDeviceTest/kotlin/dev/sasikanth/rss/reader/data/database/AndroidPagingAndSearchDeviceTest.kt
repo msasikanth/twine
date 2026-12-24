@@ -129,6 +129,15 @@ class AndroidPagingAndSearchDeviceTest {
           updatedAtAdapter = dateAdapter,
           lastUsedAtAdapter = dateAdapter,
         ),
+      postHighlightAdapter =
+        PostHighlight.Adapter(
+          colorAdapter = EnumColumnAdapter(),
+          contentSourceAdapter = EnumColumnAdapter(),
+          createdAtAdapter = dateAdapter,
+          updatedAtAdapter = dateAdapter,
+        ),
+      postNoteAdapter =
+        PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
     )
   }
 

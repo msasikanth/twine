@@ -17,6 +17,8 @@
 
 package dev.sasikanth.rss.reader.data.sync
 
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.HighlightContentSource
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.SearchFilters
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
@@ -85,6 +87,34 @@ data class SyncData(
   val postChunks: List<String> = emptyList(),
   val readPosts: List<ReadPostSyncEntity> = emptyList(),
   val savedSearches: List<SavedSearchSyncEntity> = emptyList(),
+  val highlights: List<HighlightSyncEntity> = emptyList(),
+  val postNotes: List<PostNoteSyncEntity> = emptyList(),
+)
+
+@Serializable
+data class HighlightSyncEntity(
+  val id: String,
+  val postId: String,
+  val exactText: String,
+  val markdownQuote: String,
+  val prefix: String = "",
+  val suffix: String = "",
+  val positionRatio: Float = 0f,
+  val color: HighlightColor = HighlightColor.Amber,
+  val note: String? = null,
+  val contentSource: HighlightContentSource = HighlightContentSource.FeedContent,
+  val createdAt: Long,
+  val updatedAt: Long,
+  val isDeleted: Boolean = false,
+)
+
+@Serializable
+data class PostNoteSyncEntity(
+  val postId: String,
+  val note: String,
+  val createdAt: Long,
+  val updatedAt: Long,
+  val isDeleted: Boolean = false,
 )
 
 @Serializable

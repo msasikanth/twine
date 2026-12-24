@@ -1050,6 +1050,8 @@ DELETE FROM post
 WHERE (post.flags & 2) != 0
   AND post.postDate < :before
   AND NOT EXISTS (SELECT 1 FROM audioDownload WHERE postId = post.id)
+  AND NOT EXISTS (SELECT 1 FROM postHighlight WHERE postId = post.id AND isDeleted = 0)
+  AND NOT EXISTS (SELECT 1 FROM postNote WHERE postId = post.id AND isDeleted = 0 AND note != '')
 RETURNING post.sourceId;
 
 deleteReadPostsForFeed:
@@ -1057,7 +1059,9 @@ DELETE FROM post
 WHERE sourceId = :feedId
   AND (post.flags & 2) != 0
   AND post.postDate < :before
-  AND NOT EXISTS (SELECT 1 FROM audioDownload WHERE postId = post.id);
+  AND NOT EXISTS (SELECT 1 FROM audioDownload WHERE postId = post.id)
+  AND NOT EXISTS (SELECT 1 FROM postHighlight WHERE postId = post.id AND isDeleted = 0)
+  AND NOT EXISTS (SELECT 1 FROM postNote WHERE postId = post.id AND isDeleted = 0 AND note != '');
 
 markPostsAsReadForFeed:
 UPDATE post
@@ -1561,7 +1565,10 @@ LIMIT :numberOfPosts OFFSET :offset;
 
 deletePostsForFeed:
 DELETE FROM post
-WHERE sourceId = :feedId AND (flags & 1) == 0;
+WHERE sourceId = :feedId
+  AND (flags & 1) == 0
+  AND NOT EXISTS (SELECT 1 FROM postHighlight WHERE postId = post.id AND isDeleted = 0)
+  AND NOT EXISTS (SELECT 1 FROM postNote WHERE postId = post.id AND isDeleted = 0 AND note != '');
 
 allReadPostsBlocking:
 SELECT id, updatedAt FROM post WHERE (flags & 2) != 0;

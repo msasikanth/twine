@@ -78,6 +78,7 @@ class NavigationDrawerSettingsTest {
     val customOrder =
       listOf(
         DrawerNavigationItem.Bookmarks,
+        DrawerNavigationItem.Highlights,
         DrawerNavigationItem.Search,
         DrawerNavigationItem.Insights,
         DrawerNavigationItem.Discovery,
@@ -99,6 +100,7 @@ class NavigationDrawerSettingsTest {
       listOf(
         DrawerNavigationItem.Insights,
         DrawerNavigationItem.Bookmarks,
+        DrawerNavigationItem.Highlights,
         DrawerNavigationItem.Search,
         DrawerNavigationItem.Discovery,
         DrawerNavigationItem.Downloads,
@@ -158,6 +160,7 @@ class NavigationDrawerSettingsTest {
         DrawerNavigationItem.Insights,
         DrawerNavigationItem.Search,
         DrawerNavigationItem.Discovery,
+        DrawerNavigationItem.Highlights,
         DrawerNavigationItem.Downloads,
       ),
       config.order,

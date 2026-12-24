@@ -49,6 +49,7 @@ import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
 import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedGroupQueries
 import dev.sasikanth.rss.reader.data.database.FeedQueries
+import dev.sasikanth.rss.reader.data.database.PostAnnotationQueries
 import dev.sasikanth.rss.reader.data.database.PostContentQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
@@ -98,6 +99,7 @@ class RssRepository(
   private val appConfigQueries: AppConfigQueries,
   private val readingHistoryQueries: ReadingHistoryQueries,
   private val savedSearchQueries: SavedSearchQueries,
+  private val postAnnotationQueries: PostAnnotationQueries,
   private val readingTimeCalculator: ReadingTimeCalculator,
   private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
@@ -129,6 +131,8 @@ class RssRepository(
         blockedWordsQueries.deleteAll()
         readingHistoryQueries.deleteAll()
         savedSearchQueries.deleteAll()
+        postAnnotationQueries.deleteAllHighlights()
+        postAnnotationQueries.deleteAllNotes()
         appConfigQueries.deleteAll()
       }
     }
