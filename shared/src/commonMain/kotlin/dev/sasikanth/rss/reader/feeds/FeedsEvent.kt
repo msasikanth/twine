@@ -18,6 +18,7 @@ package dev.sasikanth.rss.reader.feeds
 
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 
@@ -58,6 +59,8 @@ sealed interface FeedsEvent {
   data class OnHideFeedsWithoutUnreadPostsChanged(val hide: Boolean) : FeedsEvent
 
   data class OnHideGroupedFeedsChanged(val hide: Boolean) : FeedsEvent
+
+  data class OnNavigationDrawerConfigUpdated(val config: NavigationDrawerConfig) : FeedsEvent
 
   data object TogglePinnedSection : FeedsEvent
 

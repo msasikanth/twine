@@ -409,6 +409,12 @@ internal fun MainScreen(
         },
         expanded = isExpanded,
         expansionProgress = expansionProgress,
+        isDrawerOpen =
+          if (hasInlineNavigation) {
+            isSideNavigationExpanded
+          } else {
+            drawerState.currentValue == DrawerValue.Open
+          },
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
         wrapExpandedInFloatingPane = hasInlineNavigation && foldablePaneHostState != null,
