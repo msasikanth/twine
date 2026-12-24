@@ -24,7 +24,6 @@ import io.ktor.client.engine.HttpClientEngineConfig
 import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.UserAgent
-import io.ktor.client.plugins.cache.HttpCache
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
@@ -52,8 +51,6 @@ fun <T : HttpClientEngineConfig> httpClient(
     }
 
     install(UserAgent) { agent = "Twine/${appInfo.versionName}" }
-
-    install(HttpCache)
 
     install(Logging) {
       level = LogLevel.INFO

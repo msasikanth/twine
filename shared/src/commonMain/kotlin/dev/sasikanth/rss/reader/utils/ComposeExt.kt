@@ -40,11 +40,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.packInts
 import androidx.compose.ui.util.unpackInt1
@@ -289,18 +287,25 @@ fun <T> PagerState.CollectItemTransition(
   }
 }
 
+internal interface SubtlePageChangeHaptic {
+  fun prepare() {}
+
+  fun perform()
+}
+
+@Composable internal expect fun rememberSubtlePageChangeHaptic(): SubtlePageChangeHaptic
+
 @Composable
 fun PagerState.PerformHapticOnPageChange(
   enabled: Boolean = true,
   isProgrammaticScroll: () -> Boolean = { false },
-  hapticFeedbackType: HapticFeedbackType = HapticFeedbackType.SegmentTick,
 ) {
   if (!enabled) return
 
-  val haptic = LocalHapticFeedback.current
+  val subtleHaptic = rememberSubtlePageChangeHaptic()
   val currentIsProgrammaticScroll by rememberUpdatedState(isProgrammaticScroll)
 
-  LaunchedEffect(this, hapticFeedbackType) {
+  LaunchedEffect(this, subtleHaptic) {
     var isDragged = false
     var isUserScroll = false
     var resetJob: Job? = null
@@ -312,6 +317,7 @@ fun PagerState.PerformHapticOnPageChange(
             resetJob?.cancel()
             isDragged = true
             isUserScroll = true
+            subtleHaptic.prepare()
           }
           is DragInteraction.Stop,
           is DragInteraction.Cancel -> {
@@ -340,7 +346,7 @@ fun PagerState.PerformHapticOnPageChange(
       .collect { page ->
         if (page != previousPage) {
           if (isUserScroll && !currentIsProgrammaticScroll()) {
-            haptic.performHapticFeedback(hapticFeedbackType)
+            subtleHaptic.perform()
           }
           previousPage = page
         }

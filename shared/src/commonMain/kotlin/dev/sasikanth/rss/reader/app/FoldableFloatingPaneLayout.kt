@@ -198,19 +198,51 @@ internal enum class PaneContentAvailability {
   Empty,
 }
 
+internal fun resolvePaneContentAvailability(
+  previous: PaneContentAvailability,
+  next: PaneContentAvailability,
+): PaneContentAvailability {
+  return if (previous == PaneContentAvailability.Empty && next == PaneContentAvailability.Loading) {
+    PaneContentAvailability.Empty
+  } else {
+    next
+  }
+}
+
 @Stable
 internal class FoldablePaneHostState {
   var selectedDestination by mutableStateOf(MainDestination.Home)
   var isDrawerOpen by mutableStateOf(false)
   var homePostsAvailability by mutableStateOf(PaneContentAvailability.Loading)
+    private set
+
   var bookmarksAvailability by mutableStateOf(PaneContentAvailability.Loading)
+    private set
+
   var downloadsAvailability by mutableStateOf(PaneContentAvailability.Loading)
+    private set
+
   var feedsViewModel by mutableStateOf<FeedsViewModel?>(null)
   var onDestinationSelected: ((MainDestination) -> Unit)? by mutableStateOf(null)
   var isAutoSelectedReader by mutableStateOf(false)
   var isAutoSelectedSettingsDetail by mutableStateOf(false)
   var promoteAutoSelectedReaderTick by mutableIntStateOf(0)
   var lastAutoSelectedKey: String? = null
+
+  fun updateHomePostsAvailability(availability: PaneContentAvailability) {
+    homePostsAvailability =
+      resolvePaneContentAvailability(previous = homePostsAvailability, next = availability)
+  }
+
+  fun updateBookmarksAvailability(availability: PaneContentAvailability) {
+    bookmarksAvailability =
+      resolvePaneContentAvailability(previous = bookmarksAvailability, next = availability)
+  }
+
+  fun updateDownloadsAvailability(availability: PaneContentAvailability) {
+    downloadsAvailability =
+      resolvePaneContentAvailability(previous = downloadsAvailability, next = availability)
+  }
 }
 
 internal enum class ReaderNavIcon {

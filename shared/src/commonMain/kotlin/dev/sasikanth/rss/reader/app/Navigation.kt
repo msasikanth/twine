@@ -394,7 +394,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               isFoldablePaneLayout = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
-              onPostsAvailabilityChanged = { foldablePaneHostState.homePostsAvailability = it },
+              onPostsAvailabilityChanged = foldablePaneHostState::updateHomePostsAvailability,
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
                   foldablePaneHostState.selectedDestination == MainDestination.Home &&
@@ -452,7 +452,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
               shortcutsEnabled = isMainActive,
-              onBookmarksAvailabilityChanged = { foldablePaneHostState.bookmarksAvailability = it },
+              onBookmarksAvailabilityChanged = foldablePaneHostState::updateBookmarksAvailability,
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
                   foldablePaneHostState.selectedDestination == MainDestination.Bookmarks &&
@@ -473,7 +473,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
               shortcutsEnabled = isMainActive,
-              onDownloadsAvailabilityChanged = { foldablePaneHostState.downloadsAvailability = it },
+              onDownloadsAvailabilityChanged = foldablePaneHostState::updateDownloadsAvailability,
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
                   foldablePaneHostState.selectedDestination == MainDestination.Downloads &&
