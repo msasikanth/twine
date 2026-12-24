@@ -319,4 +319,206 @@ class PostContentRepositoryTest {
     assertEquals(setOf(PostFlag.Hidden), authorPostFlags)
     assertEquals(2, widgetUpdates)
   }
+
+  @Test
+  fun readerFullArticleFetchCanSkipBlockedWordHidingAndIgnoresPageChrome() = runTest {
+    val now = Instant.fromEpochMilliseconds(1_000_000L)
+    database.feedQueries.upsert(
+      id = "feed-1",
+      name = "404 Media",
+      icon = "",
+      description = "",
+      homepageLink = "https://404media.co",
+      createdAt = now,
+      link = "https://404media.co/rss",
+      alwaysFetchSourceArticle = false,
+      showFeedFavIcon = true,
+      lastUpdatedAt = now,
+      enableNotifications = true,
+      coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
+    )
+    database.postQueries.upsert(
+      id = "post-chrome",
+      sourceId = "feed-1",
+      title = "The Dead Internet Is Worse Than We Could Have Ever Imagined",
+      description = "New dead internet just dropped.",
+      imageUrl = null,
+      postDate = now,
+      createdAt = now,
+      updatedAt = now,
+      syncedAt = now,
+      link = "https://404media.co/dead-internet",
+      commentsLink = null,
+      audioUrl = null,
+      remoteId = null,
+      isDateParsedCorrectly = 1L,
+      contentType = 0L,
+    )
+    database.postQueries.upsert(
+      id = "post-open-reader",
+      sourceId = "feed-1",
+      title = "Neutral title",
+      description = "Short teaser",
+      imageUrl = null,
+      postDate = now,
+      createdAt = now,
+      updatedAt = now,
+      syncedAt = now,
+      link = "https://404media.co/open-reader",
+      commentsLink = null,
+      audioUrl = null,
+      remoteId = null,
+      isDateParsedCorrectly = 1L,
+      contentType = 0L,
+    )
+    database.blockedWordsQueries.upsert(
+      id = "00000000-0000-0000-0000-000000000010",
+      content = "meta",
+      targets = "Title,Body",
+      matchWholeWord = false,
+      isGlobal = true,
+      feedIds = "",
+      groupIds = "",
+      updatedAt = now,
+    )
+
+    val fullPageWithMetaOnlyInChrome =
+      """
+      <html>
+        <body>
+          <header><nav>Meta Tag</nav></header>
+          <main>
+            <article><p>New dead internet just dropped.</p></article>
+            <section class="gh-readmore">
+              <article class="gh-card"><h3>Meta Has Created a Circular Dead Internet</h3></article>
+            </section>
+          </main>
+          <footer>Meta footer link</footer>
+        </body>
+      </html>
+      """
+        .trimIndent()
+
+    // Even when reconciliation is enabled (e.g., sync-time fetch), chrome mentions must not hide
+    // the post.
+    repository.upsert(
+      postId = "post-chrome",
+      feedContent = "<p>New dead internet just dropped.</p>",
+      articleContent = fullPageWithMetaOnlyInChrome,
+      createdAt = now,
+      reconcileBlockedWords = true,
+    )
+    assertEquals(
+      emptySet(),
+      database.postQueries.post(id = "post-chrome", sourceId = "feed-1").executeAsOne().flags,
+    )
+    assertEquals(0, widgetUpdates)
+
+    // When the reader fetches full content on demand (reconcileBlockedWords = false), even a real
+    // body match must not hide the post out from under the active reader session.
+    repository.upsert(
+      postId = "post-open-reader",
+      feedContent = "<p>Short teaser</p>",
+      articleContent = null,
+      createdAt = now,
+      reconcileBlockedWords = true,
+    )
+    repository.updateFullArticleContent(
+      postId = "post-open-reader",
+      articleContent = "<article><p>Full article mentions Meta in body text.</p></article>",
+      reconcileBlockedWords = false,
+    )
+    assertEquals(
+      emptySet(),
+      database.postQueries.post(id = "post-open-reader", sourceId = "feed-1").executeAsOne().flags,
+    )
+    assertEquals(0, widgetUpdates)
+  }
+
+  @Test
+  fun updateParsedArticleIndexRefinesSearchBodyAndReadingTimeWithoutHidingPost() = runTest {
+    val now = Instant.fromEpochMilliseconds(1_000_000L)
+    database.feedQueries.upsert(
+      id = "feed-1",
+      name = "404 Media",
+      icon = "",
+      description = "",
+      homepageLink = "https://404media.co",
+      createdAt = now,
+      link = "https://404media.co/rss",
+      alwaysFetchSourceArticle = false,
+      showFeedFavIcon = true,
+      lastUpdatedAt = now,
+      enableNotifications = true,
+      coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
+    )
+    database.postQueries.upsert(
+      id = "post-1",
+      sourceId = "feed-1",
+      title = "Clean Title",
+      description = "Short teaser",
+      imageUrl = null,
+      postDate = now,
+      createdAt = now,
+      updatedAt = now,
+      syncedAt = now,
+      link = "https://404media.co/post-1",
+      commentsLink = null,
+      audioUrl = null,
+      remoteId = null,
+      isDateParsedCorrectly = 1L,
+      contentType = 0L,
+    )
+    database.blockedWordsQueries.upsert(
+      id = "00000000-0000-0000-0000-000000000011",
+      content = "meta",
+      targets = "Body",
+      matchWholeWord = false,
+      isGlobal = true,
+      feedIds = "",
+      groupIds = "",
+      updatedAt = now,
+    )
+
+    val noisyHtml =
+      "<html><body><div>" +
+        List(450) { "noise" }.joinToString(" ") +
+        " Meta widget</div><p>Real article paragraph</p></body></html>"
+    repository.upsert(
+      postId = "post-1",
+      feedContent = "<p>Short teaser</p>",
+      articleContent = noisyHtml,
+      createdAt = now,
+      reconcileBlockedWords = false,
+    )
+    assertEquals(3, repository.postContent("post-1").first()?.articleContentReadingTime)
+
+    repository.updateParsedArticleIndex(
+      postId = "post-1",
+      markdownContent = "Real article [paragraph](https://404media.co/meta-story) only.",
+    )
+
+    assertEquals(1, repository.postContent("post-1").first()?.articleContentReadingTime)
+    assertEquals(
+      emptySet(),
+      database.postQueries.post(id = "post-1", sourceId = "feed-1").executeAsOne().flags,
+    )
+    val indexedBody =
+      database.postQueries
+        .postRowsByIds(listOf("post-1")) { _, _, _, _, _, _, body -> body }
+        .executeAsOne()
+    assertEquals("Real article paragraph only.", indexedBody)
+
+    // Clearing articleContent makes updateParsedArticleIndex a no-op so stale results are ignored.
+    repository.clearAllArticleContent()
+    repository.updateParsedArticleIndex(
+      postId = "post-1",
+      markdownContent = "Stale markdown after cache clear",
+    )
+    assertNull(repository.postContent("post-1").first()?.articleContentReadingTime)
+  }
 }

@@ -145,8 +145,12 @@ class SearchIndexBackfillCoordinator(
       val prepared =
         withContext(dispatchersProvider.default) {
           batch.map { row ->
-            val bodySource = row.articleContent?.takeUnless { it.isBlank() } ?: row.feedContent
-            val body = readingTimeCalculator.extract(bodySource).plainText
+            val hasArticleContent = !row.articleContent.isNullOrBlank()
+            val bodySource = if (hasArticleContent) row.articleContent else row.feedContent
+            val body =
+              readingTimeCalculator
+                .extract(bodySource, stripPageChrome = hasArticleContent)
+                .plainText
             val authors = formatAuthorsForSearchIndex(row.authors)
             val media = mediaMetadataById[row.id]
             val contentTypeToUpdate =

@@ -98,8 +98,12 @@ class PostContentRepository(
       }
   }
 
-  suspend fun updateFullArticleContent(postId: String, articleContent: String?) {
-    val extracted = readingTimeCalculator.extract(articleContent)
+  suspend fun updateFullArticleContent(
+    postId: String,
+    articleContent: String?,
+    reconcileBlockedWords: Boolean = true,
+  ) {
+    val extracted = readingTimeCalculator.extract(articleContent, stripPageChrome = true)
     val shouldBackfill = articleContent.isNullOrBlank()
     var didChangeVisibility = false
     withContext(dispatcherProvider.databaseWrite) {
@@ -114,7 +118,9 @@ class PostContentRepository(
           postContentQueries.markSearchIndexed(version = 0L, ids = listOf(postId))
         } else {
           postSearchFTSQueries.updateSearchBody(body = extracted.plainText, id = postId)
-          didChangeVisibility = blockedWordsEvaluator.reconcileBackfilledPostIds(listOf(postId))
+          if (reconcileBlockedWords) {
+            didChangeVisibility = blockedWordsEvaluator.reconcileBackfilledPostIds(listOf(postId))
+          }
         }
       }
     }
@@ -123,6 +129,25 @@ class PostContentRepository(
     }
     if (shouldBackfill) {
       searchIndexBackfillCoordinator.start()
+    }
+  }
+
+  suspend fun updateParsedArticleIndex(postId: String, markdownContent: String) {
+    val extracted = readingTimeCalculator.extractFromMarkdown(markdownContent)
+    if (extracted.plainText.isBlank()) return
+
+    withContext(dispatcherProvider.databaseWrite) {
+      transactionRunner.invoke {
+        val existing =
+          postContentQueries.searchIndexMetadataByIds(listOf(postId)).executeAsOneOrNull()
+        if (existing?.hasArticleContent != true) return@invoke
+
+        postSearchFTSQueries.updateSearchBody(body = extracted.plainText, id = postId)
+        postContentQueries.updateArticleReadingTime(
+          articleContentReadingTime = extracted.readingTimeMinutes.toLong(),
+          id = postId,
+        )
+      }
     }
   }
 
@@ -149,11 +174,12 @@ class PostContentRepository(
     chaptersJson: String? = null,
     authors: String? = null,
     articleContentUnavailable: Boolean = false,
+    reconcileBlockedWords: Boolean = true,
   ) {
     val extractedFeed = readingTimeCalculator.extract(feedContent)
     val extractedArticle =
       if (articleContent != null) {
-        readingTimeCalculator.extract(articleContent)
+        readingTimeCalculator.extract(articleContent, stripPageChrome = true)
       } else {
         null
       }
@@ -211,7 +237,9 @@ class PostContentRepository(
           version = CURRENT_SEARCH_INDEX_VERSION,
           ids = listOf(postId),
         )
-        didChangeVisibility = blockedWordsEvaluator.reconcileBackfilledPostIds(listOf(postId))
+        if (reconcileBlockedWords) {
+          didChangeVisibility = blockedWordsEvaluator.reconcileBackfilledPostIds(listOf(postId))
+        }
       }
     }
     if (didChangeVisibility) {

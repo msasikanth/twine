@@ -210,7 +210,7 @@ class RssRepository(
               val extractedFeed = readingTimeCalculator.extract(postPayload.rawContent)
               val extractedArticle =
                 if (postPayload.fullContent != null) {
-                  readingTimeCalculator.extract(postPayload.fullContent)
+                  readingTimeCalculator.extract(postPayload.fullContent, stripPageChrome = true)
                 } else {
                   null
                 }

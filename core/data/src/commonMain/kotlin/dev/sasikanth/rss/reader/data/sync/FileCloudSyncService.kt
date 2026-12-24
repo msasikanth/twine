@@ -437,7 +437,9 @@ class FileCloudSyncService(
           remotePostsWithContent.map { remotePost ->
             val extractedFeed = readingTimeCalculator.extract(remotePost.feedContent)
             val extractedArticle =
-              remotePost.articleContent?.let { readingTimeCalculator.extract(it) }
+              remotePost.articleContent?.let {
+                readingTimeCalculator.extract(it, stripPageChrome = true)
+              }
             PreparedCloudContentUpsert(
               remotePost = remotePost,
               feedPlainText = extractedFeed.plainText,

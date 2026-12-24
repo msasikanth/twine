@@ -87,7 +87,8 @@ WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
 updateSearchBody:
 UPDATE post_search
 SET body = :body
-WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
+WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id)
+  AND body != :body;
 
 updateSearchAuthors:
 UPDATE post_search
