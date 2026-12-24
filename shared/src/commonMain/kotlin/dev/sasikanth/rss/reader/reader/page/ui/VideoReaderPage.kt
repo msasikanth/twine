@@ -17,11 +17,9 @@
 
 package dev.sasikanth.rss.reader.reader.page.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,7 +27,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
@@ -43,23 +40,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -71,13 +66,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
-import com.mikepenz.markdown.compose.MarkdownElement
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.model.State
-import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.image.AsyncImage
 import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
 import dev.sasikanth.rss.reader.home.ui.PostDurationMetadata
@@ -93,7 +87,6 @@ import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
 import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
@@ -103,23 +96,16 @@ import dev.sasikanth.rss.reader.ui.rememberReaderHeroChromeTransitionModifier
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import kotlin.math.roundToInt
-import org.intellij.markdown.MarkdownTokenTypes
-import org.intellij.markdown.ast.ASTNode
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdWatchVideo
-import twine.shared.generated.resources.readLess
-import twine.shared.generated.resources.readMore
 
-private val VideoHeroShape = SmoothRoundedCornerShape(20.dp)
-private val DescriptionCardShape = SmoothRoundedCornerShape(20.dp)
+private val VideoHeroCornerRadius = 28.dp
+private val VideoHeroShape = SmoothRoundedCornerShape(VideoHeroCornerRadius)
 private val VideoHeroScrim = Color.Black.copy(alpha = 0.18f)
 private val VideoPlayButtonBackground = Color.Black.copy(alpha = 0.62f)
 private val VideoPlayButtonBorder = Color.White.copy(alpha = 0.24f)
 private val VideoProviderBadgeBackground = Color.Black.copy(alpha = 0.72f)
-private val CollapsedDescriptionMaxHeight = 220.dp
-private const val LONG_DESCRIPTION_CHAR_THRESHOLD = 420
-private const val LONG_DESCRIPTION_BLOCK_THRESHOLD = 4
 
 @Composable
 internal fun VideoReaderPage(
@@ -128,6 +114,8 @@ internal fun VideoReaderPage(
   markdownContentState: State,
   contentParsingProgress: ReaderProcessingProgress,
   markdownComponents: MarkdownComponents,
+  isDarkTheme: Boolean,
+  themeVariant: ThemeVariant,
   fromScreen: ReaderScreenArgs.FromScreen,
   contentPaddingValues: PaddingValues,
   onWatchVideo: (String) -> Unit,
@@ -178,7 +166,9 @@ internal fun VideoReaderPage(
   val safeBottomMarginPx = with(density) { 88.dp.toPx() }
   val scrollTolerancePx = with(density) { 8.dp.toPx() }
   val lazyColumnContentPadding =
-    remember(bottomPadding) { PaddingValues(bottom = bottomPadding + 48.dp) }
+    remember(topPadding, bottomPadding) {
+      PaddingValues(top = topPadding, bottom = bottomPadding + 48.dp)
+    }
 
   val thumbnailUrl =
     remember(readerPost.imageUrl, contentType.videoUrl) {
@@ -187,22 +177,21 @@ internal fun VideoReaderPage(
     }
 
   val colorScheme = AppTheme.colorScheme
-  var isDescriptionExpanded by rememberSaveable(readerPost.id) { mutableStateOf(false) }
   var listRootTopPx by remember(readerPost.id) { mutableStateOf<Float?>(null) }
   var isFindScrolling by remember(readerPost.id) { mutableStateOf(false) }
   var lastRefinedFindToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
   var isHighlightScrolling by remember(readerPost.id) { mutableStateOf(false) }
   var lastRefinedHighlightToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
 
-  val descriptionItemIndex =
-    2 + (if (contentParsingProgress == ReaderProcessingProgress.Loading) 1 else 0)
+  val headerItemsCount =
+    1 + (if (contentParsingProgress == ReaderProcessingProgress.Loading) 1 else 0)
   val resolveFindLazyIndex =
-    remember(descriptionItemIndex) {
+    remember(headerItemsCount) {
       { target: ReaderFindTarget ->
         when (target) {
           ReaderFindTarget.HeaderTitle,
-          ReaderFindTarget.HeaderByline -> 1
-          is ReaderFindTarget.MarkdownBlock -> descriptionItemIndex
+          ReaderFindTarget.HeaderByline -> 0
+          is ReaderFindTarget.MarkdownBlock -> headerItemsCount + target.blockIndex
         }
       }
     }
@@ -229,16 +218,12 @@ internal fun VideoReaderPage(
 
   LaunchedEffect(findScrollRequest?.token) {
     val request = findScrollRequest ?: return@LaunchedEffect
-    if (request.match.target is ReaderFindTarget.MarkdownBlock && !isDescriptionExpanded) {
-      isDescriptionExpanded = true
-      withFrameNanos {}
-    }
     val targetIndex = resolveFindLazyIndex(request.match.target)
     if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
       val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
       val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
       val idealTopPx =
-        (topPaddingPx + (usableHeightPx * 0.25f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+        (topPaddingPx + (usableHeightPx * 0.3f).coerceAtLeast(safeTopMarginPx)).roundToInt()
       isFindScrolling = true
       try {
         listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
@@ -269,10 +254,6 @@ internal fun VideoReaderPage(
 
   LaunchedEffect(highlightScrollRequest?.token) {
     val request = highlightScrollRequest ?: return@LaunchedEffect
-    if (!isDescriptionExpanded) {
-      isDescriptionExpanded = true
-      withFrameNanos {}
-    }
     val targetIndex = resolveFindLazyIndex(request.target)
     if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
       val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
@@ -335,24 +316,37 @@ internal fun VideoReaderPage(
           listState = listState,
           topPadding = topPadding,
           onContentWidthChanged = onContentWidthChanged,
-          horizontalPadding = 64.dp,
           backdropVisibilityProvider = backdropVisibilityProvider,
         ),
     state = listState,
     overscrollEffect = null,
     contentPadding = lazyColumnContentPadding,
   ) {
-    item(key = "video-hero", contentType = "video-hero") {
+    item(key = "video-header", contentType = "video-header") {
       val peerCornerRadius =
         LocalPostSharedTransitionState.current?.sourceImageCornerRadiusFor(readerPost.id) ?: 16.dp
       val imageTransition =
         rememberPostSharedImageTransition(
           scope = sharedElementScope,
           postId = readerPost.id,
-          ownCornerRadius = 20.dp,
+          ownCornerRadius = VideoHeroCornerRadius,
           peerCornerRadius = peerCornerRadius,
         )
-      Column(modifier = Modifier.fillMaxWidth().padding(top = topPadding + 8.dp, bottom = 16.dp)) {
+      val secondaryColorProducer = remember(colorScheme) { ColorProducer { colorScheme.secondary } }
+      val headlineMedium = MaterialTheme.typography.headlineMedium
+      val headlineStyle =
+        remember(headlineMedium) { headlineMedium.copy(fontWeight = FontWeight.Bold) }
+      val headlineModifier =
+        if (themeVariant == ThemeVariant.Dynamic) {
+          val isDark = themeVariant.isDark(isDarkTheme)
+          Modifier.padding(top = 12.dp).graphicsLayer {
+            blendMode = if (isDark) BlendMode.Screen else BlendMode.Multiply
+          }
+        } else {
+          Modifier.padding(top = 12.dp)
+        }
+
+      Column(modifier = Modifier.fillMaxWidth().padding(bottom = 36.dp)) {
         DisableSelection {
           Box(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -369,86 +363,74 @@ internal fun VideoReaderPage(
             )
           }
         }
-      }
-    }
 
-    item(key = "video-metadata", contentType = "video-metadata") {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).then(bodyTransitionModifier),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        val headlineSmall = MaterialTheme.typography.headlineSmall
-        val titleStyle =
-          remember(headlineSmall) { headlineSmall.copy(fontWeight = FontWeight.Bold) }
-        val titleColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurface } }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(modifier = Modifier.requiredHeight(8.dp))
+
+        Column(
+          modifier =
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).then(bodyTransitionModifier)
+        ) {
           ReaderFindHighlightText(
+            modifier = headlineModifier,
             text = displayTitle,
             leafKey = READER_FIND_HEADER_TITLE_KEY,
-            style = titleStyle,
-            colorProducer = titleColorProducer,
+            style = headlineStyle,
+            colorProducer = secondaryColorProducer,
             maxLines = if (readerPost.title.isBlank()) 4 else Int.MAX_VALUE,
             overflow = TextOverflow.Ellipsis,
           )
 
           if (authors.isNotEmpty()) {
+            Spacer(Modifier.requiredHeight(8.dp))
             ReaderAuthorsByline(authors = authors)
           }
-        }
 
-        DisableSelection {
-          var showDropdown by remember { mutableStateOf(false) }
+          Spacer(Modifier.requiredHeight(12.dp))
 
-          PostActionBar(
-            feedName = readerPost.feedName,
-            feedIcon = readerPost.feedIcon,
-            feedHomepageLink = readerPost.feedHomepageLink,
-            showFeedFavIcon = readerPost.showFeedFavIcon,
-            postRead = readerPost.read,
-            postRelativeTimestamp = readerPost.date.formatRelativeTime(),
-            postLink = readerPost.link,
-            postBookmarked = readerPost.bookmarked,
-            commentsLink = readerPost.commentsLink,
-            postDurationMetadata = PostDurationMetadata.None,
-            onBookmarkClick = onBookmarkClick,
-            onCommentsClick = onCommentsClick,
-            onTogglePostReadClick = onMarkAsUnread,
-            showDropdown = showDropdown,
-            alwaysShowMarkAsUnread = true,
-            hideMarkAsOptions =
-              fromScreen == ReaderScreenArgs.FromScreen.Bookmarks ||
-                fromScreen == ReaderScreenArgs.FromScreen.Highlights,
-            config = ReaderPostMetadataConfig,
-            onDropdownChange = { showDropdown = it },
-            onSourceClick = {},
-          )
+          DisableSelection {
+            var showDropdown by remember { mutableStateOf(false) }
+
+            PostActionBar(
+              feedName = readerPost.feedName,
+              feedIcon = readerPost.feedIcon,
+              feedHomepageLink = readerPost.feedHomepageLink,
+              showFeedFavIcon = readerPost.showFeedFavIcon,
+              postRead = readerPost.read,
+              postRelativeTimestamp = readerPost.date.formatRelativeTime(),
+              postLink = readerPost.link,
+              postBookmarked = readerPost.bookmarked,
+              commentsLink = readerPost.commentsLink,
+              postDurationMetadata = PostDurationMetadata.None,
+              onBookmarkClick = onBookmarkClick,
+              onCommentsClick = onCommentsClick,
+              onTogglePostReadClick = onMarkAsUnread,
+              showDropdown = showDropdown,
+              alwaysShowMarkAsUnread = true,
+              hideMarkAsOptions =
+                fromScreen == ReaderScreenArgs.FromScreen.Bookmarks ||
+                  fromScreen == ReaderScreenArgs.FromScreen.Highlights,
+              config = ReaderPostMetadataConfig,
+              onDropdownChange = { showDropdown = it },
+              onSourceClick = {},
+            )
+          }
         }
       }
     }
 
     if (contentParsingProgress == ReaderProcessingProgress.Loading) {
       item(key = "progress-indicator", contentType = "progress-indicator") {
-        ReaderProgressIndicator(
-          modifier = Modifier.padding(top = 16.dp).then(bodyTransitionModifier)
-        )
+        ReaderProgressIndicator(modifier = bodyTransitionModifier)
       }
     }
 
-    if (
-      markdownContentState is State.Success &&
-        hasNonWhitespaceMarkdownChildren(markdownContentState.node.children)
-    ) {
-      item(key = "video-description-card", contentType = "video-description-card") {
-        Spacer(Modifier.requiredHeight(16.dp))
-        VideoDescriptionCard(
-          postId = readerPost.id,
-          markdownContentState = markdownContentState,
-          markdownComponents = markdownComponents,
-          isExpanded = isDescriptionExpanded,
-          onToggleExpanded = { isDescriptionExpanded = !isDescriptionExpanded },
-          modifier = Modifier.padding(horizontal = 16.dp).then(bodyTransitionModifier),
-        )
-      }
+    if (markdownContentState is State.Success) {
+      readerMarkdownItems(
+        postId = readerPost.id,
+        markdownContentState = markdownContentState,
+        markdownComponents = markdownComponents,
+        itemModifier = bodyTransitionModifier,
+      )
     }
   }
 }
@@ -540,87 +522,4 @@ private fun VideoHeroSurface(
       )
     }
   }
-}
-
-@Composable
-private fun VideoDescriptionCard(
-  postId: String,
-  markdownContentState: State.Success,
-  markdownComponents: MarkdownComponents,
-  isExpanded: Boolean,
-  onToggleExpanded: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
-  val isLong =
-    remember(markdownContentState.content, markdownContentState.node.children) {
-      isLongVideoDescription(
-        content = markdownContentState.content,
-        children = markdownContentState.node.children,
-      )
-    }
-
-  Column(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .clip(DescriptionCardShape)
-        .background(colorScheme.surfaceContainerLow)
-        .animateContentSize()
-        .padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    val contentModifier =
-      if (isLong && !isExpanded) {
-        Modifier.fillMaxWidth().heightIn(max = CollapsedDescriptionMaxHeight).clipToBounds()
-      } else {
-        Modifier.fillMaxWidth()
-      }
-
-    Column(modifier = contentModifier) {
-      markdownContentState.node.children.forEach { node ->
-        CompositionLocalProvider(
-          LocalImageSharedElementScopeKey provides "$postId:${node.markdownNodeKey()}"
-        ) {
-          MarkdownElement(
-            node = node,
-            components = markdownComponents,
-            content = markdownContentState.content,
-            includeSpacer = true,
-          )
-        }
-      }
-    }
-
-    if (isLong) {
-      DisableSelection {
-        TranslucentButton(
-          text =
-            stringResource(
-              if (isExpanded) {
-                Res.string.readLess
-              } else {
-                Res.string.readMore
-              }
-            ),
-          onClick = onToggleExpanded,
-        )
-      }
-    }
-  }
-}
-
-internal fun hasNonWhitespaceMarkdownChildren(children: List<ASTNode>): Boolean {
-  return children.any {
-    it.type != MarkdownTokenTypes.EOL && it.type != MarkdownTokenTypes.WHITE_SPACE
-  }
-}
-
-internal fun isLongVideoDescription(content: String, children: List<ASTNode>): Boolean {
-  if (content.length > LONG_DESCRIPTION_CHAR_THRESHOLD) return true
-  val blockCount =
-    children.count {
-      it.type != MarkdownTokenTypes.EOL && it.type != MarkdownTokenTypes.WHITE_SPACE
-    }
-  return blockCount > LONG_DESCRIPTION_BLOCK_THRESHOLD
 }

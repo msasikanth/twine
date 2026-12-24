@@ -745,6 +745,8 @@ internal fun ReaderPage(
               markdownContentState = markdownContentState,
               contentParsingProgress = contentParsingProgress,
               markdownComponents = markdownComponents,
+              isDarkTheme = isDarkTheme,
+              themeVariant = themeVariant,
               fromScreen = fromScreen,
               contentPaddingValues = contentPaddingValues,
               onWatchVideo = onWatchVideo,
