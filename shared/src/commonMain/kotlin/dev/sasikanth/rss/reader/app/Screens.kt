@@ -81,7 +81,12 @@ sealed interface Screen : NavKey {
 
   @Serializable data object FeedHealth : Screen
 
-  @Serializable data object BlockedWords : Screen
+  @Serializable
+  data class BlockedWords(
+    val preselectedFeedId: String? = null,
+    val openAddSheet: Boolean = false,
+    val launchToken: Long = 0L,
+  ) : Screen
 
   @Serializable data object Downloads : Screen
 

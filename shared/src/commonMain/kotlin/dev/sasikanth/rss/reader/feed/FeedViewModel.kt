@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
@@ -67,6 +68,7 @@ class FeedViewModel(
   private val syncCoordinator: SyncCoordinator,
   private val minifluxSource: MinifluxSource,
   private val notifier: Notifier,
+  private val blockedWordsRepository: BlockedWordsRepository,
   @Assisted savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -318,6 +320,19 @@ class FeedViewModel(
       .map { it?.serviceType }
       .distinctUntilChanged()
       .onEach { serviceType -> _state.update { it.copy(serviceType = serviceType) } }
+      .launchIn(viewModelScope)
+
+    blockedWordsRepository
+      .activeFiltersSummaryForFeed(feedId)
+      .distinctUntilChanged()
+      .onEach { summary ->
+        _state.update {
+          it.copy(
+            activeContentFiltersCount = summary.totalActiveCount,
+            scopedContentFiltersCount = summary.scopedCount,
+          )
+        }
+      }
       .launchIn(viewModelScope)
 
     viewModelScope.launch {

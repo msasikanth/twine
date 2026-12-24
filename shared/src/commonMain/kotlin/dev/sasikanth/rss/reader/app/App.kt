@@ -639,6 +639,9 @@ fun App(
             }
           }
         }
+        val hasSettingsDetailOnBackStack by remember {
+          derivedStateOf { backStack.any { it.isSettingsDetailRoute() } }
+        }
         val isReaderExpanded =
           isSplitCapableWindow && isReaderPaneExpanded.value && hasReaderOnBackStack
         val forceSinglePane =
@@ -651,6 +654,7 @@ fun App(
               showReaderView = appState.showReaderView,
               downloadsAvailability = foldablePaneHostState.downloadsAvailability,
               highlightsAvailability = foldablePaneHostState.highlightsAvailability,
+              hasSettingsDetailOnBackStack = hasSettingsDetailOnBackStack,
             )
 
         LaunchedEffect(hasFloatingDrawerDeck) {
@@ -1355,7 +1359,7 @@ fun App(
               true
             }
             AppCommand.OpenBlockedWords -> {
-              openRootScreen(Screen.BlockedWords)
+              openRootScreen(Screen.BlockedWords())
               true
             }
             AppCommand.AddFeed -> {

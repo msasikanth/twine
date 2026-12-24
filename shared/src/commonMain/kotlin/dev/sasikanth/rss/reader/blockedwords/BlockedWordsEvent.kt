@@ -18,10 +18,21 @@
 package dev.sasikanth.rss.reader.blockedwords
 
 import com.benasher44.uuid.Uuid
+import dev.sasikanth.rss.reader.core.model.local.BlockedWordTarget
 
 sealed interface BlockedWordsEvent {
 
   data class AddBlockedWord(val word: String) : BlockedWordsEvent
+
+  data class SaveFilter(
+    val id: Uuid?,
+    val word: String,
+    val targets: Set<BlockedWordTarget>,
+    val matchWholeWord: Boolean,
+    val isGlobal: Boolean,
+    val feedIds: Set<String>,
+    val groupIds: Set<String>,
+  ) : BlockedWordsEvent
 
   data class DeleteBlockedWord(val id: Uuid) : BlockedWordsEvent
 }
