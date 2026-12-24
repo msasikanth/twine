@@ -45,17 +45,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -76,8 +82,11 @@ import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
 import dev.sasikanth.rss.reader.home.ui.PostDurationMetadata
 import dev.sasikanth.rss.reader.home.ui.postListImageMemoryCacheKey
+import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
+import dev.sasikanth.rss.reader.reader.find.READER_FIND_HEADER_TITLE_KEY
+import dev.sasikanth.rss.reader.reader.find.ReaderFindTarget
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
@@ -93,7 +102,7 @@ import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import dev.sasikanth.rss.reader.ui.rememberReaderHeroChromeTransitionModifier
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
-import dev.sasikanth.rss.reader.utils.truncateForDisplay
+import kotlin.math.roundToInt
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
 import org.jetbrains.compose.resources.stringResource
@@ -131,13 +140,19 @@ internal fun VideoReaderPage(
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
   onScrollStateChanged: (LazyListState?) -> Unit = {},
+  displayTitle: String = readerPost.title,
+  bylineText: String? = null,
+  findScrollRequest: ReaderFindScrollRequest? = null,
+  latestFindBounds: ActiveFindMatchBounds? = null,
+  onFindContextUpdated: (ReaderPageFindContext) -> Unit = {},
 ) {
   val listState = rememberLazyListState()
+  val density = LocalDensity.current
   DisposableEffect(readerPost.id, listState) {
     onScrollStateChanged(listState)
     onDispose { onScrollStateChanged(null) }
   }
-  val fadeDistancePx = with(LocalDensity.current) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
+  val fadeDistancePx = with(density) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
   val backdropVisibilityProvider =
     remember(listState, fadeDistancePx) {
       {
@@ -155,6 +170,11 @@ internal fun VideoReaderPage(
 
   val topPadding = contentPaddingValues.calculateTopPadding()
   val bottomPadding = contentPaddingValues.calculateBottomPadding()
+  val topPaddingPx = with(density) { topPadding.toPx() }
+  val bottomPaddingPx = with(density) { bottomPadding.toPx() }
+  val safeTopMarginPx = with(density) { 40.dp.toPx() }
+  val safeBottomMarginPx = with(density) { 88.dp.toPx() }
+  val scrollTolerancePx = with(density) { 8.dp.toPx() }
   val lazyColumnContentPadding =
     remember(bottomPadding) { PaddingValues(bottom = bottomPadding + 48.dp) }
 
@@ -166,6 +186,83 @@ internal fun VideoReaderPage(
 
   val colorScheme = AppTheme.colorScheme
   var isDescriptionExpanded by rememberSaveable(readerPost.id) { mutableStateOf(false) }
+  var listRootTopPx by remember(readerPost.id) { mutableStateOf<Float?>(null) }
+  var isFindScrolling by remember(readerPost.id) { mutableStateOf(false) }
+  var lastRefinedFindToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+
+  val descriptionItemIndex =
+    2 + (if (contentParsingProgress == ReaderProcessingProgress.Loading) 1 else 0)
+  val resolveFindLazyIndex =
+    remember(descriptionItemIndex) {
+      { target: ReaderFindTarget ->
+        when (target) {
+          ReaderFindTarget.HeaderTitle,
+          ReaderFindTarget.HeaderByline -> 1
+          is ReaderFindTarget.MarkdownBlock -> descriptionItemIndex
+        }
+      }
+    }
+
+  LaunchedEffect(
+    readerPost.id,
+    displayTitle,
+    bylineText,
+    markdownContentState,
+    listState,
+    resolveFindLazyIndex,
+  ) {
+    onFindContextUpdated(
+      ReaderPageFindContext(
+        postId = readerPost.id,
+        displayTitle = displayTitle,
+        bylineText = bylineText,
+        markdownContentState = markdownContentState,
+        firstVisibleLazyIndexProvider = { listState.firstVisibleItemIndex },
+        resolveLazyIndex = resolveFindLazyIndex,
+      )
+    )
+  }
+
+  LaunchedEffect(findScrollRequest?.token) {
+    val request = findScrollRequest ?: return@LaunchedEffect
+    if (request.match.target is ReaderFindTarget.MarkdownBlock && !isDescriptionExpanded) {
+      isDescriptionExpanded = true
+      withFrameNanos {}
+    }
+    val targetIndex = resolveFindLazyIndex(request.match.target)
+    if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+      val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
+      val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+      val idealTopPx =
+        (topPaddingPx + (usableHeightPx * 0.25f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+      isFindScrolling = true
+      try {
+        listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+      } finally {
+        isFindScrolling = false
+      }
+    }
+  }
+
+  LaunchedEffect(findScrollRequest?.token, latestFindBounds, listRootTopPx, isFindScrolling) {
+    val request = findScrollRequest ?: return@LaunchedEffect
+    if (isFindScrolling || request.token == lastRefinedFindToken) return@LaunchedEffect
+    val bounds = latestFindBounds ?: return@LaunchedEffect
+    if (bounds.matchIndex != request.match.matchIndex) return@LaunchedEffect
+    val rootTop = listRootTopPx ?: return@LaunchedEffect
+    lastRefinedFindToken = request.token
+    refineScrollToActiveMatch(
+      listState = listState,
+      listRootTopPx = rootTop,
+      bounds = bounds,
+      topPaddingPx = topPaddingPx,
+      bottomPaddingPx = bottomPaddingPx,
+      safeTopMarginPx = safeTopMarginPx,
+      safeBottomMarginPx = safeBottomMarginPx,
+      scrollTolerancePx = scrollTolerancePx,
+    )
+  }
+
   val bodyTransitionModifier =
     rememberReaderBodyTransitionModifier(enabled = sharedElementScope != null)
   val heroOverlayChromeModifier =
@@ -175,6 +272,11 @@ internal fun VideoReaderPage(
     modifier =
       modifier
         .fillMaxSize()
+        .onGloballyPositioned { coords ->
+          if (coords.isAttached) {
+            listRootTopPx = coords.localToRoot(Offset.Zero).y
+          }
+        }
         .readerContentWidthAndScrims(
           listState = listState,
           topPadding = topPadding,
@@ -221,15 +323,16 @@ internal fun VideoReaderPage(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).then(bodyTransitionModifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        val displayTitle =
-          remember(readerPost.title, readerPost.description) {
-            readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
-          }
+        val headlineSmall = MaterialTheme.typography.headlineSmall
+        val titleStyle =
+          remember(headlineSmall) { headlineSmall.copy(fontWeight = FontWeight.Bold) }
+        val titleColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurface } }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
+          ReaderFindHighlightText(
             text = displayTitle,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = colorScheme.onSurface,
+            leafKey = READER_FIND_HEADER_TITLE_KEY,
+            style = titleStyle,
+            colorProducer = titleColorProducer,
             maxLines = if (readerPost.title.isBlank()) 4 else Int.MAX_VALUE,
             overflow = TextOverflow.Ellipsis,
           )

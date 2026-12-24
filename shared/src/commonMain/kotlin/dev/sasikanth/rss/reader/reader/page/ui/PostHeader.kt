@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,8 +57,13 @@ import dev.sasikanth.rss.reader.home.ui.FeaturedImage
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
 import dev.sasikanth.rss.reader.home.ui.featuredImageMemoryCacheKey
 import dev.sasikanth.rss.reader.home.ui.resolveDurationMetadata
+import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
+import dev.sasikanth.rss.reader.markdown.LocalReaderFindPresentation
+import dev.sasikanth.rss.reader.markdown.drawRoundedFindHighlights
 import dev.sasikanth.rss.reader.markdown.drawRoundedSpeechHighlight
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
+import dev.sasikanth.rss.reader.reader.find.READER_FIND_HEADER_BYLINE_KEY
+import dev.sasikanth.rss.reader.reader.find.READER_FIND_HEADER_TITLE_KEY
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
@@ -179,65 +185,18 @@ internal fun PostHeader(
       remember(title, description) { title.ifBlank { description }.truncateForDisplay() }
 
     Column(modifier = Modifier.padding(horizontal = 24.dp).then(bodyTransitionModifier)) {
-      if (isTitleSpeechHighlighted && displayTitle.isNotEmpty()) {
-        val titleRange = remember(displayTitle) { 0..(displayTitle.length - 1) }
-        var titleLayoutResult by remember(displayTitle) { mutableStateOf<TextLayoutResult?>(null) }
-        var titleRootTopPx by remember { mutableStateOf<Float?>(null) }
-        var titleLineTopPx by remember(displayTitle) { mutableStateOf<Float?>(null) }
-        var titleLineBottomPx by remember(displayTitle) { mutableStateOf<Float?>(null) }
-
-        LaunchedEffect(
-          titleRootTopPx,
-          titleLineTopPx,
-          titleLineBottomPx,
-          onTitleHighlightBoundsMeasured,
-        ) {
-          val callback = onTitleHighlightBoundsMeasured ?: return@LaunchedEffect
-          val rootTop = titleRootTopPx ?: return@LaunchedEffect
-          val lineTop = titleLineTopPx ?: return@LaunchedEffect
-          val lineBottom = titleLineBottomPx ?: return@LaunchedEffect
-          callback(rootTop + lineTop, rootTop + lineBottom)
-        }
-
-        BasicText(
-          modifier =
-            headlineModifier
-              .drawBehind {
-                val layout = titleLayoutResult ?: return@drawBehind
-                drawRoundedSpeechHighlight(
-                  layoutResult = layout,
-                  range = titleRange,
-                  color = speechHighlightColor,
-                )
-              }
-              .onGloballyPositioned { coords ->
-                if (coords.isAttached) {
-                  titleRootTopPx = coords.localToRoot(Offset.Zero).y
-                }
-              },
-          text = displayTitle,
-          style = headlineStyle,
-          color = secondaryColorProducer,
-          maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
-          overflow = TextOverflow.Ellipsis,
-          onTextLayout = { result ->
-            titleLayoutResult = result
-            if (result.lineCount > 0) {
-              titleLineTopPx = result.getLineTop(0)
-              titleLineBottomPx = result.getLineBottom(result.lineCount - 1)
-            }
-          },
-        )
-      } else {
-        BasicText(
-          modifier = headlineModifier,
-          text = displayTitle,
-          style = headlineStyle,
-          color = secondaryColorProducer,
-          maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
+      ReaderFindHighlightText(
+        modifier = headlineModifier,
+        text = displayTitle,
+        leafKey = READER_FIND_HEADER_TITLE_KEY,
+        style = headlineStyle,
+        colorProducer = secondaryColorProducer,
+        maxLines = if (title.isBlank()) 4 else Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
+        isSpeechHighlighted = isTitleSpeechHighlighted,
+        speechHighlightColor = speechHighlightColor,
+        onSpeechHighlightBoundsMeasured = onTitleHighlightBoundsMeasured,
+      )
 
       if (authors.isNotEmpty()) {
         Spacer(Modifier.requiredHeight(8.dp))
@@ -286,6 +245,137 @@ internal fun PostHeader(
 }
 
 @Composable
+internal fun ReaderFindHighlightText(
+  text: String,
+  leafKey: String,
+  style: TextStyle,
+  colorProducer: ColorProducer,
+  modifier: Modifier = Modifier,
+  maxLines: Int = Int.MAX_VALUE,
+  overflow: TextOverflow = TextOverflow.Clip,
+  isSpeechHighlighted: Boolean = false,
+  speechHighlightColor: Color = Color.Unspecified,
+  onSpeechHighlightBoundsMeasured: ((topInRootPx: Float, bottomInRootPx: Float) -> Unit)? = null,
+) {
+  val findPresentation = LocalReaderFindPresentation.current
+  val leafMatches = findPresentation?.matchesForLeaf(leafKey).orEmpty()
+  val hasSpeechHighlight = isSpeechHighlighted && text.isNotEmpty()
+  val hasFindMatches = findPresentation != null && leafMatches.isNotEmpty()
+
+  if (!hasSpeechHighlight && !hasFindMatches) {
+    BasicText(
+      modifier = modifier,
+      text = text,
+      style = style,
+      color = colorProducer,
+      maxLines = maxLines,
+      overflow = overflow,
+    )
+    return
+  }
+
+  val activeMatch =
+    if (findPresentation != null) {
+      leafMatches.firstOrNull { it.matchIndex == findPresentation.activeMatchIndex }
+    } else {
+      null
+    }
+  val activeMatchIndex = activeMatch?.matchIndex
+  var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+  var rootTopPx by remember(text, activeMatchIndex) { mutableStateOf<Float?>(null) }
+  var speechLineTopPx by remember(text) { mutableStateOf<Float?>(null) }
+  var speechLineBottomPx by remember(text) { mutableStateOf<Float?>(null) }
+  var findLineTopPx by
+    remember(activeMatchIndex, activeMatch?.range) { mutableStateOf<Float?>(null) }
+  var findLineBottomPx by
+    remember(activeMatchIndex, activeMatch?.range) { mutableStateOf<Float?>(null) }
+
+  LaunchedEffect(
+    hasSpeechHighlight,
+    rootTopPx,
+    speechLineTopPx,
+    speechLineBottomPx,
+    onSpeechHighlightBoundsMeasured,
+  ) {
+    if (!hasSpeechHighlight) return@LaunchedEffect
+    val callback = onSpeechHighlightBoundsMeasured ?: return@LaunchedEffect
+    val rTop = rootTopPx ?: return@LaunchedEffect
+    val top = speechLineTopPx ?: return@LaunchedEffect
+    val bottom = speechLineBottomPx ?: return@LaunchedEffect
+    callback(rTop + top, rTop + bottom)
+  }
+
+  LaunchedEffect(
+    activeMatchIndex,
+    findPresentation?.onActiveMatchBoundsMeasured,
+    rootTopPx,
+    findLineTopPx,
+    findLineBottomPx,
+  ) {
+    val matchIdx = activeMatchIndex ?: return@LaunchedEffect
+    val callback = findPresentation?.onActiveMatchBoundsMeasured ?: return@LaunchedEffect
+    val rTop = rootTopPx ?: return@LaunchedEffect
+    val top = findLineTopPx ?: return@LaunchedEffect
+    val bottom = findLineBottomPx ?: return@LaunchedEffect
+    callback(
+      ActiveFindMatchBounds(
+        matchIndex = matchIdx,
+        topInRootPx = rTop + top,
+        bottomInRootPx = rTop + bottom,
+      )
+    )
+  }
+
+  BasicText(
+    modifier =
+      modifier
+        .drawBehind {
+          val layout = layoutResult ?: return@drawBehind
+          if (hasSpeechHighlight) {
+            drawRoundedSpeechHighlight(
+              layoutResult = layout,
+              range = 0..(text.length - 1),
+              color = speechHighlightColor,
+            )
+          }
+          if (findPresentation != null && leafMatches.isNotEmpty()) {
+            drawRoundedFindHighlights(
+              layoutResult = layout,
+              matches = leafMatches,
+              activeMatchIndex = findPresentation.activeMatchIndex,
+              passiveColor = findPresentation.passiveHighlightColor,
+              activeColor = findPresentation.activeHighlightColor,
+            )
+          }
+        }
+        .onGloballyPositioned { coords ->
+          if (coords.isAttached) {
+            rootTopPx = coords.localToRoot(Offset.Zero).y
+          }
+        },
+    text = text,
+    style = style,
+    color = colorProducer,
+    maxLines = maxLines,
+    overflow = overflow,
+    onTextLayout = { result ->
+      layoutResult = result
+      if (hasSpeechHighlight && result.lineCount > 0) {
+        speechLineTopPx = result.getLineTop(0)
+        speechLineBottomPx = result.getLineBottom(result.lineCount - 1)
+      }
+      if (activeMatch != null && text.isNotEmpty() && !activeMatch.range.isEmpty()) {
+        val lastIdx = text.length - 1
+        val startOffset = activeMatch.range.first.coerceIn(0, lastIdx)
+        val endOffset = activeMatch.range.last.coerceIn(startOffset, lastIdx)
+        findLineTopPx = result.getLineTop(result.getLineForOffset(startOffset))
+        findLineBottomPx = result.getLineBottom(result.getLineForOffset(endOffset))
+      }
+    },
+  )
+}
+
+@Composable
 internal fun ReaderAuthorsByline(
   authors: List<String>,
   modifier: Modifier = Modifier,
@@ -302,11 +392,12 @@ internal fun ReaderAuthorsByline(
   val labelLarge = MaterialTheme.typography.labelLarge
   val bylineStyle = remember(labelLarge, textAlign) { labelLarge.copy(textAlign = textAlign) }
 
-  BasicText(
+  ReaderFindHighlightText(
     modifier = modifier,
     text = bylineText,
+    leafKey = READER_FIND_HEADER_BYLINE_KEY,
     style = bylineStyle,
-    color = onSurfaceVariantProducer,
+    colorProducer = onSurfaceVariantProducer,
     maxLines = maxLines,
     overflow = TextOverflow.Ellipsis,
   )

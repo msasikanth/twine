@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.reader.page.ui
 
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -37,11 +38,13 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -83,6 +86,7 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
 import dev.sasikanth.rss.reader.markdown.ActiveSpeechHighlight
 import dev.sasikanth.rss.reader.markdown.CoilMarkdownTransformer
 import dev.sasikanth.rss.reader.markdown.LocalActiveSpeechHighlight
@@ -90,7 +94,9 @@ import dev.sasikanth.rss.reader.markdown.LocalMarkdownAnnotatorSettings
 import dev.sasikanth.rss.reader.markdown.LocalMarkdownTextColorProducer
 import dev.sasikanth.rss.reader.markdown.LocalOnVideoClick
 import dev.sasikanth.rss.reader.markdown.LocalReaderContentWidth
+import dev.sasikanth.rss.reader.markdown.LocalReaderFindPresentation
 import dev.sasikanth.rss.reader.markdown.MarkdownVideo
+import dev.sasikanth.rss.reader.markdown.ReaderFindPresentation
 import dev.sasikanth.rss.reader.markdown.rememberAnnotatorSettings
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
@@ -98,6 +104,8 @@ import dev.sasikanth.rss.reader.media.tts.ArticleTtsVoice
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
+import dev.sasikanth.rss.reader.reader.find.ReaderFindMatch
+import dev.sasikanth.rss.reader.reader.find.ReaderFindTarget
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
@@ -112,13 +120,21 @@ import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.ast.ASTNode
+import org.jetbrains.compose.resources.stringResource
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.readerPostByline
 
 private const val TOP_SCRIM_OPAQUE_THRESHOLD = 200f
+private const val READER_DISTANT_SCROLL_THRESHOLD = 12
+private const val READER_DISTANT_SCROLL_PRESNAP_OFFSET = 6
 internal val ReaderHorizontalPadding = 48.dp
 internal val ReaderPostMetadataConfig =
   PostMetadataConfig(
@@ -128,6 +144,84 @@ internal val ReaderPostMetadataConfig =
   )
 private val NoOpAnimateTextSize: Modifier.() -> Modifier = { this }
 private val ReaderMarkdownAnimations = DefaultMarkdownAnimation(NoOpAnimateTextSize)
+
+@Immutable internal data class ReaderFindScrollRequest(val token: Long, val match: ReaderFindMatch)
+
+@Immutable
+internal data class ReaderPageFindContext(
+  val postId: String,
+  val displayTitle: String,
+  val bylineText: String?,
+  val markdownContentState: State,
+  val firstVisibleLazyIndexProvider: () -> Int,
+  val resolveLazyIndex: (ReaderFindTarget) -> Int,
+)
+
+internal suspend fun LazyListState.scrollToReaderIndex(targetIndex: Int, idealTopOffsetPx: Int) {
+  val safeTarget = targetIndex.coerceAtLeast(0)
+  val distance = safeTarget - firstVisibleItemIndex
+  if (abs(distance) > READER_DISTANT_SCROLL_THRESHOLD) {
+    val snapIndex =
+      if (distance > 0) {
+        (safeTarget - READER_DISTANT_SCROLL_PRESNAP_OFFSET).coerceAtLeast(0)
+      } else {
+        (safeTarget + READER_DISTANT_SCROLL_PRESNAP_OFFSET).coerceAtLeast(0)
+      }
+    scrollToItem(index = snapIndex, scrollOffset = 0)
+  }
+  animateScrollToItem(index = safeTarget, scrollOffset = -idealTopOffsetPx)
+}
+
+internal suspend fun refineScrollToActiveMatch(
+  listState: LazyListState,
+  listRootTopPx: Float,
+  bounds: ActiveFindMatchBounds,
+  topPaddingPx: Float,
+  bottomPaddingPx: Float,
+  safeTopMarginPx: Float,
+  safeBottomMarginPx: Float,
+  scrollTolerancePx: Float,
+) {
+  val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
+  if (viewportHeightPx > 0f) {
+    val safeTopPx = topPaddingPx + safeTopMarginPx
+    val safeBottomPx =
+      (viewportHeightPx - bottomPaddingPx - safeBottomMarginPx).coerceAtLeast(safeTopPx)
+    val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+    val idealTopPx = topPaddingPx + (usableHeightPx * 0.3f).coerceAtLeast(safeTopMarginPx)
+    val relTop = bounds.topInRootPx - listRootTopPx
+    val relBottom = bounds.bottomInRootPx - listRootTopPx
+    if (relTop < safeTopPx || relBottom > safeBottomPx) {
+      val delta = relTop - idealTopPx
+      if (abs(delta) > scrollTolerancePx) {
+        listState.animateScrollBy(delta)
+      }
+    }
+  }
+
+  val hScroll = bounds.horizontalScrollState
+  val hViewport = bounds.horizontalViewportWidthPx
+  if (
+    hScroll != null && hViewport > 0 && bounds.rightInScrollContentPx > bounds.leftInScrollContentPx
+  ) {
+    val paddingPx = (hViewport * 0.12f).coerceAtMost(48f)
+    val visibleLeft = hScroll.value.toFloat()
+    val visibleRight = visibleLeft + hViewport
+    val targetScroll =
+      when {
+        bounds.leftInScrollContentPx - paddingPx < visibleLeft ->
+          (bounds.leftInScrollContentPx - paddingPx).roundToInt().coerceIn(0, hScroll.maxValue)
+        bounds.rightInScrollContentPx + paddingPx > visibleRight ->
+          (bounds.rightInScrollContentPx + paddingPx - hViewport)
+            .roundToInt()
+            .coerceIn(0, hScroll.maxValue)
+        else -> null
+      }
+    if (targetScroll != null && abs(targetScroll - hScroll.value) > scrollTolerancePx) {
+      hScroll.animateScrollTo(targetScroll)
+    }
+  }
+}
 
 @Composable
 internal fun ReaderPage(
@@ -176,6 +270,10 @@ internal fun ReaderPage(
   onDownloadArticleTtsModel: () -> Unit = {},
   onCancelArticleTtsModelDownload: () -> Unit = {},
   onArticleTtsVoiceChange: (Int) -> Unit = {},
+  isFindOpen: Boolean = false,
+  findPresentation: ReaderFindPresentation? = null,
+  findScrollRequest: ReaderFindScrollRequest? = null,
+  onFindContextUpdated: (ReaderPageFindContext) -> Unit = {},
 ) {
   val markdownContentState by pageViewModel.contentState.collectAsStateWithLifecycle()
   val contentParsingProgress by pageViewModel.parsingProgress.collectAsStateWithLifecycle()
@@ -184,6 +282,28 @@ internal fun ReaderPage(
   val authors by pageViewModel.authors.collectAsStateWithLifecycle()
   val speechSegments by pageViewModel.speechSegments.collectAsStateWithLifecycle()
   val speechSourceContent by pageViewModel.speechSourceContent.collectAsStateWithLifecycle()
+
+  var latestFindBounds by remember(readerPost.id) { mutableStateOf<ActiveFindMatchBounds?>(null) }
+  LaunchedEffect(findPresentation == null) {
+    if (findPresentation == null) {
+      latestFindBounds = null
+    }
+  }
+  val pageFindPresentation =
+    remember(findPresentation, readerPost.id) {
+      findPresentation?.copy(onActiveMatchBoundsMeasured = { bounds -> latestFindBounds = bounds })
+    }
+  val displayTitle =
+    remember(readerPost.title, readerPost.description) {
+      readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
+    }
+  val formattedAuthors = remember(authors) { authors.joinToString(", ") }
+  val bylineText =
+    if (authors.isNotEmpty()) {
+      stringResource(Res.string.readerPostByline, formattedAuthors)
+    } else {
+      null
+    }
 
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
@@ -217,6 +337,7 @@ internal fun ReaderPage(
     markdownComponents = markdownComponents,
     onImageClick = onImageClick,
     onVideoClick = onVideoClick,
+    findPresentation = pageFindPresentation,
   ) { updateContentWidth ->
     CompositionLocalProvider(LocalReaderIsCurrentPageProvider provides isCurrentPageProvider) {
       Box(modifier = modifier.clipToBounds()) {
@@ -270,6 +391,12 @@ internal fun ReaderPage(
               onHeroVisibilityChanged = onHeroVisibilityChanged,
               speechSegments = speechSegments,
               speechSourceContent = speechSourceContent,
+              displayTitle = displayTitle,
+              bylineText = bylineText,
+              isFindOpen = isFindOpen,
+              findScrollRequest = findScrollRequest,
+              latestFindBounds = latestFindBounds,
+              onFindContextUpdated = onFindContextUpdated,
             )
           }
           is ReaderContentType.Podcast -> {
@@ -311,6 +438,11 @@ internal fun ReaderPage(
               sharedElementScope = sharedElementScope,
               onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
               onScrollStateChanged = onScrollStateChanged,
+              displayTitle = displayTitle,
+              bylineText = bylineText,
+              findScrollRequest = findScrollRequest,
+              latestFindBounds = latestFindBounds,
+              onFindContextUpdated = onFindContextUpdated,
             )
           }
           is ReaderContentType.Video -> {
@@ -332,6 +464,11 @@ internal fun ReaderPage(
               sharedElementScope = sharedElementScope,
               onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
               onScrollStateChanged = onScrollStateChanged,
+              displayTitle = displayTitle,
+              bylineText = bylineText,
+              findScrollRequest = findScrollRequest,
+              latestFindBounds = latestFindBounds,
+              onFindContextUpdated = onFindContextUpdated,
             )
           }
         }
@@ -345,6 +482,7 @@ internal fun ProvideReaderMarkdownLocals(
   markdownComponents: MarkdownComponents,
   onImageClick: (ImageClickEvent) -> Unit,
   onVideoClick: (MarkdownVideo) -> Unit = {},
+  findPresentation: ReaderFindPresentation? = null,
   content: @Composable (updateContentWidth: (Dp) -> Unit) -> Unit,
 ) {
   val shouldBlockImage = LocalBlockImage.current
@@ -445,6 +583,7 @@ internal fun ProvideReaderMarkdownLocals(
         LocalMarkdownAnnotatorSettings provides annotatorSettings,
         LocalMarkdownTextColorProducer provides markdownTextColorProducer,
         LocalReaderContentWidth provides readerContentWidthProvider,
+        LocalReaderFindPresentation provides findPresentation,
       ) {
         content(updateContentWidth)
       }

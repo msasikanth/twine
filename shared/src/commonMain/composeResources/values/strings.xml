@@ -775,6 +775,11 @@
   <string name="videoPlaybackError">Unable to play video</string>
   <string name="openInBrowser">Open in browser</string>
   <string name="readerPostByline">By %1$s</string>
+  <string name="readerFindInArticle">Find in article</string>
+  <string name="readerFindPlaceholder">Find in article</string>
+  <string name="readerFindMatchCount">%1$d / %2$d</string>
+  <string name="readerFindPreviousMatch">Previous match</string>
+  <string name="readerFindNextMatch">Next match</string>
 
   <string name="feedHealthTitle">Feed health</string>
   <string name="feedHealthRetryAll">Retry all</string>

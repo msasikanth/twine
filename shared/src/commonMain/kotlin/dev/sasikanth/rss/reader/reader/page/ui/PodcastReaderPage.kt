@@ -57,15 +57,20 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -91,9 +96,12 @@ import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.home.ui.AudioDownloadStatusIndicator
 import dev.sasikanth.rss.reader.home.ui.PostActions
 import dev.sasikanth.rss.reader.home.ui.rememberAudioDownloadActionState
+import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
+import dev.sasikanth.rss.reader.reader.find.READER_FIND_HEADER_TITLE_KEY
+import dev.sasikanth.rss.reader.reader.find.ReaderFindTarget
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
@@ -116,6 +124,7 @@ import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatCompactDuration
 import dev.sasikanth.rss.reader.utils.formatRelativeTime
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -177,6 +186,11 @@ internal fun PodcastReaderPage(
   sharedElementScope: PostSharedElementScope? = null,
   onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
   onScrollStateChanged: (LazyListState?) -> Unit = {},
+  displayTitle: String = readerPost.title,
+  bylineText: String? = null,
+  findScrollRequest: ReaderFindScrollRequest? = null,
+  latestFindBounds: ActiveFindMatchBounds? = null,
+  onFindContextUpdated: (ReaderPageFindContext) -> Unit = {},
 ) {
   val sizeClass = LocalWindowSizeClass.current
   val isWideLayout = sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
@@ -200,6 +214,29 @@ internal fun PodcastReaderPage(
 
   val topPadding = contentPaddingValues.calculateTopPadding()
   val bottomPadding = contentPaddingValues.calculateBottomPadding()
+  val topPaddingPx = with(density) { topPadding.toPx() }
+  val bottomPaddingPx = with(density) { bottomPadding.toPx() }
+  val safeTopMarginPx = with(density) { 40.dp.toPx() }
+  val safeBottomMarginPx = with(density) { 88.dp.toPx() }
+  val scrollTolerancePx = with(density) { 8.dp.toPx() }
+
+  val showNotesHeaderOffset =
+    (if (chapters.isNotEmpty()) 1 else 0) +
+      (if (contentParsingProgress == ReaderProcessingProgress.Loading) 1 else 0)
+  val compactHeaderOffset = 2 + showNotesHeaderOffset
+  val wideHeaderOffset = showNotesHeaderOffset
+  val activeHeaderOffset = if (isWideLayout) wideHeaderOffset else compactHeaderOffset
+
+  val resolveFindLazyIndex =
+    remember(activeHeaderOffset, isWideLayout) {
+      { target: ReaderFindTarget ->
+        when (target) {
+          ReaderFindTarget.HeaderTitle,
+          ReaderFindTarget.HeaderByline -> 0
+          is ReaderFindTarget.MarkdownBlock -> activeHeaderOffset + target.blockIndex
+        }
+      }
+    }
 
   val handlePlayClick =
     remember(playbackStateFlow, readerPost.id, onResumeClick, onPlayClick) {
@@ -257,10 +294,88 @@ internal fun PodcastReaderPage(
     }
 
     val notesListState = rememberLazyListState()
+    var notesRootTopPx by remember(readerPost.id) { mutableStateOf<Float?>(null) }
+    var isFindScrolling by remember(readerPost.id) { mutableStateOf(false) }
+    var lastRefinedFindToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+
     DisposableEffect(readerPost.id, notesListState) {
       onScrollStateChanged(notesListState)
       onDispose { onScrollStateChanged(null) }
     }
+    LaunchedEffect(
+      readerPost.id,
+      displayTitle,
+      bylineText,
+      markdownContentState,
+      notesListState,
+      resolveFindLazyIndex,
+    ) {
+      onFindContextUpdated(
+        ReaderPageFindContext(
+          postId = readerPost.id,
+          displayTitle = displayTitle,
+          bylineText = bylineText,
+          markdownContentState = markdownContentState,
+          firstVisibleLazyIndexProvider = { notesListState.firstVisibleItemIndex },
+          resolveLazyIndex = resolveFindLazyIndex,
+        )
+      )
+    }
+
+    LaunchedEffect(findScrollRequest?.token) {
+      val request = findScrollRequest ?: return@LaunchedEffect
+      when (request.match.target) {
+        ReaderFindTarget.HeaderTitle,
+        ReaderFindTarget.HeaderByline -> {
+          heroScrollState.animateScrollTo(0)
+          lastRefinedFindToken = request.token
+        }
+        is ReaderFindTarget.MarkdownBlock -> {
+          if (selectedTab != PodcastContentTab.ShowNotes) {
+            selectedTab = PodcastContentTab.ShowNotes
+            withFrameNanos {}
+          }
+          val targetIndex = resolveFindLazyIndex(request.match.target)
+          if (notesListState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+            val viewportHeightPx = notesListState.layoutInfo.viewportSize.height.toFloat()
+            val usableHeightPx =
+              (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+            val idealTopPx =
+              (topPaddingPx + (usableHeightPx * 0.3f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+            isFindScrolling = true
+            try {
+              notesListState.scrollToReaderIndex(
+                targetIndex = targetIndex,
+                idealTopOffsetPx = idealTopPx,
+              )
+            } finally {
+              isFindScrolling = false
+            }
+          }
+        }
+      }
+    }
+
+    LaunchedEffect(findScrollRequest?.token, latestFindBounds, notesRootTopPx, isFindScrolling) {
+      val request = findScrollRequest ?: return@LaunchedEffect
+      if (request.match.target !is ReaderFindTarget.MarkdownBlock) return@LaunchedEffect
+      if (isFindScrolling || request.token == lastRefinedFindToken) return@LaunchedEffect
+      val bounds = latestFindBounds ?: return@LaunchedEffect
+      if (bounds.matchIndex != request.match.matchIndex) return@LaunchedEffect
+      val rootTop = notesRootTopPx ?: return@LaunchedEffect
+      lastRefinedFindToken = request.token
+      refineScrollToActiveMatch(
+        listState = notesListState,
+        listRootTopPx = rootTop,
+        bounds = bounds,
+        topPaddingPx = topPaddingPx,
+        bottomPaddingPx = bottomPaddingPx,
+        safeTopMarginPx = safeTopMarginPx,
+        safeBottomMarginPx = safeBottomMarginPx,
+        scrollTolerancePx = scrollTolerancePx,
+      )
+    }
+
     val notesPadding =
       remember(topPadding, bottomPadding) {
         PaddingValues(top = topPadding + 16.dp, bottom = bottomPadding + 24.dp)
@@ -323,6 +438,11 @@ internal fun PodcastReaderPage(
         modifier =
           Modifier.weight(0.55f)
             .fillMaxHeight()
+            .onGloballyPositioned { coords ->
+              if (coords.isAttached) {
+                notesRootTopPx = coords.localToRoot(Offset.Zero).y
+              }
+            }
             .readerContentWidthAndScrims(
               listState = notesListState,
               topPadding = topPadding,
@@ -355,9 +475,75 @@ internal fun PodcastReaderPage(
     }
   } else {
     val listState = rememberLazyListState()
+    var listRootTopPx by remember(readerPost.id) { mutableStateOf<Float?>(null) }
+    var isFindScrolling by remember(readerPost.id) { mutableStateOf(false) }
+    var lastRefinedFindToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+
     DisposableEffect(readerPost.id, listState) {
       onScrollStateChanged(listState)
       onDispose { onScrollStateChanged(null) }
+    }
+    LaunchedEffect(
+      readerPost.id,
+      displayTitle,
+      bylineText,
+      markdownContentState,
+      listState,
+      resolveFindLazyIndex,
+    ) {
+      onFindContextUpdated(
+        ReaderPageFindContext(
+          postId = readerPost.id,
+          displayTitle = displayTitle,
+          bylineText = bylineText,
+          markdownContentState = markdownContentState,
+          firstVisibleLazyIndexProvider = { listState.firstVisibleItemIndex },
+          resolveLazyIndex = resolveFindLazyIndex,
+        )
+      )
+    }
+
+    LaunchedEffect(findScrollRequest?.token) {
+      val request = findScrollRequest ?: return@LaunchedEffect
+      if (
+        request.match.target is ReaderFindTarget.MarkdownBlock &&
+          selectedTab != PodcastContentTab.ShowNotes
+      ) {
+        selectedTab = PodcastContentTab.ShowNotes
+        withFrameNanos {}
+      }
+      val targetIndex = resolveFindLazyIndex(request.match.target)
+      if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+        val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
+        val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+        val idealTopPx =
+          (topPaddingPx + (usableHeightPx * 0.3f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+        isFindScrolling = true
+        try {
+          listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+        } finally {
+          isFindScrolling = false
+        }
+      }
+    }
+
+    LaunchedEffect(findScrollRequest?.token, latestFindBounds, listRootTopPx, isFindScrolling) {
+      val request = findScrollRequest ?: return@LaunchedEffect
+      if (isFindScrolling || request.token == lastRefinedFindToken) return@LaunchedEffect
+      val bounds = latestFindBounds ?: return@LaunchedEffect
+      if (bounds.matchIndex != request.match.matchIndex) return@LaunchedEffect
+      val rootTop = listRootTopPx ?: return@LaunchedEffect
+      lastRefinedFindToken = request.token
+      refineScrollToActiveMatch(
+        listState = listState,
+        listRootTopPx = rootTop,
+        bounds = bounds,
+        topPaddingPx = topPaddingPx,
+        bottomPaddingPx = bottomPaddingPx,
+        safeTopMarginPx = safeTopMarginPx,
+        safeBottomMarginPx = safeBottomMarginPx,
+        scrollTolerancePx = scrollTolerancePx,
+      )
     }
     val backdropVisibilityProvider =
       remember(listState, fadeDistancePx) {
@@ -394,6 +580,11 @@ internal fun PodcastReaderPage(
       modifier =
         modifier
           .fillMaxSize()
+          .onGloballyPositioned { coords ->
+            if (coords.isAttached) {
+              listRootTopPx = coords.localToRoot(Offset.Zero).y
+            }
+          }
           .readerContentWidthAndScrims(
             listState = listState,
             topPadding = topPadding,
@@ -524,12 +715,17 @@ private fun PodcastHeroIdentity(
     remember(readerPost.title, readerPost.description) {
       readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
     }
-  Text(
+  val titleStyle =
+    MaterialTheme.typography.titleLarge.let {
+      remember(it) { it.copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+    }
+  val titleColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurface } }
+  ReaderFindHighlightText(
     modifier = bodyTransitionModifier,
     text = displayTitle,
-    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-    color = colorScheme.onSurface,
-    textAlign = TextAlign.Center,
+    leafKey = READER_FIND_HEADER_TITLE_KEY,
+    style = titleStyle,
+    colorProducer = titleColorProducer,
     maxLines = if (readerPost.title.isBlank()) 4 else Int.MAX_VALUE,
     overflow = TextOverflow.Ellipsis,
   )

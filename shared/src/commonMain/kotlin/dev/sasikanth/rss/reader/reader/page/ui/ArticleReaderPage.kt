@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,6 +61,7 @@ import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
+import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
 import dev.sasikanth.rss.reader.markdown.ActiveSpeechHighlight
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.tts.ArticleSpeechSegment
@@ -67,6 +69,7 @@ import dev.sasikanth.rss.reader.media.tts.ArticleSpeechTarget
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsVoice
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
+import dev.sasikanth.rss.reader.reader.find.ReaderFindTarget
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
@@ -152,6 +155,12 @@ internal fun ArticleReaderPage(
   onHeroVisibilityChanged: (Boolean) -> Unit = {},
   speechSegments: List<ArticleSpeechSegment> = emptyList(),
   speechSourceContent: String? = null,
+  displayTitle: String = readerPost.title,
+  bylineText: String? = null,
+  isFindOpen: Boolean = false,
+  findScrollRequest: ReaderFindScrollRequest? = null,
+  latestFindBounds: ActiveFindMatchBounds? = null,
+  onFindContextUpdated: (ReaderPageFindContext) -> Unit = {},
 ) {
   val listState = rememberLazyListState()
   DisposableEffect(readerPost.id, listState) {
@@ -377,18 +386,102 @@ internal fun ArticleReaderPage(
       }
   }
 
+  var isFindScrolling by remember(readerPost.id) { mutableStateOf(false) }
+  var lastRefinedFindToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+
+  val resolveFindLazyIndex =
+    remember(headerItemsCount) {
+      { target: ReaderFindTarget ->
+        when (target) {
+          ReaderFindTarget.HeaderTitle,
+          ReaderFindTarget.HeaderByline -> 0
+          is ReaderFindTarget.MarkdownBlock -> headerItemsCount + target.blockIndex
+        }
+      }
+    }
+
+  LaunchedEffect(
+    readerPost.id,
+    displayTitle,
+    bylineText,
+    markdownContentState,
+    listState,
+    resolveFindLazyIndex,
+  ) {
+    onFindContextUpdated(
+      ReaderPageFindContext(
+        postId = readerPost.id,
+        displayTitle = displayTitle,
+        bylineText = bylineText,
+        markdownContentState = markdownContentState,
+        firstVisibleLazyIndexProvider = { listState.firstVisibleItemIndex },
+        resolveLazyIndex = resolveFindLazyIndex,
+      )
+    )
+  }
+
+  LaunchedEffect(findScrollRequest?.token) {
+    val request = findScrollRequest ?: return@LaunchedEffect
+    isAutoFollowEnabled = false
+    val targetIndex = resolveFindLazyIndex(request.match.target)
+    val isAlreadyVisible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+    if (!isAlreadyVisible) {
+      val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
+      val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+      val idealTopPx =
+        (topPaddingPx + (usableHeightPx * 0.3f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+      isFindScrolling = true
+      isProgrammaticScroll = true
+      try {
+        listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+      } finally {
+        isProgrammaticScroll = false
+        isFindScrolling = false
+      }
+    }
+  }
+
+  LaunchedEffect(findScrollRequest?.token, latestFindBounds, listRootTopPx, isFindScrolling) {
+    val request = findScrollRequest ?: return@LaunchedEffect
+    if (isFindScrolling || request.token == lastRefinedFindToken) return@LaunchedEffect
+    val bounds = latestFindBounds ?: return@LaunchedEffect
+    if (bounds.matchIndex != request.match.matchIndex) return@LaunchedEffect
+    val rootTop = listRootTopPx ?: return@LaunchedEffect
+    lastRefinedFindToken = request.token
+    isProgrammaticScroll = true
+    try {
+      refineScrollToActiveMatch(
+        listState = listState,
+        listRootTopPx = rootTop,
+        bounds = bounds,
+        topPaddingPx = topPaddingPx,
+        bottomPaddingPx = bottomPaddingPx,
+        safeTopMarginPx = safeTopMarginPx,
+        safeBottomMarginPx = safeBottomMarginPx,
+        scrollTolerancePx = scrollTolerancePx,
+      )
+    } finally {
+      isProgrammaticScroll = false
+    }
+  }
+
   LaunchedEffect(
     speechUiState.isActive,
     speechUiState.isPlaying,
     isCurrentPage,
     isAutoFollowEnabled,
+    isFindOpen,
     activeSegment?.index,
     measuredHighlightBounds,
     targetLazyIndex,
     listRootTopPx,
   ) {
     if (
-      !speechUiState.isActive || !speechUiState.isPlaying || !isCurrentPage || !isAutoFollowEnabled
+      !speechUiState.isActive ||
+        !speechUiState.isPlaying ||
+        !isCurrentPage ||
+        !isAutoFollowEnabled ||
+        isFindOpen
     ) {
       return@LaunchedEffect
     }

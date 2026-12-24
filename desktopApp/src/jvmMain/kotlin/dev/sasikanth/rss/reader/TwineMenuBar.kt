@@ -37,6 +37,14 @@ private fun primaryKeyShortcut(key: Key): KeyShortcut =
     ctrl = !usesMetaAsPrimaryShortcutModifier,
   )
 
+private fun primaryShiftKeyShortcut(key: Key): KeyShortcut =
+  KeyShortcut(
+    key,
+    meta = usesMetaAsPrimaryShortcutModifier,
+    ctrl = !usesMetaAsPrimaryShortcutModifier,
+    shift = true,
+  )
+
 @Composable
 internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandController) {
   val menuState by commandController.menuState.collectAsState()
@@ -87,7 +95,7 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
       Item(
         text = strings.search,
         enabled = isMain,
-        shortcut = primaryKeyShortcut(Key.F),
+        shortcut = primaryShiftKeyShortcut(Key.F),
         onClick = { dispatch(AppCommand.GoSearch) },
       )
       Item(
@@ -177,6 +185,13 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
         text = strings.toggleFullArticle,
         enabled = menuState.isReaderOpen,
         onClick = { dispatch(AppCommand.ReaderToggleFullArticle) },
+      )
+      Separator()
+      Item(
+        text = strings.findInArticle,
+        enabled = menuState.isReaderOpen,
+        shortcut = primaryKeyShortcut(Key.F),
+        onClick = { dispatch(AppCommand.ReaderFindInArticle) },
       )
     }
 

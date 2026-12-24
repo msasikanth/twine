@@ -48,10 +48,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -59,6 +62,8 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
@@ -77,8 +82,10 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -123,6 +130,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
 import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.model.State
 import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
@@ -143,6 +151,7 @@ import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
+import dev.sasikanth.rss.reader.markdown.ReaderFindPresentation
 import dev.sasikanth.rss.reader.markdown.ReaderMarkdownTable
 import dev.sasikanth.rss.reader.markdown.SafeMarkdownCheckBox
 import dev.sasikanth.rss.reader.markdown.SafeMarkdownHeader
@@ -160,10 +169,15 @@ import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderEvent
 import dev.sasikanth.rss.reader.reader.ReaderPanelContent
 import dev.sasikanth.rss.reader.reader.ReaderViewModel
+import dev.sasikanth.rss.reader.reader.find.ReaderFindDocument
+import dev.sasikanth.rss.reader.reader.find.ReaderFindResults
+import dev.sasikanth.rss.reader.reader.find.resolveViewportInitialMatchIndex
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ui.ArticleTtsVoiceMenuButton
 import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
+import dev.sasikanth.rss.reader.reader.page.ui.ReaderFindScrollRequest
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderPage
+import dev.sasikanth.rss.reader.reader.page.ui.ReaderPageFindContext
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderSleepTimerContent
 import dev.sasikanth.rss.reader.reader.page.ui.toSleepTimerUiState
 import dev.sasikanth.rss.reader.reader.resolveDynamicThemeSeedUrl
@@ -174,6 +188,7 @@ import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.CollapseContent
 import dev.sasikanth.rss.reader.resources.icons.ExpandContent
 import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
@@ -218,9 +233,12 @@ import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.PerformHapticOnPageChange
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
+import dev.sasikanth.rss.reader.utils.ShortcutScope
 import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
+import dev.sasikanth.rss.reader.utils.matchesPrimaryShortcut
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
@@ -228,6 +246,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.intellij.markdown.MarkdownTokenTypes
 import org.jetbrains.compose.resources.stringResource
@@ -240,6 +259,7 @@ import twine.shared.generated.resources.keyboardShortcutsPreviousPost
 import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.readerCollapseScreen
 import twine.shared.generated.resources.readerExpandScreen
+import twine.shared.generated.resources.readerFindInArticle
 import twine.shared.generated.resources.readerPageCount
 
 private val ReaderActionsPanelShape = SmoothRoundedCornerShape(36.dp)
@@ -293,7 +313,15 @@ internal fun ReaderScreen(
   val pageBackdropVisibilityProviders = remember { mutableStateMapOf<String, () -> Float>() }
   val pageScrollStates = remember { mutableStateMapOf<String, LazyListState>() }
   val enrichedPodcastArtworkUrls = remember { mutableStateMapOf<String, String>() }
+  val pageFindContexts = remember { mutableStateMapOf<String, ReaderPageFindContext>() }
   val readerOwnerToken = remember { Any() }
+  var isFindOpen by remember { mutableStateOf(false) }
+  val findQueryState = rememberTextFieldState()
+  var findFocusRequestTick by remember { mutableIntStateOf(0) }
+  var activeFindMatchIndex by remember { mutableIntStateOf(-1) }
+  var findViewportAnchorLazyIndex by remember { mutableIntStateOf(0) }
+  var findScrollToken by remember { mutableLongStateOf(0L) }
+  var findScrollRequest by remember { mutableStateOf<ReaderFindScrollRequest?>(null) }
   var extractedSeedVersion by remember { mutableIntStateOf(0) }
   val failedSeedUrls = remember { mutableSetOf<String>() }
   val inFlightSeedUrls = remember { mutableSetOf<String>() }
@@ -745,6 +773,20 @@ internal fun ReaderScreen(
     }
   }
 
+  val closeFindInArticle = {
+    isFindOpen = false
+    findQueryState.clearText()
+    activeFindMatchIndex = -1
+    findScrollRequest = null
+  }
+
+  NavigationBackHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled = isFindOpen,
+  ) {
+    closeFindInArticle()
+  }
+
   val isParentThemeDark = AppTheme.isDark
   val isDarkTheme =
     remember(effectiveThemeVariant, isParentThemeDark) {
@@ -816,6 +858,145 @@ internal fun ReaderScreen(
           null
         }
       val settledPageViewModel = settledPost?.let { pageViewModelFactory.invoke(it) }
+
+      val settledFindContext = settledPost?.id?.let { pageFindContexts[it] }
+      var lastFindPostId by remember { mutableStateOf<String?>(null) }
+      LaunchedEffect(settledPost?.id) {
+        val nextId = settledPost?.id
+        if (lastFindPostId != null && lastFindPostId != nextId && isFindOpen) {
+          closeFindInArticle()
+        }
+        lastFindPostId = nextId
+      }
+
+      val findDocument by
+        produceState(
+          initialValue = ReaderFindDocument.Empty,
+          isFindOpen,
+          settledFindContext?.postId,
+          settledFindContext?.displayTitle,
+          settledFindContext?.bylineText,
+          settledFindContext?.markdownContentState,
+          shouldBlockImage,
+        ) {
+          val context = settledFindContext
+          val successState = context?.markdownContentState as? State.Success
+          value =
+            if (!isFindOpen || context == null) {
+              ReaderFindDocument.Empty
+            } else {
+              withContext(Dispatchers.Default) {
+                ReaderFindDocument.build(
+                  displayTitle = context.displayTitle,
+                  bylineText = context.bylineText,
+                  markdownNode = successState?.node,
+                  markdownContent = successState?.content.orEmpty(),
+                  blockImages = shouldBlockImage,
+                )
+              }
+            }
+        }
+
+      val findQueryText = findQueryState.text.toString()
+      LaunchedEffect(findQueryText, isFindOpen) {
+        if (isFindOpen && findQueryText.isEmpty()) {
+          findViewportAnchorLazyIndex =
+            settledFindContext?.firstVisibleLazyIndexProvider?.invoke() ?: 0
+        }
+      }
+
+      val findResults by
+        produceState(
+          initialValue = ReaderFindResults.Empty,
+          isFindOpen,
+          findDocument,
+          findQueryText,
+        ) {
+          value =
+            if (!isFindOpen || findQueryText.isEmpty() || findDocument.leaves.isEmpty()) {
+              ReaderFindResults.Empty
+            } else {
+              withContext(Dispatchers.Default) { findDocument.search(findQueryText) }
+            }
+        }
+
+      LaunchedEffect(findResults, isFindOpen) {
+        if (!isFindOpen || findResults.matches.isEmpty()) {
+          activeFindMatchIndex = -1
+          findScrollRequest = null
+        } else {
+          val resolveIndex = settledFindContext?.resolveLazyIndex ?: { 0 }
+          val initialIndex =
+            resolveViewportInitialMatchIndex(
+              matches = findResults.matches,
+              resolveLazyIndex = resolveIndex,
+              anchorLazyIndex = findViewportAnchorLazyIndex,
+            )
+          activeFindMatchIndex = initialIndex
+          val match = findResults.matches.getOrNull(initialIndex)
+          if (match != null) {
+            findScrollRequest = ReaderFindScrollRequest(token = ++findScrollToken, match = match)
+          }
+        }
+      }
+
+      val stepFindMatch: (Int) -> Unit = { delta ->
+        val matches = findResults.matches
+        if (matches.isNotEmpty()) {
+          val nextIndex =
+            if (activeFindMatchIndex in matches.indices) {
+              (activeFindMatchIndex + delta + matches.size) % matches.size
+            } else {
+              0
+            }
+          activeFindMatchIndex = nextIndex
+          findScrollRequest =
+            ReaderFindScrollRequest(token = ++findScrollToken, match = matches[nextIndex])
+        }
+      }
+
+      val openFindInArticle: () -> Boolean = {
+        if (settledPost != null) {
+          promoteAutoSelected()
+          if (!isFindOpen) {
+            findViewportAnchorLazyIndex =
+              settledFindContext?.firstVisibleLazyIndexProvider?.invoke() ?: 0
+            isFindOpen = true
+          }
+          findFocusRequestTick++
+          if (state.isPanelExpanded) {
+            viewModel.dispatch(ReaderEvent.CollapsePanel)
+          }
+          true
+        } else {
+          false
+        }
+      }
+
+      val passiveFindHighlightColor =
+        AppTheme.colorScheme.settledPrimary.copy(alpha = if (isDarkTheme) 0.22f else 0.18f)
+      val activeFindHighlightColor =
+        AppTheme.colorScheme.settledPrimary.copy(alpha = if (isDarkTheme) 0.48f else 0.36f)
+      val settledFindPresentation =
+        remember(
+          isFindOpen,
+          findResults,
+          activeFindMatchIndex,
+          passiveFindHighlightColor,
+          activeFindHighlightColor,
+        ) {
+          if (!isFindOpen || findResults.matches.isEmpty()) {
+            null
+          } else {
+            ReaderFindPresentation(
+              results = findResults,
+              activeMatchIndex = activeFindMatchIndex,
+              passiveHighlightColor = passiveFindHighlightColor,
+              activeHighlightColor = activeFindHighlightColor,
+              onActiveMatchBoundsMeasured = {},
+            )
+          }
+        }
 
       val toggleCurrentBookmark: () -> Boolean = {
         if (settledPost != null) {
@@ -904,6 +1085,7 @@ internal fun ReaderScreen(
           AppCommand.ReaderOpenInBrowser -> openCurrentInBrowser()
           AppCommand.ReaderToggleSettings -> toggleReaderSettingsPanel()
           AppCommand.ReaderToggleFullArticle -> toggleCurrentFullArticle()
+          AppCommand.ReaderFindInArticle -> openFindInArticle()
           else -> false
         }
       }
@@ -971,6 +1153,27 @@ internal fun ReaderScreen(
             shortcutDispatcher?.isTextInputActive == true
         ) {
           armedShortcutKey = null
+        }
+      }
+
+      ShortcutHandler(enabled = shortcutsEnabled && isFindOpen, scope = ShortcutScope.Global) {
+        event ->
+        when {
+          event.type == KeyEventType.KeyDown &&
+            event.key == Key.Escape &&
+            !event.hasAnyShortcutModifierPressed -> {
+            closeFindInArticle()
+            true
+          }
+          event.matchesPrimaryShortcut(Key.G, requireShift = false) -> {
+            stepFindMatch(1)
+            true
+          }
+          event.matchesPrimaryShortcut(Key.G, requireShift = true) -> {
+            stepFindMatch(-1)
+            true
+          }
+          else -> false
         }
       }
 
@@ -1141,7 +1344,8 @@ internal fun ReaderScreen(
       val isChromeVisible =
         chromeScrollState.isChromeVisible ||
           !hasInitialTransitionSettled ||
-          pagerState.isScrollInProgress
+          pagerState.isScrollInProgress ||
+          isFindOpen
       val chromeVisibilityProgress =
         animateFloatAsState(
           targetValue = if (isChromeVisible) 1f else 0f,
@@ -1155,6 +1359,12 @@ internal fun ReaderScreen(
             visibilityProvider = { chromeVisibilityProgress.value },
           )
         }
+
+      LaunchedEffect(isFindOpen) {
+        if (isFindOpen) {
+          chromeScrollState.show()
+        }
+      }
 
       LaunchedEffect(pagerState.currentPage, settledPost?.id) { chromeScrollState.show() }
 
@@ -1197,84 +1407,129 @@ internal fun ReaderScreen(
               .then(interactionModifier)
               .then(hoverRevealModifier),
           topBar = {
-            CenterAlignedTopAppBar(
-              modifier =
-                rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled)
-                  .graphicsLayer {
-                    val visibility = chromeVisibilityProgress.value
-                    translationY = -(1f - visibility) * size.height
-                    alpha = visibility.coerceIn(0f, 1f)
-                  },
-              expandedHeight = 72.dp,
-              colors =
-                TopAppBarDefaults.topAppBarColors(
-                  containerColor = Color.Transparent,
-                  scrolledContainerColor = Color.Transparent,
-                ),
-              navigationIcon = {
-                when (navIcon) {
-                  ReaderNavIcon.None -> Unit
-                  ReaderNavIcon.Back -> {
-                    CircularIconButton(
-                      modifier = Modifier.padding(start = 12.dp),
-                      icon = TwineIcons.ArrowBack,
-                      label = stringResource(Res.string.buttonGoBack),
-                      onClick = onBack,
-                    )
-                  }
-                  ReaderNavIcon.Close -> {
-                    CircularIconButton(
-                      modifier = Modifier.padding(start = 12.dp),
-                      icon = TwineIcons.Close,
-                      label = stringResource(Res.string.buttonClose),
-                      onClick = onClose,
-                    )
-                  }
-                }
+            AnimatedContent(
+              targetState = isFindOpen,
+              transitionSpec = {
+                fadeIn(tween(durationMillis = 150)) togetherWith
+                  fadeOut(tween(durationMillis = 120))
               },
-              title = {
-                ReaderTopBarTitle(
-                  pagerState = pagerState,
-                  totalPageCount = posts.itemCount,
-                  onPreviousClick = {
-                    coroutineScope.launch {
-                      pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+              label = "readerTopBar",
+            ) { findActive ->
+              if (findActive) {
+                Box(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .windowInsetsPadding(
+                        if (isFloatingPane) WindowInsets(0, 0, 0, 0) else WindowInsets.statusBars
+                      )
+                      .heightIn(min = 72.dp)
+                      .padding(horizontal = 16.dp, vertical = 10.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  ReaderFindBar(
+                    queryState = findQueryState,
+                    matchCount = findResults.matches.size,
+                    activeMatchIndex = activeFindMatchIndex,
+                    focusRequestTick = findFocusRequestTick,
+                    isDarkTheme = isDarkTheme,
+                    onPreviousMatch = { stepFindMatch(-1) },
+                    onNextMatch = { stepFindMatch(1) },
+                    onClose = closeFindInArticle,
+                  )
+                }
+              } else {
+                CenterAlignedTopAppBar(
+                  modifier =
+                    rememberReaderTopBarOverlayModifier(enabled = isReaderSharedChromeEnabled)
+                      .graphicsLayer {
+                        val visibility = chromeVisibilityProgress.value
+                        translationY = -(1f - visibility) * size.height
+                        alpha = visibility.coerceIn(0f, 1f)
+                      },
+                  expandedHeight = 72.dp,
+                  colors =
+                    TopAppBarDefaults.topAppBarColors(
+                      containerColor = Color.Transparent,
+                      scrolledContainerColor = Color.Transparent,
+                    ),
+                  navigationIcon = {
+                    when (navIcon) {
+                      ReaderNavIcon.None -> Unit
+                      ReaderNavIcon.Back -> {
+                        CircularIconButton(
+                          modifier = Modifier.padding(start = 12.dp),
+                          icon = TwineIcons.ArrowBack,
+                          label = stringResource(Res.string.buttonGoBack),
+                          onClick = onBack,
+                        )
+                      }
+                      ReaderNavIcon.Close -> {
+                        CircularIconButton(
+                          modifier = Modifier.padding(start = 12.dp),
+                          icon = TwineIcons.Close,
+                          label = stringResource(Res.string.buttonClose),
+                          onClick = onClose,
+                        )
+                      }
                     }
                   },
-                  onNextClick = {
-                    coroutineScope.launch {
-                      pagerState.animateScrollToPage(
-                        (pagerState.currentPage + 1).coerceAtMost(
-                          (posts.itemCount - 1).coerceAtLeast(0)
-                        )
+                  title = {
+                    ReaderTopBarTitle(
+                      pagerState = pagerState,
+                      totalPageCount = posts.itemCount,
+                      onPreviousClick = {
+                        coroutineScope.launch {
+                          pagerState.animateScrollToPage(
+                            (pagerState.currentPage - 1).coerceAtLeast(0)
+                          )
+                        }
+                      },
+                      onNextClick = {
+                        coroutineScope.launch {
+                          pagerState.animateScrollToPage(
+                            (pagerState.currentPage + 1).coerceAtMost(
+                              (posts.itemCount - 1).coerceAtLeast(0)
+                            )
+                          )
+                        }
+                      },
+                    )
+                  },
+                  actions = {
+                    Row(
+                      modifier = Modifier.padding(end = 12.dp),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      CircularIconButton(
+                        icon = TwineIcons.Search,
+                        label = stringResource(Res.string.readerFindInArticle),
+                        onClick = { openFindInArticle() },
                       )
+                      if (toggleReaderPaneExpanded != null) {
+                        CircularIconButton(
+                          icon =
+                            if (isReaderPaneExpanded) {
+                              TwineIcons.CollapseContent
+                            } else {
+                              TwineIcons.ExpandContent
+                            },
+                          label =
+                            stringResource(
+                              if (isReaderPaneExpanded) {
+                                Res.string.readerCollapseScreen
+                              } else {
+                                Res.string.readerExpandScreen
+                              }
+                            ),
+                          onClick = toggleReaderPaneExpanded,
+                        )
+                      }
                     }
                   },
                 )
-              },
-              actions = {
-                if (toggleReaderPaneExpanded != null) {
-                  CircularIconButton(
-                    modifier = Modifier.padding(end = 12.dp),
-                    icon =
-                      if (isReaderPaneExpanded) {
-                        TwineIcons.CollapseContent
-                      } else {
-                        TwineIcons.ExpandContent
-                      },
-                    label =
-                      stringResource(
-                        if (isReaderPaneExpanded) {
-                          Res.string.readerCollapseScreen
-                        } else {
-                          Res.string.readerExpandScreen
-                        }
-                      ),
-                    onClick = toggleReaderPaneExpanded,
-                  )
-                }
-              },
-            )
+              }
+            }
           },
           snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
           containerColor = Color.Transparent,
@@ -1491,8 +1746,11 @@ internal fun ReaderScreen(
                           pageBackdropVisibilityProviders.remove(readerPost.id)
                           pageScrollStates.remove(readerPost.id)
                           enrichedPodcastArtworkUrls.remove(readerPost.id)
+                          pageFindContexts.remove(readerPost.id)
                         }
                       }
+
+                      val isCurrentSettledPage = readerPost.id == settledPost?.id
 
                       ReaderPage(
                         modifier = Modifier.fillMaxSize(),
@@ -1604,6 +1862,13 @@ internal fun ReaderScreen(
                         },
                         onArticleTtsVoiceChange = { voiceId ->
                           viewModel.dispatch(ReaderEvent.UpdateArticleTtsVoice(voiceId))
+                        },
+                        isFindOpen = isFindOpen && isCurrentSettledPage,
+                        findPresentation =
+                          if (isCurrentSettledPage) settledFindPresentation else null,
+                        findScrollRequest = if (isCurrentSettledPage) findScrollRequest else null,
+                        onFindContextUpdated = { context ->
+                          pageFindContexts[context.postId] = context
                         },
                       )
                     }

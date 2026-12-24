@@ -71,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -1412,7 +1413,8 @@ fun App(
             AppCommand.ReaderToggleRead,
             AppCommand.ReaderOpenInBrowser,
             AppCommand.ReaderToggleSettings,
-            AppCommand.ReaderToggleFullArticle -> false
+            AppCommand.ReaderToggleFullArticle,
+            AppCommand.ReaderFindInArticle -> false
           }
         }
 
@@ -1438,21 +1440,27 @@ fun App(
           if (armedGlobalShortcutKey == event.key) return@ShortcutHandler true
 
           val command =
-            when (event.key) {
-              Key.K -> AppCommand.OpenCommandPalette
-              Key.R -> AppCommand.RefreshFeeds
-              Key.F -> AppCommand.GoSearch
-              Key.N -> AppCommand.AddFeed
-              Key.Comma -> AppCommand.GoSettings
-              Key.Slash -> AppCommand.ShowKeyboardShortcuts
-              Key.Backslash -> AppCommand.ToggleSidebar
-              Key.One -> AppCommand.GoHome
-              Key.Two -> AppCommand.GoDiscovery
-              Key.Three -> AppCommand.GoBookmarks
-              Key.Four -> AppCommand.GoDownloads
-              Key.Five -> AppCommand.GoInsights
-              else -> null
-            } ?: return@ShortcutHandler false
+            if (event.key == Key.F) {
+              if (event.isShiftPressed) AppCommand.GoSearch else AppCommand.ReaderFindInArticle
+            } else
+              if (!event.isShiftPressed) {
+                when (event.key) {
+                  Key.K -> AppCommand.OpenCommandPalette
+                  Key.R -> AppCommand.RefreshFeeds
+                  Key.N -> AppCommand.AddFeed
+                  Key.Comma -> AppCommand.GoSettings
+                  Key.Slash -> AppCommand.ShowKeyboardShortcuts
+                  Key.Backslash -> AppCommand.ToggleSidebar
+                  Key.One -> AppCommand.GoHome
+                  Key.Two -> AppCommand.GoDiscovery
+                  Key.Three -> AppCommand.GoBookmarks
+                  Key.Four -> AppCommand.GoDownloads
+                  Key.Five -> AppCommand.GoInsights
+                  else -> null
+                }
+              } else {
+                null
+              } ?: return@ShortcutHandler false
 
           armedGlobalShortcutKey = event.key
           commandController.dispatch(command, CommandSource.Shortcut)
