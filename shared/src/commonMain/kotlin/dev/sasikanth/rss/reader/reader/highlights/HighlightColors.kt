@@ -59,3 +59,11 @@ internal fun HighlightColor.swatchColor(isDarkTheme: Boolean): Color =
     HighlightColor.Blue -> if (isDarkTheme) Color(0xFF6EB2EC) else Color(0xFF3E8ED4)
     HighlightColor.Rose -> if (isDarkTheme) Color(0xFFEC8DA5) else Color(0xFFD65E7D)
   }
+
+internal fun HighlightColor.onSwatchColor(isDarkTheme: Boolean): Color =
+  when (this) {
+    HighlightColor.Amber -> Color(0xFF2B1D00)
+    HighlightColor.Green -> if (isDarkTheme) Color(0xFF0A2E17) else Color.White
+    HighlightColor.Blue -> if (isDarkTheme) Color(0xFF0A243C) else Color.White
+    HighlightColor.Rose -> if (isDarkTheme) Color(0xFF3E101E) else Color.White
+  }
