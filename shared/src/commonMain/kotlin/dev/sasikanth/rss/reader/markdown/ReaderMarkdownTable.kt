@@ -403,13 +403,15 @@ private fun TableCellBasicText(
   modifier: Modifier = Modifier,
 ) {
   if (findPresentation == null || findMatches.isEmpty()) {
+    val selectionTracker = rememberSelectionBoundsTracker(text.text)
     BasicText(
       text = text,
-      modifier = modifier,
+      modifier = modifier.then(selectionTracker.modifier),
       style = style,
       maxLines = Int.MAX_VALUE,
       overflow = TextOverflow.Clip,
       inlineContent = inlineContent,
+      onTextLayout = selectionTracker.onTextLayout,
       color = colorProducer,
     )
     return
@@ -454,10 +456,12 @@ private fun TableCellBasicText(
     )
   }
 
+  val selectionTracker = rememberSelectionBoundsTracker(text.text)
   BasicText(
     text = text,
     modifier =
       modifier
+        .then(selectionTracker.modifier)
         .drawWithCache {
           val layout = textLayoutResult
           val findGeometries =
@@ -492,6 +496,7 @@ private fun TableCellBasicText(
     inlineContent = inlineContent,
     onTextLayout = { result ->
       textLayoutResult = result
+      selectionTracker.onTextLayout?.invoke(result)
       if (activeMatch != null && text.isNotEmpty() && !activeMatch.range.isEmpty()) {
         val lastIdx = text.length - 1
         val startOffset = activeMatch.range.first.coerceIn(0, lastIdx)

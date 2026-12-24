@@ -1078,10 +1078,12 @@ private fun SafeMarkdownTextSegment(
               highlightsPresentation = highlightsPresentation,
             )
           } else {
+            val selectionTracker = rememberSelectionBoundsTracker(chunk.text)
             BasicText(
               text = chunk,
-              modifier = animations.animateTextSize(chunkModifier),
+              modifier = animations.animateTextSize(chunkModifier).then(selectionTracker.modifier),
               style = style,
+              onTextLayout = selectionTracker.onTextLayout,
               color = colorProducer,
             )
           }
@@ -1119,12 +1121,13 @@ private fun SafeMarkdownTextSegment(
       highlightsPresentation = highlightsPresentation,
     )
   } else {
+    val selectionTracker = rememberSelectionBoundsTracker(extended.text, textLayoutCallback)
     BasicText(
       text = extended,
-      modifier = animations.animateTextSize(finalModifier),
+      modifier = animations.animateTextSize(finalModifier).then(selectionTracker.modifier),
       style = style,
       inlineContent = inlineContent,
-      onTextLayout = textLayoutCallback,
+      onTextLayout = selectionTracker.onTextLayout,
       color = colorProducer,
     )
   }
@@ -1232,6 +1235,7 @@ private fun MeasuredHighlightBasicText(
     callback(jumpId, rootTop + top, rootTop + bottom)
   }
 
+  val selectionTracker = rememberSelectionBoundsTracker(text.text, onTextLayout)
   BasicText(
     text = text,
     modifier =
@@ -1305,6 +1309,7 @@ private fun MeasuredHighlightBasicText(
           }
         }
         .then(modifier)
+        .then(selectionTracker.modifier)
         .onGloballyPositioned { coords ->
           layoutCoords = coords
           if (coords.isAttached) {
@@ -1351,7 +1356,7 @@ private fun MeasuredHighlightBasicText(
           jumpLineBottomPx = result.getLineBottom(endLine)
         }
       }
-      onTextLayout?.invoke(result)
+      selectionTracker.onTextLayout?.invoke(result)
     },
     color = colorProducer,
   )
@@ -1636,7 +1641,14 @@ private fun CodeChunkText(
   val hasFind = findPresentation != null && findMatches.isNotEmpty()
   val hasUser = highlightsPresentation != null && userHighlights.isNotEmpty()
   if (!hasFind && !hasUser) {
-    BasicText(text = chunk, style = style, color = colorProducer, modifier = modifier)
+    val selectionTracker = rememberSelectionBoundsTracker(chunk.text)
+    BasicText(
+      text = chunk,
+      style = style,
+      color = colorProducer,
+      onTextLayout = selectionTracker.onTextLayout,
+      modifier = modifier.then(selectionTracker.modifier),
+    )
     return
   }
 
@@ -1713,12 +1725,14 @@ private fun CodeChunkText(
     highlightsPresentation?.onJumpHighlightBoundsMeasured?.invoke(jumpId, rTop + top, rTop + bottom)
   }
 
+  val selectionTracker = rememberSelectionBoundsTracker(chunk.text)
   BasicText(
     text = chunk,
     style = style,
     color = colorProducer,
     onTextLayout = { result ->
       textLayoutResult = result
+      selectionTracker.onTextLayout?.invoke(result)
       if (chunk.isNotEmpty()) {
         val lastIdx = chunk.length - 1
         if (activeMatch != null && !activeMatch.range.isEmpty()) {
@@ -1799,6 +1813,7 @@ private fun CodeChunkText(
             )
           }
         }
+        .then(selectionTracker.modifier)
         .onGloballyPositioned { coords ->
           layoutCoords = coords
           if ((activeMatchIndex != null || activeJumpHighlightId != null) && coords.isAttached) {

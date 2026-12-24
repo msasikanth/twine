@@ -63,6 +63,7 @@ import dev.sasikanth.rss.reader.markdown.buildFindHighlightGeometries
 import dev.sasikanth.rss.reader.markdown.buildSpeechHighlightSegments
 import dev.sasikanth.rss.reader.markdown.drawCachedFindHighlights
 import dev.sasikanth.rss.reader.markdown.drawSmoothHighlightSegments
+import dev.sasikanth.rss.reader.markdown.rememberSelectionBoundsTracker
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.find.READER_FIND_HEADER_BYLINE_KEY
 import dev.sasikanth.rss.reader.reader.find.READER_FIND_HEADER_TITLE_KEY
@@ -267,13 +268,15 @@ internal fun ReaderFindHighlightText(
   val hasFindMatches = findPresentation != null && leafMatches.isNotEmpty()
 
   if (!hasSpeechHighlight && !hasFindMatches) {
+    val selectionTracker = rememberSelectionBoundsTracker(text)
     BasicText(
-      modifier = modifier,
+      modifier = modifier.then(selectionTracker.modifier),
       text = text,
       style = style,
       color = colorProducer,
       maxLines = maxLines,
       overflow = overflow,
+      onTextLayout = selectionTracker.onTextLayout,
     )
     return
   }
@@ -330,9 +333,11 @@ internal fun ReaderFindHighlightText(
     )
   }
 
+  val selectionTracker = rememberSelectionBoundsTracker(text)
   BasicText(
     modifier =
       modifier
+        .then(selectionTracker.modifier)
         .drawWithCache {
           val layout = layoutResult
           val speechSegments =
@@ -373,6 +378,7 @@ internal fun ReaderFindHighlightText(
     overflow = overflow,
     onTextLayout = { result ->
       layoutResult = result
+      selectionTracker.onTextLayout?.invoke(result)
       if (hasSpeechHighlight && result.lineCount > 0) {
         speechLineTopPx = result.getLineTop(0)
         speechLineBottomPx = result.getLineBottom(result.lineCount - 1)

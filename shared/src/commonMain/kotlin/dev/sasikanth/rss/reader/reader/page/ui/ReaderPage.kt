@@ -42,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -112,9 +113,11 @@ import dev.sasikanth.rss.reader.markdown.LocalOnVideoClick
 import dev.sasikanth.rss.reader.markdown.LocalReaderContentWidth
 import dev.sasikanth.rss.reader.markdown.LocalReaderFindPresentation
 import dev.sasikanth.rss.reader.markdown.LocalReaderHighlightsPresentation
+import dev.sasikanth.rss.reader.markdown.LocalReaderSelectionBoundsRegistry
 import dev.sasikanth.rss.reader.markdown.MarkdownVideo
 import dev.sasikanth.rss.reader.markdown.ReaderFindPresentation
 import dev.sasikanth.rss.reader.markdown.ReaderHighlightsPresentation
+import dev.sasikanth.rss.reader.markdown.ReaderSelectionBoundsRegistry
 import dev.sasikanth.rss.reader.markdown.rememberAnnotatorSettings
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
@@ -897,7 +900,13 @@ internal fun ProvideReaderMarkdownLocals(
   val currentOnActiveHighlightAddNote by rememberUpdatedState(onActiveHighlightAddNote)
   val currentOnActiveHighlightDelete by rememberUpdatedState(onActiveHighlightDelete)
   val currentOnDismissActiveHighlightPill by rememberUpdatedState(onDismissActiveHighlightPill)
+  val selectionBoundsRegistry =
+    remember(platform) {
+      if (platform is Platform.Desktop) ReaderSelectionBoundsRegistry() else null
+    }
   var desktopSelectionAnchor by remember { mutableStateOf<Rect?>(null) }
+  var lastPointerBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+  var selectionReleaseTick by remember { mutableIntStateOf(0) }
   var containerCoords by remember {
     mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)
   }
@@ -922,9 +931,18 @@ internal fun ProvideReaderMarkdownLocals(
   val copySelection = { copyText(selectedPlainText()) }
   val shareSelection = { shareText(selectedPlainText()) }
 
-  LaunchedEffect(selectionState.selectedTexts) {
-    if (selectionState.selectedTexts.isEmpty()) {
+  LaunchedEffect(selectionState.selectedTexts, isPointerPressed, selectionReleaseTick) {
+    if (platform !is Platform.Desktop) return@LaunchedEffect
+    val selected = selectionState.selectedTexts
+    if (selected.isEmpty()) {
       desktopSelectionAnchor = null
+    } else if (!isPointerPressed) {
+      val pointerHint = lastPointerBoundsInRoot
+      desktopSelectionAnchor =
+        selectionBoundsRegistry?.resolveSelectionBoundsInRoot(
+          selectedTexts = selected,
+          pointerBoundsInRoot = pointerHint,
+        ) ?: pointerHint
     }
   }
 
@@ -955,6 +973,7 @@ internal fun ProvideReaderMarkdownLocals(
           session.close()
         },
         onDismiss = { session.close() },
+        dismissOnOutsideClickAndBack = false,
       )
     }
 
@@ -999,17 +1018,14 @@ internal fun ProvideReaderMarkdownLocals(
                     PointerEventType.Release -> {
                       isPointerPressed = false
                       val downPos = lastPointerDownInRoot ?: posInRoot
-                      if (selectionState.selectedTexts.isNotEmpty()) {
-                        desktopSelectionAnchor =
-                          Rect(
-                            left = minOf(downPos.x, posInRoot.x),
-                            top = minOf(downPos.y, posInRoot.y),
-                            right = maxOf(downPos.x, posInRoot.x),
-                            bottom = maxOf(downPos.y, posInRoot.y),
-                          )
-                      } else {
-                        desktopSelectionAnchor = null
-                      }
+                      lastPointerBoundsInRoot =
+                        Rect(
+                          left = minOf(downPos.x, posInRoot.x),
+                          top = minOf(downPos.y, posInRoot.y),
+                          right = maxOf(downPos.x, posInRoot.x),
+                          bottom = maxOf(downPos.y, posInRoot.y),
+                        )
+                      selectionReleaseTick++
                     }
                     PointerEventType.Scroll -> {
                       desktopSelectionAnchor = null
@@ -1037,6 +1053,7 @@ internal fun ProvideReaderMarkdownLocals(
           LocalReaderContentWidth provides readerContentWidthProvider,
           LocalReaderFindPresentation provides findPresentation,
           LocalReaderHighlightsPresentation provides highlightsPresentation,
+          LocalReaderSelectionBoundsRegistry provides selectionBoundsRegistry,
         ) {
           content(updateContentWidth)
         }
@@ -1051,6 +1068,16 @@ internal fun ProvideReaderMarkdownLocals(
           !isPointerPressed &&
           selectionState.selectedTexts.isNotEmpty() &&
           desktopSelectionAnchor != null
+
+      NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = showDesktopPill || toolbarProvider.isActive,
+      ) {
+        desktopSelectionAnchor = null
+        toolbarProvider.cancel()
+        selectionState.clear()
+      }
+
       if (showDesktopPill) {
         ReaderSelectionPillPopup(
           anchorBoundsInWindow = desktopSelectionAnchor!!,
@@ -1071,7 +1098,10 @@ internal fun ProvideReaderMarkdownLocals(
             desktopSelectionAnchor = null
             shareSelection()
           },
-          onDismiss = { desktopSelectionAnchor = null },
+          onDismiss = {
+            desktopSelectionAnchor = null
+            selectionState.clear()
+          },
         )
       }
 
