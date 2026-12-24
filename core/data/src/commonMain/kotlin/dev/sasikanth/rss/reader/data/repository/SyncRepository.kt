@@ -22,8 +22,10 @@ import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
+import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
+import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
 import dev.sasikanth.rss.reader.di.scopes.AppScope
@@ -40,10 +42,20 @@ class SyncRepository(
   private val feedQueries: FeedQueries,
   private val postQueries: PostQueries,
   private val blockedWordsQueries: BlockedWordsQueries,
+  private val postSearchFTSQueries: PostSearchFTSQueries,
+  private val feedGroupFeedQueries: FeedGroupFeedQueries,
   private val transactionRunner: TransactionRunner,
   private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
 ) {
+
+  private val blockedWordsEvaluator =
+    BlockedWordsEvaluator(
+      blockedWordsQueries = blockedWordsQueries,
+      postQueries = postQueries,
+      postSearchFTSQueries = postSearchFTSQueries,
+      feedGroupFeedQueries = feedGroupFeedQueries,
+    )
 
   private companion object {
     private const val SQLITE_BATCH_SIZE = 990
@@ -131,35 +143,24 @@ class SyncRepository(
 
   suspend fun upsertPosts(posts: List<Post>) {
     val postsSnapshot = posts.toList()
+    if (postsSnapshot.isEmpty()) return
+
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
-        val activeBlockedWords =
-          blockedWordsQueries.words { _, content, _, _ -> content.lowercase() }.executeAsList()
+        val existingUpdatedAtByKey =
+          postsSnapshot
+            .map { it.id }
+            .distinct()
+            .chunked(SQLITE_BATCH_SIZE)
+            .flatMap { chunk -> postQueries.postUpdatedAtByIds(ids = chunk).executeAsList() }
+            .associate { row -> (row.id to row.sourceId) to row.updatedAt }
+        val changedPostIds = mutableSetOf<String>()
 
         postsSnapshot.forEach { post ->
-          val isBlocked =
-            if (activeBlockedWords.isEmpty()) {
-              false
-            } else {
-              matchesBlockedWords(post.title, post.description, activeBlockedWords) ||
-                postQueries
-                  .otherSourcePostsById(id = post.id, sourceId = post.sourceId) {
-                    siblingTitle,
-                    siblingDescription ->
-                    siblingTitle to siblingDescription
-                  }
-                  .executeAsList()
-                  .any { (siblingTitle, siblingDescription) ->
-                    matchesBlockedWords(siblingTitle, siblingDescription, activeBlockedWords)
-                  }
-            }
-          val finalFlags =
-            if (isBlocked) {
-              post.flags + PostFlag.Hidden
-            } else {
-              post.flags - PostFlag.Hidden
-            }
-
+          val existingUpdatedAt = existingUpdatedAtByKey[post.id to post.sourceId]
+          if (existingUpdatedAt == null || post.updatedAt > existingUpdatedAt) {
+            changedPostIds.add(post.id)
+          }
           postQueries.upsertSyncPost(
             id = post.id,
             sourceId = post.sourceId,
@@ -173,26 +174,17 @@ class SyncRepository(
             syncedAt = post.syncedAt,
             link = post.link,
             commentsLink = post.commentsLink,
-            flags = finalFlags,
+            flags = post.flags - PostFlag.Hidden,
             remoteId = post.remoteId,
             contentType = resolvePostContentType(audioUrl = post.audioUrl, link = post.link),
           )
         }
+        if (changedPostIds.isNotEmpty()) {
+          blockedWordsEvaluator.reconcilePostIds(changedPostIds)
+        }
       }
     }
     widgetUpdater.updateUnreadWidget()
-  }
-
-  private fun matchesBlockedWords(
-    title: String,
-    description: String,
-    activeBlockedWords: List<String>,
-  ): Boolean {
-    val lowerTitle = title.lowercase()
-    val lowerDescription = description.lowercase()
-    return activeBlockedWords.any { word ->
-      lowerTitle.contains(word) || lowerDescription.contains(word)
-    }
   }
 
   suspend fun upsertFeeds(feeds: List<Feed>) {

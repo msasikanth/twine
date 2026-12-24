@@ -19,6 +19,9 @@ package dev.sasikanth.rss.reader.data.repository
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
+import dev.sasikanth.rss.reader.core.model.local.PostFlag
+import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
 import dev.sasikanth.rss.reader.data.database.BlockedWord
 import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
@@ -56,6 +59,14 @@ class PostContentRepositoryTest {
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
   private lateinit var repository: PostContentRepository
+  private var widgetUpdates = 0
+
+  private val trackingWidgetUpdater =
+    object : WidgetUpdater {
+      override fun updateUnreadWidget() {
+        widgetUpdates++
+      }
+    }
 
   private val dateAdapter =
     object : ColumnAdapter<Instant, Long> {
@@ -81,10 +92,15 @@ class PostContentRepositoryTest {
     database = createDatabase(driver)
     val transactionRunner = TransactionRunner(database)
     val readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider)
+    widgetUpdates = 0
     val backfillCoordinator =
       SearchIndexBackfillCoordinator(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = trackingWidgetUpdater,
         transactionRunner = transactionRunner,
         sqlDriver = driver,
         readingTimeCalculator = readingTimeCalculator,
@@ -94,6 +110,10 @@ class PostContentRepositoryTest {
       PostContentRepository(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = trackingWidgetUpdater,
         transactionRunner = transactionRunner,
         searchIndexBackfillCoordinator = backfillCoordinator,
         dispatcherProvider = dispatchersProvider,
@@ -205,5 +225,98 @@ class PostContentRepositoryTest {
     repository.clearAllArticleContent()
     val cleared = assertNotNull(repository.postContent("post-2").first())
     assertFalse(cleared.articleContentUnavailable)
+  }
+
+  @Test
+  fun updateFullArticleContentAndUpsertReconcileContentFiltersAndNotifyWidget() = runTest {
+    val now = Instant.fromEpochMilliseconds(1_000_000L)
+    database.feedQueries.upsert(
+      id = "feed-1",
+      name = "Feed",
+      icon = "",
+      description = "",
+      homepageLink = "https://example.com",
+      createdAt = now,
+      link = "https://example.com/rss",
+      alwaysFetchSourceArticle = false,
+      showFeedFavIcon = true,
+      lastUpdatedAt = now,
+      enableNotifications = true,
+      coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
+    )
+    database.postQueries.upsert(
+      id = "post-full",
+      sourceId = "feed-1",
+      title = "Regular title",
+      description = "Short teaser",
+      imageUrl = null,
+      postDate = now,
+      createdAt = now,
+      updatedAt = now,
+      syncedAt = now,
+      link = "https://example.com/full",
+      commentsLink = null,
+      audioUrl = null,
+      remoteId = null,
+      isDateParsedCorrectly = 1L,
+      contentType = 0L,
+    )
+    database.postQueries.upsert(
+      id = "post-author",
+      sourceId = "feed-1",
+      title = "Another title",
+      description = "Short teaser",
+      imageUrl = null,
+      postDate = now,
+      createdAt = now,
+      updatedAt = now,
+      syncedAt = now,
+      link = "https://example.com/author",
+      commentsLink = null,
+      audioUrl = null,
+      remoteId = null,
+      isDateParsedCorrectly = 1L,
+      contentType = 0L,
+    )
+    database.blockedWordsQueries.upsert(
+      id = "00000000-0000-0000-0000-000000000001",
+      content = "secretfulltext",
+      targets = "Body",
+      matchWholeWord = false,
+      isGlobal = true,
+      feedIds = "",
+      groupIds = "",
+      updatedAt = now,
+    )
+    database.blockedWordsQueries.upsert(
+      id = "00000000-0000-0000-0000-000000000002",
+      content = "Blocked Writer",
+      targets = "Author",
+      matchWholeWord = true,
+      isGlobal = true,
+      feedIds = "",
+      groupIds = "",
+      updatedAt = now,
+    )
+
+    repository.updateFullArticleContent("post-full", "<p>Body contains secretfulltext here</p>")
+    val fullPostFlags =
+      database.postQueries.post(id = "post-full", sourceId = "feed-1").executeAsOne().flags
+    assertEquals(setOf(PostFlag.Hidden), fullPostFlags)
+    assertEquals(1, widgetUpdates)
+
+    repository.upsert(
+      postId = "post-author",
+      feedContent = "<p>Neutral body</p>",
+      articleContent = null,
+      createdAt = now,
+      authors = encodePostAuthors(listOf("Blocked Writer")),
+    )
+    val authorPostFlags =
+      database.postQueries.post(id = "post-author", sourceId = "feed-1").executeAsOne().flags
+    assertEquals(setOf(PostFlag.Hidden), authorPostFlags)
+    assertEquals(2, widgetUpdates)
   }
 }

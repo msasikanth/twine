@@ -20,11 +20,31 @@ package dev.sasikanth.rss.reader.core.model.local
 import androidx.compose.runtime.Stable
 import com.benasher44.uuid.Uuid
 import kotlin.time.Instant
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class BlockedWordTarget {
+  Title,
+  Body,
+  Author;
+
+  companion object {
+    val DEFAULT: Set<BlockedWordTarget> = setOf(Title, Body)
+  }
+}
 
 @Stable
 data class BlockedWord(
   val id: Uuid,
   val content: String,
+  val targets: Set<BlockedWordTarget> = BlockedWordTarget.DEFAULT,
+  val matchWholeWord: Boolean = false,
+  val isGlobal: Boolean = true,
+  val feedIds: Set<String> = emptySet(),
+  val groupIds: Set<String> = emptySet(),
   val isDeleted: Boolean = false,
   val updatedAt: Instant = Instant.DISTANT_PAST,
-)
+) {
+  val hasDefaultOptions: Boolean
+    get() = isGlobal && !matchWholeWord && targets == BlockedWordTarget.DEFAULT
+}
