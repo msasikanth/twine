@@ -16,7 +16,10 @@
  */
 package dev.sasikanth.rss.reader.core.network.fetcher
 
+import dev.sasikanth.rss.reader.app.AppInfo
+import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
+import dev.sasikanth.rss.reader.core.network.di.httpClient
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.parser.json.JsonFeedParser
@@ -796,8 +799,19 @@ class FeedFetcherTest {
     var sentIfNoneMatch: String? = null
     var sentIfModifiedSince: String? = null
     val httpClient =
-      HttpClient(MockEngine) {
-        engine {
+      httpClient(
+        appInfo =
+          AppInfo(
+            versionCode = 1,
+            versionName = "1.0.0",
+            isDebugBuild = true,
+            isFoss = false,
+            isGoogleDriveSupported = false,
+            cachePath = { "" },
+            platform = AppPlatform.Desktop,
+          ),
+        engine = MockEngine,
+        config = {
           dispatcher = dispatchersProvider.io
           addHandler { request ->
             sentIfNoneMatch = request.headers[HttpHeaders.IfNoneMatch]
@@ -808,8 +822,8 @@ class FeedFetcherTest {
               headers = headersOf(HttpHeaders.ETag, "\"v2-etag\""),
             )
           }
-        }
-      }
+        },
+      )
     val user: suspend () -> Nothing? = { null }
     val fetcher =
       FeedFetcher(
