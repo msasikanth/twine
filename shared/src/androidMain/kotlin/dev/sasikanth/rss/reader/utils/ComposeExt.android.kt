@@ -18,9 +18,25 @@
 package dev.sasikanth.rss.reader.utils
 
 import android.content.ClipData
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.toClipEntry
 
 actual fun String.toClipEntry(): ClipEntry {
   return ClipData.newPlainText(this, this).toClipEntry()
+}
+
+@Composable
+internal actual fun rememberSubtlePageChangeHaptic(): SubtlePageChangeHaptic {
+  val haptic = LocalHapticFeedback.current
+  return remember(haptic) {
+    object : SubtlePageChangeHaptic {
+      override fun perform() {
+        haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+      }
+    }
+  }
 }

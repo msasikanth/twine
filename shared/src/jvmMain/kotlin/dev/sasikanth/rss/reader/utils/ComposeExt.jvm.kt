@@ -11,7 +11,17 @@
 
 package dev.sasikanth.rss.reader.utils
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.ClipEntry
 
 @OptIn(ExperimentalComposeUiApi::class) actual fun String.toClipEntry(): ClipEntry = ClipEntry(this)
+
+private object NoOpSubtlePageChangeHaptic : SubtlePageChangeHaptic {
+  override fun perform() = Unit
+}
+
+@Composable
+internal actual fun rememberSubtlePageChangeHaptic(): SubtlePageChangeHaptic {
+  return NoOpSubtlePageChangeHaptic
+}
