@@ -41,7 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorProducer
@@ -458,15 +458,24 @@ private fun TableCellBasicText(
     text = text,
     modifier =
       modifier
-        .drawBehind {
-          val layout = textLayoutResult ?: return@drawBehind
-          drawRoundedFindHighlights(
-            layoutResult = layout,
-            matches = findMatches,
-            activeMatchIndex = findPresentation.activeMatchIndex,
-            passiveColor = findPresentation.passiveHighlightColor,
-            activeColor = findPresentation.activeHighlightColor,
-          )
+        .drawWithCache {
+          val layout = textLayoutResult
+          val findGeometries =
+            if (layout != null) {
+              buildFindHighlightGeometries(layoutResult = layout, matches = findMatches)
+            } else {
+              emptyList()
+            }
+          onDrawBehind {
+            if (findGeometries.isNotEmpty()) {
+              drawCachedFindHighlights(
+                geometries = findGeometries,
+                activeMatchIndex = findPresentation.activeMatchIndex,
+                passiveColor = findPresentation.passiveHighlightColor,
+                activeColor = findPresentation.activeHighlightColor,
+              )
+            }
+          }
         }
         .onGloballyPositioned { coords ->
           if (activeMatchIndex != null && coords.isAttached) {

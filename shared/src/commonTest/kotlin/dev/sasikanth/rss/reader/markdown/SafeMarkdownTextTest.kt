@@ -161,4 +161,136 @@ class SafeMarkdownTextTest {
     assertEquals(token, chunks.joinToString("") { it.text })
     assertTrue(chunks.none { it.text.last().isHighSurrogate() || it.text.first().isLowSurrogate() })
   }
+
+  @Test
+  fun resolveHighlightSegmentCornersRoundsOnlyStartAndEndForMultiLineLtr() {
+    val radius = 12f
+
+    val single =
+      resolveHighlightSegmentCorners(
+        segmentCount = 1,
+        index = 0,
+        isRtl = false,
+        cornerRadiusPx = radius,
+      )
+    assertEquals(HighlightSegmentCorners(radius, radius, radius, radius), single)
+
+    val first =
+      resolveHighlightSegmentCorners(
+        segmentCount = 3,
+        index = 0,
+        isRtl = false,
+        cornerRadiusPx = radius,
+      )
+    assertEquals(
+      HighlightSegmentCorners(
+        topLeft = radius,
+        topRight = 0f,
+        bottomRight = 0f,
+        bottomLeft = radius,
+      ),
+      first,
+    )
+
+    val middle =
+      resolveHighlightSegmentCorners(
+        segmentCount = 3,
+        index = 1,
+        isRtl = false,
+        cornerRadiusPx = radius,
+      )
+    assertEquals(HighlightSegmentCorners(0f, 0f, 0f, 0f), middle)
+    assertTrue(middle.isUnrounded)
+
+    val last =
+      resolveHighlightSegmentCorners(
+        segmentCount = 3,
+        index = 2,
+        isRtl = false,
+        cornerRadiusPx = radius,
+      )
+    assertEquals(
+      HighlightSegmentCorners(
+        topLeft = 0f,
+        topRight = radius,
+        bottomRight = radius,
+        bottomLeft = 0f,
+      ),
+      last,
+    )
+  }
+
+  @Test
+  fun resolveHighlightSegmentCornersMirrorsStartAndEndForRtl() {
+    val radius = 12f
+
+    val first =
+      resolveHighlightSegmentCorners(
+        segmentCount = 2,
+        index = 0,
+        isRtl = true,
+        cornerRadiusPx = radius,
+      )
+    assertEquals(
+      HighlightSegmentCorners(
+        topLeft = 0f,
+        topRight = radius,
+        bottomRight = radius,
+        bottomLeft = 0f,
+      ),
+      first,
+    )
+
+    val last =
+      resolveHighlightSegmentCorners(
+        segmentCount = 2,
+        index = 1,
+        isRtl = true,
+        cornerRadiusPx = radius,
+      )
+    assertEquals(
+      HighlightSegmentCorners(
+        topLeft = radius,
+        topRight = 0f,
+        bottomRight = 0f,
+        bottomLeft = radius,
+      ),
+      last,
+    )
+  }
+
+  @Test
+  fun resolveHighlightSegmentCornersRespectsChunkBoundaryFlags() {
+    val radius = 12f
+
+    val openEnd =
+      resolveHighlightSegmentCorners(
+        segmentCount = 1,
+        index = 0,
+        isRtl = false,
+        cornerRadiusPx = radius,
+        roundStart = true,
+        roundEnd = false,
+      )
+    assertEquals(
+      HighlightSegmentCorners(
+        topLeft = radius,
+        topRight = 0f,
+        bottomRight = 0f,
+        bottomLeft = radius,
+      ),
+      openEnd,
+    )
+
+    val openBoth =
+      resolveHighlightSegmentCorners(
+        segmentCount = 1,
+        index = 0,
+        isRtl = false,
+        cornerRadiusPx = radius,
+        roundStart = false,
+        roundEnd = false,
+      )
+    assertTrue(openBoth.isUnrounded)
+  }
 }

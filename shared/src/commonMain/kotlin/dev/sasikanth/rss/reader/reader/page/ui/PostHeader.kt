@@ -36,7 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -59,8 +59,10 @@ import dev.sasikanth.rss.reader.home.ui.featuredImageMemoryCacheKey
 import dev.sasikanth.rss.reader.home.ui.resolveDurationMetadata
 import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
 import dev.sasikanth.rss.reader.markdown.LocalReaderFindPresentation
-import dev.sasikanth.rss.reader.markdown.drawRoundedFindHighlights
-import dev.sasikanth.rss.reader.markdown.drawRoundedSpeechHighlight
+import dev.sasikanth.rss.reader.markdown.buildFindHighlightGeometries
+import dev.sasikanth.rss.reader.markdown.buildSpeechHighlightSegments
+import dev.sasikanth.rss.reader.markdown.drawCachedFindHighlights
+import dev.sasikanth.rss.reader.markdown.drawSmoothHighlightSegments
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.find.READER_FIND_HEADER_BYLINE_KEY
 import dev.sasikanth.rss.reader.reader.find.READER_FIND_HEADER_TITLE_KEY
@@ -331,23 +333,32 @@ internal fun ReaderFindHighlightText(
   BasicText(
     modifier =
       modifier
-        .drawBehind {
-          val layout = layoutResult ?: return@drawBehind
-          if (hasSpeechHighlight) {
-            drawRoundedSpeechHighlight(
-              layoutResult = layout,
-              range = 0..(text.length - 1),
-              color = speechHighlightColor,
-            )
-          }
-          if (findPresentation != null && leafMatches.isNotEmpty()) {
-            drawRoundedFindHighlights(
-              layoutResult = layout,
-              matches = leafMatches,
-              activeMatchIndex = findPresentation.activeMatchIndex,
-              passiveColor = findPresentation.passiveHighlightColor,
-              activeColor = findPresentation.activeHighlightColor,
-            )
+        .drawWithCache {
+          val layout = layoutResult
+          val speechSegments =
+            if (layout != null && hasSpeechHighlight) {
+              buildSpeechHighlightSegments(layoutResult = layout, range = 0..(text.length - 1))
+            } else {
+              emptyList()
+            }
+          val findGeometries =
+            if (layout != null && findPresentation != null && leafMatches.isNotEmpty()) {
+              buildFindHighlightGeometries(layoutResult = layout, matches = leafMatches)
+            } else {
+              emptyList()
+            }
+          onDrawBehind {
+            if (speechSegments.isNotEmpty()) {
+              drawSmoothHighlightSegments(segments = speechSegments, color = speechHighlightColor)
+            }
+            if (findPresentation != null && findGeometries.isNotEmpty()) {
+              drawCachedFindHighlights(
+                geometries = findGeometries,
+                activeMatchIndex = findPresentation.activeMatchIndex,
+                passiveColor = findPresentation.passiveHighlightColor,
+                activeColor = findPresentation.activeHighlightColor,
+              )
+            }
           }
         }
         .onGloballyPositioned { coords ->

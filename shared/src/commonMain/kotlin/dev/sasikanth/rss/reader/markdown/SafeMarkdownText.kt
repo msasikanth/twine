@@ -37,14 +37,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.isSpecified
@@ -70,6 +70,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
@@ -108,6 +109,7 @@ import com.mikepenz.markdown.utils.getUnescapedTextInNode
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
 import dev.sasikanth.rss.reader.media.tts.SpeechTextHighlightMatcher
 import dev.sasikanth.rss.reader.reader.find.ReaderFindLeafMatch
 import dev.sasikanth.rss.reader.reader.find.ReaderFindResults
@@ -117,6 +119,7 @@ import dev.sasikanth.rss.reader.reader.highlights.underlineColor
 import dev.sasikanth.rss.reader.reader.page.ui.markdownNodeKey
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.BoldHighlight
 import dev.snipme.highlights.model.ColorHighlight
@@ -190,126 +193,220 @@ internal val LocalReaderFindPresentation = compositionLocalOf<ReaderFindPresenta
 internal val LocalReaderHighlightsPresentation =
   compositionLocalOf<ReaderHighlightsPresentation?> { null }
 
-private val SpeechSentenceHorizontalPad = 3.dp
-private val SpeechHighlightVerticalInset = 1.dp
-private val SpeechHighlightCornerRadius = 6.dp
-private val FindHighlightHorizontalPad = 2.dp
-private val FindHighlightVerticalInset = 1.dp
-private val FindHighlightCornerRadius = 4.dp
-private val UserHighlightHorizontalPad = 2.dp
-private val UserHighlightVerticalInset = 1.dp
-private val UserHighlightCornerRadius = 4.dp
+internal val SpeechSentenceHorizontalPad = 3.dp
+internal val SpeechHighlightVerticalInset = 1.dp
+internal val SpeechHighlightCornerRadius = 6.dp
+internal val FindHighlightHorizontalPad = 2.dp
+internal val FindHighlightVerticalInset = 1.dp
+internal val FindHighlightCornerRadius = 4.dp
+internal val UserHighlightHorizontalPad = 3.dp
+internal val UserHighlightVerticalInset = 1.dp
+internal val UserHighlightCornerRadius = 6.dp
+private val UserHighlightUnderlineStrokeWidth = 1.25.dp
 
-internal fun DrawScope.drawRoundedUserHighlights(
+internal data class HighlightSegmentCorners(
+  val topLeft: Float,
+  val topRight: Float,
+  val bottomRight: Float,
+  val bottomLeft: Float,
+) {
+  val isUnrounded: Boolean
+    get() = topLeft <= 0f && topRight <= 0f && bottomRight <= 0f && bottomLeft <= 0f
+}
+
+internal fun resolveHighlightSegmentCorners(
+  segmentCount: Int,
+  index: Int,
+  isRtl: Boolean,
+  cornerRadiusPx: Float,
+  roundStart: Boolean = true,
+  roundEnd: Boolean = true,
+): HighlightSegmentCorners {
+  if (segmentCount <= 0 || cornerRadiusPx <= 0f) {
+    return HighlightSegmentCorners(0f, 0f, 0f, 0f)
+  }
+  val shouldRoundStart = roundStart && index == 0
+  val shouldRoundEnd = roundEnd && index == segmentCount - 1
+  val leftRadius =
+    if (isRtl) {
+      if (shouldRoundEnd) cornerRadiusPx else 0f
+    } else {
+      if (shouldRoundStart) cornerRadiusPx else 0f
+    }
+  val rightRadius =
+    if (isRtl) {
+      if (shouldRoundStart) cornerRadiusPx else 0f
+    } else {
+      if (shouldRoundEnd) cornerRadiusPx else 0f
+    }
+  return HighlightSegmentCorners(
+    topLeft = leftRadius,
+    topRight = rightRadius,
+    bottomRight = rightRadius,
+    bottomLeft = leftRadius,
+  )
+}
+
+internal data class SmoothHighlightDrawSegment(val rect: Rect, val path: Path?)
+
+internal data class CachedUserHighlightGeometry(
+  val color: HighlightColor,
+  val fillSegments: List<SmoothHighlightDrawSegment>,
+  val underlineSegments: List<Pair<Offset, Offset>>,
+)
+
+internal data class CachedFindHighlightGeometry(
+  val matchIndex: Int,
+  val segments: List<SmoothHighlightDrawSegment>,
+)
+
+internal fun Density.buildUserHighlightGeometries(
   layoutResult: TextLayoutResult,
   spans: List<ReaderLeafHighlightSpan>,
-  isDarkTheme: Boolean,
-) {
-  if (spans.isEmpty()) return
+): List<CachedUserHighlightGeometry> {
+  if (spans.isEmpty()) return emptyList()
+  val textLength = layoutResult.layoutInput.text.length
+  val lastLineIndex = layoutResult.lineCount - 1
+  if (textLength == 0 || lastLineIndex < 0) return emptyList()
+
   val cornerRadiusPx = UserHighlightCornerRadius.toPx()
   val horizontalPadPx = UserHighlightHorizontalPad.toPx()
   val verticalInsetPx = UserHighlightVerticalInset.toPx()
-  val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
-  val underlineStrokePx = 1.25.dp.toPx()
-  val textLength = layoutResult.layoutInput.text.length
-  if (textLength == 0) return
+  val underlineStrokePx = UserHighlightUnderlineStrokeWidth.toPx()
 
-  spans.forEach { span ->
-    val fill = span.color.fillColor(isDarkTheme)
-    drawRoundedRangeHighlight(
-      layoutResult = layoutResult,
-      range = span.range,
-      color = fill,
-      horizontalPadPx = horizontalPadPx,
-      verticalInsetPx = verticalInsetPx,
-      cornerRadius = cornerRadius,
-    )
-    if (span.hasNote && !span.range.isEmpty()) {
-      val lineColor = span.color.underlineColor(isDarkTheme)
-      val safeStart = span.range.first.coerceIn(0, textLength - 1)
-      val safeEnd = span.range.last.coerceIn(safeStart, textLength - 1)
-      val startLine = layoutResult.getLineForOffset(safeStart)
-      val endLine = layoutResult.getLineForOffset(safeEnd)
-      for (line in startLine..endLine) {
-        val lineStart = layoutResult.getLineStart(line)
-        val lineEndExclusive = layoutResult.getLineEnd(line, visibleEnd = true)
-        val segStart = maxOf(safeStart, lineStart)
-        val segEnd = minOf(safeEnd, lineEndExclusive - 1)
-        if (segEnd < segStart) continue
-        val left =
-          if (segStart == lineStart) layoutResult.getLineLeft(line)
-          else layoutResult.getBoundingBox(segStart).left
-        val right =
-          if (segEnd == lineEndExclusive - 1) layoutResult.getLineRight(line)
-          else layoutResult.getBoundingBox(segEnd).right
-        val y = layoutResult.getLineBottom(line) - underlineStrokePx
-        if (right > left) {
-          drawLine(
-            color = lineColor,
-            start = Offset(left, y),
-            end = Offset(right, y),
-            strokeWidth = underlineStrokePx,
-            cap = StrokeCap.Round,
+  return spans.mapNotNull { span ->
+    val fillSegments =
+      buildSmoothHighlightSegments(
+        layoutResult = layoutResult,
+        range = span.range,
+        horizontalPadPx = horizontalPadPx,
+        verticalInsetPx = verticalInsetPx,
+        cornerRadiusPx = cornerRadiusPx,
+        roundStart = span.roundStart,
+        roundEnd = span.roundEnd,
+      )
+    val underlineSegments =
+      if (span.hasNote && !span.range.isEmpty()) {
+        val lastVisibleOffset =
+          (layoutResult.getLineEnd(lastLineIndex, visibleEnd = false) - 1).coerceIn(
+            0,
+            textLength - 1,
           )
+        val safeStart = span.range.first.coerceIn(0, textLength - 1)
+        if (safeStart > lastVisibleOffset) {
+          emptyList()
+        } else {
+          val safeEnd = span.range.last.coerceIn(safeStart, lastVisibleOffset)
+          val startLine = layoutResult.getLineForOffset(safeStart).coerceIn(0, lastLineIndex)
+          val endLine = layoutResult.getLineForOffset(safeEnd).coerceIn(startLine, lastLineIndex)
+          buildList(endLine - startLine + 1) {
+            for (line in startLine..endLine) {
+              val lineStart = layoutResult.getLineStart(line)
+              val lineEndExclusive = layoutResult.getLineEnd(line, visibleEnd = true)
+              val segStart = maxOf(safeStart, lineStart)
+              val segEnd = minOf(safeEnd, lineEndExclusive - 1)
+              if (segEnd < segStart) continue
+              val left =
+                if (segStart == lineStart) layoutResult.getLineLeft(line)
+                else layoutResult.getBoundingBox(segStart).left
+              val right =
+                if (segEnd == lineEndExclusive - 1) layoutResult.getLineRight(line)
+                else layoutResult.getBoundingBox(segEnd).right
+              val y = layoutResult.getLineBottom(line) - underlineStrokePx
+              if (right > left) {
+                add(Offset(left, y) to Offset(right, y))
+              }
+            }
+          }
         }
+      } else {
+        emptyList()
+      }
+
+    if (fillSegments.isEmpty() && underlineSegments.isEmpty()) {
+      null
+    } else {
+      CachedUserHighlightGeometry(
+        color = span.color,
+        fillSegments = fillSegments,
+        underlineSegments = underlineSegments,
+      )
+    }
+  }
+}
+
+internal fun DrawScope.drawCachedUserHighlights(
+  geometries: List<CachedUserHighlightGeometry>,
+  isDarkTheme: Boolean,
+) {
+  if (geometries.isEmpty()) return
+  val underlineStrokePx = UserHighlightUnderlineStrokeWidth.toPx()
+  geometries.forEach { geometry ->
+    drawSmoothHighlightSegments(geometry.fillSegments, geometry.color.fillColor(isDarkTheme))
+    if (geometry.underlineSegments.isNotEmpty()) {
+      val lineColor = geometry.color.underlineColor(isDarkTheme)
+      geometry.underlineSegments.forEach { (start, end) ->
+        drawLine(
+          color = lineColor,
+          start = start,
+          end = end,
+          strokeWidth = underlineStrokePx,
+          cap = StrokeCap.Round,
+        )
       }
     }
   }
 }
 
-internal fun DrawScope.drawRoundedSpeechHighlight(
+internal fun Density.buildSpeechHighlightSegments(
   layoutResult: TextLayoutResult,
   range: IntRange,
-  color: Color,
-) {
-  val cornerRadiusPx = SpeechHighlightCornerRadius.toPx()
-  drawRoundedRangeHighlight(
+): List<SmoothHighlightDrawSegment> =
+  buildSmoothHighlightSegments(
     layoutResult = layoutResult,
     range = range,
-    color = color,
     horizontalPadPx = SpeechSentenceHorizontalPad.toPx(),
     verticalInsetPx = SpeechHighlightVerticalInset.toPx(),
-    cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
+    cornerRadiusPx = SpeechHighlightCornerRadius.toPx(),
   )
-}
 
-internal fun DrawScope.drawRoundedFindHighlights(
+internal fun Density.buildFindHighlightGeometries(
   layoutResult: TextLayoutResult,
   matches: List<ReaderFindLeafMatch>,
+): List<CachedFindHighlightGeometry> {
+  if (matches.isEmpty()) return emptyList()
+  val cornerRadiusPx = FindHighlightCornerRadius.toPx()
+  val horizontalPadPx = FindHighlightHorizontalPad.toPx()
+  val verticalInsetPx = FindHighlightVerticalInset.toPx()
+  return matches.mapNotNull { match ->
+    val segments =
+      buildSmoothHighlightSegments(
+        layoutResult = layoutResult,
+        range = match.range,
+        horizontalPadPx = horizontalPadPx,
+        verticalInsetPx = verticalInsetPx,
+        cornerRadiusPx = cornerRadiusPx,
+      )
+    if (segments.isEmpty()) null
+    else CachedFindHighlightGeometry(matchIndex = match.matchIndex, segments = segments)
+  }
+}
+
+internal fun DrawScope.drawCachedFindHighlights(
+  geometries: List<CachedFindHighlightGeometry>,
   activeMatchIndex: Int,
   passiveColor: Color,
   activeColor: Color,
 ) {
-  if (matches.isEmpty()) return
-  val cornerRadiusPx = FindHighlightCornerRadius.toPx()
-  val horizontalPadPx = FindHighlightHorizontalPad.toPx()
-  val verticalInsetPx = FindHighlightVerticalInset.toPx()
-  val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
-
-  matches.forEach { match ->
-    if (match.matchIndex != activeMatchIndex) {
-      drawRoundedRangeHighlight(
-        layoutResult = layoutResult,
-        range = match.range,
-        color = passiveColor,
-        horizontalPadPx = horizontalPadPx,
-        verticalInsetPx = verticalInsetPx,
-        cornerRadius = cornerRadius,
-      )
+  if (geometries.isEmpty()) return
+  geometries.forEach { geometry ->
+    if (geometry.matchIndex != activeMatchIndex) {
+      drawSmoothHighlightSegments(geometry.segments, passiveColor)
     }
   }
-  matches
+  geometries
     .firstOrNull { it.matchIndex == activeMatchIndex }
-    ?.let { activeMatch ->
-      drawRoundedRangeHighlight(
-        layoutResult = layoutResult,
-        range = activeMatch.range,
-        color = activeColor,
-        horizontalPadPx = horizontalPadPx,
-        verticalInsetPx = verticalInsetPx,
-        cornerRadius = cornerRadius,
-      )
-    }
+    ?.let { activeGeometry -> drawSmoothHighlightSegments(activeGeometry.segments, activeColor) }
 }
 
 internal fun TextLayoutResult.findHorizontalRangeBounds(range: IntRange): Pair<Float, Float>? {
@@ -322,22 +419,28 @@ internal fun TextLayoutResult.findHorizontalRangeBounds(range: IntRange): Pair<F
   return minOf(startBox.left, endBox.left) to maxOf(startBox.right, endBox.right)
 }
 
-internal fun DrawScope.drawRoundedRangeHighlight(
+internal fun buildSmoothHighlightSegments(
   layoutResult: TextLayoutResult,
   range: IntRange,
-  color: Color,
   horizontalPadPx: Float,
   verticalInsetPx: Float,
-  cornerRadius: CornerRadius,
-) {
+  cornerRadiusPx: Float,
+  roundStart: Boolean = true,
+  roundEnd: Boolean = true,
+): List<SmoothHighlightDrawSegment> {
   val textLength = layoutResult.layoutInput.text.length
-  if (textLength == 0 || range.isEmpty()) return
+  val lastLineIndex = layoutResult.lineCount - 1
+  if (textLength == 0 || range.isEmpty() || lastLineIndex < 0) return emptyList()
 
+  val lastVisibleOffset =
+    (layoutResult.getLineEnd(lastLineIndex, visibleEnd = false) - 1).coerceIn(0, textLength - 1)
   val safeStart = range.first.coerceIn(0, textLength - 1)
-  val safeEnd = range.last.coerceIn(safeStart, textLength - 1)
-  val startLine = layoutResult.getLineForOffset(safeStart)
-  val endLine = layoutResult.getLineForOffset(safeEnd)
+  if (safeStart > lastVisibleOffset) return emptyList()
+  val safeEnd = range.last.coerceIn(safeStart, lastVisibleOffset)
+  val startLine = layoutResult.getLineForOffset(safeStart).coerceIn(0, lastLineIndex)
+  val endLine = layoutResult.getLineForOffset(safeEnd).coerceIn(startLine, lastLineIndex)
 
+  val rawSegments = ArrayList<Pair<Rect, Boolean>>(endLine - startLine + 1)
   for (line in startLine..endLine) {
     val lineStart = layoutResult.getLineStart(line)
     val lineEndExclusive = layoutResult.getLineEnd(line, visibleEnd = true)
@@ -345,11 +448,17 @@ internal fun DrawScope.drawRoundedRangeHighlight(
     val segEnd = minOf(safeEnd, lineEndExclusive - 1)
     if (segEnd < segStart) continue
 
+    val isEllipsizedToEnd = layoutResult.isLineEllipsized(line) && safeEnd >= lineEndExclusive - 1
+    val isRtl = layoutResult.getParagraphDirection(segStart) == ResolvedTextDirection.Rtl
     val rawLeft: Float
     val rawRight: Float
-    if (segStart == lineStart && segEnd == lineEndExclusive - 1) {
+    if (segStart == lineStart && (segEnd == lineEndExclusive - 1 || isEllipsizedToEnd)) {
       rawLeft = layoutResult.getLineLeft(line)
       rawRight = layoutResult.getLineRight(line)
+    } else if (isEllipsizedToEnd) {
+      val startBox = layoutResult.getBoundingBox(segStart)
+      rawLeft = if (isRtl) layoutResult.getLineLeft(line) else startBox.left
+      rawRight = if (isRtl) startBox.right else layoutResult.getLineRight(line)
     } else {
       val startBox = layoutResult.getBoundingBox(segStart)
       val endBox = layoutResult.getBoundingBox(segEnd)
@@ -366,12 +475,46 @@ internal fun DrawScope.drawRoundedRangeHighlight(
     val bottom = rawBottom - inset
 
     if (right > left && bottom > top) {
-      drawRoundRect(
-        color = color,
-        topLeft = Offset(left, top),
-        size = Size(right - left, bottom - top),
-        cornerRadius = cornerRadius,
+      rawSegments.add(Rect(left = left, top = top, right = right, bottom = bottom) to isRtl)
+    }
+  }
+
+  if (rawSegments.isEmpty()) return emptyList()
+  return rawSegments.mapIndexed { index, (rect, isRtl) ->
+    val corners =
+      resolveHighlightSegmentCorners(
+        segmentCount = rawSegments.size,
+        index = index,
+        isRtl = isRtl,
+        cornerRadiusPx = cornerRadiusPx,
+        roundStart = roundStart,
+        roundEnd = roundEnd,
       )
+    val path =
+      if (corners.isUnrounded) {
+        null
+      } else {
+        buildSmoothRectPath(
+          rect = rect,
+          topLeftRadiusPx = corners.topLeft,
+          topRightRadiusPx = corners.topRight,
+          bottomRightRadiusPx = corners.bottomRight,
+          bottomLeftRadiusPx = corners.bottomLeft,
+        )
+      }
+    SmoothHighlightDrawSegment(rect = rect, path = path)
+  }
+}
+
+internal fun DrawScope.drawSmoothHighlightSegments(
+  segments: List<SmoothHighlightDrawSegment>,
+  color: Color,
+) {
+  segments.forEach { segment ->
+    if (segment.path != null) {
+      drawPath(path = segment.path, color = color)
+    } else {
+      drawRect(color = color, topLeft = segment.rect.topLeft, size = segment.rect.size)
     }
   }
 }
@@ -901,7 +1044,12 @@ private fun SafeMarkdownTextSegment(
             }
           val chunkUserHighlights =
             if (hasUserHighlights) {
-              clipUserHighlightsToSlice(userHighlights, range.first, range.last + 1)
+              clipUserHighlightsToSlice(
+                spans = userHighlights,
+                sliceStart = range.first,
+                sliceEndExclusive = range.last + 1,
+                preserveInternalEdges = true,
+              )
             } else {
               emptyList()
             }
@@ -1087,30 +1235,44 @@ private fun MeasuredHighlightBasicText(
   BasicText(
     text = text,
     modifier =
-      Modifier.drawBehind {
-          val layout = textLayoutResult ?: return@drawBehind
-          if (highlightsPresentation != null && userHighlights.isNotEmpty()) {
-            drawRoundedUserHighlights(
-              layoutResult = layout,
-              spans = userHighlights,
-              isDarkTheme = highlightsPresentation.isDarkTheme,
-            )
-          }
-          if (highlightRange != null && highlightColor.isSpecified) {
-            drawRoundedSpeechHighlight(
-              layoutResult = layout,
-              range = highlightRange,
-              color = highlightColor,
-            )
-          }
-          if (findPresentation != null && findMatches.isNotEmpty()) {
-            drawRoundedFindHighlights(
-              layoutResult = layout,
-              matches = findMatches,
-              activeMatchIndex = findPresentation.activeMatchIndex,
-              passiveColor = findPresentation.passiveHighlightColor,
-              activeColor = findPresentation.activeHighlightColor,
-            )
+      Modifier.drawWithCache {
+          val layout = textLayoutResult
+          val userGeometries =
+            if (layout != null && highlightsPresentation != null && userHighlights.isNotEmpty()) {
+              buildUserHighlightGeometries(layoutResult = layout, spans = userHighlights)
+            } else {
+              emptyList()
+            }
+          val speechSegments =
+            if (layout != null && highlightRange != null && highlightColor.isSpecified) {
+              buildSpeechHighlightSegments(layoutResult = layout, range = highlightRange)
+            } else {
+              emptyList()
+            }
+          val findGeometries =
+            if (layout != null && findPresentation != null && findMatches.isNotEmpty()) {
+              buildFindHighlightGeometries(layoutResult = layout, matches = findMatches)
+            } else {
+              emptyList()
+            }
+          onDrawBehind {
+            if (highlightsPresentation != null && userGeometries.isNotEmpty()) {
+              drawCachedUserHighlights(
+                geometries = userGeometries,
+                isDarkTheme = highlightsPresentation.isDarkTheme,
+              )
+            }
+            if (speechSegments.isNotEmpty() && highlightColor.isSpecified) {
+              drawSmoothHighlightSegments(segments = speechSegments, color = highlightColor)
+            }
+            if (findPresentation != null && findGeometries.isNotEmpty()) {
+              drawCachedFindHighlights(
+                geometries = findGeometries,
+                activeMatchIndex = findPresentation.activeMatchIndex,
+                passiveColor = findPresentation.passiveHighlightColor,
+                activeColor = findPresentation.activeHighlightColor,
+              )
+            }
           }
         }
         .pointerInput(text, userHighlights, highlightsPresentation) {
@@ -1199,16 +1361,21 @@ private fun clipUserHighlightsToSlice(
   spans: List<ReaderLeafHighlightSpan>,
   sliceStart: Int,
   sliceEndExclusive: Int,
+  preserveInternalEdges: Boolean = false,
 ): List<ReaderLeafHighlightSpan> {
   if (spans.isEmpty() || sliceEndExclusive <= sliceStart) return emptyList()
   var result: MutableList<ReaderLeafHighlightSpan>? = null
   for (span in spans) {
     val clipped = clipRangeToSlice(span.range, sliceStart, sliceEndExclusive) ?: continue
     if (result == null) result = mutableListOf()
+    val containsStart = span.range.first in sliceStart until sliceEndExclusive
+    val containsEnd = span.range.last in sliceStart until sliceEndExclusive
     result.add(
       span.copy(
         range = clipped,
-        isFirstLeaf = span.isFirstLeaf && span.range.first in sliceStart until sliceEndExclusive,
+        isFirstLeaf = span.isFirstLeaf && containsStart,
+        roundStart = if (preserveInternalEdges) span.roundStart && containsStart else true,
+        roundEnd = if (preserveInternalEdges) span.roundEnd && containsEnd else true,
       )
     )
   }
@@ -1418,7 +1585,12 @@ private fun SafeMarkdownHighlightedCode(
               }
             val chunkUserHighlights =
               if (leafUserHighlights.isNotEmpty()) {
-                clipUserHighlightsToSlice(leafUserHighlights, chunkRange.first, chunkRange.last + 1)
+                clipUserHighlightsToSlice(
+                  spans = leafUserHighlights,
+                  sliceStart = chunkRange.first,
+                  sliceEndExclusive = chunkRange.last + 1,
+                  preserveInternalEdges = true,
+                )
               } else {
                 emptyList()
               }
@@ -1569,23 +1741,35 @@ private fun CodeChunkText(
     },
     modifier =
       modifier
-        .drawBehind {
-          val layout = textLayoutResult ?: return@drawBehind
-          if (highlightsPresentation != null && userHighlights.isNotEmpty()) {
-            drawRoundedUserHighlights(
-              layoutResult = layout,
-              spans = userHighlights,
-              isDarkTheme = highlightsPresentation.isDarkTheme,
-            )
-          }
-          if (findPresentation != null && findMatches.isNotEmpty()) {
-            drawRoundedFindHighlights(
-              layoutResult = layout,
-              matches = findMatches,
-              activeMatchIndex = findPresentation.activeMatchIndex,
-              passiveColor = findPresentation.passiveHighlightColor,
-              activeColor = findPresentation.activeHighlightColor,
-            )
+        .drawWithCache {
+          val layout = textLayoutResult
+          val userGeometries =
+            if (layout != null && highlightsPresentation != null && userHighlights.isNotEmpty()) {
+              buildUserHighlightGeometries(layoutResult = layout, spans = userHighlights)
+            } else {
+              emptyList()
+            }
+          val findGeometries =
+            if (layout != null && findPresentation != null && findMatches.isNotEmpty()) {
+              buildFindHighlightGeometries(layoutResult = layout, matches = findMatches)
+            } else {
+              emptyList()
+            }
+          onDrawBehind {
+            if (highlightsPresentation != null && userGeometries.isNotEmpty()) {
+              drawCachedUserHighlights(
+                geometries = userGeometries,
+                isDarkTheme = highlightsPresentation.isDarkTheme,
+              )
+            }
+            if (findPresentation != null && findGeometries.isNotEmpty()) {
+              drawCachedFindHighlights(
+                geometries = findGeometries,
+                activeMatchIndex = findPresentation.activeMatchIndex,
+                passiveColor = findPresentation.passiveHighlightColor,
+                activeColor = findPresentation.activeHighlightColor,
+              )
+            }
           }
         }
         .pointerInput(chunk, userHighlights, highlightsPresentation) {

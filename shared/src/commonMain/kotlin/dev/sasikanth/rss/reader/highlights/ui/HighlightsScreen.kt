@@ -55,10 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -85,7 +82,7 @@ import dev.sasikanth.rss.reader.highlights.HighlightsEffect
 import dev.sasikanth.rss.reader.highlights.HighlightsEvent
 import dev.sasikanth.rss.reader.highlights.HighlightsState
 import dev.sasikanth.rss.reader.highlights.HighlightsViewModel
-import dev.sasikanth.rss.reader.reader.highlights.fillColor
+import dev.sasikanth.rss.reader.reader.highlights.HighlightedQuoteText
 import dev.sasikanth.rss.reader.reader.ui.ReaderHighlightEditorSheet
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.Copy
@@ -613,16 +610,10 @@ private fun AnnotatedPostItem(
               .padding(horizontal = 24.dp, vertical = 8.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          val tintedQuote =
-            remember(highlight.exactText, highlight.color, isDarkTheme) {
-              buildAnnotatedString {
-                withStyle(SpanStyle(background = highlight.color.fillColor(isDarkTheme))) {
-                  append(highlight.exactText)
-                }
-              }
-            }
-          Text(
-            text = tintedQuote,
+          HighlightedQuoteText(
+            text = highlight.exactText,
+            highlightColor = highlight.color,
+            isDarkTheme = isDarkTheme,
             style = MaterialTheme.typography.bodyMedium,
             color = colorScheme.onSurface,
             maxLines = 4,
