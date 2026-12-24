@@ -604,6 +604,23 @@ class SettingsRepository(
     }
   }
 
+  suspend fun updateNavigationDrawerConfig(config: NavigationDrawerConfig) {
+    val normalized = config.normalized()
+    val validHidden = normalized.hiddenItems.intersect(DrawerNavigationItem.entries.toSet())
+    dataStore.edit { preferences ->
+      if (normalized.order == NavigationDrawerConfig.DefaultOrder) {
+        preferences.remove(navigationDrawerOrderKey)
+      } else {
+        preferences[navigationDrawerOrderKey] = normalized.order.joinToString(",") { it.name }
+      }
+      if (validHidden.isEmpty()) {
+        preferences.remove(navigationDrawerHiddenItemsKey)
+      } else {
+        preferences[navigationDrawerHiddenItemsKey] = validHidden.joinToString(",") { it.name }
+      }
+    }
+  }
+
   suspend fun toggleNavigationDrawerItemVisibility(item: DrawerNavigationItem, visible: Boolean) {
     dataStore.edit { preferences ->
       val current =
