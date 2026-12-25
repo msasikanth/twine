@@ -31,7 +31,11 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.UserAgent
+import io.ktor.client.plugins.pluginOrNull
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.headers
 import io.ktor.client.statement.HttpResponse
@@ -57,6 +61,7 @@ import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.Buffer
 import kotlinx.io.Source
 import kotlinx.io.readByteArray
@@ -73,7 +78,7 @@ class FeedFetcher(
   private val dispatchersProvider: DispatchersProvider,
 ) {
 
-  private val networkDispatcher = dispatchersProvider.io.limitedParallelism(4)
+  private val networkDispatcher = dispatchersProvider.io.limitedParallelism(6)
 
   private val browserFallbackHttpClient by lazy {
     httpClient.config {
@@ -106,22 +111,41 @@ class FeedFetcher(
     fetchFullContent: Boolean = false,
     etag: String? = null,
     lastModified: String? = null,
+    requestTimeoutMillis: Long? = null,
+    fetchYouTubeChannelImage: Boolean = true,
   ): FeedFetchResult {
     return withContext(networkDispatcher) {
-      val resolvedUrl = feedUrlResolver.resolve(url)
-      val result =
-        fetch(
-          url = resolvedUrl,
-          fetchFullContent = fetchFullContent,
-          redirectCount = 0,
-          etag = etag,
-          lastModified = lastModified,
-        )
-      val fallbackUrl = FeedUrlResolver.youTubeChannelFallbackUrl(resolvedUrl)
-      if (fallbackUrl != null) {
-        fallbackYouTubeUploadsFeedIfNeeded(result, fallbackUrl, fetchFullContent)
+      val block: suspend () -> FeedFetchResult = {
+        val resolvedUrl = feedUrlResolver.resolve(url, requestTimeoutMillis)
+        val result =
+          fetch(
+            url = resolvedUrl,
+            fetchFullContent = fetchFullContent,
+            redirectCount = 0,
+            etag = etag,
+            lastModified = lastModified,
+            requestTimeoutMillis = requestTimeoutMillis,
+            fetchYouTubeChannelImage = fetchYouTubeChannelImage,
+          )
+        val fallbackUrl = FeedUrlResolver.youTubeChannelFallbackUrl(resolvedUrl)
+        if (fallbackUrl != null) {
+          fallbackYouTubeUploadsFeedIfNeeded(
+            result = result,
+            fallbackUrl = fallbackUrl,
+            fetchFullContent = fetchFullContent,
+            requestTimeoutMillis = requestTimeoutMillis,
+            fetchYouTubeChannelImage = fetchYouTubeChannelImage,
+          )
+        } else {
+          result
+        }
+      }
+
+      if (requestTimeoutMillis != null) {
+        withTimeoutOrNull(requestTimeoutMillis) { block() }
+          ?: FeedFetchResult.Error(HttpRequestTimeoutException(url, requestTimeoutMillis))
       } else {
-        result
+        block()
       }
     }
   }
@@ -130,11 +154,19 @@ class FeedFetcher(
     result: FeedFetchResult,
     fallbackUrl: String,
     fetchFullContent: Boolean,
+    requestTimeoutMillis: Long?,
+    fetchYouTubeChannelImage: Boolean,
   ): FeedFetchResult {
     return when (result) {
       is FeedFetchResult.HttpStatusError -> {
         if (result.statusCode == HttpStatusCode.NotFound) {
-          fetch(fallbackUrl, fetchFullContent, redirectCount = 0)
+          fetch(
+            url = fallbackUrl,
+            fetchFullContent = fetchFullContent,
+            redirectCount = 0,
+            requestTimeoutMillis = requestTimeoutMillis,
+            fetchYouTubeChannelImage = fetchYouTubeChannelImage,
+          )
         } else {
           result
         }
@@ -144,7 +176,14 @@ class FeedFetcher(
         if (posts.isNotEmpty()) {
           result.copy(feedPayload = result.feedPayload.copy(posts = posts.asFlow()))
         } else {
-          val fallbackResult = fetch(fallbackUrl, fetchFullContent, redirectCount = 0)
+          val fallbackResult =
+            fetch(
+              url = fallbackUrl,
+              fetchFullContent = fetchFullContent,
+              redirectCount = 0,
+              requestTimeoutMillis = requestTimeoutMillis,
+              fetchYouTubeChannelImage = fetchYouTubeChannelImage,
+            )
           if (fallbackResult is FeedFetchResult.Success) {
             fallbackResult
           } else {
@@ -162,6 +201,8 @@ class FeedFetcher(
     redirectCount: Int,
     etag: String? = null,
     lastModified: String? = null,
+    requestTimeoutMillis: Long? = null,
+    fetchYouTubeChannelImage: Boolean = true,
   ): FeedFetchResult {
     if (redirectCount >= MAX_REDIRECTS_ALLOWED) {
       return FeedFetchResult.TooManyRedirects
@@ -170,11 +211,23 @@ class FeedFetcher(
     return try {
       val transformedUrl = buildFeedUrl(url)
       val response =
-        fetchResponse(url = transformedUrl.toString(), etag = etag, lastModified = lastModified)
+        fetchResponse(
+          url = transformedUrl.toString(),
+          etag = etag,
+          lastModified = lastModified,
+          requestTimeoutMillis = requestTimeoutMillis,
+        )
 
       when (response.status) {
         HttpStatusCode.OK -> {
-          parseContent(response, transformedUrl.toString(), fetchFullContent, redirectCount)
+          parseContent(
+            response = response,
+            url = transformedUrl.toString(),
+            fetchFullContent = fetchFullContent,
+            redirectCount = redirectCount,
+            requestTimeoutMillis = requestTimeoutMillis,
+            fetchYouTubeChannelImage = fetchYouTubeChannelImage,
+          )
         }
         HttpStatusCode.NotModified -> {
           FeedFetchResult.NotModified(
@@ -195,6 +248,8 @@ class FeedFetcher(
             redirectCount = redirectCount,
             etag = etag,
             lastModified = lastModified,
+            requestTimeoutMillis = requestTimeoutMillis,
+            fetchYouTubeChannelImage = fetchYouTubeChannelImage,
           )
         }
         else -> {
@@ -212,9 +267,17 @@ class FeedFetcher(
     url: String,
     etag: String?,
     lastModified: String?,
+    requestTimeoutMillis: Long?,
   ): HttpResponse {
     val response =
       httpClient.get(url) {
+        if (requestTimeoutMillis != null && httpClient.pluginOrNull(HttpTimeout) != null) {
+          timeout {
+            this.requestTimeoutMillis = requestTimeoutMillis
+            this.connectTimeoutMillis = requestTimeoutMillis
+            this.socketTimeoutMillis = requestTimeoutMillis
+          }
+        }
         headers {
           append(HttpHeaders.Accept, FEED_ACCEPT_HEADER)
           if (!etag.isNullOrBlank()) {
@@ -230,6 +293,15 @@ class FeedFetcher(
     }
 
     return browserFallbackHttpClient.get(url) {
+      if (
+        requestTimeoutMillis != null && browserFallbackHttpClient.pluginOrNull(HttpTimeout) != null
+      ) {
+        timeout {
+          this.requestTimeoutMillis = requestTimeoutMillis
+          this.connectTimeoutMillis = requestTimeoutMillis
+          this.socketTimeoutMillis = requestTimeoutMillis
+        }
+      }
       headers {
         append(HttpHeaders.Accept, BROWSER_ACCEPT_HEADER)
         append(HttpHeaders.AcceptLanguage, BROWSER_ACCEPT_LANGUAGE)
@@ -263,6 +335,8 @@ class FeedFetcher(
     url: String,
     fetchFullContent: Boolean,
     redirectCount: Int,
+    requestTimeoutMillis: Long?,
+    fetchYouTubeChannelImage: Boolean,
   ): FeedFetchResult {
     val contentType =
       try {
@@ -283,6 +357,8 @@ class FeedFetcher(
             url = feedUrl,
             fetchFullContent = fetchFullContent,
             redirectCount = redirectCount + 1,
+            requestTimeoutMillis = requestTimeoutMillis,
+            fetchYouTubeChannelImage = fetchYouTubeChannelImage,
           )
         }
       }
@@ -296,6 +372,7 @@ class FeedFetcher(
           content = responseChannel,
           url = url,
           fetchFullContent = fetchFullContent,
+          fetchYouTubeChannelImage = fetchYouTubeChannelImage,
         )
       }
       contentType == ContentType.Application.Json -> {
@@ -318,6 +395,7 @@ class FeedFetcher(
               content = ByteReadChannel(bytes),
               url = url,
               fetchFullContent = fetchFullContent,
+              fetchYouTubeChannelImage = fetchYouTubeChannelImage,
             )
           }
           prefix.startsWith("{") -> {
@@ -356,9 +434,16 @@ class FeedFetcher(
     content: ByteReadChannel,
     url: String,
     fetchFullContent: Boolean,
+    fetchYouTubeChannelImage: Boolean,
   ): FeedFetchResult {
     val charset = resolveCharset(response)
-    var feedPayload = xmlFeedParser.parse(feedUrl = url, content = content, charset = charset)
+    var feedPayload =
+      xmlFeedParser.parse(
+        feedUrl = url,
+        content = content,
+        charset = charset,
+        fetchYouTubeChannelImage = fetchYouTubeChannelImage,
+      )
 
     if (fetchFullContent) {
       feedPayload = fetchFullContentForPosts(feedPayload)
@@ -424,6 +509,8 @@ class FeedFetcher(
     redirectCount: Int,
     etag: String?,
     lastModified: String?,
+    requestTimeoutMillis: Long?,
+    fetchYouTubeChannelImage: Boolean,
   ): FeedFetchResult {
     val headerLocation = response.headers["Location"]
     val redirectToUrl =
@@ -444,6 +531,8 @@ class FeedFetcher(
       redirectCount = redirectCount + 1,
       etag = etag,
       lastModified = lastModified,
+      requestTimeoutMillis = requestTimeoutMillis,
+      fetchYouTubeChannelImage = fetchYouTubeChannelImage,
     )
   }
 

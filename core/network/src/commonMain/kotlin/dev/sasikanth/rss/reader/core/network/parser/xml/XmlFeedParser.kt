@@ -38,7 +38,12 @@ class XmlFeedParser(
   private val platformPageSize: Long,
 ) {
 
-  suspend fun parse(content: ByteReadChannel, feedUrl: String, charset: Charset): FeedPayload {
+  suspend fun parse(
+    content: ByteReadChannel,
+    feedUrl: String,
+    charset: Charset,
+    fetchYouTubeChannelImage: Boolean = true,
+  ): FeedPayload {
     return try {
       withContext(dispatchersProvider.io) {
         val parser =
@@ -53,7 +58,12 @@ class XmlFeedParser(
         return@withContext when (parser.name) {
           RDF_TAG -> rdfContentParser.parse(feedUrl, parser)
           RSS_TAG -> rssContentParser.parse(feedUrl, parser)
-          ATOM_TAG -> atomContentParser.parse(feedUrl, parser)
+          ATOM_TAG ->
+            atomContentParser.parse(
+              feedUrl = feedUrl,
+              parser = parser,
+              fetchYouTubeChannelImage = fetchYouTubeChannelImage,
+            )
           HTML_TAG -> throw HtmlContentException()
           else -> throw UnsupportedOperationException("Unknown feed type: ${parser.name}")
         }

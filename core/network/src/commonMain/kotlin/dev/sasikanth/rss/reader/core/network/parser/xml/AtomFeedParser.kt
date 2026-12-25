@@ -75,7 +75,14 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
     private const val ATTR_CONTENT = "content"
   }
 
-  override suspend fun parse(feedUrl: String, parser: XmlPullParser): FeedPayload {
+  override suspend fun parse(feedUrl: String, parser: XmlPullParser): FeedPayload =
+    parse(feedUrl = feedUrl, parser = parser, fetchYouTubeChannelImage = true)
+
+  suspend fun parse(
+    feedUrl: String,
+    parser: XmlPullParser,
+    fetchYouTubeChannelImage: Boolean,
+  ): FeedPayload {
     parser.require(EventType.START_TAG, parser.namespace, TAG_ATOM_FEED)
 
     var title: String? = null
@@ -172,7 +179,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
 
     val parsedCoverArt = itunesImage ?: podcastImages ?: googlePlayImage ?: logoUrl
     val (iconUrl, coverArtUrl) =
-      if (UrlUtils.isYouTubeLink(feedUrl) && !link.isNullOrBlank()) {
+      if (fetchYouTubeChannelImage && UrlUtils.isYouTubeLink(feedUrl) && !link.isNullOrBlank()) {
         val youtubeImage = youtubeChannelImage(link)
         (youtubeImage ?: parsedCoverArt ?: smallIconUrl) to (youtubeImage ?: parsedCoverArt)
       } else {
