@@ -563,10 +563,23 @@ fun App(
               } else {
                 val screen = DeepLinkParser.parse(uri)
                 if (screen != null) {
-                  if (!navigator.popUpTo(Screen.Main::class, inclusive = false)) {
-                    navigator.navigateToMain()
+                  if (screen is Screen.Paywall && !appViewModel.isOnboardingDone()) {
+                    if (
+                      backStack.none {
+                        it is Screen.Onboarding ||
+                          it is Screen.OnboardingPlans ||
+                          it is Screen.AccountSelection
+                      }
+                    ) {
+                      navigator.navigateToOnboarding()
+                    }
+                    navigator.navigate(screen)
+                  } else {
+                    if (!navigator.popUpTo(Screen.Main::class, inclusive = false)) {
+                      navigator.navigateToMain()
+                    }
+                    navigator.navigate(screen)
                   }
-                  navigator.navigate(screen)
                 }
               }
               ExternalUriHandler.consume()

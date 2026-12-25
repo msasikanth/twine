@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -214,6 +215,11 @@ class AppViewModel(
         }
       audioPlayer.seekTo(target)
     }
+  }
+
+  suspend fun isOnboardingDone(): Boolean {
+    if (settingsRepository.isOnboardingDone.first()) return true
+    return (rssRepository.numberOfFeeds().firstOrNull() ?: 0L) > 0L
   }
 
   fun onChangelogDismissed() {
