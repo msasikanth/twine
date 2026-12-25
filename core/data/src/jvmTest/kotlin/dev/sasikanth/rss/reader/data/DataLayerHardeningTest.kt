@@ -1109,4 +1109,112 @@ class DataLayerHardeningTest {
       File("${dbFile.absolutePath}-shm").delete()
     }
   }
+
+  @Test
+  fun pagedCteQueriesScanPagedFirstWithoutAutomaticIndex() {
+    val time = Instant.fromEpochMilliseconds(1_700_000_000_000L)
+    database.feedQueries.upsert(
+      id = "f1",
+      name = "Feed",
+      icon = "",
+      description = "",
+      homepageLink = "https://example.com",
+      link = "https://example.com/rss",
+      createdAt = time,
+      lastUpdatedAt = time,
+      showFeedFavIcon = true,
+      alwaysFetchSourceArticle = false,
+      enableNotifications = true,
+      coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
+    )
+    database.postQueries.upsertFeedPost(
+      id = "p1",
+      sourceId = "f1",
+      title = "Post 1",
+      description = "Desc",
+      imageUrl = null,
+      audioUrl = null,
+      audioDuration = 0L,
+      postDate = Instant.fromEpochMilliseconds(1_700_000_000_000L),
+      createdAt = Instant.fromEpochMilliseconds(1_700_000_000_000L),
+      updatedAt = Instant.fromEpochMilliseconds(1_700_000_000_000L),
+      syncedAt = Instant.fromEpochMilliseconds(1_700_000_000_000L),
+      link = "https://example.com/1",
+      commentsLink = null,
+      flags = emptySet(),
+      isDateParsedCorrectly = 1L,
+      remoteId = "1",
+      contentType = 0L,
+    )
+    driver.execute(null, "ANALYZE;", 0)
+
+    val queries =
+      listOf(
+        """
+        WITH paged AS (
+          SELECT post.rowid AS postRowId
+          FROM post
+          INNER JOIN feed ON post.sourceId = feed.id
+          WHERE (post.flags & 2) = 0 AND (post.flags & 4) = 0 AND feed.isDeleted = 0
+          ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+          LIMIT 20 OFFSET 0
+        )
+        SELECT post.id
+        FROM paged
+        CROSS JOIN post ON post.rowid = paged.postRowId
+        CROSS JOIN feed ON post.sourceId = feed.id
+        LEFT JOIN postContent pc ON post.id = pc.id
+        ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+        """
+          .trimIndent(),
+        """
+        WITH paged AS (
+          SELECT post.rowid AS postRowId
+          FROM post
+          INNER JOIN feed ON post.sourceId = feed.id
+          WHERE (post.flags & 4) = 0 AND feed.isDeleted = 0
+          ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+          LIMIT 20 OFFSET 0
+        )
+        SELECT post.id
+        FROM paged
+        CROSS JOIN post ON post.rowid = paged.postRowId
+        CROSS JOIN feed ON post.sourceId = feed.id
+        LEFT JOIN postContent pc ON post.id = pc.id
+        ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+        """
+          .trimIndent(),
+      )
+
+    queries.forEach { sql ->
+      val plan = mutableListOf<Pair<Long, String>>()
+      driver.executeQuery(
+        identifier = null,
+        sql = "EXPLAIN QUERY PLAN $sql",
+        mapper = { cursor ->
+          while (cursor.next().value) {
+            plan += (cursor.getLong(1) ?: -1L) to cursor.getString(3).orEmpty()
+          }
+          QueryResult.Unit
+        },
+        parameters = 0,
+      )
+      assertTrue(
+        plan.none { it.second.contains("AUTOMATIC", ignoreCase = true) },
+        "Unexpected automatic index in query plan: $plan",
+      )
+      val outerSteps =
+        plan
+          .filter { (parent, detail) ->
+            parent == 0L && (detail.startsWith("SCAN ") || detail.startsWith("SEARCH "))
+          }
+          .map { it.second }
+      assertTrue(
+        outerSteps.firstOrNull()?.contains("paged") == true,
+        "Expected outer loop to start with paged, got: $plan",
+      )
+    }
+  }
 }

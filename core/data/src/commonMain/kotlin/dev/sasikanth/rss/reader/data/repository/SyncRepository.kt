@@ -119,6 +119,18 @@ class SyncRepository(
     }
   }
 
+  suspend fun latestPostRemoteId(): String? {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries.latestPostRemoteId().executeAsOneOrNull()
+    }
+  }
+
+  suspend fun earliestPostRemoteId(): String? {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries.earliestPostRemoteId().executeAsOneOrNull()
+    }
+  }
+
   suspend fun latestPostRemoteIdForFeed(feedId: String): String? {
     return withContext(dispatchersProvider.databaseRead) {
       postQueries.latestPostRemoteIdForFeed(feedId).executeAsOneOrNull()

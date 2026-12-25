@@ -263,8 +263,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC;
 
@@ -315,8 +315,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.postDate ASC, post.createdAt ASC, post.id ASC;
 
@@ -367,8 +367,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.createdAt DESC, post.postDate DESC, post.id DESC;
 
@@ -419,8 +419,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC;
 
@@ -487,8 +487,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY
   post.postDate DESC,
@@ -543,8 +543,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY
   post.postDate ASC,
@@ -599,8 +599,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY
   post.createdAt DESC,
@@ -655,8 +655,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY
   post.createdAt ASC,
@@ -732,8 +732,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY
   post.postDate DESC,
@@ -809,8 +809,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY
   post.postDate ASC,
@@ -886,8 +886,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY
   post.createdAt DESC,
@@ -963,8 +963,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY
   post.createdAt ASC,
@@ -1110,8 +1110,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC;
 
@@ -1156,8 +1156,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.postDate ASC, post.createdAt ASC, post.id ASC;
 
@@ -1202,8 +1202,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.createdAt DESC, post.postDate DESC, post.id DESC;
 
@@ -1248,8 +1248,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC;
 
@@ -1321,8 +1321,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC;
 
@@ -1394,8 +1394,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.postDate ASC, post.createdAt ASC, post.id ASC;
 
@@ -1467,8 +1467,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.createdAt DESC, post.postDate DESC, post.id DESC;
 
@@ -1540,8 +1540,8 @@ SELECT
   feed.coverArtUrl AS feedCoverArtUrl,
   feed.link AS feedLink
 FROM paged
-INNER JOIN post ON post.rowid = paged.postRowId
-INNER JOIN feed ON post.sourceId = feed.id
+CROSS JOIN post ON post.rowid = paged.postRowId
+CROSS JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
 ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC;
 
@@ -2119,6 +2119,12 @@ latestPostRemoteId:
 SELECT remoteId FROM post
 WHERE remoteId IS NOT NULL
 ORDER BY CAST(remoteId AS INTEGER) DESC
+LIMIT 1;
+
+earliestPostRemoteId:
+SELECT remoteId FROM post
+WHERE remoteId IS NOT NULL
+ORDER BY CAST(remoteId AS INTEGER) ASC
 LIMIT 1;
 
 latestPostRemoteIdForFeed:
