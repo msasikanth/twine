@@ -27,6 +27,8 @@ import coil3.ImageLoader
 import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.app.AppIconManager
 import dev.sasikanth.rss.reader.app.AppInfo
+import dev.sasikanth.rss.reader.app.isAppIconBadgeSupported
+import dev.sasikanth.rss.reader.app.isBackgroundRunningSupported
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
@@ -118,6 +120,8 @@ class SettingsViewModel(
       SettingsState.default(appInfo)
         .copy(
           canChangeAppIcon = appIconManager.isSupported,
+          canCloseToTray = isBackgroundRunningSupported,
+          canShowUnreadBadge = isAppIconBadgeSupported,
           isArticleTtsSupported = articleTtsManager.isSupported,
           articleTtsModelState = articleTtsManager.modelState.value,
           articleTtsModelDisplayName = articleTtsManager.modelDisplayName,
@@ -298,6 +302,14 @@ class SettingsViewModel(
       .onEach { enabled -> _state.update { it.copy(syncOnAppLaunch = enabled) } }
       .launchIn(viewModelScope)
 
+    settingsRepository.closeToTray
+      .onEach { enabled -> _state.update { it.copy(closeToTray = enabled) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.showUnreadBadge
+      .onEach { enabled -> _state.update { it.copy(showUnreadBadge = enabled) } }
+      .launchIn(viewModelScope)
+
     settingsRepository.navigationDrawerConfig
       .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
       .launchIn(viewModelScope)
@@ -337,6 +349,8 @@ class SettingsViewModel(
       is SettingsEvent.ToggleAlwaysFetchSourceArticle -> toggleAlwaysFetchSourceArticle(event.value)
       is SettingsEvent.ToggleAutoSync -> toggleAutoSync(event.value)
       is SettingsEvent.ToggleSyncOnAppLaunch -> toggleSyncOnAppLaunch(event.value)
+      is SettingsEvent.ToggleCloseToTray -> toggleCloseToTray(event.value)
+      is SettingsEvent.ToggleShowUnreadBadge -> toggleShowUnreadBadge(event.value)
       is SettingsEvent.ToggleShowFeaturedSection -> toggleShowFeaturedSection(event.value)
       is SettingsEvent.ToggleShowPinnedSources -> toggleShowPinnedSources(event.value)
       SettingsEvent.ImportOpmlClicked -> importOpmlClicked()
@@ -591,6 +605,14 @@ class SettingsViewModel(
 
   private fun toggleSyncOnAppLaunch(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleSyncOnAppLaunch(value) }
+  }
+
+  private fun toggleCloseToTray(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleCloseToTray(value) }
+  }
+
+  private fun toggleShowUnreadBadge(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleShowUnreadBadge(value) }
   }
 
   private fun onAppThemeModeChanged(appThemeMode: AppThemeMode) {

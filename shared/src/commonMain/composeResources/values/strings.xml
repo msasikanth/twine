@@ -991,4 +991,32 @@
   <string name="highlightsUnmatchedIndicator">Not in current view</string>
   <string name="highlightsActionBarCopy">Copy</string>
   <string name="highlightsActionBarNote">Note</string>
+
+  <plurals name="notificationNewArticlesTitle">
+    <item quantity="one">You have an unread article today</item>
+    <item quantity="other">You have %1$d unread articles today</item>
+  </plurals>
+  <plurals name="notificationNewArticlesPerFeedTitle">
+    <item quantity="one">%1$s: 1 new article</item>
+    <item quantity="other">%1$s: %2$d new articles</item>
+  </plurals>
+  <string name="notificationNewArticlesContent">See what\'s new in your feeds.</string>
+
+  <string name="settingsKeepRunningInBackgroundTitle">Keep running in background</string>
+  <string name="settingsKeepRunningInBackgroundSubtitle">Continue syncing feeds and playing audio when the window is closed</string>
+  <string name="settingsShowUnreadBadgeTitle">Show app icon badge</string>
+  <string name="settingsShowUnreadBadgeSubtitle">Displays unread count on the app icon</string>
+
+  <string name="trayShowTwine">Show Twine</string>
+  <string name="trayHideTwine">Hide Twine</string>
+  <plurals name="trayUnreadCount">
+    <item quantity="one">1 unread article</item>
+    <item quantity="other">%1$d unread articles</item>
+  </plurals>
+  <string name="trayAllCaughtUp">All caught up</string>
+  <string name="trayViewAllUnread">View all</string>
+  <string name="trayRefreshing">Refreshing…</string>
+  <string name="trayQuitTwine">Quit Twine</string>
+  <string name="menuCloseWindow">Close window</string>
+  <string name="menuQuit">Quit</string>
 </resources>
