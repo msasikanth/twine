@@ -51,14 +51,14 @@ SELECT
   f.isDeleted,
   f.enableNotifications,
   f.remoteId,
-  COUNT(CASE WHEN (p.flags & 2) == 0 THEN 1 ELSE NULL END) AS numberOfUnreadPosts,
+  COUNT(CASE WHEN (p.flags & 2) == 0 AND (p.flags & 4) == 0 THEN 1 ELSE NULL END) AS numberOfUnreadPosts,
   f.showFeedFavIcon,
   f.hideFromAllFeeds,
   f.coverArtUrl
 FROM feed_search fs
 INNER JOIN feed f ON f.id = fs.id
 LEFT JOIN post p ON p.sourceId = f.id AND p.postDate > :postsAfter
-WHERE fs.name MATCH :searchQuery AND f.isDeleted = 0
+WHERE fs.id IN (SELECT id FROM feed_search WHERE feed_search MATCH :searchQuery) AND f.isDeleted = 0
 GROUP BY f.id
 ORDER BY pinnedAt DESC , f.createdAt DESC
 LIMIT :limit OFFSET :offset;

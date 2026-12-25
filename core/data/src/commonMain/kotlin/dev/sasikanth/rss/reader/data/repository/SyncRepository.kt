@@ -21,6 +21,7 @@ import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
+import dev.sasikanth.rss.reader.core.model.remote.PostPayload
 import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
 import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedQueries
@@ -103,6 +104,21 @@ class SyncRepository(
     }
   }
 
+  suspend fun updatePostsSyncedAtIfUnchanged(posts: List<Post>) {
+    if (posts.isEmpty()) return
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        posts.forEach { post ->
+          postQueries.updatePostSyncedAtIfUnchanged(
+            syncedAt = post.updatedAt,
+            id = post.id,
+            sourceId = post.sourceId,
+          )
+        }
+      }
+    }
+  }
+
   suspend fun latestPostRemoteIdForFeed(feedId: String): String? {
     return withContext(dispatchersProvider.databaseRead) {
       postQueries.latestPostRemoteIdForFeed(feedId).executeAsOneOrNull()
@@ -132,13 +148,21 @@ class SyncRepository(
   }
 
   suspend fun postsByRemoteIds(remoteIds: Set<String>): List<Post> {
+    if (remoteIds.isEmpty()) return emptyList()
     return withContext(dispatchersProvider.databaseRead) {
-      postQueries.postsByRemoteIds(remoteIds, ::Post).executeAsList()
+      remoteIds.chunked(SQLITE_BATCH_SIZE).flatMap { chunk ->
+        postQueries.postsByRemoteIds(chunk, ::Post).executeAsList()
+      }
     }
   }
 
-  fun feedsByRemoteIds(remoteIds: Set<String>): List<Feed> {
-    return feedQueries.feedsByRemoteIds(remoteIds, mapper = ::mapToFeed).executeAsList()
+  suspend fun feedsByRemoteIds(remoteIds: Set<String>): List<Feed> {
+    if (remoteIds.isEmpty()) return emptyList()
+    return withContext(dispatchersProvider.databaseRead) {
+      remoteIds.chunked(SQLITE_BATCH_SIZE).flatMap { chunk ->
+        feedQueries.feedsByRemoteIds(chunk, mapper = ::mapToFeed).executeAsList()
+      }
+    }
   }
 
   suspend fun upsertPosts(posts: List<Post>) {
@@ -165,7 +189,7 @@ class SyncRepository(
             id = post.id,
             sourceId = post.sourceId,
             title = post.title,
-            description = post.description,
+            description = PostPayload.truncatePreviewDescription(post.description),
             imageUrl = post.imageUrl,
             audioUrl = post.audioUrl,
             postDate = post.postDate,
@@ -201,8 +225,10 @@ class SyncRepository(
             homepageLink = feed.homepageLink,
             createdAt = feed.createdAt,
             pinnedAt = feed.pinnedAt,
+            pinnedPosition = feed.pinnedPosition,
             lastCleanUpAt = feed.lastCleanUpAt,
             alwaysFetchSourceArticle = feed.alwaysFetchSourceArticle,
+            showFeedFavIcon = feed.showFeedFavIcon,
             lastUpdatedAt = feed.lastUpdatedAt,
             isDeleted = feed.isDeleted,
             hideFromAllFeeds = feed.hideFromAllFeeds,
@@ -246,6 +272,7 @@ class SyncRepository(
     isPaused: Boolean,
     etag: String?,
     lastModified: String?,
+    retryAfter: Instant?,
   ): Feed {
     return Feed(
       id = id,
@@ -276,6 +303,7 @@ class SyncRepository(
       isPaused = isPaused,
       etag = etag,
       lastModified = lastModified,
+      retryAfter = retryAfter,
     )
   }
 }

@@ -30,3 +30,9 @@
 -keep enum !org.apache.commons.compress.**,** { *; }
 -keep class org.apache.commons.compress.archivers.tar.** { *; }
 -keep class org.apache.commons.compress.compressors.bzip2.** { *; }
+
+-keep class dev.sasikanth.rss.reader.notifications.MacOsUserNotificationCenter** { *; }
+-keep interface dev.sasikanth.rss.reader.notifications.MacOsUserNotificationCenter$* { *; }
+-keep class * extends com.sun.jna.Structure { *; }
+-keep interface * extends com.sun.jna.Callback { *; }
+-keep interface * extends com.sun.jna.Library { *; }

@@ -23,6 +23,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +53,7 @@ class RefreshPolicy(private val dataStore: DataStore<Preferences>) {
   private var clock: Clock = Clock.System
   private val lastRefreshedAtKey = stringPreferencesKey("pref_last_updated_at")
   private val lastSyncedAtKey = stringPreferencesKey("pref_last_sync_time")
+  private val lastNotifiedAtKey = stringPreferencesKey("pref_last_notified_at")
 
   val lastRefreshedAtFlow: Flow<LocalDateTime> =
     dataStore.data
@@ -76,15 +78,21 @@ class RefreshPolicy(private val dataStore: DataStore<Preferences>) {
     dataStore.edit { preferences -> preferences[lastSyncedAtKey] = clock.now().toString() }
   }
 
+  suspend fun updateLastNotifiedAt(instant: Instant = clock.now()) {
+    dataStore.edit { preferences -> preferences[lastNotifiedAtKey] = instant.toString() }
+  }
+
   suspend fun hasLastRefreshedAt(): Boolean =
     dataStore.data.map { preferences -> preferences[lastRefreshedAtKey] != null }.first()
 
-  suspend fun hasExpired(): Boolean {
+  suspend fun hasExpired(): Boolean = hasExpired(UPDATE_DURATION)
+
+  suspend fun hasExpired(duration: Duration): Boolean {
     val lastSyncedAt = fetchLastSyncedAt() ?: return true
     val currentTime = clock.now()
     val lastSyncDuration = currentTime - lastSyncedAt
 
-    return lastSyncDuration > UPDATE_DURATION
+    return lastSyncDuration > duration
   }
 
   suspend fun fetchLastRefreshedAt(): Instant? =
@@ -99,10 +107,17 @@ class RefreshPolicy(private val dataStore: DataStore<Preferences>) {
       .first()
       ?.let { Instant.parse(it) }
 
+  suspend fun fetchLastNotifiedAt(): Instant? =
+    dataStore.data
+      .map { preferences -> preferences[lastNotifiedAtKey] ?: return@map null }
+      .first()
+      ?.let { Instant.parse(it) }
+
   suspend fun clear() {
     dataStore.edit { preferences ->
       preferences.remove(lastRefreshedAtKey)
       preferences.remove(lastSyncedAtKey)
+      preferences.remove(lastNotifiedAtKey)
     }
   }
 }

@@ -87,6 +87,7 @@ interface DataComponent :
           updatedAtAdapter = DateAdapter,
           syncedAtAdapter = DateAdapter,
           flagsAdapter = PostFlagsAdapter,
+          bookmarkUpdatedAtAdapter = DateAdapter,
         ),
       feedAdapter =
         Feed.Adapter(
@@ -96,6 +97,7 @@ interface DataComponent :
           lastUpdatedAtAdapter = DateAdapter,
           lastFetchAttemptAtAdapter = DateAdapter,
           lastSuccessfulFetchAtAdapter = DateAdapter,
+          retryAfterAdapter = DateAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(

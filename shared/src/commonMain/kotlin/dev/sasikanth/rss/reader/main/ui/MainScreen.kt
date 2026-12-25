@@ -294,10 +294,12 @@ internal fun MainScreen(
     }
   }
 
-  val navigateToDestination = { destination: MainDestination ->
+  val navigateToDestination = { destination: MainDestination, notifyLeave: Boolean ->
     if (selectedDestination != destination) {
       foldablePaneHostState?.selectedDestination = destination
-      onLeaveDestination()
+      if (notifyLeave) {
+        onLeaveDestination()
+      }
       navigator.popUpTo(Screen.MainHome::class, inclusive = false)
       val route =
         when (destination) {
@@ -323,7 +325,7 @@ internal fun MainScreen(
         foldablePaneHostState.selectedDestination = selectedDestination
       }
       foldablePaneHostState.feedsViewModel = feedsViewModel
-      foldablePaneHostState.onDestinationSelected = navigateToDestination
+      foldablePaneHostState.onDestinationSelected = { navigateToDestination(it, true) }
     }
     DisposableEffect(foldablePaneHostState) {
       onDispose {
@@ -344,7 +346,7 @@ internal fun MainScreen(
           if (request.destination == MainDestination.Home && request.resetHomeSource) {
             feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
           }
-          currentNavigateToDestination(request.destination)
+          currentNavigateToDestination(request.destination, !request.preserveDetail)
           if (drawerState.targetValue == DrawerValue.Open) {
             scope.launch { drawerState.close() }
           }

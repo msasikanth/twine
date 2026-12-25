@@ -1009,4 +1009,21 @@ class ListDetailPaneDirectiveTest {
       )
     )
   }
+
+  @Test
+  fun unreadWidgetReaderKeepsTwoPaneActiveAcrossDestinations() {
+    listOf(MainDestination.Discovery, MainDestination.Search, MainDestination.Home).forEach {
+      destination ->
+      assertFalse(
+        shouldForceSinglePaneOnFoldable(
+          selectedDestination = destination,
+          homePostsAvailability = PaneContentAvailability.Empty,
+          bookmarksAvailability = PaneContentAvailability.Empty,
+          hasSearchReaderOnBackStack = false,
+          showReaderView = true,
+          hasUnreadWidgetReaderOnBackStack = true,
+        )
+      )
+    }
+  }
 }

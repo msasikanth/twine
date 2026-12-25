@@ -161,6 +161,7 @@ class OpmlManagerTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -170,6 +171,7 @@ class OpmlManagerTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -225,6 +227,7 @@ class OpmlManagerTest {
     val rssRepository =
       RssRepository(
         transactionRunner = TransactionRunner(database),
+        sqlDriver = driver,
         feedQueries = database.feedQueries,
         postQueries = database.postQueries,
         postContentQueries = database.postContentQueries,

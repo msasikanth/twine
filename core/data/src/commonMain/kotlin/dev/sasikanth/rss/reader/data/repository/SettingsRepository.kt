@@ -108,6 +108,8 @@ class SettingsRepository(
     stringPreferencesKey("pref_navigation_drawer_hidden_items")
   private val lastUsedHighlightColorKey = stringPreferencesKey("last_used_highlight_color")
   private val markdownExportFormatKey = stringPreferencesKey("markdown_export_format")
+  private val closeToTrayKey = booleanPreferencesKey("desktop_close_to_tray")
+  private val showUnreadBadgeKey = booleanPreferencesKey("desktop_show_unread_badge")
 
   val browserType: Flow<BrowserType> =
     dataStore.data
@@ -376,6 +378,22 @@ class SettingsRepository(
         } ?: MarkdownExportFormat.Obsidian
       }
       .distinctUntilChanged()
+
+  val closeToTray: Flow<Boolean> =
+    dataStore.data.map { preferences -> preferences[closeToTrayKey] ?: true }.distinctUntilChanged()
+
+  val showUnreadBadge: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[showUnreadBadgeKey] ?: true }
+      .distinctUntilChanged()
+
+  suspend fun toggleCloseToTray(value: Boolean) {
+    dataStore.edit { preferences -> preferences[closeToTrayKey] = value }
+  }
+
+  suspend fun toggleShowUnreadBadge(value: Boolean) {
+    dataStore.edit { preferences -> preferences[showUnreadBadgeKey] = value }
+  }
 
   suspend fun updateLastUsedHighlightColor(color: HighlightColor) {
     dataStore.edit { preferences -> preferences[lastUsedHighlightColorKey] = color.name }

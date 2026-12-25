@@ -308,6 +308,7 @@ class AddFeedViewModelTest {
       notificationId: Int,
       groupId: String?,
       isSummary: Boolean,
+      playSound: Boolean,
     ) = Unit
 
     override suspend fun requestPermission(): Boolean {

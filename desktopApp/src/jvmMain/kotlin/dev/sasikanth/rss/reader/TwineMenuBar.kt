@@ -46,7 +46,12 @@ private fun primaryShiftKeyShortcut(key: Key): KeyShortcut =
   )
 
 @Composable
-internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandController) {
+internal fun FrameWindowScope.TwineMenuBar(
+  commandController: AppCommandController,
+  isMacOs: Boolean,
+  onCloseWindow: () -> Unit,
+  onQuit: () -> Unit,
+) {
   val menuState by commandController.menuState.collectAsState()
   val strings = rememberAppMenuBarStrings()
   val isMain = menuState.isInMain
@@ -83,6 +88,16 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
         shortcut = primaryKeyShortcut(Key.Comma),
         onClick = { dispatch(AppCommand.GoSettings) },
       )
+      Separator()
+      if (isMacOs) {
+        Item(
+          text = strings.closeWindow,
+          shortcut = primaryKeyShortcut(Key.W),
+          onClick = onCloseWindow,
+        )
+      } else {
+        Item(text = strings.quit, shortcut = primaryKeyShortcut(Key.Q), onClick = onQuit)
+      }
     }
 
     Menu(text = strings.goMenu) {

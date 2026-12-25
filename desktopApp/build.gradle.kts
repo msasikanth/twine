@@ -10,6 +10,7 @@
  */
 
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.tasks.testing.Test
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask
@@ -34,8 +35,12 @@ kotlin {
         implementation(libs.kotlininject.runtime)
       }
     }
+
+    val jvmTest by getting { dependencies { implementation(libs.kotlin.test) } }
   }
 }
+
+tasks.withType<Test>().configureEach { systemProperty("java.awt.headless", "true") }
 
 // sqlite-jdbc, JNA, and JavaCPP/FFmpeg unpack their native libraries into a temp/cache directory
 // on first use, and an App Store build may only load code that is signed inside its own bundle.

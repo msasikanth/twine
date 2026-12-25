@@ -113,3 +113,13 @@ searchIndexMetadataByIds:
 SELECT id, feedContentLen, articleContent IS NOT NULL AS hasArticleContent, authors
 FROM postContent
 WHERE id IN :ids;
+
+postContentsByIds:
+SELECT *
+FROM postContent
+WHERE id IN :ids;
+
+postContentFetchStateByIds:
+SELECT id, articleContent IS NOT NULL AS hasArticleContent, articleContentUnavailable, feedContent, authors, chaptersUrl, chaptersJson
+FROM postContent
+WHERE id IN :ids;

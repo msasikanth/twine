@@ -160,6 +160,8 @@ import twine.shared.generated.resources.settingsShowFeaturedSectionSubtitle
 import twine.shared.generated.resources.settingsShowFeaturedSectionTitle
 import twine.shared.generated.resources.settingsShowPinnedSourcesSubtitle
 import twine.shared.generated.resources.settingsShowPinnedSourcesTitle
+import twine.shared.generated.resources.settingsShowUnreadBadgeSubtitle
+import twine.shared.generated.resources.settingsShowUnreadBadgeTitle
 import twine.shared.generated.resources.settingsShowUnreadCountSubtitle
 import twine.shared.generated.resources.settingsShowUnreadCountTitle
 import twine.shared.generated.resources.settingsThemeAuto
@@ -451,6 +453,17 @@ private fun SettingsAppearanceContent(
               checked = state.showUnreadPostsCount,
               onValueChanged = { dispatch(SettingsEvent.ToggleShowUnreadPostsCount(it)) },
             )
+          }
+
+          if (state.canShowUnreadBadge) {
+            item(key = "unread-badge-switch", contentType = "switch") {
+              SettingsSwitchItem(
+                title = stringResource(Res.string.settingsShowUnreadBadgeTitle),
+                subtitle = stringResource(Res.string.settingsShowUnreadBadgeSubtitle),
+                checked = state.showUnreadBadge,
+                onValueChanged = { dispatch(SettingsEvent.ToggleShowUnreadBadge(it)) },
+              )
+            }
           }
         }
 

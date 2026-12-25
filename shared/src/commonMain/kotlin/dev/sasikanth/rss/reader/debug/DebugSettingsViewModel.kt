@@ -301,7 +301,7 @@ class DebugSettingsViewModel(
         notifier.show(
           title = "Twine Debug Notification",
           content = "Test notification from Developer Settings",
-          notificationId = TEST_NOTIFICATION_ID,
+          notificationId = Notifier.TEST_NOTIFICATION_ID,
         )
         _effects.emit(DebugSettingsEffect.ShowSnackbar("Test notification sent"))
       } else {
@@ -337,10 +337,6 @@ class DebugSettingsViewModel(
 
   private fun formatTimestamp(instant: Instant?): String {
     return instant?.toLocalDateTime(TimeZone.currentSystemDefault())?.toString() ?: "Never"
-  }
-
-  private companion object {
-    const val TEST_NOTIFICATION_ID = 9999
   }
 }
 

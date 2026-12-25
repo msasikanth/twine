@@ -36,6 +36,8 @@ import dev.sasikanth.rss.reader.core.network.utils.rssXmlContent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.plugins.UserAgent
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.ContentType
@@ -51,6 +53,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 
@@ -867,5 +870,210 @@ class FeedFetcherTest {
     assertEquals("\"v1-etag\"", sentIfNoneMatch)
     assertEquals("Tue, 22 Dec 2026 10:00:00 GMT", sentIfModifiedSince)
     assertEquals(FeedFetchResult.NotModified(etag = "\"v2-etag\"", lastModified = null), result)
+  }
+
+  @Test
+  fun appliesPerRequestTimeoutWhenProvided() = runTest {
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val capturedTimeouts = mutableListOf<Long?>()
+    val httpClient =
+      httpClient(
+        appInfo =
+          AppInfo(
+            versionCode = 1,
+            versionName = "1.0.0",
+            isDebugBuild = true,
+            isFoss = false,
+            isGoogleDriveSupported = false,
+            cachePath = { "" },
+            platform = AppPlatform.Desktop,
+          ),
+        engine = MockEngine,
+        config = {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            capturedTimeouts +=
+              request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis
+            respond(
+              content = ByteReadChannel(rssXmlContent.toByteArray()),
+              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Rss.toString()),
+            )
+          }
+        },
+      )
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    fetcher.fetch(url = feedUrl, requestTimeoutMillis = 15_000L)
+    fetcher.fetch(url = feedUrl)
+
+    assertEquals(listOf<Long?>(15_000L, 30_000L), capturedTimeouts)
+  }
+
+  @Test
+  fun skipsYouTubeChannelImageHtmlScrapeWhenDisabled() = runTest {
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val youtubeFeedUrl =
+      "https://www.youtube.com/feeds/videos.xml?channel_id=UC1234567890123456789012"
+    val youtubeAtomXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Test Channel</title>
+        <author>
+          <name>Test Channel</name>
+          <uri>https://www.youtube.com/channel/UC1234567890123456789012</uri>
+        </author>
+        <entry>
+          <title>Video 1</title>
+          <link rel="alternate" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"/>
+          <published>2026-12-24T12:00:00Z</published>
+          <content type="html">Description</content>
+        </entry>
+      </feed>
+      """
+        .trimIndent()
+    val requestedUrls = mutableListOf<String>()
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            requestedUrls += request.url.toString()
+            respond(
+              content = ByteReadChannel(youtubeAtomXml.toByteArray()),
+              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Atom.toString()),
+            )
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(url = youtubeFeedUrl, fetchYouTubeChannelImage = false)
+
+    assertTrue(result is FeedFetchResult.Success)
+    assertEquals(listOf(youtubeFeedUrl), requestedUrls)
+  }
+
+  @Test
+  fun boundsMultiHopFetchWithOverallRequestTimeoutReturningError() = runTest {
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    var hop = 0
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler {
+            hop += 1
+            delay(80)
+            respond(
+              content = ByteReadChannel(""),
+              status = HttpStatusCode.Found,
+              headers = headersOf(HttpHeaders.Location, "https://example.com/feed-$hop.xml"),
+            )
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(url = feedUrl, requestTimeoutMillis = 120L)
+
+    assertTrue(result is FeedFetchResult.Error)
+    assertTrue(result.exception is HttpRequestTimeoutException)
   }
 }

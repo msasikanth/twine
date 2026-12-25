@@ -2,8 +2,10 @@ import kotlin.Boolean;
 import kotlin.time.Instant;
 
 countBookmarks:
-SELECT COUNT(*) FROM post
-WHERE (flags & 1) != 0;
+SELECT COUNT(DISTINCT post.id)
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE (post.flags & 1) != 0 AND feed.isDeleted = 0;
 
 bookmarks:
 SELECT
@@ -32,7 +34,8 @@ SELECT
 FROM post
 INNER JOIN feed ON post.sourceId == feed.id
 LEFT JOIN postContent pc ON post.id == pc.id
-WHERE (post.flags & 1) != 0
+WHERE (post.flags & 1) != 0 AND feed.isDeleted = 0
+GROUP BY post.id
 ORDER BY date DESC
 LIMIT :limit OFFSET :offset;
 
@@ -40,4 +43,4 @@ allBookmarkIds:
 SELECT id FROM post WHERE (flags & 1) != 0;
 
 deleteBookmark:
-UPDATE post SET flags = flags & ~1 WHERE id = :id;
+UPDATE post SET flags = flags & ~1, updatedAt = :updatedAt, bookmarkUpdatedAt = :updatedAt WHERE id = :id;

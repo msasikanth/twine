@@ -32,12 +32,14 @@ sealed interface FeedFetchResult {
     val feedPayload: FeedPayload,
     val etag: String? = null,
     val lastModified: String? = null,
+    val isPermanentRedirect: Boolean = false,
   ) : FeedFetchResult
 
   data class NotModified(val etag: String? = null, val lastModified: String? = null) :
     FeedFetchResult
 
-  data class HttpStatusError(val statusCode: HttpStatusCode) : FeedFetchResult
+  data class HttpStatusError(val statusCode: HttpStatusCode, val retryAfterSeconds: Long? = null) :
+    FeedFetchResult
 
   data class Error(val exception: Exception) : FeedFetchResult
 

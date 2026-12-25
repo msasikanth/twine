@@ -44,6 +44,10 @@ sealed interface SettingsEvent {
 
   data class ToggleSyncOnAppLaunch(val value: Boolean) : SettingsEvent
 
+  data class ToggleCloseToTray(val value: Boolean) : SettingsEvent
+
+  data class ToggleShowUnreadBadge(val value: Boolean) : SettingsEvent
+
   data class ToggleShowFeaturedSection(val value: Boolean) : SettingsEvent
 
   data class ToggleShowPinnedSources(val value: Boolean) : SettingsEvent

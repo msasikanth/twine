@@ -33,6 +33,12 @@ interface SyncCoordinator {
   suspend fun pull(isManual: Boolean): Boolean = pull()
 
   /**
+   * Syncs feeds and posts using a lightweight background profile suited for constrained platform
+   * execution windows (such as iOS `BGAppRefreshTask`).
+   */
+  suspend fun pullBackground(): Boolean = pull(isManual = false)
+
+  /**
    * Triggers a sync from the remote source and updates the local database. This is a non-suspending
    * call and the sync will happen in the background.
    */
@@ -83,6 +89,12 @@ interface SyncCoordinator {
 
   /** Pushes the local changes to the remote source. */
   suspend fun push(): Boolean
+
+  /**
+   * Pushes local changes during lightweight background transition windows (such as iOS
+   * `didEnterBackground`), skipping heavy file-based cloud snapshot syncs.
+   */
+  suspend fun pushOnBackground(): Boolean = false
 
   /**
    * Triggers a push of local changes to the remote source. This is a non-suspending call and the

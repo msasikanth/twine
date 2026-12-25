@@ -88,6 +88,10 @@ data class SettingsState(
   val articleTtsModelDisplayName: String = "",
   val articleTtsEstimatedDownloadBytes: Long = 0L,
   val syncOnAppLaunch: Boolean = false,
+  val closeToTray: Boolean = true,
+  val canCloseToTray: Boolean = false,
+  val showUnreadBadge: Boolean = true,
+  val canShowUnreadBadge: Boolean = false,
 ) {
 
   val isSubscribed: Boolean

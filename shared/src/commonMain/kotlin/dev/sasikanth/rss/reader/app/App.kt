@@ -639,6 +639,13 @@ fun App(
             }
           }
         }
+        val hasUnreadWidgetReaderOnBackStack by remember {
+          derivedStateOf {
+            backStack.any {
+              it is Screen.Reader && it.readerScreenArgs.fromScreen is FromScreen.UnreadWidget
+            }
+          }
+        }
         val hasSettingsDetailOnBackStack by remember {
           derivedStateOf { backStack.any { it.isSettingsDetailRoute() } }
         }
@@ -655,6 +662,7 @@ fun App(
               downloadsAvailability = foldablePaneHostState.downloadsAvailability,
               highlightsAvailability = foldablePaneHostState.highlightsAvailability,
               hasSettingsDetailOnBackStack = hasSettingsDetailOnBackStack,
+              hasUnreadWidgetReaderOnBackStack = hasUnreadWidgetReaderOnBackStack,
             )
 
         LaunchedEffect(hasFloatingDrawerDeck) {
@@ -1286,6 +1294,7 @@ fun App(
         val navigateToMainDestination: (MainDestination, Boolean) -> Unit =
           { destination, resetHomeSource ->
             isCommandPaletteOpen = false
+            showKeyboardShortcuts = false
             navigator.popUpTo(Screen.Main::class, inclusive = false)
             foldablePaneHostState.isAutoSelectedReader = false
             foldablePaneHostState.isAutoSelectedSettingsDetail = false
@@ -1424,6 +1433,35 @@ fun App(
                 openCurrentlyPlaying()
                 true
               }
+            }
+            is AppCommand.OpenUnreadPost -> {
+              isCommandPaletteOpen = false
+              showKeyboardShortcuts = false
+              foldablePaneHostState.isDrawerOpen = false
+              foldablePaneHostState.isAutoSelectedReader = false
+              foldablePaneHostState.isAutoSelectedSettingsDetail = false
+              foldablePaneHostState.lastAutoSelectedKey = null
+              isReaderPaneExpanded.value = false
+              if (currentShowReaderView.value) {
+                if (foldablePaneHostState.selectedDestination != MainDestination.Home) {
+                  foldablePaneHostState.selectedDestination = MainDestination.Home
+                  mainCommandBridge.requestDestination(
+                    destination = MainDestination.Home,
+                    resetHomeSource = true,
+                    preserveDetail = true,
+                  )
+                }
+                navigator.navigateToReader(
+                  ReaderScreenArgs(
+                    postIndex = command.postIndex,
+                    postId = command.postId,
+                    fromScreen = FromScreen.UnreadWidget,
+                  )
+                )
+              } else {
+                appViewModel.openPostInBrowser(postId = command.postId, linkHandler = linkHandler)
+              }
+              true
             }
             AppCommand.StopAudio -> {
               if (audioPlayer.playbackState.value.playingPostId == null) {

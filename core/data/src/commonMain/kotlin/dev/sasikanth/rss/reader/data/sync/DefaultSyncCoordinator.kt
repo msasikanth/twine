@@ -103,6 +103,19 @@ class DefaultSyncCoordinator(
     }
   }
 
+  override suspend fun pullBackground(): Boolean {
+    return when {
+      freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
+        freshRSSSyncCoordinator.pullBackground()
+      minifluxSyncProvider.isSignedInImmediate() -> minifluxSyncCoordinator.pullBackground()
+      nextcloudNewsSyncProvider.isSignedInImmediate() ->
+        nextcloudNewsSyncCoordinator.pullBackground()
+      dropboxSyncProvider.isSignedInImmediate() -> dropboxSyncCoordinator.pullBackground()
+      googleDriveSyncProvider.isSignedInImmediate() -> googleDriveSyncCoordinator.pullBackground()
+      else -> localSyncCoordinator.pullBackground()
+    }
+  }
+
   override fun triggerPull() {
     triggerPull(isManual = false)
   }
@@ -152,6 +165,16 @@ class DefaultSyncCoordinator(
       dropboxSyncProvider.isSignedInImmediate() -> dropboxSyncCoordinator.push()
       googleDriveSyncProvider.isSignedInImmediate() -> googleDriveSyncCoordinator.push()
       else -> localSyncCoordinator.push()
+    }
+  }
+
+  override suspend fun pushOnBackground(): Boolean {
+    return when {
+      freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
+        freshRSSSyncCoordinator.push()
+      minifluxSyncProvider.isSignedInImmediate() -> minifluxSyncCoordinator.push()
+      nextcloudNewsSyncProvider.isSignedInImmediate() -> nextcloudNewsSyncCoordinator.push()
+      else -> false
     }
   }
 

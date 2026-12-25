@@ -81,6 +81,12 @@ class FreshRSSSyncCoordinator(
     return withContext(dispatchersProvider.io) { syncMutex.withLock { pullInternal() } }
   }
 
+  override suspend fun pullBackground(): Boolean {
+    return withContext(dispatchersProvider.io) {
+      syncMutex.withLock { pullInternal(allowFullContentDownload = false) }
+    }
+  }
+
   override suspend fun pull(feedIds: List<String>): Boolean {
     return withContext(dispatchersProvider.io) {
       syncMutex.withLock {
@@ -114,7 +120,7 @@ class FreshRSSSyncCoordinator(
     }
   }
 
-  private suspend fun pullInternal(): Boolean {
+  private suspend fun pullInternal(allowFullContentDownload: Boolean = true): Boolean {
     return try {
       val syncStartTime = Clock.System.now()
       val isInitialSync = refreshPolicy.fetchLastSyncedAt() == null
@@ -130,13 +136,15 @@ class FreshRSSSyncCoordinator(
 
       // 3. Sync Articles
       if (!isInitialSync) {
-        newRemoteStreamIds.forEach { streamId -> syncArticles(streamId = streamId) }
+        newRemoteStreamIds.forEach { streamId ->
+          syncArticles(streamId = streamId, allowFullContentDownload = allowFullContentDownload)
+        }
       }
       val lastSyncedAt =
         refreshPolicy.fetchLastSyncedAt()?.minus(24.hours) ?: syncStartTime.minus(14.days)
       val newerThan = lastSyncedAt.epochSeconds
 
-      syncArticles(newerThan = newerThan)
+      syncArticles(newerThan = newerThan, allowFullContentDownload = allowFullContentDownload)
 
       // Always update lastSyncedAt after a successful sync. The 24-hour overlap
       // when fetching articles handles cases where articles might be added to
@@ -144,8 +152,16 @@ class FreshRSSSyncCoordinator(
       refreshPolicy.updateLastSyncedAt()
 
       // After finishing feeds, categories and articles, we continue syncing statuses and bookmarks.
-      syncArticles(streamId = FreshRssSource.USER_STATE_STARRED)
-      syncStatuses(isInitialSync = isInitialSync)
+      val bookmarkIds = freshRssSource.bookmarkIds().toSet()
+      val existingStarredRemoteIds =
+        rssRepository.postsByRemoteIds(bookmarkIds).mapNotNull { it.remoteId }.toSet()
+      if (isInitialSync || (bookmarkIds - existingStarredRemoteIds).isNotEmpty()) {
+        syncArticles(
+          streamId = FreshRssSource.USER_STATE_STARRED,
+          allowFullContentDownload = allowFullContentDownload,
+        )
+      }
+      syncStatuses(isInitialSync = isInitialSync, bookmarkIds = bookmarkIds)
 
       if (!hasLastRefreshedAt || isInitialSync) {
         refreshPolicy.updateLastRefreshedAt()
@@ -511,10 +527,12 @@ class FreshRSSSyncCoordinator(
   private suspend fun syncArticles(
     streamId: String = "user/-/state/com.google/reading-list",
     newerThan: Long? = null,
+    allowFullContentDownload: Boolean = true,
   ): Boolean {
     var hasNewArticles = false
     var continuation: String? = null
-    val downloadFullContent = settingsRepository.downloadFullContent.first()
+    val downloadFullContent =
+      allowFullContentDownload && settingsRepository.downloadFullContent.first()
     do {
       val articlesPayload =
         freshRssSource.articles(
@@ -639,9 +657,12 @@ class FreshRSSSyncCoordinator(
     return hasNewArticles
   }
 
-  private suspend fun syncStatuses(isInitialSync: Boolean = false) {
+  private suspend fun syncStatuses(
+    isInitialSync: Boolean = false,
+    bookmarkIds: Set<String>? = null,
+  ) {
     val unreadIds = freshRssSource.unreadIds().toSet()
-    val bookmarkIds = freshRssSource.bookmarkIds().toSet()
+    val resolvedBookmarkIds = bookmarkIds ?: freshRssSource.bookmarkIds().toSet()
     var offset = 0L
     var localPosts: List<Post> = emptyList()
     do {
@@ -659,7 +680,7 @@ class FreshRSSSyncCoordinator(
 
       localPosts.forEach { post ->
         val remoteRead = post.remoteId !in unreadIds
-        val remoteBookmarked = post.remoteId in bookmarkIds
+        val remoteBookmarked = post.remoteId in resolvedBookmarkIds
 
         // If local is synced (no pending changes), remote is source of truth
         if (post.syncedAt >= post.updatedAt) {
@@ -731,10 +752,12 @@ class FreshRSSSyncCoordinator(
           toMarkUnread.add(remoteId)
         }
 
-        if (post.bookmarked) {
-          toBookmark.add(remoteId)
-        } else {
-          toUnbookmark.add(remoteId)
+        if (post.bookmarkUpdatedAt != null && post.bookmarkUpdatedAt!! > post.syncedAt) {
+          if (post.bookmarked) {
+            toBookmark.add(remoteId)
+          } else {
+            toUnbookmark.add(remoteId)
+          }
         }
       }
 
@@ -747,7 +770,7 @@ class FreshRSSSyncCoordinator(
       toBookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> freshRssSource.addBookmarks(ids) }
       toUnbookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> freshRssSource.removeBookmarks(ids) }
 
-      rssRepository.updatePostSyncedAt(dirtyPosts)
+      rssRepository.updatePostsSyncedAtIfUnchanged(dirtyPosts)
     }
   }
 

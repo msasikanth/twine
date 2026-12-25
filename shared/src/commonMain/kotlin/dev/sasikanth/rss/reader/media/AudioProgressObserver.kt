@@ -26,6 +26,7 @@ import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -82,6 +83,9 @@ internal constructor(
 
   private var observeJob: Job? = null
   private var periodicSaveJob: Job? = null
+  private var lastPersistedPostId: String? = null
+  private var lastPersistedPosition: Long = -1L
+  private var lastPersistedDuration: Long = -1L
 
   fun observe() {
     if (observeJob?.isActive == true) return
@@ -165,9 +169,9 @@ internal constructor(
             }
 
             if (trackToSaveBeforeSwitch != null) {
-              saveTrackProgressAsync(trackToSaveBeforeSwitch)
+              saveTrackProgressAsync(trackToSaveBeforeSwitch, force = true)
             } else if (wasPlaying && !state.isPlaying && currentTrack != null) {
-              saveTrackProgressAsync(currentTrack)
+              saveTrackProgressAsync(currentTrack, force = true)
             }
 
             if (
@@ -194,7 +198,8 @@ internal constructor(
                         postId = latestPostId,
                         position = latestState.currentPosition,
                         duration = latestState.duration,
-                      )
+                      ),
+                      force = false,
                     )
                   }
                 }
@@ -229,15 +234,28 @@ internal constructor(
     }
   }
 
-  private fun saveTrackProgressAsync(track: ActiveTrack) {
+  private fun saveTrackProgressAsync(track: ActiveTrack, force: Boolean = false) {
     if (track.position <= 0L) return
-    scope.launch { saveTrackProgress(track) }
+    scope.launch { saveTrackProgress(track, force = force) }
   }
 
-  private suspend fun saveTrackProgress(track: ActiveTrack) {
+  private suspend fun saveTrackProgress(track: ActiveTrack, force: Boolean) {
     if (track.position <= 0L) return
+    val samePost = track.postId == lastPersistedPostId
+    val durationUnchanged = track.duration == lastPersistedDuration
+    val delta = abs(track.position - lastPersistedPosition)
+    if (
+      samePost &&
+        durationUnchanged &&
+        ((force && delta == 0L) || (!force && delta < MIN_PERIODIC_PROGRESS_DELTA_MILLIS))
+    ) {
+      return
+    }
     try {
       saveAudioProgress(track.postId, track.position, track.duration)
+      lastPersistedPostId = track.postId
+      lastPersistedPosition = track.position
+      lastPersistedDuration = track.duration
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -258,7 +276,8 @@ internal constructor(
   private data class ActiveTrack(val postId: String, val position: Long, val duration: Long)
 
   companion object {
-    private val PROGRESS_SAVE_INTERVAL = 10.seconds
+    private val PROGRESS_SAVE_INTERVAL = 60.seconds
+    private const val MIN_PERIODIC_PROGRESS_DELTA_MILLIS = 30_000L
     private const val COMPLETION_TOLERANCE_MILLIS = 10_000L
     private const val COMPLETION_RATIO_THRESHOLD = 0.95f
   }

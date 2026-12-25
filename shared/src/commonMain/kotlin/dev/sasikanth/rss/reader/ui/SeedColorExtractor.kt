@@ -49,6 +49,7 @@ class SeedColorExtractor(
   private val platformContext: Lazy<PlatformContext>,
 ) {
   private val lruCache: LruCache<String, Color> = lruCache(maxSize = MAX_CACHE_SIZE)
+  private val negativeCache: LruCache<String, Boolean> = lruCache(maxSize = MAX_NEGATIVE_CACHE_SIZE)
   private val mutex = Mutex()
   private val inFlightRequests = mutableMapOf<String, Deferred<Color?>>()
   private val scope = CoroutineScope(SupervisorJob() + dispatchersProvider.io)
@@ -58,17 +59,21 @@ class SeedColorExtractor(
 
     val cachedColor = lruCache[url]
     if (cachedColor != null) return cachedColor
+    if (negativeCache[url] == true) return null
 
     val deferred =
       mutex.withLock {
         inFlightRequests.getOrPut(url) {
           scope.async {
             try {
-              val color = extractSeedColor(url)
-              if (color != null) {
-                lruCache.put(url, color)
+              val extraction = extractSeedColor(url)
+              if (extraction.color != null) {
+                lruCache.put(url, extraction.color)
+                negativeCache.remove(url)
+              } else if (extraction.decodedSuccessfully) {
+                negativeCache.put(url, true)
               }
-              color
+              extraction.color
             } finally {
               mutex.withLock { inFlightRequests.remove(url) }
             }
@@ -92,9 +97,10 @@ class SeedColorExtractor(
 
   fun clearCache() {
     lruCache.evictAll()
+    negativeCache.evictAll()
   }
 
-  private suspend fun extractSeedColor(url: String): Color? {
+  private suspend fun extractSeedColor(url: String): ExtractionResult {
     val request =
       ImageRequest.Builder(platformContext.value)
         .data(url)
@@ -105,18 +111,23 @@ class SeedColorExtractor(
 
     val result = imageLoader.value.execute(request)
     return if (result is SuccessResult) {
-      withContext(dispatchersProvider.default) {
-        val bitmap = result.image.toComposeImageBitmap(platformContext.value)
-        bitmap.themeColorOrNull()
-      }
+      val color =
+        withContext(dispatchersProvider.default) {
+          val bitmap = result.image.toComposeImageBitmap(platformContext.value)
+          bitmap.themeColorOrNull()
+        }
+      ExtractionResult(color = color, decodedSuccessfully = true)
     } else {
-      null
+      ExtractionResult(color = null, decodedSuccessfully = false)
     }
   }
+
+  private data class ExtractionResult(val color: Color?, val decodedSuccessfully: Boolean)
 
   private companion object {
     const val DEFAULT_REQUEST_SIZE = 64
     const val MAX_CACHE_SIZE = 1000
+    const val MAX_NEGATIVE_CACHE_SIZE = 100
   }
 }
 

@@ -54,12 +54,14 @@ import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.NoopWidgetUpdater
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
+import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.repository.SyncRepository
+import dev.sasikanth.rss.reader.data.sync.SearchIndexBackfillCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -127,6 +129,7 @@ class LocalSyncCoordinatorCancellationTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -136,6 +139,7 @@ class LocalSyncCoordinatorCancellationTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -168,6 +172,7 @@ class LocalSyncCoordinatorCancellationTest {
     rssRepository =
       RssRepository(
         transactionRunner = TransactionRunner(database),
+        sqlDriver = driver,
         feedQueries = database.feedQueries,
         postQueries = database.postQueries,
         postContentQueries = database.postContentQueries,
@@ -275,6 +280,45 @@ class LocalSyncCoordinatorCancellationTest {
         platform = AppPlatform.Desktop,
       )
 
+    val searchIndexBackfill =
+      SearchIndexBackfillCoordinator(
+        postContentQueries = database.postContentQueries,
+        postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
+        transactionRunner = TransactionRunner(database),
+        sqlDriver = driver,
+        readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
+        dispatchersProvider = dispatchersProvider,
+      )
+    val postContentRepository =
+      PostContentRepository(
+        postContentQueries = database.postContentQueries,
+        postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
+        transactionRunner = TransactionRunner(database),
+        searchIndexBackfillCoordinator = searchIndexBackfill,
+        dispatcherProvider = dispatchersProvider,
+        readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
+      )
+    val fullArticleFetcher =
+      FullArticleFetcher(
+        user = user,
+        httpClient = httpClient,
+        minifluxSource =
+          MinifluxSource(
+            appHttpClient = httpClient,
+            user = user,
+            dispatchersProvider = dispatchersProvider,
+          ),
+        dispatchersProvider = dispatchersProvider,
+      )
+
     coordinator =
       LocalSyncCoordinator(
         feedFetcher = feedFetcher,
@@ -284,6 +328,9 @@ class LocalSyncCoordinatorCancellationTest {
         observableActiveSource = ObservableActiveSource(),
         settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo),
         refreshPolicy = RefreshPolicy(dataStore = dataStore),
+        postContentRepository = postContentRepository,
+        fullArticleFetcher = fullArticleFetcher,
+        hostRateLimiter = HostRateLimiter(),
       )
   }
 

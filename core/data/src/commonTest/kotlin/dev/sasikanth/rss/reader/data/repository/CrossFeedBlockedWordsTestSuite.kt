@@ -95,6 +95,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
           updatedAtAdapter = dateAdapter,
           syncedAtAdapter = dateAdapter,
           flagsAdapter = PostFlagsAdapter,
+          bookmarkUpdatedAtAdapter = dateAdapter,
         ),
       feedAdapter =
         Feed.Adapter(
@@ -104,6 +105,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
           lastUpdatedAtAdapter = dateAdapter,
           lastFetchAttemptAtAdapter = dateAdapter,
           lastSuccessfulFetchAtAdapter = dateAdapter,
+          retryAfterAdapter = dateAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(
@@ -136,6 +138,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
   val rssRepository: RssRepository =
     RssRepository(
       transactionRunner = TransactionRunner(database),
+      sqlDriver = driver,
       feedQueries = database.feedQueries,
       postQueries = database.postQueries,
       postContentQueries = database.postContentQueries,

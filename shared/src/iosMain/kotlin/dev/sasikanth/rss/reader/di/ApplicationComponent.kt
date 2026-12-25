@@ -17,6 +17,7 @@
 package dev.sasikanth.rss.reader.di
 
 import androidx.compose.ui.graphics.toArgb
+import app.cash.sqldelight.db.SqlDriver
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.app.isFoss
@@ -28,11 +29,13 @@ import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
-import dev.sasikanth.rss.reader.data.sync.utils.NewArticleNotifier
 import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.di.scopes.AppScope
+import dev.sasikanth.rss.reader.initializers.Initializer
+import dev.sasikanth.rss.reader.notifications.IosUnreadBadgeInitializer
 import dev.sasikanth.rss.reader.reader.readability.IosReadabilityRunner
 import dev.sasikanth.rss.reader.reader.redability.ReadabilityRunner
+import dev.sasikanth.rss.reader.refresh.BackgroundFeedsRefreshRunner
 import dev.sasikanth.rss.reader.ui.SeedColorExtractor
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.experimental.ExperimentalNativeApi
@@ -42,6 +45,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import me.tatarka.inject.annotations.Component
+import me.tatarka.inject.annotations.IntoSet
 import me.tatarka.inject.annotations.Provides
 import platform.Foundation.NSBundle
 import platform.Foundation.NSCachesDirectory
@@ -61,7 +65,9 @@ abstract class ApplicationComponent(
 
   abstract val syncCoordinator: SyncCoordinator
 
-  abstract val newArticleNotifier: NewArticleNotifier
+  abstract val backgroundFeedsRefreshRunner: BackgroundFeedsRefreshRunner
+
+  abstract val iosUnreadBadgeInitializer: IosUnreadBadgeInitializer
 
   abstract val widgetDataRepository: WidgetDataRepository
 
@@ -72,6 +78,14 @@ abstract class ApplicationComponent(
   abstract val dispatchersProvider: DispatchersProvider
 
   abstract val audioDownloadManager: AudioDownloadManager
+
+  abstract val sqlDriver: SqlDriver
+
+  suspend fun checkpointWalPassive() {
+    withContext(dispatchersProvider.databaseWrite) {
+      runCatching { sqlDriver.execute(null, "PRAGMA wal_checkpoint(PASSIVE);", 0) }
+    }
+  }
 
   suspend fun processSyncedPosts() {
     withContext(dispatchersProvider.io) {
@@ -117,6 +131,11 @@ abstract class ApplicationComponent(
       cachePath = { NSFileManager.defaultManager.cacheDir },
       platform = AppPlatform.iOS,
     )
+
+  @IntoSet
+  @Provides
+  @AppScope
+  fun providesIosUnreadBadgeInitializer(bind: IosUnreadBadgeInitializer): Initializer = bind
 
   @Provides
   @AppScope

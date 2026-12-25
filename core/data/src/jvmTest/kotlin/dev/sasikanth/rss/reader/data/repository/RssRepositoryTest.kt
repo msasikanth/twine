@@ -67,14 +67,16 @@ class RssRepositoryTest {
   private lateinit var repository: RssRepository
   private lateinit var blockedWordsRepository: BlockedWordsRepository
 
+  @OptIn(ExperimentalCoroutinesApi::class) private val testDispatcher = UnconfinedTestDispatcher()
+
   @OptIn(ExperimentalCoroutinesApi::class)
   private val testDispatchersProvider =
     object : DispatchersProvider {
-      override val main: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val io: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val default: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val databaseRead: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val databaseWrite: CoroutineDispatcher = UnconfinedTestDispatcher()
+      override val main: CoroutineDispatcher = testDispatcher
+      override val io: CoroutineDispatcher = testDispatcher
+      override val default: CoroutineDispatcher = testDispatcher
+      override val databaseRead: CoroutineDispatcher = testDispatcher
+      override val databaseWrite: CoroutineDispatcher = testDispatcher
     }
 
   private val dateAdapter =
@@ -99,6 +101,7 @@ class RssRepositoryTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -108,6 +111,7 @@ class RssRepositoryTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -139,6 +143,7 @@ class RssRepositoryTest {
     repository =
       RssRepository(
         transactionRunner = TransactionRunner(database),
+        sqlDriver = driver,
         feedQueries = database.feedQueries,
         postQueries = database.postQueries,
         postContentQueries = database.postContentQueries,
@@ -2139,52 +2144,53 @@ class RssRepositoryTest {
   }
 
   @Test
-  fun topFeedsUsesCurrentFeedIconSettingWithoutSplittingCounts() = runTest {
-    val feedId = "feed-insights-icon"
-    database.feedQueries.upsert(
-      id = feedId,
-      name = "Original Feed",
-      icon = "https://example.com/feed-icon.png",
-      description = "description",
-      homepageLink = "https://example.com",
-      createdAt = Instant.fromEpochMilliseconds(0),
-      link = "https://example.com/rss",
-      alwaysFetchSourceArticle = false,
-      showFeedFavIcon = true,
-      lastUpdatedAt = Instant.fromEpochMilliseconds(0),
-      enableNotifications = true,
-      coverArtUrl = null,
-      lastFetchAttemptAt = null,
-      lastSuccessfulFetchAt = null,
-    )
-    insertPost(id = "post-1", sourceId = feedId, postDate = postDate)
-    insertPost(id = "post-2", sourceId = feedId, postDate = postDate)
+  fun topFeedsUsesCurrentFeedIconSettingWithoutSplittingCounts() =
+    runTest(testDispatcher) {
+      val feedId = "feed-insights-icon"
+      database.feedQueries.upsert(
+        id = feedId,
+        name = "Original Feed",
+        icon = "https://example.com/feed-icon.png",
+        description = "description",
+        homepageLink = "https://example.com",
+        createdAt = Instant.fromEpochMilliseconds(0),
+        link = "https://example.com/rss",
+        alwaysFetchSourceArticle = false,
+        showFeedFavIcon = true,
+        lastUpdatedAt = Instant.fromEpochMilliseconds(0),
+        enableNotifications = true,
+        coverArtUrl = null,
+        lastFetchAttemptAt = null,
+        lastSuccessfulFetchAt = null,
+      )
+      insertPost(id = "post-1", sourceId = feedId, postDate = postDate)
+      insertPost(id = "post-2", sourceId = feedId, postDate = postDate)
 
-    repository.updatePostReadStatus(read = true, id = "post-1")
-    repository.updateFeedShowFavIcon(feedId = feedId, newValue = false)
-    repository.updateFeedName(newFeedName = "Renamed Feed", feedId = feedId)
-    repository.updatePostReadStatus(read = true, id = "post-2")
+      repository.updatePostReadStatus(read = true, id = "post-1")
+      repository.updateFeedShowFavIcon(feedId = feedId, newValue = false)
+      repository.updateFeedName(newFeedName = "Renamed Feed", feedId = feedId)
+      repository.updatePostReadStatus(read = true, id = "post-2")
 
-    for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
-      val topFeeds = repository.getReadingStatistics(period).first().topFeeds
-      assertEquals(1, topFeeds.size)
-      assertEquals(feedId, topFeeds.single().feedId)
-      assertEquals("Renamed Feed", topFeeds.single().feedName)
-      assertEquals(false, topFeeds.single().showFeedFavIcon)
-      assertEquals(2L, topFeeds.single().readCount)
+      for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
+        val topFeeds = repository.getReadingStatistics(period).first().topFeeds
+        assertEquals(1, topFeeds.size)
+        assertEquals(feedId, topFeeds.single().feedId)
+        assertEquals("Renamed Feed", topFeeds.single().feedName)
+        assertEquals(false, topFeeds.single().showFeedFavIcon)
+        assertEquals(2L, topFeeds.single().readCount)
+      }
+
+      val feed = requireNotNull(repository.feed(feedId))
+      repository.deleteSources(setOf(feed))
+
+      for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
+        val topFeedsAfterDelete = repository.getReadingStatistics(period).first().topFeeds
+        assertEquals(1, topFeedsAfterDelete.size)
+        assertEquals("Renamed Feed", topFeedsAfterDelete.single().feedName)
+        assertEquals(false, topFeedsAfterDelete.single().showFeedFavIcon)
+        assertEquals(2L, topFeedsAfterDelete.single().readCount)
+      }
     }
-
-    val feed = requireNotNull(repository.feed(feedId))
-    repository.deleteSources(setOf(feed))
-
-    for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
-      val topFeedsAfterDelete = repository.getReadingStatistics(period).first().topFeeds
-      assertEquals(1, topFeedsAfterDelete.size)
-      assertEquals("Renamed Feed", topFeedsAfterDelete.single().feedName)
-      assertEquals(false, topFeedsAfterDelete.single().showFeedFavIcon)
-      assertEquals(2L, topFeedsAfterDelete.single().readCount)
-    }
-  }
 
   private val postDate = Instant.fromEpochMilliseconds(1000)
   private val postsAfter = Instant.fromEpochMilliseconds(0)
@@ -2890,6 +2896,75 @@ class RssRepositoryTest {
       audioDuration = 2_450_000L,
     )
     assertEquals(2_450_000L, database.postQueries.post(postId, feedId).executeAsOne().audioDuration)
+  }
+
+  @Test
+  fun unreadPostsCountExcludesReadDeletedAndHiddenFeedPosts() = runTest {
+    val visibleFeedId =
+      repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Visible Feed",
+            icon = "",
+            description = "",
+            homepageLink = "https://visible.example",
+            link = "https://visible.example/feed.xml",
+            posts = kotlinx.coroutines.flow.emptyFlow(),
+          )
+      )
+    val hiddenFeedId =
+      repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Hidden Feed",
+            icon = "",
+            description = "",
+            homepageLink = "https://hidden.example",
+            link = "https://hidden.example/feed.xml",
+            posts = kotlinx.coroutines.flow.emptyFlow(),
+          )
+      )
+    val deletedFeedId =
+      repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Deleted Feed",
+            icon = "",
+            description = "",
+            homepageLink = "https://deleted.example",
+            link = "https://deleted.example/feed.xml",
+            posts = kotlinx.coroutines.flow.emptyFlow(),
+          )
+      )
+
+    val now = Instant.fromEpochMilliseconds(10_000L)
+    insertPost(id = "visible-1", sourceId = visibleFeedId, postDate = now)
+    insertPost(id = "visible-2", sourceId = visibleFeedId, postDate = now)
+    insertPost(id = "hidden-1", sourceId = hiddenFeedId, postDate = now)
+    insertPost(id = "deleted-1", sourceId = deletedFeedId, postDate = now)
+
+    assertEquals(4L, repository.unreadPostsCount().first())
+
+    repository.updatePostReadStatus(read = true, id = "visible-1")
+    assertEquals(3L, repository.unreadPostsCount().first())
+
+    database.feedQueries.updateHideFromAllFeeds(
+      hideFromAllFeeds = true,
+      id = hiddenFeedId,
+      lastUpdatedAt = now,
+    )
+    assertEquals(2L, repository.unreadPostsCount().first())
+    assertEquals(
+      2L,
+      database.postQueries.widgetUnreadPostsCount(sessionPostIds = emptyList()).executeAsOne(),
+    )
+
+    repository.removeFeed(deletedFeedId)
+    assertEquals(1L, repository.unreadPostsCount().first())
+    assertEquals(
+      1L,
+      database.postQueries.widgetUnreadPostsCount(sessionPostIds = emptyList()).executeAsOne(),
+    )
   }
 
   private fun insertPost(

@@ -33,13 +33,18 @@ import dev.sasikanth.rss.reader.di.create
 import dev.sasikanth.rss.reader.media.AudioCacheProvider
 import dev.sasikanth.rss.reader.media.MediaServiceDependencies
 import dev.sasikanth.rss.reader.widget.GlanceWidgetUpdater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class ReaderApplication : Application(), Configuration.Provider {
 
-  val appComponent by
-    lazy(LazyThreadSafetyMode.NONE) { ApplicationComponent::class.create(context = this) }
+  val appComponent by lazy { ApplicationComponent::class.create(context = this) }
 
-  private val workManager by lazy(LazyThreadSafetyMode.NONE) { WorkManager.getInstance(this) }
+  private val workManager by lazy { WorkManager.getInstance(this) }
+
+  private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   override val workManagerConfiguration: Configuration
     get() =
@@ -74,6 +79,8 @@ class ReaderApplication : Application(), Configuration.Provider {
                     context = appContext,
                     workerParameters = workerParameters,
                     syncCoordinator = appComponent.syncCoordinator,
+                    settingsRepository = appComponent.settingsRepository,
+                    userRepository = appComponent.userRepository,
                   )
                 }
                 PostsCleanUpWorker::class.qualifiedName -> {
@@ -105,17 +112,19 @@ class ReaderApplication : Application(), Configuration.Provider {
 
     AndroidWidgetUpdateBridge.register { context -> GlanceWidgetUpdater.update(context) }
 
-    enqueuePeriodicFeedsRefresh()
-    enqueuePeriodicPostsCleanUp()
-    enqueueCloudSyncWorker()
-
-    AudioCacheProvider.cache = appComponent.audioCache.cache
+    AudioCacheProvider.cacheProvider = { appComponent.audioCache.cache }
     MediaServiceDependencies.settingsRepository = appComponent.settingsRepository
     MediaServiceDependencies.imageLoader = appComponent.imageLoader
     MediaServiceDependencies.speechSynthesizer = appComponent.speechSynthesizer
     MediaServiceDependencies.articleTtsManager = appComponent.androidArticleTtsManager
 
     appComponent.initializers.forEach { it.initialize() }
+
+    applicationScope.launch {
+      enqueuePeriodicFeedsRefresh()
+      enqueuePeriodicPostsCleanUp()
+      enqueueCloudSyncWorker()
+    }
   }
 
   private fun enqueueCloudSyncWorker() {
