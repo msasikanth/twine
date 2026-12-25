@@ -179,6 +179,10 @@
   <string name="settingsShowFeaturedSectionTitle">Afficher la section en vedette</string>
   <string name="settingsShowFeaturedSectionSubtitle">Affiche un carrousel avec les articles les plus récents</string>
   <string name="hidePostsFromHome">Masquer de « Accueil »</string>
+  <string name="blockedWords">Mots bloqués</string>
+  <string name="blockedWordsHint">Saisir un mot</string>
+  <string name="blockedWordsDesc">Les publications peuvent être masquées de l'écran d'accueil en fonction de leur texte. Nous recommandons d'éviter les mots courants qui apparaissent dans de nombreuses publications, car cela peut entraîner l'absence d'affichage des publications ou avoir un impact négatif sur les performances de l'application. \n\nLes publications masquées seront toujours affichées dans les résultats de recherche et les signets.</string>
+  <string name="blockedWordsEmpty">Vous n'avez pas encore bloqué de mots</string>
   <string name="readMore">Lire plus</string>
   <string name="readLess">Lire moins</string>
   <string name="markArticleAsRead">Marquer l'article comme lu</string>
@@ -348,9 +352,7 @@
   <string name="premiumPaywallSubtitle">Accédez à toutes les fonctionnalités premium et soutenez le développement de Twine.</string>
   <string name="premiumPaywallFeature1Title">Flux illimités</string>
   <string name="premiumPaywallFeature2Title">Synchronisation dans le cloud</string>
-  <string name="premiumPaywallFeature2Desc">Débloquez Miniflux, FreshRSS et d'autres intégrations dans le cloud.</string>
   <string name="premiumPaywallFeature4Title">Widgets</string>
-  <string name="premiumPaywallFeature4Desc">Accédez à des widgets puissants pour l'écran d'accueil.</string>
   <string name="premiumPaywallPrivacyPolicy">Politique de confidentialité</string>
   <string name="premiumPaywallTermsOfService">Conditions d’utilisation</string>
   <string name="premiumPaywallRestorePurchase">Restaurer l'achat</string>
