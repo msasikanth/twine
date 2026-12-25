@@ -381,7 +381,8 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   if (
                     top is Screen.Reader &&
                       !(activeSourceId == null &&
-                        top.readerScreenArgs.fromScreen == FromScreen.AudioPlayer)
+                        (top.readerScreenArgs.fromScreen == FromScreen.AudioPlayer ||
+                          top.readerScreenArgs.fromScreen == FromScreen.UnreadWidget))
                   ) {
                     navigator.goBack()
                   }

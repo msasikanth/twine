@@ -283,8 +283,9 @@ internal fun shouldForceSinglePaneOnFoldable(
   downloadsAvailability: PaneContentAvailability = PaneContentAvailability.Loading,
   highlightsAvailability: PaneContentAvailability = PaneContentAvailability.Loading,
   hasSettingsDetailOnBackStack: Boolean = false,
+  hasUnreadWidgetReaderOnBackStack: Boolean = false,
 ): Boolean {
-  if (hasSettingsDetailOnBackStack) return false
+  if (hasSettingsDetailOnBackStack || hasUnreadWidgetReaderOnBackStack) return false
   return when (selectedDestination) {
     MainDestination.Settings -> false
     MainDestination.Discovery,

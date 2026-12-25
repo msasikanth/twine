@@ -60,6 +60,8 @@ sealed interface AppCommand {
 
   data object OpenCurrentlyPlaying : AppCommand
 
+  data class OpenUnreadPost(val postIndex: Int, val postId: String) : AppCommand
+
   data object StopAudio : AppCommand
 
   data object ReaderNextPost : AppCommand

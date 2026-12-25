@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.commands
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.blockedWords
@@ -44,10 +45,12 @@ import twine.shared.generated.resources.keyboardShortcutsRefresh
 import twine.shared.generated.resources.keyboardShortcutsTitle
 import twine.shared.generated.resources.keyboardShortcutsToggleBookmark
 import twine.shared.generated.resources.menuArticle
+import twine.shared.generated.resources.menuCloseWindow
 import twine.shared.generated.resources.menuFile
 import twine.shared.generated.resources.menuGo
 import twine.shared.generated.resources.menuHelp
 import twine.shared.generated.resources.menuPlayback
+import twine.shared.generated.resources.menuQuit
 import twine.shared.generated.resources.menuView
 import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.pause
@@ -58,6 +61,13 @@ import twine.shared.generated.resources.readerOpenCurrentEpisode
 import twine.shared.generated.resources.readerSettings
 import twine.shared.generated.resources.screenHome
 import twine.shared.generated.resources.settings
+import twine.shared.generated.resources.trayAllCaughtUp
+import twine.shared.generated.resources.trayHideTwine
+import twine.shared.generated.resources.trayQuitTwine
+import twine.shared.generated.resources.trayRefreshing
+import twine.shared.generated.resources.trayShowTwine
+import twine.shared.generated.resources.trayUnreadCount
+import twine.shared.generated.resources.trayViewAllUnread
 
 @Immutable
 data class AppMenuBarStrings(
@@ -98,6 +108,8 @@ data class AppMenuBarStrings(
   val openPlayingEpisode: String,
   val stop: String,
   val keyboardShortcuts: String,
+  val closeWindow: String,
+  val quit: String,
 )
 
 @Composable
@@ -112,7 +124,7 @@ fun rememberAppMenuBarStrings(): AppMenuBarStrings {
     commandPalette = "${stringResource(Res.string.commandPaletteTitle)}…",
     addFeed = "${stringResource(Res.string.keyboardShortcutsAddFeed)}…",
     refreshFeeds = stringResource(Res.string.keyboardShortcutsRefresh),
-    settings = "${stringResource(Res.string.settings)}…",
+    settings = stringResource(Res.string.settings),
     home = stringResource(Res.string.screenHome),
     search = stringResource(Res.string.postsSearchHint),
     discovery = stringResource(Res.string.discoveryTitle),
@@ -140,5 +152,47 @@ fun rememberAppMenuBarStrings(): AppMenuBarStrings {
     openPlayingEpisode = stringResource(Res.string.readerOpenCurrentEpisode),
     stop = stringResource(Res.string.nowPlayingStop),
     keyboardShortcuts = stringResource(Res.string.keyboardShortcutsTitle),
+    closeWindow = stringResource(Res.string.menuCloseWindow),
+    quit = stringResource(Res.string.menuQuit),
+  )
+}
+
+@Immutable
+data class AppTrayStrings(
+  val showTwine: String,
+  val hideTwine: String,
+  val unreadSummary: String,
+  val viewAllUnread: String,
+  val refreshFeeds: String,
+  val refreshing: String,
+  val play: String,
+  val pause: String,
+  val stop: String,
+  val settings: String,
+  val quitTwine: String,
+)
+
+@Composable
+fun rememberAppTrayStrings(unreadCount: Long): AppTrayStrings {
+  val unreadCountInt = unreadCount.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+  val unreadSummary =
+    if (unreadCountInt > 0) {
+      pluralStringResource(Res.plurals.trayUnreadCount, unreadCountInt, unreadCountInt)
+    } else {
+      stringResource(Res.string.trayAllCaughtUp)
+    }
+
+  return AppTrayStrings(
+    showTwine = stringResource(Res.string.trayShowTwine),
+    hideTwine = stringResource(Res.string.trayHideTwine),
+    unreadSummary = unreadSummary,
+    viewAllUnread = stringResource(Res.string.trayViewAllUnread),
+    refreshFeeds = stringResource(Res.string.keyboardShortcutsRefresh),
+    refreshing = stringResource(Res.string.trayRefreshing),
+    play = stringResource(Res.string.play),
+    pause = stringResource(Res.string.pause),
+    stop = stringResource(Res.string.nowPlayingStop),
+    settings = stringResource(Res.string.settings),
+    quitTwine = stringResource(Res.string.trayQuitTwine),
   )
 }
