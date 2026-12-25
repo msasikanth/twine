@@ -263,8 +263,77 @@ class PostContentRepository(
     }
   }
 
+  suspend fun postContentsByIds(ids: Collection<String>): Map<String, PostContent> {
+    if (ids.isEmpty()) return emptyMap()
+    return withContext(dispatcherProvider.databaseRead) {
+      ids
+        .distinct()
+        .chunked(SQLITE_BATCH_SIZE)
+        .flatMap { chunk ->
+          postContentQueries
+            .postContentsByIds(chunk) {
+              id,
+              feedContent,
+              articleContent,
+              _,
+              _,
+              feedContentReadingTime,
+              articleContentReadingTime,
+              chaptersUrl,
+              chaptersJson,
+              authors,
+              _,
+              articleContentUnavailable ->
+              PostContent(
+                id = id,
+                feedContent = feedContent,
+                articleContent = articleContent,
+                feedContentReadingTime = feedContentReadingTime?.toInt(),
+                articleContentReadingTime = articleContentReadingTime?.toInt(),
+                chaptersUrl = chaptersUrl,
+                chaptersJson = chaptersJson,
+                authors = authors,
+                articleContentUnavailable = articleContentUnavailable,
+              )
+            }
+            .executeAsList()
+        }
+        .associateBy { it.id }
+    }
+  }
+
+  suspend fun postContentFetchStates(ids: Collection<String>): Map<String, PostContentFetchState> {
+    if (ids.isEmpty()) return emptyMap()
+    return withContext(dispatcherProvider.databaseRead) {
+      ids
+        .distinct()
+        .chunked(SQLITE_BATCH_SIZE)
+        .flatMap { chunk -> postContentQueries.postContentFetchStateByIds(chunk).executeAsList() }
+        .associate { row ->
+          row.id to
+            PostContentFetchState(
+              id = row.id,
+              hasArticleContent = row.hasArticleContent,
+              articleContentUnavailable = row.articleContentUnavailable,
+              feedContent = row.feedContent,
+            )
+        }
+    }
+  }
+
   suspend fun clearAllArticleContent() {
     withContext(dispatcherProvider.databaseWrite) { postContentQueries.clearArticleContent() }
     searchIndexBackfillCoordinator.start()
   }
+
+  private companion object {
+    const val SQLITE_BATCH_SIZE = 990
+  }
 }
+
+data class PostContentFetchState(
+  val id: String,
+  val hasArticleContent: Boolean,
+  val articleContentUnavailable: Boolean,
+  val feedContent: String?,
+)

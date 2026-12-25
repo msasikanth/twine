@@ -136,34 +136,46 @@ class NextcloudNewsSyncCoordinator(
       val newRemoteFeedIds = syncSubscriptions(syncStartTime)
       updateSyncState(SyncState.InProgress(0.3f))
 
-      if (isInitialSync) {
-        val allFeeds = rssRepository.allFeedsBlocking()
-        val feedCount = allFeeds.size.coerceAtLeast(1)
-        allFeeds.forEachIndexed { index, feed ->
-          val remoteFeedId = feed.remoteId?.toLongOrNull()
-          if (remoteFeedId != null) {
-            syncArticlesForFeed(remoteFeedId, allowFullContentDownload = allowFullContentDownload)
+      val (newFeedItems, incrementalUpdatedItems) =
+        if (isInitialSync) {
+          val allFeeds = rssRepository.allFeedsBlocking()
+          val feedCount = allFeeds.size.coerceAtLeast(1)
+          allFeeds.forEachIndexed { index, feed ->
+            val remoteFeedId = feed.remoteId?.toLongOrNull()
+            if (remoteFeedId != null) {
+              syncArticlesForFeed(remoteFeedId, allowFullContentDownload = allowFullContentDownload)
+            }
+            updateSyncState(SyncState.InProgress(0.3f + (0.4f * (index + 1) / feedCount)))
           }
-          updateSyncState(SyncState.InProgress(0.3f + (0.4f * (index + 1) / feedCount)))
+          emptyList<NextcloudNewsItem>() to emptyList()
+        } else {
+          val fetchedForNewFeeds = mutableListOf<NextcloudNewsItem>()
+          newRemoteFeedIds.forEach { remoteFeedId ->
+            fetchedForNewFeeds +=
+              syncArticlesForFeed(remoteFeedId, allowFullContentDownload = allowFullContentDownload)
+          }
+          val lastModified = lastSyncedAt.minus(24.hours).epochSeconds.coerceAtLeast(0L)
+          val updated =
+            nextcloudNewsSource.updatedItems(
+              lastModified = lastModified,
+              type = NextcloudNewsSource.LIST_TYPE_ALL,
+              id = 0L,
+            )
+          upsertItems(updated, allowFullContentDownload = allowFullContentDownload)
+          fetchedForNewFeeds to updated
         }
+
+      if (isInitialSync) {
+        val starredIds = syncStarredArticles(allowFullContentDownload = allowFullContentDownload)
+        syncStatuses(isInitialSync = true, starredIds = starredIds)
       } else {
-        newRemoteFeedIds.forEach { remoteFeedId ->
-          syncArticlesForFeed(remoteFeedId, allowFullContentDownload = allowFullContentDownload)
-        }
-        val lastModified = lastSyncedAt.minus(24.hours).epochSeconds.coerceAtLeast(0L)
-        val updated =
-          nextcloudNewsSource.updatedItems(
-            lastModified = lastModified,
-            type = NextcloudNewsSource.LIST_TYPE_ALL,
-            id = 0L,
-          )
-        upsertItems(updated, allowFullContentDownload = allowFullContentDownload)
+        reconcileItemsStatuses(
+          (newFeedItems + incrementalUpdatedItems).distinctBy { it.id },
+          isInitialSync = false,
+        )
       }
 
       refreshPolicy.updateLastSyncedAt()
-
-      val starredIds = syncStarredArticles(allowFullContentDownload = allowFullContentDownload)
-      syncStatuses(isInitialSync = isInitialSync, starredIds = starredIds)
 
       if (!hasLastRefreshedAt || isInitialSync) {
         refreshPolicy.updateLastRefreshedAt()
@@ -609,8 +621,8 @@ class NextcloudNewsSyncCoordinator(
   private suspend fun syncArticlesForFeed(
     feedRemoteId: Long,
     allowFullContentDownload: Boolean = true,
-  ): Boolean {
-    var hasNewArticles = false
+  ): List<NextcloudNewsItem> {
+    val fetched = mutableListOf<NextcloudNewsItem>()
     var offset = 0L
     while (true) {
       val items =
@@ -624,16 +636,15 @@ class NextcloudNewsSyncCoordinator(
         )
       if (items.isEmpty()) break
 
-      if (upsertItems(items, allowFullContentDownload = allowFullContentDownload)) {
-        hasNewArticles = true
-      }
+      fetched += items
+      upsertItems(items, allowFullContentDownload = allowFullContentDownload)
 
       if (items.size < ARTICLE_PAGE_SIZE) break
       val nextOffset = items.minOf { it.id }
       if (offset != 0L && nextOffset >= offset) break
       offset = nextOffset
     }
-    return hasNewArticles
+    return fetched
   }
 
   private suspend fun syncNewerArticlesForFeed(feedRemoteId: Long, afterItemId: Long): Boolean {
@@ -981,10 +992,12 @@ class NextcloudNewsSyncCoordinator(
           toMarkUnread.add(remoteId)
         }
 
-        if (post.bookmarked) {
-          toBookmark.add(remoteId)
-        } else {
-          toUnbookmark.add(remoteId)
+        if (post.bookmarkUpdatedAt != null && post.bookmarkUpdatedAt!! > post.syncedAt) {
+          if (post.bookmarked) {
+            toBookmark.add(remoteId)
+          } else {
+            toUnbookmark.add(remoteId)
+          }
         }
       }
 
@@ -999,7 +1012,7 @@ class NextcloudNewsSyncCoordinator(
         nextcloudNewsSource.unstarItems(ids)
       }
 
-      rssRepository.updatePostSyncedAt(dirtyPosts)
+      rssRepository.updatePostsSyncedAtIfUnchanged(dirtyPosts)
     }
   }
 

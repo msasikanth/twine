@@ -73,8 +73,11 @@ class SearchIndexBackfillCoordinator(
   private var activeJob: Job? = null
   private var rerunRequested = false
 
-  fun start() {
+  fun start(initialDelayMillis: Long = 0L) {
     scope.launch {
+      if (initialDelayMillis > 0L) {
+        delay(initialDelayMillis)
+      }
       val shouldLaunch =
         mutex.withLock {
           if (activeJob?.isActive == true) {

@@ -56,6 +56,7 @@ class ReadOnlyQueryPagingSourceTest {
           updatedAtAdapter = instantAdapter,
           syncedAtAdapter = instantAdapter,
           flagsAdapter = PostFlagsAdapter,
+          bookmarkUpdatedAtAdapter = instantAdapter,
         ),
       feedAdapter =
         Feed.Adapter(
@@ -65,6 +66,7 @@ class ReadOnlyQueryPagingSourceTest {
           lastUpdatedAtAdapter = instantAdapter,
           lastFetchAttemptAtAdapter = instantAdapter,
           lastSuccessfulFetchAtAdapter = instantAdapter,
+          retryAfterAdapter = instantAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(

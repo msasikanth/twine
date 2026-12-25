@@ -98,7 +98,8 @@ class GoogleDriveSyncCoordinator(
       _syncState.value = SyncState.InProgress(0f)
       try {
         val result = localSyncCoordinator.pull(feedIds)
-        _syncState.value = SyncState.Complete
+        _syncState.value =
+          if (result) SyncState.Complete else SyncState.Error(Exception("Google Drive sync failed"))
         result
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
@@ -111,7 +112,8 @@ class GoogleDriveSyncCoordinator(
       _syncState.value = SyncState.InProgress(0f)
       try {
         val result = localSyncCoordinator.pull(feedId)
-        _syncState.value = SyncState.Complete
+        _syncState.value =
+          if (result) SyncState.Complete else SyncState.Error(Exception("Google Drive sync failed"))
         result
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle

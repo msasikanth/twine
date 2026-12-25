@@ -47,7 +47,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -175,7 +174,8 @@ class FileCloudSyncService(
               )
             }
 
-          val readPosts = rssRepository.allReadPostsBlocking()
+          val readPosts =
+            rssRepository.recentReadPostsBlocking(limit = MAX_READ_POST_TOMBSTONES.toLong())
 
           val savedSearches =
             savedSearchRepository.allSavedSearchesBlocking().map {
@@ -231,6 +231,7 @@ class FileCloudSyncService(
               .chunked(SQLITE_BATCH_SIZE)
               .flatMap { chunk -> rssRepository.postsByIds(chunk.toSet()) }
               .distinctBy { it.id }
+          val contentsById = postContentRepository.postContentsByIds(bookmarkedPosts.map { it.id })
           val postChunks = mutableListOf<String>()
           val chunkSize = 500
 
@@ -238,7 +239,7 @@ class FileCloudSyncService(
             val chunkFileName = "/twine_posts_chunk_$index.json"
             val postsSyncEntities =
               postsChunk.map {
-                val content = postContentRepository.postContent(it.id).firstOrNull()
+                val content = contentsById[it.id]
                 PostSyncEntity(
                   id = it.id,
                   sourceId = it.sourceId,
@@ -262,6 +263,9 @@ class FileCloudSyncService(
               withContext(dispatchersProvider.default) { json.encodeToString(postsSyncEntities) }
             if (provider.upload(chunkFileName, serializedChunk)) {
               postChunks.add(chunkFileName)
+            } else {
+              Logger.e { "Failed to upload sync chunk: $chunkFileName, aborting sync" }
+              return@withLock false
             }
           }
 
@@ -346,13 +350,13 @@ class FileCloudSyncService(
             createdAt = localFeed?.createdAt ?: Clock.System.now(),
             pinnedAt = it.pinnedAt?.let(Instant::fromEpochMilliseconds),
             lastCleanUpAt = it.lastCleanUpAt?.let(Instant::fromEpochMilliseconds),
-            pinnedPosition = localFeed?.pinnedPosition ?: 0.0,
-            showFeedFavIcon = localFeed?.showFeedFavIcon ?: true,
+            pinnedPosition = it.pinnedPosition,
+            showFeedFavIcon = it.showFeedFavIcon,
             lastUpdatedAt = it.lastUpdatedAt?.let(Instant::fromEpochMilliseconds),
             refreshInterval = localFeed?.refreshInterval ?: 1.hours,
             isDeleted = it.isDeleted,
             alwaysFetchSourceArticle = it.alwaysFetchSourceArticle,
-            hideFromAllFeeds = localFeed?.hideFromAllFeeds ?: false,
+            hideFromAllFeeds = it.hideFromAllFeeds,
             coverArtUrl = it.coverArtUrl ?: localFeed?.coverArtUrl,
             isPaused = it.isPaused,
           )
@@ -397,6 +401,7 @@ class FileCloudSyncService(
           pinnedAt = remoteGroup.pinnedAt?.let(Instant::fromEpochMilliseconds),
           updatedAt = remoteUpdatedAt,
           isDeleted = remoteGroup.isDeleted,
+          pinnedPosition = remoteGroup.pinnedPosition,
         )
         rssRepository.replaceFeedsInGroup(groupId = remoteGroup.id, feedIds = remoteGroup.feedIds)
       }
@@ -579,6 +584,7 @@ class FileCloudSyncService(
 
   companion object {
     private const val SQLITE_BATCH_SIZE = 990
+    private const val MAX_READ_POST_TOMBSTONES = 100_000
 
     internal fun filterPosts(
       remotePosts: List<PostSyncEntity>,

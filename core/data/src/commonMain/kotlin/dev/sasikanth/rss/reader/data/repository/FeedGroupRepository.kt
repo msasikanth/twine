@@ -162,6 +162,7 @@ class FeedGroupRepository(
     updatedAt: Instant,
     isDeleted: Boolean,
     remoteId: String? = null,
+    pinnedPosition: Double = 0.0,
   ) {
     withContext(dispatchersProvider.databaseWrite) {
       feedGroupQueries.upsertSyncGroup(
@@ -170,6 +171,7 @@ class FeedGroupRepository(
         createdAt = Clock.System.now(),
         updatedAt = updatedAt,
         pinnedAt = pinnedAt,
+        pinnedPosition = pinnedPosition,
         isDeleted = isDeleted,
         remoteId = remoteId,
       )

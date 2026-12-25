@@ -174,7 +174,7 @@ ORDER BY postCount DESC, pa.normalizedName ASC
 LIMIT :limit;
 
 countSearchResults:
-SELECT COUNT(*)
+SELECT COUNT(DISTINCT p.id)
 FROM post_search ps
 INNER JOIN post p ON p.id = ps.id
 INNER JOIN feed f ON p.sourceId = f.id
@@ -247,6 +247,23 @@ WHERE post_search MATCH :searchQuery
       SELECT 1 FROM postAuthor pa
       WHERE pa.postId = post.id AND pa.normalizedName = :authorNormalized
     )
+  )
+  AND post.sourceId = (
+    SELECT MIN(p2.sourceId)
+    FROM post p2
+    INNER JOIN feed f2 ON p2.sourceId = f2.id
+    WHERE p2.id = post.id
+      AND f2.isDeleted = 0
+      AND (:isSourceIdsEmpty OR p2.sourceId IN :sourceIds)
+      AND (:onlyBookmarked = 0 OR (p2.flags & 1) != 0)
+      AND (
+        :readStatus = 0
+        OR (:readStatus = 1 AND ((p2.flags & 2) == 0 OR p2.id IN :sessionPostIds))
+        OR (:readStatus = 2 AND (p2.flags & 2) != 0)
+      )
+      AND (:contentType = -1 OR p2.contentType = :contentType)
+      AND (:dateAfter IS NULL OR p2.postDate >= :dateAfter)
+      AND (:dateBefore IS NULL OR p2.postDate <= :dateBefore)
   )
 ORDER BY
   CASE WHEN :sortOrder = 'relevance' THEN bm25(post_search, 0.0, 10.0, 5.0, 6.0, 1.0, 2.0, 4.0) END ASC,
@@ -328,5 +345,5 @@ WHERE feed.isDeleted = 0
 GROUP BY post.id, post.sourceId
 ORDER BY
   CASE WHEN :sortOrder = 'oldest' THEN post.postDate END ASC,
-  CASE WHEN :sortOrder = 'newest' THEN post.postDate END DESC
+  post.postDate DESC
 LIMIT :limit OFFSET :offset;

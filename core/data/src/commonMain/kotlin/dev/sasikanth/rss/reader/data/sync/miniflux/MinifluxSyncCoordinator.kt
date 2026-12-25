@@ -155,18 +155,29 @@ class MinifluxSyncCoordinator(
         }
       } else {
         newRemoteFeedIds.forEach { remoteFeedId ->
-          syncArticles(feedId = remoteFeedId, allowFullContentDownload = allowFullContentDownload)
+          syncArticles(
+            feedId = remoteFeedId,
+            allowFullContentDownload = allowFullContentDownload,
+            applyRemoteStatuses = true,
+          )
         }
         val after = lastSyncedAt.minus(24.hours).epochSeconds
         syncArticles(after = after, allowFullContentDownload = allowFullContentDownload)
       }
 
-      // Always update lastSyncedAt after a successful sync.
-      refreshPolicy.updateLastSyncedAt()
-
       // After finishing feeds, categories and articles, we continue syncing statuses and bookmarks.
-      syncArticles(starred = true, allowFullContentDownload = allowFullContentDownload)
-      syncStatuses(isInitialSync = isInitialSync)
+      if (isInitialSync) {
+        syncArticles(starred = true, allowFullContentDownload = allowFullContentDownload)
+        syncStatuses(isInitialSync = true)
+      } else {
+        syncChangedEntryStatuses(
+          changedAfter = (lastSyncedAt.epochSeconds - 900L).coerceAtLeast(0L),
+          allowFullContentDownload = allowFullContentDownload,
+          syncStartTime = syncStartTime,
+        )
+      }
+
+      refreshPolicy.updateLastSyncedAt()
 
       if (!hasLastRefreshedAt || isInitialSync) {
         refreshPolicy.updateLastRefreshedAt()
@@ -600,6 +611,7 @@ class MinifluxSyncCoordinator(
     afterEntryId: Long? = null,
     starred: Boolean? = null,
     allowFullContentDownload: Boolean = true,
+    applyRemoteStatuses: Boolean = false,
   ): Boolean {
     var hasNewArticlesOverall = false
     val limit = ARTICLE_PAGE_SIZE
@@ -732,6 +744,32 @@ class MinifluxSyncCoordinator(
         )
       }
 
+      if (applyRemoteStatuses && entries.isNotEmpty()) {
+        val insertedByRemoteId =
+          rssRepository.postsByRemoteIds(entries.map { it.id.toString() }.toSet()).associateBy {
+            it.remoteId
+          }
+        val readIds = mutableSetOf<String>()
+        val starredIds = mutableSetOf<String>()
+        val syncedIds = mutableSetOf<String>()
+        entries.forEach { entry ->
+          val localPost = insertedByRemoteId[entry.id.toString()] ?: return@forEach
+          if (localPost.updatedAt > localPost.syncedAt) return@forEach
+          if (entry.status == "read" && !localPost.read) readIds.add(localPost.id)
+          if (entry.starred && !localPost.bookmarked) starredIds.add(localPost.id)
+          syncedIds.add(localPost.id)
+        }
+        if (readIds.isNotEmpty()) {
+          rssRepository.updatePostReadStatus(readIds, read = true, recordHistory = false)
+        }
+        if (starredIds.isNotEmpty()) {
+          rssRepository.updateBookmarkStatus(starredIds, bookmarked = true)
+        }
+        if (syncedIds.isNotEmpty()) {
+          rssRepository.updatePostSyncedAt(syncedIds, Clock.System.now())
+        }
+      }
+
       currentOffset += entries.size
     } while (currentOffset < totalEntries)
 
@@ -824,11 +862,178 @@ class MinifluxSyncCoordinator(
     } while (localPosts.size >= LOCAL_POSTS_PAGE_SIZE)
   }
 
-  private suspend fun pushStatusChanges(feedId: String? = null) {
-    // Fetch remote bookmark state to avoid accidentally toggling bookmarks
-    // for posts that are dirty due to read status changes only
-    val remoteBookmarkIds = fetchStarredEntryIds()
+  private suspend fun syncChangedEntryStatuses(
+    changedAfter: Long,
+    allowFullContentDownload: Boolean,
+    syncStartTime: Instant,
+  ) {
+    val limit = 500
+    var offset = 0
+    var total = 0
+    val downloadFullContent =
+      allowFullContentDownload && settingsRepository.downloadFullContent.first()
+    do {
+      val payload =
+        minifluxSource.entries(changedAfter = changedAfter, limit = limit, offset = offset)
+      val entries = payload.entries
+      total = payload.total
+      if (entries.isEmpty()) break
 
+      val remoteIds = entries.map { it.id.toString() }.toSet()
+      val localByRemoteId = rssRepository.postsByRemoteIds(remoteIds).associateBy { it.remoteId }
+
+      val toMarkRead = mutableSetOf<String>()
+      val toMarkUnread = mutableSetOf<String>()
+      val toBookmark = mutableSetOf<String>()
+      val toUnbookmark = mutableSetOf<String>()
+      val toUpdateSyncedAt = mutableSetOf<String>()
+      val missingEntries =
+        mutableListOf<dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxEntry>()
+
+      entries.forEach { entry ->
+        val remoteId = entry.id.toString()
+        val localPost = localByRemoteId[remoteId]
+        if (localPost == null) {
+          if (entry.starred) {
+            missingEntries.add(entry)
+          }
+          return@forEach
+        }
+        if (localPost.syncedAt >= localPost.updatedAt) {
+          val remoteRead = entry.status == "read"
+          var changed = false
+          if (localPost.read != remoteRead) {
+            if (remoteRead) toMarkRead.add(localPost.id) else toMarkUnread.add(localPost.id)
+            changed = true
+          }
+          if (localPost.bookmarked != entry.starred) {
+            if (entry.starred) toBookmark.add(localPost.id) else toUnbookmark.add(localPost.id)
+            changed = true
+          }
+          if (changed) {
+            toUpdateSyncedAt.add(localPost.id)
+          }
+        }
+      }
+
+      if (toMarkRead.isNotEmpty()) {
+        rssRepository.updatePostReadStatus(toMarkRead, read = true, recordHistory = true)
+      }
+      if (toMarkUnread.isNotEmpty()) {
+        rssRepository.updatePostReadStatus(toMarkUnread, read = false, recordHistory = true)
+      }
+      if (toBookmark.isNotEmpty()) {
+        rssRepository.updateBookmarkStatus(toBookmark, bookmarked = true)
+      }
+      if (toUnbookmark.isNotEmpty()) {
+        rssRepository.updateBookmarkStatus(toUnbookmark, bookmarked = false)
+      }
+      if (toUpdateSyncedAt.isNotEmpty()) {
+        rssRepository.updatePostSyncedAt(toUpdateSyncedAt, Clock.System.now())
+      }
+
+      if (missingEntries.isNotEmpty()) {
+        val feedRemoteIds = missingEntries.map { it.feedId.toString() }.toSet()
+        val existingFeeds =
+          rssRepository.feedsByRemoteIds(feedRemoteIds).associateBy { it.remoteId }
+        val postsByFeed = mutableMapOf<String, MutableList<PostPayload>>()
+        missingEntries.forEach { entry ->
+          val feed = existingFeeds[entry.feedId.toString()] ?: return@forEach
+          val (htmlContent, postPubDateInMillis) =
+            withContext(dispatchersProvider.default) {
+              articleHtmlParser.parse(entry.content) to entry.publishedAt.dateStringToEpochMillis()
+            }
+          val audioUrl =
+            entry.enclosures
+              .firstOrNull { it.mimeType.startsWith("audio/", ignoreCase = true) }
+              ?.url ?: htmlContent?.audioUrl
+          val enclosureImage =
+            entry.enclosures
+              .firstOrNull { it.mimeType.startsWith("image/", ignoreCase = true) }
+              ?.url
+          val isVideoPost = UrlUtils.videoProviderName(entry.url) != null
+          val fullContentResult =
+            if (
+              downloadFullContent &&
+                entry.url.isNotBlank() &&
+                audioUrl.isNullOrBlank() &&
+                !isVideoPost
+            ) {
+              fullArticleFetcher.fetch(entry.url, entry.id.toString())
+            } else {
+              null
+            }
+          postsByFeed
+            .getOrPut(feed.id) { mutableListOf() }
+            .add(
+              PostPayload(
+                title = entry.title,
+                link = entry.url,
+                description = htmlContent?.textContent ?: "",
+                rawContent = htmlContent?.cleanedHtml ?: entry.content,
+                imageUrl =
+                  enclosureImage
+                    ?: UrlUtils.upgradeYouTubeThumbnail(htmlContent?.heroImage)
+                    ?: UrlUtils.youTubeThumbnail(entry.url),
+                audioUrl = audioUrl,
+                date = postPubDateInMillis ?: Clock.System.now().toEpochMilliseconds(),
+                commentsLink = entry.commentsUrl,
+                fullContent = fullContentResult?.getOrNull(),
+                fullContentUnavailable =
+                  fullContentResult?.exceptionOrNull() is FullArticleUnavailableException,
+                isDateParsedCorrectly = postPubDateInMillis != null,
+                remoteId = entry.id.toString(),
+                authors = normalizePostAuthors(listOf(entry.author?.decodeHTMLString())),
+              )
+            )
+        }
+        postsByFeed.forEach { (feedId, posts) ->
+          val feed = existingFeeds.values.find { it.id == feedId } ?: return@forEach
+          rssRepository.upsertFeedWithPosts(
+            feedPayload =
+              FeedPayload(
+                name = feed.name,
+                icon = feed.icon,
+                description = feed.description,
+                homepageLink = feed.homepageLink,
+                link = feed.link,
+                posts = flowOf(*posts.toTypedArray()),
+                coverArtUrl = feed.coverArtUrl,
+              ),
+            feedId = feed.id,
+            updateFeed = false,
+            updateWidgets = false,
+          )
+        }
+        val insertedByRemoteId =
+          rssRepository
+            .postsByRemoteIds(missingEntries.map { it.id.toString() }.toSet())
+            .associateBy { it.remoteId }
+        val insertedReadIds = mutableSetOf<String>()
+        val insertedStarredIds = mutableSetOf<String>()
+        val insertedSyncedIds = mutableSetOf<String>()
+        missingEntries.forEach { entry ->
+          val localPost = insertedByRemoteId[entry.id.toString()] ?: return@forEach
+          if (entry.status == "read") insertedReadIds.add(localPost.id)
+          if (entry.starred) insertedStarredIds.add(localPost.id)
+          insertedSyncedIds.add(localPost.id)
+        }
+        if (insertedReadIds.isNotEmpty()) {
+          rssRepository.updatePostReadStatus(insertedReadIds, read = true, recordHistory = false)
+        }
+        if (insertedStarredIds.isNotEmpty()) {
+          rssRepository.updateBookmarkStatus(insertedStarredIds, bookmarked = true)
+        }
+        if (insertedSyncedIds.isNotEmpty()) {
+          rssRepository.updatePostSyncedAt(insertedSyncedIds, Clock.System.now())
+        }
+      }
+
+      offset += entries.size
+    } while (offset < total)
+  }
+
+  private suspend fun pushStatusChanges(feedId: String? = null) {
     while (true) {
       val dirtyPosts =
         if (feedId != null) {
@@ -846,6 +1051,13 @@ class MinifluxSyncCoordinator(
 
       if (dirtyPosts.isEmpty()) return
 
+      val bookmarkDirtyPosts =
+        dirtyPosts.filter { post ->
+          post.bookmarkUpdatedAt != null && post.bookmarkUpdatedAt!! > post.syncedAt
+        }
+      val remoteBookmarkIds =
+        if (bookmarkDirtyPosts.isNotEmpty()) fetchStarredEntryIds() else emptySet()
+
       val toMarkRead = mutableListOf<Long>()
       val toMarkUnread = mutableListOf<Long>()
       val toBookmark = mutableListOf<Long>()
@@ -860,11 +1072,12 @@ class MinifluxSyncCoordinator(
           toMarkUnread.add(remoteId)
         }
 
-        // Only push bookmark changes for posts where local state differs from remote state
-        if (post.bookmarked && post.remoteId !in remoteBookmarkIds) {
-          toBookmark.add(remoteId)
-        } else if (!post.bookmarked && post.remoteId in remoteBookmarkIds) {
-          toUnbookmark.add(remoteId)
+        if (post in bookmarkDirtyPosts) {
+          if (post.bookmarked && post.remoteId !in remoteBookmarkIds) {
+            toBookmark.add(remoteId)
+          } else if (!post.bookmarked && post.remoteId in remoteBookmarkIds) {
+            toUnbookmark.add(remoteId)
+          }
         }
       }
 
@@ -875,7 +1088,7 @@ class MinifluxSyncCoordinator(
       toBookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> minifluxSource.addBookmarks(ids) }
       toUnbookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> minifluxSource.removeBookmarks(ids) }
 
-      rssRepository.updatePostSyncedAt(dirtyPosts)
+      rssRepository.updatePostsSyncedAtIfUnchanged(dirtyPosts)
     }
   }
 

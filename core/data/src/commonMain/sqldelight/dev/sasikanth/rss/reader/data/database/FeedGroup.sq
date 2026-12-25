@@ -267,12 +267,13 @@ deleteAll:
 DELETE FROM feedGroup;
 
 upsertSyncGroup:
-INSERT INTO feedGroup(id, name, createdAt, updatedAt, pinnedAt, isDeleted, remoteId)
-VALUES (:id, :name, :createdAt, :updatedAt, :pinnedAt, :isDeleted, :remoteId)
+INSERT INTO feedGroup(id, name, createdAt, updatedAt, pinnedAt, pinnedPosition, isDeleted, remoteId)
+VALUES (:id, :name, :createdAt, :updatedAt, :pinnedAt, :pinnedPosition, :isDeleted, :remoteId)
 ON CONFLICT(id) DO
 UPDATE SET
     name = excluded.name,
     pinnedAt = excluded.pinnedAt,
+    pinnedPosition = excluded.pinnedPosition,
     updatedAt = excluded.updatedAt,
     isDeleted = excluded.isDeleted,
     remoteId = excluded.remoteId

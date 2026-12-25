@@ -43,6 +43,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -72,6 +74,8 @@ class GoogleDriveCloudServiceProvider(
   override val isPremium: Boolean = true
 
   private val refreshMutex = Mutex()
+  private val fileIdCacheMutex = Mutex()
+  private val fileIdCache = mutableMapOf<String, String>()
 
   override fun isSignedIn(): Flow<Boolean> = tokenProvider.isSignedIn(cloudService)
 
@@ -79,6 +83,7 @@ class GoogleDriveCloudServiceProvider(
     tokenProvider.isSignedInImmediate(cloudService)
 
   override suspend fun signOut() {
+    fileIdCacheMutex.withLock { fileIdCache.clear() }
     onSignOut()
   }
 
@@ -156,12 +161,20 @@ class GoogleDriveCloudServiceProvider(
   // other file providers is stripped from Drive file names and re-added on listing.
   private fun driveFileName(fileName: String): String = fileName.removePrefix("/")
 
-  private suspend fun findFileId(fileName: String): String? {
+  private suspend fun findFileId(fileName: String, forceRefresh: Boolean = false): String? {
+    val key = driveFileName(fileName)
+    if (!forceRefresh) {
+      fileIdCacheMutex
+        .withLock { fileIdCache[key] }
+        ?.let {
+          return it
+        }
+    }
     val response = executeWithToken { token ->
       httpClient.get("https://www.googleapis.com/drive/v3/files") {
         header(HttpHeaders.Authorization, "Bearer $token")
         parameter("spaces", "appDataFolder")
-        parameter("q", "name = '${driveFileName(fileName)}' and trashed = false")
+        parameter("q", "name = '$key' and trashed = false")
         parameter("fields", "files(id, name)")
       }
     }
@@ -169,15 +182,57 @@ class GoogleDriveCloudServiceProvider(
     if (response.status != HttpStatusCode.OK) return null
 
     val body = response.body<JsonObject>()
-    return body["files"]?.jsonArray?.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.content
+    val id = body["files"]?.jsonArray?.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.content
+    fileIdCacheMutex.withLock {
+      if (id != null) {
+        fileIdCache[key] = id
+      } else {
+        fileIdCache.remove(key)
+      }
+    }
+    return id
+  }
+
+  private suspend fun invalidateFileId(fileName: String) {
+    fileIdCacheMutex.withLock { fileIdCache.remove(driveFileName(fileName)) }
+  }
+
+  @OptIn(ExperimentalUuidApi::class)
+  private suspend fun createMultipartFile(fileName: String, data: String): HttpResponse {
+    val metadata =
+      Json.encodeToString(
+        buildJsonObject {
+          put("name", driveFileName(fileName))
+          putJsonArray("parents") { add("appDataFolder") }
+        }
+      )
+    val boundary = "twine_sync_${Uuid.random()}"
+    val multipartBody = buildString {
+      append("--$boundary\r\n")
+      append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+      append(metadata)
+      append("\r\n--$boundary\r\n")
+      append("Content-Type: application/json\r\n\r\n")
+      append(data)
+      append("\r\n--$boundary--")
+    }
+
+    return executeWithToken { token ->
+      httpClient.post("https://www.googleapis.com/upload/drive/v3/files") {
+        header(HttpHeaders.Authorization, "Bearer $token")
+        parameter("uploadType", "multipart")
+        header(HttpHeaders.ContentType, "multipart/related; boundary=$boundary")
+        setBody(multipartBody.encodeToByteArray())
+      }
+    }
   }
 
   override suspend fun upload(fileName: String, data: String): Boolean {
     return try {
-      val existingFileId = findFileId(fileName)
-      val response =
+      var existingFileId = findFileId(fileName)
+      var response =
         if (existingFileId != null) {
-          executeWithToken { token ->
+          val patchResponse = executeWithToken { token ->
             httpClient.patch("https://www.googleapis.com/upload/drive/v3/files/$existingFileId") {
               header(HttpHeaders.Authorization, "Bearer $token")
               parameter("uploadType", "media")
@@ -185,34 +240,38 @@ class GoogleDriveCloudServiceProvider(
               setBody(data)
             }
           }
-        } else {
-          val metadata =
-            Json.encodeToString(
-              buildJsonObject {
-                put("name", driveFileName(fileName))
-                putJsonArray("parents") { add("appDataFolder") }
+          if (patchResponse.status == HttpStatusCode.NotFound) {
+            invalidateFileId(fileName)
+            existingFileId = findFileId(fileName, forceRefresh = true)
+            if (existingFileId != null) {
+              executeWithToken { token ->
+                httpClient.patch(
+                  "https://www.googleapis.com/upload/drive/v3/files/$existingFileId"
+                ) {
+                  header(HttpHeaders.Authorization, "Bearer $token")
+                  parameter("uploadType", "media")
+                  contentType(ContentType.Application.Json)
+                  setBody(data)
+                }
               }
-            )
-          val boundary = "twine_drive_upload"
-          val multipartBody = buildString {
-            append("--$boundary\r\n")
-            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
-            append(metadata)
-            append("\r\n--$boundary\r\n")
-            append("Content-Type: application/json\r\n\r\n")
-            append(data)
-            append("\r\n--$boundary--")
-          }
-
-          executeWithToken { token ->
-            httpClient.post("https://www.googleapis.com/upload/drive/v3/files") {
-              header(HttpHeaders.Authorization, "Bearer $token")
-              parameter("uploadType", "multipart")
-              header(HttpHeaders.ContentType, "multipart/related; boundary=$boundary")
-              setBody(multipartBody.encodeToByteArray())
+            } else {
+              createMultipartFile(fileName, data)
             }
+          } else {
+            patchResponse
+          }
+        } else {
+          createMultipartFile(fileName, data)
+        }
+
+      if (response.status.isSuccess() && existingFileId == null) {
+        runCatching {
+          val createdId = response.body<JsonObject>()["id"]?.jsonPrimitive?.content
+          if (createdId != null) {
+            fileIdCacheMutex.withLock { fileIdCache[driveFileName(fileName)] = createdId }
           }
         }
+      }
 
       if (!response.status.isSuccess()) {
         val errorBody = response.bodyAsText()
@@ -235,10 +294,21 @@ class GoogleDriveCloudServiceProvider(
   override suspend fun download(fileName: String): String? {
     return try {
       val fileId = findFileId(fileName) ?: return null
-      val response = executeWithToken { token ->
+      var response = executeWithToken { token ->
         httpClient.get("https://www.googleapis.com/drive/v3/files/$fileId") {
           header(HttpHeaders.Authorization, "Bearer $token")
           parameter("alt", "media")
+        }
+      }
+
+      if (response.status == HttpStatusCode.NotFound) {
+        invalidateFileId(fileName)
+        val refreshedId = findFileId(fileName, forceRefresh = true) ?: return null
+        response = executeWithToken { token ->
+          httpClient.get("https://www.googleapis.com/drive/v3/files/$refreshedId") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            parameter("alt", "media")
+          }
         }
       }
 
@@ -311,6 +381,8 @@ class GoogleDriveCloudServiceProvider(
         Logger.e {
           "Google Drive deleteFile failed for $fileName: ${response.status}. Body: $errorBody"
         }
+      } else {
+        invalidateFileId(fileName)
       }
 
       response.status.isSuccess()

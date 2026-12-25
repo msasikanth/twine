@@ -1085,6 +1085,7 @@ class PostSearchFullTextTest {
           updatedAtAdapter = dateAdapter,
           syncedAtAdapter = dateAdapter,
           flagsAdapter = PostFlagsAdapter,
+          bookmarkUpdatedAtAdapter = dateAdapter,
         ),
       feedAdapter =
         Feed.Adapter(
@@ -1094,6 +1095,7 @@ class PostSearchFullTextTest {
           lastUpdatedAtAdapter = dateAdapter,
           lastFetchAttemptAtAdapter = dateAdapter,
           lastSuccessfulFetchAtAdapter = dateAdapter,
+          retryAfterAdapter = dateAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(
@@ -1131,6 +1133,7 @@ class PostSearchFullTextTest {
   ): RssRepository {
     return RssRepository(
       transactionRunner = transactionRunner,
+      sqlDriver = driver,
       feedQueries = db.feedQueries,
       postQueries = db.postQueries,
       postContentQueries = db.postContentQueries,

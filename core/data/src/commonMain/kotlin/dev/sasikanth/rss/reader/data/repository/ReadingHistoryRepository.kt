@@ -17,7 +17,6 @@
 package dev.sasikanth.rss.reader.data.repository
 
 import app.cash.sqldelight.coroutines.asFlow
-import app.cash.sqldelight.coroutines.mapToList
 import dev.sasikanth.rss.reader.core.model.local.FeedReadCount
 import dev.sasikanth.rss.reader.core.model.local.ReadingProgressSummary
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
@@ -26,10 +25,17 @@ import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import me.tatarka.inject.annotations.Inject
 
@@ -40,72 +46,137 @@ class ReadingHistoryRepository(
   private val dispatchersProvider: DispatchersProvider,
 ) {
 
-  fun getReadingStatistics(period: StatisticsPeriod): Flow<ReadingStatistics> {
-    val timeZone = TimeZone.currentSystemDefault()
-    val startInstant =
-      ReadingStatisticsCalculator.periodStartInstant(period, Clock.System.now(), timeZone)
-    val timestampsFlow =
-      readingHistoryQueries.allReadTimestamps().asFlow().mapToList(dispatchersProvider.databaseRead)
-    val topFeedsFlow =
-      if (startInstant == null) {
-        readingHistoryQueries
-          .readPostsByFeed()
-          .asFlow()
-          .mapToList(dispatchersProvider.databaseRead)
-          .map { rows ->
-            rows.map {
-              FeedReadCount(
-                feedId = it.feedId,
-                feedName = it.feedName,
-                feedIcon = it.feedIcon,
-                homepageLink = it.feedHomepageLink,
-                showFeedFavIcon = it.showFeedFavIcon,
-                readCount = it.readCount,
-              )
-            }
-          }
-      } else {
-        readingHistoryQueries
-          .readPostsByFeedSince(startInstant)
-          .asFlow()
-          .mapToList(dispatchersProvider.databaseRead)
-          .map { rows ->
-            rows.map {
-              FeedReadCount(
-                feedId = it.feedId,
-                feedName = it.feedName,
-                feedIcon = it.feedIcon,
-                homepageLink = it.feedHomepageLink,
-                showFeedFavIcon = it.showFeedFavIcon,
-                readCount = it.readCount,
-              )
-            }
-          }
-      }
-
-    return combine(timestampsFlow, topFeedsFlow) { timestamps, topFeeds ->
-      ReadingStatisticsCalculator.calculate(
-        allReadTimestamps = timestamps,
-        topFeeds = topFeeds,
-        period = period,
-        now = Clock.System.now(),
-        timeZone = timeZone,
-      )
+  private fun <T> Flow<T>.throttleLeading(window: Duration): Flow<T> = channelFlow {
+    conflate().collect { value ->
+      send(value)
+      delay(window)
     }
+  }
+
+  fun getReadingStatistics(period: StatisticsPeriod): Flow<ReadingStatistics> {
+    return readingHistoryQueries
+      .readingStatisticsInvalidation()
+      .asFlow()
+      .throttleLeading(STATS_DEBOUNCE)
+      .map {
+        withContext(dispatchersProvider.databaseRead) {
+          val timeZone = TimeZone.currentSystemDefault()
+          val now = Clock.System.now()
+          val startInstant = ReadingStatisticsCalculator.periodStartInstant(period, now, timeZone)
+
+          val distinctDates =
+            readingHistoryQueries.distinctReadLocalDatesAsc().executeAsList().mapNotNull {
+              runCatching { LocalDate.parse(it) }.getOrNull()
+            }
+
+          val readToday = readingHistoryQueries.readTodayCount().executeAsOne()
+
+          val dailyCounts =
+            if (startInstant == null) {
+              buildMap {
+                readingHistoryQueries.dailyReadCountsAll().executeAsList().forEach { row ->
+                  val date = runCatching { LocalDate.parse(row.readDate) }.getOrNull()
+                  if (date != null) put(date, row.readCount)
+                }
+              }
+            } else {
+              buildMap {
+                readingHistoryQueries
+                  .dailyReadCountsInRange(startDate = startInstant)
+                  .executeAsList()
+                  .forEach { row ->
+                    val date = runCatching { LocalDate.parse(row.readDate) }.getOrNull()
+                    if (date != null) put(date, row.readCount)
+                  }
+              }
+            }
+
+          val hourlyCounts =
+            LongArray(24).also { arr ->
+              if (startInstant == null) {
+                readingHistoryQueries.hourlyReadCountsAll().executeAsList().forEach { row ->
+                  val hour = row.readHour?.toInt()
+                  if (hour != null && hour in 0..23) arr[hour] = row.readCount
+                }
+              } else {
+                readingHistoryQueries
+                  .hourlyReadCountsInRange(startDate = startInstant)
+                  .executeAsList()
+                  .forEach { row ->
+                    val hour = row.readHour?.toInt()
+                    if (hour != null && hour in 0..23) arr[hour] = row.readCount
+                  }
+              }
+            }
+
+          val topFeeds =
+            if (startInstant == null) {
+              readingHistoryQueries.readPostsByFeed().executeAsList().map {
+                FeedReadCount(
+                  feedId = it.feedId,
+                  feedName = it.feedName,
+                  feedIcon = it.feedIcon,
+                  homepageLink = it.feedHomepageLink,
+                  showFeedFavIcon = it.showFeedFavIcon,
+                  readCount = it.readCount,
+                )
+              }
+            } else {
+              readingHistoryQueries.readPostsByFeedSince(startInstant).executeAsList().map {
+                FeedReadCount(
+                  feedId = it.feedId,
+                  feedName = it.feedName,
+                  feedIcon = it.feedIcon,
+                  homepageLink = it.feedHomepageLink,
+                  showFeedFavIcon = it.showFeedFavIcon,
+                  readCount = it.readCount,
+                )
+              }
+            }
+
+          ReadingStatisticsCalculator.calculateFromAggregates(
+            distinctDatesAsc = distinctDates,
+            dailyCounts = dailyCounts,
+            hourlyCounts = hourlyCounts,
+            readTodayCount = readToday,
+            topFeeds = topFeeds,
+            period = period,
+            now = now,
+            timeZone = timeZone,
+          )
+        }
+      }
+      .flowOn(dispatchersProvider.default)
   }
 
   fun observeReadingProgress(): Flow<ReadingProgressSummary> {
     return readingHistoryQueries
-      .allReadTimestamps()
+      .totalReadPostsCount()
       .asFlow()
-      .mapToList(dispatchersProvider.databaseRead)
-      .map { timestamps ->
-        ReadingStatisticsCalculator.calculateProgressSummary(
-          allReadTimestamps = timestamps,
-          now = Clock.System.now(),
-          timeZone = TimeZone.currentSystemDefault(),
-        )
+      .throttleLeading(STATS_DEBOUNCE)
+      .map {
+        withContext(dispatchersProvider.databaseRead) {
+          val timeZone = TimeZone.currentSystemDefault()
+          val now = Clock.System.now()
+          val distinctDates =
+            readingHistoryQueries.distinctReadLocalDatesAsc().executeAsList().mapNotNull {
+              runCatching { LocalDate.parse(it) }.getOrNull()
+            }
+          val readToday = readingHistoryQueries.readTodayCount().executeAsOne()
+
+          ReadingStatisticsCalculator.calculateProgressSummaryFromDates(
+            distinctDatesAsc = distinctDates,
+            readTodayCount = readToday,
+            now = now,
+            timeZone = timeZone,
+          )
+        }
       }
+      .flowOn(dispatchersProvider.default)
       .distinctUntilChanged()
+  }
+
+  private companion object {
+    val STATS_DEBOUNCE = 500.milliseconds
   }
 }

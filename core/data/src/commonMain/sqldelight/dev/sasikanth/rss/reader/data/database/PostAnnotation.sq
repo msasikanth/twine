@@ -174,7 +174,8 @@ FROM (
   SELECT postId FROM postNote WHERE isDeleted = 0 AND note != ''
 ) annotated
 INNER JOIN post ON post.id = annotated.postId
-INNER JOIN feed ON post.sourceId = feed.id;
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE feed.isDeleted = 0;
 
 annotatedPosts:
 WITH annotated AS (
@@ -213,6 +214,7 @@ FROM annotated
 INNER JOIN post ON post.id = annotated.postId
 INNER JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
+WHERE feed.isDeleted = 0
 GROUP BY post.id
 ORDER BY annotated.latestUpdatedAt DESC
 LIMIT :limit OFFSET :offset;
@@ -255,6 +257,7 @@ FROM annotated
 INNER JOIN post ON post.id = annotated.postId
 INNER JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
+WHERE feed.isDeleted = 0
 GROUP BY post.id
 ORDER BY annotated.latestUpdatedAt DESC;
 
@@ -285,7 +288,7 @@ SELECT
 FROM post
 INNER JOIN feed ON post.sourceId = feed.id
 LEFT JOIN postContent pc ON post.id = pc.id
-WHERE post.id = :postId
+WHERE post.id = :postId AND feed.isDeleted = 0
 LIMIT 1;
 
 annotationTextsForPost:

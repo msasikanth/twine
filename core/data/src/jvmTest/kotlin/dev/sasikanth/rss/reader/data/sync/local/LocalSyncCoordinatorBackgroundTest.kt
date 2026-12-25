@@ -54,12 +54,14 @@ import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.NoopWidgetUpdater
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
+import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.repository.SyncRepository
+import dev.sasikanth.rss.reader.data.sync.SearchIndexBackfillCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -159,6 +161,7 @@ class LocalSyncCoordinatorBackgroundTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -168,6 +171,7 @@ class LocalSyncCoordinatorBackgroundTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -200,6 +204,7 @@ class LocalSyncCoordinatorBackgroundTest {
     rssRepository =
       RssRepository(
         transactionRunner = TransactionRunner(database),
+        sqlDriver = driver,
         feedQueries = database.feedQueries,
         postQueries = database.postQueries,
         postContentQueries = database.postContentQueries,
@@ -309,6 +314,45 @@ class LocalSyncCoordinatorBackgroundTest {
         dispatchersProvider = dispatchersProvider,
       )
 
+    val fullArticleFetcher =
+      FullArticleFetcher(
+        user = user,
+        httpClient = httpClient,
+        minifluxSource =
+          MinifluxSource(
+            appHttpClient = httpClient,
+            user = user,
+            dispatchersProvider = dispatchersProvider,
+          ),
+        dispatchersProvider = dispatchersProvider,
+      )
+    val searchIndexBackfill =
+      SearchIndexBackfillCoordinator(
+        postContentQueries = database.postContentQueries,
+        postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
+        transactionRunner = TransactionRunner(database),
+        sqlDriver = driver,
+        readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
+        dispatchersProvider = dispatchersProvider,
+      )
+    val postContentRepository =
+      PostContentRepository(
+        postContentQueries = database.postContentQueries,
+        postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
+        transactionRunner = TransactionRunner(database),
+        searchIndexBackfillCoordinator = searchIndexBackfill,
+        dispatcherProvider = dispatchersProvider,
+        readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
+      )
+
     return LocalSyncCoordinator(
       feedFetcher = feedFetcher,
       rssRepository = rssRepository,
@@ -317,6 +361,9 @@ class LocalSyncCoordinatorBackgroundTest {
       observableActiveSource = ObservableActiveSource(),
       settingsRepository = settingsRepository,
       refreshPolicy = refreshPolicy,
+      postContentRepository = postContentRepository,
+      fullArticleFetcher = fullArticleFetcher,
+      hostRateLimiter = HostRateLimiter(),
     )
   }
 
