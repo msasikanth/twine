@@ -41,7 +41,6 @@ import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
-import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.media.AudioPlayer as MediaAudioPlayer
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
@@ -297,13 +296,7 @@ class ReaderViewModel(
   }
 
   private fun updateReaderFont(font: AppFont?) {
-    viewModelScope.launch {
-      if (font != null && font.isPremium && !billingHandler.isSubscribed()) {
-        _state.update { it.copy(openPaywall = true) }
-      } else {
-        settingsRepository.updateReaderFont(font)
-      }
-    }
+    viewModelScope.launch { settingsRepository.updateReaderFont(font) }
   }
 
   private fun updateThemeVariant(themeVariant: ThemeVariant) {

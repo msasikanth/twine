@@ -17,7 +17,6 @@
   -->
 
 <resources>
-    <string name="widget_required_premium">Widget\'lar sadece premium kullanıcılar için kullanılabilir. Lütfen uygulama içinden abone olun.</string>
     <string name="widget_no_posts">Gönderi yok</string>
     <plurals name="notification_new_articles_title">
         <item quantity="one">Bugün %1$d yeni makaleniz var</item>

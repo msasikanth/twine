@@ -170,7 +170,6 @@ internal fun ReaderCustomizationsContent(
 
     TypefacePickerRow(
       selectedFont = selectedFont,
-      isSubscribed = isSubscribed,
       includeMatchApp = true,
       matchAppFont = appFont,
       contentPadding = TypefaceRowPadding,

@@ -373,10 +373,8 @@
   <string name="onboardingPlansFeatureFeedsPro">Без ограничений</string>
   <string name="onboardingPlansFeatureSyncTitle">Облачная синхронизация</string>
   <string name="onboardingPlansFeatureSyncDesc">Miniflux, FreshRSS и другие</string>
-  <string name="onboardingPlansFeatureSyncFree">Dropbox</string>
   <string name="onboardingPlansFeatureSyncPro">Все сервисы</string>
   <string name="onboardingPlansFeatureCustomizationTitle">Персонализация</string>
-  <string name="onboardingPlansFeatureCustomizationDesc">Темы, пользовательские шрифты &amp; значки приложения</string>
   <string name="onboardingPlansFeatureCustomizationFree">Основное</string>
   <string name="onboardingPlansFeatureCustomizationPro">Все</string>
   <string name="onboardingPlansFeatureWidgetsTitle">Виджеты на главном экране</string>
@@ -603,11 +601,8 @@
   <string name="premiumPaywallFeature1Title">Неограниченные ленты</string>
   <string name="premiumPaywallFeature1Desc">Добавляйте более %1$d лент и импортируйте целые OPML-файлы без ограничений.</string>
   <string name="premiumPaywallFeature2Title">Облачная синхронизация</string>
-  <string name="premiumPaywallFeature2Desc">Разблокируйте Miniflux, FreshRSS и другие облачные интеграции.</string>
   <string name="premiumPaywallFeature3Title">Темы и персонализация</string>
-  <string name="premiumPaywallFeature3Desc">Откройте доступ ко всем цветовым палитрам, своим шрифтам и иконкам приложения.</string>
   <string name="premiumPaywallFeature4Title">Виджеты</string>
-  <string name="premiumPaywallFeature4Desc">Получите доступ к виджетам на главном экране.</string>
   <string name="premiumPaywallPrivacyPolicy">Политика конфиденциальности</string>
   <string name="premiumPaywallTermsOfService">Пользовательское соглашение</string>
   <string name="premiumPaywallRestorePurchase">Восстановить покупку</string>
