@@ -938,7 +938,7 @@ class FeedFetcherTest {
     fetcher.fetch(url = feedUrl, requestTimeoutMillis = 15_000L)
     fetcher.fetch(url = feedUrl)
 
-    assertEquals(listOf<Long?>(15_000L, 60_000L), capturedTimeouts)
+    assertEquals(listOf<Long?>(15_000L, 30_000L), capturedTimeouts)
   }
 
   @Test

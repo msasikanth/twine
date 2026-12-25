@@ -20,6 +20,7 @@ import co.touchlab.kermit.Logger
 import com.fleeksoft.ksoup.nodes.Entities
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.network.utils.toCharIterator
+import dev.sasikanth.rss.reader.core.network.utils.toXmlCharIterator
 import dev.sasikanth.rss.reader.exceptions.XmlParsingError
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.utils.io.ByteReadChannel
@@ -43,12 +44,35 @@ class XmlFeedParser(
     feedUrl: String,
     charset: Charset,
     fetchYouTubeChannelImage: Boolean = true,
+  ): FeedPayload =
+    parseCharIterator(
+      charIterator = content.toCharIterator(charset, platformPageSize),
+      feedUrl = feedUrl,
+      fetchYouTubeChannelImage = fetchYouTubeChannelImage,
+    )
+
+  suspend fun parseBytes(
+    bytes: ByteArray,
+    feedUrl: String,
+    charset: Charset,
+    fetchYouTubeChannelImage: Boolean = true,
+  ): FeedPayload =
+    parseCharIterator(
+      charIterator = bytes.toXmlCharIterator(charset, platformPageSize),
+      feedUrl = feedUrl,
+      fetchYouTubeChannelImage = fetchYouTubeChannelImage,
+    )
+
+  private suspend fun parseCharIterator(
+    charIterator: CharIterator,
+    feedUrl: String,
+    fetchYouTubeChannelImage: Boolean = true,
   ): FeedPayload {
     return try {
       withContext(dispatchersProvider.io) {
         val parser =
           MiniXmlPullParser(
-            source = content.toCharIterator(charset, platformPageSize),
+            source = charIterator,
             relaxed = true,
             entityResolver = ::resolveHtmlEntity,
           )
@@ -95,6 +119,8 @@ class XmlFeedParser(
 
     internal const val TAG_TITLE = "title"
     internal const val TAG_LINK = "link"
+    internal const val TAG_GUID = "guid"
+    internal const val TAG_ID = "id"
     internal const val TAG_URL = "url"
     internal const val TAG_DESCRIPTION = "description"
     internal const val TAG_ENCLOSURE = "enclosure"

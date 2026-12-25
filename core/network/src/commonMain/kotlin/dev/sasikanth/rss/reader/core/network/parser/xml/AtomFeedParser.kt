@@ -36,6 +36,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DC_CREATOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_GOOGLEPLAY_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ICON
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ID
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_DURATION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_LINK
@@ -227,6 +228,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
 
     var title: String? = null
     var link: String? = null
+    var id: String? = null
     var rawContentHtml: String? = null
     var rawSummaryHtml: String? = null
     var mediaGroupDescription: String? = null
@@ -252,6 +254,13 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
       when (tagName) {
         TAG_TITLE -> {
           title = parser.nextText()
+        }
+        TAG_ID -> {
+          if (id.isNullOrBlank()) {
+            id = parser.nextText()
+          } else {
+            parser.skipSubTree()
+          }
         }
         TAG_LINK -> {
           val rel = parser.getAttributeValue(parser.namespace, ATTR_REL)
@@ -398,6 +407,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
       chaptersUrl = chaptersUrl,
       chapters = chapters,
       authors = resolvedAuthors,
+      guid = id,
     )
   }
 
