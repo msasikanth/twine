@@ -35,6 +35,21 @@ data class PostPayload(
   val chaptersUrl: String? = null,
   val chapters: List<MediaChapter> = emptyList(),
   val authors: List<String> = emptyList(),
+  val guid: String? = null,
 ) {
-  companion object
+  companion object {
+    const val MAX_PREVIEW_DESCRIPTION_CHARS = 1_000
+
+    fun truncatePreviewDescription(
+      text: String,
+      maxChars: Int = MAX_PREVIEW_DESCRIPTION_CHARS,
+    ): String {
+      if (text.length <= maxChars) return text
+      var endIndex = maxChars
+      if (endIndex > 0 && text[endIndex - 1].isHighSurrogate()) {
+        endIndex--
+      }
+      return text.substring(0, endIndex)
+    }
+  }
 }
