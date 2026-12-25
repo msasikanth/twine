@@ -291,6 +291,7 @@ class FeedViewModel(
         PostsFilterUtils.postsThresholdTime(postsType = postsType, dateTime = dateTime)
 
       rssRepository.markPostsInFeedAsRead(feedIds = listOf(feedId), postsAfter = postsAfter)
+      syncCoordinator.triggerPushOnBackground()
     }
   }
 

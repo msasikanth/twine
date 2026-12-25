@@ -102,6 +102,8 @@ interface SyncCoordinator {
    */
   fun triggerPush() {}
 
+  fun triggerPushOnBackground() {}
+
   /**
    * Triggers a push for accounts that keep feeds on a server, so a feed the server refuses is
    * reported soon after it is added. File based accounts sync whole snapshots and don't need to run

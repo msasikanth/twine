@@ -40,6 +40,7 @@ import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.utils.Constants
@@ -84,6 +85,7 @@ class FeedsViewModel(
   private val refreshPolicy: RefreshPolicy,
   private val billingHandler: BillingHandler,
   private val audioDownloadRepository: AudioDownloadRepository,
+  private val syncCoordinator: SyncCoordinator,
 ) : ViewModel() {
 
   var searchQuery by mutableStateOf(TextFieldValue())
@@ -443,6 +445,7 @@ class FeedsViewModel(
           rssRepository.markPostsInFeedAsRead(feedIds = source.feedIds, postsAfter = postsAfter)
         }
       }
+      syncCoordinator.triggerPushOnBackground()
     }
   }
 
