@@ -2892,6 +2892,75 @@ class RssRepositoryTest {
     assertEquals(2_450_000L, database.postQueries.post(postId, feedId).executeAsOne().audioDuration)
   }
 
+  @Test
+  fun unreadPostsCountExcludesReadDeletedAndHiddenFeedPosts() = runTest {
+    val visibleFeedId =
+      repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Visible Feed",
+            icon = "",
+            description = "",
+            homepageLink = "https://visible.example",
+            link = "https://visible.example/feed.xml",
+            posts = kotlinx.coroutines.flow.emptyFlow(),
+          )
+      )
+    val hiddenFeedId =
+      repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Hidden Feed",
+            icon = "",
+            description = "",
+            homepageLink = "https://hidden.example",
+            link = "https://hidden.example/feed.xml",
+            posts = kotlinx.coroutines.flow.emptyFlow(),
+          )
+      )
+    val deletedFeedId =
+      repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Deleted Feed",
+            icon = "",
+            description = "",
+            homepageLink = "https://deleted.example",
+            link = "https://deleted.example/feed.xml",
+            posts = kotlinx.coroutines.flow.emptyFlow(),
+          )
+      )
+
+    val now = Instant.fromEpochMilliseconds(10_000L)
+    insertPost(id = "visible-1", sourceId = visibleFeedId, postDate = now)
+    insertPost(id = "visible-2", sourceId = visibleFeedId, postDate = now)
+    insertPost(id = "hidden-1", sourceId = hiddenFeedId, postDate = now)
+    insertPost(id = "deleted-1", sourceId = deletedFeedId, postDate = now)
+
+    assertEquals(4L, repository.unreadPostsCount().first())
+
+    repository.updatePostReadStatus(read = true, id = "visible-1")
+    assertEquals(3L, repository.unreadPostsCount().first())
+
+    database.feedQueries.updateHideFromAllFeeds(
+      hideFromAllFeeds = true,
+      id = hiddenFeedId,
+      lastUpdatedAt = now,
+    )
+    assertEquals(2L, repository.unreadPostsCount().first())
+    assertEquals(
+      2L,
+      database.postQueries.widgetUnreadPostsCount(sessionPostIds = emptyList()).executeAsOne(),
+    )
+
+    repository.removeFeed(deletedFeedId)
+    assertEquals(1L, repository.unreadPostsCount().first())
+    assertEquals(
+      1L,
+      database.postQueries.widgetUnreadPostsCount(sessionPostIds = emptyList()).executeAsOne(),
+    )
+  }
+
   private fun insertPost(
     id: String,
     sourceId: String,

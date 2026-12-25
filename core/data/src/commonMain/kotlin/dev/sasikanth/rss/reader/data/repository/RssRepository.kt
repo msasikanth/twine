@@ -78,6 +78,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.chunked
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -1908,6 +1909,18 @@ class RssRepository(
         }
       }
     }
+  }
+
+  fun unreadPostsCount(): Flow<Long> {
+    return postQueries
+      .unreadPostsCountInSource(
+        isSourceIdsEmpty = true,
+        sourceIds = emptyList(),
+        after = Instant.DISTANT_PAST,
+      )
+      .asFlow()
+      .mapToOne(dispatchersProvider.databaseRead)
+      .distinctUntilChanged()
   }
 
   fun hasUnreadPostsInSource(

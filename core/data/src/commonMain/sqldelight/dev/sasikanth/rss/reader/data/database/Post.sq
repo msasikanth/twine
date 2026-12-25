@@ -1532,7 +1532,8 @@ WHERE
   (
     (post.flags & 2) == 0 OR post.id IN :sessionPostIds
   ) AND
-  feed.isDeleted = 0
+  feed.isDeleted = 0 AND
+  feed.hideFromAllFeeds = 0
 ORDER BY postDate DESC;
 
 widgetUnreadPosts:
@@ -1569,7 +1570,8 @@ WHERE
   (
     (post.flags & 2) == 0 OR post.id IN :sessionPostIds
   ) AND
-  feed.isDeleted = 0
+  feed.isDeleted = 0 AND
+  feed.hideFromAllFeeds = 0
 ORDER BY postDate DESC
 LIMIT :numberOfPosts OFFSET :offset;
 
