@@ -17,17 +17,16 @@
 
 package dev.sasikanth.rss.reader
 
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.awaitApplication
+import androidx.compose.ui.use
 import java.awt.image.BufferedImage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.runBlocking
 
 class TwineTrayTest {
 
@@ -78,40 +77,31 @@ class TwineTrayTest {
 
   @Test
   fun twineWovenTemplatePainterRendersSquircleWithWeaveCutout() {
-    var topLeftAlpha = -1
-    var marginAlpha = -1
-    var upperCenterAlpha = -1
+    val buffered = BufferedImage(44, 44, BufferedImage.TYPE_INT_ARGB)
+    ImageComposeScene(width = 44, height = 44, density = Density(2f)).use {
+      val rendered =
+        TwineWovenTemplatePainter().toAwtImage(Density(2f), LayoutDirection.Ltr, Size(44f, 44f))
+      val graphics = buffered.createGraphics()
+      try {
+        graphics.drawImage(rendered, 0, 0, null)
+      } finally {
+        graphics.dispose()
+      }
+    }
+
+    val topLeftAlpha = (buffered.getRGB(0, 0) ushr 24) and 0xFF
+    val marginAlpha = (buffered.getRGB(4, 22) ushr 24) and 0xFF
+    val upperCenterAlpha = (buffered.getRGB(22, 12) ushr 24) and 0xFF
     var hasCutoutPixel = false
-
-    runBlocking {
-      awaitApplication {
-        LaunchedEffect(Unit) {
-          val rendered =
-            TwineWovenTemplatePainter().toAwtImage(Density(2f), LayoutDirection.Ltr, Size(44f, 44f))
-          val buffered = BufferedImage(44, 44, BufferedImage.TYPE_INT_ARGB)
-          val graphics = buffered.createGraphics()
-          try {
-            graphics.drawImage(rendered, 0, 0, null)
-          } finally {
-            graphics.dispose()
-          }
-
-          topLeftAlpha = (buffered.getRGB(0, 0) ushr 24) and 0xFF
-          marginAlpha = (buffered.getRGB(4, 22) ushr 24) and 0xFF
-          upperCenterAlpha = (buffered.getRGB(22, 12) ushr 24) and 0xFF
-          for (y in 22..36) {
-            for (x in 8..36) {
-              val alpha = (buffered.getRGB(x, y) ushr 24) and 0xFF
-              if (alpha < 128) {
-                hasCutoutPixel = true
-                break
-              }
-            }
-            if (hasCutoutPixel) break
-          }
-          exitApplication()
+    for (y in 22..36) {
+      for (x in 8..36) {
+        val alpha = (buffered.getRGB(x, y) ushr 24) and 0xFF
+        if (alpha < 128) {
+          hasCutoutPixel = true
+          break
         }
       }
+      if (hasCutoutPixel) break
     }
 
     assertEquals(0, topLeftAlpha)
