@@ -77,8 +77,15 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
 
         UNUserNotificationCenter.current().delegate = self
 
-        IosWidgetUpdateBridge.shared.register {
-            WidgetCenter.shared.reloadAllTimelines()
+        IosWidgetUpdateBridge.shared.register { [weak self] in
+            guard let self else {
+                WidgetCenter.shared.reloadAllTimelines()
+                return
+            }
+            Task.detached(priority: .utility) {
+                await self.writeWidgetUnreadSnapshot()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
 
         IosSherpaTtsBridge.shared.register(engine: IosSherpaTtsEngine())
@@ -139,7 +146,91 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             if (try? await self.applicationComponent.settingsRepository.enableAutoSyncImmediate().boolValue) == true {
                 try? await self.applicationComponent.syncCoordinator.pushOnBackground()
             }
+            await self.writeWidgetUnreadSnapshot()
+            try? await self.applicationComponent.checkpointWalPassive()
         }
+    }
+
+private actor WidgetSnapshotWriter {
+    private var isWriting = false
+    private var pendingWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func write(using component: InjectApplicationComponent) async {
+        if isWriting {
+            await withCheckedContinuation { continuation in
+                pendingWaiters.append(continuation)
+            }
+            return
+        }
+        isWriting = true
+        defer { isWriting = false }
+
+        await performWrite(using: component)
+
+        while !pendingWaiters.isEmpty {
+            let batchWaiters = pendingWaiters
+            pendingWaiters.removeAll()
+            await performWrite(using: component)
+            batchWaiters.forEach { $0.resume() }
+        }
+    }
+
+    private func performWrite(using component: InjectApplicationComponent) async {
+        struct SnapshotPost: Codable {
+            let id: String
+            let title: String?
+            let image: String?
+            let feedName: String?
+            let feedIcon: String?
+            let postedOnEpochSeconds: Int64
+            let readingTimeEstimate: Int32
+        }
+        struct SnapshotPayload: Codable {
+            let unreadCount: Int
+            let isSubscribed: Bool
+            let posts: [SnapshotPost]
+            let generatedAtEpochSeconds: Double
+        }
+
+        do {
+            let repository = component.widgetDataRepository
+            let unreadCount = Int(truncating: try await repository.unreadPostsCountBlocking())
+            let unreadPosts = try await repository.unreadPostsBlocking(numberOfPosts: 5)
+            let isSubscribed = (try? await component.billingHandler.customerResult()) is SubscriptionResultSubscribed
+            let payload = SnapshotPayload(
+                unreadCount: unreadCount,
+                isSubscribed: isSubscribed,
+                posts: unreadPosts.map {
+                    SnapshotPost(
+                        id: $0.id,
+                        title: $0.title,
+                        image: $0.image,
+                        feedName: $0.feedName,
+                        feedIcon: $0.feedIcon,
+                        postedOnEpochSeconds: $0.postedOn.epochSeconds,
+                        readingTimeEstimate: $0.readingTimeEstimate
+                    )
+                },
+                generatedAtEpochSeconds: Date().timeIntervalSince1970
+            )
+            let data = try JSONEncoder().encode(payload)
+            guard let containerUrl = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: "group.dev.sasikanth.rss.reader"
+            ) else { return }
+            let dirUrl = containerUrl.appendingPathComponent("databases", isDirectory: true)
+            try FileManager.default.createDirectory(at: dirUrl, withIntermediateDirectories: true)
+            let fileUrl = dirUrl.appendingPathComponent("widget_unread_snapshot.json")
+            try data.write(to: fileUrl, options: .atomic)
+        } catch {
+            // Snapshot write is best-effort; widgets fall back to SQLite when missing.
+        }
+    }
+}
+
+    private let widgetSnapshotWriter = WidgetSnapshotWriter()
+
+    private func writeWidgetUnreadSnapshot() async {
+        await widgetSnapshotWriter.write(using: applicationComponent)
     }
 
     func scheduledRefreshFeeds() {
@@ -201,6 +292,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             ).boolValue
 
             try? await applicationComponent.iosUnreadBadgeInitializer.refreshBadgeNow()
+            await self.writeWidgetUnreadSnapshot()
             WidgetCenter.shared.reloadAllTimelines()
 
             return succeeded

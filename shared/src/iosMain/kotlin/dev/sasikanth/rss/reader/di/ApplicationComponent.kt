@@ -17,6 +17,7 @@
 package dev.sasikanth.rss.reader.di
 
 import androidx.compose.ui.graphics.toArgb
+import app.cash.sqldelight.db.SqlDriver
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.app.isFoss
@@ -77,6 +78,14 @@ abstract class ApplicationComponent(
   abstract val dispatchersProvider: DispatchersProvider
 
   abstract val audioDownloadManager: AudioDownloadManager
+
+  abstract val sqlDriver: SqlDriver
+
+  suspend fun checkpointWalPassive() {
+    withContext(dispatchersProvider.databaseWrite) {
+      runCatching { sqlDriver.execute(null, "PRAGMA wal_checkpoint(PASSIVE);", 0) }
+    }
+  }
 
   suspend fun processSyncedPosts() {
     withContext(dispatchersProvider.io) {
