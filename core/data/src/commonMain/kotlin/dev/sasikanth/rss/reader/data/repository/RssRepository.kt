@@ -1560,8 +1560,22 @@ class RssRepository(
     return feedGroupRepository.feedGroupByRemoteId(remoteId)
   }
 
+  suspend fun latestPostRemoteId(): String? {
+    return syncRepository.latestPostRemoteId()
+  }
+
+  suspend fun earliestPostRemoteId(): String? {
+    return syncRepository.earliestPostRemoteId()
+  }
+
   suspend fun latestPostRemoteIdForFeed(feedId: String): String? {
     return syncRepository.latestPostRemoteIdForFeed(feedId)
+  }
+
+  suspend fun optimizeDatabase() {
+    withContext(dispatchersProvider.databaseWrite) {
+      runCatching { sqlDriver.execute(null, "PRAGMA optimize;", 0) }
+    }
   }
 
   suspend fun postsWithRemoteIdPaged(limit: Long, offset: Long): List<Post> {

@@ -620,6 +620,7 @@ class HomeViewModel(
           rssRepository.markPostsAsRead(postsAfter = postsAfter)
         }
       }
+      syncCoordinator.triggerPushOnBackground()
     }
   }
 
@@ -671,6 +672,7 @@ class HomeViewModel(
           }
 
         if (markedPosts.isNotEmpty()) {
+          syncCoordinator.triggerPushOnBackground()
           val scrollToAnchor =
             if (markAbove && currentState.postsType == PostsType.UNREAD) {
               PostKey(id = post.id, sourceId = post.sourceId)
@@ -696,6 +698,7 @@ class HomeViewModel(
     viewModelScope.launch {
       markRelativeMutex.withLock {
         rssRepository.updatePostReadStatusByKeys(posts = posts, read = false)
+        syncCoordinator.triggerPushOnBackground()
       }
     }
   }

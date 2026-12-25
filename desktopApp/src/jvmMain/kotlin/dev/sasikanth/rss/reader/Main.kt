@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val isMacOs: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac")
 
@@ -183,12 +184,26 @@ fun main() {
 
     val hideWindow = {
       saveWindowStateAsync()
+      appScope.launch {
+        if (applicationComponent.settingsRepository.enableAutoSyncImmediate()) {
+          applicationComponent.syncCoordinator.pushOnBackground()
+        }
+      }
       isWindowVisible = false
     }
 
     val quitApplication = {
       if (isQuitting.compareAndSet(false, true)) {
         saveWindowStateBlocking()
+        runCatching {
+          runBlocking {
+            withTimeoutOrNull(2_000L) {
+              if (applicationComponent.settingsRepository.enableAutoSyncImmediate()) {
+                applicationComponent.syncCoordinator.pushOnBackground()
+              }
+            }
+          }
+        }
         TransientTrayNotifier.dispose()
         runCatching { applicationComponent.audioPlayer.stop() }
         TaskbarBadgeController.clear(awtWindow)

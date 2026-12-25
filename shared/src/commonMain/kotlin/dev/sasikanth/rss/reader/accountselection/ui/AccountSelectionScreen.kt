@@ -60,6 +60,7 @@ import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.ProBadge
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
@@ -81,7 +82,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
-import twine.shared.generated.resources.accountSelectionCloudSync
 import twine.shared.generated.resources.accountSelectionDropboxFreeSubtitle
 import twine.shared.generated.resources.accountSelectionLocal
 import twine.shared.generated.resources.accountSelectionLocalAccount
@@ -89,6 +89,8 @@ import twine.shared.generated.resources.accountSelectionLocalFreeSubtitle
 import twine.shared.generated.resources.accountSelectionProFooterAction
 import twine.shared.generated.resources.accountSelectionTitle
 import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.settingsHeaderCloudStorage
+import twine.shared.generated.resources.settingsHeaderFeedServices
 import twine.shared.generated.resources.settingsSyncBazQux
 import twine.shared.generated.resources.settingsSyncDropbox
 import twine.shared.generated.resources.settingsSyncFreshRSS
@@ -215,51 +217,45 @@ private fun AccountSelectionContent(
         )
       }
 
-      item {
-        HorizontalDivider(
-          modifier = Modifier.padding(vertical = 8.dp),
-          color = AppTheme.colorScheme.outlineVariant,
-        )
+      val cloudStorageProviders = availableProviders.filter { it !is APIServiceProvider }
+      val feedServiceProviders = availableProviders.filterIsInstance<APIServiceProvider>()
+
+      if (cloudStorageProviders.isNotEmpty()) {
+        item {
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = AppTheme.colorScheme.outlineVariant,
+          )
+        }
+
+        item { SubHeader(text = stringResource(Res.string.settingsHeaderCloudStorage)) }
+
+        items(cloudStorageProviders) { provider ->
+          ProviderAccountItem(
+            provider = provider,
+            isSubscribed = state.isSubscribed,
+            onClick = { dispatch(AccountSelectionEvent.CloudServiceClicked(provider)) },
+          )
+        }
       }
 
-      item { SubHeader(text = stringResource(Res.string.accountSelectionCloudSync)) }
+      if (feedServiceProviders.isNotEmpty()) {
+        item {
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = AppTheme.colorScheme.outlineVariant,
+          )
+        }
 
-      items(availableProviders.toList()) { provider ->
-        val label =
-          when (provider.cloudService) {
-            ServiceType.DROPBOX -> stringResource(Res.string.settingsSyncDropbox)
-            ServiceType.FRESH_RSS -> stringResource(Res.string.settingsSyncFreshRSS)
-            ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
-            ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
-            ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
-            ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
-          }
+        item { SubHeader(text = stringResource(Res.string.settingsHeaderFeedServices)) }
 
-        val subtitle =
-          if (provider.cloudService == ServiceType.DROPBOX && !state.isSubscribed) {
-            stringResource(Res.string.accountSelectionDropboxFreeSubtitle, Constants.MAX_FREE_FEEDS)
-          } else {
-            null
-          }
-
-        val icon =
-          when (provider.cloudService) {
-            ServiceType.DROPBOX -> TwineIcons.Dropbox
-            ServiceType.FRESH_RSS -> TwineIcons.Freshrss
-            ServiceType.MINIFLUX -> TwineIcons.Miniflux
-            ServiceType.GOOGLE_DRIVE -> TwineIcons.GoogleDrive
-            ServiceType.BAZQUX -> TwineIcons.Bazqux
-            ServiceType.NEXTCLOUD_NEWS -> TwineIcons.NextcloudNews
-          }
-
-        AccountItem(
-          label = label,
-          subtitle = subtitle,
-          icon = icon,
-          isPremium = provider.isPremium,
-          isSubscribed = state.isSubscribed,
-          onClick = { dispatch(AccountSelectionEvent.CloudServiceClicked(provider)) },
-        )
+        items(feedServiceProviders) { provider ->
+          ProviderAccountItem(
+            provider = provider,
+            isSubscribed = state.isSubscribed,
+            onClick = { dispatch(AccountSelectionEvent.CloudServiceClicked(provider)) },
+          )
+        }
       }
 
       if (!state.isSubscribed) {
@@ -288,6 +284,49 @@ private fun AccountSelectionContent(
       }
     }
   }
+}
+
+@Composable
+private fun ProviderAccountItem(
+  provider: CloudServiceProvider,
+  isSubscribed: Boolean,
+  onClick: () -> Unit,
+) {
+  val label =
+    when (provider.cloudService) {
+      ServiceType.DROPBOX -> stringResource(Res.string.settingsSyncDropbox)
+      ServiceType.FRESH_RSS -> stringResource(Res.string.settingsSyncFreshRSS)
+      ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
+      ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
+      ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
+      ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
+    }
+
+  val subtitle =
+    if (!provider.isPremium && !isSubscribed) {
+      stringResource(Res.string.accountSelectionDropboxFreeSubtitle, Constants.MAX_FREE_FEEDS)
+    } else {
+      null
+    }
+
+  val icon =
+    when (provider.cloudService) {
+      ServiceType.DROPBOX -> TwineIcons.Dropbox
+      ServiceType.FRESH_RSS -> TwineIcons.Freshrss
+      ServiceType.MINIFLUX -> TwineIcons.Miniflux
+      ServiceType.GOOGLE_DRIVE -> TwineIcons.GoogleDrive
+      ServiceType.BAZQUX -> TwineIcons.Bazqux
+      ServiceType.NEXTCLOUD_NEWS -> TwineIcons.NextcloudNews
+    }
+
+  AccountItem(
+    label = label,
+    subtitle = subtitle,
+    icon = icon,
+    isPremium = provider.isPremium,
+    isSubscribed = isSubscribed,
+    onClick = onClick,
+  )
 }
 
 @Composable
@@ -345,12 +384,12 @@ private fun AccountItem(
 private fun AccountSelectionPreview() {
   val previewProviders =
     setOf(
+      previewProvider(ServiceType.GOOGLE_DRIVE, isPremium = false),
       previewProvider(ServiceType.DROPBOX, isPremium = false),
-      previewProvider(ServiceType.FRESH_RSS, isPremium = true),
-      previewProvider(ServiceType.MINIFLUX, isPremium = true),
-      previewProvider(ServiceType.BAZQUX, isPremium = true),
-      previewProvider(ServiceType.NEXTCLOUD_NEWS, isPremium = true),
-      previewProvider(ServiceType.GOOGLE_DRIVE, isPremium = true),
+      previewApiProvider(ServiceType.FRESH_RSS, isPremium = true),
+      previewApiProvider(ServiceType.MINIFLUX, isPremium = true),
+      previewApiProvider(ServiceType.BAZQUX, isPremium = true),
+      previewApiProvider(ServiceType.NEXTCLOUD_NEWS, isPremium = true),
     )
   AppTheme(useDarkTheme = false) {
     AccountSelectionContent(
@@ -365,6 +404,18 @@ private fun AccountSelectionPreview() {
 
 private fun previewProvider(service: ServiceType, isPremium: Boolean): CloudServiceProvider =
   object : CloudServiceProvider {
+    override val cloudService: ServiceType = service
+    override val isPremium: Boolean = isPremium
+
+    override fun isSignedIn(): Flow<Boolean> = emptyFlow()
+
+    override suspend fun isSignedInImmediate(): Boolean = false
+
+    override suspend fun signOut() {}
+  }
+
+private fun previewApiProvider(service: ServiceType, isPremium: Boolean): APIServiceProvider =
+  object : APIServiceProvider {
     override val cloudService: ServiceType = service
     override val isPremium: Boolean = isPremium
 

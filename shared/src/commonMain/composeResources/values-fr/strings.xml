@@ -352,9 +352,7 @@
   <string name="premiumPaywallSubtitle">Accédez à toutes les fonctionnalités premium et soutenez le développement de Twine.</string>
   <string name="premiumPaywallFeature1Title">Flux illimités</string>
   <string name="premiumPaywallFeature2Title">Synchronisation dans le cloud</string>
-  <string name="premiumPaywallFeature2Desc">Débloquez Miniflux, FreshRSS et d'autres intégrations dans le cloud.</string>
   <string name="premiumPaywallFeature4Title">Widgets</string>
-  <string name="premiumPaywallFeature4Desc">Accédez à des widgets puissants pour l'écran d'accueil.</string>
   <string name="premiumPaywallPrivacyPolicy">Politique de confidentialité</string>
   <string name="premiumPaywallTermsOfService">Conditions d’utilisation</string>
   <string name="premiumPaywallRestorePurchase">Restaurer l'achat</string>

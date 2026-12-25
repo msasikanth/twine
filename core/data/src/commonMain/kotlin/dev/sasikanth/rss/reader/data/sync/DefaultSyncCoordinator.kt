@@ -182,6 +182,10 @@ class DefaultSyncCoordinator(
     scope.launch { push() }
   }
 
+  override fun triggerPushOnBackground() {
+    scope.launch { pushOnBackground() }
+  }
+
   override fun triggerFeedPush() {
     scope.launch {
       val keepsFeedsOnServer =

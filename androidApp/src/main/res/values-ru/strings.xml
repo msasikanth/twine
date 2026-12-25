@@ -17,7 +17,6 @@
   -->
 
 <resources>
-    <string name="widget_required_premium">Виджеты доступны только для премиум-пользователей. Пожалуйста, подпишитесь в приложении.</string>
     <string name="widget_no_posts">Постов нет</string>
     <plurals name="notification_new_articles_title">
         <item quantity="one">У вас сегодня есть %1$d непрочитанная статья</item>

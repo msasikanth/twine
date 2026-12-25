@@ -466,7 +466,7 @@ private fun SettingsServicesPreview() {
   val previewProviders = remember {
     linkedSetOf<CloudServiceProvider>(
       PreviewCloudServiceProvider(ServiceType.DROPBOX),
-      PreviewCloudServiceProvider(ServiceType.GOOGLE_DRIVE, isPremium = true),
+      PreviewCloudServiceProvider(ServiceType.GOOGLE_DRIVE),
       PreviewApiServiceProvider(ServiceType.FRESH_RSS),
       PreviewApiServiceProvider(ServiceType.MINIFLUX),
       PreviewApiServiceProvider(ServiceType.BAZQUX),

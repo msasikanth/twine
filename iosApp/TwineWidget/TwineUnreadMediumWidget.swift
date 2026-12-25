@@ -171,7 +171,9 @@ struct TwineUnreadMediumWidgetEntryView: View {
             Text("widget_premium")
                 .font(.custom("Outfit-Medium", size: 16))
                 .multilineTextAlignment(.center)
-        }.frame(maxHeight: .infinity, alignment: .center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .widgetURL(URL(string: "twine://paywall")!)
     }
 
     var noPosts: some View {

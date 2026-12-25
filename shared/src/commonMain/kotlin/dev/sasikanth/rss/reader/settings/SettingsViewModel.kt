@@ -58,7 +58,6 @@ import dev.sasikanth.rss.reader.data.repository.Period
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
-import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -624,13 +623,7 @@ class SettingsViewModel(
   }
 
   private fun onAppFontChanged(appFont: AppFont) {
-    viewModelScope.launch {
-      if (appFont.isPremium && !billingHandler.isSubscribed()) {
-        _state.update { it.copy(openPaywall = true) }
-      } else {
-        settingsRepository.updateAppFont(appFont)
-      }
-    }
+    viewModelScope.launch { settingsRepository.updateAppFont(appFont) }
   }
 
   private fun onAppFontScaleChanged(scaleFactor: Float) {

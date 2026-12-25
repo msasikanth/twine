@@ -901,12 +901,3 @@ enum class AppFont(val value: String) {
   Lora("Lora"),
   Merriweather("Merriweather"),
 }
-
-val AppFont.isPremium: Boolean
-  get() =
-    when (this) {
-      AppFont.Lora,
-      AppFont.Merriweather,
-      AppFont.GoogleSans -> true
-      else -> false
-    }

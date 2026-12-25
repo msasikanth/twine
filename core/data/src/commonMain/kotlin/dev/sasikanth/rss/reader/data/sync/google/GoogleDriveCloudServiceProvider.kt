@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthTokenProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
@@ -71,9 +72,16 @@ class GoogleDriveCloudServiceProvider(
 
   override val cloudService = ServiceType.GOOGLE_DRIVE
 
-  override val isPremium: Boolean = true
-
   private val refreshMutex = Mutex()
+  private val syncHttpClient by lazy {
+    httpClient.config {
+      install(HttpTimeout) {
+        requestTimeoutMillis = 60_000
+        socketTimeoutMillis = 60_000
+        connectTimeoutMillis = 15_000
+      }
+    }
+  }
   private val fileIdCacheMutex = Mutex()
   private val fileIdCache = mutableMapOf<String, String>()
 
@@ -101,7 +109,7 @@ class GoogleDriveCloudServiceProvider(
 
       try {
         val httpResponse =
-          httpClient.submitForm(
+          syncHttpClient.submitForm(
             url = "https://oauth2.googleapis.com/token",
             formParameters =
               Parameters.build {
@@ -171,7 +179,7 @@ class GoogleDriveCloudServiceProvider(
         }
     }
     val response = executeWithToken { token ->
-      httpClient.get("https://www.googleapis.com/drive/v3/files") {
+      syncHttpClient.get("https://www.googleapis.com/drive/v3/files") {
         header(HttpHeaders.Authorization, "Bearer $token")
         parameter("spaces", "appDataFolder")
         parameter("q", "name = '$key' and trashed = false")
@@ -218,7 +226,7 @@ class GoogleDriveCloudServiceProvider(
     }
 
     return executeWithToken { token ->
-      httpClient.post("https://www.googleapis.com/upload/drive/v3/files") {
+      syncHttpClient.post("https://www.googleapis.com/upload/drive/v3/files") {
         header(HttpHeaders.Authorization, "Bearer $token")
         parameter("uploadType", "multipart")
         header(HttpHeaders.ContentType, "multipart/related; boundary=$boundary")
@@ -233,7 +241,9 @@ class GoogleDriveCloudServiceProvider(
       var response =
         if (existingFileId != null) {
           val patchResponse = executeWithToken { token ->
-            httpClient.patch("https://www.googleapis.com/upload/drive/v3/files/$existingFileId") {
+            syncHttpClient.patch(
+              "https://www.googleapis.com/upload/drive/v3/files/$existingFileId"
+            ) {
               header(HttpHeaders.Authorization, "Bearer $token")
               parameter("uploadType", "media")
               contentType(ContentType.Application.Json)
@@ -245,7 +255,7 @@ class GoogleDriveCloudServiceProvider(
             existingFileId = findFileId(fileName, forceRefresh = true)
             if (existingFileId != null) {
               executeWithToken { token ->
-                httpClient.patch(
+                syncHttpClient.patch(
                   "https://www.googleapis.com/upload/drive/v3/files/$existingFileId"
                 ) {
                   header(HttpHeaders.Authorization, "Bearer $token")
@@ -295,7 +305,7 @@ class GoogleDriveCloudServiceProvider(
     return try {
       val fileId = findFileId(fileName) ?: return null
       var response = executeWithToken { token ->
-        httpClient.get("https://www.googleapis.com/drive/v3/files/$fileId") {
+        syncHttpClient.get("https://www.googleapis.com/drive/v3/files/$fileId") {
           header(HttpHeaders.Authorization, "Bearer $token")
           parameter("alt", "media")
         }
@@ -305,7 +315,7 @@ class GoogleDriveCloudServiceProvider(
         invalidateFileId(fileName)
         val refreshedId = findFileId(fileName, forceRefresh = true) ?: return null
         response = executeWithToken { token ->
-          httpClient.get("https://www.googleapis.com/drive/v3/files/$refreshedId") {
+          syncHttpClient.get("https://www.googleapis.com/drive/v3/files/$refreshedId") {
             header(HttpHeaders.Authorization, "Bearer $token")
             parameter("alt", "media")
           }
@@ -336,7 +346,7 @@ class GoogleDriveCloudServiceProvider(
   override suspend fun listFiles(prefix: String): List<String> {
     return try {
       val response = executeWithToken { token ->
-        httpClient.get("https://www.googleapis.com/drive/v3/files") {
+        syncHttpClient.get("https://www.googleapis.com/drive/v3/files") {
           header(HttpHeaders.Authorization, "Bearer $token")
           parameter("spaces", "appDataFolder")
           parameter("q", "trashed = false")
@@ -371,7 +381,7 @@ class GoogleDriveCloudServiceProvider(
     return try {
       val fileId = findFileId(fileName) ?: return false
       val response = executeWithToken { token ->
-        httpClient.delete("https://www.googleapis.com/drive/v3/files/$fileId") {
+        syncHttpClient.delete("https://www.googleapis.com/drive/v3/files/$fileId") {
           header(HttpHeaders.Authorization, "Bearer $token")
         }
       }

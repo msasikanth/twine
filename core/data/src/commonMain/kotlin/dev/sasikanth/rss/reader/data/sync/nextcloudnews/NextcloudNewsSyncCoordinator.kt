@@ -45,6 +45,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,9 +72,10 @@ class NextcloudNewsSyncCoordinator(
 ) : SyncCoordinator {
 
   private companion object {
-    private const val ARTICLE_PAGE_SIZE = 500
+    private const val ARTICLE_PAGE_SIZE = 200
     private const val LOCAL_POSTS_PAGE_SIZE = 1000
     private const val STATUS_BATCH_SIZE = 500
+    private val FULL_STATUS_SYNC_INTERVAL = 24.hours
     private val AUDIO_FILE_EXTENSIONS = listOf(".mp3", ".m4a", ".ogg", ".aac", ".opus", ".wav")
   }
 
@@ -80,13 +83,17 @@ class NextcloudNewsSyncCoordinator(
   private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
   override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-  override suspend fun pull(): Boolean {
-    return withContext(dispatchersProvider.io) { syncMutex.withLock { pullInternal() } }
+  override suspend fun pull(): Boolean = pull(isManual = false)
+
+  override suspend fun pull(isManual: Boolean): Boolean {
+    return withContext(dispatchersProvider.io) {
+      syncMutex.withLock { pullInternal(isManual = isManual) }
+    }
   }
 
   override suspend fun pullBackground(): Boolean {
     return withContext(dispatchersProvider.io) {
-      syncMutex.withLock { pullInternal(allowFullContentDownload = false) }
+      syncMutex.withLock { pullInternal(allowFullContentDownload = false, isManual = false) }
     }
   }
 
@@ -123,7 +130,10 @@ class NextcloudNewsSyncCoordinator(
     }
   }
 
-  private suspend fun pullInternal(allowFullContentDownload: Boolean = true): Boolean {
+  private suspend fun pullInternal(
+    allowFullContentDownload: Boolean = true,
+    isManual: Boolean = false,
+  ): Boolean {
     return try {
       val syncStartTime = Clock.System.now()
       val lastSyncedAt = refreshPolicy.fetchLastSyncedAt()
@@ -136,49 +146,71 @@ class NextcloudNewsSyncCoordinator(
       val newRemoteFeedIds = syncSubscriptions(syncStartTime)
       updateSyncState(SyncState.InProgress(0.3f))
 
-      val (newFeedItems, incrementalUpdatedItems) =
-        if (isInitialSync) {
-          val allFeeds = rssRepository.allFeedsBlocking()
-          val feedCount = allFeeds.size.coerceAtLeast(1)
-          allFeeds.forEachIndexed { index, feed ->
-            val remoteFeedId = feed.remoteId?.toLongOrNull()
-            if (remoteFeedId != null) {
-              syncArticlesForFeed(remoteFeedId, allowFullContentDownload = allowFullContentDownload)
-            }
-            updateSyncState(SyncState.InProgress(0.3f + (0.4f * (index + 1) / feedCount)))
-          }
-          emptyList<NextcloudNewsItem>() to emptyList()
-        } else {
-          val fetchedForNewFeeds = mutableListOf<NextcloudNewsItem>()
-          newRemoteFeedIds.forEach { remoteFeedId ->
-            fetchedForNewFeeds +=
-              syncArticlesForFeed(remoteFeedId, allowFullContentDownload = allowFullContentDownload)
-          }
-          val lastModified = lastSyncedAt.minus(24.hours).epochSeconds.coerceAtLeast(0L)
-          val updated =
-            nextcloudNewsSource.updatedItems(
-              lastModified = lastModified,
-              type = NextcloudNewsSource.LIST_TYPE_ALL,
-              id = 0L,
-            )
+      if (isInitialSync) {
+        val existingLatestId = rssRepository.latestPostRemoteId()?.toLongOrNull()
+        val existingEarliestId = rssRepository.earliestPostRemoteId()?.toLongOrNull()
+        val resumedInitialSync = existingLatestId != null
+        if (existingLatestId != null) {
+          syncNewerArticlesGlobal(afterItemId = existingLatestId)
+        }
+        syncAllArticlesGlobal(
+          startOffset = existingEarliestId ?: 0L,
+          onProgress = { pageCount ->
+            val progress = 0.3f + (0.65f * (pageCount.toFloat() / (pageCount + 2f)))
+            updateSyncState(SyncState.InProgress(progress))
+          },
+        )
+        if (resumedInitialSync) {
+          val starredIds = syncStarredArticles(allowFullContentDownload = false)
+          syncStatuses(isInitialSync = true, starredIds = starredIds)
+        }
+        refreshPolicy.updateLastSyncedAt()
+        refreshPolicy.updateLastFullStatusSyncAt(syncStartTime)
+        refreshPolicy.updateLastRefreshedAt()
+        rssRepository.optimizeDatabase()
+      } else {
+        val fetchedForNewFeeds = mutableListOf<NextcloudNewsItem>()
+        newRemoteFeedIds.forEach { remoteFeedId ->
+          fetchedForNewFeeds += syncArticlesForFeed(remoteFeedId, allowFullContentDownload = false)
+        }
+        val lastModified = lastSyncedAt.minus(24.hours).epochSeconds.coerceAtLeast(0L)
+        val updated =
+          nextcloudNewsSource.updatedItems(
+            lastModified = lastModified,
+            type = NextcloudNewsSource.LIST_TYPE_ALL,
+            id = 0L,
+          )
+        val insertedUpdatedRemoteIds =
           upsertItems(updated, allowFullContentDownload = allowFullContentDownload)
-          fetchedForNewFeeds to updated
+        if (insertedUpdatedRemoteIds.isNotEmpty()) {
+          reconcileItemsStatuses(
+            updated.filter { it.id.toString() in insertedUpdatedRemoteIds },
+            isInitialSync = true,
+          )
         }
 
-      if (isInitialSync) {
-        val starredIds = syncStarredArticles(allowFullContentDownload = allowFullContentDownload)
-        syncStatuses(isInitialSync = true, starredIds = starredIds)
-      } else {
-        reconcileItemsStatuses(
-          (newFeedItems + incrementalUpdatedItems).distinctBy { it.id },
-          isInitialSync = false,
-        )
-      }
+        val lastFullStatusSyncAt = refreshPolicy.fetchLastFullStatusSyncAt()
+        val shouldRunFullStatusSync =
+          isManual ||
+            lastFullStatusSyncAt == null ||
+            (syncStartTime - lastFullStatusSyncAt) >= FULL_STATUS_SYNC_INTERVAL
 
-      refreshPolicy.updateLastSyncedAt()
+        if (shouldRunFullStatusSync) {
+          val starredIds = syncStarredArticles(allowFullContentDownload = false)
+          syncStatuses(isInitialSync = false, starredIds = starredIds)
+          refreshPolicy.updateLastFullStatusSyncAt(syncStartTime)
+        } else {
+          reconcileItemsStatuses(
+            (fetchedForNewFeeds + updated).distinctBy { it.id },
+            isInitialSync = false,
+          )
+        }
 
-      if (!hasLastRefreshedAt || isInitialSync) {
-        refreshPolicy.updateLastRefreshedAt()
+        refreshPolicy.updateLastSyncedAt()
+
+        if (!hasLastRefreshedAt) {
+          refreshPolicy.updateLastRefreshedAt()
+        }
       }
 
       updateSyncState(SyncState.Complete)
@@ -233,7 +265,13 @@ class NextcloudNewsSyncCoordinator(
             type = NextcloudNewsSource.LIST_TYPE_FEED,
             id = remoteFeedId,
           )
-        upsertItems(updated)
+        val insertedUpdatedRemoteIds = upsertItems(updated)
+        if (insertedUpdatedRemoteIds.isNotEmpty()) {
+          reconcileItemsStatuses(
+            updated.filter { it.id.toString() in insertedUpdatedRemoteIds },
+            isInitialSync = true,
+          )
+        }
         reconcileItemsStatuses(updated, isInitialSync = !hasLastRefreshedAt)
 
         if (!hasLastRefreshedAt) {
@@ -637,7 +675,14 @@ class NextcloudNewsSyncCoordinator(
       if (items.isEmpty()) break
 
       fetched += items
-      upsertItems(items, allowFullContentDownload = allowFullContentDownload)
+      val insertedRemoteIds =
+        upsertItems(items, allowFullContentDownload = allowFullContentDownload)
+      if (insertedRemoteIds.isNotEmpty()) {
+        reconcileItemsStatuses(
+          items.filter { it.id.toString() in insertedRemoteIds },
+          isInitialSync = true,
+        )
+      }
 
       if (items.size < ARTICLE_PAGE_SIZE) break
       val nextOffset = items.minOf { it.id }
@@ -645,6 +690,60 @@ class NextcloudNewsSyncCoordinator(
       offset = nextOffset
     }
     return fetched
+  }
+
+  private suspend fun syncAllArticlesGlobal(
+    startOffset: Long = 0L,
+    onProgress: (pageCount: Int) -> Unit = {},
+  ) {
+    var offset = startOffset
+    var pageCount = 0
+    while (true) {
+      val items =
+        nextcloudNewsSource.items(
+          type = NextcloudNewsSource.LIST_TYPE_ALL,
+          id = 0L,
+          batchSize = ARTICLE_PAGE_SIZE,
+          offset = offset,
+          getRead = true,
+          oldestFirst = false,
+        )
+      if (items.isEmpty()) break
+
+      upsertItems(items, allowFullContentDownload = false)
+      reconcileItemsStatuses(items, isInitialSync = true)
+      pageCount++
+      onProgress(pageCount)
+
+      if (items.size < ARTICLE_PAGE_SIZE) break
+      val nextOffset = items.minOf { it.id }
+      if (offset != 0L && nextOffset >= offset) break
+      offset = nextOffset
+    }
+  }
+
+  private suspend fun syncNewerArticlesGlobal(afterItemId: Long) {
+    var offset = afterItemId
+    while (true) {
+      val items =
+        nextcloudNewsSource.items(
+          type = NextcloudNewsSource.LIST_TYPE_ALL,
+          id = 0L,
+          batchSize = ARTICLE_PAGE_SIZE,
+          offset = offset,
+          getRead = true,
+          oldestFirst = true,
+        )
+      if (items.isEmpty()) break
+
+      upsertItems(items, allowFullContentDownload = false)
+      reconcileItemsStatuses(items, isInitialSync = true)
+
+      if (items.size < ARTICLE_PAGE_SIZE) break
+      val nextOffset = items.maxOf { it.id }
+      if (nextOffset <= offset) break
+      offset = nextOffset
+    }
   }
 
   private suspend fun syncNewerArticlesForFeed(feedRemoteId: Long, afterItemId: Long): Boolean {
@@ -662,8 +761,13 @@ class NextcloudNewsSyncCoordinator(
         )
       if (items.isEmpty()) break
 
-      if (upsertItems(items)) {
+      val insertedRemoteIds = upsertItems(items)
+      if (insertedRemoteIds.isNotEmpty()) {
         hasNewArticles = true
+        reconcileItemsStatuses(
+          items.filter { it.id.toString() in insertedRemoteIds },
+          isInitialSync = true,
+        )
       }
 
       if (items.size < ARTICLE_PAGE_SIZE) break
@@ -677,10 +781,10 @@ class NextcloudNewsSyncCoordinator(
   private suspend fun upsertItems(
     items: List<NextcloudNewsItem>,
     allowFullContentDownload: Boolean = true,
-  ): Boolean {
-    if (items.isEmpty()) return false
+  ): Set<String> {
+    if (items.isEmpty()) return emptySet()
 
-    var hasNewArticlesOverall = false
+    val insertedRemoteIds = mutableSetOf<String>()
     val downloadFullContent =
       allowFullContentDownload && settingsRepository.downloadFullContent.first()
 
@@ -704,8 +808,10 @@ class NextcloudNewsSyncCoordinator(
         }
         .associateBy { it.remoteId }
 
-    val postsToUpsertByFeed = mutableMapOf<String, MutableList<PostPayload>>()
-
+    val newItems =
+      mutableListOf<
+        Triple<NextcloudNewsItem, String, dev.sasikanth.rss.reader.core.model.local.Feed>
+      >()
     items.forEach { item ->
       val remoteId = item.id.toString()
       val postLink =
@@ -719,57 +825,69 @@ class NextcloudNewsSyncCoordinator(
       } else {
         val feed = existingFeeds[item.feedId.toString()]
         if (feed != null) {
-          val rawBody = item.body.orEmpty()
-          val htmlContent =
-            withContext(dispatchersProvider.default) { articleHtmlParser.parse(rawBody) }
-          val audioUrl =
-            item.enclosureLink?.takeIf { isAudioEnclosure(it, item.enclosureMime) }
-              ?: htmlContent?.audioUrl
-          val enclosureImage =
-            item.enclosureLink?.takeIf {
-              it.isNotBlank() && item.enclosureMime?.startsWith("image/", ignoreCase = true) == true
-            }
-          val isVideoPost = UrlUtils.videoProviderName(postLink) != null
-          val fullContentResult =
-            if (
-              downloadFullContent &&
-                postLink.isNotBlank() &&
-                audioUrl.isNullOrBlank() &&
-                !isVideoPost
-            ) {
-              fullArticleFetcher.fetch(postLink)
-            } else {
-              null
-            }
-          val postPubDateInMillis = item.pubDate?.takeIf { it > 0L }?.times(1000L)
-          val postPayload =
-            PostPayload(
-              title = item.title?.decodeHTMLString().orEmpty(),
-              link = postLink,
-              description =
-                htmlContent?.textContent?.takeIf { it.isNotBlank() }
-                  ?: item.mediaDescription.orEmpty(),
-              rawContent = htmlContent?.cleanedHtml ?: rawBody,
-              imageUrl =
-                enclosureImage
-                  ?: item.mediaThumbnail?.takeIf { it.isNotBlank() }
-                  ?: UrlUtils.upgradeYouTubeThumbnail(htmlContent?.heroImage)
-                  ?: UrlUtils.youTubeThumbnail(postLink),
-              audioUrl = audioUrl,
-              date = postPubDateInMillis ?: Clock.System.now().toEpochMilliseconds(),
-              commentsLink = null,
-              fullContent = fullContentResult?.getOrNull(),
-              fullContentUnavailable =
-                fullContentResult?.exceptionOrNull() is FullArticleUnavailableException,
-              isDateParsedCorrectly = postPubDateInMillis != null,
-              remoteId = remoteId,
-              authors = normalizePostAuthors(listOf(item.author?.decodeHTMLString())),
-            )
-
-          postsToUpsertByFeed.getOrPut(feed.id) { mutableListOf() }.add(postPayload)
-          hasNewArticlesOverall = true
+          newItems.add(Triple(item, postLink, feed))
         }
       }
+    }
+
+    val parsedContents =
+      if (newItems.isNotEmpty()) {
+        withContext(dispatchersProvider.default) {
+          newItems
+            .map { (item, _, _) -> async { articleHtmlParser.parse(item.body.orEmpty()) } }
+            .awaitAll()
+        }
+      } else {
+        emptyList()
+      }
+
+    val postsToUpsertByFeed = mutableMapOf<String, MutableList<PostPayload>>()
+    newItems.forEachIndexed { index, (item, postLink, feed) ->
+      val remoteId = item.id.toString()
+      val rawBody = item.body.orEmpty()
+      val htmlContent = parsedContents[index]
+      val audioUrl =
+        item.enclosureLink?.takeIf { isAudioEnclosure(it, item.enclosureMime) }
+          ?: htmlContent?.audioUrl
+      val enclosureImage =
+        item.enclosureLink?.takeIf {
+          it.isNotBlank() && item.enclosureMime?.startsWith("image/", ignoreCase = true) == true
+        }
+      val isVideoPost = UrlUtils.videoProviderName(postLink) != null
+      val fullContentResult =
+        if (
+          downloadFullContent && postLink.isNotBlank() && audioUrl.isNullOrBlank() && !isVideoPost
+        ) {
+          fullArticleFetcher.fetch(postLink)
+        } else {
+          null
+        }
+      val postPubDateInMillis = item.pubDate?.takeIf { it > 0L }?.times(1000L)
+      val postPayload =
+        PostPayload(
+          title = item.title?.decodeHTMLString().orEmpty(),
+          link = postLink,
+          description =
+            htmlContent?.textContent?.takeIf { it.isNotBlank() } ?: item.mediaDescription.orEmpty(),
+          rawContent = htmlContent?.cleanedHtml ?: rawBody,
+          imageUrl =
+            enclosureImage
+              ?: item.mediaThumbnail?.takeIf { it.isNotBlank() }
+              ?: UrlUtils.upgradeYouTubeThumbnail(htmlContent?.heroImage)
+              ?: UrlUtils.youTubeThumbnail(postLink),
+          audioUrl = audioUrl,
+          date = postPubDateInMillis ?: Clock.System.now().toEpochMilliseconds(),
+          commentsLink = null,
+          fullContent = fullContentResult?.getOrNull(),
+          fullContentUnavailable =
+            fullContentResult?.exceptionOrNull() is FullArticleUnavailableException,
+          isDateParsedCorrectly = postPubDateInMillis != null,
+          remoteId = remoteId,
+          authors = normalizePostAuthors(listOf(item.author?.decodeHTMLString())),
+        )
+
+      postsToUpsertByFeed.getOrPut(feed.id) { mutableListOf() }.add(postPayload)
+      insertedRemoteIds.add(remoteId)
     }
 
     postsToUpsertByFeed.forEach { (feedId, posts) ->
@@ -791,7 +909,7 @@ class NextcloudNewsSyncCoordinator(
       )
     }
 
-    return hasNewArticlesOverall
+    return insertedRemoteIds
   }
 
   private suspend fun syncStarredArticles(allowFullContentDownload: Boolean = true): Set<String> {
@@ -810,7 +928,14 @@ class NextcloudNewsSyncCoordinator(
       if (items.isEmpty()) break
 
       starredIds.addAll(items.map { it.id.toString() })
-      upsertItems(items, allowFullContentDownload = allowFullContentDownload)
+      val insertedRemoteIds =
+        upsertItems(items, allowFullContentDownload = allowFullContentDownload)
+      if (insertedRemoteIds.isNotEmpty()) {
+        reconcileItemsStatuses(
+          items.filter { it.id.toString() in insertedRemoteIds },
+          isInitialSync = true,
+        )
+      }
 
       if (items.size < ARTICLE_PAGE_SIZE) break
       val nextOffset = items.minOf { it.id }

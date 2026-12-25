@@ -46,6 +46,14 @@ class ReaderApplication : Application(), Configuration.Provider {
 
   private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+  fun pushOnBackgroundIfAutoSyncEnabled() {
+    applicationScope.launch {
+      if (appComponent.settingsRepository.enableAutoSyncImmediate()) {
+        appComponent.syncCoordinator.pushOnBackground()
+      }
+    }
+  }
+
   override val workManagerConfiguration: Configuration
     get() =
       Configuration.Builder()

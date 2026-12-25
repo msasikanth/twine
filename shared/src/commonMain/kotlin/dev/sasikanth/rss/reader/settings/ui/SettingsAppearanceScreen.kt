@@ -101,7 +101,6 @@ import dev.sasikanth.rss.reader.data.repository.APP_FONT_SCALE_MAX
 import dev.sasikanth.rss.reader.data.repository.APP_FONT_SCALE_MIN
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
-import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.home.ui.CompactPostListItem
 import dev.sasikanth.rss.reader.home.ui.ExpandedPostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListItem
@@ -362,15 +361,10 @@ private fun SettingsAppearanceContent(
           item(key = "typeface-picker", contentType = "typeface-picker") {
             TypefacePickerRow(
               selectedFont = state.appFont,
-              isSubscribed = state.isSubscribed,
               contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
               onFontSelected = { font ->
                 if (font != null) {
-                  if (font.isPremium && !state.isSubscribed) {
-                    openPaywall()
-                  } else {
-                    dispatch(SettingsEvent.OnAppFontChanged(font))
-                  }
+                  dispatch(SettingsEvent.OnAppFontChanged(font))
                 }
               },
             )

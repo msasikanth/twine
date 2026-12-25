@@ -95,15 +95,11 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
     val applicationComponent = (context.applicationContext as ReaderApplication).appComponent
     val widgetDataRepository = applicationComponent.widgetDataRepository
     val imageLoader = applicationComponent.imageLoader
-    val billingHandler = applicationComponent.billingHandler
 
     provideContent {
       val unreadPosts by
         remember { widgetDataRepository.unreadPosts(NUMBER_OF_UNREAD_POSTS_IN_WIDGET) }
           .collectAsState(initial = emptyList())
-
-      var isSubscribed: Boolean? by remember { mutableStateOf(null) }
-      LaunchedEffect(Unit) { isSubscribed = billingHandler.isSubscribed() }
 
       setSingletonImageLoaderFactory { imageLoader }
 
@@ -111,64 +107,48 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
         val prefs = currentState<Preferences>()
         val currentIndex = prefs[CurrentIndexKey] ?: 0
 
-        WidgetContent(
-          unreadPosts = unreadPosts,
-          currentIndex = currentIndex,
-          isSubscribed = isSubscribed,
-        )
+        WidgetContent(unreadPosts = unreadPosts, currentIndex = currentIndex)
       }
     }
   }
 
   @Composable
-  private fun WidgetContent(
-    unreadPosts: List<WidgetPost>,
-    currentIndex: Int,
-    isSubscribed: Boolean?,
-  ) {
+  private fun WidgetContent(unreadPosts: List<WidgetPost>, currentIndex: Int) {
     val context = LocalContext.current
 
-    when (isSubscribed) {
-      true,
-      null -> {
-        Box(
-          modifier =
-            GlanceModifier.fillMaxSize()
-              .background(GlanceTheme.colors.widgetBackground)
-              .appWidgetInnerCornerRadius(4.dp)
-              .padding(4.dp)
-        ) {
-          if (unreadPosts.isEmpty()) {
-            NoPostsSmall()
-          } else {
-            val safeIndex = if (currentIndex < unreadPosts.size) currentIndex else 0
-            val post = unreadPosts[safeIndex]
+    Box(
+      modifier =
+        GlanceModifier.fillMaxSize()
+          .background(GlanceTheme.colors.widgetBackground)
+          .appWidgetInnerCornerRadius(4.dp)
+          .padding(4.dp)
+    ) {
+      if (unreadPosts.isEmpty()) {
+        NoPostsSmall()
+      } else {
+        val safeIndex = if (currentIndex < unreadPosts.size) currentIndex else 0
+        val post = unreadPosts[safeIndex]
 
-            PostContent(
-              post = post,
-              index = safeIndex,
-              count = unreadPosts.size,
-              onClick = {
-                val readerScreenArgs =
-                  ReaderScreenArgs(
-                    postIndex = safeIndex,
-                    postId = post.id,
-                    fromScreen = ReaderScreenArgs.FromScreen.UnreadWidget,
-                  )
-                val uri = Screen.Reader(readerScreenArgs).toRoute().toUri()
+        PostContent(
+          post = post,
+          index = safeIndex,
+          count = unreadPosts.size,
+          onClick = {
+            val readerScreenArgs =
+              ReaderScreenArgs(
+                postIndex = safeIndex,
+                postId = post.id,
+                fromScreen = ReaderScreenArgs.FromScreen.UnreadWidget,
+              )
+            val uri = Screen.Reader(readerScreenArgs).toRoute().toUri()
 
-                val deepLinkIntent =
-                  Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                  }
-                context.startActivity(deepLinkIntent)
-              },
-            )
-          }
-        }
-      }
-      false -> {
-        RequireTwinePremium()
+            val deepLinkIntent =
+              Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              }
+            context.startActivity(deepLinkIntent)
+          },
+        )
       }
     }
   }
