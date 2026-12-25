@@ -33,6 +33,7 @@ import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissi
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.resources.delete
@@ -72,6 +73,12 @@ class NextcloudNewsSource(
   private val defaultHttpClient by lazy {
     appHttpClient.config {
       followRedirects = true
+
+      install(HttpTimeout) {
+        requestTimeoutMillis = 60_000
+        socketTimeoutMillis = 60_000
+        connectTimeoutMillis = 15_000
+      }
 
       install(ContentNegotiation) {
         json(

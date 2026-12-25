@@ -26,6 +26,7 @@ import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthTokenProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -63,6 +64,15 @@ class DropboxCloudServiceProvider(
   override val cloudService = ServiceType.DROPBOX
 
   private val refreshMutex = Mutex()
+  private val syncHttpClient by lazy {
+    httpClient.config {
+      install(HttpTimeout) {
+        requestTimeoutMillis = 60_000
+        socketTimeoutMillis = 60_000
+        connectTimeoutMillis = 15_000
+      }
+    }
+  }
 
   override fun isSignedIn(): Flow<Boolean> = tokenProvider.isSignedIn(cloudService)
 
@@ -87,7 +97,7 @@ class DropboxCloudServiceProvider(
 
       try {
         val httpResponse =
-          httpClient.submitForm(
+          syncHttpClient.submitForm(
             url = "https://api.dropboxapi.com/oauth2/token",
             formParameters =
               Parameters.build {
@@ -145,7 +155,7 @@ class DropboxCloudServiceProvider(
   override suspend fun upload(fileName: String, data: String): Boolean {
     return try {
       val response = executeWithToken { token ->
-        httpClient.post("https://content.dropboxapi.com/2/files/upload") {
+        syncHttpClient.post("https://content.dropboxapi.com/2/files/upload") {
           header(HttpHeaders.Authorization, "Bearer $token")
           header(
             "Dropbox-API-Arg",
@@ -181,7 +191,7 @@ class DropboxCloudServiceProvider(
   override suspend fun download(fileName: String): String? {
     return try {
       val response = executeWithToken { token ->
-        httpClient.post("https://content.dropboxapi.com/2/files/download") {
+        syncHttpClient.post("https://content.dropboxapi.com/2/files/download") {
           header(HttpHeaders.Authorization, "Bearer $token")
           header("Dropbox-API-Arg", Json.encodeToString(buildJsonObject { put("path", fileName) }))
           setBody("")
@@ -212,7 +222,7 @@ class DropboxCloudServiceProvider(
   override suspend fun listFiles(prefix: String): List<String> {
     return try {
       val response = executeWithToken { token ->
-        httpClient.post("https://api.dropboxapi.com/2/files/list_folder") {
+        syncHttpClient.post("https://api.dropboxapi.com/2/files/list_folder") {
           header(HttpHeaders.Authorization, "Bearer $token")
           contentType(ContentType.Application.Json)
           setBody(
@@ -252,7 +262,7 @@ class DropboxCloudServiceProvider(
   override suspend fun deleteFile(fileName: String): Boolean {
     return try {
       val response = executeWithToken { token ->
-        httpClient.post("https://api.dropboxapi.com/2/files/delete_v2") {
+        syncHttpClient.post("https://api.dropboxapi.com/2/files/delete_v2") {
           header(HttpHeaders.Authorization, "Bearer $token")
           contentType(ContentType.Application.Json)
           setBody(buildJsonObject { put("path", fileName) })
