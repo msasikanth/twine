@@ -55,6 +55,7 @@ class JvmNotifier : Notifier {
     notificationId: Int,
     groupId: String?,
     isSummary: Boolean,
+    playSound: Boolean,
   ) {
     val supportsGrouping = isMacOs && MacOsUserNotificationCenter.isAvailable()
     if (!shouldDisplayNotification(supportsGrouping, groupId, isSummary)) return

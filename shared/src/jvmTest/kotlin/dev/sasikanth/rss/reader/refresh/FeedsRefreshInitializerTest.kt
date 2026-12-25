@@ -390,6 +390,7 @@ class FeedsRefreshInitializerTest {
       notificationId: Int,
       groupId: String?,
       isSummary: Boolean,
+      playSound: Boolean,
     ) {
       if (!isSummary) {
         shown += ShownNotification(title = title, content = content)
