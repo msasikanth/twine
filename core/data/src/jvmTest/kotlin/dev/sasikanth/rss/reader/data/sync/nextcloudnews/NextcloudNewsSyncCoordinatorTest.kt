@@ -84,6 +84,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -125,9 +126,18 @@ class NextcloudNewsSyncCoordinatorTest {
     val recordedActions = mutableListOf<String>()
     val updatedItemsRequests = mutableListOf<Long>()
     val feedItemRequests = mutableListOf<Triple<Long, Long, Boolean>>()
+    val allItemRequests = mutableListOf<Triple<Int, Long, Boolean>>()
+    val starredItemRequests = mutableListOf<Long>()
+    val unreadItemRequests = mutableListOf<Long>()
+    val externalArticleRequests = mutableListOf<String>()
     var currentTimestampSeconds = 1_700_000_000L
 
     fun handle(method: HttpMethod, url: String, body: String?): Pair<HttpStatusCode, String> {
+      if (!url.startsWith("https://cloud.example.com")) {
+        externalArticleRequests += url
+        return HttpStatusCode.OK to
+          "<html><body><article><p>Fetched full article for $url</p></article></body></html>"
+      }
       val path = url.substringBefore('?')
       val queryParams =
         url
@@ -295,6 +305,12 @@ class NextcloudNewsSyncCoordinatorTest {
           val oldestFirst = queryParams["oldestFirst"]?.toBooleanStrictOrNull() ?: false
           if (type == NextcloudNewsSource.LIST_TYPE_FEED) {
             feedItemRequests += Triple(id, offset, oldestFirst)
+          } else if (type == NextcloudNewsSource.LIST_TYPE_ALL) {
+            allItemRequests += Triple(batchSize, offset, oldestFirst)
+          } else if (type == NextcloudNewsSource.LIST_TYPE_STARRED) {
+            starredItemRequests += offset
+          } else if (type == NextcloudNewsSource.LIST_TYPE_UNREAD) {
+            unreadItemRequests += offset
           }
           val activeFeedIds = feeds.map { it.id }.toSet()
           var filtered = items.filter { it.feedId in activeFeedIds }
@@ -392,7 +408,9 @@ class NextcloudNewsSyncCoordinatorTest {
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
   private lateinit var rssRepository: RssRepository
+  private lateinit var settingsRepository: SettingsRepository
   private lateinit var refreshPolicy: RefreshPolicy
+  private lateinit var dataStore: InMemoryPreferencesDataStore
   private lateinit var server: FakeNextcloudNewsServer
   private lateinit var coordinator: NextcloudNewsSyncCoordinator
 
@@ -536,8 +554,8 @@ class NextcloudNewsSyncCoordinatorTest {
         cachePath = { "" },
         platform = AppPlatform.Desktop,
       )
-    val dataStore = InMemoryPreferencesDataStore()
-    val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    dataStore = InMemoryPreferencesDataStore()
+    settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
     refreshPolicy = RefreshPolicy(dataStore = dataStore)
 
     server = FakeNextcloudNewsServer()
@@ -631,7 +649,8 @@ class NextcloudNewsSyncCoordinatorTest {
         lastUpdateError = "HTTP 502 Bad Gateway",
       )
 
-    // 510 items in feed 1 to exercise descending multi-page pagination (batchSize = 500)
+    // 510 items in feed 1 to exercise descending multi-page pagination (batchSize = 200)
+    settingsRepository.toggleDownloadFullContent(true)
     for (i in 1..510) {
       server.items +=
         NextcloudNewsItem(
@@ -683,6 +702,13 @@ class NextcloudNewsSyncCoordinatorTest {
       )
 
     val success = coordinator.pull()
+    assertTrue(success)
+    assertTrue(server.feedItemRequests.isEmpty())
+    assertTrue(server.starredItemRequests.isEmpty())
+    assertTrue(server.unreadItemRequests.isEmpty())
+    assertEquals(emptyList(), server.externalArticleRequests)
+    assertEquals(3, server.allItemRequests.size)
+    assertTrue(server.allItemRequests.all { it.first == 200 && !it.third })
 
     assertTrue(success)
     assertEquals(SyncState.Complete, coordinator.syncState.value)
@@ -1064,5 +1090,212 @@ class NextcloudNewsSyncCoordinatorTest {
     assertTrue(coordinator.pull(unsyncedLocalId))
     assertNotNull(rssRepository.allFeedsBlocking().find { it.remoteId == "2" })
     assertNotNull(rssRepository.allFeedsBlocking().find { it.id == unsyncedLocalId }?.remoteId)
+  }
+
+  @Test
+  fun incrementalSyncHealsDriftOnMissingFullStatusSyncAndManualPull() = runTest {
+    server.folders += NextcloudNewsFolder(id = 1L, name = "Tech")
+    server.feeds +=
+      NextcloudNewsFeed(
+        id = 1L,
+        url = "https://tech.example.com/rss",
+        title = "Tech",
+        folderId = 1L,
+      )
+    server.items +=
+      NextcloudNewsItem(
+        id = 1L,
+        guid = "g1",
+        url = "https://tech.example.com/1",
+        title = "One",
+        pubDate = 1_700_000_000L,
+        feedId = 1L,
+        unread = false,
+        starred = false,
+        lastModified = 1_700_000_000L,
+      )
+
+    assertTrue(coordinator.pull())
+    assertTrue(rssRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
+
+    // Simulate drift + missing lastFullStatusSyncAt after upgrade
+    dataStore.updateData { prefs ->
+      prefs.toMutablePreferences().apply {
+        remove(
+          androidx.datastore.preferences.core.stringPreferencesKey(
+            "pref_last_full_status_sync_time"
+          )
+        )
+      }
+    }
+    val post = rssRepository.postsWithRemoteIdPaged(10L, 0L).single()
+    val past = Instant.fromEpochMilliseconds(1_600_000_000_000L)
+    database.postQueries.updateReadStatusForPost(
+      read = 0L,
+      updatedAt = past,
+      id = post.id,
+      sourceId = post.sourceId,
+    )
+    rssRepository.updatePostSyncedAt(setOf(post.id), past)
+
+    server.unreadItemRequests.clear()
+    assertTrue(coordinator.pull(isManual = false))
+    assertTrue(rssRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
+    assertTrue(server.unreadItemRequests.isNotEmpty())
+
+    // Subsequent auto sync skips full status scan
+    server.unreadItemRequests.clear()
+    assertTrue(coordinator.pull(isManual = false))
+    assertTrue(server.unreadItemRequests.isEmpty())
+
+    // Manual pull triggers full status scan and heals server change
+    server.items[0] = server.items[0].copy(unread = true, lastModified = 1_600_000_000L)
+    server.unreadItemRequests.clear()
+    assertTrue(coordinator.pull(isManual = true))
+    assertFalse(rssRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
+    assertTrue(server.unreadItemRequests.isNotEmpty())
+  }
+
+  @Test
+  fun resumedInitialSyncReconcilesSeededItemStatusesWithoutReadingHistory() = runTest {
+    server.folders += NextcloudNewsFolder(id = 1L, name = "Tech")
+    server.feeds +=
+      NextcloudNewsFeed(
+        id = 1L,
+        url = "https://tech.example.com/rss",
+        title = "Tech",
+        folderId = 1L,
+      )
+    for (id in 1..10) {
+      server.items +=
+        NextcloudNewsItem(
+          id = id.toLong(),
+          guid = "g$id",
+          url = "https://tech.example.com/$id",
+          title = "Item $id",
+          pubDate = 1_700_000_000L,
+          feedId = 1L,
+          unread = id != 6,
+          starred = id == 7,
+          lastModified = 1_700_000_000L,
+        )
+    }
+
+    // Seed partial progress (items 5..8 already stored locally, lastSyncedAt still null)
+    val feedLocalId =
+      rssRepository.upsertFeedWithPosts(
+        FeedPayload(
+          name = "Tech",
+          icon = "",
+          description = "",
+          homepageLink = "https://tech.example.com",
+          link = "https://tech.example.com/rss",
+          posts = emptyFlow(),
+        )
+      )
+    rssRepository.updateFeedRemoteId("1", feedLocalId)
+    val now = Clock.System.now()
+    for (id in 5..8) {
+      database.postQueries.upsertFeedPost(
+        id = "seed-$id",
+        sourceId = feedLocalId,
+        title = "Item $id",
+        description = "Body $id",
+        imageUrl = null,
+        audioUrl = null,
+        audioDuration = 0L,
+        postDate = now,
+        createdAt = now,
+        updatedAt = now,
+        syncedAt = now,
+        link = "https://tech.example.com/$id",
+        commentsLink = null,
+        flags = emptySet(),
+        isDateParsedCorrectly = 1L,
+        remoteId = id.toString(),
+        contentType = 0L,
+      )
+    }
+
+    assertTrue(coordinator.pull())
+
+    val postsByRemoteId =
+      rssRepository.postsWithRemoteIdPaged(limit = 50L, offset = 0L).associateBy { it.remoteId }
+    assertEquals((1..10).map { it.toString() }.toSet(), postsByRemoteId.keys)
+    assertTrue(postsByRemoteId.getValue("6").read)
+    assertTrue(postsByRemoteId.getValue("7").bookmarked)
+    assertEquals(0L, database.readingHistoryQueries.totalReadPostsCount().executeAsOne())
+  }
+
+  @Test
+  fun incrementalSyncNewFeedAndStarredBackfillDoNotPolluteReadingHistory() = runTest {
+    server.folders += NextcloudNewsFolder(id = 1L, name = "Tech")
+    server.feeds +=
+      NextcloudNewsFeed(
+        id = 1L,
+        url = "https://one.example.com/rss",
+        title = "Feed One",
+        folderId = 1L,
+      )
+    server.items +=
+      NextcloudNewsItem(
+        id = 1L,
+        guid = "g1",
+        url = "https://one.example.com/1",
+        title = "Existing Unread",
+        pubDate = 1_700_000_000L,
+        feedId = 1L,
+        unread = true,
+        starred = false,
+        lastModified = 1_700_000_000L,
+      )
+
+    assertTrue(coordinator.pull())
+    assertEquals(0L, database.readingHistoryQueries.totalReadPostsCount().executeAsOne())
+
+    // Add a new remote feed with already-read historical item, an old starred read item,
+    // and mark existing local unread item 1 as read remotely.
+    server.feeds +=
+      NextcloudNewsFeed(
+        id = 2L,
+        url = "https://two.example.com/rss",
+        title = "Feed Two",
+        folderId = 1L,
+      )
+    server.items[0] = server.items[0].copy(unread = false, lastModified = 1_600_000_000L)
+    server.items +=
+      NextcloudNewsItem(
+        id = 2L,
+        guid = "g2",
+        url = "https://two.example.com/2",
+        title = "Historical Read",
+        pubDate = 1_600_000_000L,
+        feedId = 2L,
+        unread = false,
+        starred = false,
+        lastModified = 1_600_000_000L,
+      )
+    server.items +=
+      NextcloudNewsItem(
+        id = 3L,
+        guid = "g3",
+        url = "https://one.example.com/3",
+        title = "Old Starred Read",
+        pubDate = 1_500_000_000L,
+        feedId = 1L,
+        unread = false,
+        starred = true,
+        lastModified = 1_500_000_000L,
+      )
+
+    assertTrue(coordinator.pull(isManual = true))
+
+    val postsByRemoteId =
+      rssRepository.postsWithRemoteIdPaged(limit = 50L, offset = 0L).associateBy { it.remoteId }
+    assertTrue(postsByRemoteId.getValue("1").read)
+    assertTrue(postsByRemoteId.getValue("2").read)
+    assertTrue(postsByRemoteId.getValue("3").read)
+    assertTrue(postsByRemoteId.getValue("3").bookmarked)
+    assertEquals(1L, database.readingHistoryQueries.totalReadPostsCount().executeAsOne())
   }
 }

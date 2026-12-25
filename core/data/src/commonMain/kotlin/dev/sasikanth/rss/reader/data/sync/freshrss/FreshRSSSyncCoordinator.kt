@@ -43,6 +43,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,7 +69,7 @@ class FreshRSSSyncCoordinator(
   private val widgetUpdater: WidgetUpdater,
 ) : SyncCoordinator {
   private companion object {
-    private const val ARTICLE_PAGE_SIZE = 500
+    private const val ARTICLE_PAGE_SIZE = 200
     private const val LOCAL_POSTS_PAGE_SIZE = 1000
     private const val STATUS_BATCH_SIZE = 500
     private val AUDIO_FILE_EXTENSIONS = listOf(".mp3", ".m4a", ".ogg", ".aac", ".opus", ".wav")
@@ -137,14 +139,17 @@ class FreshRSSSyncCoordinator(
       // 3. Sync Articles
       if (!isInitialSync) {
         newRemoteStreamIds.forEach { streamId ->
-          syncArticles(streamId = streamId, allowFullContentDownload = allowFullContentDownload)
+          syncArticles(streamId = streamId, allowFullContentDownload = false)
         }
       }
       val lastSyncedAt =
         refreshPolicy.fetchLastSyncedAt()?.minus(24.hours) ?: syncStartTime.minus(14.days)
       val newerThan = lastSyncedAt.epochSeconds
 
-      syncArticles(newerThan = newerThan, allowFullContentDownload = allowFullContentDownload)
+      syncArticles(
+        newerThan = newerThan,
+        allowFullContentDownload = allowFullContentDownload && !isInitialSync,
+      )
 
       // Always update lastSyncedAt after a successful sync. The 24-hour overlap
       // when fetching articles handles cases where articles might be added to
@@ -158,13 +163,16 @@ class FreshRSSSyncCoordinator(
       if (isInitialSync || (bookmarkIds - existingStarredRemoteIds).isNotEmpty()) {
         syncArticles(
           streamId = FreshRssSource.USER_STATE_STARRED,
-          allowFullContentDownload = allowFullContentDownload,
+          allowFullContentDownload = allowFullContentDownload && !isInitialSync,
         )
       }
       syncStatuses(isInitialSync = isInitialSync, bookmarkIds = bookmarkIds)
 
       if (!hasLastRefreshedAt || isInitialSync) {
         refreshPolicy.updateLastRefreshedAt()
+      }
+      if (isInitialSync) {
+        rssRepository.optimizeDatabase()
       }
 
       updateSyncState(SyncState.Complete)
@@ -562,8 +570,14 @@ class FreshRSSSyncCoordinator(
           }
           .associateBy { it.remoteId }
 
-      val postsToUpsertByFeed = mutableMapOf<String, MutableList<PostPayload>>()
-
+      val newItems =
+        mutableListOf<
+          Triple<
+            dev.sasikanth.rss.reader.core.model.remote.freshrss.ArticlePayload,
+            String,
+            dev.sasikanth.rss.reader.core.model.local.Feed,
+          >
+        >()
       items.asReversed().forEach { item ->
         val remoteId = item.id
         val postLink =
@@ -575,61 +589,70 @@ class FreshRSSSyncCoordinator(
             rssRepository.updatePostRemoteId(remoteId, localPost.id)
           }
         } else {
-          // Insert new post
           val feedRemoteId = item.origin.streamId
           val feed = existingFeeds[feedRemoteId]
-
           if (feed != null) {
-            val htmlContent =
-              withContext(dispatchersProvider.default) {
-                articleHtmlParser.parse(item.summary.content)
-              }
-            val enclosureImage =
-              item.enclosure
-                .firstOrNull {
-                  it.href.isNotBlank() && it.type?.startsWith("image/", ignoreCase = true) == true
-                }
-                ?.href
-            val audioUrl =
-              item.enclosure.firstOrNull { it.href.isNotBlank() && isAudioEnclosure(it) }?.href
-                ?: htmlContent?.audioUrl
-            val isVideoPost = UrlUtils.videoProviderName(postLink) != null
-            val fullContentResult =
-              if (
-                downloadFullContent &&
-                  postLink.isNotBlank() &&
-                  audioUrl.isNullOrBlank() &&
-                  !isVideoPost
-              ) {
-                fullArticleFetcher.fetch(postLink)
-              } else {
-                null
-              }
-            val postPayload =
-              PostPayload(
-                title = item.title,
-                link = postLink,
-                description = htmlContent?.textContent ?: "",
-                rawContent = htmlContent?.cleanedHtml ?: item.summary.content,
-                imageUrl =
-                  enclosureImage
-                    ?: UrlUtils.upgradeYouTubeThumbnail(htmlContent?.heroImage)
-                    ?: UrlUtils.youTubeThumbnail(postLink),
-                audioUrl = audioUrl,
-                date = item.published * 1000, // FreshRSS uses seconds, we use millis
-                commentsLink = null,
-                fullContent = fullContentResult?.getOrNull(),
-                fullContentUnavailable =
-                  fullContentResult?.exceptionOrNull() is FullArticleUnavailableException,
-                isDateParsedCorrectly = true,
-                remoteId = remoteId,
-                authors = normalizePostAuthors(listOf(item.author?.decodeHTMLString())),
-              )
-
-            postsToUpsertByFeed.getOrPut(feed.id) { mutableListOf() }.add(postPayload)
-            hasNewArticles = true
+            newItems.add(Triple(item, postLink, feed))
           }
         }
+      }
+
+      val parsedContents =
+        if (newItems.isNotEmpty()) {
+          withContext(dispatchersProvider.default) {
+            newItems
+              .map { (item, _, _) -> async { articleHtmlParser.parse(item.summary.content) } }
+              .awaitAll()
+          }
+        } else {
+          emptyList()
+        }
+
+      val postsToUpsertByFeed = mutableMapOf<String, MutableList<PostPayload>>()
+      newItems.forEachIndexed { index, (item, postLink, feed) ->
+        val remoteId = item.id
+        val htmlContent = parsedContents[index]
+        val enclosureImage =
+          item.enclosure
+            .firstOrNull {
+              it.href.isNotBlank() && it.type?.startsWith("image/", ignoreCase = true) == true
+            }
+            ?.href
+        val audioUrl =
+          item.enclosure.firstOrNull { it.href.isNotBlank() && isAudioEnclosure(it) }?.href
+            ?: htmlContent?.audioUrl
+        val isVideoPost = UrlUtils.videoProviderName(postLink) != null
+        val fullContentResult =
+          if (
+            downloadFullContent && postLink.isNotBlank() && audioUrl.isNullOrBlank() && !isVideoPost
+          ) {
+            fullArticleFetcher.fetch(postLink)
+          } else {
+            null
+          }
+        val postPayload =
+          PostPayload(
+            title = item.title,
+            link = postLink,
+            description = htmlContent?.textContent ?: "",
+            rawContent = htmlContent?.cleanedHtml ?: item.summary.content,
+            imageUrl =
+              enclosureImage
+                ?: UrlUtils.upgradeYouTubeThumbnail(htmlContent?.heroImage)
+                ?: UrlUtils.youTubeThumbnail(postLink),
+            audioUrl = audioUrl,
+            date = item.published * 1000, // FreshRSS uses seconds, we use millis
+            commentsLink = null,
+            fullContent = fullContentResult?.getOrNull(),
+            fullContentUnavailable =
+              fullContentResult?.exceptionOrNull() is FullArticleUnavailableException,
+            isDateParsedCorrectly = true,
+            remoteId = remoteId,
+            authors = normalizePostAuthors(listOf(item.author?.decodeHTMLString())),
+          )
+
+        postsToUpsertByFeed.getOrPut(feed.id) { mutableListOf() }.add(postPayload)
+        hasNewArticles = true
       }
 
       postsToUpsertByFeed.forEach { (feedId, posts) ->
