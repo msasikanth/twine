@@ -29,6 +29,7 @@ import dev.sasikanth.rss.reader.core.base.widget.di.WidgetPlatformComponent
 import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.utils.NewArticleNotifier
@@ -49,6 +50,8 @@ abstract class ApplicationComponent(@get:Provides val context: Context) :
   abstract val rssRepository: RssRepository
 
   abstract val settingsRepository: SettingsRepository
+
+  abstract val userRepository: UserRepository
 
   abstract val syncCoordinator: SyncCoordinator
 

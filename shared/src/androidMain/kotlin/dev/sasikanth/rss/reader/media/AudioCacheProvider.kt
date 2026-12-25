@@ -22,5 +22,9 @@ import androidx.media3.datasource.cache.Cache
 
 @UnstableApi
 object AudioCacheProvider {
-  lateinit var cache: Cache
+  @Volatile var cacheProvider: (() -> Cache)? = null
+
+  val cache: Cache by lazy {
+    requireNotNull(cacheProvider) { "AudioCacheProvider.cacheProvider is not initialized" }.invoke()
+  }
 }

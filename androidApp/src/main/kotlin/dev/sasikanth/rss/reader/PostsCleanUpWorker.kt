@@ -20,7 +20,6 @@ package dev.sasikanth.rss.reader
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
@@ -45,11 +44,7 @@ class PostsCleanUpWorker(
     const val TAG = "POSTS_CLEAN_UP"
 
     fun periodicRequest(): PeriodicWorkRequest {
-      val constraints =
-        Constraints.Builder()
-          .setRequiredNetworkType(NetworkType.CONNECTED)
-          .setRequiresBatteryNotLow(true)
-          .build()
+      val constraints = Constraints.Builder().setRequiresBatteryNotLow(true).build()
 
       return PeriodicWorkRequestBuilder<PostsCleanUpWorker>(repeatInterval = Duration.ofDays(1))
         .setConstraints(constraints)
