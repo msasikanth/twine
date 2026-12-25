@@ -54,7 +54,7 @@ actual class DriverFactory(private val codeMigrations: Array<AfterVersion>) {
       DatabaseConfiguration.Lifecycle(
         onCreateConnection = { connection ->
           connection.rawExecSql(
-            "PRAGMA temp_store = MEMORY; PRAGMA mmap_size = 67108864; PRAGMA cache_size = -16000;"
+            "PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16000; PRAGMA optimize = 0x10002;"
           )
         }
       )
@@ -66,6 +66,7 @@ actual class DriverFactory(private val codeMigrations: Array<AfterVersion>) {
           version = ReaderDatabase.Schema.version.toInt(),
           journalMode = JournalMode.WAL,
           create = { connection ->
+            connection.rawExecSql("PRAGMA auto_vacuum = INCREMENTAL;")
             wrapConnection(connection) { ReaderDatabase.Schema.create(it) }
           },
           upgrade = { connection, oldVersion, newVersion ->

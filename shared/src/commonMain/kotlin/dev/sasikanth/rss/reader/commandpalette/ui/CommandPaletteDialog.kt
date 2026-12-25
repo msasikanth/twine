@@ -108,6 +108,7 @@ import dev.sasikanth.rss.reader.resources.icons.LightAndDarkMode
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.MonitorHeart
 import dev.sasikanth.rss.reader.resources.icons.Newsstand
+import dev.sasikanth.rss.reader.resources.icons.Notes
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
@@ -122,6 +123,7 @@ import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
 import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
+import dev.sasikanth.rss.reader.utils.formatPrimaryShiftShortcut
 import dev.sasikanth.rss.reader.utils.formatPrimaryShortcut
 import dev.sasikanth.rss.reader.utils.matchesPrimaryShortcut
 import org.jetbrains.compose.resources.stringResource
@@ -146,6 +148,7 @@ import twine.shared.generated.resources.commandToggleReadStatus
 import twine.shared.generated.resources.discoveryTitle
 import twine.shared.generated.resources.downloads
 import twine.shared.generated.resources.feedHealthTitle
+import twine.shared.generated.resources.highlightsTitle
 import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.keyboardShortcutsAddFeed
 import twine.shared.generated.resources.keyboardShortcutsOpenInBrowser
@@ -156,6 +159,7 @@ import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.pause
 import twine.shared.generated.resources.play
 import twine.shared.generated.resources.postsSearchHint
+import twine.shared.generated.resources.readerFindInArticle
 import twine.shared.generated.resources.readerOpenCurrentEpisode
 import twine.shared.generated.resources.readerSettings
 import twine.shared.generated.resources.screenHome
@@ -601,6 +605,7 @@ private fun rememberStaticCommandPaletteEntries(
   val searchLabel = stringResource(Res.string.postsSearchHint)
   val discoveryLabel = stringResource(Res.string.discoveryTitle)
   val bookmarksLabel = stringResource(Res.string.bookmarks)
+  val highlightsLabel = stringResource(Res.string.highlightsTitle)
   val downloadsLabel = stringResource(Res.string.downloads)
   val insightsLabel = stringResource(Res.string.insights)
   val settingsLabel = stringResource(Res.string.settings)
@@ -626,6 +631,7 @@ private fun rememberStaticCommandPaletteEntries(
   val openInBrowserLabel = stringResource(Res.string.keyboardShortcutsOpenInBrowser)
   val readerSettingsLabel = stringResource(Res.string.readerSettings)
   val toggleFullArticleLabel = stringResource(Res.string.cdLoadFullArticle)
+  val findInArticleLabel = stringResource(Res.string.readerFindInArticle)
 
   return remember(
     menuState.isSideNavigationAvailable,
@@ -638,6 +644,7 @@ private fun rememberStaticCommandPaletteEntries(
     searchLabel,
     discoveryLabel,
     bookmarksLabel,
+    highlightsLabel,
     downloadsLabel,
     insightsLabel,
     settingsLabel,
@@ -658,6 +665,7 @@ private fun rememberStaticCommandPaletteEntries(
     openInBrowserLabel,
     readerSettingsLabel,
     toggleFullArticleLabel,
+    findInArticleLabel,
   ) {
     buildList {
       add(
@@ -675,7 +683,7 @@ private fun rememberStaticCommandPaletteEntries(
           icon = TwineIcons.Search,
           title = searchLabel,
           keywords = listOf("find", "articles"),
-          shortcutLabel = formatPrimaryShortcut("F"),
+          shortcutLabel = formatPrimaryShiftShortcut("F"),
         )
       )
       add(
@@ -694,6 +702,14 @@ private fun rememberStaticCommandPaletteEntries(
           title = bookmarksLabel,
           keywords = listOf("saved", "starred", "favorites"),
           shortcutLabel = formatPrimaryShortcut("3"),
+        )
+      )
+      add(
+        CommandPaletteEntry.Destination(
+          command = AppCommand.GoHighlights,
+          icon = TwineIcons.Notes,
+          title = highlightsLabel,
+          keywords = listOf("notes", "annotations", "quotes", "export"),
         )
       )
       add(
@@ -821,6 +837,15 @@ private fun rememberStaticCommandPaletteEntries(
             title = toggleFullArticleLabel,
             keywords = listOf("full", "article", "reader", "content", "fetch"),
             shortcutLabel = "F",
+          )
+        )
+        add(
+          CommandPaletteEntry.Action(
+            command = AppCommand.ReaderFindInArticle,
+            icon = TwineIcons.Search,
+            title = findInArticleLabel,
+            keywords = listOf("find", "search", "article", "page"),
+            shortcutLabel = formatPrimaryShortcut("F"),
           )
         )
       }

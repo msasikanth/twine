@@ -53,4 +53,5 @@ data class Feed(
   val isPaused: Boolean = false,
   val etag: String? = null,
   val lastModified: String? = null,
+  val retryAfter: Instant? = null,
 ) : Source

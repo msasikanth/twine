@@ -35,6 +35,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_FEATURED_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_FEED_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_GOOGLEPLAY_IMAGE
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_GUID
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_AUTHOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_DURATION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_IMAGE
@@ -63,6 +64,7 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
 
     var title: String? = null
     var link: String? = null
+    var guid: String? = null
     var description: String? = null
     var itunesImage: String? = null
     var podcastImages: String? = null
@@ -178,6 +180,7 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
 
     var title: String? = null
     var link: String? = null
+    var guid: String? = null
     var rawDescription: String? = null
     var rawContentEncoded: String? = null
     var mediaGroupDescription: String? = null
@@ -209,6 +212,9 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
         }
         link.isNullOrBlank() && (name == TAG_LINK || name == TAG_URL) -> {
           link = parser.nextText()
+        }
+        guid.isNullOrBlank() && name == TAG_GUID -> {
+          guid = parser.nextText()
         }
         name == TAG_ENCLOSURE -> {
           val enclosureType = parser.getAttributeValue(parser.namespace, ATTR_TYPE)
@@ -363,6 +369,7 @@ class RSSContentParser(override val articleHtmlParser: ArticleHtmlParser) : XmlC
       chaptersUrl = chaptersUrl,
       chapters = chapters,
       authors = resolvedAuthors,
+      guid = guid,
     )
   }
 }

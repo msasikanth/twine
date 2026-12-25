@@ -23,6 +23,7 @@ import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.Query
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SearchContentType
 import dev.sasikanth.rss.reader.core.model.local.SearchDateRange
@@ -37,6 +38,8 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
@@ -71,6 +74,14 @@ class PostSearchFullTextTest {
   private lateinit var repository: RssRepository
   private lateinit var postContentRepository: PostContentRepository
   private lateinit var backfillCoordinator: SearchIndexBackfillCoordinator
+  private var widgetUpdates = 0
+
+  private val trackingWidgetUpdater =
+    object : WidgetUpdater {
+      override fun updateUnreadWidget() {
+        widgetUpdates++
+      }
+    }
 
   @OptIn(ExperimentalCoroutinesApi::class)
   private val testDispatchersProvider =
@@ -97,10 +108,15 @@ class PostSearchFullTextTest {
     database = createDatabase(driver)
     val transactionRunner = TransactionRunner(database)
     val readingTimeCalculator = ReadingTimeCalculator(testDispatchersProvider)
+    widgetUpdates = 0
     backfillCoordinator =
       SearchIndexBackfillCoordinator(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = trackingWidgetUpdater,
         transactionRunner = transactionRunner,
         sqlDriver = driver,
         readingTimeCalculator = readingTimeCalculator,
@@ -110,6 +126,10 @@ class PostSearchFullTextTest {
       PostContentRepository(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = trackingWidgetUpdater,
         transactionRunner = transactionRunner,
         searchIndexBackfillCoordinator = backfillCoordinator,
         dispatcherProvider = testDispatchersProvider,
@@ -415,6 +435,19 @@ class PostSearchFullTextTest {
     migDriver.execute(
       null,
       """
+      CREATE TABLE blockedWord (
+        id TEXT NOT NULL PRIMARY KEY,
+        content TEXT NOT NULL,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        updatedAt INTEGER NOT NULL DEFAULT 0
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
       CREATE TABLE postContent (
         id TEXT NOT NULL PRIMARY KEY,
         feedContent TEXT,
@@ -469,6 +502,10 @@ class PostSearchFullTextTest {
       SearchIndexBackfillCoordinator(
         postContentQueries = migratedDb.postContentQueries,
         postSearchFTSQueries = migratedDb.postSearchFTSQueries,
+        blockedWordsQueries = migratedDb.blockedWordsQueries,
+        postQueries = migratedDb.postQueries,
+        feedGroupFeedQueries = migratedDb.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
         transactionRunner = tx,
         sqlDriver = migDriver,
         readingTimeCalculator = calc,
@@ -855,6 +892,19 @@ class PostSearchFullTextTest {
     migDriver.execute(
       null,
       """
+      CREATE TABLE blockedWord (
+        id TEXT NOT NULL PRIMARY KEY,
+        content TEXT NOT NULL,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        updatedAt INTEGER NOT NULL DEFAULT 0
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
       CREATE TABLE postContent (
         id TEXT NOT NULL PRIMARY KEY,
         feedContent TEXT,
@@ -940,6 +990,10 @@ class PostSearchFullTextTest {
       SearchIndexBackfillCoordinator(
         postContentQueries = migratedDb.postContentQueries,
         postSearchFTSQueries = migratedDb.postSearchFTSQueries,
+        blockedWordsQueries = migratedDb.blockedWordsQueries,
+        postQueries = migratedDb.postQueries,
+        feedGroupFeedQueries = migratedDb.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
         transactionRunner = tx,
         sqlDriver = migDriver,
         readingTimeCalculator = calc,
@@ -1031,6 +1085,7 @@ class PostSearchFullTextTest {
           updatedAtAdapter = dateAdapter,
           syncedAtAdapter = dateAdapter,
           flagsAdapter = PostFlagsAdapter,
+          bookmarkUpdatedAtAdapter = dateAdapter,
         ),
       feedAdapter =
         Feed.Adapter(
@@ -1040,6 +1095,7 @@ class PostSearchFullTextTest {
           lastUpdatedAtAdapter = dateAdapter,
           lastFetchAttemptAtAdapter = dateAdapter,
           lastSuccessfulFetchAtAdapter = dateAdapter,
+          retryAfterAdapter = dateAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(
@@ -1058,6 +1114,15 @@ class PostSearchFullTextTest {
           updatedAtAdapter = dateAdapter,
           lastUsedAtAdapter = dateAdapter,
         ),
+      postHighlightAdapter =
+        PostHighlight.Adapter(
+          colorAdapter = EnumColumnAdapter(),
+          contentSourceAdapter = EnumColumnAdapter(),
+          createdAtAdapter = dateAdapter,
+          updatedAtAdapter = dateAdapter,
+        ),
+      postNoteAdapter =
+        PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
     )
   }
 
@@ -1068,6 +1133,7 @@ class PostSearchFullTextTest {
   ): RssRepository {
     return RssRepository(
       transactionRunner = transactionRunner,
+      sqlDriver = driver,
       feedQueries = db.feedQueries,
       postQueries = db.postQueries,
       postContentQueries = db.postContentQueries,
@@ -1078,6 +1144,7 @@ class PostSearchFullTextTest {
       appConfigQueries = db.appConfigQueries,
       readingHistoryQueries = db.readingHistoryQueries,
       savedSearchQueries = db.savedSearchQueries,
+      postAnnotationQueries = database.postAnnotationQueries,
       readingTimeCalculator = readingTimeCalculator,
       widgetUpdater = NoopWidgetUpdater,
       dispatchersProvider = testDispatchersProvider,
@@ -1113,6 +1180,8 @@ class PostSearchFullTextTest {
           feedQueries = db.feedQueries,
           postQueries = db.postQueries,
           blockedWordsQueries = db.blockedWordsQueries,
+          postSearchFTSQueries = db.postSearchFTSQueries,
+          feedGroupFeedQueries = db.feedGroupFeedQueries,
           transactionRunner = transactionRunner,
           widgetUpdater = NoopWidgetUpdater,
           dispatchersProvider = testDispatchersProvider,
@@ -1243,6 +1312,19 @@ class PostSearchFullTextTest {
     migDriver.execute(
       null,
       """
+      CREATE TABLE blockedWord (
+        id TEXT NOT NULL PRIMARY KEY,
+        content TEXT NOT NULL,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        updatedAt INTEGER NOT NULL DEFAULT 0
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
       CREATE TABLE postContent (
         id TEXT NOT NULL PRIMARY KEY,
         feedContent TEXT,
@@ -1348,6 +1430,10 @@ class PostSearchFullTextTest {
       SearchIndexBackfillCoordinator(
         postContentQueries = migratedDb.postContentQueries,
         postSearchFTSQueries = migratedDb.postSearchFTSQueries,
+        blockedWordsQueries = migratedDb.blockedWordsQueries,
+        postQueries = migratedDb.postQueries,
+        feedGroupFeedQueries = migratedDb.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
         transactionRunner = tx,
         sqlDriver = migDriver,
         readingTimeCalculator = calc,
@@ -1440,6 +1526,106 @@ class PostSearchFullTextTest {
       lastFetchAttemptAt = null,
       lastSuccessfulFetchAt = null,
     )
+  }
+
+  @Test
+  fun hiddenPostsRemainVisibleInSearchAndFilteredPosts() = runTest {
+    val postDate = Instant.fromEpochMilliseconds(1_000_000L)
+    insertFeed(id = "f1", createdAt = postDate)
+    insertPost(
+      id = "p-hidden",
+      sourceId = "f1",
+      title = "Hidden quantum article",
+      description = "Deep dive into quantum computing",
+      postDate = postDate,
+    )
+    database.postQueries.markPostAsBlocked(id = "p-hidden")
+
+    val searchResults =
+      database.postSearchFTSQueries
+        .search(
+          searchQuery = "quantum",
+          isSourceIdsEmpty = true,
+          sourceIds = emptyList(),
+          onlyBookmarked = 0L,
+          readStatus = 0L,
+          sessionPostIds = emptyList(),
+          contentType = -1L,
+          dateAfter = null,
+          dateBefore = null,
+          authorNormalized = "",
+          sortOrder = "relevance",
+          limit = 10L,
+          offset = 0L,
+        )
+        .executeAsList()
+    assertEquals(listOf("p-hidden"), searchResults.map { it.id })
+
+    val filtered =
+      database.postSearchFTSQueries
+        .filteredPosts(
+          isSourceIdsEmpty = true,
+          sourceIds = emptyList(),
+          onlyBookmarked = 0L,
+          readStatus = 0L,
+          sessionPostIds = emptyList(),
+          contentType = -1L,
+          dateAfter = null,
+          dateBefore = null,
+          authorNormalized = "",
+          sortOrder = "newest",
+          limit = 10L,
+          offset = 0L,
+        )
+        .executeAsList()
+    assertEquals(listOf("p-hidden"), filtered.map { it.id })
+  }
+
+  @Test
+  fun backfillReconcilesBodyAndAuthorContentFilters() = runTest {
+    val now = Instant.fromEpochMilliseconds(1_000_000L)
+    insertFeed(id = "f1", createdAt = now)
+    insertPost(
+      id = "p-body-match",
+      sourceId = "f1",
+      title = "Regular headline",
+      description = "Short teaser",
+      postDate = now,
+    )
+    database.postContentQueries.upsert(
+      id = "p-body-match",
+      feedContent = "<p>Hidden secretbodyphrase inside full feed text</p>",
+      feedContentLen = 50L,
+      articleContent = null,
+      createdAt = now,
+      feedContentReadingTime = 1L,
+      articleContentReadingTime = null,
+      chaptersUrl = null,
+      chaptersJson = null,
+      authors = encodePostAuthors(listOf("Target Author")),
+      searchIndexVersion = 0L,
+      articleContentUnavailable = false,
+    )
+    database.postContentQueries.markSearchIndexed(version = 0L, ids = listOf("p-body-match"))
+    database.blockedWordsQueries.upsert(
+      id = "00000000-0000-0000-0000-000000000099",
+      content = "secretbodyphrase",
+      targets = "Body",
+      matchWholeWord = false,
+      isGlobal = true,
+      feedIds = "",
+      groupIds = "",
+      updatedAt = now,
+    )
+
+    val beforeFlags = repository.postOrNull("p-body-match")!!.flags
+    assertEquals(emptySet(), beforeFlags)
+
+    backfillCoordinator.backfillAll(batchSize = 10L, interBatchDelayMs = 0L)
+
+    val afterFlags = repository.postOrNull("p-body-match")!!.flags
+    assertEquals(setOf(dev.sasikanth.rss.reader.core.model.local.PostFlag.Hidden), afterFlags)
+    assertEquals(1, widgetUpdates)
   }
 
   private fun insertPost(

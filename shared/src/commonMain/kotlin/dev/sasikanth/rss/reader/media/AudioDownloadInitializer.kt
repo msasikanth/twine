@@ -22,8 +22,10 @@ import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.initializers.Initializer
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,7 +52,10 @@ class AudioDownloadInitializer(
       }
     }
 
-    scope.launch { audioDownloadManager.reconcileOnStartup() }
+    scope.launch {
+      delay(1500.milliseconds)
+      audioDownloadManager.reconcileOnStartup()
+    }
 
     scope.launch {
       var previousFiles: Set<String>? = null

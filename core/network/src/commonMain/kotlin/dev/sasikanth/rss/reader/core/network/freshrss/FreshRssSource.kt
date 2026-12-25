@@ -353,14 +353,28 @@ class FreshRssSource(
 
   private suspend fun fetchIds(state: String, excludeState: String? = null): List<String> =
     withContext(dispatchersProvider.io) {
-      authenticatedHttpClient()
-        .get(Reader.ItemIds(state = state, excludeState = excludeState))
-        .body<ItemIds>()
-        .itemRefs
-        .map { (id) ->
-          return@map toIdString(id)
-        }
+      val collected = mutableListOf<String>()
+      var continuation: String? = null
+      var page = 0
+      do {
+        val payload =
+          authenticatedHttpClient()
+            .get(
+              Reader.ItemIds(
+                state = state,
+                excludeState = excludeState,
+                continuation = continuation?.takeIf { it.isNotBlank() },
+              )
+            )
+            .body<ItemIds>()
+        payload.itemRefs.forEach { (id) -> collected.add(toIdString(id)) }
+        continuation = payload.continuation?.takeIf { it.isNotBlank() }
+        page++
+      } while (continuation != null && payload.itemRefs.isNotEmpty() && page < MAX_ITEM_ID_PAGES)
+      collected
     }
+
+  private val MAX_ITEM_ID_PAGES = 50
 
   suspend fun authenticatedHttpClient(): HttpClient {
     return httpClientMutex.withLock {

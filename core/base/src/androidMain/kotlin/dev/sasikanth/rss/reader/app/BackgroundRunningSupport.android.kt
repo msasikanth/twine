@@ -15,8 +15,6 @@
  *
  */
 
-package dev.sasikanth.rss.reader.bookmarks
+package dev.sasikanth.rss.reader.app
 
-sealed interface BookmarksEffect
-
-data class OpenLink(val link: String) : BookmarksEffect
+actual val isBackgroundRunningSupported: Boolean = false

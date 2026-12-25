@@ -83,6 +83,7 @@ class JsonFeedParserTest {
                 date = 1740734100000,
                 commentsLink = null,
                 isDateParsedCorrectly = true,
+                guid = "2025-001",
               ),
               PostPayload(
                 title = "AI Ethics Frameworks: A Comparative Analysis",
@@ -104,6 +105,7 @@ class JsonFeedParserTest {
                 date = 1739629800000,
                 commentsLink = null,
                 isDateParsedCorrectly = true,
+                guid = "2025-002",
               ),
               PostPayload(
                 title = "The Rise of Edge Computing",
@@ -117,6 +119,7 @@ class JsonFeedParserTest {
                 date = 1738410300000,
                 commentsLink = null,
                 isDateParsedCorrectly = true,
+                guid = "2025-003",
               ),
               PostPayload(
                 title = "Sustainable Tech: Green Innovations in Silicon Valley",
@@ -138,6 +141,7 @@ class JsonFeedParserTest {
                 date = 1737388800000,
                 commentsLink = null,
                 isDateParsedCorrectly = true,
+                guid = "2025-004",
               ),
             )
             .asFlow(),

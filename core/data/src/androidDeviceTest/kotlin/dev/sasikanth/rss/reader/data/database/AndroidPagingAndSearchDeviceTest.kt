@@ -26,6 +26,7 @@ import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.Query
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.cash.sqldelight.paging3.QueryPagingSource
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
@@ -102,6 +103,7 @@ class AndroidPagingAndSearchDeviceTest {
           updatedAtAdapter = dateAdapter,
           syncedAtAdapter = dateAdapter,
           flagsAdapter = PostFlagsAdapter,
+          bookmarkUpdatedAtAdapter = dateAdapter,
         ),
       feedAdapter =
         Feed.Adapter(
@@ -111,6 +113,7 @@ class AndroidPagingAndSearchDeviceTest {
           lastUpdatedAtAdapter = dateAdapter,
           lastFetchAttemptAtAdapter = dateAdapter,
           lastSuccessfulFetchAtAdapter = dateAdapter,
+          retryAfterAdapter = dateAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(
@@ -129,6 +132,15 @@ class AndroidPagingAndSearchDeviceTest {
           updatedAtAdapter = dateAdapter,
           lastUsedAtAdapter = dateAdapter,
         ),
+      postHighlightAdapter =
+        PostHighlight.Adapter(
+          colorAdapter = EnumColumnAdapter(),
+          contentSourceAdapter = EnumColumnAdapter(),
+          createdAtAdapter = dateAdapter,
+          updatedAtAdapter = dateAdapter,
+        ),
+      postNoteAdapter =
+        PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
     )
   }
 
@@ -220,6 +232,13 @@ class AndroidPagingAndSearchDeviceTest {
         SearchIndexBackfillCoordinator(
           postContentQueries = db.postContentQueries,
           postSearchFTSQueries = db.postSearchFTSQueries,
+          blockedWordsQueries = db.blockedWordsQueries,
+          postQueries = db.postQueries,
+          feedGroupFeedQueries = db.feedGroupFeedQueries,
+          widgetUpdater =
+            object : WidgetUpdater {
+              override fun updateUnreadWidget() = Unit
+            },
           transactionRunner = TransactionRunner(db),
           sqlDriver = driver,
           readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),

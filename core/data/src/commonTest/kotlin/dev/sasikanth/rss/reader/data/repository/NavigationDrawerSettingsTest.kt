@@ -78,6 +78,7 @@ class NavigationDrawerSettingsTest {
     val customOrder =
       listOf(
         DrawerNavigationItem.Bookmarks,
+        DrawerNavigationItem.Highlights,
         DrawerNavigationItem.Search,
         DrawerNavigationItem.Insights,
         DrawerNavigationItem.Discovery,
@@ -99,6 +100,7 @@ class NavigationDrawerSettingsTest {
       listOf(
         DrawerNavigationItem.Insights,
         DrawerNavigationItem.Bookmarks,
+        DrawerNavigationItem.Highlights,
         DrawerNavigationItem.Search,
         DrawerNavigationItem.Discovery,
         DrawerNavigationItem.Downloads,
@@ -158,10 +160,46 @@ class NavigationDrawerSettingsTest {
         DrawerNavigationItem.Insights,
         DrawerNavigationItem.Search,
         DrawerNavigationItem.Discovery,
+        DrawerNavigationItem.Highlights,
         DrawerNavigationItem.Downloads,
       ),
       config.order,
     )
     assertEquals(setOf(DrawerNavigationItem.Downloads), config.hiddenItems)
+  }
+
+  @Test
+  fun updateConfigAtomicallyPersistsAndClearsDefaultKeys() = runTest {
+    val dataStore = InMemoryPreferencesDataStore()
+    val repository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    val customOrder =
+      listOf(
+        DrawerNavigationItem.Bookmarks,
+        DrawerNavigationItem.Highlights,
+        DrawerNavigationItem.Search,
+        DrawerNavigationItem.Discovery,
+        DrawerNavigationItem.Downloads,
+        DrawerNavigationItem.Insights,
+      )
+    val customConfig =
+      NavigationDrawerConfig(
+        order = customOrder,
+        hiddenItems = setOf(DrawerNavigationItem.Discovery, DrawerNavigationItem.Insights),
+      )
+
+    repository.updateNavigationDrawerConfig(customConfig)
+
+    val saved = repository.navigationDrawerConfig.first()
+    assertEquals(customConfig, saved)
+    assertTrue(saved.isCustomized)
+
+    repository.updateNavigationDrawerConfig(NavigationDrawerConfig.Default)
+
+    val restored = repository.navigationDrawerConfig.first()
+    assertEquals(NavigationDrawerConfig.Default, restored)
+    assertFalse(restored.isCustomized)
+    val prefs = dataStore.data.first()
+    assertNull(prefs[stringPreferencesKey("pref_navigation_drawer_order")])
+    assertNull(prefs[stringPreferencesKey("pref_navigation_drawer_hidden_items")])
   }
 }

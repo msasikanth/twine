@@ -21,6 +21,7 @@ CREATE TABLE post(
   audioProgress INTEGER NOT NULL DEFAULT 0,
   audioDuration INTEGER NOT NULL DEFAULT 0,
   contentType INTEGER NOT NULL DEFAULT 0,
+  bookmarkUpdatedAt INTEGER AS Instant DEFAULT NULL,
   PRIMARY KEY (id, sourceId),
   FOREIGN KEY(sourceId) REFERENCES feed(id)
 );
@@ -31,27 +32,19 @@ CREATE TABLE unreadSessionPost(
 
 CREATE TRIGGER IF NOT EXISTS delete_post_content_AFTER_DELETE
 AFTER DELETE ON post
+WHEN NOT EXISTS (SELECT 1 FROM post WHERE id = old.id)
 BEGIN
   DELETE FROM postContent WHERE id = old.id;
 END;
 
-CREATE INDEX post_date_index ON post (postDate);
-CREATE INDEX post_createdAt_index ON post (createdAt);
 CREATE INDEX post_sourceId_index ON post (sourceId);
-
-CREATE INDEX post_all_posts_latest_index ON post(postDate DESC, createdAt DESC);
-CREATE INDEX post_all_posts_oldest_index ON post(postDate ASC, createdAt ASC);
-CREATE INDEX post_all_posts_added_latest_index ON post(createdAt DESC, postDate DESC);
-CREATE INDEX post_all_posts_added_oldest_index ON post(createdAt ASC, postDate ASC);
 
 CREATE INDEX post_remoteId_index ON post(remoteId) WHERE remoteId IS NOT NULL;
 CREATE INDEX post_link_index ON post(link);
 CREATE INDEX post_sync_index ON post(updatedAt, syncedAt) WHERE remoteId IS NOT NULL;
-CREATE INDEX post_bookmarked_index ON post(id) WHERE (flags & 1) != 0;
+CREATE INDEX post_bookmarked_date_index ON post(postDate DESC, id DESC) WHERE (flags & 1) != 0;
 CREATE INDEX post_read_index ON post(id) WHERE (flags & 2) != 0;
 
-CREATE INDEX post_unread_by_source_date_index ON post(sourceId, postDate) WHERE (flags & 2) == 0;
-CREATE INDEX post_unread_by_date_index ON post(postDate) WHERE (flags & 2) == 0;
 CREATE INDEX post_read_by_date_index ON post(postDate) WHERE (flags & 2) != 0;
 CREATE INDEX post_read_by_source_date_index ON post(sourceId, postDate) WHERE (flags & 2) != 0;
 
@@ -61,6 +54,9 @@ CREATE INDEX post_unblocked_latest_index ON post(postDate DESC, createdAt DESC, 
 CREATE INDEX post_unblocked_oldest_index ON post(postDate ASC, createdAt ASC, id ASC) WHERE (flags & 4) = 0;
 CREATE INDEX post_unblocked_added_latest_index ON post(createdAt DESC, postDate DESC, id DESC) WHERE (flags & 4) = 0;
 CREATE INDEX post_unblocked_added_oldest_index ON post(createdAt ASC, postDate ASC, id ASC) WHERE (flags & 4) = 0;
+CREATE INDEX post_date_index ON post(postDate);
+CREATE INDEX post_unread_unblocked_date_index ON post(postDate DESC, createdAt DESC, id DESC, sourceId) WHERE (flags & 2) = 0 AND (flags & 4) = 0;
+CREATE INDEX post_unread_unblocked_added_index ON post(createdAt DESC, postDate DESC, id DESC, sourceId) WHERE (flags & 2) = 0 AND (flags & 4) = 0;
 CREATE INDEX post_dirty_sync_index ON post(sourceId, id) WHERE remoteId IS NOT NULL AND updatedAt > syncedAt;
 CREATE INDEX post_missing_seed_color_index ON post(postDate DESC) WHERE imageUrl IS NOT NULL AND seedColor IS NULL;
 CREATE INDEX post_content_type_date_index ON post(contentType, postDate DESC) WHERE contentType != 0 AND (flags & 4) = 0;
@@ -71,29 +67,89 @@ UPDATE post SET flags = flags | 4 WHERE id = :id;
 markPostAsUnblocked:
 UPDATE post SET flags = flags & ~4 WHERE id = :id;
 
-blockPostsWithWord:
-UPDATE post
-SET flags = flags | 4
-WHERE (instr(lower(title), :word) > 0 OR instr(lower(description), :word) > 0)
-  AND (flags & 4) == 0;
+activePostIdsAfter:
+SELECT DISTINCT post.id
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE feed.isDeleted = 0
+  AND (:afterId IS NULL OR post.id > :afterId)
+ORDER BY post.id ASC
+LIMIT :limit;
 
-blockedPosts:
-SELECT id, title, description, flags FROM post WHERE (flags & 4) != 0;
+activePostIdsForFeeds:
+SELECT DISTINCT post.id
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE feed.isDeleted = 0
+  AND post.sourceId IN :feedIds;
 
-unblockPosts:
-UPDATE post
-SET flags = flags & ~4
-WHERE id IN :ids;
+sharedActivePostIdsForFeeds:
+SELECT DISTINCT p1.id
+FROM post p1
+INNER JOIN post p2 ON p1.id = p2.id AND p1.sourceId != p2.sourceId
+INNER JOIN feed f2 ON p2.sourceId = f2.id
+WHERE p1.sourceId IN :feedIds
+  AND f2.isDeleted = 0;
 
-otherSourcePostsByIds:
+postRowsByIds:
+SELECT
+  post.rowid AS rowId,
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.flags AS flags,
+  COALESCE(post_search.body, '') AS body
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postSearchRow ON postSearchRow.postId = post.id
+LEFT JOIN post_search ON post_search.rowid = postSearchRow.ftsRowId
+WHERE post.id IN :ids AND feed.isDeleted = 0;
+
+postRowsByIdsWithoutBody:
+SELECT
+  post.rowid AS rowId,
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.flags AS flags
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE post.id IN :ids AND feed.isDeleted = 0;
+
+hiddenPostRowIdsByIds:
+SELECT post.rowid AS rowId
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE post.id IN :ids
+  AND feed.isDeleted = 0
+  AND (post.flags & 4) != 0;
+
+postTextForFeedByIds:
 SELECT id, title, description
 FROM post
-WHERE id IN :ids AND sourceId != :sourceId;
+WHERE sourceId = :sourceId AND id IN :ids;
 
-otherSourcePostsById:
-SELECT title, description
+postUpdatedAtByIds:
+SELECT id, sourceId, updatedAt
 FROM post
-WHERE id = :id AND sourceId != :sourceId;
+WHERE id IN :ids;
+
+setPostsBlockedByRowIds:
+UPDATE post
+SET flags = flags | 4
+WHERE rowid IN :rowIds AND (flags & 4) == 0;
+
+setPostsUnblockedByRowIds:
+UPDATE post
+SET flags = flags & ~4
+WHERE rowid IN :rowIds AND (flags & 4) != 0;
+
+unblockAllPosts:
+UPDATE post
+SET flags = flags & ~4
+WHERE (flags & 4) != 0;
 
 CREATE TRIGGER inherit_flags_on_insert
 AFTER INSERT ON post
@@ -101,35 +157,15 @@ FOR EACH ROW
 BEGIN
   UPDATE post
   SET flags = (
-    SELECT flags | new.flags FROM post
+    SELECT (flags & ~4) | new.flags FROM post
     WHERE id = new.id AND sourceId != new.sourceId
     LIMIT 1
-  ) | CASE WHEN EXISTS (
-    SELECT 1 FROM post
-    WHERE id = new.id AND sourceId != new.sourceId AND (flags & 4) != 0
-  ) THEN 4 ELSE 0 END
+  )
   WHERE id = new.id AND sourceId = new.sourceId
   AND EXISTS (
     SELECT 1 FROM post
     WHERE id = new.id AND sourceId != new.sourceId
   );
-
-  UPDATE post
-  SET flags = flags | 4
-  WHERE (new.flags & 4) != 0
-    AND id = new.id
-    AND sourceId != new.sourceId
-    AND (flags & 4) == 0;
-END;
-
-CREATE TRIGGER sync_hidden_flag_on_update
-AFTER UPDATE OF flags ON post
-FOR EACH ROW
-WHEN (old.flags & 4) != (new.flags & 4)
-BEGIN
-  UPDATE post
-  SET flags = (flags & ~4) | (new.flags & 4)
-  WHERE id = new.id AND sourceId != new.sourceId AND (flags & 4) != (new.flags & 4);
 END;
 
 upsert:
@@ -169,20 +205,6 @@ UPDATE SET
     END,
     contentType = excluded.contentType,
     postDate = CASE WHEN :isDateParsedCorrectly == 1 AND postDate < excluded.postDate THEN excluded.postDate ELSE postDate END,
-    flags = (post.flags & ~4) | (excluded.flags & 4) | CASE
-      WHEN (excluded.flags & 4) == 0 AND EXISTS (
-        SELECT 1 FROM post AS sibling
-        INNER JOIN blockedWord AS bw ON bw.isDeleted = 0
-        WHERE sibling.id = excluded.id
-          AND sibling.sourceId != excluded.sourceId
-          AND bw.content != ''
-          AND (
-            instr(lower(sibling.title), lower(bw.content)) > 0 OR
-            instr(lower(sibling.description), lower(bw.content)) > 0
-          )
-      ) THEN 4
-      ELSE 0
-    END,
     remoteId = COALESCE(post.remoteId, excluded.remoteId)
 WHERE
     post.title != excluded.title OR
@@ -192,22 +214,6 @@ WHERE
     (post.audioDuration <= 0 AND excluded.audioDuration > 0) OR
     post.contentType != excluded.contentType OR
     (:isDateParsedCorrectly == 1 AND post.postDate < excluded.postDate) OR
-    ((post.flags & 4) != (
-      (excluded.flags & 4) | CASE
-        WHEN (excluded.flags & 4) == 0 AND (post.flags & 4) != 0 AND EXISTS (
-          SELECT 1 FROM post AS sibling
-          INNER JOIN blockedWord AS bw ON bw.isDeleted = 0
-          WHERE sibling.id = excluded.id
-            AND sibling.sourceId != excluded.sourceId
-            AND bw.content != ''
-            AND (
-              instr(lower(sibling.title), lower(bw.content)) > 0 OR
-              instr(lower(sibling.description), lower(bw.content)) > 0
-            )
-        ) THEN 4
-        ELSE 0
-      END
-    )) OR
     (post.remoteId IS NULL AND excluded.remoteId IS NOT NULL);
 
 featuredPostsLatest:
@@ -1313,10 +1319,536 @@ WHERE
   post.createdAt < :postsUpperBound;
 
 updateBookmarkStatus:
-UPDATE post SET flags = CASE WHEN :bookmarked = 1 THEN flags | 1 ELSE flags & ~1 END, updatedAt = :updatedAt WHERE id = :id;
+UPDATE post SET flags = CASE WHEN :bookmarked = 1 THEN flags | 1 ELSE flags & ~1 END, updatedAt = :updatedAt, bookmarkUpdatedAt = :updatedAt WHERE id = :id;
 
 updatePostsBookmarkStatus:
-UPDATE post SET flags = CASE WHEN :bookmarked = 1 THEN flags | 1 ELSE flags & ~1 END, updatedAt = :updatedAt WHERE id IN :ids;
+UPDATE post SET flags = CASE WHEN :bookmarked = 1 THEN flags | 1 ELSE flags & ~1 END, updatedAt = :updatedAt, bookmarkUpdatedAt = :updatedAt WHERE id IN :ids;
+
+updatePostSyncedAtIfUnchanged:
+UPDATE post
+SET syncedAt = :syncedAt
+WHERE id = :id AND sourceId = :sourceId AND updatedAt = :syncedAt;
+
+existingPostsForSync:
+SELECT id, sourceId, title, description, imageUrl, audioUrl, audioDuration, commentsLink, postDate, remoteId, flags
+FROM post
+WHERE sourceId = :sourceId AND id IN :ids;
+
+unreadPostsCount:
+WITH candidates AS (
+  SELECT post.rowid AS postRowId
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) = 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId
+  FROM unreadSessionPost usp
+  CROSS JOIN post ON post.id = usp.postId
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) != 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    :hasSessionPostIds = 1 AND
+    post.id IN :sessionPostIds AND
+    (post.flags & 2) != 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+)
+SELECT COUNT(*) FROM candidates;
+
+unreadPostsLatestDirect:
+WITH paged AS (
+  SELECT post.rowid AS postRowId
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) = 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC;
+
+unreadPostsOldestDirect:
+WITH paged AS (
+  SELECT post.rowid AS postRowId
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) = 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  ORDER BY post.postDate ASC, post.createdAt ASC, post.id ASC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY post.postDate ASC, post.createdAt ASC, post.id ASC;
+
+unreadPostsAddedLatestDirect:
+WITH paged AS (
+  SELECT post.rowid AS postRowId
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) = 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  ORDER BY post.createdAt DESC, post.postDate DESC, post.id DESC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY post.createdAt DESC, post.postDate DESC, post.id DESC;
+
+unreadPostsAddedOldestDirect:
+WITH paged AS (
+  SELECT post.rowid AS postRowId
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) = 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC;
+
+unreadPostsLatest:
+WITH candidates AS (
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) = 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM unreadSessionPost usp
+  CROSS JOIN post ON post.id = usp.postId
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    :hasSessionPostIds = 1 AND
+    post.id IN :sessionPostIds AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+),
+paged AS (
+  SELECT postRowId
+  FROM candidates
+  ORDER BY postDate DESC, createdAt DESC, id DESC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC;
+
+unreadPostsOldest:
+WITH candidates AS (
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) = 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM unreadSessionPost usp
+  CROSS JOIN post ON post.id = usp.postId
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    :hasSessionPostIds = 1 AND
+    post.id IN :sessionPostIds AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+),
+paged AS (
+  SELECT postRowId
+  FROM candidates
+  ORDER BY postDate ASC, createdAt ASC, id ASC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY post.postDate ASC, post.createdAt ASC, post.id ASC;
+
+unreadPostsAddedLatest:
+WITH candidates AS (
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) = 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM unreadSessionPost usp
+  CROSS JOIN post ON post.id = usp.postId
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    :hasSessionPostIds = 1 AND
+    post.id IN :sessionPostIds AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+),
+paged AS (
+  SELECT postRowId
+  FROM candidates
+  ORDER BY createdAt DESC, postDate DESC, id DESC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY post.createdAt DESC, post.postDate DESC, post.id DESC;
+
+unreadPostsAddedOldest:
+WITH candidates AS (
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 2) = 0 AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM unreadSessionPost usp
+  CROSS JOIN post ON post.id = usp.postId
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+  UNION
+  SELECT post.rowid AS postRowId, post.postDate AS postDate, post.createdAt AS createdAt, post.id AS id
+  FROM post
+  INNER JOIN feed ON post.sourceId = feed.id
+  WHERE
+    :hasSessionPostIds = 1 AND
+    post.id IN :sessionPostIds AND
+    (post.flags & 4) = 0 AND
+    post.postDate > :postsAfter AND
+    post.createdAt < :postsUpperBound AND
+    ((:isSourceIdsEmpty AND feed.hideFromAllFeeds = 0) OR post.sourceId IN :sourceIds) AND
+    feed.isDeleted = 0
+),
+paged AS (
+  SELECT postRowId
+  FROM candidates
+  ORDER BY createdAt ASC, postDate ASC, id ASC
+  LIMIT :limit OFFSET :offset
+)
+SELECT
+  post.id AS id,
+  post.sourceId AS sourceId,
+  post.title AS title,
+  post.description AS description,
+  post.imageUrl AS imageUrl,
+  post.audioUrl AS audioUrl,
+  post.postDate AS postDate,
+  post.createdAt AS createdAt,
+  post.link AS link,
+  post.commentsLink AS commentsLink,
+  post.flags AS flags,
+  post.remoteId AS remoteId,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.alwaysFetchSourceArticle AS alwaysFetchSourceArticle,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM paged
+INNER JOIN post ON post.rowid = paged.postRowId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+ORDER BY post.createdAt ASC, post.postDate ASC, post.id ASC;
 
 updateReadStatus:
 UPDATE post SET flags = CASE WHEN :read = 1 THEN flags | 2 ELSE flags & ~2 END, updatedAt = :updatedAt WHERE id = :id;
@@ -1355,6 +1887,8 @@ DELETE FROM post
 WHERE (post.flags & 2) != 0
   AND post.postDate < :before
   AND NOT EXISTS (SELECT 1 FROM audioDownload WHERE postId = post.id)
+  AND NOT EXISTS (SELECT 1 FROM postHighlight WHERE postId = post.id AND isDeleted = 0)
+  AND NOT EXISTS (SELECT 1 FROM postNote WHERE postId = post.id AND isDeleted = 0 AND note != '')
 RETURNING post.sourceId;
 
 deleteReadPostsForFeed:
@@ -1362,7 +1896,9 @@ DELETE FROM post
 WHERE sourceId = :feedId
   AND (post.flags & 2) != 0
   AND post.postDate < :before
-  AND NOT EXISTS (SELECT 1 FROM audioDownload WHERE postId = post.id);
+  AND NOT EXISTS (SELECT 1 FROM audioDownload WHERE postId = post.id)
+  AND NOT EXISTS (SELECT 1 FROM postHighlight WHERE postId = post.id AND isDeleted = 0)
+  AND NOT EXISTS (SELECT 1 FROM postNote WHERE postId = post.id AND isDeleted = 0 AND note != '');
 
 markPostsAsReadForFeed:
 UPDATE post
@@ -2048,7 +2584,8 @@ WHERE
   (
     (post.flags & 2) == 0 OR post.id IN :sessionPostIds
   ) AND
-  feed.isDeleted = 0
+  feed.isDeleted = 0 AND
+  feed.hideFromAllFeeds = 0
 ORDER BY postDate DESC;
 
 widgetUnreadPosts:
@@ -2085,16 +2622,28 @@ WHERE
   (
     (post.flags & 2) == 0 OR post.id IN :sessionPostIds
   ) AND
-  feed.isDeleted = 0
+  feed.isDeleted = 0 AND
+  feed.hideFromAllFeeds = 0
 ORDER BY postDate DESC
 LIMIT :numberOfPosts OFFSET :offset;
 
 deletePostsForFeed:
 DELETE FROM post
-WHERE sourceId = :feedId AND (flags & 1) == 0;
+WHERE sourceId = :feedId
+  AND (flags & 1) == 0
+  AND NOT EXISTS (SELECT 1 FROM postHighlight WHERE postId = post.id AND isDeleted = 0)
+  AND NOT EXISTS (SELECT 1 FROM postNote WHERE postId = post.id AND isDeleted = 0 AND note != '');
 
 allReadPostsBlocking:
 SELECT id, updatedAt FROM post WHERE (flags & 2) != 0;
+
+recentReadPostsBlocking:
+SELECT id, MAX(updatedAt) AS updatedAt
+FROM post
+WHERE (flags & 2) != 0
+GROUP BY id
+ORDER BY MAX(updatedAt) DESC
+LIMIT :limit;
 
 latestPostRemoteId:
 SELECT remoteId FROM post
@@ -2124,20 +2673,7 @@ UPDATE SET
     postDate = excluded.postDate,
     updatedAt = excluded.updatedAt,
     syncedAt = excluded.syncedAt,
-    flags = excluded.flags | CASE
-      WHEN (excluded.flags & 4) == 0 AND EXISTS (
-        SELECT 1 FROM post AS sibling
-        INNER JOIN blockedWord AS bw ON bw.isDeleted = 0
-        WHERE sibling.id = excluded.id
-          AND sibling.sourceId != excluded.sourceId
-          AND bw.content != ''
-          AND (
-            instr(lower(sibling.title), lower(bw.content)) > 0 OR
-            instr(lower(sibling.description), lower(bw.content)) > 0
-          )
-      ) THEN 4
-      ELSE 0
-    END,
+    flags = (excluded.flags & ~4) | (post.flags & 4),
     remoteId = excluded.remoteId
 WHERE excluded.updatedAt > post.updatedAt;
 

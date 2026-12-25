@@ -18,11 +18,19 @@
 package dev.sasikanth.rss.reader.blockedwords
 
 import dev.sasikanth.rss.reader.core.model.local.BlockedWord
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 
-data class BlockedWordsState(val blockedWords: List<BlockedWord>) {
+data class BlockedWordsState(
+  val blockedWords: ImmutableList<BlockedWord>,
+  val sourceNames: ImmutableMap<String, String> = persistentMapOf(),
+) {
 
   companion object {
 
-    fun default() = BlockedWordsState(blockedWords = emptyList())
+    fun default() =
+      BlockedWordsState(blockedWords = persistentListOf(), sourceNames = persistentMapOf())
   }
 }

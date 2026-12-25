@@ -44,6 +44,8 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
@@ -425,6 +427,7 @@ class NextcloudNewsSyncCoordinatorTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -434,6 +437,7 @@ class NextcloudNewsSyncCoordinatorTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -452,12 +456,22 @@ class NextcloudNewsSyncCoordinatorTest {
             updatedAtAdapter = dateAdapter,
             lastUsedAtAdapter = dateAdapter,
           ),
+        postHighlightAdapter =
+          PostHighlight.Adapter(
+            colorAdapter = EnumColumnAdapter(),
+            contentSourceAdapter = EnumColumnAdapter(),
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+          ),
+        postNoteAdapter =
+          PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
 
     val readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider)
     rssRepository =
       RssRepository(
         transactionRunner = TransactionRunner(database),
+        sqlDriver = driver,
         feedQueries = database.feedQueries,
         postQueries = database.postQueries,
         postContentQueries = database.postContentQueries,
@@ -468,6 +482,7 @@ class NextcloudNewsSyncCoordinatorTest {
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
         savedSearchQueries = database.savedSearchQueries,
+        postAnnotationQueries = database.postAnnotationQueries,
         readingTimeCalculator = readingTimeCalculator,
         widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = dispatchersProvider,
@@ -503,6 +518,8 @@ class NextcloudNewsSyncCoordinatorTest {
             feedQueries = database.feedQueries,
             postQueries = database.postQueries,
             blockedWordsQueries = database.blockedWordsQueries,
+            postSearchFTSQueries = database.postSearchFTSQueries,
+            feedGroupFeedQueries = database.feedGroupFeedQueries,
             transactionRunner = TransactionRunner(database),
             widgetUpdater = NoopWidgetUpdater,
             dispatchersProvider = dispatchersProvider,

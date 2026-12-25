@@ -463,24 +463,30 @@ abstract class XmlContentParser {
     chaptersUrl: String? = null,
     chapters: List<MediaChapter> = emptyList(),
     authors: List<String> = emptyList(),
+    guid: String? = null,
   ): PostPayload? {
     val postPubDateInMillis = date?.dateStringToEpochMillis()
+    val cleanGuid = guid?.trim()?.ifBlank { null }
 
-    if (link.isNullOrBlank() || (title.isNullOrBlank() && description.isNullOrBlank())) {
+    if (
+      (link.isNullOrBlank() && cleanGuid == null) ||
+        (title.isNullOrBlank() && description.isNullOrBlank())
+    ) {
       return null
     }
 
-    val postLink = XmlFeedParser.cleanText(link)!!
+    val postLink = link?.let { XmlFeedParser.cleanText(it) }.orEmpty()
+    val decodedDescription = description.orEmpty().decodeHTMLString()
 
     return PostPayload(
       title = XmlFeedParser.cleanText(title).orEmpty().decodeHTMLString(),
       link = postLink,
-      description = description.orEmpty().decodeHTMLString(),
+      description = decodedDescription,
       rawContent = rawContent,
       fullContent = null,
       imageUrl =
         UrlUtils.upgradeYouTubeThumbnail(UrlUtils.safeUrl(hostLink, imageUrl))
-          ?: UrlUtils.youTubeThumbnail(postLink),
+          ?: postLink.takeIf { it.isNotBlank() }?.let { UrlUtils.youTubeThumbnail(it) },
       audioUrl = audioUrl,
       audioDuration = if (!audioUrl.isNullOrBlank() && audioDuration > 0L) audioDuration else 0L,
       date = postPubDateInMillis ?: Clock.System.now().toEpochMilliseconds(),
@@ -489,6 +495,7 @@ abstract class XmlContentParser {
       chaptersUrl = chaptersUrl,
       chapters = chapters,
       authors = normalizePostAuthors(authors),
+      guid = cleanGuid,
     )
   }
 

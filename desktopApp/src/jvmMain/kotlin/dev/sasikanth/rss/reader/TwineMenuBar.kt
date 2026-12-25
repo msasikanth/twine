@@ -37,8 +37,21 @@ private fun primaryKeyShortcut(key: Key): KeyShortcut =
     ctrl = !usesMetaAsPrimaryShortcutModifier,
   )
 
+private fun primaryShiftKeyShortcut(key: Key): KeyShortcut =
+  KeyShortcut(
+    key,
+    meta = usesMetaAsPrimaryShortcutModifier,
+    ctrl = !usesMetaAsPrimaryShortcutModifier,
+    shift = true,
+  )
+
 @Composable
-internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandController) {
+internal fun FrameWindowScope.TwineMenuBar(
+  commandController: AppCommandController,
+  isMacOs: Boolean,
+  onCloseWindow: () -> Unit,
+  onQuit: () -> Unit,
+) {
   val menuState by commandController.menuState.collectAsState()
   val strings = rememberAppMenuBarStrings()
   val isMain = menuState.isInMain
@@ -75,6 +88,16 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
         shortcut = primaryKeyShortcut(Key.Comma),
         onClick = { dispatch(AppCommand.GoSettings) },
       )
+      Separator()
+      if (isMacOs) {
+        Item(
+          text = strings.closeWindow,
+          shortcut = primaryKeyShortcut(Key.W),
+          onClick = onCloseWindow,
+        )
+      } else {
+        Item(text = strings.quit, shortcut = primaryKeyShortcut(Key.Q), onClick = onQuit)
+      }
     }
 
     Menu(text = strings.goMenu) {
@@ -87,7 +110,7 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
       Item(
         text = strings.search,
         enabled = isMain,
-        shortcut = primaryKeyShortcut(Key.F),
+        shortcut = primaryShiftKeyShortcut(Key.F),
         onClick = { dispatch(AppCommand.GoSearch) },
       )
       Item(
@@ -101,6 +124,11 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
         enabled = isMain,
         shortcut = primaryKeyShortcut(Key.Three),
         onClick = { dispatch(AppCommand.GoBookmarks) },
+      )
+      Item(
+        text = strings.highlights,
+        enabled = isMain,
+        onClick = { dispatch(AppCommand.GoHighlights) },
       )
       Item(
         text = strings.downloads,
@@ -177,6 +205,13 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
         text = strings.toggleFullArticle,
         enabled = menuState.isReaderOpen,
         onClick = { dispatch(AppCommand.ReaderToggleFullArticle) },
+      )
+      Separator()
+      Item(
+        text = strings.findInArticle,
+        enabled = menuState.isReaderOpen,
+        shortcut = primaryKeyShortcut(Key.F),
+        onClick = { dispatch(AppCommand.ReaderFindInArticle) },
       )
     }
 

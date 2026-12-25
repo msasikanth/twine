@@ -43,6 +43,9 @@ val KeyEvent.hasAnyShortcutModifierPressed: Boolean
 fun formatPrimaryShortcut(keyLabel: String): String =
   if (usesMetaAsPrimaryShortcutModifier) "⌘$keyLabel" else "Ctrl+$keyLabel"
 
+fun formatPrimaryShiftShortcut(keyLabel: String): String =
+  if (usesMetaAsPrimaryShortcutModifier) "⇧⌘$keyLabel" else "Ctrl+Shift+$keyLabel"
+
 fun KeyEvent.matchesPrimaryShortcut(key: Key, requireShift: Boolean = false): Boolean =
   type == KeyEventType.KeyDown &&
     this.key == key &&

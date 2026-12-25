@@ -73,7 +73,10 @@ class BookmarkRepository(
   }
 
   suspend fun deleteBookmark(id: String) {
-    withContext(dispatchersProvider.databaseWrite) { bookmarkQueries.deleteBookmark(id) }
+    withContext(dispatchersProvider.databaseWrite) {
+      bookmarkQueries.deleteBookmark(updatedAt = Clock.System.now(), id = id)
+    }
+    widgetUpdater.updateUnreadWidget()
   }
 
   suspend fun allBookmarkIdsBlocking(): List<String> {

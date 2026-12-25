@@ -302,52 +302,66 @@ struct UnreadLargeProvider: TimelineProvider {
         }
     }
 
+    private func fetchUIWidgetPosts(from posts: [WidgetUnreadSnapshotPost]) async
+        -> [UIWidgetPost]
+    {
+        await withTaskGroup(of: UIWidgetPost.self) { group in
+            for post in posts {
+                group.addTask {
+                    let feedIcon = await self.fetchImage(
+                        from: post.feedIcon,
+                        maxPixelSize: self.feedIconMaxPixelSize
+                    )
+                    let postImage = await self.fetchImage(
+                        from: post.image,
+                        maxPixelSize: self.postImageMaxPixelSize
+                    )
+                    return UIWidgetPost(
+                        id: post.id,
+                        title: post.title,
+                        postImage: postImage,
+                        feedName: post.feedName,
+                        feedIcon: feedIcon,
+                        postedOn: KotlinInstant.companion.fromEpochSeconds(
+                            epochSeconds: post.postedOnEpochSeconds,
+                            nanosecondAdjustment: 0
+                        ),
+                        readingTimeEstimate: post.readingTimeEstimate
+                    )
+                }
+            }
+            var results: [UIWidgetPost] = []
+            for await result in group {
+                results.append(result)
+            }
+            return posts.compactMap { post in
+                results.first(where: { $0.id == post.id })
+            }
+        }
+    }
+
     func getTimeline(
         in context: Context,
         completion: @escaping (Timeline<UnreadLargePostsEntry>) -> Void
     ) {
         Task {
             let currentDate = Date()
-
-            do {
-                let repository = component.widgetDataRepository
-                let unreadPosts = try await repository.unreadPostsBlocking(
-                    numberOfPosts: Int32(numberOfPosts)
-                )
-                let isSubscribed =
-                    try await component.billingHandler.customerResult()
-                        is SubscriptionResultSubscribed
-
-                if unreadPosts.isEmpty {
-                    let entry = UnreadLargePostsEntry(
-                        date: currentDate,
-                        posts: [],
-                        isSubscribed: isSubscribed
-                    )
-                    completion(Timeline(entries: [entry], policy: .atEnd))
-                    return
-                }
-
-                let uiPosts = await fetchUIWidgetPosts(from: unreadPosts)
-                let entry = UnreadLargePostsEntry(
-                    date: currentDate,
-                    posts: uiPosts,
-                    isSubscribed: isSubscribed
-                )
-                let timeline = Timeline(entries: [entry], policy: .atEnd)
-                completion(timeline)
-            } catch {
-                let entry = await makeEntry(date: currentDate)
-                let timeline = Timeline(
-                    entries: [entry ?? placeholder(in: context)],
-                    policy: .atEnd
-                )
-                completion(timeline)
-            }
+            let entry = await makeEntry(date: currentDate) ?? placeholder(in: context)
+            completion(Timeline(entries: [entry], policy: .atEnd))
         }
     }
 
     private func makeEntry(date: Date) async -> UnreadLargePostsEntry? {
+        if let snapshot = WidgetUnreadSnapshot.load() {
+            let slice = Array(snapshot.posts.prefix(numberOfPosts))
+            let uiPosts = await fetchUIWidgetPosts(from: slice)
+            return UnreadLargePostsEntry(
+                date: date,
+                posts: uiPosts,
+                isSubscribed: snapshot.isSubscribed
+            )
+        }
+
         do {
             let repository = component.widgetDataRepository
             let unreadPosts = try await repository.unreadPostsBlocking(
@@ -378,6 +392,7 @@ struct LargeRefreshIntent: AppIntent {
         let component = SharedWidgetComponent.instance
         try await component.syncCoordinator.pull()
         try? await component.processSyncedPosts()
+        await WidgetUnreadSnapshot.save(component: component)
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }

@@ -82,6 +82,8 @@ import dev.sasikanth.rss.reader.freshrss.ui.FreshRssLoginScreen
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.groupselection.ui.GroupSelectionSheet
 import dev.sasikanth.rss.reader.groupselection.ui.SELECTED_GROUPS_KEY
+import dev.sasikanth.rss.reader.highlights.HighlightsViewModel
+import dev.sasikanth.rss.reader.highlights.ui.HighlightsScreen
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.home.ui.HomeScreen
 import dev.sasikanth.rss.reader.main.ui.MainDestination
@@ -228,11 +230,15 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   feedsViewModel: () -> FeedsViewModel,
   searchViewModel: () -> SearchViewModel,
   bookmarksViewModel: () -> BookmarksViewModel,
+  highlightsViewModel: () -> HighlightsViewModel,
   downloadsViewModel: () -> DownloadsViewModel,
   settingsViewModel: () -> SettingsViewModel,
   discoveryViewModel: () -> DiscoveryViewModel,
   statisticsViewModel: () -> StatisticsViewModel,
   openPost: (Int, ResolvedPost, FromScreen) -> Unit,
+  openHighlightPost: (Int, ResolvedPost, String?) -> Unit = { index, post, _ ->
+    openPost(index, post, FromScreen.Highlights)
+  },
   openCurrentlyPlaying: () -> Unit,
   screenModifier: Modifier,
   isSideNavigationExpanded: MutableState<Boolean>,
@@ -375,7 +381,8 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   if (
                     top is Screen.Reader &&
                       !(activeSourceId == null &&
-                        top.readerScreenArgs.fromScreen == FromScreen.AudioPlayer)
+                        (top.readerScreenArgs.fromScreen == FromScreen.AudioPlayer ||
+                          top.readerScreenArgs.fromScreen == FromScreen.UnreadWidget))
                   ) {
                     navigator.goBack()
                   }
@@ -394,7 +401,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               isFoldablePaneLayout = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
-              onPostsAvailabilityChanged = { foldablePaneHostState.homePostsAvailability = it },
+              onPostsAvailabilityChanged = foldablePaneHostState::updateHomePostsAvailability,
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
                   foldablePaneHostState.selectedDestination == MainDestination.Home &&
@@ -452,13 +459,33 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
               shortcutsEnabled = isMainActive,
-              onBookmarksAvailabilityChanged = { foldablePaneHostState.bookmarksAvailability = it },
+              onBookmarksAvailabilityChanged = foldablePaneHostState::updateBookmarksAvailability,
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
                   foldablePaneHostState.selectedDestination == MainDestination.Bookmarks &&
                   !isDetailOpen,
               onAutoSelectFirstPost = { index, post ->
                 autoSelectPost(index, post, FromScreen.Bookmarks, "bookmarks")
+              },
+            )
+          },
+          highlightsContent = { goBack ->
+            val viewModel = viewModel { highlightsViewModel() }
+
+            HighlightsScreen(
+              highlightsViewModel = viewModel,
+              goBack = goBack,
+              openHighlightPost = openHighlightPost,
+              modifier = screenModifier,
+              useMenuIcon = floatingDrawerEnabled,
+              isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
+              onHighlightsAvailabilityChanged = foldablePaneHostState::updateHighlightsAvailability,
+              canAutoSelectFirstPost =
+                floatingPaneEnabled &&
+                  foldablePaneHostState.selectedDestination == MainDestination.Highlights &&
+                  !isDetailOpen,
+              onAutoSelectFirstPost = { index, post ->
+                autoSelectPost(index, post, FromScreen.Highlights, "highlights")
               },
             )
           },
@@ -473,7 +500,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
               shortcutsEnabled = isMainActive,
-              onDownloadsAvailabilityChanged = { foldablePaneHostState.downloadsAvailability = it },
+              onDownloadsAvailabilityChanged = foldablePaneHostState::updateDownloadsAvailability,
               canAutoSelectFirstPost =
                 floatingPaneEnabled &&
                   foldablePaneHostState.selectedDestination == MainDestination.Downloads &&
@@ -648,7 +675,7 @@ fun EntryProviderScope<NavKey>.settingsBehaviorScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
-        openBlockedWords = { navigator.navigate(Screen.BlockedWords) },
+        openBlockedWords = { navigator.navigate(Screen.BlockedWords()) },
         showNavigationIcon = !twoPaneActive,
       )
     }
@@ -962,7 +989,7 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
             ),
           isReaderPaneExpanded = isReaderPaneExpanded.value,
           toggleReaderPaneExpanded =
-            if (isSplitCapableWindow) {
+            if (isSplitCapableWindow && (twoPaneActive || isReaderPaneExpanded.value)) {
               { isReaderPaneExpanded.value = !isReaderPaneExpanded.value }
             } else {
               null
@@ -1054,6 +1081,8 @@ fun EntryProviderScope<NavKey>.feedHealthScreen(
   }
 }
 
+private var nextBlockedWordsLaunchToken = 0L
+
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.blockedWordsScreen(
   modifier: Modifier = Modifier,
@@ -1063,17 +1092,27 @@ fun EntryProviderScope<NavKey>.blockedWordsScreen(
   isTwoPane: State<Boolean>,
   detailPaneSizeClass: State<WindowSizeClass>,
 ) {
-  entry<Screen.BlockedWords>(metadata = ListDetailSceneStrategy.detailPane()) {
+  entry<Screen.BlockedWords>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
     val viewModel = viewModel { blockedWordsViewModel() }
+    val hasListPaneParent =
+      navigator.backStack
+        .dropLastWhile { it is Screen.BlockedWords || it.isBottomSheetOverlay() }
+        .lastOrNull()
+        ?.let { it is Screen.Main || it is Screen.Reader || it.isSettingsDetailRoute() } == true
+    val effectiveTwoPane = isTwoPane.value && hasListPaneParent
     DetailFloatingPane(
       enabled = isFoldablePaneLayout.value,
-      isTwoPane = isTwoPane.value,
-      detailPaneSizeClass = detailPaneSizeClass.value,
+      isTwoPane = effectiveTwoPane,
+      detailPaneSizeClass =
+        if (effectiveTwoPane) detailPaneSizeClass.value else LocalRootWindowSizeClass.current,
     ) {
       BlockedWordsScreen(
         modifier = modifier,
         viewModel = viewModel,
         goBack = { navigator.goBack() },
+        preselectedFeedId = route.preselectedFeedId,
+        openAddSheet = route.openAddSheet,
+        launchToken = route.launchToken,
       )
     }
   }
@@ -1193,6 +1232,19 @@ fun EntryProviderScope<NavKey>.feedInfoDialog(
         } else {
           null
         },
+      openBlockedWords = { feedId, openAddSheet ->
+        navigator.goBack()
+        if (navigator.backStack.lastOrNull() is Screen.BlockedWords) {
+          navigator.goBack()
+        }
+        navigator.navigate(
+          Screen.BlockedWords(
+            preselectedFeedId = feedId,
+            openAddSheet = openAddSheet,
+            launchToken = ++nextBlockedWordsLaunchToken,
+          )
+        )
+      },
     )
   }
 }

@@ -41,6 +41,7 @@ import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.utils.formatPrimaryShiftShortcut
 import dev.sasikanth.rss.reader.utils.formatPrimaryShortcut
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -72,6 +73,7 @@ import twine.shared.generated.resources.keyboardShortcutsSettings
 import twine.shared.generated.resources.keyboardShortcutsShowShortcuts
 import twine.shared.generated.resources.keyboardShortcutsTitle
 import twine.shared.generated.resources.keyboardShortcutsToggleBookmark
+import twine.shared.generated.resources.readerFindInArticle
 import twine.shared.generated.resources.readerSettings
 import twine.shared.generated.resources.screenHome
 
@@ -104,7 +106,7 @@ internal fun KeyboardShortcutsSheet(onDismiss: () -> Unit) {
             listOf(
               formatPrimaryShortcut("K") to stringResource(Res.string.commandPaletteTitle),
               formatPrimaryShortcut("R") to stringResource(Res.string.keyboardShortcutsRefresh),
-              formatPrimaryShortcut("F") to stringResource(Res.string.keyboardShortcutsSearch),
+              formatPrimaryShiftShortcut("F") to stringResource(Res.string.keyboardShortcutsSearch),
               formatPrimaryShortcut("N") to stringResource(Res.string.keyboardShortcutsAddFeed),
               formatPrimaryShortcut("\\") to stringResource(Res.string.commandToggleSidebar),
               formatPrimaryShortcut("1") to stringResource(Res.string.screenHome),
@@ -137,6 +139,7 @@ internal fun KeyboardShortcutsSheet(onDismiss: () -> Unit) {
             listOf(
               "→" to stringResource(Res.string.keyboardShortcutsNextPost),
               "←" to stringResource(Res.string.keyboardShortcutsPreviousPost),
+              formatPrimaryShortcut("F") to stringResource(Res.string.readerFindInArticle),
               "F" to stringResource(Res.string.cdLoadFullArticle),
               "B" to stringResource(Res.string.keyboardShortcutsToggleBookmark),
               "U" to stringResource(Res.string.keyboardShortcutsMarkAsUnread),

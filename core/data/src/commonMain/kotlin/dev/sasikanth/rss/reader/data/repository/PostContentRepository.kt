@@ -20,8 +20,12 @@ package dev.sasikanth.rss.reader.data.repository
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import co.touchlab.kermit.Logger
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.PostContent
+import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
+import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.PostContentQueries
+import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.sync.SearchIndexBackfillCoordinator
@@ -40,11 +44,22 @@ import me.tatarka.inject.annotations.Inject
 class PostContentRepository(
   private val postContentQueries: PostContentQueries,
   private val postSearchFTSQueries: PostSearchFTSQueries,
+  private val blockedWordsQueries: BlockedWordsQueries,
+  private val postQueries: PostQueries,
+  private val feedGroupFeedQueries: FeedGroupFeedQueries,
+  private val widgetUpdater: WidgetUpdater,
   private val transactionRunner: TransactionRunner,
   private val searchIndexBackfillCoordinator: SearchIndexBackfillCoordinator,
   private val dispatcherProvider: DispatchersProvider,
   private val readingTimeCalculator: ReadingTimeCalculator,
 ) {
+  private val blockedWordsEvaluator =
+    BlockedWordsEvaluator(
+      blockedWordsQueries = blockedWordsQueries,
+      postQueries = postQueries,
+      postSearchFTSQueries = postSearchFTSQueries,
+      feedGroupFeedQueries = feedGroupFeedQueries,
+    )
 
   fun postContent(postId: String): Flow<PostContent?> {
     return postContentQueries
@@ -83,9 +98,14 @@ class PostContentRepository(
       }
   }
 
-  suspend fun updateFullArticleContent(postId: String, articleContent: String?) {
-    val extracted = readingTimeCalculator.extract(articleContent)
+  suspend fun updateFullArticleContent(
+    postId: String,
+    articleContent: String?,
+    reconcileBlockedWords: Boolean = true,
+  ) {
+    val extracted = readingTimeCalculator.extract(articleContent, stripPageChrome = true)
     val shouldBackfill = articleContent.isNullOrBlank()
+    var didChangeVisibility = false
     withContext(dispatcherProvider.databaseWrite) {
       transactionRunner.invoke {
         postContentQueries.updateArticleContent(
@@ -98,11 +118,36 @@ class PostContentRepository(
           postContentQueries.markSearchIndexed(version = 0L, ids = listOf(postId))
         } else {
           postSearchFTSQueries.updateSearchBody(body = extracted.plainText, id = postId)
+          if (reconcileBlockedWords) {
+            didChangeVisibility = blockedWordsEvaluator.reconcileBackfilledPostIds(listOf(postId))
+          }
         }
       }
     }
+    if (didChangeVisibility) {
+      widgetUpdater.updateUnreadWidget()
+    }
     if (shouldBackfill) {
       searchIndexBackfillCoordinator.start()
+    }
+  }
+
+  suspend fun updateParsedArticleIndex(postId: String, markdownContent: String) {
+    val extracted = readingTimeCalculator.extractFromMarkdown(markdownContent)
+    if (extracted.plainText.isBlank()) return
+
+    withContext(dispatcherProvider.databaseWrite) {
+      transactionRunner.invoke {
+        val existing =
+          postContentQueries.searchIndexMetadataByIds(listOf(postId)).executeAsOneOrNull()
+        if (existing?.hasArticleContent != true) return@invoke
+
+        postSearchFTSQueries.updateSearchBody(body = extracted.plainText, id = postId)
+        postContentQueries.updateArticleReadingTime(
+          articleContentReadingTime = extracted.readingTimeMinutes.toLong(),
+          id = postId,
+        )
+      }
     }
   }
 
@@ -129,17 +174,19 @@ class PostContentRepository(
     chaptersJson: String? = null,
     authors: String? = null,
     articleContentUnavailable: Boolean = false,
+    reconcileBlockedWords: Boolean = true,
   ) {
     val extractedFeed = readingTimeCalculator.extract(feedContent)
     val extractedArticle =
       if (articleContent != null) {
-        readingTimeCalculator.extract(articleContent)
+        readingTimeCalculator.extract(articleContent, stripPageChrome = true)
       } else {
         null
       }
     val indexedBody =
       extractedArticle?.plainText?.takeIf { it.isNotBlank() } ?: extractedFeed.plainText
 
+    var didChangeVisibility = false
     withContext(dispatcherProvider.databaseWrite) {
       transactionRunner.invoke {
         val existing =
@@ -190,7 +237,13 @@ class PostContentRepository(
           version = CURRENT_SEARCH_INDEX_VERSION,
           ids = listOf(postId),
         )
+        if (reconcileBlockedWords) {
+          didChangeVisibility = blockedWordsEvaluator.reconcileBackfilledPostIds(listOf(postId))
+        }
       }
+    }
+    if (didChangeVisibility) {
+      widgetUpdater.updateUnreadWidget()
     }
   }
 
@@ -210,8 +263,77 @@ class PostContentRepository(
     }
   }
 
+  suspend fun postContentsByIds(ids: Collection<String>): Map<String, PostContent> {
+    if (ids.isEmpty()) return emptyMap()
+    return withContext(dispatcherProvider.databaseRead) {
+      ids
+        .distinct()
+        .chunked(SQLITE_BATCH_SIZE)
+        .flatMap { chunk ->
+          postContentQueries
+            .postContentsByIds(chunk) {
+              id,
+              feedContent,
+              articleContent,
+              _,
+              _,
+              feedContentReadingTime,
+              articleContentReadingTime,
+              chaptersUrl,
+              chaptersJson,
+              authors,
+              _,
+              articleContentUnavailable ->
+              PostContent(
+                id = id,
+                feedContent = feedContent,
+                articleContent = articleContent,
+                feedContentReadingTime = feedContentReadingTime?.toInt(),
+                articleContentReadingTime = articleContentReadingTime?.toInt(),
+                chaptersUrl = chaptersUrl,
+                chaptersJson = chaptersJson,
+                authors = authors,
+                articleContentUnavailable = articleContentUnavailable,
+              )
+            }
+            .executeAsList()
+        }
+        .associateBy { it.id }
+    }
+  }
+
+  suspend fun postContentFetchStates(ids: Collection<String>): Map<String, PostContentFetchState> {
+    if (ids.isEmpty()) return emptyMap()
+    return withContext(dispatcherProvider.databaseRead) {
+      ids
+        .distinct()
+        .chunked(SQLITE_BATCH_SIZE)
+        .flatMap { chunk -> postContentQueries.postContentFetchStateByIds(chunk).executeAsList() }
+        .associate { row ->
+          row.id to
+            PostContentFetchState(
+              id = row.id,
+              hasArticleContent = row.hasArticleContent,
+              articleContentUnavailable = row.articleContentUnavailable,
+              feedContent = row.feedContent,
+            )
+        }
+    }
+  }
+
   suspend fun clearAllArticleContent() {
     withContext(dispatcherProvider.databaseWrite) { postContentQueries.clearArticleContent() }
     searchIndexBackfillCoordinator.start()
   }
+
+  private companion object {
+    const val SQLITE_BATCH_SIZE = 990
+  }
 }
+
+data class PostContentFetchState(
+  val id: String,
+  val hasArticleContent: Boolean,
+  val articleContentUnavailable: Boolean,
+  val feedContent: String?,
+)

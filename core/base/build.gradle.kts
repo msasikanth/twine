@@ -80,6 +80,8 @@ kotlin {
       implementation(libs.crashkios.bugsnag)
       implementation(libs.ksoup)
     }
+
+    jvmMain.dependencies { implementation(libs.jna) }
   }
 
   compilerOptions {

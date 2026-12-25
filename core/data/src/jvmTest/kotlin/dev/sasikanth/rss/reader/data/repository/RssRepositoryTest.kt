@@ -37,6 +37,8 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
@@ -69,14 +71,16 @@ class RssRepositoryTest {
   private lateinit var repository: RssRepository
   private lateinit var blockedWordsRepository: BlockedWordsRepository
 
+  @OptIn(ExperimentalCoroutinesApi::class) private val testDispatcher = UnconfinedTestDispatcher()
+
   @OptIn(ExperimentalCoroutinesApi::class)
   private val testDispatchersProvider =
     object : DispatchersProvider {
-      override val main: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val io: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val default: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val databaseRead: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val databaseWrite: CoroutineDispatcher = UnconfinedTestDispatcher()
+      override val main: CoroutineDispatcher = testDispatcher
+      override val io: CoroutineDispatcher = testDispatcher
+      override val default: CoroutineDispatcher = testDispatcher
+      override val databaseRead: CoroutineDispatcher = testDispatcher
+      override val databaseWrite: CoroutineDispatcher = testDispatcher
     }
 
   private val dateAdapter =
@@ -101,6 +105,7 @@ class RssRepositoryTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -110,6 +115,7 @@ class RssRepositoryTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -128,10 +134,20 @@ class RssRepositoryTest {
             updatedAtAdapter = dateAdapter,
             lastUsedAtAdapter = dateAdapter,
           ),
+        postHighlightAdapter =
+          PostHighlight.Adapter(
+            colorAdapter = EnumColumnAdapter(),
+            contentSourceAdapter = EnumColumnAdapter(),
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+          ),
+        postNoteAdapter =
+          PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
     repository =
       RssRepository(
         transactionRunner = TransactionRunner(database),
+        sqlDriver = driver,
         feedQueries = database.feedQueries,
         postQueries = database.postQueries,
         postContentQueries = database.postContentQueries,
@@ -142,6 +158,7 @@ class RssRepositoryTest {
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
         savedSearchQueries = database.savedSearchQueries,
+        postAnnotationQueries = database.postAnnotationQueries,
         readingTimeCalculator = ReadingTimeCalculator(testDispatchersProvider),
         widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = testDispatchersProvider,
@@ -177,6 +194,8 @@ class RssRepositoryTest {
             feedQueries = database.feedQueries,
             postQueries = database.postQueries,
             blockedWordsQueries = database.blockedWordsQueries,
+            postSearchFTSQueries = database.postSearchFTSQueries,
+            feedGroupFeedQueries = database.feedGroupFeedQueries,
             transactionRunner = TransactionRunner(database),
             widgetUpdater = NoopWidgetUpdater,
             dispatchersProvider = testDispatchersProvider,
@@ -187,6 +206,9 @@ class RssRepositoryTest {
         transactionRunner = TransactionRunner(database),
         blockedWordsQueries = database.blockedWordsQueries,
         postQueries = database.postQueries,
+        postSearchFTSQueries = database.postSearchFTSQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = testDispatchersProvider,
       )
   }
@@ -917,6 +939,231 @@ class RssRepositoryTest {
     try {
       CrossFeedBlockedWordsTestSuite(driver)
         .directUpsertAndSyncRepositoryUpsertPreserveCrossFeedHiddenFlag()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun scopedRuleHidesOnlyTargetedFeedCopyOfSharedUrl() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver).scopedRuleHidesOnlyTargetedFeedCopyOfSharedUrl()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun dynamicGroupScopingUpdatesHiddenFlagOnMembershipChange() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .dynamicGroupScopingUpdatesHiddenFlagOnMembershipChange()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun bodyAndAuthorTargetsMatchPlainTextAndNormalizedAuthors() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .bodyAndAuthorTargetsMatchPlainTextAndNormalizedAuthors()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun deletingScopedSourcePrunesOrSoftDeletesWithoutPromotingToGlobal() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .deletingScopedSourcePrunesOrSoftDeletesWithoutPromotingToGlobal()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun syncEntitySerializesAndDeserializesLegacyAndScopedRules() {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .syncEntitySerializesAndDeserializesLegacyAndScopedRules()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun editingDefaultGlobalRuleIntoScopedRuleDoesNotCollideWithQuickAdd() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .editingDefaultGlobalRuleIntoScopedRuleDoesNotCollideWithQuickAdd()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun editingRuleToMatchExistingRuleDeduplicates() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver).editingRuleToMatchExistingRuleDeduplicates()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun syncingScopedRuleReferencingLocallyDeletedFeedPrunesOrSoftDeletes() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .syncingScopedRuleReferencingLocallyDeletedFeedPrunesOrSoftDeletes()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun syncingScopedRuleReferencingHardDeletedOrMissingSourcePrunesOrSoftDeletes() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .syncingScopedRuleReferencingHardDeletedOrMissingSourcePrunesOrSoftDeletes()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun editingAndDeletingClockSkewedRuleProducesMonotonicUpdatedAt() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .editingAndDeletingClockSkewedRuleProducesMonotonicUpdatedAt()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun activeSourceNamesAndSearchSourcesExcludeDeletedAndMatchCaseInsensitively() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .activeSourceNamesAndSearchSourcesExcludeDeletedAndMatchCaseInsensitively()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun renamingDefaultGlobalRuleAndReAddingOriginalWordPreservesBoth() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .renamingDefaultGlobalRuleAndReAddingOriginalWordPreservesBoth()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun reconcilePostIdsIgnoresBookmarkedCopyInSoftDeletedFeed() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .reconcilePostIdsIgnoresBookmarkedCopyInSoftDeletedFeed()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun reconcileAllPostsHandlesMoreThanSingleBatch() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver).reconcileAllPostsHandlesMoreThanSingleBatch()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun savingScopedRuleForDeletedSourceDoesNotPromoteToGlobal() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .savingScopedRuleForDeletedSourceDoesNotPromoteToGlobal()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun activeFiltersSummaryForFeedCountsGlobalAndScopedSeparately() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .activeFiltersSummaryForFeedCountsGlobalAndScopedSeparately()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun unchangedBlockedWordsSyncSkipsReconciliationAndWidgetUpdate() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .unchangedBlockedWordsSyncSkipsReconciliationAndWidgetUpdate()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun unchangedFeedRefreshSkipsUnchangedPostsAndReconcilesModifiedAndNewPosts() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .unchangedFeedRefreshSkipsUnchangedPostsAndReconcilesModifiedAndNewPosts()
+    } finally {
+      driver.close()
+    }
+  }
+
+  @Test
+  fun syncPostUpsertSkipsStaleTimestampRowsAndReconcilesNewerUpdates() = runTest {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    ReaderDatabase.Schema.create(driver)
+    try {
+      CrossFeedBlockedWordsTestSuite(driver)
+        .syncPostUpsertSkipsStaleTimestampRowsAndReconcilesNewerUpdates()
     } finally {
       driver.close()
     }
@@ -2136,52 +2383,53 @@ class RssRepositoryTest {
   }
 
   @Test
-  fun topFeedsUsesCurrentFeedIconSettingWithoutSplittingCounts() = runTest {
-    val feedId = "feed-insights-icon"
-    database.feedQueries.upsert(
-      id = feedId,
-      name = "Original Feed",
-      icon = "https://example.com/feed-icon.png",
-      description = "description",
-      homepageLink = "https://example.com",
-      createdAt = Instant.fromEpochMilliseconds(0),
-      link = "https://example.com/rss",
-      alwaysFetchSourceArticle = false,
-      showFeedFavIcon = true,
-      lastUpdatedAt = Instant.fromEpochMilliseconds(0),
-      enableNotifications = true,
-      coverArtUrl = null,
-      lastFetchAttemptAt = null,
-      lastSuccessfulFetchAt = null,
-    )
-    insertPost(id = "post-1", sourceId = feedId, postDate = postDate)
-    insertPost(id = "post-2", sourceId = feedId, postDate = postDate)
+  fun topFeedsUsesCurrentFeedIconSettingWithoutSplittingCounts() =
+    runTest(testDispatcher) {
+      val feedId = "feed-insights-icon"
+      database.feedQueries.upsert(
+        id = feedId,
+        name = "Original Feed",
+        icon = "https://example.com/feed-icon.png",
+        description = "description",
+        homepageLink = "https://example.com",
+        createdAt = Instant.fromEpochMilliseconds(0),
+        link = "https://example.com/rss",
+        alwaysFetchSourceArticle = false,
+        showFeedFavIcon = true,
+        lastUpdatedAt = Instant.fromEpochMilliseconds(0),
+        enableNotifications = true,
+        coverArtUrl = null,
+        lastFetchAttemptAt = null,
+        lastSuccessfulFetchAt = null,
+      )
+      insertPost(id = "post-1", sourceId = feedId, postDate = postDate)
+      insertPost(id = "post-2", sourceId = feedId, postDate = postDate)
 
-    repository.updatePostReadStatus(read = true, id = "post-1")
-    repository.updateFeedShowFavIcon(feedId = feedId, newValue = false)
-    repository.updateFeedName(newFeedName = "Renamed Feed", feedId = feedId)
-    repository.updatePostReadStatus(read = true, id = "post-2")
+      repository.updatePostReadStatus(read = true, id = "post-1")
+      repository.updateFeedShowFavIcon(feedId = feedId, newValue = false)
+      repository.updateFeedName(newFeedName = "Renamed Feed", feedId = feedId)
+      repository.updatePostReadStatus(read = true, id = "post-2")
 
-    for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
-      val topFeeds = repository.getReadingStatistics(period).first().topFeeds
-      assertEquals(1, topFeeds.size)
-      assertEquals(feedId, topFeeds.single().feedId)
-      assertEquals("Renamed Feed", topFeeds.single().feedName)
-      assertEquals(false, topFeeds.single().showFeedFavIcon)
-      assertEquals(2L, topFeeds.single().readCount)
+      for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
+        val topFeeds = repository.getReadingStatistics(period).first().topFeeds
+        assertEquals(1, topFeeds.size)
+        assertEquals(feedId, topFeeds.single().feedId)
+        assertEquals("Renamed Feed", topFeeds.single().feedName)
+        assertEquals(false, topFeeds.single().showFeedFavIcon)
+        assertEquals(2L, topFeeds.single().readCount)
+      }
+
+      val feed = requireNotNull(repository.feed(feedId))
+      repository.deleteSources(setOf(feed))
+
+      for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
+        val topFeedsAfterDelete = repository.getReadingStatistics(period).first().topFeeds
+        assertEquals(1, topFeedsAfterDelete.size)
+        assertEquals("Renamed Feed", topFeedsAfterDelete.single().feedName)
+        assertEquals(false, topFeedsAfterDelete.single().showFeedFavIcon)
+        assertEquals(2L, topFeedsAfterDelete.single().readCount)
+      }
     }
-
-    val feed = requireNotNull(repository.feed(feedId))
-    repository.deleteSources(setOf(feed))
-
-    for (period in listOf(StatisticsPeriod.ALL_TIME, StatisticsPeriod.MONTH)) {
-      val topFeedsAfterDelete = repository.getReadingStatistics(period).first().topFeeds
-      assertEquals(1, topFeedsAfterDelete.size)
-      assertEquals("Renamed Feed", topFeedsAfterDelete.single().feedName)
-      assertEquals(false, topFeedsAfterDelete.single().showFeedFavIcon)
-      assertEquals(2L, topFeedsAfterDelete.single().readCount)
-    }
-  }
 
   private val postDate = Instant.fromEpochMilliseconds(1000)
   private val postsAfter = Instant.fromEpochMilliseconds(0)
@@ -2692,7 +2940,7 @@ class RssRepositoryTest {
           ) as PagingSource.LoadResult.Page)
         .data
     assertEquals(
-      listOf("f1-unread-bookmarked", "f1-read-bookmarked"),
+      listOf("f1-unread-bookmarked", "f1-read-bookmarked", "f1-hidden"),
       feedOneUnreadWithSessionPin.map { it.id },
     )
 
@@ -2708,7 +2956,7 @@ class RssRepositoryTest {
             PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
           ) as PagingSource.LoadResult.Page)
         .data
-    assertEquals(listOf("f1-unread-bookmarked"), feedOneUnreadOnly.map { it.id })
+    assertEquals(listOf("f1-unread-bookmarked", "f1-hidden"), feedOneUnreadOnly.map { it.id })
 
     val operatorOnly =
       (repository
@@ -2887,6 +3135,75 @@ class RssRepositoryTest {
       audioDuration = 2_450_000L,
     )
     assertEquals(2_450_000L, database.postQueries.post(postId, feedId).executeAsOne().audioDuration)
+  }
+
+  @Test
+  fun unreadPostsCountExcludesReadDeletedAndHiddenFeedPosts() = runTest {
+    val visibleFeedId =
+      repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Visible Feed",
+            icon = "",
+            description = "",
+            homepageLink = "https://visible.example",
+            link = "https://visible.example/feed.xml",
+            posts = kotlinx.coroutines.flow.emptyFlow(),
+          )
+      )
+    val hiddenFeedId =
+      repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Hidden Feed",
+            icon = "",
+            description = "",
+            homepageLink = "https://hidden.example",
+            link = "https://hidden.example/feed.xml",
+            posts = kotlinx.coroutines.flow.emptyFlow(),
+          )
+      )
+    val deletedFeedId =
+      repository.upsertFeedWithPosts(
+        feedPayload =
+          dev.sasikanth.rss.reader.core.model.remote.FeedPayload(
+            name = "Deleted Feed",
+            icon = "",
+            description = "",
+            homepageLink = "https://deleted.example",
+            link = "https://deleted.example/feed.xml",
+            posts = kotlinx.coroutines.flow.emptyFlow(),
+          )
+      )
+
+    val now = Instant.fromEpochMilliseconds(10_000L)
+    insertPost(id = "visible-1", sourceId = visibleFeedId, postDate = now)
+    insertPost(id = "visible-2", sourceId = visibleFeedId, postDate = now)
+    insertPost(id = "hidden-1", sourceId = hiddenFeedId, postDate = now)
+    insertPost(id = "deleted-1", sourceId = deletedFeedId, postDate = now)
+
+    assertEquals(4L, repository.unreadPostsCount().first())
+
+    repository.updatePostReadStatus(read = true, id = "visible-1")
+    assertEquals(3L, repository.unreadPostsCount().first())
+
+    database.feedQueries.updateHideFromAllFeeds(
+      hideFromAllFeeds = true,
+      id = hiddenFeedId,
+      lastUpdatedAt = now,
+    )
+    assertEquals(2L, repository.unreadPostsCount().first())
+    assertEquals(
+      2L,
+      database.postQueries.widgetUnreadPostsCount(sessionPostIds = emptyList()).executeAsOne(),
+    )
+
+    repository.removeFeed(deletedFeedId)
+    assertEquals(1L, repository.unreadPostsCount().first())
+    assertEquals(
+      1L,
+      database.postQueries.widgetUnreadPostsCount(sessionPostIds = emptyList()).executeAsOne(),
+    )
   }
 
   private fun insertPost(

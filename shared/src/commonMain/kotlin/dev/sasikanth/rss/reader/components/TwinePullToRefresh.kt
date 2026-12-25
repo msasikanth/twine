@@ -146,7 +146,7 @@ internal val CAVITY_SHOELACE_SPEC =
     strokeMinDp = 1.7f,
     strokeMaxDp = 2.5f,
     dotRadiusDp = 1.9f,
-    edgeFadeFraction = 0.11f,
+    edgeFadeFraction = 0.07f,
   )
 
 internal val PILL_SHOELACE_SPEC =
@@ -176,7 +176,9 @@ internal data class ShoelaceFrame(
   val colorProgress: Float,
   val laceAAlpha: Float,
   val laceBAlpha: Float,
+  val dotAlphaScale: Float,
   val masterAlpha: Float,
+  val worldScrollCols: Float,
 )
 
 internal fun resolveShoelaceRefreshMode(
@@ -278,17 +280,19 @@ internal fun computeShoelaceFrame(
   if (!isFloatingPill && !isRefreshing && !isFinishing && !hasEnteredRefresh) {
     val pNorm = distanceFraction.coerceIn(0f, 1f)
     val eased = easeOutCubic(pNorm)
-    val yScale = smoothstep((pNorm - 0.12f) / 0.88f)
+    val yScale = smoothstep((pNorm - 0.08f) / 0.72f)
     return ShoelaceFrame(
       sTail = -SHOELACE_TAIL_OFFSET_CELLS,
-      sHead = (widthDp * 0.5f / spec.cellWidthDp) * eased,
+      sHead = (widthDp * 0.5f / spec.cellWidthDp) * pNorm,
       yScale = yScale,
       strokeWidthDp = lerpFloat(spec.strokeMinDp, spec.strokeMaxDp, eased),
       dotRadiusDp = spec.dotRadiusDp,
       colorProgress = smoothstep((pNorm - 0.15f) / 0.85f),
       laceAAlpha = if (pNorm > 0.01f) lerpFloat(0.32f, LACE_A_ALPHA, pNorm) else 0f,
       laceBAlpha = lerpFloat(0f, LACE_B_ALPHA, smoothstep(yScale / 0.35f)),
-      masterAlpha = smoothstep(pNorm / 0.28f),
+      dotAlphaScale = smoothstep((pNorm - 0.15f) / 0.65f),
+      masterAlpha = smoothstep(pNorm / 0.10f),
+      worldScrollCols = 0f,
     )
   }
 
@@ -302,7 +306,9 @@ internal fun computeShoelaceFrame(
       colorProgress = 1f,
       laceAAlpha = LACE_A_ALPHA,
       laceBAlpha = LACE_B_ALPHA,
+      dotAlphaScale = 1f,
       masterAlpha = 1f,
+      worldScrollCols = worldScrollCols,
     )
   }
 
@@ -311,24 +317,30 @@ internal fun computeShoelaceFrame(
     if (isFloatingPill) widthDp + spec.cellWidthDp else widthDp + spec.cellWidthDp * 1.5f
   val headScreenDp =
     lerpFloat(widthDp * 0.5f, headEndDp, easeInOutCubic((u / 0.72f).coerceIn(0f, 1f)))
-  val tighten = easeInOutCubic(((u - 0.06f) / 0.86f).coerceIn(0f, 1f))
+  val tighten = easeInOutCubic(((u - 0.04f) / 0.68f).coerceIn(0f, 1f))
+  val yScale = lerpFloat(1f, 0.04f, tighten)
+  val laceBAlpha = lerpFloat(0f, LACE_B_ALPHA, smoothstep((yScale - 0.04f) / 0.31f))
   val masterAlpha =
     if (isFloatingPill) {
-      1f - easeInCubic(((u - 0.35f) / 0.57f).coerceIn(0f, 1f))
+      1f - smoothstep((u - 0.22f) / 0.60f)
     } else {
-      1f - easeInCubic(((u - 0.25f) / 0.75f).coerceIn(0f, 1f))
+      val timeFade = 1f - smoothstep((u - 0.18f) / 0.58f)
+      val cavityFade = smoothstep((distanceFraction - 0.18f) / 0.55f)
+      timeFade * cavityFade
     }
 
   return ShoelaceFrame(
     sTail = worldScrollCols - SHOELACE_TAIL_OFFSET_CELLS,
     sHead = worldScrollCols + headScreenDp / spec.cellWidthDp,
-    yScale = lerpFloat(1f, 0.04f, tighten),
+    yScale = yScale,
     strokeWidthDp = lerpFloat(spec.strokeMaxDp, spec.strokeMinDp, tighten),
     dotRadiusDp = lerpFloat(spec.dotRadiusDp, spec.dotRadiusDp * 0.65f, tighten),
     colorProgress = 1f,
     laceAAlpha = LACE_A_ALPHA,
-    laceBAlpha = LACE_B_ALPHA,
+    laceBAlpha = laceBAlpha,
+    dotAlphaScale = 1f,
     masterAlpha = masterAlpha,
+    worldScrollCols = worldScrollCols,
   )
 }
 
@@ -340,6 +352,7 @@ internal fun TwinePullToRefreshBox(
   state: PullToRefreshState = rememberPullToRefreshState(),
   enabled: Boolean = true,
   indicatorTopPadding: Dp = 0.dp,
+  indicatorHorizontalPadding: Dp = 16.dp,
   content: @Composable BoxScope.() -> Unit,
 ) {
   val density = LocalDensity.current
@@ -351,7 +364,6 @@ internal fun TwinePullToRefreshBox(
   var refreshStartMark by remember {
     mutableStateOf<TimeMark?>(if (isRefreshing) TimeSource.Monotonic.markNow() else null)
   }
-  val latestDisplayedIsRefreshing by rememberUpdatedState(displayedIsRefreshing)
 
   var isPullInitiated by remember { mutableStateOf(false) }
   var hasEnteredRefresh by remember { mutableStateOf(false) }
@@ -361,8 +373,6 @@ internal fun TwinePullToRefreshBox(
   var finishAgeSec by remember { mutableFloatStateOf(0f) }
   var worldScrollCols by remember { mutableFloatStateOf(0f) }
   var refreshGeneration by remember { mutableIntStateOf(0) }
-  val latestIsPullInitiated by rememberUpdatedState(isPullInitiated)
-  val latestIsFinishing by rememberUpdatedState(isFinishing)
 
   val holdHeightPx = with(density) { PULL_CAVITY_HOLD_HEIGHT.toPx() }
   val maxHeightPx = with(density) { PULL_CAVITY_MAX_HEIGHT.toPx() }
@@ -373,19 +383,19 @@ internal fun TwinePullToRefreshBox(
     if (isRefreshing) {
       isFinishing = false
       finishAgeSec = 0f
-      if (!latestDisplayedIsRefreshing) {
+      if (!displayedIsRefreshing) {
         refreshStartMark = TimeSource.Monotonic.markNow()
         refreshAgeSec = 0f
         worldScrollCols = 0f
         refreshGeneration += 1
         displayedIsRefreshing = true
       }
-      if (latestIsPullInitiated) {
+      if (isPullInitiated) {
         hasEnteredRefresh = true
       }
-    } else if (latestDisplayedIsRefreshing) {
+    } else if (displayedIsRefreshing) {
       val minDurationMs =
-        if (latestIsPullInitiated) {
+        if (isPullInitiated) {
           PULL_REFRESH_MIN_DISPLAY_DURATION_MS
         } else {
           PILL_REFRESH_MIN_DISPLAY_DURATION_MS
@@ -397,7 +407,7 @@ internal fun TwinePullToRefreshBox(
       isFinishing = true
       finishAgeSec = 0f
       val releaseDelayMs =
-        if (latestIsPullInitiated) PULL_FINISH_RELEASE_DELAY_MS else PILL_FINISH_RELEASE_DELAY_MS
+        if (isPullInitiated) PULL_FINISH_RELEASE_DELAY_MS else PILL_FINISH_RELEASE_DELAY_MS
       delay(releaseDelayMs)
 
       displayedIsRefreshing = false
@@ -407,11 +417,7 @@ internal fun TwinePullToRefreshBox(
 
   LaunchedEffect(state, enabled) {
     snapshotFlow {
-        Triple(
-          state.distanceFraction,
-          latestDisplayedIsRefreshing,
-          isPullInitiated to latestIsFinishing,
-        )
+        Triple(state.distanceFraction, displayedIsRefreshing, isPullInitiated to isFinishing)
       }
       .collect { (fraction, refreshing, flags) ->
         val (pullInitiated, finishing) = flags
@@ -424,9 +430,10 @@ internal fun TwinePullToRefreshBox(
           hasTriggeredThresholdHaptic = false
         }
 
-        if (!refreshing && !finishing && fraction <= 0.001f && pullInitiated) {
+        if (!refreshing && pullInitiated && fraction <= 0.001f) {
           isPullInitiated = false
           hasEnteredRefresh = false
+          isFinishing = false
           refreshAgeSec = 0f
           finishAgeSec = 0f
           worldScrollCols = 0f
@@ -437,8 +444,13 @@ internal fun TwinePullToRefreshBox(
   val isClockRunning = displayedIsRefreshing || isFinishing
 
   LaunchedEffect(isClockRunning, refreshGeneration) {
-    if (!isClockRunning) return@LaunchedEffect
-    if (latestIsPullInitiated && latestDisplayedIsRefreshing) {
+    if (!isClockRunning) {
+      refreshAgeSec = 0f
+      finishAgeSec = 0f
+      worldScrollCols = 0f
+      return@LaunchedEffect
+    }
+    if (isPullInitiated && displayedIsRefreshing) {
       hasEnteredRefresh = true
     }
 
@@ -449,9 +461,9 @@ internal fun TwinePullToRefreshBox(
         if (lastFrameNanos != 0L) {
           val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
           val finishDurationSec =
-            if (latestIsPullInitiated) PULL_FINISH_DURATION_SEC else PILL_FINISH_DURATION_SEC
+            if (isPullInitiated) PULL_FINISH_DURATION_SEC else PILL_FINISH_DURATION_SEC
 
-          if (latestIsFinishing) {
+          if (isFinishing) {
             finishAgeSec += dt
             val progress = (finishAgeSec / finishDurationSec).coerceIn(0f, 1f)
             val velocity =
@@ -465,7 +477,7 @@ internal fun TwinePullToRefreshBox(
             if (finishAgeSec >= finishDurationSec) {
               doneFinishing = true
             }
-          } else if (latestDisplayedIsRefreshing) {
+          } else if (displayedIsRefreshing) {
             refreshAgeSec += dt
             val velocity =
               computeShoelaceScrollVelocityColsPerSec(
@@ -490,8 +502,8 @@ internal fun TwinePullToRefreshBox(
     remember(state, enabled) {
       derivedStateOf {
         resolveShoelaceRefreshMode(
-          isRefreshing = latestDisplayedIsRefreshing,
-          isFinishing = latestIsFinishing,
+          isRefreshing = displayedIsRefreshing,
+          isFinishing = isFinishing,
           distanceFraction = state.distanceFraction,
           isPullInitiated = isPullInitiated,
           pullEnabled = enabled,
@@ -499,10 +511,13 @@ internal fun TwinePullToRefreshBox(
       }
     }
 
+  val isPullCavityRefreshing = displayedIsRefreshing && isPullInitiated
+  val isFloatingPillActive = !isPullInitiated && (displayedIsRefreshing || isFinishing)
+
   PullToRefreshBox(
     modifier = modifier,
     state = state,
-    isRefreshing = displayedIsRefreshing,
+    isRefreshing = isPullCavityRefreshing,
     onRefresh = {
       isPullInitiated = true
       hasEnteredRefresh = true
@@ -517,7 +532,7 @@ internal fun TwinePullToRefreshBox(
       }
       latestOnRefresh()
     },
-    enabled = enabled,
+    enabled = enabled && !isFloatingPillActive,
     indicator = {},
   ) {
     Box(
@@ -537,7 +552,11 @@ internal fun TwinePullToRefreshBox(
       Canvas(
         modifier =
           Modifier.align(Alignment.TopCenter)
-            .padding(top = indicatorTopPadding)
+            .padding(
+              start = indicatorHorizontalPadding,
+              top = indicatorTopPadding,
+              end = indicatorHorizontalPadding,
+            )
             .fillMaxWidth()
             .height(PULL_CAVITY_MAX_HEIGHT)
             .clipToBounds()
@@ -548,8 +567,8 @@ internal fun TwinePullToRefreshBox(
 
         val finishProgress =
           when {
-            latestIsFinishing -> (finishAgeSec / PULL_FINISH_DURATION_SEC).coerceIn(0f, 1f)
-            hasEnteredRefresh && !latestDisplayedIsRefreshing -> 1f
+            isFinishing -> (finishAgeSec / PULL_FINISH_DURATION_SEC).coerceIn(0f, 1f)
+            hasEnteredRefresh && !displayedIsRefreshing -> 1f
             else -> 0f
           }
         val frame =
@@ -557,8 +576,8 @@ internal fun TwinePullToRefreshBox(
             widthDp = size.width / density.density,
             spec = CAVITY_SHOELACE_SPEC,
             distanceFraction = state.distanceFraction,
-            isRefreshing = latestDisplayedIsRefreshing,
-            isFinishing = latestIsFinishing,
+            isRefreshing = displayedIsRefreshing,
+            isFinishing = isFinishing,
             hasEnteredRefresh = hasEnteredRefresh,
             worldScrollCols = worldScrollCols,
             finishProgress = finishProgress,
@@ -567,7 +586,6 @@ internal fun TwinePullToRefreshBox(
         drawShoelace(
           frame = frame,
           spec = CAVITY_SHOELACE_SPEC,
-          worldScrollCols = worldScrollCols,
           primaryColor = colorScheme.primary,
           mutedColor = colorScheme.onSurfaceVariant,
           clipHeightPx = cavityPx,
@@ -594,12 +612,12 @@ internal fun TwinePullToRefreshBox(
         worldScrollCols = { worldScrollCols },
         finishProgress = {
           when {
-            latestIsFinishing -> (finishAgeSec / PILL_FINISH_DURATION_SEC).coerceIn(0f, 1f)
-            !latestDisplayedIsRefreshing -> 1f
+            isFinishing -> (finishAgeSec / PILL_FINISH_DURATION_SEC).coerceIn(0f, 1f)
+            !displayedIsRefreshing -> 1f
             else -> 0f
           }
         },
-        isFinishing = { latestIsFinishing },
+        isFinishing = { isFinishing },
       )
     }
   }
@@ -643,7 +661,6 @@ private fun FloatingShoelacePill(
       drawShoelace(
         frame = frame,
         spec = PILL_SHOELACE_SPEC,
-        worldScrollCols = scrollCols,
         primaryColor = colorScheme.primary,
         mutedColor = colorScheme.onSurfaceVariant,
         clipHeightPx = size.height,
@@ -657,7 +674,6 @@ private fun FloatingShoelacePill(
 private fun DrawScope.drawShoelace(
   frame: ShoelaceFrame,
   spec: ShoelaceSpec,
-  worldScrollCols: Float,
   primaryColor: Color,
   mutedColor: Color,
   clipHeightPx: Float,
@@ -670,7 +686,7 @@ private fun DrawScope.drawShoelace(
   val strokeWidthPx = frame.strokeWidthDp * density
   val dotRadiusPx = frame.dotRadiusDp * density
   val yApexPx = spec.yApexDp * density * frame.yScale
-  val worldScrollPx = worldScrollCols * cellWPx
+  val worldScrollPx = frame.worldScrollCols * cellWPx
   val cy = clipHeightPx * 0.5f
 
   val companionBase = lerp(primaryColor, mutedColor, 0.5f)
@@ -683,18 +699,23 @@ private fun DrawScope.drawShoelace(
     val kMin = floor((worldScrollPx - cellWPx * 1.2f) / cellWPx).toInt()
     val kMax = ceil((worldScrollPx + size.width + cellWPx * 1.2f) / cellWPx).toInt()
 
-    for (k in kMin..kMax) {
-      val x = k * cellWPx - worldScrollPx
-      if (x < -dotRadiusPx * 4f || x > size.width + dotRadiusPx * 4f) continue
+    if (frame.dotAlphaScale > 0.005f) {
+      for (k in kMin..kMax) {
+        val x = k * cellWPx - worldScrollPx
+        if (x < -dotRadiusPx * 4f || x > size.width + dotRadiusPx * 4f) continue
 
-      val lacedT = smoothstep((frame.sHead - k + 0.12f) / 0.28f)
-      val dotColor = lerp(mutedColor, primaryColor, lacedT)
-      val dotAlpha =
-        lerpFloat(DOT_UNLACED_ALPHA, DOT_LACED_ALPHA, lacedT) * frame.masterAlpha * dotOverlapScale
-      val resolvedDotColor = dotColor.copy(alpha = dotColor.alpha * dotAlpha)
+        val lacedT = smoothstep((frame.sHead - k + 0.12f) / 0.28f)
+        val dotColor = lerp(mutedColor, primaryColor, lacedT)
+        val dotAlpha =
+          lerpFloat(DOT_UNLACED_ALPHA, DOT_LACED_ALPHA, lacedT) *
+            frame.masterAlpha *
+            dotOverlapScale *
+            frame.dotAlphaScale
+        val resolvedDotColor = dotColor.copy(alpha = dotColor.alpha * dotAlpha)
 
-      drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy - yApexPx))
-      drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy + yApexPx))
+        drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy - yApexPx))
+        drawCircle(color = resolvedDotColor, radius = dotRadiusPx, center = Offset(x, cy + yApexPx))
+      }
     }
 
     if (frame.laceAAlpha > 0.005f && frame.sHead > frame.sTail + 0.02f) {
@@ -839,11 +860,6 @@ private fun smoothstep(t: Float): Float {
   return c * c * (3f - 2f * c)
 }
 
-private fun easeInCubic(t: Float): Float {
-  val c = t.coerceIn(0f, 1f)
-  return c * c * c
-}
-
 private fun easeInOutCubic(t: Float): Float {
   val c = t.coerceIn(0f, 1f)
   return if (c < 0.5f) {
@@ -905,7 +921,6 @@ private fun ShoelacePreviewRow() {
       drawShoelace(
         frame = frame,
         spec = CAVITY_SHOELACE_SPEC,
-        worldScrollCols = 0f,
         primaryColor = colorScheme.primary,
         mutedColor = colorScheme.onSurfaceVariant,
         clipHeightPx = size.height,
@@ -935,7 +950,6 @@ private fun ShoelacePreviewRow() {
       drawShoelace(
         frame = frame,
         spec = CAVITY_SHOELACE_SPEC,
-        worldScrollCols = 1.4f,
         primaryColor = colorScheme.primary,
         mutedColor = colorScheme.onSurfaceVariant,
         clipHeightPx = size.height,

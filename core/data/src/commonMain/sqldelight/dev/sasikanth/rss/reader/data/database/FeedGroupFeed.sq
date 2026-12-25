@@ -6,9 +6,7 @@ CREATE TABLE feedGroupFeed (
     FOREIGN KEY (feedId) REFERENCES feed(id) ON DELETE CASCADE
 );
 
-CREATE INDEX feed_group_feed_feedGroupId_index ON feedGroupFeed(feedGroupId);
 CREATE INDEX feed_group_feed_feedId_index ON feedGroupFeed(feedId);
-CREATE INDEX feed_group_feed_feedGroupId_feedId_index ON feedGroupFeed(feedGroupId, feedId);
 
 addFeedToGroup:
 INSERT OR REPLACE INTO feedGroupFeed(feedGroupId, feedId)
@@ -28,3 +26,27 @@ DELETE FROM feedGroupFeed;
 
 groupIdsForFeed:
 SELECT feedGroupId FROM feedGroupFeed WHERE feedId = :feedId;
+
+allActiveGroupFeeds:
+SELECT fgf.feedGroupId, fgf.feedId
+FROM feedGroupFeed fgf
+INNER JOIN feedGroup fg ON fg.id = fgf.feedGroupId
+INNER JOIN feed f ON f.id = fgf.feedId
+WHERE fg.isDeleted = 0 AND f.isDeleted = 0;
+
+activeGroupIdsForFeed:
+SELECT fgf.feedGroupId
+FROM feedGroupFeed fgf
+INNER JOIN feedGroup fg ON fg.id = fgf.feedGroupId
+WHERE fgf.feedId = :feedId AND fg.isDeleted = 0;
+
+activeFeedIds:
+SELECT id FROM feed WHERE isDeleted = 0;
+
+activeGroupIds:
+SELECT id FROM feedGroup WHERE isDeleted = 0;
+
+feedIdsForGroups:
+SELECT DISTINCT feedId
+FROM feedGroupFeed
+WHERE feedGroupId IN :groupIds;

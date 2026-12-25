@@ -29,6 +29,6 @@ class SearchIndexBackfillInitializer(
 ) : Initializer {
 
   override fun initialize() {
-    searchIndexBackfillCoordinator.start()
+    searchIndexBackfillCoordinator.start(initialDelayMillis = 2_000L)
   }
 }

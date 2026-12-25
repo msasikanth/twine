@@ -20,6 +20,7 @@ import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.base.widget.di.WidgetPlatformComponent
 import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.utils.NewArticleNotifier
 import dev.sasikanth.rss.reader.di.scopes.AppScope
@@ -38,11 +39,15 @@ abstract class ApplicationComponent : SharedApplicationComponent(), WidgetPlatfo
 
   abstract val rssRepository: RssRepository
 
+  abstract val widgetDataRepository: WidgetDataRepository
+
   abstract val settingsRepository: SettingsRepository
 
   abstract val syncCoordinator: SyncCoordinator
 
   abstract val newArticleNotifier: NewArticleNotifier
+
+  abstract val feedsRefreshInitializer: FeedsRefreshInitializer
 
   abstract val billingHandler: BillingHandler
 

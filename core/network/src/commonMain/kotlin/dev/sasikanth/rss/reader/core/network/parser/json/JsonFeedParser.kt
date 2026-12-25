@@ -113,10 +113,15 @@ class JsonFeedParser(
                 )
                 .ifEmpty { feedAuthors }
 
+            val postLink = jsonFeedPost.url?.trim().orEmpty()
+            val cleanGuid = jsonFeedPost.id.trim().ifBlank { null }
+            if (postLink.isBlank() && cleanGuid == null) {
+              return@forEach
+            }
             emit(
               PostPayload(
                 title = jsonFeedPost.title.orEmpty(),
-                link = jsonFeedPost.url.orEmpty(),
+                link = postLink,
                 description = description,
                 rawContent = rawContent,
                 fullContent = null,
@@ -125,7 +130,7 @@ class JsonFeedParser(
                     ?: jsonFeedPost.bannerImage?.ifBlank { null }
                     ?: imageAttachment
                     ?: image
-                    ?: UrlUtils.youTubeThumbnail(jsonFeedPost.url),
+                    ?: jsonFeedPost.url?.let { UrlUtils.youTubeThumbnail(it) },
                 audioUrl = audioUrl,
                 audioDuration = audioDuration,
                 date = postPublishedAt ?: Clock.System.now().toEpochMilliseconds(),
@@ -133,6 +138,7 @@ class JsonFeedParser(
                 isDateParsedCorrectly = postPublishedAt != null,
                 chaptersUrl = chaptersUrl,
                 authors = itemAuthors,
+                guid = cleanGuid,
               )
             )
           }

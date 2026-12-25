@@ -29,6 +29,8 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
@@ -115,6 +117,7 @@ class PodcastChaptersCoordinatorTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -124,6 +127,7 @@ class PodcastChaptersCoordinatorTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -142,6 +146,15 @@ class PodcastChaptersCoordinatorTest {
             updatedAtAdapter = dateAdapter,
             lastUsedAtAdapter = dateAdapter,
           ),
+        postHighlightAdapter =
+          PostHighlight.Adapter(
+            colorAdapter = EnumColumnAdapter(),
+            contentSourceAdapter = EnumColumnAdapter(),
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+          ),
+        postNoteAdapter =
+          PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
     val readingTimeCalculator = ReadingTimeCalculator(testDispatchersProvider)
     val transactionRunner = TransactionRunner(database)
@@ -149,6 +162,10 @@ class PodcastChaptersCoordinatorTest {
       SearchIndexBackfillCoordinator(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
         transactionRunner = transactionRunner,
         sqlDriver = driver,
         readingTimeCalculator = readingTimeCalculator,
@@ -158,6 +175,10 @@ class PodcastChaptersCoordinatorTest {
       PostContentRepository(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        widgetUpdater = NoopWidgetUpdater,
         transactionRunner = transactionRunner,
         searchIndexBackfillCoordinator = backfillCoordinator,
         dispatcherProvider = testDispatchersProvider,
@@ -166,6 +187,7 @@ class PodcastChaptersCoordinatorTest {
     rssRepository =
       RssRepository(
         transactionRunner = TransactionRunner(database),
+        sqlDriver = driver,
         feedQueries = database.feedQueries,
         postQueries = database.postQueries,
         postContentQueries = database.postContentQueries,
@@ -176,6 +198,7 @@ class PodcastChaptersCoordinatorTest {
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
         savedSearchQueries = database.savedSearchQueries,
+        postAnnotationQueries = database.postAnnotationQueries,
         readingTimeCalculator = readingTimeCalculator,
         widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = testDispatchersProvider,
@@ -211,6 +234,8 @@ class PodcastChaptersCoordinatorTest {
             feedQueries = database.feedQueries,
             postQueries = database.postQueries,
             blockedWordsQueries = database.blockedWordsQueries,
+            postSearchFTSQueries = database.postSearchFTSQueries,
+            feedGroupFeedQueries = database.feedGroupFeedQueries,
             transactionRunner = TransactionRunner(database),
             widgetUpdater = NoopWidgetUpdater,
             dispatchersProvider = testDispatchersProvider,

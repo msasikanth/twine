@@ -62,6 +62,13 @@ SET articleContent = :articleContent,
   searchIndexVersion = CASE WHEN :resetSearchIndex = 1 THEN 0 ELSE searchIndexVersion END
 WHERE id = :id;
 
+updateArticleReadingTime:
+UPDATE postContent
+SET articleContentReadingTime = :articleContentReadingTime
+WHERE id = :id
+  AND articleContent IS NOT NULL
+  AND articleContentReadingTime IS NOT :articleContentReadingTime;
+
 markArticleContentUnavailable:
 INSERT INTO postContent (id, feedContent, feedContentLen, createdAt, feedContentReadingTime, articleContentUnavailable)
 VALUES (:id, :feedContent, :feedContentLen, :createdAt, :feedContentReadingTime, 1)
@@ -104,5 +111,15 @@ WHERE psr.searchIndexVersion < :targetVersion;
 
 searchIndexMetadataByIds:
 SELECT id, feedContentLen, articleContent IS NOT NULL AS hasArticleContent, authors
+FROM postContent
+WHERE id IN :ids;
+
+postContentsByIds:
+SELECT *
+FROM postContent
+WHERE id IN :ids;
+
+postContentFetchStateByIds:
+SELECT id, articleContent IS NOT NULL AS hasArticleContent, articleContentUnavailable, feedContent, authors, chaptersUrl, chaptersJson
 FROM postContent
 WHERE id IN :ids;

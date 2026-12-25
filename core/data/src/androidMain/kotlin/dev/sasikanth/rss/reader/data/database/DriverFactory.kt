@@ -48,11 +48,13 @@ actual class DriverFactory(
           }
 
           override fun onCreate(db: SupportSQLiteDatabase) {
+            db.execSQL("PRAGMA auto_vacuum = INCREMENTAL;")
             super.onCreate(db)
           }
 
           override fun onOpen(db: SupportSQLiteDatabase) {
             db.setForeignKeyConstraintsEnabled(true)
+            db.execSQL("PRAGMA optimize = 0x10002;")
           }
         },
       factory = RequerySQLiteOpenHelperFactory(),

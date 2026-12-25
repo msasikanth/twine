@@ -1,0 +1,305 @@
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor;
+import dev.sasikanth.rss.reader.core.model.local.HighlightContentSource;
+import kotlin.Boolean;
+import kotlin.time.Instant;
+
+CREATE TABLE postHighlight(
+  id TEXT NOT NULL PRIMARY KEY,
+  postId TEXT NOT NULL,
+  exactText TEXT NOT NULL,
+  markdownQuote TEXT NOT NULL,
+  prefix TEXT NOT NULL DEFAULT '',
+  suffix TEXT NOT NULL DEFAULT '',
+  positionRatio REAL NOT NULL DEFAULT 0.0,
+  color TEXT AS HighlightColor NOT NULL DEFAULT 'Amber',
+  note TEXT,
+  contentSource TEXT AS HighlightContentSource NOT NULL DEFAULT 'FeedContent',
+  createdAt INTEGER AS Instant NOT NULL,
+  updatedAt INTEGER AS Instant NOT NULL,
+  isDeleted INTEGER AS Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX post_highlight_post_active_index
+  ON postHighlight(postId, isDeleted, positionRatio, createdAt);
+
+CREATE INDEX post_highlight_updated_index
+  ON postHighlight(isDeleted, updatedAt DESC);
+
+CREATE TABLE postNote(
+  postId TEXT NOT NULL PRIMARY KEY,
+  note TEXT NOT NULL,
+  createdAt INTEGER AS Instant NOT NULL,
+  updatedAt INTEGER AS Instant NOT NULL,
+  isDeleted INTEGER AS Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX post_note_updated_index
+  ON postNote(isDeleted, updatedAt DESC);
+
+highlightsForPost:
+SELECT *
+FROM postHighlight
+WHERE postId = :postId AND isDeleted = 0
+ORDER BY positionRatio ASC, createdAt ASC;
+
+highlightsByIds:
+SELECT *
+FROM postHighlight
+WHERE id IN :ids;
+
+highlightById:
+SELECT *
+FROM postHighlight
+WHERE id = :id AND isDeleted = 0;
+
+noteForPost:
+SELECT *
+FROM postNote
+WHERE postId = :postId AND isDeleted = 0 AND note != '';
+
+hasFullArticleHighlights:
+SELECT EXISTS(
+  SELECT 1 FROM postHighlight
+  WHERE postId = :postId AND isDeleted = 0 AND contentSource = 'FullArticle'
+);
+
+upsertHighlight:
+INSERT INTO postHighlight(
+  id, postId, exactText, markdownQuote, prefix, suffix, positionRatio, color, note, contentSource, createdAt, updatedAt, isDeleted
+)
+VALUES (
+  :id, :postId, :exactText, :markdownQuote, :prefix, :suffix, :positionRatio, :color, :note, :contentSource, :createdAt, :updatedAt, 0
+)
+ON CONFLICT(id) DO UPDATE SET
+  exactText = excluded.exactText,
+  markdownQuote = excluded.markdownQuote,
+  prefix = excluded.prefix,
+  suffix = excluded.suffix,
+  positionRatio = excluded.positionRatio,
+  color = excluded.color,
+  note = excluded.note,
+  contentSource = excluded.contentSource,
+  updatedAt = excluded.updatedAt,
+  isDeleted = 0;
+
+updateHighlightColor:
+UPDATE postHighlight
+SET color = :color, updatedAt = :updatedAt
+WHERE id = :id;
+
+updateHighlightNote:
+UPDATE postHighlight
+SET note = :note, updatedAt = :updatedAt
+WHERE id = :id;
+
+markHighlightDeleted:
+UPDATE postHighlight
+SET isDeleted = 1, updatedAt = :updatedAt
+WHERE id = :id;
+
+upsertNote:
+INSERT INTO postNote(postId, note, createdAt, updatedAt, isDeleted)
+VALUES (:postId, :note, :createdAt, :updatedAt, 0)
+ON CONFLICT(postId) DO UPDATE SET
+  note = excluded.note,
+  updatedAt = excluded.updatedAt,
+  isDeleted = 0;
+
+markNoteDeleted:
+UPDATE postNote
+SET isDeleted = 1, note = '', updatedAt = :updatedAt
+WHERE postId = :postId;
+
+allHighlightsBlocking:
+SELECT * FROM postHighlight;
+
+allNotesBlocking:
+SELECT * FROM postNote;
+
+activeHighlightsBlocking:
+SELECT *
+FROM postHighlight
+WHERE isDeleted = 0
+ORDER BY positionRatio ASC, createdAt ASC;
+
+activeNotesBlocking:
+SELECT *
+FROM postNote
+WHERE isDeleted = 0 AND note != ''
+ORDER BY updatedAt DESC;
+
+upsertSyncHighlight:
+INSERT INTO postHighlight(
+  id, postId, exactText, markdownQuote, prefix, suffix, positionRatio, color, note, contentSource, createdAt, updatedAt, isDeleted
+)
+VALUES (
+  :id, :postId, :exactText, :markdownQuote, :prefix, :suffix, :positionRatio, :color, :note, :contentSource, :createdAt, :updatedAt, :isDeleted
+)
+ON CONFLICT(id) DO UPDATE SET
+  postId = excluded.postId,
+  exactText = excluded.exactText,
+  markdownQuote = excluded.markdownQuote,
+  prefix = excluded.prefix,
+  suffix = excluded.suffix,
+  positionRatio = excluded.positionRatio,
+  color = excluded.color,
+  note = excluded.note,
+  contentSource = excluded.contentSource,
+  updatedAt = excluded.updatedAt,
+  isDeleted = excluded.isDeleted
+WHERE excluded.updatedAt > postHighlight.updatedAt;
+
+upsertSyncNote:
+INSERT INTO postNote(postId, note, createdAt, updatedAt, isDeleted)
+VALUES (:postId, :note, :createdAt, :updatedAt, :isDeleted)
+ON CONFLICT(postId) DO UPDATE SET
+  note = excluded.note,
+  updatedAt = excluded.updatedAt,
+  isDeleted = excluded.isDeleted
+WHERE excluded.updatedAt > postNote.updatedAt;
+
+allAnnotatedPostIds:
+SELECT DISTINCT postId
+FROM (
+  SELECT postId FROM postHighlight WHERE isDeleted = 0
+  UNION ALL
+  SELECT postId FROM postNote WHERE isDeleted = 0 AND note != ''
+);
+
+countAnnotatedPosts:
+SELECT COUNT(DISTINCT post.id)
+FROM (
+  SELECT postId FROM postHighlight WHERE isDeleted = 0
+  UNION
+  SELECT postId FROM postNote WHERE isDeleted = 0 AND note != ''
+) annotated
+INNER JOIN post ON post.id = annotated.postId
+INNER JOIN feed ON post.sourceId = feed.id
+WHERE feed.isDeleted = 0;
+
+annotatedPosts:
+WITH annotated AS (
+  SELECT postId, MAX(updatedAt) AS latestUpdatedAt
+  FROM (
+    SELECT postId, updatedAt FROM postHighlight WHERE isDeleted = 0
+    UNION ALL
+    SELECT postId, updatedAt FROM postNote WHERE isDeleted = 0 AND note != ''
+  )
+  GROUP BY postId
+)
+SELECT
+  post.id,
+  post.sourceId,
+  post.title,
+  post.description,
+  post.imageUrl,
+  post.audioUrl,
+  post.postDate AS date,
+  post.createdAt,
+  post.link,
+  post.commentsLink,
+  post.flags,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM annotated
+INNER JOIN post ON post.id = annotated.postId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+WHERE feed.isDeleted = 0
+GROUP BY post.id
+ORDER BY annotated.latestUpdatedAt DESC
+LIMIT :limit OFFSET :offset;
+
+annotatedPostsWithLatest:
+WITH annotated AS (
+  SELECT postId, MAX(updatedAt) AS latestUpdatedAt
+  FROM (
+    SELECT postId, updatedAt FROM postHighlight WHERE isDeleted = 0
+    UNION ALL
+    SELECT postId, updatedAt FROM postNote WHERE isDeleted = 0 AND note != ''
+  )
+  GROUP BY postId
+)
+SELECT
+  post.id,
+  post.sourceId,
+  post.title,
+  post.description,
+  post.imageUrl,
+  post.audioUrl,
+  post.postDate AS date,
+  post.createdAt,
+  post.link,
+  post.commentsLink,
+  post.flags,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink,
+  annotated.latestUpdatedAt
+FROM annotated
+INNER JOIN post ON post.id = annotated.postId
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+WHERE feed.isDeleted = 0
+GROUP BY post.id
+ORDER BY annotated.latestUpdatedAt DESC;
+
+resolvedPostForAnnotation:
+SELECT
+  post.id,
+  post.sourceId,
+  post.title,
+  post.description,
+  post.imageUrl,
+  post.audioUrl,
+  post.postDate AS date,
+  post.createdAt,
+  post.link,
+  post.commentsLink,
+  post.flags,
+  feed.name AS feedName,
+  feed.icon AS feedIcon,
+  feed.homepageLink AS feedHomepageLink,
+  feed.showFeedFavIcon AS showFeedFavIcon,
+  pc.feedContentReadingTime AS feedContentReadingTime,
+  pc.articleContentReadingTime AS articleContentReadingTime,
+  post.seedColor AS seedColor,
+  post.audioProgress AS audioProgress,
+  post.audioDuration AS audioDuration,
+  feed.coverArtUrl AS feedCoverArtUrl,
+  feed.link AS feedLink
+FROM post
+INNER JOIN feed ON post.sourceId = feed.id
+LEFT JOIN postContent pc ON post.id = pc.id
+WHERE post.id = :postId AND feed.isDeleted = 0
+LIMIT 1;
+
+annotationTextsForPost:
+SELECT exactText AS text FROM postHighlight WHERE postId = :postId AND isDeleted = 0
+UNION ALL
+SELECT note AS text FROM postHighlight WHERE postId = :postId AND isDeleted = 0 AND note IS NOT NULL AND note != ''
+UNION ALL
+SELECT note AS text FROM postNote WHERE postId = :postId AND isDeleted = 0 AND note != '';
+
+deleteAllHighlights:
+DELETE FROM postHighlight;
+
+deleteAllNotes:
+DELETE FROM postNote;

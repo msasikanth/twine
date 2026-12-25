@@ -28,6 +28,8 @@ import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.LegacyAppIcon
 import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.MarkdownExportFormat
 import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.PostsType
@@ -105,6 +107,10 @@ class SettingsRepository(
   private val navigationDrawerOrderKey = stringPreferencesKey("pref_navigation_drawer_order")
   private val navigationDrawerHiddenItemsKey =
     stringPreferencesKey("pref_navigation_drawer_hidden_items")
+  private val lastUsedHighlightColorKey = stringPreferencesKey("last_used_highlight_color")
+  private val markdownExportFormatKey = stringPreferencesKey("markdown_export_format")
+  private val closeToTrayKey = booleanPreferencesKey("desktop_close_to_tray")
+  private val showUnreadBadgeKey = booleanPreferencesKey("desktop_show_unread_badge")
 
   val browserType: Flow<BrowserType> =
     dataStore.data
@@ -361,6 +367,48 @@ class SettingsRepository(
       }
       .distinctUntilChanged()
 
+  val lastUsedHighlightColor: Flow<HighlightColor> =
+    dataStore.data
+      .map { preferences ->
+        preferences[lastUsedHighlightColorKey]?.let {
+          runCatching { HighlightColor.valueOf(it) }.getOrNull()
+        } ?: HighlightColor.Amber
+      }
+      .distinctUntilChanged()
+
+  val markdownExportFormat: Flow<MarkdownExportFormat> =
+    dataStore.data
+      .map { preferences ->
+        preferences[markdownExportFormatKey]?.let {
+          runCatching { MarkdownExportFormat.valueOf(it) }.getOrNull()
+        } ?: MarkdownExportFormat.Obsidian
+      }
+      .distinctUntilChanged()
+
+  val closeToTray: Flow<Boolean> =
+    dataStore.data.map { preferences -> preferences[closeToTrayKey] ?: true }.distinctUntilChanged()
+
+  val showUnreadBadge: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[showUnreadBadgeKey] ?: true }
+      .distinctUntilChanged()
+
+  suspend fun toggleCloseToTray(value: Boolean) {
+    dataStore.edit { preferences -> preferences[closeToTrayKey] = value }
+  }
+
+  suspend fun toggleShowUnreadBadge(value: Boolean) {
+    dataStore.edit { preferences -> preferences[showUnreadBadgeKey] = value }
+  }
+
+  suspend fun updateLastUsedHighlightColor(color: HighlightColor) {
+    dataStore.edit { preferences -> preferences[lastUsedHighlightColorKey] = color.name }
+  }
+
+  suspend fun updateMarkdownExportFormat(format: MarkdownExportFormat) {
+    dataStore.edit { preferences -> preferences[markdownExportFormatKey] = format.name }
+  }
+
   suspend fun enableAutoSyncImmediate(): Boolean {
     return enableAutoSync.first()
   }
@@ -581,6 +629,23 @@ class SettingsRepository(
     val normalized = NavigationDrawerConfig(order = order).normalized()
     dataStore.edit { preferences ->
       preferences[navigationDrawerOrderKey] = normalized.order.joinToString(",") { it.name }
+    }
+  }
+
+  suspend fun updateNavigationDrawerConfig(config: NavigationDrawerConfig) {
+    val normalized = config.normalized()
+    val validHidden = normalized.hiddenItems.intersect(DrawerNavigationItem.entries.toSet())
+    dataStore.edit { preferences ->
+      if (normalized.order == NavigationDrawerConfig.DefaultOrder) {
+        preferences.remove(navigationDrawerOrderKey)
+      } else {
+        preferences[navigationDrawerOrderKey] = normalized.order.joinToString(",") { it.name }
+      }
+      if (validHidden.isEmpty()) {
+        preferences.remove(navigationDrawerHiddenItemsKey)
+      } else {
+        preferences[navigationDrawerHiddenItemsKey] = validHidden.joinToString(",") { it.name }
+      }
     }
   }
 

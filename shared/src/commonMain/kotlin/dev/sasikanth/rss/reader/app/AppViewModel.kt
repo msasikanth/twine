@@ -313,6 +313,14 @@ class AppViewModel(
     }
   }
 
+  fun openPostInBrowser(postId: String, linkHandler: LinkHandler) {
+    viewModelScope.launch {
+      val post = rssRepository.resolvedPostById(postId) ?: return@launch
+      linkHandler.openLink(post.link)
+      rssRepository.updatePostReadStatus(read = true, id = post.id)
+    }
+  }
+
   private suspend fun completeSignIn(uri: String) {
     when (val result = oAuthManager.handleRedirect(uri)) {
       OAuthResult.Success -> syncCoordinator.triggerPush()

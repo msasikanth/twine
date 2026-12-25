@@ -5,6 +5,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS post_search USING FTS5(
   authors TEXT NOT NULL,
   body TEXT NOT NULL,
   link TEXT NOT NULL,
+  annotations TEXT NOT NULL,
   tokenize="unicode61 remove_diacritics 2",
   prefix='2 3'
 );
@@ -64,8 +65,8 @@ WHEN NOT EXISTS (SELECT 1 FROM postSearchRow WHERE postId = new.id)
 BEGIN
   INSERT INTO postSearchRow(postId, createdAt)
   VALUES (new.id, new.createdAt);
-  INSERT INTO post_search(rowid, id, title, description, authors, body, link)
-  VALUES (last_insert_rowid(), new.id, new.title, new.description, '', '', new.link);
+  INSERT INTO post_search(rowid, id, title, description, authors, body, link, annotations)
+  VALUES (last_insert_rowid(), new.id, new.title, new.description, '', '', new.link, '');
 END;
 
 CREATE TRIGGER IF NOT EXISTS
@@ -86,11 +87,17 @@ WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
 updateSearchBody:
 UPDATE post_search
 SET body = :body
-WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
+WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id)
+  AND body != :body;
 
 updateSearchAuthors:
 UPDATE post_search
 SET authors = :authors
+WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
+
+updateSearchAnnotations:
+UPDATE post_search
+SET annotations = :annotations
 WHERE rowid = (SELECT ftsRowId FROM postSearchRow WHERE postId = :id);
 
 deletePostAuthors:
@@ -100,6 +107,11 @@ WHERE postId = :postId;
 insertPostAuthor:
 INSERT OR REPLACE INTO postAuthor(postId, name, normalizedName)
 VALUES (:postId, :name, :normalizedName);
+
+postAuthorsByPostIds:
+SELECT postId, normalizedName
+FROM postAuthor
+WHERE postId IN :postIds;
 
 postMediaMetadataByIds:
 SELECT DISTINCT id, audioUrl, link, contentType
@@ -120,7 +132,6 @@ FROM postAuthor pa
 INNER JOIN post p ON p.id = pa.postId
 INNER JOIN feed f ON p.sourceId = f.id
 WHERE f.isDeleted = 0
-  AND (p.flags & 4) == 0
   AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
   AND (
@@ -147,7 +158,6 @@ INNER JOIN feed f ON p.sourceId = f.id
 INNER JOIN postAuthor pa ON pa.postId = p.id
 WHERE ps.post_search MATCH :searchQuery
   AND f.isDeleted = 0
-  AND (p.flags & 4) == 0
   AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
   AND (
@@ -164,13 +174,12 @@ ORDER BY postCount DESC, pa.normalizedName ASC
 LIMIT :limit;
 
 countSearchResults:
-SELECT COUNT(*)
+SELECT COUNT(DISTINCT p.id)
 FROM post_search ps
 INNER JOIN post p ON p.id = ps.id
 INNER JOIN feed f ON p.sourceId = f.id
 WHERE ps.post_search MATCH :searchQuery
   AND f.isDeleted = 0
-  AND (p.flags & 4) == 0
   AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
   AND (
@@ -222,7 +231,6 @@ INNER JOIN feed ON post.sourceId == feed.id
 LEFT JOIN postContent pc ON post.id == pc.id
 WHERE post_search MATCH :searchQuery
   AND feed.isDeleted = 0
-  AND (post.flags & 4) == 0
   AND (:isSourceIdsEmpty OR post.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0)
   AND (
@@ -240,8 +248,25 @@ WHERE post_search MATCH :searchQuery
       WHERE pa.postId = post.id AND pa.normalizedName = :authorNormalized
     )
   )
+  AND post.sourceId = (
+    SELECT MIN(p2.sourceId)
+    FROM post p2
+    INNER JOIN feed f2 ON p2.sourceId = f2.id
+    WHERE p2.id = post.id
+      AND f2.isDeleted = 0
+      AND (:isSourceIdsEmpty OR p2.sourceId IN :sourceIds)
+      AND (:onlyBookmarked = 0 OR (p2.flags & 1) != 0)
+      AND (
+        :readStatus = 0
+        OR (:readStatus = 1 AND ((p2.flags & 2) == 0 OR p2.id IN :sessionPostIds))
+        OR (:readStatus = 2 AND (p2.flags & 2) != 0)
+      )
+      AND (:contentType = -1 OR p2.contentType = :contentType)
+      AND (:dateAfter IS NULL OR p2.postDate >= :dateAfter)
+      AND (:dateBefore IS NULL OR p2.postDate <= :dateBefore)
+  )
 ORDER BY
-  CASE WHEN :sortOrder = 'relevance' THEN bm25(post_search, 0.0, 10.0, 5.0, 6.0, 1.0, 2.0) END ASC,
+  CASE WHEN :sortOrder = 'relevance' THEN bm25(post_search, 0.0, 10.0, 5.0, 6.0, 1.0, 2.0, 4.0) END ASC,
   CASE WHEN :sortOrder = 'oldest' THEN post.postDate END ASC,
   post.postDate DESC
 LIMIT :limit OFFSET :offset;
@@ -252,7 +277,6 @@ SELECT COUNT(*) FROM (
   FROM post p
   INNER JOIN feed f ON p.sourceId = f.id
   WHERE f.isDeleted = 0
-    AND (p.flags & 4) == 0
     AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
     AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
     AND (
@@ -301,7 +325,6 @@ FROM post
 INNER JOIN feed ON post.sourceId == feed.id
 LEFT JOIN postContent pc ON post.id == pc.id
 WHERE feed.isDeleted = 0
-  AND (post.flags & 4) == 0
   AND (:isSourceIdsEmpty OR post.sourceId IN :sourceIds)
   AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0)
   AND (
@@ -322,5 +345,5 @@ WHERE feed.isDeleted = 0
 GROUP BY post.id, post.sourceId
 ORDER BY
   CASE WHEN :sortOrder = 'oldest' THEN post.postDate END ASC,
-  CASE WHEN :sortOrder = 'newest' THEN post.postDate END DESC
+  post.postDate DESC
 LIMIT :limit OFFSET :offset;

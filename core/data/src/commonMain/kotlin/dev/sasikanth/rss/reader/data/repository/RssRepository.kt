@@ -21,6 +21,7 @@ import androidx.paging.PagingState
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
+import app.cash.sqldelight.db.SqlDriver
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
@@ -49,6 +50,7 @@ import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
 import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedGroupQueries
 import dev.sasikanth.rss.reader.data.database.FeedQueries
+import dev.sasikanth.rss.reader.data.database.PostAnnotationQueries
 import dev.sasikanth.rss.reader.data.database.PostContentQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
@@ -59,6 +61,7 @@ import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.sync.ReadPostSyncEntity
 import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
 import dev.sasikanth.rss.reader.data.utils.Constants
+import dev.sasikanth.rss.reader.data.utils.PostIdentityResolver
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.balancedDayAnchor
 import dev.sasikanth.rss.reader.data.utils.balancedDayStart
@@ -80,6 +83,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.chunked
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -91,6 +95,7 @@ import me.tatarka.inject.annotations.Inject
 @AppScope
 class RssRepository(
   private val transactionRunner: TransactionRunner,
+  private val sqlDriver: SqlDriver,
   private val feedQueries: FeedQueries,
   private val postQueries: PostQueries,
   private val postContentQueries: PostContentQueries,
@@ -101,6 +106,7 @@ class RssRepository(
   private val appConfigQueries: AppConfigQueries,
   private val readingHistoryQueries: ReadingHistoryQueries,
   private val savedSearchQueries: SavedSearchQueries,
+  private val postAnnotationQueries: PostAnnotationQueries,
   private val readingTimeCalculator: ReadingTimeCalculator,
   private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
@@ -112,6 +118,14 @@ class RssRepository(
   private val feedRepository: FeedRepository,
   private val syncRepository: SyncRepository,
 ) {
+  private val blockedWordsEvaluator =
+    BlockedWordsEvaluator(
+      blockedWordsQueries = blockedWordsQueries,
+      postQueries = postQueries,
+      postSearchFTSQueries = postSearchFTSQueries,
+      feedGroupFeedQueries = feedGroupFeedQueries,
+    )
+
   private companion object {
     private const val POST_UPSERT_BATCH_SIZE = 200
     private const val SQLITE_BATCH_SIZE = 990
@@ -132,6 +146,8 @@ class RssRepository(
         blockedWordsQueries.deleteAll()
         readingHistoryQueries.deleteAll()
         savedSearchQueries.deleteAll()
+        postAnnotationQueries.deleteAllHighlights()
+        postAnnotationQueries.deleteAllNotes()
         appConfigQueries.deleteAll()
       }
     }
@@ -187,7 +203,7 @@ class RssRepository(
       .filter { it.date >= feedLastCleanUpAtEpochMilli }
       .flowOn(dispatchersProvider.default)
       .chunked(POST_UPSERT_BATCH_SIZE)
-      .collect { batch -> upsertPostsBatch(batch, finalFeedId) }
+      .collect { batch -> upsertPostsBatch(batch, finalFeedId, feedPayload.link) }
 
     if (updateWidgets) {
       widgetUpdater.updateUnreadWidget()
@@ -195,18 +211,90 @@ class RssRepository(
     return finalFeedId
   }
 
-  private suspend fun upsertPostsBatch(posts: List<PostPayload>, feedId: String) {
+  private suspend fun upsertPostsBatch(posts: List<PostPayload>, feedId: String, feedLink: String) {
     val now = Clock.System.now()
+    val normalizedPosts =
+      posts.map { payload ->
+        val cappedDescription = PostPayload.truncatePreviewDescription(payload.description)
+        if (cappedDescription === payload.description) {
+          payload
+        } else {
+          payload.copy(
+            description = cappedDescription,
+            rawContent = payload.rawContent ?: payload.description,
+          )
+        }
+      }
+    val resolvedIds = PostIdentityResolver.resolveIds(feedLink, normalizedPosts)
+    val distinctPostIds = resolvedIds.distinct()
+
+    val (existingPostsById, existingContentById) =
+      withContext(dispatchersProvider.databaseRead) {
+        val existingPosts =
+          distinctPostIds
+            .chunked(SQLITE_BATCH_SIZE)
+            .flatMap { idsChunk ->
+              postQueries.existingPostsForSync(sourceId = feedId, ids = idsChunk).executeAsList()
+            }
+            .associateBy { it.id }
+        val existingContents =
+          distinctPostIds
+            .chunked(SQLITE_BATCH_SIZE)
+            .flatMap { idsChunk ->
+              postContentQueries.postContentFetchStateByIds(idsChunk).executeAsList()
+            }
+            .associateBy { it.id }
+        existingPosts to existingContents
+      }
+
+    val changedIndices = mutableListOf<Int>()
+    normalizedPosts.forEachIndexed { idx, payload ->
+      val postId = resolvedIds[idx]
+      val existingPost = existingPostsById[postId]
+      val existingContent = existingContentById[postId]
+      val encodedAuthors = encodePostAuthors(payload.authors)
+      val encodedChaptersJson =
+        payload.chapters
+          .takeIf { it.isNotEmpty() }
+          ?.let { chaptersJsonSerializer.encodeToString(it) }
+      val isUnchanged =
+        existingPost != null &&
+          existingPost.title == payload.title &&
+          existingPost.description == payload.description &&
+          existingPost.imageUrl == payload.imageUrl &&
+          existingPost.audioUrl == payload.audioUrl &&
+          (payload.audioDuration <= 0L || existingPost.audioDuration == payload.audioDuration) &&
+          (payload.commentsLink == null || existingPost.commentsLink == payload.commentsLink) &&
+          (payload.remoteId == null || existingPost.remoteId == payload.remoteId) &&
+          (!payload.isDateParsedCorrectly ||
+            existingPost.postDate.toEpochMilliseconds() >= payload.date) &&
+          existingContent != null &&
+          existingContent.feedContent == payload.rawContent &&
+          (encodedAuthors == null || existingContent.authors == encodedAuthors) &&
+          (payload.chaptersUrl == null || existingContent.chaptersUrl == payload.chaptersUrl) &&
+          (encodedChaptersJson == null || existingContent.chaptersJson == encodedChaptersJson) &&
+          (payload.fullContent == null || existingContent.hasArticleContent) &&
+          (!payload.fullContentUnavailable ||
+            existingContent.hasArticleContent ||
+            existingContent.articleContentUnavailable)
+      if (!isUnchanged) {
+        changedIndices.add(idx)
+      }
+    }
+
+    if (changedIndices.isEmpty()) return
+
     val preparedPosts =
       withContext(dispatchersProvider.default) {
-        posts
-          .map { postPayload ->
+        changedIndices
+          .map { idx ->
             async {
-              val postId = nameBasedUuidOf(postPayload.link).toString()
+              val postPayload = normalizedPosts[idx]
+              val postId = resolvedIds[idx]
               val extractedFeed = readingTimeCalculator.extract(postPayload.rawContent)
               val extractedArticle =
                 if (postPayload.fullContent != null) {
-                  readingTimeCalculator.extract(postPayload.fullContent)
+                  readingTimeCalculator.extract(postPayload.fullContent, stripPageChrome = true)
                 } else {
                   null
                 }
@@ -226,69 +314,30 @@ class RssRepository(
 
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
+        val changedPostIds = preparedPosts.map { it.postId }.distinct()
         val existingContentMetadata =
-          preparedPosts
-            .map { it.postId }
-            .distinct()
+          changedPostIds
             .chunked(SQLITE_BATCH_SIZE)
             .flatMap { idsChunk ->
               postContentQueries.searchIndexMetadataByIds(idsChunk).executeAsList()
             }
             .associateBy { it.id }
-
-        val activeBlockedWords =
-          blockedWordsQueries.words { _, content, _, _ -> content.lowercase() }.executeAsList()
-
-        val blockedByOwnText =
-          if (activeBlockedWords.isEmpty()) {
-            BooleanArray(preparedPosts.size)
-          } else {
-            BooleanArray(preparedPosts.size) { index ->
-              val payload = preparedPosts[index].postPayload
-              matchesBlockedWords(payload.title, payload.description, activeBlockedWords)
+        val existingTextById =
+          changedPostIds
+            .chunked(SQLITE_BATCH_SIZE)
+            .flatMap { idsChunk ->
+              postQueries.postTextForFeedByIds(sourceId = feedId, ids = idsChunk).executeAsList()
             }
-          }
+            .associateBy { it.id }
+        val postIdsNeedingReconciliation = mutableSetOf<String>()
 
-        val blockedBySiblingIds =
-          if (activeBlockedWords.isEmpty()) {
-            emptySet()
-          } else {
-            val candidateIds =
-              preparedPosts.indices
-                .asSequence()
-                .filterNot { blockedByOwnText[it] }
-                .map { preparedPosts[it].postId }
-                .distinct()
-                .toList()
-
-            if (candidateIds.isEmpty()) {
-              emptySet()
-            } else {
-              candidateIds
-                .chunked(SQLITE_BATCH_SIZE)
-                .flatMap { idsChunk ->
-                  postQueries
-                    .otherSourcePostsByIds(ids = idsChunk, sourceId = feedId) {
-                      id,
-                      title,
-                      description ->
-                      Triple(id, title, description)
-                    }
-                    .executeAsList()
-                }
-                .asSequence()
-                .filter { (_, title, description) ->
-                  matchesBlockedWords(title, description, activeBlockedWords)
-                }
-                .map { (id, _, _) -> id }
-                .toSet()
-            }
-          }
-
-        preparedPosts.forEachIndexed { index, prepared ->
+        preparedPosts.forEach { prepared ->
           val postPayload = prepared.postPayload
-          val isBlocked = blockedByOwnText[index] || prepared.postId in blockedBySiblingIds
-          val flags = if (isBlocked) setOf(PostFlag.Hidden) else emptySet()
+          val existingPost = existingTextById[prepared.postId]
+          val postTextChanged =
+            existingPost == null ||
+              existingPost.title != postPayload.title ||
+              existingPost.description != postPayload.description
 
           postQueries.upsertFeedPost(
             id = prepared.postId,
@@ -304,7 +353,7 @@ class RssRepository(
             syncedAt = now,
             link = postPayload.link,
             commentsLink = postPayload.commentsLink,
-            flags = flags,
+            flags = emptySet(),
             isDateParsedCorrectly = if (postPayload.isDateParsedCorrectly) 1 else 0,
             remoteId = postPayload.remoteId,
             contentType =
@@ -325,6 +374,8 @@ class RssRepository(
             prepared.htmlContentPlainText != null ||
               existing == null ||
               (!existing.hasArticleContent && newFeedLen > existingFeedLen)
+          val authorsChanged =
+            existing == null || (encodedAuthors != null && encodedAuthors != existing.authors)
           val indexedBody =
             prepared.htmlContentPlainText?.takeIf { it.isNotBlank() }
               ?: prepared.rawContentPlainText
@@ -356,42 +407,29 @@ class RssRepository(
               id = prepared.postId,
             )
           }
-          if (existing == null || (encodedAuthors != null && encodedAuthors != existing.authors)) {
+          if (authorsChanged) {
             syncPostAuthors(
               postSearchFTSQueries = postSearchFTSQueries,
               postId = prepared.postId,
               encodedAuthors = effectiveEncodedAuthors,
             )
           }
+          if (postTextChanged || shouldUpdateBody || authorsChanged) {
+            postIdsNeedingReconciliation.add(prepared.postId)
+          }
         }
 
-        preparedPosts
-          .map { it.postId }
-          .distinct()
-          .chunked(SQLITE_BATCH_SIZE)
-          .forEach { chunk ->
-            postContentQueries.markSearchIndexed(
-              version = CURRENT_SEARCH_INDEX_VERSION,
-              ids = chunk,
-            )
-          }
+        changedPostIds.chunked(SQLITE_BATCH_SIZE).forEach { chunk ->
+          postContentQueries.markSearchIndexed(version = CURRENT_SEARCH_INDEX_VERSION, ids = chunk)
+        }
+        if (postIdsNeedingReconciliation.isNotEmpty()) {
+          blockedWordsEvaluator.reconcilePostIds(postIdsNeedingReconciliation)
+        }
       }
     }
   }
 
-  private fun matchesBlockedWords(
-    title: String,
-    description: String,
-    activeBlockedWords: List<String>,
-  ): Boolean {
-    val lowerTitle = title.lowercase()
-    val lowerDescription = description.lowercase()
-    return activeBlockedWords.any { word ->
-      lowerTitle.contains(word) || lowerDescription.contains(word)
-    }
-  }
-
-  fun feed(feedId: String): Feed? {
+  suspend fun feed(feedId: String): Feed? {
     return feedRepository.feed(feedId)
   }
 
@@ -602,6 +640,16 @@ class RssRepository(
     }
   }
 
+  suspend fun recentReadPostsBlocking(limit: Long): List<ReadPostSyncEntity> {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries
+        .recentReadPostsBlocking(limit = limit) { id, updatedAt ->
+          ReadPostSyncEntity(id, updatedAt?.toEpochMilliseconds() ?: 0L)
+        }
+        .executeAsList()
+    }
+  }
+
   suspend fun deleteBookmark(id: String) {
     bookmarkRepository.deleteBookmark(id)
   }
@@ -677,9 +725,21 @@ class RssRepository(
 
   suspend fun removeFeed(feedId: String) {
     withContext(dispatchersProvider.databaseWrite) {
-      feedQueries.transaction {
-        feedQueries.markAsDeleted(id = feedId, lastUpdatedAt = Clock.System.now())
+      transactionRunner.invoke {
+        val now = Clock.System.now()
+        val affectedPostIds =
+          blockedWordsEvaluator.collectPostIdsAffectedBySourceDeletion(
+            deletedFeedIds = setOf(feedId),
+            deletedGroupIds = emptySet(),
+          )
+        feedQueries.markAsDeleted(id = feedId, lastUpdatedAt = now)
         postQueries.deletePostsForFeed(feedId)
+        blockedWordsEvaluator.onSourcesDeleted(
+          deletedFeedIds = setOf(feedId),
+          deletedGroupIds = emptySet(),
+          now = now,
+        )
+        blockedWordsEvaluator.reconcilePostIds(affectedPostIds)
       }
     }
     widgetUpdater.updateUnreadWidget()
@@ -1100,9 +1160,13 @@ class RssRepository(
   suspend fun deleteReadPosts(before: Instant): List<String> {
     val results =
       withContext(dispatchersProvider.databaseWrite) {
-        postQueries.transactionWithResult {
-          postQueries.deleteReadPosts(before = before).executeAsList()
-        }
+        val deleted =
+          postQueries.transactionWithResult {
+            postQueries.deleteReadPosts(before = before).executeAsList()
+          }
+        runCatching { sqlDriver.execute(null, "PRAGMA optimize;", 0) }
+        runCatching { sqlDriver.execute(null, "PRAGMA incremental_vacuum(1000);", 0) }
+        deleted
       }
 
     widgetUpdater.updateUnreadWidget()
@@ -1553,6 +1617,10 @@ class RssRepository(
     syncRepository.updatePostSyncedAt(posts)
   }
 
+  suspend fun updatePostsSyncedAtIfUnchanged(posts: List<Post>) {
+    syncRepository.updatePostsSyncedAtIfUnchanged(posts)
+  }
+
   suspend fun updateFeedGroupRemoteId(
     remoteId: String,
     groupId: String,
@@ -1597,7 +1665,7 @@ class RssRepository(
     return postRepository.postsByLinks(links)
   }
 
-  fun feedsByRemoteIds(remoteIds: Set<String>): List<Feed> {
+  suspend fun feedsByRemoteIds(remoteIds: Set<String>): List<Feed> {
     return syncRepository.feedsByRemoteIds(remoteIds)
   }
 
@@ -1616,8 +1684,17 @@ class RssRepository(
     updatedAt: Instant,
     isDeleted: Boolean,
     remoteId: String? = null,
+    pinnedPosition: Double = 0.0,
   ) {
-    feedGroupRepository.upsertGroup(id, name, pinnedAt, updatedAt, isDeleted, remoteId)
+    feedGroupRepository.upsertGroup(
+      id = id,
+      name = name,
+      pinnedAt = pinnedAt,
+      updatedAt = updatedAt,
+      isDeleted = isDeleted,
+      remoteId = remoteId,
+      pinnedPosition = pinnedPosition,
+    )
   }
 
   suspend fun feedGroupBlocking(id: String): FeedGroup? {
@@ -1625,7 +1702,25 @@ class RssRepository(
   }
 
   suspend fun replaceFeedsInGroup(groupId: String, feedIds: List<String>) {
-    feedGroupRepository.replaceFeedsInGroup(groupId, feedIds)
+    val feedIdsSnapshot = feedIds.toList()
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        val previousFeedIds =
+          feedGroupFeedQueries
+            .feedIdsForGroups(groupIds = listOf(groupId))
+            .executeAsList()
+            .mapNotNull { it.feedId }
+        feedGroupFeedQueries.removeAllFeedsFromGroup(groupId)
+        feedIdsSnapshot.forEach { feedId ->
+          feedGroupFeedQueries.addFeedToGroup(feedGroupId = groupId, feedId = feedId)
+        }
+        blockedWordsEvaluator.reconcileGroupMembershipChange(
+          affectedFeedIds = previousFeedIds + feedIdsSnapshot,
+          affectedGroupIds = listOf(groupId),
+        )
+      }
+    }
+    widgetUpdater.updateUnreadWidget()
   }
 
   suspend fun deleteReadPostsForFeedOlderThan(feedId: String, before: Instant) {
@@ -1683,12 +1778,14 @@ class RssRepository(
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
         val now = Clock.System.now()
+        val affectedGroupIds = mutableSetOf<String>().apply { addAll(groupIdsSnapshot) }
         feedIdsSnapshot.forEach { feedId ->
           val currentGroupIds =
             feedGroupFeedQueries.groupIdsForFeed(feedId).executeAsList().mapNotNull {
               it.feedGroupId
             }
 
+          affectedGroupIds.addAll(currentGroupIds)
           currentGroupIds.forEach { groupId -> feedGroupQueries.updateUpdatedAt(now, groupId) }
 
           feedGroupFeedQueries.removeFeedFromAllGroups(feedId)
@@ -1701,8 +1798,13 @@ class RssRepository(
           }
           feedGroupQueries.updateUpdatedAt(now, groupId)
         }
+        blockedWordsEvaluator.reconcileGroupMembershipChange(
+          affectedFeedIds = feedIdsSnapshot,
+          affectedGroupIds = affectedGroupIds,
+        )
       }
     }
+    widgetUpdater.updateUnreadWidget()
   }
 
   suspend fun groupIdsForFeed(feedId: String): List<String> {
@@ -1720,8 +1822,13 @@ class RssRepository(
           }
           feedGroupQueries.updateUpdatedAt(Clock.System.now(), groupId)
         }
+        blockedWordsEvaluator.reconcileGroupMembershipChange(
+          affectedFeedIds = feedIdsSnapshot,
+          affectedGroupIds = groupIdsSnapshot,
+        )
       }
     }
+    widgetUpdater.updateUnreadWidget()
   }
 
   suspend fun pinSources(sources: Set<Source>) {
@@ -1781,11 +1888,30 @@ class RssRepository(
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
         val now = Clock.System.now()
+        val deletedFeedIds = mutableSetOf<String>()
+        val deletedGroupIds = mutableSetOf<String>()
+        sourcesSnapshot.forEach { source ->
+          when (source.sourceType) {
+            SourceType.Feed -> deletedFeedIds.add(source.id)
+            SourceType.FeedGroup -> deletedGroupIds.add(source.id)
+          }
+        }
+        val affectedPostIds =
+          blockedWordsEvaluator.collectPostIdsAffectedBySourceDeletion(
+            deletedFeedIds = deletedFeedIds,
+            deletedGroupIds = deletedGroupIds,
+          )
         sourcesSnapshot.forEach { source ->
           feedQueries.markAsDeleted(id = source.id, lastUpdatedAt = now)
           postQueries.deletePostsForFeed(source.id)
           feedGroupQueries.markAsDeleted(id = source.id, updatedAt = now)
         }
+        blockedWordsEvaluator.onSourcesDeleted(
+          deletedFeedIds = deletedFeedIds,
+          deletedGroupIds = deletedGroupIds,
+          now = now,
+        )
+        blockedWordsEvaluator.reconcilePostIds(affectedPostIds)
       }
     }
     widgetUpdater.updateUnreadWidget()
@@ -1795,6 +1921,22 @@ class RssRepository(
     val sourcesSnapshot = sources.toList()
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
+        val now = Clock.System.now()
+        val candidateFeedIds = mutableSetOf<String>()
+        val candidateGroupIds = mutableSetOf<String>()
+        sourcesSnapshot.forEach { source ->
+          when (source.sourceType) {
+            SourceType.Feed -> candidateFeedIds.add(source.id)
+            SourceType.FeedGroup -> candidateGroupIds.add(source.id)
+          }
+        }
+        val affectedPostIds =
+          blockedWordsEvaluator.collectPostIdsAffectedBySourceDeletion(
+            deletedFeedIds = candidateFeedIds,
+            deletedGroupIds = candidateGroupIds,
+          )
+        val deletedFeedIds = mutableSetOf<String>()
+        val deletedGroupIds = mutableSetOf<String>()
         sourcesSnapshot.forEach { source ->
           when (source.sourceType) {
             SourceType.Feed -> {
@@ -1803,13 +1945,21 @@ class RssRepository(
               if (postsCount == 0L) {
                 readingHistoryQueries.syncFeedMetadata(feedId = source.id)
                 feedQueries.remove(id = source.id)
+                deletedFeedIds.add(source.id)
               }
             }
             SourceType.FeedGroup -> {
               feedGroupQueries.remove(id = source.id)
+              deletedGroupIds.add(source.id)
             }
           }
         }
+        blockedWordsEvaluator.onSourcesDeleted(
+          deletedFeedIds = deletedFeedIds,
+          deletedGroupIds = deletedGroupIds,
+          now = now,
+        )
+        blockedWordsEvaluator.reconcilePostIds(affectedPostIds)
       }
     }
     widgetUpdater.updateUnreadWidget()
@@ -1892,6 +2042,14 @@ class RssRepository(
     return sourceRepository.source(id, postsAfter, postsUpperBound)
   }
 
+  fun activeSourceNames(): Flow<Map<String, String>> {
+    return sourceRepository.activeSourceNames()
+  }
+
+  fun searchSources(searchQuery: String): PagingSource<Int, Source> {
+    return sourceRepository.searchSources(searchQuery)
+  }
+
   fun allGroups(): PagingSource<Int, FeedGroup> {
     return feedGroupRepository.allGroups()
   }
@@ -1926,6 +2084,18 @@ class RssRepository(
         }
       }
     }
+  }
+
+  fun unreadPostsCount(): Flow<Long> {
+    return postQueries
+      .unreadPostsCountInSource(
+        isSourceIdsEmpty = true,
+        sourceIds = emptyList(),
+        after = Instant.DISTANT_PAST,
+      )
+      .asFlow()
+      .mapToOne(dispatchersProvider.databaseRead)
+      .distinctUntilChanged()
   }
 
   fun hasUnreadPostsInSource(

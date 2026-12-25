@@ -31,7 +31,8 @@ CREATE TABLE feed(
   isPaused INTEGER AS Boolean NOT NULL DEFAULT 0,
   websiteHost TEXT,
   etag TEXT,
-  lastModified TEXT
+  lastModified TEXT,
+  retryAfter INTEGER AS Instant DEFAULT NULL
 );
 
 CREATE INDEX feed_link_index ON feed(link);
@@ -184,8 +185,8 @@ deleteAll:
 DELETE FROM feed;
 
 upsertSyncFeed:
-INSERT INTO feed(id, name, icon, description, link, homepageLink, createdAt, pinnedAt, lastCleanUpAt, alwaysFetchSourceArticle, lastUpdatedAt, isDeleted, hideFromAllFeeds, enableNotifications, remoteId, coverArtUrl, isPaused)
-VALUES (:id, :name, :icon, :description, :link, :homepageLink, :createdAt, :pinnedAt, :lastCleanUpAt, :alwaysFetchSourceArticle, :lastUpdatedAt, :isDeleted, :hideFromAllFeeds, :enableNotifications, :remoteId, :coverArtUrl, :isPaused)
+INSERT INTO feed(id, name, icon, description, link, homepageLink, createdAt, pinnedAt, pinnedPosition, lastCleanUpAt, alwaysFetchSourceArticle, showFeedFavIcon, lastUpdatedAt, isDeleted, hideFromAllFeeds, enableNotifications, remoteId, coverArtUrl, isPaused)
+VALUES (:id, :name, :icon, :description, :link, :homepageLink, :createdAt, :pinnedAt, :pinnedPosition, :lastCleanUpAt, :alwaysFetchSourceArticle, :showFeedFavIcon, :lastUpdatedAt, :isDeleted, :hideFromAllFeeds, :enableNotifications, :remoteId, :coverArtUrl, :isPaused)
 ON CONFLICT(id) DO
 UPDATE SET
     name = excluded.name,
@@ -194,8 +195,10 @@ UPDATE SET
     link = excluded.link,
     homepageLink = excluded.homepageLink,
     pinnedAt = excluded.pinnedAt,
+    pinnedPosition = excluded.pinnedPosition,
     lastCleanUpAt = excluded.lastCleanUpAt,
     alwaysFetchSourceArticle = excluded.alwaysFetchSourceArticle,
+    showFeedFavIcon = excluded.showFeedFavIcon,
     lastUpdatedAt = excluded.lastUpdatedAt,
     isDeleted = excluded.isDeleted,
     hideFromAllFeeds = excluded.hideFromAllFeeds,
@@ -239,12 +242,18 @@ SET link = :newLink,
     lastFetchErrorMessage = NULL,
     syncError = NULL,
     etag = NULL,
-    lastModified = NULL
+    lastModified = NULL,
+    retryAfter = NULL
 WHERE id = :id;
 
 updateFeedPaused:
 UPDATE feed
 SET isPaused = :isPaused, lastUpdatedAt = :lastUpdatedAt
+WHERE id = :id;
+
+updateFeedRetryAfter:
+UPDATE feed
+SET retryAfter = :retryAfter
 WHERE id = :id;
 
 recordFeedFetchSuccess:
@@ -253,7 +262,8 @@ SET consecutiveFetchErrors = 0,
     lastFetchAttemptAt = :fetchedAt,
     lastSuccessfulFetchAt = :fetchedAt,
     lastFetchErrorType = NULL,
-    lastFetchErrorMessage = NULL
+    lastFetchErrorMessage = NULL,
+    retryAfter = NULL
 WHERE id = :id;
 
 recordFeedFetchFailure:
@@ -341,5 +351,6 @@ SET lastUpdatedAt = NULL,
     lastFetchErrorType = NULL,
     lastFetchErrorMessage = NULL,
     etag = NULL,
-    lastModified = NULL
+    lastModified = NULL,
+    retryAfter = NULL
 WHERE isDeleted = 0;

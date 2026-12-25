@@ -84,6 +84,8 @@ import twine.shared.generated.resources.settingsConfirmMarkAllAsReadTitle
 import twine.shared.generated.resources.settingsHeaderBehaviour
 import twine.shared.generated.resources.settingsHeaderFiltering
 import twine.shared.generated.resources.settingsHeaderReadingAndBrowsing
+import twine.shared.generated.resources.settingsKeepRunningInBackgroundSubtitle
+import twine.shared.generated.resources.settingsKeepRunningInBackgroundTitle
 import twine.shared.generated.resources.settingsReadingAndBehavior
 import twine.shared.generated.resources.settingsShowReaderViewSubtitle
 import twine.shared.generated.resources.settingsShowReaderViewTitle
@@ -249,6 +251,17 @@ private fun SettingsBehaviorContent(
                 dispatch(SettingsEvent.ToggleConfirmMarkAllAsRead(newValue))
               },
             )
+          }
+
+          if (state.canCloseToTray) {
+            item {
+              SettingsSwitchItem(
+                title = stringResource(Res.string.settingsKeepRunningInBackgroundTitle),
+                subtitle = stringResource(Res.string.settingsKeepRunningInBackgroundSubtitle),
+                checked = state.closeToTray,
+                onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleCloseToTray(newValue)) },
+              )
+            }
           }
 
           item { SubHeader(text = stringResource(Res.string.settingsHeaderFiltering)) }

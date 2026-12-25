@@ -63,6 +63,7 @@ class Reader {
     @SerialName("s") val state: String,
     @SerialName("xt") val excludeState: String? = null,
     @SerialName("n") val limit: Int = 50000,
+    @SerialName("c") val continuation: String? = null,
     val output: String = "json",
   )
 }

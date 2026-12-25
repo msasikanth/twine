@@ -109,7 +109,7 @@
   <string name="settingsAppearanceAndLayout">Appearance &amp; layout</string>
   <string name="settingsAppearanceSubtitle">Theme, fonts, app icon, drawer</string>
   <string name="settingsReadingAndBehavior">Reading &amp; behavior</string>
-  <string name="settingsReadingAndBehaviorSubtitle">Reader view, mark as read, blocked words</string>
+  <string name="settingsReadingAndBehaviorSubtitle">Reader view, mark as read, content filters</string>
   <string name="settingsSyncAndNotifications">Sync &amp; notifications</string>
   <string name="settingsSyncAndNotificationsSubtitle">Accounts, background sync, alerts</string>
   <string name="settingsDataAndStorage">Data &amp; storage</string>
@@ -143,6 +143,10 @@
   <string name="settingsNavigationDrawerTitle">Navigation drawer</string>
   <string name="settingsNavigationDrawerReset">Reset</string>
   <string name="settingsNavigationDrawerAllShown">All shown</string>
+  <string name="navigationDrawerMore">More</string>
+  <string name="navigationDrawerLess">Less</string>
+  <string name="cdShowNavigationItem">Show in navigation drawer</string>
+  <string name="cdHideNavigationItem">Hide in More</string>
   <string name="cdDragToReorder">Drag to reorder</string>
   <plurals name="settingsNavigationDrawerHiddenCount">
     <item quantity="one">%1$d hidden</item>
@@ -293,10 +297,23 @@
   <string name="settingsShowFeaturedSectionTitle">Show featured section</string>
   <string name="settingsShowFeaturedSectionSubtitle">Displays a carousel with the most recent articles</string>
   <string name="hidePostsFromHome">Hide from "Home"</string>
-  <string name="blockedWords">Blocked words</string>
-  <string name="blockedWordsHint">Enter a word</string>
-  <string name="blockedWordsDesc">Post can be hidden from the home screen based on their text. We recommend avoiding common words that appear in many posts, since it can result in no posts being shown or negatively impacting app performance. \n\nHidden posts will still be displayed in search &amp; bookmarks.</string>
-  <string name="blockedWordsEmpty">You haven't blocked any words yet</string>
+  <string name="blockedWords">Content filters</string>
+  <string name="blockedWordsHint">Enter a word or phrase</string>
+  <string name="blockedWordsDesc">Hidden posts still appear in search and bookmarks.</string>
+  <string name="blockedWordsEmpty">No content filters</string>
+  <string name="contentFilterAddTitle">Add filter</string>
+  <string name="contentFilterEditTitle">Edit filter</string>
+  <string name="contentFilterSave">Save</string>
+  <string name="contentFilterMatchIn">Match in</string>
+  <string name="contentFilterTargetTitle">Title</string>
+  <string name="contentFilterTargetBody">Body</string>
+  <string name="contentFilterTargetAuthor">Author</string>
+  <string name="contentFilterSources">Feeds &amp; groups</string>
+  <string name="contentFilterWholeWord">Whole words only</string>
+  <string name="contentFilterOptions">Filter options</string>
+  <string name="contentFilterClearSources">Reset to all feeds</string>
+  <string name="contentFilterSourcesSelectedMore">%1$s +%2$d</string>
+  <string name="contentFilterWholeWordShort">Whole word</string>
   <string name="readMore">Read more</string>
   <string name="readLess">Read less</string>
   <string name="markArticleAsRead">Mark article as read</string>
@@ -473,7 +490,7 @@
   <string name="onboardingPlansColumnFree">Free</string>
   <string name="onboardingPlansColumnPro">Pro</string>
   <string name="onboardingPlansFeatureReadingTitle">Core reading</string>
-  <string name="onboardingPlansFeatureReadingDesc">Reader view, search, bookmarks, audio &amp; blocked words</string>
+  <string name="onboardingPlansFeatureReadingDesc">Reader view, search, bookmarks, audio &amp; content filters</string>
   <string name="onboardingPlansFeatureFeedsTitle">Feeds &amp; OPML import</string>
   <string name="onboardingPlansFeatureFeedsFree">Up to %1$d</string>
   <string name="onboardingPlansFeatureFeedsPro">Unlimited</string>
@@ -657,6 +674,11 @@
     <item quantity="other">%1$d words blocked</item>
   </plurals>
 
+  <plurals name="contentFiltersActiveCount">
+    <item quantity="one">%1$d active</item>
+    <item quantity="other">%1$d active</item>
+  </plurals>
+
   <plurals name="discoveryOnboardingSelectMore">
     <item quantity="one">Select %1$d more feed</item>
     <item quantity="other">Select %1$d more feeds</item>
@@ -779,6 +801,11 @@
   <string name="videoPlaybackError">Unable to play video</string>
   <string name="openInBrowser">Open in browser</string>
   <string name="readerPostByline">By %1$s</string>
+  <string name="readerFindInArticle">Find in article</string>
+  <string name="readerFindPlaceholder">Find in article</string>
+  <string name="readerFindMatchCount">%1$d / %2$d</string>
+  <string name="readerFindPreviousMatch">Previous match</string>
+  <string name="readerFindNextMatch">Next match</string>
 
   <string name="feedHealthTitle">Feed health</string>
   <string name="feedHealthRetryAll">Retry all</string>
@@ -933,4 +960,67 @@
   <string name="imageViewerResetZoom">Reset zoom</string>
   <string name="keyboardShortcutsScrollDown">Scroll down</string>
   <string name="keyboardShortcutsPlayPause">Play / pause</string>
+  <string name="highlightsTitle">Highlights</string>
+  <string name="notesTitle">Notes</string>
+  <string name="highlightAction">Highlight</string>
+  <string name="highlightAddNoteAction">Add note</string>
+  <string name="highlightNoteHint">Add a note…</string>
+  <string name="articleNoteHint">Article note…</string>
+  <string name="highlightNoteSave">Save</string>
+  <string name="highlightColorAmber">Amber</string>
+  <string name="highlightColorGreen">Green</string>
+  <string name="highlightColorBlue">Blue</string>
+  <string name="highlightColorRose">Rose</string>
+  <string name="highlightCopyQuote">Copy quote</string>
+  <string name="highlightDelete">Delete highlight</string>
+  <string name="highlightDeleted">Highlight deleted</string>
+  <string name="highlightsDeletedForArticle">Highlights deleted</string>
+  <string name="highlightsDeleteForArticle">Delete highlights</string>
+  <string name="highlightCopied">Copied</string>
+  <string name="highlightSaved">Highlighted</string>
+  <string name="highlightsPlaceholder">No highlights yet</string>
+  <string name="highlightsExport">Export</string>
+  <string name="highlightsExportTitle">Export highlights</string>
+  <string name="highlightsExportCopyMarkdown">Copy Markdown</string>
+  <string name="highlightsExportSaveFile">Save file</string>
+  <string name="highlightsExportFormat">Format</string>
+  <string name="highlightsExportFormatObsidian">Obsidian</string>
+  <string name="highlightsExportFormatLogseq">Logseq</string>
+  <string name="highlightsExportOutput">Output</string>
+  <string name="highlightsExportOutputZip">.zip</string>
+  <string name="highlightsExportOutputSingle">Single .md</string>
+  <string name="highlightsExportSuccess">Exported</string>
+  <string name="highlightsExportCopied">Markdown copied</string>
+  <string name="highlightsExportFailed">Export failed</string>
+  <string name="highlightsUnmatchedIndicator">Not in current view</string>
+  <string name="highlightsActionBarCopy">Copy</string>
+  <string name="highlightsActionBarNote">Note</string>
+
+  <plurals name="notificationNewArticlesTitle">
+    <item quantity="one">You have an unread article today</item>
+    <item quantity="other">You have %1$d unread articles today</item>
+  </plurals>
+  <plurals name="notificationNewArticlesPerFeedTitle">
+    <item quantity="one">%1$s: 1 new article</item>
+    <item quantity="other">%1$s: %2$d new articles</item>
+  </plurals>
+  <string name="notificationNewArticlesContent">See what\'s new in your feeds.</string>
+
+  <string name="settingsKeepRunningInBackgroundTitle">Keep running in background</string>
+  <string name="settingsKeepRunningInBackgroundSubtitle">Continue syncing feeds and playing audio when the window is closed</string>
+  <string name="settingsShowUnreadBadgeTitle">Show app icon badge</string>
+  <string name="settingsShowUnreadBadgeSubtitle">Displays unread count on the app icon</string>
+
+  <string name="trayShowTwine">Show Twine</string>
+  <string name="trayHideTwine">Hide Twine</string>
+  <plurals name="trayUnreadCount">
+    <item quantity="one">1 unread article</item>
+    <item quantity="other">%1$d unread articles</item>
+  </plurals>
+  <string name="trayAllCaughtUp">All caught up</string>
+  <string name="trayViewAllUnread">View all</string>
+  <string name="trayRefreshing">Refreshing…</string>
+  <string name="trayQuitTwine">Quit Twine</string>
+  <string name="menuCloseWindow">Close window</string>
+  <string name="menuQuit">Quit</string>
 </resources>

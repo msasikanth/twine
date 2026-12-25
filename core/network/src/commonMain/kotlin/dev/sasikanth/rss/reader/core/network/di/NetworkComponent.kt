@@ -24,7 +24,6 @@ import io.ktor.client.engine.HttpClientEngineConfig
 import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.UserAgent
-import io.ktor.client.plugins.cache.HttpCache
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
@@ -46,30 +45,30 @@ fun <T : HttpClientEngineConfig> httpClient(
     engine { config() }
 
     install(HttpTimeout) {
-      requestTimeoutMillis = 60_000
-      connectTimeoutMillis = 60_000
-      socketTimeoutMillis = 60_000
+      requestTimeoutMillis = 30_000
+      connectTimeoutMillis = 15_000
+      socketTimeoutMillis = 20_000
     }
 
     install(UserAgent) { agent = "Twine/${appInfo.versionName}" }
 
-    install(HttpCache)
-
-    install(Logging) {
-      level = LogLevel.INFO
-      logger =
-        object : Logger {
-          override fun log(message: String) {
-            KermitLogger.i(tag = "HttpClient") {
+    if (appInfo.isDebugBuild) {
+      install(Logging) {
+        level = LogLevel.INFO
+        logger =
+          object : Logger {
+            override fun log(message: String) {
+              KermitLogger.i(tag = "HttpClient") {
+                """
+                |---
+                |$message
+                |---
               """
-              |---
-              |$message
-              |---
-            """
-                .trimMargin("|")
+                  .trimMargin("|")
+              }
             }
           }
-        }
+      }
     }
 
     install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }

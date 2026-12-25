@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal data class MainDestinationRequest(
   val destination: MainDestination,
   val resetHomeSource: Boolean = false,
+  val preserveDetail: Boolean = false,
   val token: Long,
 )
 
@@ -47,11 +48,16 @@ internal class MainCommandBridge {
   private val _pendingSavedSearch = MutableStateFlow<SavedSearchRequest?>(null)
   val pendingSavedSearch: StateFlow<SavedSearchRequest?> = _pendingSavedSearch.asStateFlow()
 
-  fun requestDestination(destination: MainDestination, resetHomeSource: Boolean = false) {
+  fun requestDestination(
+    destination: MainDestination,
+    resetHomeSource: Boolean = false,
+    preserveDetail: Boolean = false,
+  ) {
     _pendingDestination.value =
       MainDestinationRequest(
         destination = destination,
         resetHomeSource = resetHomeSource,
+        preserveDetail = preserveDetail,
         token = nextToken++,
       )
   }
@@ -79,6 +85,7 @@ internal fun MainDestination.toMenuDestination(): AppMenuDestination =
     MainDestination.Search -> AppMenuDestination.Search
     MainDestination.Discovery -> AppMenuDestination.Discovery
     MainDestination.Bookmarks -> AppMenuDestination.Bookmarks
+    MainDestination.Highlights -> AppMenuDestination.Highlights
     MainDestination.Downloads -> AppMenuDestination.Downloads
     MainDestination.Insights -> AppMenuDestination.Insights
     MainDestination.Settings -> AppMenuDestination.Settings

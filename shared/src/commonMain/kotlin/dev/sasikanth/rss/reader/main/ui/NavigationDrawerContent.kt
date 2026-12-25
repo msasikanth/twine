@@ -17,9 +17,16 @@
 package dev.sasikanth.rss.reader.main.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,15 +75,18 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -92,6 +102,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -149,33 +162,49 @@ import dev.sasikanth.rss.reader.feeds.ui.common.allSources
 import dev.sasikanth.rss.reader.feeds.ui.common.pinnedSources
 import dev.sasikanth.rss.reader.feeds.ui.common.rememberGroupExpansionMotionState
 import dev.sasikanth.rss.reader.feeds.ui.common.sourcesSearchResults
+import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.CheckCircle
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Delete
+import dev.sasikanth.rss.reader.resources.icons.DragIndicator
 import dev.sasikanth.rss.reader.resources.icons.Edit
 import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.ModeHeat
+import dev.sasikanth.rss.reader.resources.icons.MoreHorizFilled
 import dev.sasikanth.rss.reader.resources.icons.NewGroup
 import dev.sasikanth.rss.reader.resources.icons.Pin
+import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.UnGroup
+import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
+import dev.sasikanth.rss.reader.ui.SidebarExpansionSpring
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeVerticalFade
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.lightExitVertical
+import dev.sasikanth.rss.reader.ui.sidebarChildReveal
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.KeyboardState
 import dev.sasikanth.rss.reader.utils.keyboardVisibilityAsState
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
+import dev.sasikanth.rss.reader.utils.onPointerHoverChanged
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.actionAddTo
 import twine.shared.generated.resources.actionDelete
@@ -186,6 +215,7 @@ import twine.shared.generated.resources.actionRename
 import twine.shared.generated.resources.actionUngroup
 import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.cdDragToReorder
 import twine.shared.generated.resources.commandHideSidebar
 import twine.shared.generated.resources.commandShowSidebar
 import twine.shared.generated.resources.edit
@@ -193,6 +223,8 @@ import twine.shared.generated.resources.feedOptionRemove
 import twine.shared.generated.resources.feedsLetsStart
 import twine.shared.generated.resources.feedsSearchHint
 import twine.shared.generated.resources.markAllAsRead
+import twine.shared.generated.resources.navigationDrawerLess
+import twine.shared.generated.resources.navigationDrawerMore
 
 private val NavigationItemShape = SmoothRoundedCornerShape(16.dp)
 private val SelectedSourceColorShape = SmoothRoundedCornerShape(12.dp)
@@ -238,6 +270,139 @@ internal fun inlineNavigationTransitionAlphas(progress: Float): InlineNavigation
 private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
   val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
   return t * t * (3f - 2f * t)
+}
+
+internal fun shouldIncludeHiddenDrawerSlots(
+  effectiveMoreExpanded: Boolean,
+  hasVisibleExpansionProgress: Boolean,
+): Boolean = effectiveMoreExpanded || hasVisibleExpansionProgress
+
+internal fun hiddenDrawerSlotRevealProgress(
+  isHiddenSlot: Boolean,
+  isDraggingItem: Boolean,
+  expansionProgress: Float,
+): Float = if (!isHiddenSlot || isDraggingItem) 1f else expansionProgress.coerceIn(0f, 1f)
+
+internal fun isDrawerDestinationInteractive(
+  isHiddenSlot: Boolean,
+  effectiveMoreExpanded: Boolean,
+): Boolean = !isHiddenSlot || effectiveMoreExpanded
+
+internal fun isDrawerMoreExpansionAnimating(
+  hasHiddenItems: Boolean,
+  effectiveMoreExpanded: Boolean,
+  isAtTargetProgress: Boolean,
+  isAnimationRunning: Boolean,
+  isMoreBoundaryAnimating: Boolean = false,
+): Boolean =
+  isMoreBoundaryAnimating || (hasHiddenItems && (isAnimationRunning || !isAtTargetProgress))
+
+@Stable
+internal class DrawerMoreExpansionMotionState(initialExpanded: Boolean = false) {
+  private val animatable = Animatable(if (initialExpanded) 1f else 0f)
+  private var animationJob: Job? = null
+
+  var isAnimating by mutableStateOf(false)
+    private set
+
+  val progress: Float
+    get() = animatable.value
+
+  val hasVisibleProgress: Boolean by derivedStateOf { animatable.value > 0f }
+
+  val isAtExpanded: Boolean by derivedStateOf { animatable.value == 1f }
+
+  val isAtCollapsed: Boolean by derivedStateOf { animatable.value == 0f }
+
+  fun sync(
+    scope: CoroutineScope,
+    effectiveMoreExpanded: Boolean,
+    hasHiddenItems: Boolean,
+    isDrawerVisible: Boolean,
+  ) {
+    animationJob?.cancel()
+    animationJob = null
+
+    val target = if (effectiveMoreExpanded) 1f else 0f
+    if (!isDrawerVisible) {
+      isAnimating = false
+      if (animatable.value != 0f) {
+        var job: Job? = null
+        job =
+          scope.launch {
+            try {
+              animatable.snapTo(0f)
+            } finally {
+              if (animationJob === job) {
+                animationJob = null
+              }
+            }
+          }
+        animationJob = job
+      }
+      return
+    }
+
+    if (!hasHiddenItems) {
+      isAnimating = false
+      if (animatable.value != target) {
+        var job: Job? = null
+        job =
+          scope.launch {
+            try {
+              animatable.snapTo(target)
+            } finally {
+              if (animationJob === job) {
+                animationJob = null
+              }
+            }
+          }
+        animationJob = job
+      }
+      return
+    }
+
+    if (animatable.value == target && !animatable.isRunning) {
+      isAnimating = false
+      return
+    }
+
+    isAnimating = true
+    var job: Job? = null
+    job =
+      scope.launch {
+        try {
+          animatable.animateTo(target, animationSpec = SidebarExpansionSpring)
+        } finally {
+          if (animationJob === job) {
+            animationJob = null
+            isAnimating = false
+          }
+        }
+      }
+    animationJob = job
+  }
+}
+
+@Composable
+private fun rememberDrawerMoreExpansionMotionState(
+  effectiveMoreExpanded: Boolean,
+  hasHiddenItems: Boolean,
+  isDrawerVisible: Boolean,
+): DrawerMoreExpansionMotionState {
+  val state = remember { DrawerMoreExpansionMotionState() }
+  val animationScope = rememberCoroutineScope()
+
+  LaunchedEffect(effectiveMoreExpanded, hasHiddenItems, isDrawerVisible) {
+    state.sync(
+      scope = animationScope,
+      effectiveMoreExpanded = effectiveMoreExpanded,
+      hasHiddenItems = hasHiddenItems,
+      isDrawerVisible = isDrawerVisible,
+    )
+  }
+
+  return state
 }
 
 internal fun activeDrawerSource(
@@ -317,6 +482,7 @@ internal fun NavigationDrawerContent(
   modifier: Modifier = Modifier,
   expanded: Boolean = true,
   expansionProgress: (() -> Float)? = null,
+  isDrawerOpen: Boolean = true,
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
   wrapExpandedInFloatingPane: Boolean = false,
@@ -364,6 +530,7 @@ internal fun NavigationDrawerContent(
     modifier = modifier,
     expanded = expanded,
     expansionProgress = expansionProgress,
+    isDrawerOpen = isDrawerOpen,
     showCloseIcon = showCloseIcon,
     dismissOnSelection = dismissOnSelection,
     wrapExpandedInFloatingPane = wrapExpandedInFloatingPane,
@@ -391,6 +558,7 @@ internal fun NavigationDrawerContent(
   modifier: Modifier = Modifier,
   expanded: Boolean = true,
   expansionProgress: (() -> Float)? = null,
+  isDrawerOpen: Boolean = true,
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
   wrapExpandedInFloatingPane: Boolean = false,
@@ -399,6 +567,14 @@ internal fun NavigationDrawerContent(
   scrollOffset: Int = 0,
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit = { _, _ -> },
 ) {
+  var isMoreExpanded by remember { mutableStateOf(false) }
+
+  LaunchedEffect(state.navigationDrawerConfig.hiddenItems.isEmpty()) {
+    if (state.navigationDrawerConfig.hiddenItems.isEmpty()) {
+      isMoreExpanded = false
+    }
+  }
+
   val reserveTopToggleSpace = onToggleExpand != null
   val extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp
   val isFloatingPane = LocalIsFloatingPane.current
@@ -424,7 +600,7 @@ internal fun NavigationDrawerContent(
     }
 
   val expandedContent =
-    @Composable {
+    @Composable { isDrawerVisible: Boolean ->
       ExpandedDrawerContent(
         state = state,
         searchQuery = searchQuery,
@@ -438,6 +614,10 @@ internal fun NavigationDrawerContent(
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
         reserveTopToggleSpace = reserveTopToggleSpace,
+        isDrawerVisible = isDrawerVisible,
+        isMoreExpanded = isMoreExpanded,
+        onToggleMoreExpanded = { isMoreExpanded = !isMoreExpanded },
+        onSetMoreExpanded = { isMoreExpanded = it },
         scrollIndex = scrollIndex,
         scrollOffset = scrollOffset,
         onScrollPositionChanged = onScrollPositionChanged,
@@ -458,6 +638,12 @@ internal fun NavigationDrawerContent(
     }
 
   if (expansionProgress == null) {
+    LaunchedEffect(isDrawerOpen) {
+      if (!isDrawerOpen) {
+        isMoreExpanded = false
+      }
+    }
+
     Box(modifier = modifier) {
       if (expanded) {
         if (wrapExpandedInFloatingPane) {
@@ -466,10 +652,10 @@ internal fun NavigationDrawerContent(
             outerPadding = inlineNavExpandedDrawerPanePadding(),
             insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
           ) {
-            expandedContent()
+            expandedContent(isDrawerOpen)
           }
         } else {
-          expandedContent()
+          expandedContent(isDrawerOpen)
         }
       } else {
         CollapsedDrawerContent(
@@ -508,6 +694,12 @@ internal fun NavigationDrawerContent(
   }
   val showExpandedContent by remember {
     derivedStateOf { currentExpanded || currentExpansionProgress() > 0.18f }
+  }
+
+  LaunchedEffect(expanded, showExpandedContent) {
+    if (!expanded && !showExpandedContent) {
+      isMoreExpanded = false
+    }
   }
 
   Box(modifier = modifier.fillMaxSize()) {
@@ -565,7 +757,7 @@ internal fun NavigationDrawerContent(
                         .expandedContentAlpha
                   }
             ) {
-              expandedContent()
+              expandedContent(showExpandedContent)
             }
           }
         }
@@ -634,6 +826,10 @@ private fun ExpandedDrawerContent(
   showCloseIcon: Boolean,
   dismissOnSelection: Boolean,
   reserveTopToggleSpace: Boolean = false,
+  isDrawerVisible: Boolean = true,
+  isMoreExpanded: Boolean = false,
+  onToggleMoreExpanded: () -> Unit = {},
+  onSetMoreExpanded: (Boolean) -> Unit = {},
   scrollIndex: Int,
   scrollOffset: Int,
   onScrollPositionChanged: (index: Int, offset: Int) -> Unit,
@@ -779,14 +975,109 @@ private fun ExpandedDrawerContent(
         }
       }
 
-      val visibleDestinations =
-        remember(state.navigationDrawerConfig, selectedDestination) {
-          resolveDrawerDestinations(
-            config = state.navigationDrawerConfig,
-            selectedDestination = selectedDestination,
-          )
+      var localConfig by remember { mutableStateOf(state.navigationDrawerConfig.normalized()) }
+      var isDraggingDestination by remember { mutableStateOf(false) }
+      var wasMoreAutoExpandedByDrag by remember { mutableStateOf(false) }
+
+      LaunchedEffect(state.navigationDrawerConfig) {
+        if (!isDraggingDestination) {
+          localConfig = state.navigationDrawerConfig.normalized()
         }
+      }
+
+      val effectiveMoreExpanded = isMoreExpanded || isDraggingDestination
+      val hasHiddenItems = localConfig.hiddenItems.isNotEmpty()
+      val moreExpansionState =
+        rememberDrawerMoreExpansionMotionState(
+          effectiveMoreExpanded = effectiveMoreExpanded,
+          hasHiddenItems = hasHiddenItems,
+          isDrawerVisible = isDrawerVisible,
+        )
+      val showMoreBoundaryItem = hasHiddenItems || isDraggingDestination
+      val moreBoundaryTransitionState = remember { MutableTransitionState(showMoreBoundaryItem) }
+      moreBoundaryTransitionState.targetState = showMoreBoundaryItem
+      val isAtTargetProgress =
+        if (effectiveMoreExpanded) {
+          moreExpansionState.isAtExpanded
+        } else {
+          moreExpansionState.isAtCollapsed
+        }
+      val isMoreAnimating =
+        isDrawerMoreExpansionAnimating(
+          hasHiddenItems = hasHiddenItems,
+          effectiveMoreExpanded = effectiveMoreExpanded,
+          isAtTargetProgress = isAtTargetProgress,
+          isAnimationRunning = moreExpansionState.isAnimating,
+          isMoreBoundaryAnimating = !moreBoundaryTransitionState.isIdle,
+        )
+      val includeHiddenSlots =
+        shouldIncludeHiddenDrawerSlots(
+          effectiveMoreExpanded = effectiveMoreExpanded,
+          hasVisibleExpansionProgress = moreExpansionState.hasVisibleProgress,
+        )
+      val resolvedDestinations = remember(localConfig) { resolveDrawerDestinations(localConfig) }
+      val drawerSlots =
+        remember(localConfig, includeHiddenSlots) {
+          buildDrawerReorderableSlots(config = localConfig, includeHidden = includeHiddenSlots)
+        }
+      val currentDrawerSlots by rememberUpdatedState(drawerSlots)
+      val currentLocalConfig by rememberUpdatedState(localConfig)
+      val currentPersistedConfig by rememberUpdatedState(state.navigationDrawerConfig)
+      val currentIsMoreExpanded by rememberUpdatedState(isMoreExpanded)
+      val currentOnSetMoreExpanded by rememberUpdatedState(onSetMoreExpanded)
+
+      val reorderableLazyListState =
+        rememberReorderableLazyListState(
+          lazyListState = lazyListState,
+          onMove = { from, to ->
+            val updatedSlots =
+              moveDrawerReorderableSlot(
+                slots = currentDrawerSlots,
+                fromKey = from.key,
+                toKey = to.key,
+              )
+            if (updatedSlots != currentDrawerSlots) {
+              localConfig =
+                resolveConfigFromDrawerSlots(
+                  slots = updatedSlots,
+                  existingConfig = currentLocalConfig,
+                )
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+          },
+        )
+
+      val onDestinationDragStarted = {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        wasMoreAutoExpandedByDrag = !currentIsMoreExpanded
+        isDraggingDestination = true
+      }
+
+      val onDestinationDragStopped = {
+        val latestConfig = currentLocalConfig
+        val persistedConfig = currentPersistedConfig.normalized()
+        isDraggingDestination = false
+        if (wasMoreAutoExpandedByDrag) {
+          currentOnSetMoreExpanded(false)
+          wasMoreAutoExpandedByDrag = false
+        } else if (latestConfig.hiddenItems.isEmpty()) {
+          currentOnSetMoreExpanded(false)
+        }
+        if (latestConfig != persistedConfig) {
+          dispatch(FeedsEvent.OnNavigationDrawerConfigUpdated(latestConfig))
+        }
+      }
+
       val displayedActiveSource = activeDrawerSource(selectedDestination, state.activeSource)
+      val onDestinationClick: (MainDestination) -> Unit = { destination ->
+        handleDrawerActions(
+          actions = resolveDrawerDestinationClick(destination, selectedDestination),
+          dispatch = dispatch,
+          onDestinationSelected = onDestinationSelected,
+          dismissOnSelection = dismissOnSelection,
+          closeDrawer = closeDrawer,
+        )
+      }
       val onSourceClick: (Source) -> Unit = { source ->
         handleDrawerActions(
           actions =
@@ -838,46 +1129,134 @@ private fun ExpandedDrawerContent(
           }
         }
 
-        items(
-          items = visibleDestinations,
-          key = { it.name },
-          contentType = { "MainDestination" },
-        ) { destination ->
-          val selected =
-            if (destination == MainDestination.Home) {
-              selectedDestination == destination && displayedActiveSource == null
-            } else {
-              selectedDestination == destination
+        item(key = MainDestination.Home.name, contentType = "MainDestination") {
+          NavigationDrawerDestinationItem(
+            destination = MainDestination.Home,
+            selected = selectedDestination == MainDestination.Home && displayedActiveSource == null,
+            onClick = { onDestinationClick(MainDestination.Home) },
+            badge = null,
+          )
+        }
+
+        items(items = drawerSlots, key = { it.lazyKey }, contentType = { it.contentType }) { slot ->
+          when (slot) {
+            is DrawerReorderableSlot.Destination -> {
+              val destination = slot.item.toMainDestination()
+              val isDesktop = platform is Platform.Desktop
+              val isHiddenSlot = slot.item in localConfig.hiddenItems
+              val isInteractive =
+                isDrawerDestinationInteractive(
+                  isHiddenSlot = isHiddenSlot,
+                  effectiveMoreExpanded = effectiveMoreExpanded,
+                )
+              val animateItemModifier =
+                if (isHiddenSlot) {
+                  Modifier.animateItem(
+                    fadeInSpec = null,
+                    placementSpec =
+                      if (isMoreAnimating) {
+                        null
+                      } else {
+                        floatingSpatialSpring(IntOffset.VisibilityThreshold)
+                      },
+                    fadeOutSpec = null,
+                  )
+                } else {
+                  Modifier.animateItem()
+                }
+              ReorderableItem(
+                state = reorderableLazyListState,
+                key = slot.lazyKey,
+                enabled = isInteractive,
+                animateItemModifier = animateItemModifier,
+              ) { isDragging ->
+                val dragHandleModifier =
+                  if (isDesktop) {
+                    Modifier.draggableHandle(
+                        enabled = isInteractive,
+                        onDragStarted = { onDestinationDragStarted() },
+                        onDragStopped = { onDestinationDragStopped() },
+                      )
+                      .pointerHoverIcon(PointerIcon.Hand)
+                  } else {
+                    null
+                  }
+                val rowDragModifier =
+                  if (!isDesktop) {
+                    Modifier.longPressDraggableHandle(
+                      enabled = isInteractive,
+                      onDragStarted = { onDestinationDragStarted() },
+                      onDragStopped = { onDestinationDragStopped() },
+                    )
+                  } else {
+                    Modifier
+                  }
+
+                NavigationDrawerDestinationItem(
+                  destination = destination,
+                  selected = selectedDestination == destination,
+                  onClick = { onDestinationClick(destination) },
+                  enabled = isInteractive,
+                  badge =
+                    when {
+                      destination == MainDestination.Downloads &&
+                        (state.audioDownloadsSummary.completedCount +
+                          state.audioDownloadsSummary.activeCount) > 0 -> {
+                        { DownloadsDrawerBadge(summary = state.audioDownloadsSummary) }
+                      }
+                      destination == MainDestination.Insights &&
+                        (state.readingProgress.hasGoal ||
+                          state.readingProgress.currentStreakDays > 0) -> {
+                        { InsightsDrawerBadge(progress = state.readingProgress) }
+                      }
+                      else -> null
+                    },
+                  isDragging = isDragging,
+                  dragHandleModifier = dragHandleModifier,
+                  modifier =
+                    Modifier.sidebarChildReveal {
+                        hiddenDrawerSlotRevealProgress(
+                          isHiddenSlot = isHiddenSlot,
+                          isDraggingItem = isDragging,
+                          expansionProgress = moreExpansionState.progress,
+                        )
+                      }
+                      .then(rowDragModifier),
+                )
+              }
             }
 
-          NavigationDrawerDestinationItem(
-            destination = destination,
-            selected = selected,
-            onClick = {
-              handleDrawerActions(
-                actions = resolveDrawerDestinationClick(destination, selectedDestination),
-                dispatch = dispatch,
-                onDestinationSelected = onDestinationSelected,
-                dismissOnSelection = dismissOnSelection,
-                closeDrawer = closeDrawer,
-              )
-            },
-            badge =
-              when {
-                destination == MainDestination.Downloads &&
-                  (state.audioDownloadsSummary.completedCount +
-                    state.audioDownloadsSummary.activeCount) > 0 -> {
-                  { DownloadsDrawerBadge(summary = state.audioDownloadsSummary) }
+            DrawerReorderableSlot.SettingsAndMoreBoundary -> {
+              ReorderableItem(state = reorderableLazyListState, key = slot.lazyKey) { _ ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                  NavigationDrawerDestinationItem(
+                    destination = MainDestination.Settings,
+                    selected = selectedDestination == MainDestination.Settings,
+                    onClick = { onDestinationClick(MainDestination.Settings) },
+                    badge = null,
+                  )
+
+                  AnimatedVisibility(
+                    visibleState = moreBoundaryTransitionState,
+                    enter =
+                      fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                        expandVertically(animationSpec = floatingSpatialSpring()),
+                    exit =
+                      fadeOut(animationSpec = FloatingExitEffectSpec) +
+                        shrinkVertically(animationSpec = floatingSpatialSpring()),
+                  ) {
+                    NavigationDrawerMoreItem(
+                      expanded = effectiveMoreExpanded,
+                      selected =
+                        !effectiveMoreExpanded &&
+                          resolvedDestinations.isHiddenSelected(selectedDestination),
+                      onClick = onToggleMoreExpanded,
+                    )
+                  }
                 }
-                destination == MainDestination.Insights &&
-                  (state.readingProgress.hasGoal ||
-                    state.readingProgress.currentStreakDays > 0) -> {
-                  { InsightsDrawerBadge(progress = state.readingProgress) }
-                }
-                else -> null
-              },
-            modifier = Modifier.animateItem(),
-          )
+              }
+            }
+          }
         }
 
         item(key = "DestinationsDivider", contentType = "Divider") {
@@ -916,6 +1295,7 @@ private fun ExpandedDrawerContent(
         pinnedSources(
           pinnedSources = state.pinnedSources,
           activeSource = displayedActiveSource,
+          suppressPlacementAnimations = isMoreAnimating,
           onSourceClick = onSourceClick,
           onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
           onPinnedSourceOrderChanged = { dispatch(FeedsEvent.OnPinnedSourcePositionChanged(it)) },
@@ -970,6 +1350,7 @@ private fun ExpandedDrawerContent(
               activeSource = displayedActiveSource,
               canShowUnreadPostsCount = state.canShowUnreadPostsCount,
               isInMultiSelectMode = state.isInMultiSelectMode,
+              suppressPlacementAnimations = isMoreAnimating,
               haptic = haptic,
               onSourceClick = onSourceClick,
               onToggleGroupExpanded = { groupId ->
@@ -1133,6 +1514,9 @@ private fun NavigationDrawerDestinationItem(
   onClick: () -> Unit,
   badge: (@Composable () -> Unit)?,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  isDragging: Boolean = false,
+  dragHandleModifier: Modifier? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   val targetSelectionAlpha = if (selected) 1f else 0f
@@ -1145,6 +1529,123 @@ private fun NavigationDrawerDestinationItem(
       selectionAlpha.animateTo(targetSelectionAlpha)
     }
   }
+  var isHovered by remember { mutableStateOf(false) }
+  val dragBackgroundColor by
+    animateColorAsState(
+      targetValue = if (isDragging) colorScheme.surfaceContainerHigh else Color.Transparent
+    )
+  val dragElevation by animateDpAsState(targetValue = if (isDragging) 4.dp else 0.dp)
+  val handleAlpha by animateFloatAsState(targetValue = if (isHovered || isDragging) 1f else 0f)
+
+  val surfaceModifier =
+    modifier
+      .fillMaxWidth()
+      .padding(horizontal = 8.dp, vertical = 2.dp)
+      .then(
+        if (dragHandleModifier != null) {
+          Modifier.onPointerHoverChanged { isHovered = it }
+        } else {
+          Modifier
+        }
+      )
+
+  Surface(
+    modifier = surfaceModifier,
+    color = dragBackgroundColor,
+    shape = NavigationItemShape,
+    shadowElevation = dragElevation,
+  ) {
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .requiredHeightIn(min = 48.dp)
+          .drawBehind {
+            val alpha = selectionAlpha.value
+            if (alpha > 0f) {
+              drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
+            }
+          }
+          .selectable(
+            selected = selected,
+            enabled = enabled,
+            interactionSource = remember { MutableInteractionSource() },
+            indication = LocalIndication.current,
+            role = Role.Tab,
+            onClick = onClick,
+          )
+          .padding(start = 14.dp, end = if (dragHandleModifier != null) 6.dp else 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      val icon = if (selected) destination.selectedIcon else destination.icon
+      Icon(
+        modifier = Modifier.requiredSize(20.dp),
+        imageVector = icon,
+        contentDescription = null,
+        tint = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+      )
+
+      Spacer(Modifier.requiredWidth(14.dp))
+
+      Text(
+        modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+        text = stringResource(destination.label),
+        style =
+          if (selected) {
+            MaterialTheme.typography.titleSmall
+          } else {
+            MaterialTheme.typography.bodyMedium
+          },
+        color = { if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      if (badge != null) {
+        Spacer(Modifier.requiredWidth(12.dp))
+        badge()
+      }
+
+      if (dragHandleModifier != null) {
+        Spacer(Modifier.requiredWidth(4.dp))
+        Box(
+          modifier = dragHandleModifier.requiredSize(32.dp).graphicsLayer { alpha = handleAlpha },
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            modifier = Modifier.requiredSize(18.dp),
+            imageVector = TwineIcons.DragIndicator,
+            contentDescription = stringResource(Res.string.cdDragToReorder),
+            tint = colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun NavigationDrawerMoreItem(
+  expanded: Boolean,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val targetSelectionAlpha = if (selected) 1f else 0f
+  val initialSelectionAlpha = remember { targetSelectionAlpha }
+  var hasSelectionTransitioned by remember { mutableStateOf(false) }
+  val selectionAlpha = remember { Animatable(initialSelectionAlpha) }
+  if (hasSelectionTransitioned || targetSelectionAlpha != initialSelectionAlpha) {
+    LaunchedEffect(targetSelectionAlpha) {
+      hasSelectionTransitioned = true
+      selectionAlpha.animateTo(targetSelectionAlpha)
+    }
+  }
+  val chevronRotation by
+    animateFloatAsState(
+      targetValue = if (expanded) 180f else 0f,
+      animationSpec = floatingSpatialSpring(),
+    )
 
   Row(
     modifier =
@@ -1159,20 +1660,13 @@ private fun NavigationDrawerDestinationItem(
             drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
           }
         }
-        .selectable(
-          selected = selected,
-          interactionSource = remember { MutableInteractionSource() },
-          indication = LocalIndication.current,
-          role = Role.Tab,
-          onClick = onClick,
-        )
+        .clickable(onClick = onClick)
         .padding(horizontal = 14.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    val icon = if (selected) destination.selectedIcon else destination.icon
     Icon(
-      modifier = Modifier.requiredSize(20.dp),
-      imageVector = icon,
+      modifier = Modifier.requiredSize(20.dp).graphicsLayer { rotationZ = chevronRotation },
+      imageVector = TwineIcons.ArrowDown,
       contentDescription = null,
       tint = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
     )
@@ -1181,7 +1675,10 @@ private fun NavigationDrawerDestinationItem(
 
     Text(
       modifier = Modifier.weight(1f),
-      text = stringResource(destination.label),
+      text =
+        stringResource(
+          if (expanded) Res.string.navigationDrawerLess else Res.string.navigationDrawerMore
+        ),
       style =
         if (selected) {
           MaterialTheme.typography.titleSmall
@@ -1192,11 +1689,6 @@ private fun NavigationDrawerDestinationItem(
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
-
-    if (badge != null) {
-      Spacer(Modifier.requiredWidth(12.dp))
-      badge()
-    }
   }
 }
 
@@ -1248,13 +1740,17 @@ private fun CollapsedDrawerContent(
       indicatorColor = colorScheme.settledOnSurface.copy(alpha = 0.08f),
     )
 
-  val visibleDestinations =
-    remember(state.navigationDrawerConfig, selectedDestination) {
-      resolveDrawerDestinations(
-        config = state.navigationDrawerConfig,
-        selectedDestination = selectedDestination,
-      )
+  val resolvedDestinations =
+    remember(state.navigationDrawerConfig) {
+      resolveDrawerDestinations(config = state.navigationDrawerConfig)
     }
+  var showMoreMenu by remember { mutableStateOf(false) }
+
+  LaunchedEffect(resolvedDestinations.hiddenDestinations.isEmpty()) {
+    if (resolvedDestinations.hiddenDestinations.isEmpty()) {
+      showMoreMenu = false
+    }
+  }
   val displayedActiveSource = activeDrawerSource(selectedDestination, state.activeSource)
   val onSourceClick: (Source) -> Unit = { source ->
     handleDrawerActions(
@@ -1295,8 +1791,11 @@ private fun CollapsedDrawerContent(
         ),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      items(items = visibleDestinations, key = { it.name }, contentType = { "MainDestination" }) {
-        destination ->
+      items(
+        items = resolvedDestinations.primary,
+        key = { it.name },
+        contentType = { "MainDestination" },
+      ) { destination ->
         val selected =
           if (destination == MainDestination.Home) {
             selectedDestination == destination && displayedActiveSource == null
@@ -1330,6 +1829,54 @@ private fun CollapsedDrawerContent(
             label = null,
             colors = navigationRailItemColors,
           )
+        }
+      }
+
+      if (resolvedDestinations.hiddenDestinations.isNotEmpty()) {
+        item(key = "RailMoreDestinations", contentType = "MainDestination") {
+          val isHiddenSelected = resolvedDestinations.isHiddenSelected(selectedDestination)
+          ActionTooltip(
+            label = stringResource(Res.string.navigationDrawerMore),
+            enabled = !showMoreMenu,
+            modifier = Modifier.animateItem(),
+          ) {
+            Box {
+              NavigationRailItem(
+                selected = isHiddenSelected,
+                onClick = { showMoreMenu = true },
+                icon = {
+                  Icon(
+                    modifier = Modifier.requiredSize(20.dp),
+                    imageVector = TwineIcons.MoreHorizFilled,
+                    contentDescription = stringResource(Res.string.navigationDrawerMore),
+                  )
+                },
+                label = null,
+                colors = navigationRailItemColors,
+              )
+
+              DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                resolvedDestinations.hiddenDestinations.forEach { destination ->
+                  val isSelected = selectedDestination == destination
+                  DropdownMenuItem(
+                    text = stringResource(destination.label),
+                    leadingIcon = if (isSelected) destination.selectedIcon else destination.icon,
+                    selected = isSelected,
+                    onClick = {
+                      showMoreMenu = false
+                      handleDrawerActions(
+                        actions = resolveDrawerDestinationClick(destination, selectedDestination),
+                        dispatch = dispatch,
+                        onDestinationSelected = onDestinationSelected,
+                        dismissOnSelection = dismissOnSelection,
+                        closeDrawer = closeDrawer,
+                      )
+                    },
+                  )
+                }
+              }
+            }
+          }
         }
       }
 

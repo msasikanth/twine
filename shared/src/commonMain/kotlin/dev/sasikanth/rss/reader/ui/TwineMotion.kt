@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
@@ -123,6 +124,22 @@ internal val FloatingEnterEffectSpec: FiniteAnimationSpec<Float> =
 
 internal val FloatingExitEffectSpec: FiniteAnimationSpec<Float> =
   tween(durationMillis = 120, easing = FastOutSlowInEasing)
+
+internal val SidebarExpansionSpring: SpringSpec<Float> =
+  spring(dampingRatio = 0.92f, stiffness = 320f, visibilityThreshold = 0.001f)
+
+internal fun Modifier.sidebarChildReveal(progressProvider: () -> Float): Modifier =
+  this.graphicsLayer {
+      val progress = progressProvider().coerceIn(0f, 1f)
+      clip = progress < 0.999f
+      alpha = progress
+    }
+    .layout { measurable, constraints ->
+      val placeable = measurable.measure(constraints)
+      val progress = progressProvider().coerceIn(0f, 1f)
+      val height = (placeable.height * progress).roundToInt()
+      layout(placeable.width, height) { placeable.placeRelative(0, height - placeable.height) }
+    }
 
 internal fun <T> floatingSpatialSpring(visibilityThreshold: T? = null): SpringSpec<T> =
   spring(

@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.core.model.remote.freshrss
 
 import kotlinx.serialization.Serializable
 
-@Serializable data class ItemIds(val itemRefs: List<ItemRef> = emptyList())
+@Serializable
+data class ItemIds(val itemRefs: List<ItemRef> = emptyList(), val continuation: String? = null)
 
 @Serializable data class ItemRef(val id: String = "")

@@ -126,6 +126,7 @@ internal fun MainScreen(
   homeContent: @Composable (openDrawer: () -> Unit) -> Unit,
   searchContent: @Composable (openDrawer: () -> Unit) -> Unit,
   bookmarksContent: @Composable (openDrawer: () -> Unit) -> Unit,
+  highlightsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   downloadsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   settingsContent: @Composable (openDrawer: () -> Unit) -> Unit,
   discoveryContent: @Composable (openDrawer: () -> Unit) -> Unit,
@@ -176,6 +177,7 @@ internal fun MainScreen(
       is Screen.MainHome -> MainDestination.Home
       is Screen.MainSearch -> MainDestination.Search
       is Screen.MainBookmarks -> MainDestination.Bookmarks
+      is Screen.MainHighlights -> MainDestination.Highlights
       is Screen.MainDownloads -> MainDestination.Downloads
       is Screen.MainSettings -> MainDestination.Settings
       is Screen.MainDiscovery -> MainDestination.Discovery
@@ -292,16 +294,19 @@ internal fun MainScreen(
     }
   }
 
-  val navigateToDestination = { destination: MainDestination ->
+  val navigateToDestination = { destination: MainDestination, notifyLeave: Boolean ->
     if (selectedDestination != destination) {
       foldablePaneHostState?.selectedDestination = destination
-      onLeaveDestination()
+      if (notifyLeave) {
+        onLeaveDestination()
+      }
       navigator.popUpTo(Screen.MainHome::class, inclusive = false)
       val route =
         when (destination) {
           MainDestination.Home -> null
           MainDestination.Search -> Screen.MainSearch
           MainDestination.Bookmarks -> Screen.MainBookmarks
+          MainDestination.Highlights -> Screen.MainHighlights
           MainDestination.Downloads -> Screen.MainDownloads
           MainDestination.Settings -> Screen.MainSettings
           MainDestination.Discovery -> Screen.MainDiscovery
@@ -320,7 +325,7 @@ internal fun MainScreen(
         foldablePaneHostState.selectedDestination = selectedDestination
       }
       foldablePaneHostState.feedsViewModel = feedsViewModel
-      foldablePaneHostState.onDestinationSelected = navigateToDestination
+      foldablePaneHostState.onDestinationSelected = { navigateToDestination(it, true) }
     }
     DisposableEffect(foldablePaneHostState) {
       onDispose {
@@ -341,7 +346,7 @@ internal fun MainScreen(
           if (request.destination == MainDestination.Home && request.resetHomeSource) {
             feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
           }
-          currentNavigateToDestination(request.destination)
+          currentNavigateToDestination(request.destination, !request.preserveDetail)
           if (drawerState.targetValue == DrawerValue.Open) {
             scope.launch { drawerState.close() }
           }
@@ -370,6 +375,7 @@ internal fun MainScreen(
                 MainDestination.Home -> Screen.MainHome
                 MainDestination.Search -> Screen.MainSearch
                 MainDestination.Bookmarks -> Screen.MainBookmarks
+                MainDestination.Highlights -> Screen.MainHighlights
                 MainDestination.Downloads -> Screen.MainDownloads
                 MainDestination.Settings -> Screen.MainSettings
                 MainDestination.Discovery -> Screen.MainDiscovery
@@ -405,6 +411,12 @@ internal fun MainScreen(
         },
         expanded = isExpanded,
         expansionProgress = expansionProgress,
+        isDrawerOpen =
+          if (hasInlineNavigation) {
+            isSideNavigationExpanded
+          } else {
+            drawerState.currentValue == DrawerValue.Open
+          },
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
         wrapExpandedInFloatingPane = hasInlineNavigation && foldablePaneHostState != null,
@@ -486,6 +498,7 @@ internal fun MainScreen(
             homeContent = { homeContent(openDrawer) },
             searchContent = { searchContent(goBackToHome) },
             bookmarksContent = { bookmarksContent(goBackToHome) },
+            highlightsContent = { highlightsContent(goBackToHome) },
             downloadsContent = { downloadsContent(goBackToHome) },
             settingsContent = { settingsContent(goBackToHome) },
             discoveryContent = { discoveryContent(goBackToHome) },
@@ -502,6 +515,7 @@ internal fun MainScreen(
           homeContent = { homeContent(openDrawer) },
           searchContent = { searchContent(openDrawer) },
           bookmarksContent = { bookmarksContent(openDrawer) },
+          highlightsContent = { highlightsContent(openDrawer) },
           downloadsContent = { downloadsContent(openDrawer) },
           settingsContent = { settingsContent(openDrawer) },
           discoveryContent = { discoveryContent(openDrawer) },
@@ -560,6 +574,7 @@ internal fun MainScreen(
                 homeContent = { homeContent(openDrawer) },
                 searchContent = { searchContent(goBackToHome) },
                 bookmarksContent = { bookmarksContent(goBackToHome) },
+                highlightsContent = { highlightsContent(goBackToHome) },
                 downloadsContent = { downloadsContent(goBackToHome) },
                 settingsContent = { settingsContent(goBackToHome) },
                 discoveryContent = { discoveryContent(goBackToHome) },
@@ -603,6 +618,7 @@ private fun MainScreenContent(
   homeContent: @Composable () -> Unit,
   searchContent: @Composable () -> Unit,
   bookmarksContent: @Composable () -> Unit,
+  highlightsContent: @Composable () -> Unit,
   downloadsContent: @Composable () -> Unit,
   settingsContent: @Composable () -> Unit,
   discoveryContent: @Composable () -> Unit,
@@ -612,6 +628,7 @@ private fun MainScreenContent(
   val currentHomeContent by rememberUpdatedState(homeContent)
   val currentSearchContent by rememberUpdatedState(searchContent)
   val currentBookmarksContent by rememberUpdatedState(bookmarksContent)
+  val currentHighlightsContent by rememberUpdatedState(highlightsContent)
   val currentDownloadsContent by rememberUpdatedState(downloadsContent)
   val currentSettingsContent by rememberUpdatedState(settingsContent)
   val currentDiscoveryContent by rememberUpdatedState(discoveryContent)
@@ -623,6 +640,7 @@ private fun MainScreenContent(
         entry<Screen.MainHome> { currentHomeContent() }
         entry<Screen.MainSearch> { currentSearchContent() }
         entry<Screen.MainBookmarks> { currentBookmarksContent() }
+        entry<Screen.MainHighlights> { currentHighlightsContent() }
         entry<Screen.MainDownloads> { currentDownloadsContent() }
         entry<Screen.MainSettings> { currentSettingsContent() }
         entry<Screen.MainDiscovery> { currentDiscoveryContent() }

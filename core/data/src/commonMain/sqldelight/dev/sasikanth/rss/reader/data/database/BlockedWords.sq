@@ -5,18 +5,34 @@ CREATE TABLE blockedWord (
   id TEXT NOT NULL PRIMARY KEY,
   content TEXT NOT NULL,
   isDeleted INTEGER AS Boolean NOT NULL DEFAULT 0,
-  updatedAt INTEGER AS Instant NOT NULL DEFAULT 0
+  updatedAt INTEGER AS Instant NOT NULL DEFAULT 0,
+  targets TEXT NOT NULL DEFAULT 'Title,Body',
+  matchWholeWord INTEGER AS Boolean NOT NULL DEFAULT 0,
+  isGlobal INTEGER AS Boolean NOT NULL DEFAULT 1,
+  feedIds TEXT NOT NULL DEFAULT '',
+  groupIds TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX blocked_word_value_index ON blockedWord(content);
 CREATE INDEX blocked_word_isDeleted_index ON blockedWord(isDeleted);
 
 
-insert:
-INSERT INTO blockedWord(id, content, updatedAt, isDeleted)
-VALUES (?, ?, ?, 0)
+updatedAtById:
+SELECT updatedAt FROM blockedWord WHERE id = :id;
+
+upsert:
+INSERT INTO blockedWord(id, content, targets, matchWholeWord, isGlobal, feedIds, groupIds, updatedAt, isDeleted)
+VALUES (:id, :content, :targets, :matchWholeWord, :isGlobal, :feedIds, :groupIds, :updatedAt, 0)
 ON CONFLICT(id) DO
-UPDATE SET isDeleted = 0, updatedAt = excluded.updatedAt;
+UPDATE SET
+  content = excluded.content,
+  targets = excluded.targets,
+  matchWholeWord = excluded.matchWholeWord,
+  isGlobal = excluded.isGlobal,
+  feedIds = excluded.feedIds,
+  groupIds = excluded.groupIds,
+  isDeleted = 0,
+  updatedAt = excluded.updatedAt;
 
 remove:
 UPDATE blockedWord SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id;
@@ -31,11 +47,16 @@ deleteAll:
 DELETE FROM blockedWord;
 
 upsertSyncBlockedWord:
-INSERT INTO blockedWord(id, content, isDeleted, updatedAt)
-VALUES (:id, :content, :isDeleted, :updatedAt)
+INSERT INTO blockedWord(id, content, isDeleted, updatedAt, targets, matchWholeWord, isGlobal, feedIds, groupIds)
+VALUES (:id, :content, :isDeleted, :updatedAt, :targets, :matchWholeWord, :isGlobal, :feedIds, :groupIds)
 ON CONFLICT(id) DO
 UPDATE SET
     content = excluded.content,
     isDeleted = excluded.isDeleted,
-    updatedAt = excluded.updatedAt
+    updatedAt = excluded.updatedAt,
+    targets = excluded.targets,
+    matchWholeWord = excluded.matchWholeWord,
+    isGlobal = excluded.isGlobal,
+    feedIds = excluded.feedIds,
+    groupIds = excluded.groupIds
 WHERE excluded.updatedAt > blockedWord.updatedAt;

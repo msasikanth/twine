@@ -49,8 +49,10 @@ class FeedRepository(
   private val dispatchersProvider: DispatchersProvider,
 ) {
 
-  fun feed(feedId: String): Feed? {
-    return feedQueries.feed(feedId, mapper = ::mapToFeed).executeAsOneOrNull()
+  suspend fun feed(feedId: String): Feed? {
+    return withContext(dispatchersProvider.databaseRead) {
+      feedQueries.feed(feedId, mapper = ::mapToFeed).executeAsOneOrNull()
+    }
   }
 
   suspend fun feedByLink(link: String): Feed? {
@@ -369,6 +371,7 @@ class FeedRepository(
     @Suppress("UNUSED_PARAMETER") websiteHost: String?,
     etag: String?,
     lastModified: String?,
+    retryAfter: Instant?,
   ): Feed {
     return Feed(
       id = id,
@@ -399,6 +402,7 @@ class FeedRepository(
       isPaused = isPaused,
       etag = etag,
       lastModified = lastModified,
+      retryAfter = retryAfter,
     )
   }
 
@@ -555,6 +559,18 @@ class FeedRepository(
               id = update.feedId,
             )
           }
+
+          if (update.updateRetryAfter) {
+            feedQueries.updateFeedRetryAfter(retryAfter = update.retryAfter, id = update.feedId)
+          }
+
+          if (update.markPaused) {
+            feedQueries.updateFeedPaused(
+              isPaused = true,
+              lastUpdatedAt = update.fetchAttemptedAt,
+              id = update.feedId,
+            )
+          }
         }
       }
     }
@@ -596,6 +612,9 @@ data class FeedSyncMetadataUpdate(
   val updateHttpCacheHeaders: Boolean = false,
   val etag: String? = null,
   val lastModified: String? = null,
+  val updateRetryAfter: Boolean = false,
+  val retryAfter: Instant? = null,
+  val markPaused: Boolean = false,
 )
 
 data class RemoteFeedHealthUpdate(

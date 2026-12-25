@@ -71,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -131,6 +132,7 @@ import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
+import dev.sasikanth.rss.reader.highlights.HighlightsViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.home.ui.isFeaturedSectionSupported
 import dev.sasikanth.rss.reader.main.ui.KeyboardShortcutsSheet
@@ -272,6 +274,7 @@ fun App(
   groupSelectionViewModel: (SavedStateHandle) -> GroupSelectionViewModel,
   searchViewModel: () -> SearchViewModel,
   bookmarksViewModel: () -> BookmarksViewModel,
+  highlightsViewModel: () -> HighlightsViewModel,
   downloadsViewModel: () -> DownloadsViewModel,
   settingsViewModel: () -> SettingsViewModel,
   debugSettingsViewModel: () -> DebugSettingsViewModel,
@@ -417,7 +420,7 @@ fun App(
       val hasFloatingDrawerDeckState = remember { mutableStateOf(false) }
       val foldablePaneHostState = remember { FoldablePaneHostState() }
       val currentShowReaderView = rememberUpdatedState(appState.showReaderView)
-      val openPost: (Int, ResolvedPost, FromScreen) -> Unit =
+      val openPostWithHighlight: (Int, ResolvedPost, FromScreen, String?) -> Unit =
         remember(
           navigator,
           linkHandler,
@@ -430,11 +433,13 @@ fun App(
           currentShowReaderView,
           foldablePaneHostState,
         ) {
-          { index, post, fromScreen ->
-            val showReader = currentShowReaderView.value
+          { index, post, fromScreen, initialHighlightId ->
+            val forceReader = initialHighlightId != null || fromScreen == FromScreen.Highlights
+            val showReader = forceReader || currentShowReaderView.value
             val currentReader = navigator.backStack.lastOrNull() as? Screen.Reader
             if (
               showReader &&
+                initialHighlightId == null &&
                 foldablePaneHostState.isAutoSelectedReader &&
                 currentReader != null &&
                 currentReader.readerScreenArgs.postId == post.id &&
@@ -469,6 +474,7 @@ fun App(
                 index = index,
                 post = post,
                 fromScreen = fromScreen,
+                initialHighlightId = initialHighlightId,
                 openLink = {
                   coroutineScope.launch {
                     linkHandler.openLink(post.link)
@@ -477,6 +483,16 @@ fun App(
                 },
               )
             }
+          }
+        }
+      val openPost: (Int, ResolvedPost, FromScreen) -> Unit =
+        remember(openPostWithHighlight) {
+          { index, post, fromScreen -> openPostWithHighlight(index, post, fromScreen, null) }
+        }
+      val openHighlightPost: (Int, ResolvedPost, String?) -> Unit =
+        remember(openPostWithHighlight) {
+          { index, post, highlightId ->
+            openPostWithHighlight(index, post, FromScreen.Highlights, highlightId)
           }
         }
       val autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit =
@@ -623,6 +639,16 @@ fun App(
             }
           }
         }
+        val hasUnreadWidgetReaderOnBackStack by remember {
+          derivedStateOf {
+            backStack.any {
+              it is Screen.Reader && it.readerScreenArgs.fromScreen is FromScreen.UnreadWidget
+            }
+          }
+        }
+        val hasSettingsDetailOnBackStack by remember {
+          derivedStateOf { backStack.any { it.isSettingsDetailRoute() } }
+        }
         val isReaderExpanded =
           isSplitCapableWindow && isReaderPaneExpanded.value && hasReaderOnBackStack
         val forceSinglePane =
@@ -634,6 +660,9 @@ fun App(
               hasSearchReaderOnBackStack = hasSearchReaderOnBackStack,
               showReaderView = appState.showReaderView,
               downloadsAvailability = foldablePaneHostState.downloadsAvailability,
+              highlightsAvailability = foldablePaneHostState.highlightsAvailability,
+              hasSettingsDetailOnBackStack = hasSettingsDetailOnBackStack,
+              hasUnreadWidgetReaderOnBackStack = hasUnreadWidgetReaderOnBackStack,
             )
 
         LaunchedEffect(hasFloatingDrawerDeck) {
@@ -890,11 +919,13 @@ fun App(
                 feedsViewModel = feedsViewModel,
                 searchViewModel = searchViewModel,
                 bookmarksViewModel = bookmarksViewModel,
+                highlightsViewModel = highlightsViewModel,
                 downloadsViewModel = downloadsViewModel,
                 settingsViewModel = settingsViewModel,
                 discoveryViewModel = discoveryViewModel,
                 statisticsViewModel = statisticsViewModel,
                 openPost = openPost,
+                openHighlightPost = openHighlightPost,
                 openCurrentlyPlaying = openCurrentlyPlaying,
                 screenModifier = screenModifier,
                 isSideNavigationExpanded = isSideNavigationExpanded,
@@ -1263,6 +1294,7 @@ fun App(
         val navigateToMainDestination: (MainDestination, Boolean) -> Unit =
           { destination, resetHomeSource ->
             isCommandPaletteOpen = false
+            showKeyboardShortcuts = false
             navigator.popUpTo(Screen.Main::class, inclusive = false)
             foldablePaneHostState.isAutoSelectedReader = false
             foldablePaneHostState.isAutoSelectedSettingsDetail = false
@@ -1315,6 +1347,10 @@ fun App(
               navigateToMainDestination(MainDestination.Bookmarks, false)
               true
             }
+            AppCommand.GoHighlights -> {
+              navigateToMainDestination(MainDestination.Highlights, false)
+              true
+            }
             AppCommand.GoDownloads -> {
               navigateToMainDestination(MainDestination.Downloads, false)
               true
@@ -1332,7 +1368,7 @@ fun App(
               true
             }
             AppCommand.OpenBlockedWords -> {
-              openRootScreen(Screen.BlockedWords)
+              openRootScreen(Screen.BlockedWords())
               true
             }
             AppCommand.AddFeed -> {
@@ -1398,6 +1434,35 @@ fun App(
                 true
               }
             }
+            is AppCommand.OpenUnreadPost -> {
+              isCommandPaletteOpen = false
+              showKeyboardShortcuts = false
+              foldablePaneHostState.isDrawerOpen = false
+              foldablePaneHostState.isAutoSelectedReader = false
+              foldablePaneHostState.isAutoSelectedSettingsDetail = false
+              foldablePaneHostState.lastAutoSelectedKey = null
+              isReaderPaneExpanded.value = false
+              if (currentShowReaderView.value) {
+                if (foldablePaneHostState.selectedDestination != MainDestination.Home) {
+                  foldablePaneHostState.selectedDestination = MainDestination.Home
+                  mainCommandBridge.requestDestination(
+                    destination = MainDestination.Home,
+                    resetHomeSource = true,
+                    preserveDetail = true,
+                  )
+                }
+                navigator.navigateToReader(
+                  ReaderScreenArgs(
+                    postIndex = command.postIndex,
+                    postId = command.postId,
+                    fromScreen = FromScreen.UnreadWidget,
+                  )
+                )
+              } else {
+                appViewModel.openPostInBrowser(postId = command.postId, linkHandler = linkHandler)
+              }
+              true
+            }
             AppCommand.StopAudio -> {
               if (audioPlayer.playbackState.value.playingPostId == null) {
                 false
@@ -1412,7 +1477,8 @@ fun App(
             AppCommand.ReaderToggleRead,
             AppCommand.ReaderOpenInBrowser,
             AppCommand.ReaderToggleSettings,
-            AppCommand.ReaderToggleFullArticle -> false
+            AppCommand.ReaderToggleFullArticle,
+            AppCommand.ReaderFindInArticle -> false
           }
         }
 
@@ -1438,21 +1504,27 @@ fun App(
           if (armedGlobalShortcutKey == event.key) return@ShortcutHandler true
 
           val command =
-            when (event.key) {
-              Key.K -> AppCommand.OpenCommandPalette
-              Key.R -> AppCommand.RefreshFeeds
-              Key.F -> AppCommand.GoSearch
-              Key.N -> AppCommand.AddFeed
-              Key.Comma -> AppCommand.GoSettings
-              Key.Slash -> AppCommand.ShowKeyboardShortcuts
-              Key.Backslash -> AppCommand.ToggleSidebar
-              Key.One -> AppCommand.GoHome
-              Key.Two -> AppCommand.GoDiscovery
-              Key.Three -> AppCommand.GoBookmarks
-              Key.Four -> AppCommand.GoDownloads
-              Key.Five -> AppCommand.GoInsights
-              else -> null
-            } ?: return@ShortcutHandler false
+            if (event.key == Key.F) {
+              if (event.isShiftPressed) AppCommand.GoSearch else AppCommand.ReaderFindInArticle
+            } else
+              if (!event.isShiftPressed) {
+                when (event.key) {
+                  Key.K -> AppCommand.OpenCommandPalette
+                  Key.R -> AppCommand.RefreshFeeds
+                  Key.N -> AppCommand.AddFeed
+                  Key.Comma -> AppCommand.GoSettings
+                  Key.Slash -> AppCommand.ShowKeyboardShortcuts
+                  Key.Backslash -> AppCommand.ToggleSidebar
+                  Key.One -> AppCommand.GoHome
+                  Key.Two -> AppCommand.GoDiscovery
+                  Key.Three -> AppCommand.GoBookmarks
+                  Key.Four -> AppCommand.GoDownloads
+                  Key.Five -> AppCommand.GoInsights
+                  else -> null
+                }
+              } else {
+                null
+              } ?: return@ShortcutHandler false
 
           armedGlobalShortcutKey = event.key
           commandController.dispatch(command, CommandSource.Shortcut)
@@ -1789,11 +1861,19 @@ private fun AppNavigator.navigateToReaderOrOpenLink(
   index: Int,
   post: ResolvedPost,
   fromScreen: FromScreen,
+  initialHighlightId: String? = null,
   openLink: () -> Unit,
 ) {
   if (showReader) {
     val route =
-      Screen.Reader(ReaderScreenArgs(postIndex = index, postId = post.id, fromScreen = fromScreen))
+      Screen.Reader(
+        ReaderScreenArgs(
+          postIndex = index,
+          postId = post.id,
+          fromScreen = fromScreen,
+          initialHighlightId = initialHighlightId,
+        )
+      )
 
     navigate(route)
   } else {
