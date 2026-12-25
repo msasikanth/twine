@@ -110,6 +110,7 @@ import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.CommandHandler
+import dev.sasikanth.rss.reader.components.AlertDialog
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
@@ -125,6 +126,8 @@ import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.PostKey
+import dev.sasikanth.rss.reader.data.sync.SyncState
+import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsState
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
@@ -198,9 +201,15 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonAddFeed
+import twine.shared.generated.resources.buttonCancel
+import twine.shared.generated.resources.feedHealthRetry
+import twine.shared.generated.resources.freshRssErrorUnknown
 import twine.shared.generated.resources.noFeeds
 import twine.shared.generated.resources.noNewPosts
 import twine.shared.generated.resources.postsMarkedAsRead
+import twine.shared.generated.resources.settingsSyncSessionExpiredMessage
+import twine.shared.generated.resources.settingsSyncStatusFailure
+import twine.shared.generated.resources.settingsSyncStatusSessionExpired
 import twine.shared.generated.resources.swipeLeftGetStarted
 import twine.shared.generated.resources.swipeRightGetStarted
 import twine.shared.generated.resources.undo
@@ -268,6 +277,17 @@ internal fun HomeScreen(
   val latestOpenPost by rememberUpdatedState(openPost)
   val snackbarHostState = remember { SnackbarHostState() }
   var pendingAnchorScroll by remember { mutableStateOf<MarkAboveScrollTarget?>(null) }
+  var activeSyncError by remember { mutableStateOf<Exception?>(null) }
+  var syncErrorDialogException by remember { mutableStateOf<Exception?>(null) }
+  var lastObservedSyncState by remember { mutableStateOf(state.syncState) }
+
+  LaunchedEffect(state.syncState) {
+    val syncState = state.syncState
+    if (syncState !== lastObservedSyncState) {
+      lastObservedSyncState = syncState
+      activeSyncError = (syncState as? SyncState.Error)?.exception
+    }
+  }
 
   LaunchedEffect(viewModel) {
     var undoSnackbarJob: Job? = null
@@ -405,7 +425,39 @@ internal fun HomeScreen(
           pendingAnchorScroll = null
         }
       },
+      syncError = activeSyncError,
+      onSyncErrorClick = {
+        val error = activeSyncError
+        activeSyncError = null
+        syncErrorDialogException = error
+      },
+      onSyncErrorDismiss = { activeSyncError = null },
     )
+
+    val dialogError = syncErrorDialogException
+    if (dialogError is OAuthSessionExpiredException) {
+      AlertDialog(
+        title = stringResource(Res.string.settingsSyncStatusSessionExpired),
+        text = stringResource(Res.string.settingsSyncSessionExpiredMessage),
+        confirmText = stringResource(Res.string.buttonCancel),
+        onConfirm = { syncErrorDialogException = null },
+        onDismiss = { syncErrorDialogException = null },
+      )
+    } else if (dialogError != null) {
+      AlertDialog(
+        title = stringResource(Res.string.settingsSyncStatusFailure),
+        text =
+          dialogError.message?.takeIf { it.isNotBlank() }
+            ?: stringResource(Res.string.freshRssErrorUnknown),
+        confirmText = stringResource(Res.string.feedHealthRetry),
+        dismissText = stringResource(Res.string.buttonCancel),
+        onConfirm = {
+          syncErrorDialogException = null
+          viewModel.dispatch(HomeEvent.OnSwipeToRefresh)
+        },
+        onDismiss = { syncErrorDialogException = null },
+      )
+    }
   }
 }
 
@@ -446,6 +498,9 @@ private fun HomeContent(
   shortcutsEnabled: Boolean = true,
   pendingAnchorScroll: MarkAboveScrollTarget? = null,
   onAnchorScrollHandled: (MarkAboveScrollTarget) -> Unit = {},
+  syncError: Exception? = null,
+  onSyncErrorClick: () -> Unit = {},
+  onSyncErrorDismiss: () -> Unit = {},
 ) {
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
@@ -1154,15 +1209,31 @@ private fun HomeContent(
               // no-op
             }
             !state.hasFeeds -> {
-              NoFeeds(
-                onNoFeedsSwipe = { onMenuClicked?.invoke() },
-                onAddFeedClick = { feedsDispatch(FeedsEvent.OnNewFeedClicked) },
-              )
+              PullToRefreshContent(
+                pullToRefreshState = pullToRefreshState,
+                isRefreshing = state.isSyncing,
+                isError = syncError != null,
+                errorKey = syncError,
+                onErrorClick = onSyncErrorClick,
+                onErrorDismiss = onSyncErrorDismiss,
+                enabled = false,
+                paddingValues = paddingValues,
+                onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
+              ) {
+                NoFeeds(
+                  onNoFeedsSwipe = { onMenuClicked?.invoke() },
+                  onAddFeedClick = { feedsDispatch(FeedsEvent.OnNewFeedClicked) },
+                )
+              }
             }
             showEmptyState && hasNoContent -> {
               PullToRefreshContent(
                 pullToRefreshState = pullToRefreshState,
                 isRefreshing = state.isSyncing,
+                isError = syncError != null,
+                errorKey = syncError,
+                onErrorClick = onSyncErrorClick,
+                onErrorDismiss = onSyncErrorDismiss,
                 paddingValues = paddingValues,
                 onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
               ) {
@@ -1174,6 +1245,10 @@ private fun HomeContent(
               PullToRefreshContent(
                 pullToRefreshState = pullToRefreshState,
                 isRefreshing = state.isSyncing,
+                isError = syncError != null,
+                errorKey = syncError,
+                onErrorClick = onSyncErrorClick,
+                onErrorDismiss = onSyncErrorDismiss,
                 paddingValues = paddingValues,
                 onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
                 modifier = Modifier.trackScrollbarHover(scrollbarHoverState),
@@ -1648,14 +1723,23 @@ private fun PullToRefreshContent(
   paddingValues: PaddingValues,
   onRefresh: () -> Unit,
   modifier: Modifier = Modifier,
+  enabled: Boolean = platform !is Platform.Desktop,
+  isError: Boolean = false,
+  errorKey: Any? = null,
+  onErrorClick: (() -> Unit)? = null,
+  onErrorDismiss: (() -> Unit)? = null,
   content: @Composable BoxScope.() -> Unit,
 ) {
   TwinePullToRefreshBox(
     modifier = modifier,
     state = pullToRefreshState,
     isRefreshing = isRefreshing,
+    isError = isError,
+    errorKey = errorKey,
+    onErrorClick = onErrorClick,
+    onErrorDismiss = onErrorDismiss,
     onRefresh = onRefresh,
-    enabled = platform !is Platform.Desktop,
+    enabled = enabled,
     indicatorTopPadding = (paddingValues.calculateTopPadding() - 10.dp).coerceAtLeast(0.dp),
     content = content,
   )
