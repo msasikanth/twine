@@ -84,6 +84,12 @@ class NextcloudNewsSyncCoordinator(
     return withContext(dispatchersProvider.io) { syncMutex.withLock { pullInternal() } }
   }
 
+  override suspend fun pullBackground(): Boolean {
+    return withContext(dispatchersProvider.io) {
+      syncMutex.withLock { pullInternal(allowFullContentDownload = false) }
+    }
+  }
+
   override suspend fun pull(feedIds: List<String>): Boolean {
     return withContext(dispatchersProvider.io) {
       syncMutex.withLock {
@@ -117,7 +123,7 @@ class NextcloudNewsSyncCoordinator(
     }
   }
 
-  private suspend fun pullInternal(): Boolean {
+  private suspend fun pullInternal(allowFullContentDownload: Boolean = true): Boolean {
     return try {
       val syncStartTime = Clock.System.now()
       val lastSyncedAt = refreshPolicy.fetchLastSyncedAt()
@@ -136,12 +142,14 @@ class NextcloudNewsSyncCoordinator(
         allFeeds.forEachIndexed { index, feed ->
           val remoteFeedId = feed.remoteId?.toLongOrNull()
           if (remoteFeedId != null) {
-            syncArticlesForFeed(remoteFeedId)
+            syncArticlesForFeed(remoteFeedId, allowFullContentDownload = allowFullContentDownload)
           }
           updateSyncState(SyncState.InProgress(0.3f + (0.4f * (index + 1) / feedCount)))
         }
       } else {
-        newRemoteFeedIds.forEach { remoteFeedId -> syncArticlesForFeed(remoteFeedId) }
+        newRemoteFeedIds.forEach { remoteFeedId ->
+          syncArticlesForFeed(remoteFeedId, allowFullContentDownload = allowFullContentDownload)
+        }
         val lastModified = lastSyncedAt.minus(24.hours).epochSeconds.coerceAtLeast(0L)
         val updated =
           nextcloudNewsSource.updatedItems(
@@ -149,12 +157,12 @@ class NextcloudNewsSyncCoordinator(
             type = NextcloudNewsSource.LIST_TYPE_ALL,
             id = 0L,
           )
-        upsertItems(updated)
+        upsertItems(updated, allowFullContentDownload = allowFullContentDownload)
       }
 
       refreshPolicy.updateLastSyncedAt()
 
-      val starredIds = syncStarredArticles()
+      val starredIds = syncStarredArticles(allowFullContentDownload = allowFullContentDownload)
       syncStatuses(isInitialSync = isInitialSync, starredIds = starredIds)
 
       if (!hasLastRefreshedAt || isInitialSync) {
@@ -598,7 +606,10 @@ class NextcloudNewsSyncCoordinator(
     return newRemoteFeedIds
   }
 
-  private suspend fun syncArticlesForFeed(feedRemoteId: Long): Boolean {
+  private suspend fun syncArticlesForFeed(
+    feedRemoteId: Long,
+    allowFullContentDownload: Boolean = true,
+  ): Boolean {
     var hasNewArticles = false
     var offset = 0L
     while (true) {
@@ -613,7 +624,7 @@ class NextcloudNewsSyncCoordinator(
         )
       if (items.isEmpty()) break
 
-      if (upsertItems(items)) {
+      if (upsertItems(items, allowFullContentDownload = allowFullContentDownload)) {
         hasNewArticles = true
       }
 
@@ -652,11 +663,15 @@ class NextcloudNewsSyncCoordinator(
     return hasNewArticles
   }
 
-  private suspend fun upsertItems(items: List<NextcloudNewsItem>): Boolean {
+  private suspend fun upsertItems(
+    items: List<NextcloudNewsItem>,
+    allowFullContentDownload: Boolean = true,
+  ): Boolean {
     if (items.isEmpty()) return false
 
     var hasNewArticlesOverall = false
-    val downloadFullContent = settingsRepository.downloadFullContent.first()
+    val downloadFullContent =
+      allowFullContentDownload && settingsRepository.downloadFullContent.first()
 
     val remoteIds = items.map { it.id.toString() }.toSet()
     val urls =
@@ -768,7 +783,7 @@ class NextcloudNewsSyncCoordinator(
     return hasNewArticlesOverall
   }
 
-  private suspend fun syncStarredArticles(): Set<String> {
+  private suspend fun syncStarredArticles(allowFullContentDownload: Boolean = true): Set<String> {
     val starredIds = mutableSetOf<String>()
     var offset = 0L
     while (true) {
@@ -784,7 +799,7 @@ class NextcloudNewsSyncCoordinator(
       if (items.isEmpty()) break
 
       starredIds.addAll(items.map { it.id.toString() })
-      upsertItems(items)
+      upsertItems(items, allowFullContentDownload = allowFullContentDownload)
 
       if (items.size < ARTICLE_PAGE_SIZE) break
       val nextOffset = items.minOf { it.id }

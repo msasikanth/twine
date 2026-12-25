@@ -51,8 +51,8 @@ class NewArticleNotifier(
     title: (count: Int) -> String,
     content: () -> String,
     perFeedTitle: (feedName: String, count: Int) -> String,
-  ) {
-    notifyIfNewArticlesInternal(
+  ): Boolean {
+    return notifyIfNewArticlesInternal(
       lastRefreshedAt = lastRefreshedAt,
       title = title,
       content = content,
@@ -65,8 +65,8 @@ class NewArticleNotifier(
     title: suspend (count: Int) -> String,
     content: suspend () -> String,
     perFeedTitle: suspend (feedName: String, count: Int) -> String,
-  ) {
-    notifyIfNewArticlesInternal(
+  ): Boolean {
+    return notifyIfNewArticlesInternal(
       lastRefreshedAt = lastRefreshedAt,
       title = title,
       content = content,
@@ -79,76 +79,81 @@ class NewArticleNotifier(
     title: suspend (count: Int) -> String,
     content: suspend () -> String,
     perFeedTitle: suspend (feedName: String, count: Int) -> String,
-  ) {
-    if (settingsRepository.enableNotifications.first()) {
-      val lastRefreshedAtInstant =
-        lastRefreshedAt
-          ?: refreshPolicy.lastRefreshedAtFlow.first().toInstant(TimeZone.currentSystemDefault())
-      val now = Clock.System.now()
+  ): Boolean {
+    if (!settingsRepository.enableNotifications.first()) return false
 
-      val postsAfter = now.minus(24.hours)
+    val lastRefreshedAtInstant =
+      lastRefreshedAt
+        ?: refreshPolicy.lastRefreshedAtFlow.first().toInstant(TimeZone.currentSystemDefault())
+    val now = Clock.System.now()
 
-      val postsUpperBound = lastRefreshedAtInstant
+    val postsAfter = now.minus(24.hours)
 
-      if (settingsRepository.groupByFeedNotifications.first()) {
-        val unreadSinceLastSyncPerFeed =
-          rssRepository
-            .unreadSinceLastSyncPerFeed(
-              sources = emptyList(),
-              postsAfter = postsAfter,
-              postsUpperBound = postsUpperBound,
-            )
-            .first()
+    val postsUpperBound = lastRefreshedAtInstant
 
-        if (unreadSinceLastSyncPerFeed.isNotEmpty()) {
-          val resolvedContent = content()
-          val perFeedTitles =
-            unreadSinceLastSyncPerFeed.map { unread ->
-              unread to perFeedTitle(unread.feedName, unread.newArticleCount.toInt())
-            }
-          val totalNewArticles = unreadSinceLastSyncPerFeed.sumOf { it.newArticleCount }
-          val summaryTitle = title(totalNewArticles.toInt())
+    if (settingsRepository.groupByFeedNotifications.first()) {
+      val unreadSinceLastSyncPerFeed =
+        rssRepository
+          .unreadSinceLastSyncPerFeed(
+            sources = emptyList(),
+            postsAfter = postsAfter,
+            postsUpperBound = postsUpperBound,
+          )
+          .first()
 
-          coroutineScope {
-            perFeedTitles.forEach { (unread, feedTitle) ->
-              launch {
-                notifier.show(
-                  title = feedTitle,
-                  content = resolvedContent,
-                  notificationId = nameBasedUuidOf(unread.feedId).hashCode(),
-                  groupId = NOTIFICATION_GROUP_ID,
-                )
-              }
-            }
+      if (unreadSinceLastSyncPerFeed.isNotEmpty()) {
+        val resolvedContent = content()
+        val perFeedTitles =
+          unreadSinceLastSyncPerFeed.map { unread ->
+            unread to perFeedTitle(unread.feedName, unread.newArticleCount.toInt())
+          }
+        val totalNewArticles = unreadSinceLastSyncPerFeed.sumOf { it.newArticleCount }
+        val summaryTitle = title(totalNewArticles.toInt())
 
+        coroutineScope {
+          perFeedTitles.forEachIndexed { index, (unread, feedTitle) ->
             launch {
               notifier.show(
-                title = summaryTitle,
+                title = feedTitle,
                 content = resolvedContent,
-                notificationId = 1,
+                notificationId = nameBasedUuidOf(unread.feedId).hashCode(),
                 groupId = NOTIFICATION_GROUP_ID,
-                isSummary = true,
+                playSound = index == 0,
               )
             }
           }
-        }
-      } else {
-        val unreadSinceLastSync =
-          rssRepository
-            .unreadSinceLastSync(
-              sources = emptyList(),
-              postsAfter = postsAfter,
-              postsUpperBound = postsUpperBound,
-            )
-            .first()
 
-        if (unreadSinceLastSync.hasNewArticles) {
-          notifier.show(
-            title = title(unreadSinceLastSync.newArticleCount.toInt()),
-            content = content(),
-          )
+          launch {
+            notifier.show(
+              title = summaryTitle,
+              content = resolvedContent,
+              notificationId = 1,
+              groupId = NOTIFICATION_GROUP_ID,
+              isSummary = true,
+            )
+          }
         }
+        return true
       }
+      return false
+    } else {
+      val unreadSinceLastSync =
+        rssRepository
+          .unreadSinceLastSync(
+            sources = emptyList(),
+            postsAfter = postsAfter,
+            postsUpperBound = postsUpperBound,
+          )
+          .first()
+
+      if (unreadSinceLastSync.hasNewArticles) {
+        notifier.show(
+          title = title(unreadSinceLastSync.newArticleCount.toInt()),
+          content = content(),
+        )
+        return true
+      }
+      return false
     }
   }
 }

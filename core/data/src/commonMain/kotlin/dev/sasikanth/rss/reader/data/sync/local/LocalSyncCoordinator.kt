@@ -42,6 +42,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +70,8 @@ class LocalSyncCoordinator(
 
   companion object {
     private const val SYNC_CHUNK_SIZE = 3
+    private const val BACKGROUND_SYNC_CHUNK_SIZE = 6
+    private const val BACKGROUND_REQUEST_TIMEOUT_MILLIS = 15_000L
     internal val MANUAL_REFRESH_COOLDOWN = 5.minutes
 
     internal fun shouldRefreshFeed(feed: Feed, now: Instant, isManual: Boolean = false): Boolean {
@@ -91,110 +94,169 @@ class LocalSyncCoordinator(
 
   override suspend fun pull(): Boolean = pull(isManual = false)
 
-  override suspend fun pull(isManual: Boolean): Boolean {
+  override suspend fun pull(isManual: Boolean): Boolean =
+    pullInternal(isManual = isManual, isBackground = false)
+
+  override suspend fun pullBackground(): Boolean =
+    pullInternal(isManual = false, isBackground = true)
+
+  private suspend fun pullInternal(isManual: Boolean, isBackground: Boolean): Boolean {
     return withContext(dispatchersProvider.default) {
-      try {
-        updateSyncState(SyncState.InProgress(0f))
+      syncMutex.withLock {
+        var anyChunkCompleted = false
+        val completedChunkUpdates = Channel<FeedSyncMetadataUpdate>(Channel.UNLIMITED)
+        try {
+          updateSyncState(SyncState.InProgress(0f))
 
-        checkAndRefreshLastRefreshTime {
-          val allFeeds =
-            withContext(dispatchersProvider.databaseRead) {
-              rssRepository.allFeedsBlocking().filterNot { it.isDeleted }
+          checkAndRefreshLastRefreshTime {
+            val allFeeds =
+              withContext(dispatchersProvider.databaseRead) {
+                rssRepository.allFeedsBlocking().filterNot { it.isDeleted }
+              }
+            val now = Clock.System.now()
+            val eligibleFeeds = allFeeds.filter { feed -> shouldRefreshFeed(feed, now, isManual) }
+            val feedsToRefresh =
+              if (isBackground) {
+                eligibleFeeds.sortedWith(
+                  compareByDescending<Feed> { it.enableNotifications }
+                    .thenBy {
+                      it.lastFetchAttemptAt
+                        ?: it.lastSuccessfulFetchAt
+                        ?: it.lastUpdatedAt
+                        ?: Instant.DISTANT_PAST
+                    }
+                )
+              } else {
+                eligibleFeeds
+              }
+            val chunkSize = if (isBackground) BACKGROUND_SYNC_CHUNK_SIZE else SYNC_CHUNK_SIZE
+            val feedsChunks = feedsToRefresh.chunked(chunkSize)
+
+            feedsChunks.forEachIndexed { index, feeds ->
+              val metadataUpdates = coroutineScope {
+                feeds
+                  .map { feed ->
+                    async {
+                      val update =
+                        pullFeed(
+                          feed = feed,
+                          now = now,
+                          allowFullContentDownload = !isBackground,
+                          requestTimeoutMillis =
+                            if (isBackground) BACKGROUND_REQUEST_TIMEOUT_MILLIS else null,
+                          fetchYouTubeChannelImage = !isBackground,
+                        )
+                      completedChunkUpdates.trySend(update)
+                      update
+                    }
+                  }
+                  .awaitAll()
+              }
+              // Feed metadata commits invalidate every UI query that joins the feed
+              // table; batching them keeps the pagers from re-querying per feed.
+              rssRepository.applyFeedsSyncMetadata(metadataUpdates)
+              drainChannel(completedChunkUpdates)
+              anyChunkCompleted = true
+
+              updateSyncState(SyncState.InProgress((index + 1).toFloat() / feedsChunks.size))
             }
-          val now = Clock.System.now()
-          val feedsToRefresh = allFeeds.filter { feed -> shouldRefreshFeed(feed, now, isManual) }
-          val feedsChunks = feedsToRefresh.chunked(SYNC_CHUNK_SIZE)
-
-          feedsChunks.forEachIndexed { index, feeds ->
-            val metadataUpdates = coroutineScope {
-              feeds.map { feed -> async { pullFeed(feed, now) } }.awaitAll()
-            }
-            // Feed metadata commits invalidate every UI query that joins the feed
-            // table; batching them keeps the pagers from re-querying per feed.
-            rssRepository.applyFeedsSyncMetadata(metadataUpdates)
-
-            updateSyncState(SyncState.InProgress((index + 1).toFloat() / feedsChunks.size))
           }
-        }
 
-        refreshPolicy.updateLastSyncedAt()
-        updateSyncState(SyncState.Complete)
-        widgetUpdater.updateUnreadWidget()
-        true
-      } catch (e: CancellationException) {
-        withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
-        throw e
-      } catch (e: Exception) {
-        updateSyncState(SyncState.Error(e))
-        false
+          refreshPolicy.updateLastSyncedAt()
+          updateSyncState(SyncState.Complete)
+          widgetUpdater.updateUnreadWidget()
+          true
+        } catch (e: CancellationException) {
+          withContext(NonCancellable) {
+            val partialUpdates = drainChannel(completedChunkUpdates)
+            if (partialUpdates.isNotEmpty()) {
+              rssRepository.applyFeedsSyncMetadata(partialUpdates)
+            }
+            if (anyChunkCompleted || partialUpdates.isNotEmpty()) {
+              refreshPolicy.updateLastSyncedAt()
+              widgetUpdater.updateUnreadWidget()
+            }
+            updateSyncState(SyncState.Idle)
+          }
+          throw e
+        } catch (e: Exception) {
+          updateSyncState(SyncState.Error(e))
+          false
+        } finally {
+          completedChunkUpdates.close()
+        }
       }
     }
   }
 
   override suspend fun pull(feedIds: List<String>): Boolean {
     return withContext(dispatchersProvider.default) {
-      try {
-        updateSyncState(SyncState.InProgress(0f))
+      syncMutex.withLock {
+        try {
+          updateSyncState(SyncState.InProgress(0f))
 
-        checkAndRefreshLastRefreshTime {
-          val feeds =
-            withContext(dispatchersProvider.databaseRead) {
-              feedIds.mapNotNull { feedId -> rssRepository.feed(feedId = feedId) }
+          checkAndRefreshLastRefreshTime {
+            val feeds =
+              withContext(dispatchersProvider.databaseRead) {
+                feedIds.mapNotNull { feedId -> rssRepository.feed(feedId = feedId) }
+              }
+            val now = Clock.System.now()
+            val feedsChunks = feeds.chunked(SYNC_CHUNK_SIZE)
+
+            feedsChunks.forEachIndexed { index, chunk ->
+              val metadataUpdates = coroutineScope {
+                chunk.map { feed -> async { pullFeed(feed, now) } }.awaitAll()
+              }
+              rssRepository.applyFeedsSyncMetadata(metadataUpdates)
+
+              updateSyncState(SyncState.InProgress((index + 1).toFloat() / feedsChunks.size))
             }
-          val now = Clock.System.now()
-          val feedsChunks = feeds.chunked(SYNC_CHUNK_SIZE)
-
-          feedsChunks.forEachIndexed { index, chunk ->
-            val metadataUpdates = coroutineScope {
-              chunk.map { feed -> async { pullFeed(feed, now) } }.awaitAll()
-            }
-            rssRepository.applyFeedsSyncMetadata(metadataUpdates)
-
-            updateSyncState(SyncState.InProgress((index + 1).toFloat() / feedsChunks.size))
           }
-        }
 
-        refreshPolicy.updateLastSyncedAt()
-        updateSyncState(SyncState.Complete)
-        widgetUpdater.updateUnreadWidget()
-        true
-      } catch (e: CancellationException) {
-        withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
-        throw e
-      } catch (e: Exception) {
-        updateSyncState(SyncState.Error(e))
-        false
+          refreshPolicy.updateLastSyncedAt()
+          updateSyncState(SyncState.Complete)
+          widgetUpdater.updateUnreadWidget()
+          true
+        } catch (e: CancellationException) {
+          withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
+          throw e
+        } catch (e: Exception) {
+          updateSyncState(SyncState.Error(e))
+          false
+        }
       }
     }
   }
 
   override suspend fun pull(feedId: String): Boolean {
     return withContext(dispatchersProvider.default) {
-      try {
-        updateSyncState(SyncState.InProgress(0f))
+      syncMutex.withLock {
+        try {
+          updateSyncState(SyncState.InProgress(0f))
 
-        val feed =
-          withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId = feedId) }
-        val now = Clock.System.now()
+          val feed =
+            withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId = feedId) }
+          val now = Clock.System.now()
 
-        if (feed != null) {
-          checkAndRefreshLastRefreshTime {
-            updateSyncState(SyncState.InProgress(0.5f))
-            val metadataUpdate = pullFeed(feed, now)
-            rssRepository.applyFeedsSyncMetadata(listOf(metadataUpdate))
+          if (feed != null) {
+            checkAndRefreshLastRefreshTime {
+              updateSyncState(SyncState.InProgress(0.5f))
+              val metadataUpdate = pullFeed(feed, now)
+              rssRepository.applyFeedsSyncMetadata(listOf(metadataUpdate))
+            }
           }
-        }
 
-        refreshPolicy.updateLastSyncedAt()
-        updateSyncState(SyncState.Complete)
-        widgetUpdater.updateUnreadWidget()
-        true
-      } catch (e: CancellationException) {
-        withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
-        throw e
-      } catch (e: Exception) {
-        updateSyncState(SyncState.Error(e))
-        false
+          refreshPolicy.updateLastSyncedAt()
+          updateSyncState(SyncState.Complete)
+          widgetUpdater.updateUnreadWidget()
+          true
+        } catch (e: CancellationException) {
+          withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
+          throw e
+        } catch (e: Exception) {
+          updateSyncState(SyncState.Error(e))
+          false
+        }
       }
     }
   }
@@ -208,14 +270,23 @@ class LocalSyncCoordinator(
    * refresh interval) are returned instead of written so callers can commit them for a whole chunk
    * in a single transaction.
    */
-  private suspend fun pullFeed(feed: Feed, now: Instant): FeedSyncMetadataUpdate {
-    val fetchFullContent = settingsRepository.downloadFullContent.first()
+  private suspend fun pullFeed(
+    feed: Feed,
+    now: Instant,
+    allowFullContentDownload: Boolean = true,
+    requestTimeoutMillis: Long? = null,
+    fetchYouTubeChannelImage: Boolean = true,
+  ): FeedSyncMetadataUpdate {
+    val fetchFullContent =
+      allowFullContentDownload && settingsRepository.downloadFullContent.first()
     val feedFetchResult =
       feedFetcher.fetch(
         url = feed.link,
         fetchFullContent = fetchFullContent,
         etag = feed.etag,
         lastModified = feed.lastModified,
+        requestTimeoutMillis = requestTimeoutMillis,
+        fetchYouTubeChannelImage = fetchYouTubeChannelImage,
       )
 
     return when (feedFetchResult) {
@@ -314,8 +385,17 @@ class LocalSyncCoordinator(
       else -> emptyList()
     }
 
-  private suspend fun updateSyncState(newState: SyncState) {
-    syncMutex.withLock { _syncState.value = newState }
+  private fun drainChannel(channel: Channel<FeedSyncMetadataUpdate>): List<FeedSyncMetadataUpdate> {
+    val drained = mutableListOf<FeedSyncMetadataUpdate>()
+    while (true) {
+      val item = channel.tryReceive().getOrNull() ?: break
+      drained += item
+    }
+    return drained
+  }
+
+  private fun updateSyncState(newState: SyncState) {
+    _syncState.value = newState
   }
 
   /** Returns the adjusted refresh interval, or null when it is unchanged. */

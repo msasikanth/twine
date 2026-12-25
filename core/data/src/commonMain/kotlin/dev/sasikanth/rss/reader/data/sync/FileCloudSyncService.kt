@@ -48,6 +48,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import me.tatarka.inject.annotations.Inject
@@ -75,243 +77,246 @@ class FileCloudSyncService(
 ) {
 
   private val json: Json = Json { ignoreUnknownKeys = true }
+  private val syncMutex = Mutex()
 
   suspend fun sync(
     provider: FileCloudServiceProvider,
     updateLastSyncedAt: Boolean = true,
   ): Boolean =
     withContext(dispatchersProvider.io) {
-      try {
-        val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
-        userRepository.updateLastSyncStatus("SYNCING")
-        val config =
-          withContext(dispatchersProvider.databaseRead) {
-            appConfigQueries.getSyncConfig().executeAsOneOrNull()
-          }
-        val currentSyncVersion = config?.syncFormatVersion?.toInt() ?: 1
+      syncMutex.withLock {
+        try {
+          val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
+          userRepository.updateLastSyncStatus("SYNCING")
+          val config =
+            withContext(dispatchersProvider.databaseRead) {
+              appConfigQueries.getSyncConfig().executeAsOneOrNull()
+            }
+          val currentSyncVersion = config?.syncFormatVersion?.toInt() ?: 1
 
-        val metadataFileName = "/twine_sync_metadata.json"
-        val remoteDataString =
-          provider.download(metadataFileName) ?: provider.download("/twine_sync_data.json")
+          val metadataFileName = "/twine_sync_metadata.json"
+          val remoteDataString =
+            provider.download(metadataFileName) ?: provider.download("/twine_sync_data.json")
 
-        if (remoteDataString != null) {
-          var remoteData =
-            withContext(dispatchersProvider.default) {
-              json.decodeFromString<SyncData>(remoteDataString)
+          if (remoteDataString != null) {
+            var remoteData =
+              withContext(dispatchersProvider.default) {
+                json.decodeFromString<SyncData>(remoteDataString)
+              }
+
+            if (remoteData.version < currentSyncVersion) {
+              remoteData = migrate(remoteData, currentSyncVersion)
             }
 
-          if (remoteData.version < currentSyncVersion) {
-            remoteData = migrate(remoteData, currentSyncVersion)
-          }
-
-          val remotePosts = remoteData.posts.toMutableList()
-          remoteData.postChunks.forEach { chunkFileName ->
-            val chunkDataString = provider.download(chunkFileName)
-            if (chunkDataString != null) {
-              val chunkPosts =
-                withContext(dispatchersProvider.default) {
-                  json.decodeFromString<List<PostSyncEntity>>(chunkDataString)
-                }
-              remotePosts.addAll(chunkPosts)
+            val remotePosts = remoteData.posts.toMutableList()
+            remoteData.postChunks.forEach { chunkFileName ->
+              val chunkDataString = provider.download(chunkFileName)
+              if (chunkDataString != null) {
+                val chunkPosts =
+                  withContext(dispatchersProvider.default) {
+                    json.decodeFromString<List<PostSyncEntity>>(chunkDataString)
+                  }
+                remotePosts.addAll(chunkPosts)
+              }
             }
+
+            merge(remoteData.copy(posts = remotePosts))
           }
 
-          merge(remoteData.copy(posts = remotePosts))
-        }
-
-        val feeds =
-          rssRepository.allFeedsBlocking().map {
-            FeedSyncEntity(
-              id = it.id,
-              name = it.name,
-              icon = it.icon,
-              description = it.description,
-              link = it.link,
-              homepageLink = it.homepageLink,
-              pinnedPosition = it.pinnedPosition,
-              pinnedAt = it.pinnedAt?.toEpochMilliseconds(),
-              lastCleanUpAt = it.lastCleanUpAt?.toEpochMilliseconds(),
-              alwaysFetchSourceArticle = it.alwaysFetchSourceArticle,
-              showFeedFavIcon = it.showFeedFavIcon,
-              hideFromAllFeeds = it.hideFromAllFeeds,
-              lastUpdatedAt = it.lastUpdatedAt?.toEpochMilliseconds(),
-              isDeleted = it.isDeleted,
-              coverArtUrl = it.coverArtUrl,
-              isPaused = it.isPaused,
-            )
-          }
-
-        val groups =
-          rssRepository.allFeedGroupsBlocking().map {
-            GroupSyncEntity(
-              id = it.id,
-              name = it.name,
-              feedIds = it.feedIds,
-              pinnedPosition = it.pinnedPosition,
-              pinnedAt = it.pinnedAt?.toEpochMilliseconds(),
-              updatedAt = it.updatedAt.toEpochMilliseconds(),
-              isDeleted = it.isDeleted,
-            )
-          }
-
-        val bookmarks = rssRepository.allBookmarkIdsBlocking()
-
-        val blockedWords =
-          blockedWordsRepository.allBlockedWordsBlocking().map {
-            BlockedWordSyncEntity(
-              id = it.id.toString(),
-              content = it.content,
-              isDeleted = it.isDeleted,
-              updatedAt = it.updatedAt.toEpochMilliseconds(),
-              targets = it.targets,
-              matchWholeWord = it.matchWholeWord,
-              isGlobal = it.isGlobal,
-              feedIds = it.feedIds,
-              groupIds = it.groupIds,
-            )
-          }
-
-        val readPosts = rssRepository.allReadPostsBlocking()
-
-        val savedSearches =
-          savedSearchRepository.allSavedSearchesBlocking().map {
-            SavedSearchSyncEntity(
-              id = it.id,
-              name = it.name,
-              query = it.query,
-              sortOrder = it.sortOrder,
-              sourceId = it.sourceId,
-              filters = it.filters,
-              createdAt = it.createdAt.toEpochMilliseconds(),
-              updatedAt = it.updatedAt.toEpochMilliseconds(),
-              lastUsedAt = it.lastUsedAt.toEpochMilliseconds(),
-              isDeleted = it.isDeleted,
-            )
-          }
-
-        val highlights =
-          annotationsRepository.allHighlightsBlocking().map {
-            HighlightSyncEntity(
-              id = it.id,
-              postId = it.postId,
-              exactText = it.exactText,
-              markdownQuote = it.markdownQuote,
-              prefix = it.prefix,
-              suffix = it.suffix,
-              positionRatio = it.positionRatio,
-              color = it.color,
-              note = it.note,
-              contentSource = it.contentSource,
-              createdAt = it.createdAt.toEpochMilliseconds(),
-              updatedAt = it.updatedAt.toEpochMilliseconds(),
-              isDeleted = it.isDeleted,
-            )
-          }
-
-        val postNotes =
-          annotationsRepository.allNotesBlocking().map {
-            PostNoteSyncEntity(
-              postId = it.postId,
-              note = it.note,
-              createdAt = it.createdAt.toEpochMilliseconds(),
-              updatedAt = it.updatedAt.toEpochMilliseconds(),
-              isDeleted = it.isDeleted,
-            )
-          }
-
-        val annotatedPostIds = annotationsRepository.allAnnotatedPostIdsBlocking()
-        val preservedPostIds = (bookmarks + annotatedPostIds).distinct()
-
-        val bookmarkedPosts =
-          preservedPostIds
-            .chunked(SQLITE_BATCH_SIZE)
-            .flatMap { chunk -> rssRepository.postsByIds(chunk.toSet()) }
-            .distinctBy { it.id }
-        val postChunks = mutableListOf<String>()
-        val chunkSize = 500
-
-        bookmarkedPosts.chunked(chunkSize).forEachIndexed { index, postsChunk ->
-          val chunkFileName = "/twine_posts_chunk_$index.json"
-          val postsSyncEntities =
-            postsChunk.map {
-              val content = postContentRepository.postContent(it.id).firstOrNull()
-              PostSyncEntity(
+          val feeds =
+            rssRepository.allFeedsBlocking().map {
+              FeedSyncEntity(
                 id = it.id,
-                sourceId = it.sourceId,
-                title = it.title,
+                name = it.name,
+                icon = it.icon,
                 description = it.description,
-                imageUrl = it.imageUrl,
-                postDate = it.postDate.toEpochMilliseconds(),
-                createdAt = it.createdAt.toEpochMilliseconds(),
-                updatedAt = it.updatedAt.toEpochMilliseconds(),
-                syncedAt = it.syncedAt.toEpochMilliseconds(),
                 link = it.link,
-                commentsLink = it.commentsLink,
-                audioUrl = it.audioUrl,
-                flags = it.flags,
-                feedContent = content?.feedContent,
-                articleContent = content?.articleContent,
-                authors = content?.authors,
+                homepageLink = it.homepageLink,
+                pinnedPosition = it.pinnedPosition,
+                pinnedAt = it.pinnedAt?.toEpochMilliseconds(),
+                lastCleanUpAt = it.lastCleanUpAt?.toEpochMilliseconds(),
+                alwaysFetchSourceArticle = it.alwaysFetchSourceArticle,
+                showFeedFavIcon = it.showFeedFavIcon,
+                hideFromAllFeeds = it.hideFromAllFeeds,
+                lastUpdatedAt = it.lastUpdatedAt?.toEpochMilliseconds(),
+                isDeleted = it.isDeleted,
+                coverArtUrl = it.coverArtUrl,
+                isPaused = it.isPaused,
               )
             }
-          val serializedChunk =
-            withContext(dispatchersProvider.default) { json.encodeToString(postsSyncEntities) }
-          if (provider.upload(chunkFileName, serializedChunk)) {
-            postChunks.add(chunkFileName)
-          }
-        }
 
-        val syncData =
-          SyncData(
-            version = currentSyncVersion,
-            feeds = feeds,
-            groups = groups,
-            bookmarks = bookmarks,
-            blockedWords = blockedWords,
-            postChunks = postChunks,
-            readPosts = readPosts,
-            savedSearches = savedSearches,
-            highlights = highlights,
-            postNotes = postNotes,
-          )
+          val groups =
+            rssRepository.allFeedGroupsBlocking().map {
+              GroupSyncEntity(
+                id = it.id,
+                name = it.name,
+                feedIds = it.feedIds,
+                pinnedPosition = it.pinnedPosition,
+                pinnedAt = it.pinnedAt?.toEpochMilliseconds(),
+                updatedAt = it.updatedAt.toEpochMilliseconds(),
+                isDeleted = it.isDeleted,
+              )
+            }
 
-        val serializedData =
-          withContext(dispatchersProvider.default) { json.encodeToString(syncData) }
-        val result = provider.upload(metadataFileName, serializedData)
+          val bookmarks = rssRepository.allBookmarkIdsBlocking()
 
-        if (result) {
-          withContext(dispatchersProvider.databaseWrite) {
-            appConfigQueries.updateLastSyncedFormatVersion(currentSyncVersion.toLong())
-          }
-          userRepository.updateLastSyncStatus("SUCCESS")
-          if (updateLastSyncedAt) {
-            refreshPolicy.updateLastSyncedAt()
-          }
+          val blockedWords =
+            blockedWordsRepository.allBlockedWordsBlocking().map {
+              BlockedWordSyncEntity(
+                id = it.id.toString(),
+                content = it.content,
+                isDeleted = it.isDeleted,
+                updatedAt = it.updatedAt.toEpochMilliseconds(),
+                targets = it.targets,
+                matchWholeWord = it.matchWholeWord,
+                isGlobal = it.isGlobal,
+                feedIds = it.feedIds,
+                groupIds = it.groupIds,
+              )
+            }
 
-          val allFiles = provider.listFiles("/twine_")
-          val activeFiles = postChunks + metadataFileName
-          allFiles.forEach { file ->
-            if (file !in activeFiles && file != "/twine_sync_data.json") {
-              provider.deleteFile(file)
+          val readPosts = rssRepository.allReadPostsBlocking()
+
+          val savedSearches =
+            savedSearchRepository.allSavedSearchesBlocking().map {
+              SavedSearchSyncEntity(
+                id = it.id,
+                name = it.name,
+                query = it.query,
+                sortOrder = it.sortOrder,
+                sourceId = it.sourceId,
+                filters = it.filters,
+                createdAt = it.createdAt.toEpochMilliseconds(),
+                updatedAt = it.updatedAt.toEpochMilliseconds(),
+                lastUsedAt = it.lastUsedAt.toEpochMilliseconds(),
+                isDeleted = it.isDeleted,
+              )
+            }
+
+          val highlights =
+            annotationsRepository.allHighlightsBlocking().map {
+              HighlightSyncEntity(
+                id = it.id,
+                postId = it.postId,
+                exactText = it.exactText,
+                markdownQuote = it.markdownQuote,
+                prefix = it.prefix,
+                suffix = it.suffix,
+                positionRatio = it.positionRatio,
+                color = it.color,
+                note = it.note,
+                contentSource = it.contentSource,
+                createdAt = it.createdAt.toEpochMilliseconds(),
+                updatedAt = it.updatedAt.toEpochMilliseconds(),
+                isDeleted = it.isDeleted,
+              )
+            }
+
+          val postNotes =
+            annotationsRepository.allNotesBlocking().map {
+              PostNoteSyncEntity(
+                postId = it.postId,
+                note = it.note,
+                createdAt = it.createdAt.toEpochMilliseconds(),
+                updatedAt = it.updatedAt.toEpochMilliseconds(),
+                isDeleted = it.isDeleted,
+              )
+            }
+
+          val annotatedPostIds = annotationsRepository.allAnnotatedPostIdsBlocking()
+          val preservedPostIds = (bookmarks + annotatedPostIds).distinct()
+
+          val bookmarkedPosts =
+            preservedPostIds
+              .chunked(SQLITE_BATCH_SIZE)
+              .flatMap { chunk -> rssRepository.postsByIds(chunk.toSet()) }
+              .distinctBy { it.id }
+          val postChunks = mutableListOf<String>()
+          val chunkSize = 500
+
+          bookmarkedPosts.chunked(chunkSize).forEachIndexed { index, postsChunk ->
+            val chunkFileName = "/twine_posts_chunk_$index.json"
+            val postsSyncEntities =
+              postsChunk.map {
+                val content = postContentRepository.postContent(it.id).firstOrNull()
+                PostSyncEntity(
+                  id = it.id,
+                  sourceId = it.sourceId,
+                  title = it.title,
+                  description = it.description,
+                  imageUrl = it.imageUrl,
+                  postDate = it.postDate.toEpochMilliseconds(),
+                  createdAt = it.createdAt.toEpochMilliseconds(),
+                  updatedAt = it.updatedAt.toEpochMilliseconds(),
+                  syncedAt = it.syncedAt.toEpochMilliseconds(),
+                  link = it.link,
+                  commentsLink = it.commentsLink,
+                  audioUrl = it.audioUrl,
+                  flags = it.flags,
+                  feedContent = content?.feedContent,
+                  articleContent = content?.articleContent,
+                  authors = content?.authors,
+                )
+              }
+            val serializedChunk =
+              withContext(dispatchersProvider.default) { json.encodeToString(postsSyncEntities) }
+            if (provider.upload(chunkFileName, serializedChunk)) {
+              postChunks.add(chunkFileName)
             }
           }
-        } else {
+
+          val syncData =
+            SyncData(
+              version = currentSyncVersion,
+              feeds = feeds,
+              groups = groups,
+              bookmarks = bookmarks,
+              blockedWords = blockedWords,
+              postChunks = postChunks,
+              readPosts = readPosts,
+              savedSearches = savedSearches,
+              highlights = highlights,
+              postNotes = postNotes,
+            )
+
+          val serializedData =
+            withContext(dispatchersProvider.default) { json.encodeToString(syncData) }
+          val result = provider.upload(metadataFileName, serializedData)
+
+          if (result) {
+            withContext(dispatchersProvider.databaseWrite) {
+              appConfigQueries.updateLastSyncedFormatVersion(currentSyncVersion.toLong())
+            }
+            userRepository.updateLastSyncStatus("SUCCESS")
+            if (updateLastSyncedAt) {
+              refreshPolicy.updateLastSyncedAt()
+            }
+
+            val allFiles = provider.listFiles("/twine_")
+            val activeFiles = postChunks + metadataFileName
+            allFiles.forEach { file ->
+              if (file !in activeFiles && file != "/twine_sync_data.json") {
+                provider.deleteFile(file)
+              }
+            }
+          } else {
+            userRepository.updateLastSyncStatus("FAILURE")
+          }
+          if (!hasLastRefreshedAt && (remoteDataString != null || result)) {
+            refreshPolicy.updateLastRefreshedAt()
+          }
+          result
+        } catch (e: OAuthSessionExpiredException) {
+          Logger.e(e) { "Auth session expired while syncing with ${provider.cloudService}" }
           userRepository.updateLastSyncStatus("FAILURE")
+          throw e
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Logger.e(e) { "Failed to sync with ${provider.cloudService}" }
+          userRepository.updateLastSyncStatus("FAILURE")
+          false
         }
-        if (!hasLastRefreshedAt && (remoteDataString != null || result)) {
-          refreshPolicy.updateLastRefreshedAt()
-        }
-        result
-      } catch (e: OAuthSessionExpiredException) {
-        Logger.e(e) { "Auth session expired while syncing with ${provider.cloudService}" }
-        userRepository.updateLastSyncStatus("FAILURE")
-        throw e
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        Logger.e(e) { "Failed to sync with ${provider.cloudService}" }
-        userRepository.updateLastSyncStatus("FAILURE")
-        false
       }
     }
 

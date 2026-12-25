@@ -81,6 +81,12 @@ class FreshRSSSyncCoordinator(
     return withContext(dispatchersProvider.io) { syncMutex.withLock { pullInternal() } }
   }
 
+  override suspend fun pullBackground(): Boolean {
+    return withContext(dispatchersProvider.io) {
+      syncMutex.withLock { pullInternal(allowFullContentDownload = false) }
+    }
+  }
+
   override suspend fun pull(feedIds: List<String>): Boolean {
     return withContext(dispatchersProvider.io) {
       syncMutex.withLock {
@@ -114,7 +120,7 @@ class FreshRSSSyncCoordinator(
     }
   }
 
-  private suspend fun pullInternal(): Boolean {
+  private suspend fun pullInternal(allowFullContentDownload: Boolean = true): Boolean {
     return try {
       val syncStartTime = Clock.System.now()
       val isInitialSync = refreshPolicy.fetchLastSyncedAt() == null
@@ -130,13 +136,15 @@ class FreshRSSSyncCoordinator(
 
       // 3. Sync Articles
       if (!isInitialSync) {
-        newRemoteStreamIds.forEach { streamId -> syncArticles(streamId = streamId) }
+        newRemoteStreamIds.forEach { streamId ->
+          syncArticles(streamId = streamId, allowFullContentDownload = allowFullContentDownload)
+        }
       }
       val lastSyncedAt =
         refreshPolicy.fetchLastSyncedAt()?.minus(24.hours) ?: syncStartTime.minus(14.days)
       val newerThan = lastSyncedAt.epochSeconds
 
-      syncArticles(newerThan = newerThan)
+      syncArticles(newerThan = newerThan, allowFullContentDownload = allowFullContentDownload)
 
       // Always update lastSyncedAt after a successful sync. The 24-hour overlap
       // when fetching articles handles cases where articles might be added to
@@ -144,7 +152,10 @@ class FreshRSSSyncCoordinator(
       refreshPolicy.updateLastSyncedAt()
 
       // After finishing feeds, categories and articles, we continue syncing statuses and bookmarks.
-      syncArticles(streamId = FreshRssSource.USER_STATE_STARRED)
+      syncArticles(
+        streamId = FreshRssSource.USER_STATE_STARRED,
+        allowFullContentDownload = allowFullContentDownload,
+      )
       syncStatuses(isInitialSync = isInitialSync)
 
       if (!hasLastRefreshedAt || isInitialSync) {
@@ -511,10 +522,12 @@ class FreshRSSSyncCoordinator(
   private suspend fun syncArticles(
     streamId: String = "user/-/state/com.google/reading-list",
     newerThan: Long? = null,
+    allowFullContentDownload: Boolean = true,
   ): Boolean {
     var hasNewArticles = false
     var continuation: String? = null
-    val downloadFullContent = settingsRepository.downloadFullContent.first()
+    val downloadFullContent =
+      allowFullContentDownload && settingsRepository.downloadFullContent.first()
     do {
       val articlesPayload =
         freshRssSource.articles(

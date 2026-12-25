@@ -87,6 +87,12 @@ class MinifluxSyncCoordinator(
     return withContext(dispatchersProvider.io) { syncMutex.withLock { pullInternal() } }
   }
 
+  override suspend fun pullBackground(): Boolean {
+    return withContext(dispatchersProvider.io) {
+      syncMutex.withLock { pullInternal(allowFullContentDownload = false) }
+    }
+  }
+
   override suspend fun pull(feedIds: List<String>): Boolean {
     return withContext(dispatchersProvider.io) {
       syncMutex.withLock {
@@ -120,7 +126,7 @@ class MinifluxSyncCoordinator(
     }
   }
 
-  private suspend fun pullInternal(): Boolean {
+  private suspend fun pullInternal(allowFullContentDownload: Boolean = true): Boolean {
     return try {
       val syncStartTime = Clock.System.now()
       val lastSyncedAt = refreshPolicy.fetchLastSyncedAt()
@@ -140,21 +146,26 @@ class MinifluxSyncCoordinator(
         val allFeeds = rssRepository.allFeedsBlocking()
         allFeeds.forEachIndexed { index, feed ->
           if (feed.remoteId != null) {
-            syncArticles(feedId = feed.remoteId!!.toLong())
+            syncArticles(
+              feedId = feed.remoteId!!.toLong(),
+              allowFullContentDownload = allowFullContentDownload,
+            )
           }
           updateSyncState(SyncState.InProgress(0.3f + (0.4f * (index + 1) / allFeeds.size)))
         }
       } else {
-        newRemoteFeedIds.forEach { remoteFeedId -> syncArticles(feedId = remoteFeedId) }
+        newRemoteFeedIds.forEach { remoteFeedId ->
+          syncArticles(feedId = remoteFeedId, allowFullContentDownload = allowFullContentDownload)
+        }
         val after = lastSyncedAt.minus(24.hours).epochSeconds
-        syncArticles(after = after)
+        syncArticles(after = after, allowFullContentDownload = allowFullContentDownload)
       }
 
       // Always update lastSyncedAt after a successful sync.
       refreshPolicy.updateLastSyncedAt()
 
       // After finishing feeds, categories and articles, we continue syncing statuses and bookmarks.
-      syncArticles(starred = true)
+      syncArticles(starred = true, allowFullContentDownload = allowFullContentDownload)
       syncStatuses(isInitialSync = isInitialSync)
 
       if (!hasLastRefreshedAt || isInitialSync) {
@@ -588,10 +599,12 @@ class MinifluxSyncCoordinator(
     after: Long? = null,
     afterEntryId: Long? = null,
     starred: Boolean? = null,
+    allowFullContentDownload: Boolean = true,
   ): Boolean {
     var hasNewArticlesOverall = false
     val limit = ARTICLE_PAGE_SIZE
-    val downloadFullContent = settingsRepository.downloadFullContent.first()
+    val downloadFullContent =
+      allowFullContentDownload && settingsRepository.downloadFullContent.first()
 
     var currentAfterEntryId = afterEntryId
     if (currentAfterEntryId == null && starred != true && feedId != null) {
