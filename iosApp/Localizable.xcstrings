@@ -398,7 +398,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%@: %lld новая статья"
+                  "value" : "%@: 1 новая статья"
                 }
               },
               "other" : {
@@ -667,46 +667,10 @@
     "widget_premium" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Widgets sind nur für Premium-Benutzer verfügbar. Bitte abonnieren Sie in der App."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Widgets are only available for premium users. Please subscribe in the app."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les widgets ne sont disponibles que pour les utilisateurs premium. Veuillez vous abonner dans l'application."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "विजेट केवल प्रीमियम उपयोगकर्ताओं के लिए उपलब्ध हैं। कृपया ऐप में सब्सक्राइब करें।"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Виджеты доступны только для премиум-пользователей. Пожалуйста, подпишитесь в приложении."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Araç takımları yalnızca Premium üyelere özeldir. Kullanmak için uygulama içinden abone olabilirsiniz."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅高级用户可使用桌面小组件。请在应用内订阅高级版。"
+            "value" : "This widget requires Twine Pro. Tap to upgrade."
           }
         }
       }
@@ -760,46 +724,10 @@
     },
     "widget_unread_recent_large_desc" : {
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeigt eine Liste der neusten ungelesenen Beiträge an"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows a list of recent unread articles"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affiche une liste des derniers articles non lus"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "हाल ही में नहीं पढ़े गए लेखों की सूची दिखाता है"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показывает список недавних непрочитанных статей"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Okunmamış son yazıları liste halinde gösterir"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "展示一个近期未读文章列表"
+            "value" : "Requires Twine Pro · Shows a list of recent unread articles"
           }
         }
       }
@@ -852,46 +780,10 @@
     },
     "widget_unread_recent_medium_desc" : {
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeigt die neuesten ungelesenen Beiträge mit weiteren Details an"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows recent unread articles with more details"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affiche les articles récents non lus avec plus de détails"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "हाल के अपठित लेखों को और अधिक जानकारी के साथ दिखाता है"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показывает недавние непрочитанные статьи с подробностями"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Okunmamış son yazıları daha fazla ayrıntıyla gösterir"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "展示包含更多详情的近期未读文章"
+            "value" : "Requires Twine Pro · Shows recent unread articles with more details"
           }
         }
       }
