@@ -36,10 +36,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         attributes: .concurrent
     )
     private var backgroundObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: feedsRefreshTaskIdentifier, using: backgroundTaskQueue) { (task) in
-            self.handleRefreshFeeds(task: task as! BGProcessingTask)
+            self.handleRefreshFeeds(task: task)
         }
 
         BGTaskScheduler.shared.register(forTaskWithIdentifier: postsCleanupTaskIdentifier, using: backgroundTaskQueue) { (task) in
@@ -56,14 +57,16 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             queue: nil
         ) { [weak self] _ in
             guard let self else { return }
-            Task.detached(priority: .background) {
-                let pendingTasks = await BGTaskScheduler.shared.pendingTaskRequests()
-                guard pendingTasks.isEmpty else { return }
+            self.handleDidEnterBackground(application)
+        }
 
-                await self.scheduleCleanUpPosts()
-                await self.scheduledRefreshFeeds()
-                await self.scheduleCloudSync()
-            }
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.applicationComponent.iosUnreadBadgeInitializer.onAppEnteredForeground()
         }
 
         #if !DEBUG
@@ -89,10 +92,59 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         return true
     }
 
+    private func handleDidEnterBackground(_ application: UIApplication) {
+        let lock = NSLock()
+        var bgTaskId = UIBackgroundTaskIdentifier.invalid
+        let endOnce: () -> Void = {
+            lock.lock()
+            let currentId = bgTaskId
+            bgTaskId = .invalid
+            lock.unlock()
+            if currentId != .invalid {
+                application.endBackgroundTask(currentId)
+            }
+        }
+
+        var transitionTask: Task<Void, Never>?
+        let identifier = application.beginBackgroundTask(withName: "TwineBackgroundTransition") {
+            transitionTask?.cancel()
+            endOnce()
+        }
+        guard identifier != .invalid else { return }
+        lock.lock()
+        bgTaskId = identifier
+        lock.unlock()
+
+        transitionTask = Task.detached(priority: .utility) { [weak self] in
+            defer { endOnce() }
+            guard let self else { return }
+
+            let pendingTasks = await BGTaskScheduler.shared.pendingTaskRequests()
+            let pendingIds = Set(pendingTasks.map(\.identifier))
+            let hasPendingRefresh = pendingTasks.contains {
+                $0.identifier == self.feedsRefreshTaskIdentifier && $0 is BGAppRefreshTaskRequest
+            }
+
+            if !hasPendingRefresh {
+                self.scheduledRefreshFeeds()
+            }
+            if !pendingIds.contains(self.postsCleanupTaskIdentifier) {
+                self.scheduleCleanUpPosts()
+            }
+            if !pendingIds.contains(self.cloudSyncTaskIdentifier) {
+                self.scheduleCloudSync()
+            }
+
+            try? await self.applicationComponent.iosUnreadBadgeInitializer.refreshBadgeNow()
+            if (try? await self.applicationComponent.settingsRepository.enableAutoSyncImmediate().boolValue) == true {
+                try? await self.applicationComponent.syncCoordinator.pushOnBackground()
+            }
+        }
+    }
+
     func scheduledRefreshFeeds() {
-        let request = BGProcessingTaskRequest(identifier: feedsRefreshTaskIdentifier)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
-        request.requiresNetworkConnectivity = true
+        let request = BGAppRefreshTaskRequest(identifier: feedsRefreshTaskIdentifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
 
         do {
             try BGTaskScheduler.shared.submit(request)
@@ -114,50 +166,44 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
 
     func scheduleCloudSync() {
         let request = BGProcessingTaskRequest(identifier: cloudSyncTaskIdentifier)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
         request.requiresNetworkConnectivity = true
 
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
-            print("Could not schedule dropbox sync \(error)")
+            print("Could not schedule cloud sync \(error)")
         }
     }
 
-    func handleRefreshFeeds(task: BGProcessingTask) {
-        Bugsnag.leaveBreadcrumb(withMessage: "Background Processing")
+    func handleRefreshFeeds(task: BGTask) {
+        Bugsnag.leaveBreadcrumb(withMessage: "Background App Refresh")
         scheduledRefreshFeeds()
 
-        runBackgroundProcessingTask(task) { [applicationComponent] in
-            let isAutoSyncEnabled = try await applicationComponent.settingsRepository.enableAutoSyncImmediate().boolValue
-            if !isAutoSyncEnabled {
-                return false
-            }
+        runBackgroundTask(task) { [applicationComponent] in
+            let succeeded = try await applicationComponent.backgroundFeedsRefreshRunner.refresh(
+                title: { count in
+                    return String.localizedStringWithFormat(
+                        NSLocalizedString("notification_new_articles_title", comment: ""),
+                        Int(truncating: count)
+                    )
+                },
+                content: {
+                    return NSLocalizedString("notification_new_articles_content", comment: "")
+                },
+                perFeedTitle: { feedName, count in
+                    return String.localizedStringWithFormat(
+                        NSLocalizedString("notification_new_articles_per_feed_title", comment: ""),
+                        feedName,
+                        Int(truncating: count)
+                    )
+                }
+            ).boolValue
 
-            try Task.checkCancellation()
-            let hasLastUpdatedAtExpired = try await applicationComponent.refreshPolicy.hasExpired().boolValue
-            if hasLastUpdatedAtExpired {
-                let lastRefreshedAt = try await applicationComponent.refreshPolicy.fetchLastRefreshedAt()
-                try await applicationComponent.syncCoordinator.pull()
-                try? await applicationComponent.processSyncedPosts()
-                WidgetCenter.shared.reloadAllTimelines()
-                try Task.checkCancellation()
+            try? await applicationComponent.iosUnreadBadgeInitializer.refreshBadgeNow()
+            WidgetCenter.shared.reloadAllTimelines()
 
-                try await applicationComponent.newArticleNotifier.notifyIfNewArticles(
-                    lastRefreshedAt: lastRefreshedAt,
-                    title: { count in
-                        return String.localizedStringWithFormat(NSLocalizedString("notification_new_articles_title", comment: ""), Int(truncating: count))
-                    },
-                    content: {
-                        return NSLocalizedString("notification_new_articles_content", comment: "")
-                    },
-                    perFeedTitle: { feedName, count in
-                        return String.localizedStringWithFormat(NSLocalizedString("notification_new_articles_per_feed_title", comment: ""), feedName, Int(truncating: count))
-                    }
-                )
-            }
-
-            return true
+            return succeeded
         }
     }
 
@@ -165,7 +211,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         Bugsnag.leaveBreadcrumb(withMessage: "Background Processing")
         scheduleCleanUpPosts()
 
-        runBackgroundProcessingTask(task) { [applicationComponent] in
+        runBackgroundTask(task) { [applicationComponent] in
             let postsDeletionPeriod = try await applicationComponent.settingsRepository.postsDeletionPeriodImmediate()
             let before = postsDeletionPeriod.calculateInstantBeforePeriod()
 
@@ -188,14 +234,18 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         Bugsnag.leaveBreadcrumb(withMessage: "Background Processing")
         scheduleCloudSync()
 
-        runBackgroundProcessingTask(task) { [applicationComponent] in
+        runBackgroundTask(task) { [applicationComponent] in
+            let isAutoSyncEnabled = try await applicationComponent.settingsRepository.enableAutoSyncImmediate().boolValue
+            if !isAutoSyncEnabled {
+                return true
+            }
             try await applicationComponent.syncCoordinator.push()
             return true
         }
     }
 
-    private func runBackgroundProcessingTask(
-        _ task: BGProcessingTask,
+    private func runBackgroundTask(
+        _ task: BGTask,
         operation: @escaping () async throws -> Bool
     ) {
         let lock = NSLock()
@@ -242,7 +292,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list, .sound])
+        if notification.request.identifier == IosNotifier.companion.TEST_NOTIFICATION_IDENTIFIER {
+            completionHandler([.banner, .list, .sound])
+        } else {
+            completionHandler([])
+        }
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
