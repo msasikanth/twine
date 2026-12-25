@@ -92,7 +92,7 @@ class LocalSyncCoordinator(
   override suspend fun pull(): Boolean = pull(isManual = false)
 
   override suspend fun pull(isManual: Boolean): Boolean {
-    withContext(dispatchersProvider.default) {
+    return withContext(dispatchersProvider.default) {
       try {
         updateSyncState(SyncState.InProgress(0f))
 
@@ -120,19 +120,19 @@ class LocalSyncCoordinator(
         refreshPolicy.updateLastSyncedAt()
         updateSyncState(SyncState.Complete)
         widgetUpdater.updateUnreadWidget()
+        true
       } catch (e: CancellationException) {
         withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
         throw e
       } catch (e: Exception) {
         updateSyncState(SyncState.Error(e))
+        false
       }
     }
-
-    return true
   }
 
   override suspend fun pull(feedIds: List<String>): Boolean {
-    withContext(dispatchersProvider.default) {
+    return withContext(dispatchersProvider.default) {
       try {
         updateSyncState(SyncState.InProgress(0f))
 
@@ -157,19 +157,19 @@ class LocalSyncCoordinator(
         refreshPolicy.updateLastSyncedAt()
         updateSyncState(SyncState.Complete)
         widgetUpdater.updateUnreadWidget()
+        true
       } catch (e: CancellationException) {
         withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
         throw e
       } catch (e: Exception) {
         updateSyncState(SyncState.Error(e))
+        false
       }
     }
-
-    return true
   }
 
   override suspend fun pull(feedId: String): Boolean {
-    withContext(dispatchersProvider.default) {
+    return withContext(dispatchersProvider.default) {
       try {
         updateSyncState(SyncState.InProgress(0f))
 
@@ -188,15 +188,15 @@ class LocalSyncCoordinator(
         refreshPolicy.updateLastSyncedAt()
         updateSyncState(SyncState.Complete)
         widgetUpdater.updateUnreadWidget()
+        true
       } catch (e: CancellationException) {
         withContext(NonCancellable) { updateSyncState(SyncState.Idle) }
         throw e
       } catch (e: Exception) {
         updateSyncState(SyncState.Error(e))
+        false
       }
     }
-
-    return true
   }
 
   override suspend fun push(): Boolean {

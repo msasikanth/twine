@@ -49,7 +49,7 @@ class GoogleDriveSyncCoordinator(
     return try {
       val syncResult =
         try {
-          fileCloudSyncService.sync(googleDriveSyncProvider)
+          fileCloudSyncService.sync(googleDriveSyncProvider, updateLastSyncedAt = false)
         } catch (e: OAuthSessionExpiredException) {
           _syncState.value = SyncState.Error(e)
           return false
@@ -98,7 +98,7 @@ class GoogleDriveSyncCoordinator(
     return try {
       val result =
         try {
-          fileCloudSyncService.sync(googleDriveSyncProvider)
+          fileCloudSyncService.sync(googleDriveSyncProvider, updateLastSyncedAt = false)
         } catch (e: OAuthSessionExpiredException) {
           _syncState.value = SyncState.Error(e)
           return false

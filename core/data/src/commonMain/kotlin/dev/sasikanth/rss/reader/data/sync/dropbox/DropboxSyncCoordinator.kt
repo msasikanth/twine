@@ -49,7 +49,7 @@ class DropboxSyncCoordinator(
     return try {
       val syncResult =
         try {
-          fileCloudSyncService.sync(dropboxSyncProvider)
+          fileCloudSyncService.sync(dropboxSyncProvider, updateLastSyncedAt = false)
         } catch (e: OAuthSessionExpiredException) {
           _syncState.value = SyncState.Error(e)
           return false
@@ -97,7 +97,7 @@ class DropboxSyncCoordinator(
     return try {
       val result =
         try {
-          fileCloudSyncService.sync(dropboxSyncProvider)
+          fileCloudSyncService.sync(dropboxSyncProvider, updateLastSyncedAt = false)
         } catch (e: OAuthSessionExpiredException) {
           _syncState.value = SyncState.Error(e)
           return false

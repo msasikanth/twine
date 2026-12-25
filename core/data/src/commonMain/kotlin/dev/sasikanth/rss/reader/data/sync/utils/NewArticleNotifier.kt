@@ -52,12 +52,39 @@ class NewArticleNotifier(
     content: () -> String,
     perFeedTitle: (feedName: String, count: Int) -> String,
   ) {
+    notifyIfNewArticlesInternal(
+      lastRefreshedAt = lastRefreshedAt,
+      title = title,
+      content = content,
+      perFeedTitle = perFeedTitle,
+    )
+  }
+
+  suspend fun notifyIfNewArticlesSuspending(
+    lastRefreshedAt: Instant? = null,
+    title: suspend (count: Int) -> String,
+    content: suspend () -> String,
+    perFeedTitle: suspend (feedName: String, count: Int) -> String,
+  ) {
+    notifyIfNewArticlesInternal(
+      lastRefreshedAt = lastRefreshedAt,
+      title = title,
+      content = content,
+      perFeedTitle = perFeedTitle,
+    )
+  }
+
+  private suspend fun notifyIfNewArticlesInternal(
+    lastRefreshedAt: Instant? = null,
+    title: suspend (count: Int) -> String,
+    content: suspend () -> String,
+    perFeedTitle: suspend (feedName: String, count: Int) -> String,
+  ) {
     if (settingsRepository.enableNotifications.first()) {
       val lastRefreshedAtInstant =
         lastRefreshedAt
           ?: refreshPolicy.lastRefreshedAtFlow.first().toInstant(TimeZone.currentSystemDefault())
       val now = Clock.System.now()
-      val tz = TimeZone.currentSystemDefault()
 
       val postsAfter = now.minus(24.hours)
 
@@ -74,23 +101,30 @@ class NewArticleNotifier(
             .first()
 
         if (unreadSinceLastSyncPerFeed.isNotEmpty()) {
+          val resolvedContent = content()
+          val perFeedTitles =
+            unreadSinceLastSyncPerFeed.map { unread ->
+              unread to perFeedTitle(unread.feedName, unread.newArticleCount.toInt())
+            }
+          val totalNewArticles = unreadSinceLastSyncPerFeed.sumOf { it.newArticleCount }
+          val summaryTitle = title(totalNewArticles.toInt())
+
           coroutineScope {
-            unreadSinceLastSyncPerFeed.forEach { unread ->
+            perFeedTitles.forEach { (unread, feedTitle) ->
               launch {
                 notifier.show(
-                  title = perFeedTitle(unread.feedName, unread.newArticleCount.toInt()),
-                  content = content(),
+                  title = feedTitle,
+                  content = resolvedContent,
                   notificationId = nameBasedUuidOf(unread.feedId).hashCode(),
                   groupId = NOTIFICATION_GROUP_ID,
                 )
               }
             }
 
-            val totalNewArticles = unreadSinceLastSyncPerFeed.sumOf { it.newArticleCount }
             launch {
               notifier.show(
-                title = title(totalNewArticles.toInt()),
-                content = content(),
+                title = summaryTitle,
+                content = resolvedContent,
                 notificationId = 1,
                 groupId = NOTIFICATION_GROUP_ID,
                 isSummary = true,

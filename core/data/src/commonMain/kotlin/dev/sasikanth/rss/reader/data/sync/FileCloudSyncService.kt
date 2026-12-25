@@ -76,7 +76,10 @@ class FileCloudSyncService(
 
   private val json: Json = Json { ignoreUnknownKeys = true }
 
-  suspend fun sync(provider: FileCloudServiceProvider): Boolean =
+  suspend fun sync(
+    provider: FileCloudServiceProvider,
+    updateLastSyncedAt: Boolean = true,
+  ): Boolean =
     withContext(dispatchersProvider.io) {
       try {
         val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
@@ -281,7 +284,9 @@ class FileCloudSyncService(
             appConfigQueries.updateLastSyncedFormatVersion(currentSyncVersion.toLong())
           }
           userRepository.updateLastSyncStatus("SUCCESS")
-          refreshPolicy.updateLastSyncedAt()
+          if (updateLastSyncedAt) {
+            refreshPolicy.updateLastSyncedAt()
+          }
 
           val allFiles = provider.listFiles("/twine_")
           val activeFiles = postChunks + metadataFileName
