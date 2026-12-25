@@ -34,6 +34,8 @@ kotlin {
         implementation(libs.kotlininject.runtime)
       }
     }
+
+    val jvmTest by getting { dependencies { implementation(libs.kotlin.test) } }
   }
 }
 
