@@ -68,11 +68,6 @@ import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.animatedRoundedCornerClip
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 
-private val HeroCornerRadius = 24.dp
-private val FallbackIconShape = SmoothRoundedCornerShape(16.dp)
-private val HeroRequestSize = CoilSize(800, 800)
-private const val MIN_HIGH_RES_ARTWORK_PX = 128
-
 @Composable
 internal fun PodcastArtworkHero(
   postId: String,
@@ -348,3 +343,8 @@ private fun StudioTonalFallbackCard(
     }
   }
 }
+
+private val HeroCornerRadius = 24.dp
+private val FallbackIconShape = SmoothRoundedCornerShape(16.dp)
+private val HeroRequestSize = CoilSize(800, 800)
+private const val MIN_HIGH_RES_ARTWORK_PX = 128

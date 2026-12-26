@@ -65,8 +65,6 @@ import twine.shared.generated.resources.removeGroupDesc
 import twine.shared.generated.resources.removeSources
 import twine.shared.generated.resources.removeSourcesDesc
 
-private class SourceRef(var value: Source? = null)
-
 @Composable
 internal fun ContextActionsBottomBar(
   onCancel: () -> Unit,
@@ -228,3 +226,5 @@ internal fun ContextActionItem(
     }
   }
 }
+
+private class SourceRef(var value: Source? = null)

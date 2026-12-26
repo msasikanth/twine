@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -113,6 +114,13 @@ internal fun AccountSelectionScreen(
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val linkHandler = LocalLinkHandler.current
+  val currentOnNavigateToHome by rememberUpdatedState(onNavigateToHome)
+  val currentOnNavigateToDiscovery by rememberUpdatedState(onNavigateToDiscovery)
+  val currentOpenPaywall by rememberUpdatedState(openPaywall)
+  val currentOpenFreshRssLogin by rememberUpdatedState(openFreshRssLogin)
+  val currentOpenMinifluxLogin by rememberUpdatedState(openMinifluxLogin)
+  val currentOpenBazQuxLogin by rememberUpdatedState(openBazQuxLogin)
+  val currentOpenNextcloudNewsLogin by rememberUpdatedState(openNextcloudNewsLogin)
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     viewModel.dispatch(AccountSelectionEvent.Refresh)
@@ -121,12 +129,12 @@ internal fun AccountSelectionScreen(
   LaunchedEffect(Unit) {
     viewModel.effects.collect { effect ->
       when (effect) {
-        AccountSelectionEffect.NavigateToDiscovery -> onNavigateToDiscovery()
-        AccountSelectionEffect.OpenPaywall -> openPaywall()
-        AccountSelectionEffect.OpenFreshRssLogin -> openFreshRssLogin()
-        AccountSelectionEffect.OpenMinifluxLogin -> openMinifluxLogin()
-        AccountSelectionEffect.OpenBazQuxLogin -> openBazQuxLogin()
-        AccountSelectionEffect.OpenNextcloudNewsLogin -> openNextcloudNewsLogin()
+        AccountSelectionEffect.NavigateToDiscovery -> currentOnNavigateToDiscovery()
+        AccountSelectionEffect.OpenPaywall -> currentOpenPaywall()
+        AccountSelectionEffect.OpenFreshRssLogin -> currentOpenFreshRssLogin()
+        AccountSelectionEffect.OpenMinifluxLogin -> currentOpenMinifluxLogin()
+        AccountSelectionEffect.OpenBazQuxLogin -> currentOpenBazQuxLogin()
+        AccountSelectionEffect.OpenNextcloudNewsLogin -> currentOpenNextcloudNewsLogin()
       }
     }
   }
@@ -140,7 +148,7 @@ internal fun AccountSelectionScreen(
 
   LaunchedEffect(state.user) {
     if (state.user != null) {
-      onNavigateToHome()
+      currentOnNavigateToHome()
     }
   }
 

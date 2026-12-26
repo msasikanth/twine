@@ -38,8 +38,6 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 
-private val PinnedFeedGroupShape = SmoothRoundedCornerShape(16.dp)
-
 @Composable
 internal fun PinnedFeedGroupItem(
   feedGroup: FeedGroup,
@@ -102,3 +100,5 @@ internal fun PinnedFeedGroupItem(
     }
   }
 }
+
+private val PinnedFeedGroupShape = SmoothRoundedCornerShape(16.dp)

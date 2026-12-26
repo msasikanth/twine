@@ -200,136 +200,139 @@ internal fun AppIconPreview(
 ) {
   val hairlineColor = AppTheme.colorScheme.onSurface.copy(alpha = 0.08f)
   val classicSpec = appIcon.classicRssSpec()
-  if (classicSpec != null) {
-    val classicPainter =
-      if (classicSpec.isOriginal) {
-        painterResource(Res.drawable.ic_launcher_foreground_classic_original)
-      } else {
-        classicForegroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground_classic)
-      }
-
-    Box(
-      modifier =
-        modifier
-          .clip(shape)
-          .drawWithCache {
-            val brush =
-              if (classicSpec.isOriginal) {
-                Brush.radialGradient(
-                  0f to Color.White.copy(alpha = 0.40f),
-                  0.38f to Color.White.copy(alpha = 0.20f),
-                  1f to Color.Transparent,
-                  center = Offset(size.width * 0.167f, size.height * 0.167f),
-                  radius = size.maxDimension * 0.943f,
-                )
-              } else {
-                Brush.radialGradient(
-                  0.17f to classicSpec.baseColor.copy(alpha = 0.55f).compositeOver(Color.White),
-                  1f to classicSpec.baseColor,
-                  center = Offset(size.width * 0.074f, size.height * 0.104f),
-                  radius = size.maxDimension * 0.832f,
-                )
-              }
-            onDrawBehind {
-              if (classicSpec.isOriginal) {
-                drawRect(classicSpec.baseColor)
-              }
-              drawRect(brush)
-            }
-          }
-          .border(0.5.dp, hairlineColor, shape),
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        painter = classicPainter,
-        contentDescription = null,
-        tint = Color.Unspecified,
-        modifier = Modifier.scale(1.6f).fillMaxSize(),
-      )
-    }
-    return
-  }
-
-  val resolvedForegroundPainter =
-    foregroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground)
   val wovenSpec = appIcon.wovenRssSpec()
-  if (wovenSpec != null) {
-    val wovenRssPainter = painterResource(Res.drawable.ic_launcher_foreground_classic_solid)
-    Box(
-      modifier = modifier.clip(shape).border(0.5.dp, hairlineColor, shape),
-      contentAlignment = Alignment.Center,
-    ) {
-      WovenIconBackdrop(spec = wovenSpec, modifier = Modifier.matchParentSize())
-
-      Icon(
-        painter = wovenRssPainter,
-        contentDescription = null,
-        tint = wovenSpec.glyphTint,
-        modifier = Modifier.scale(1.6f).fillMaxSize(),
-      )
-    }
-    return
-  }
-
   val halftoneSpec = appIcon.halftoneSpec()
-  if (halftoneSpec != null) {
-    Box(
-      modifier =
-        modifier.clip(shape).background(halftoneSpec.surface).border(0.5.dp, hairlineColor, shape),
-      contentAlignment = Alignment.Center,
-    ) {
-      HalftoneIconBackdrop(spec = halftoneSpec, modifier = Modifier.matchParentSize())
+  when {
+    classicSpec != null -> {
+      val classicPainter =
+        if (classicSpec.isOriginal) {
+          painterResource(Res.drawable.ic_launcher_foreground_classic_original)
+        } else {
+          classicForegroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground_classic)
+        }
 
-      Icon(
-        painter = resolvedForegroundPainter,
-        contentDescription = null,
-        tint = halftoneSpec.glyphTint,
-        modifier = Modifier.fillMaxSize(),
-      )
+      Box(
+        modifier =
+          modifier
+            .clip(shape)
+            .drawWithCache {
+              val brush =
+                if (classicSpec.isOriginal) {
+                  Brush.radialGradient(
+                    0f to Color.White.copy(alpha = 0.40f),
+                    0.38f to Color.White.copy(alpha = 0.20f),
+                    1f to Color.Transparent,
+                    center = Offset(size.width * 0.167f, size.height * 0.167f),
+                    radius = size.maxDimension * 0.943f,
+                  )
+                } else {
+                  Brush.radialGradient(
+                    0.17f to classicSpec.baseColor.copy(alpha = 0.55f).compositeOver(Color.White),
+                    1f to classicSpec.baseColor,
+                    center = Offset(size.width * 0.074f, size.height * 0.104f),
+                    radius = size.maxDimension * 0.832f,
+                  )
+                }
+              onDrawBehind {
+                if (classicSpec.isOriginal) {
+                  drawRect(classicSpec.baseColor)
+                }
+                drawRect(brush)
+              }
+            }
+            .border(0.5.dp, hairlineColor, shape),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          painter = classicPainter,
+          contentDescription = null,
+          tint = Color.Unspecified,
+          modifier = Modifier.scale(1.6f).fillMaxSize(),
+        )
+      }
     }
-    return
-  }
+    wovenSpec != null -> {
+      val wovenRssPainter = painterResource(Res.drawable.ic_launcher_foreground_classic_solid)
+      Box(
+        modifier = modifier.clip(shape).border(0.5.dp, hairlineColor, shape),
+        contentAlignment = Alignment.Center,
+      ) {
+        WovenIconBackdrop(spec = wovenSpec, modifier = Modifier.matchParentSize())
 
-  val backgroundColors =
-    when (appIcon) {
-      AppIcon.Default -> Color(0xFF005A45) to Color(0xFF1FA37E)
-      AppIcon.Amber -> Color(0xFFB87D0E) to Color(0xFFEDC14E)
-      AppIcon.Coral -> Color(0xFFEC5C3D) to Color(0xFFFAAC89)
-      AppIcon.Raspberry -> Color(0xFFA8428B) to Color(0xFFDF89C5)
-      AppIcon.Aqua -> Color(0xFF177F84) to Color(0xFF54C6C9)
-      AppIcon.Skyline -> Color(0xFF036DB0) to Color(0xFF45B6EB)
-      AppIcon.Lavender -> Color(0xFF6B58B8) to Color(0xFFAE9EE8)
-      AppIcon.Parchment -> Color(0xFF171717) to Color(0xFF474747)
-      AppIcon.HalftoneLight,
-      AppIcon.HalftoneDark,
-      AppIcon.HalftoneEmerald,
-      AppIcon.HalftoneSolarized,
-      AppIcon.WovenEmerald,
-      AppIcon.WovenClassic,
-      AppIcon.WovenSolarized,
-      AppIcon.WovenLight,
-      AppIcon.WovenParchment,
-      AppIcon.ClassicOriginal,
-      AppIcon.ClassicEmerald,
-      AppIcon.Classic,
-      AppIcon.ClassicCranberry -> Color.Transparent to Color.Transparent
+        Icon(
+          painter = wovenRssPainter,
+          contentDescription = null,
+          tint = wovenSpec.glyphTint,
+          modifier = Modifier.scale(1.6f).fillMaxSize(),
+        )
+      }
     }
-  val backgroundBrush =
-    remember(backgroundColors) {
-      Brush.verticalGradient(colors = listOf(backgroundColors.first, backgroundColors.second))
-    }
+    halftoneSpec != null -> {
+      val resolvedForegroundPainter =
+        foregroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground)
+      Box(
+        modifier =
+          modifier
+            .clip(shape)
+            .background(halftoneSpec.surface)
+            .border(0.5.dp, hairlineColor, shape),
+        contentAlignment = Alignment.Center,
+      ) {
+        HalftoneIconBackdrop(spec = halftoneSpec, modifier = Modifier.matchParentSize())
 
-  Box(
-    modifier =
-      modifier.clip(shape).background(backgroundBrush).border(0.5.dp, hairlineColor, shape),
-    contentAlignment = Alignment.Center,
-  ) {
-    Icon(
-      painter = resolvedForegroundPainter,
-      contentDescription = null,
-      tint = Color.Unspecified,
-      modifier = Modifier.fillMaxSize(),
-    )
+        Icon(
+          painter = resolvedForegroundPainter,
+          contentDescription = null,
+          tint = halftoneSpec.glyphTint,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+    }
+    else -> {
+      val resolvedForegroundPainter =
+        foregroundPainter ?: painterResource(Res.drawable.ic_launcher_foreground)
+      val backgroundColors =
+        when (appIcon) {
+          AppIcon.Default -> Color(0xFF005A45) to Color(0xFF1FA37E)
+          AppIcon.Amber -> Color(0xFFB87D0E) to Color(0xFFEDC14E)
+          AppIcon.Coral -> Color(0xFFEC5C3D) to Color(0xFFFAAC89)
+          AppIcon.Raspberry -> Color(0xFFA8428B) to Color(0xFFDF89C5)
+          AppIcon.Aqua -> Color(0xFF177F84) to Color(0xFF54C6C9)
+          AppIcon.Skyline -> Color(0xFF036DB0) to Color(0xFF45B6EB)
+          AppIcon.Lavender -> Color(0xFF6B58B8) to Color(0xFFAE9EE8)
+          AppIcon.Parchment -> Color(0xFF171717) to Color(0xFF474747)
+          AppIcon.HalftoneLight,
+          AppIcon.HalftoneDark,
+          AppIcon.HalftoneEmerald,
+          AppIcon.HalftoneSolarized,
+          AppIcon.WovenEmerald,
+          AppIcon.WovenClassic,
+          AppIcon.WovenSolarized,
+          AppIcon.WovenLight,
+          AppIcon.WovenParchment,
+          AppIcon.ClassicOriginal,
+          AppIcon.ClassicEmerald,
+          AppIcon.Classic,
+          AppIcon.ClassicCranberry -> Color.Transparent to Color.Transparent
+        }
+      val backgroundBrush =
+        remember(backgroundColors) {
+          Brush.verticalGradient(colors = listOf(backgroundColors.first, backgroundColors.second))
+        }
+
+      Box(
+        modifier =
+          modifier.clip(shape).background(backgroundBrush).border(0.5.dp, hairlineColor, shape),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          painter = resolvedForegroundPainter,
+          contentDescription = null,
+          tint = Color.Unspecified,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+    }
   }
 }
 
@@ -720,7 +723,7 @@ private const val HalftoneIconPitch = 7.5f
 
 @Preview(locale = "en", device = "spec:width=412dp,height=440dp,dpi=420")
 @Composable
-internal fun HalftoneAppIconsPreview() {
+private fun HalftoneAppIconsPreview() {
   AppTheme(useDarkTheme = false) {
     Column(
       modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop).padding(24.dp),
@@ -760,7 +763,7 @@ internal fun HalftoneAppIconsPreview() {
 
 @Preview(locale = "en", device = "spec:width=412dp,height=440dp,dpi=420")
 @Composable
-internal fun AquaAppIconPreview() {
+private fun AquaAppIconPreview() {
   AppTheme(useDarkTheme = false, overriddenColorScheme = aquaColorScheme(isDark = false)) {
     Column(
       modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop).padding(24.dp),

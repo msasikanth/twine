@@ -19,12 +19,14 @@
     android:initialLayout="@layout/glance_default_loading_layout"
     android:updatePeriodMillis="1800000"
     android:resizeMode="vertical"
-    android:targetCellWidth="4"
-    android:targetCellHeight="2"
-    android:minWidth="356dp"
-    android:minHeight="168dp"
+    android:targetCellWidth="@integer/widget_unread_large_target_cell_width"
+    android:targetCellHeight="@integer/widget_unread_large_target_cell_height"
+    android:minWidth="@dimen/widget_unread_large_min_width"
+    android:minHeight="@dimen/widget_unread_large_min_height"
+    android:minResizeHeight="@dimen/widget_unread_large_min_resize_height"
     android:widgetCategory="home_screen"
     android:previewImage="@drawable/widget_preview_large"
+    android:previewLayout="@layout/widget_preview_large"
     android:description="@string/widget_unread_recent_large_desc"
     tools:targetApi="31">
 </appwidget-provider>

@@ -65,34 +65,6 @@ import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.math.roundToInt
 
-private val FeaturedItemExpandedPadding = PaddingValues(horizontal = 64.dp)
-private val FeaturedItemCompactPadding = PaddingValues(0.dp)
-internal val FeaturedItemHighlightPadding = 14.dp
-private val FeaturedItemCornerRadius = 36.dp
-private val FeaturedItemShape = SmoothRoundedCornerShape(FeaturedItemCornerRadius)
-
-private val featuredItemPadding: PaddingValues
-  @Composable
-  @ReadOnlyComposable
-  get() {
-    val sizeClass = LocalWindowSizeClass.current
-    return when {
-      sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) ->
-        FeaturedItemExpandedPadding
-      else -> FeaturedItemCompactPadding
-    }
-  }
-
-/**
- * The title reserves three lines worth of height so every page of the pager is the same height. The
- * line count is only known once the title is laid out, so it is kept off the snapshot system and
- * read back in the filler's own measure pass; writing it to state would make the Layout phase
- * invalidate a Composition read and compose every page twice.
- */
-private class TitleFiller {
-  var heightPx = 0f
-}
-
 @Composable
 internal fun FeaturedPostItem(
   item: ResolvedPost,
@@ -176,20 +148,23 @@ internal fun FeaturedPostItem(
       val titleMaxLines = 3
       val titleFiller = remember(item.link) { TitleFiller() }
 
-      if (!item.imageUrl.isNullOrBlank() && !LocalBlockImage.current) {
+      Box(modifier = Modifier) {
+        val hasImage = !item.imageUrl.isNullOrBlank() && !LocalBlockImage.current
         val imageTransition =
-          rememberPostSharedImageTransition(
-            scope = sharedElementScope,
-            postId = item.id,
-            ownCornerRadius = 28.dp,
-            peerCornerRadius = item.readerHeroCornerRadius(),
-            registerAsSource = true,
-          )
-        Box(modifier = imageTransition.modifier) {
-          featuredImage(imageTransition.cornerRadiusProvider)
+          if (hasImage) {
+            rememberPostSharedImageTransition(
+              scope = sharedElementScope,
+              postId = item.id,
+              ownCornerRadius = 28.dp,
+              peerCornerRadius = item.readerHeroCornerRadius(),
+              registerAsSource = true,
+            )
+          } else {
+            null
+          }
+        Box(modifier = imageTransition?.modifier ?: Modifier) {
+          featuredImage(imageTransition?.cornerRadiusProvider)
         }
-      } else {
-        featuredImage(null)
       }
 
       Spacer(Modifier.height(16.dp))
@@ -253,22 +228,31 @@ internal fun FeaturedPostItem(
           item.resolveDurationMetadata()
         }
       PostActionBar(
-        feedName = item.feedName,
-        feedIcon = item.feedIcon,
-        feedHomepageLink = item.feedHomepageLink,
-        showFeedFavIcon = item.showFeedFavIcon,
-        postRead = readStatus,
-        postRelativeTimestamp = relativeTimestamp,
-        postLink = item.link,
-        postBookmarked = item.bookmarked,
-        commentsLink = item.commentsLink,
-        postDurationMetadata = durationMetadata,
-        onBookmarkClick = onBookmarkClick,
-        onCommentsClick = onCommentsClick,
-        onTogglePostReadClick = {
-          readStatus = !readStatus
-          updateReadStatus(readStatus)
-        },
+        sourceSummary =
+          PostSourceSummary(
+            feedName = item.feedName,
+            feedIcon = item.feedIcon,
+            feedHomepageLink = item.feedHomepageLink,
+            showFeedFavIcon = item.showFeedFavIcon,
+            postRead = readStatus,
+            postRelativeTimestamp = relativeTimestamp,
+            postLink = item.link,
+            postBookmarked = item.bookmarked,
+            commentsLink = item.commentsLink,
+            durationMetadata = durationMetadata,
+          ),
+        actions =
+          PostItemActions(
+            onBookmarkClick = onBookmarkClick,
+            onCommentsClick = onCommentsClick,
+            onSourceClick = onSourceClick,
+            onToggleRead = { updated ->
+              readStatus = updated
+              updateReadStatus(updated)
+            },
+            onMarkAboveAsRead = onMarkAboveAsRead,
+            onMarkBelowAsRead = onMarkBelowAsRead,
+          ),
         showDropdown = contextMenuOffset == null && showDropdown,
         onDropdownChange = {
           if (!it) {
@@ -276,12 +260,36 @@ internal fun FeaturedPostItem(
           }
           showDropdown = it
         },
-        onSourceClick = onSourceClick,
-        onMarkAboveAsRead = onMarkAboveAsRead,
-        onMarkBelowAsRead = onMarkBelowAsRead,
         audioDownloadStatus = audioDownloadStatus,
         onAudioDownloadAction = onAudioDownloadAction,
       )
     }
   }
 }
+
+/**
+ * The title reserves three lines worth of height so every page of the pager is the same height. The
+ * line count is only known once the title is laid out, so it is kept off the snapshot system and
+ * read back in the filler's own measure pass; writing it to state would make the Layout phase
+ * invalidate a Composition read and compose every page twice.
+ */
+private class TitleFiller {
+  var heightPx = 0f
+}
+
+private val FeaturedItemExpandedPadding = PaddingValues(horizontal = 64.dp)
+private val FeaturedItemCompactPadding = PaddingValues(0.dp)
+internal val FeaturedItemHighlightPadding = 14.dp
+private val FeaturedItemCornerRadius = 36.dp
+private val FeaturedItemShape = SmoothRoundedCornerShape(FeaturedItemCornerRadius)
+private val featuredItemPadding: PaddingValues
+  @Composable
+  @ReadOnlyComposable
+  get() {
+    val sizeClass = LocalWindowSizeClass.current
+    return when {
+      sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) ->
+        FeaturedItemExpandedPadding
+      else -> FeaturedItemCompactPadding
+    }
+  }

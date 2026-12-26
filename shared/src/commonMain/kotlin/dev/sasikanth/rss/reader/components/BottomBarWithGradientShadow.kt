@@ -35,8 +35,6 @@ import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 
-private val BottomBarShape = SmoothRoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-
 @Composable
 internal fun BottomBarWithGradientShadow(
   modifier: Modifier = Modifier,
@@ -66,3 +64,5 @@ internal fun BottomBarWithGradientShadow(
     content()
   }
 }
+
+private val BottomBarShape = SmoothRoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)

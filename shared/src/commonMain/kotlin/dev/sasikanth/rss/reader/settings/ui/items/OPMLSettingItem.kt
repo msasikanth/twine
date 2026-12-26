@@ -91,12 +91,13 @@ import twine.shared.generated.resources.settingsOpmlUnlockUnlimited
 @Composable
 internal fun OPMLSettingItem(
   opmlResult: OpmlResult?,
-  onImportClicked: () -> Unit,
-  onExportClicked: () -> Unit,
-  onCancelClicked: () -> Unit,
+  onImportClick: () -> Unit,
+  onExportClick: () -> Unit,
+  onCancelClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   Row(
-    modifier = Modifier.padding(vertical = 16.dp).padding(start = 16.dp, end = 24.dp),
+    modifier = modifier.padding(vertical = 16.dp).padding(start = 16.dp, end = 24.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
@@ -130,7 +131,7 @@ internal fun OPMLSettingItem(
 
           InverseButton(
             text = stringResource(Res.string.settingsOpmlCancel),
-            onClick = onCancelClicked,
+            onClick = onCancelClick,
           )
         }
       }
@@ -142,12 +143,12 @@ internal fun OPMLSettingItem(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           TranslucentButton(
             text = stringResource(Res.string.settingsOpmlImport),
-            onClick = onImportClicked,
+            onClick = onImportClick,
           )
 
           TranslucentButton(
             text = stringResource(Res.string.settingsOpmlExport),
-            onClick = onExportClicked,
+            onClick = onExportClick,
           )
         }
       }
@@ -163,8 +164,9 @@ internal fun OPMLSettingItem(
 internal fun OpmlFeedSelectionSheet(
   feeds: List<OpmlFeed>,
   selectionLimit: Int,
-  onFeedsSelected: (List<OpmlFeed>) -> Unit,
+  onFeedsSelect: (List<OpmlFeed>) -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
   onUpgradeClick: (() -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -172,6 +174,7 @@ internal fun OpmlFeedSelectionSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
   ) {
@@ -295,7 +298,7 @@ internal fun OpmlFeedSelectionSheet(
           modifier = Modifier.weight(1f),
           text = stringResource(Res.string.settingsOpmlImport),
           enabled = selectedFeeds.isNotEmpty(),
-          onClick = { onFeedsSelected(selectedFeeds.toList()) },
+          onClick = { onFeedsSelect(selectedFeeds.toList()) },
         )
       }
     }

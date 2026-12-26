@@ -51,7 +51,7 @@ import kotlin.math.abs
 @Composable
 fun ToggleableButtonGroup(
   items: List<ToggleableButtonItem>,
-  onItemSelected: (ToggleableButtonItem) -> Unit,
+  onItemSelect: (ToggleableButtonItem) -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
 ) {
@@ -113,7 +113,7 @@ fun ToggleableButtonGroup(
           contentColor = contentColor,
           showDivider = !isFirst && !isSelected && !isPreviousSelected,
           enabled = enabled,
-          onClick = { onItemSelected(item) },
+          onClick = { onItemSelect(item) },
         )
       }
     }

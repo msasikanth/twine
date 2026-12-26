@@ -29,6 +29,16 @@
     <string name="widget_required_premium" translatable="false">This widget requires Twine Pro. Tap to upgrade.</string>
     <string name="widget_no_posts" translatable="false">No posts</string>
 
+    <string name="widget_preview_sample_title_1" translatable="false">Phones are going to get weird next week</string>
+    <string name="widget_preview_sample_feed_1" translatable="false">The Verge</string>
+    <string name="widget_preview_sample_meta_1" translatable="false"> &#8226; 15m &#8226; 2m read</string>
+    <string name="widget_preview_sample_title_2" translatable="false">Android 16: Everything we know so far</string>
+    <string name="widget_preview_sample_feed_2" translatable="false">Android Police</string>
+    <string name="widget_preview_sample_meta_2" translatable="false"> &#8226; 1h &#8226; 5m read</string>
+    <string name="widget_preview_sample_title_3" translatable="false">The future of Kotlin Multiplatform</string>
+    <string name="widget_preview_sample_feed_3" translatable="false">JetBrains Blog</string>
+    <string name="widget_preview_sample_meta_3" translatable="false"> &#8226; 3h &#8226; 8m read</string>
+
     <string name="unit_seconds">&lt;1m</string>
     <string name="unit_minutes">%1$dm</string>
     <string name="unit_hours">%1$dh</string>

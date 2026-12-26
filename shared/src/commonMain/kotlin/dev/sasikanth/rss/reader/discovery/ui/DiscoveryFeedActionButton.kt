@@ -97,83 +97,6 @@ import twine.shared.generated.resources.discoveryAdded
 import twine.shared.generated.resources.feedOptionRemove
 import twine.shared.generated.resources.removeFeed
 
-private const val LOADING_SPINNER_DEBOUNCE_MS = 120L
-private const val SPINNER_FULL_SWEEP = 260f
-private const val CHECK_ENTRY_ANGLE_DEGREES = 325.57f
-private const val ENTRY_RIBBON_DURATION_MS = 300
-private const val ENTRY_JOIN_ANGLE_DEGREES = -66f
-private const val ENTRY_JOIN_COS = 0.40673664f
-private const val ENTRY_JOIN_SIN = -0.91354546f
-private const val ENTRY_TAIL_ARC_SWEEP = 40f
-private const val ENTRY_END_HEAD_ANGLE =
-  ENTRY_JOIN_ANGLE_DEGREES + ENTRY_TAIL_ARC_SWEEP + SPINNER_FULL_SWEEP
-private val EntryRibbonHeadEasing = CubicBezierEasing(0.35f, 0.0f, 0.35f, 0.72f)
-private val EntryRibbonTailEasing = CubicBezierEasing(0.45f, 0.0f, 0.58f, 0.60f)
-private val RibbonHeadEasing = CubicBezierEasing(0.25f, 0.36f, 0.22f, 1.0f)
-private val RibbonTailEasing = CubicBezierEasing(0.42f, 0.30f, 0.20f, 1.0f)
-
-internal enum class DiscoveryFeedActionState {
-  Add,
-  Loading,
-  Added,
-  Remove,
-}
-
-internal enum class DiscoveryFeedActionSize {
-  Compact,
-  Large,
-}
-
-private enum class FeedActionLabelState {
-  Add,
-  Added,
-  Remove,
-}
-
-private data class TwoStrokeGeometry(
-  val aStart: Offset,
-  val aEnd: Offset,
-  val bStart: Offset,
-  val bEnd: Offset,
-)
-
-private val AddStrokeGeometry =
-  TwoStrokeGeometry(
-    aStart = Offset(0.18f, 0.50f),
-    aEnd = Offset(0.82f, 0.50f),
-    bStart = Offset(0.50f, 0.82f),
-    bEnd = Offset(0.50f, 0.18f),
-  )
-
-private val CheckStrokeGeometry =
-  TwoStrokeGeometry(
-    aStart = Offset(0.16f, 0.54f),
-    aEnd = Offset(0.40f, 0.78f),
-    bStart = Offset(0.40f, 0.78f),
-    bEnd = Offset(0.85f, 0.26f),
-  )
-
-private val RemoveStrokeGeometry =
-  TwoStrokeGeometry(
-    aStart = Offset(0.18f, 0.50f),
-    aEnd = Offset(0.50f, 0.50f),
-    bStart = Offset(0.50f, 0.50f),
-    bEnd = Offset(0.82f, 0.50f),
-  )
-
-internal fun resolveDiscoveryFeedActionState(
-  isAdded: Boolean,
-  isRecentlyAdded: Boolean,
-  isLoading: Boolean,
-  allowRemoveState: Boolean,
-): DiscoveryFeedActionState =
-  when {
-    isLoading && !isAdded -> DiscoveryFeedActionState.Loading
-    isAdded && (!allowRemoveState || isRecentlyAdded) -> DiscoveryFeedActionState.Added
-    isAdded -> DiscoveryFeedActionState.Remove
-    else -> DiscoveryFeedActionState.Add
-  }
-
 @Composable
 internal fun DiscoveryFeedActionButton(
   isAdded: Boolean,
@@ -788,6 +711,44 @@ private fun MorphingFeedActionIcon(
   }
 }
 
+internal enum class DiscoveryFeedActionState {
+  Add,
+  Loading,
+  Added,
+  Remove,
+}
+
+internal enum class DiscoveryFeedActionSize {
+  Compact,
+  Large,
+}
+
+private enum class FeedActionLabelState {
+  Add,
+  Added,
+  Remove,
+}
+
+private data class TwoStrokeGeometry(
+  val aStart: Offset,
+  val aEnd: Offset,
+  val bStart: Offset,
+  val bEnd: Offset,
+)
+
+internal fun resolveDiscoveryFeedActionState(
+  isAdded: Boolean,
+  isRecentlyAdded: Boolean,
+  isLoading: Boolean,
+  allowRemoveState: Boolean,
+): DiscoveryFeedActionState =
+  when {
+    isLoading && !isAdded -> DiscoveryFeedActionState.Loading
+    isAdded && (!allowRemoveState || isRecentlyAdded) -> DiscoveryFeedActionState.Added
+    isAdded -> DiscoveryFeedActionState.Remove
+    else -> DiscoveryFeedActionState.Add
+  }
+
 private fun Path.addClockwiseArcChunks(
   rect: Rect,
   startAngleDegrees: Float,
@@ -810,6 +771,42 @@ private fun Path.addClockwiseArcChunks(
     isFirst = false
   }
 }
+
+private const val LOADING_SPINNER_DEBOUNCE_MS = 120L
+private const val SPINNER_FULL_SWEEP = 260f
+private const val CHECK_ENTRY_ANGLE_DEGREES = 325.57f
+private const val ENTRY_RIBBON_DURATION_MS = 300
+private const val ENTRY_JOIN_ANGLE_DEGREES = -66f
+private const val ENTRY_JOIN_COS = 0.40673664f
+private const val ENTRY_JOIN_SIN = -0.91354546f
+private const val ENTRY_TAIL_ARC_SWEEP = 40f
+private const val ENTRY_END_HEAD_ANGLE =
+  ENTRY_JOIN_ANGLE_DEGREES + ENTRY_TAIL_ARC_SWEEP + SPINNER_FULL_SWEEP
+private val EntryRibbonHeadEasing = CubicBezierEasing(0.35f, 0.0f, 0.35f, 0.72f)
+private val EntryRibbonTailEasing = CubicBezierEasing(0.45f, 0.0f, 0.58f, 0.60f)
+private val RibbonHeadEasing = CubicBezierEasing(0.25f, 0.36f, 0.22f, 1.0f)
+private val RibbonTailEasing = CubicBezierEasing(0.42f, 0.30f, 0.20f, 1.0f)
+private val AddStrokeGeometry =
+  TwoStrokeGeometry(
+    aStart = Offset(0.18f, 0.50f),
+    aEnd = Offset(0.82f, 0.50f),
+    bStart = Offset(0.50f, 0.82f),
+    bEnd = Offset(0.50f, 0.18f),
+  )
+private val CheckStrokeGeometry =
+  TwoStrokeGeometry(
+    aStart = Offset(0.16f, 0.54f),
+    aEnd = Offset(0.40f, 0.78f),
+    bStart = Offset(0.40f, 0.78f),
+    bEnd = Offset(0.85f, 0.26f),
+  )
+private val RemoveStrokeGeometry =
+  TwoStrokeGeometry(
+    aStart = Offset(0.18f, 0.50f),
+    aEnd = Offset(0.50f, 0.50f),
+    bStart = Offset(0.50f, 0.50f),
+    bEnd = Offset(0.82f, 0.50f),
+  )
 
 @Preview
 @Composable

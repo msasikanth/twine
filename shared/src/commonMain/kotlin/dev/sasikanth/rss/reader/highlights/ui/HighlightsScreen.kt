@@ -137,7 +137,7 @@ internal fun HighlightsScreen(
   modifier: Modifier = Modifier,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onHighlightsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onHighlightsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
 ) {
@@ -210,7 +210,7 @@ internal fun HighlightsScreen(
     activeReaderPostId = activeReaderPostId,
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
-    onHighlightsAvailabilityChanged = onHighlightsAvailabilityChanged,
+    onHighlightsAvailabilityChange = onHighlightsAvailabilityChange,
     onAutoSelectFirstPost = onAutoSelectFirstPost,
     canAutoSelectFirstPost = canAutoSelectFirstPost,
   )
@@ -227,7 +227,7 @@ private fun HighlightsContent(
   activeReaderPostId: String? = null,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onHighlightsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onHighlightsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
 ) {
@@ -241,8 +241,7 @@ private fun HighlightsContent(
   val colorScheme = AppTheme.colorScheme
   val isDarkTheme = AppTheme.isDark
   val blockImages = LocalBlockImage.current
-  val currentOnHighlightsAvailabilityChanged by
-    rememberUpdatedState(onHighlightsAvailabilityChanged)
+  val currentOnHighlightsAvailabilityChanged by rememberUpdatedState(onHighlightsAvailabilityChange)
   val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
   var showExportSheet by remember { mutableStateOf(false) }
   var editingHighlight by remember { mutableStateOf<PostHighlight?>(null) }

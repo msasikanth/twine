@@ -52,8 +52,6 @@ import twine.shared.generated.resources.twinePremium
 import twine.shared.generated.resources.twinePremiumDesc
 import twine.shared.generated.resources.twinePremiumSubscribedDesc
 
-private val BannerCardShape = SmoothRoundedCornerShape(24.dp)
-
 @Composable
 internal fun TwinePremiumBanner(
   subscriptionResult: SubscriptionResult?,
@@ -119,18 +117,6 @@ internal fun TwinePremiumBanner(
   }
 }
 
-@Preview(locale = "en", device = "spec:width=412dp,height=440dp,dpi=420")
-@Composable
-private fun TwinePremiumBannerPreview() {
-  AppTheme(useDarkTheme = false) { TwinePremiumBannerPreviewContent() }
-}
-
-@Preview(locale = "en", device = "spec:width=412dp,height=440dp,dpi=420")
-@Composable
-private fun TwinePremiumBannerDarkPreview() {
-  AppTheme(useDarkTheme = true) { TwinePremiumBannerPreviewContent() }
-}
-
 @Composable
 private fun TwinePremiumBannerPreviewContent() {
   Column(
@@ -142,4 +128,18 @@ private fun TwinePremiumBannerPreviewContent() {
     TwinePremiumBanner(subscriptionResult = SubscriptionResult.Subscribed, onClick = {})
     TwinePremiumBanner(subscriptionResult = SubscriptionResult.NotSubscribed, onClick = {})
   }
+}
+
+private val BannerCardShape = SmoothRoundedCornerShape(24.dp)
+
+@Preview(locale = "en", device = "spec:width=412dp,height=440dp,dpi=420")
+@Composable
+private fun TwinePremiumBannerPreview() {
+  AppTheme(useDarkTheme = false) { TwinePremiumBannerPreviewContent() }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=440dp,dpi=420")
+@Composable
+private fun TwinePremiumBannerDarkPreview() {
+  AppTheme(useDarkTheme = true) { TwinePremiumBannerPreviewContent() }
 }

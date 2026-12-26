@@ -21,12 +21,11 @@
             <size
                 android:width="340dp"
                 android:height="160dp" />
-            <corners android:radius="28dp" />
-            <solid android:color="#FFFFFF" />
+            <corners android:radius="@dimen/widget_preview_background_radius" />
+            <solid android:color="@color/widget_preview_background" />
         </shape>
     </item>
 
-    <!-- "Latest" header -->
     <item
         android:gravity="top|left"
         android:height="11dp"
@@ -35,11 +34,10 @@
         android:width="52dp">
         <shape android:shape="rectangle">
             <corners android:radius="99dp" />
-            <solid android:color="#333A35" />
+            <solid android:color="@color/widget_preview_on_surface" />
         </shape>
     </item>
 
-    <!-- Pagination dots -->
     <item
         android:gravity="top|left"
         android:height="5dp"
@@ -47,7 +45,7 @@
         android:top="21dp"
         android:width="5dp">
         <shape android:shape="oval">
-            <solid android:color="#333A35" />
+            <solid android:color="@color/widget_preview_on_surface" />
         </shape>
     </item>
     <item
@@ -57,7 +55,7 @@
         android:top="21dp"
         android:width="5dp">
         <shape android:shape="oval">
-            <solid android:color="#C6CFC8" />
+            <solid android:color="@color/widget_preview_dot_inactive" />
         </shape>
     </item>
     <item
@@ -67,7 +65,7 @@
         android:top="21dp"
         android:width="5dp">
         <shape android:shape="oval">
-            <solid android:color="#C6CFC8" />
+            <solid android:color="@color/widget_preview_dot_inactive" />
         </shape>
     </item>
     <item
@@ -77,7 +75,7 @@
         android:top="21dp"
         android:width="5dp">
         <shape android:shape="oval">
-            <solid android:color="#C6CFC8" />
+            <solid android:color="@color/widget_preview_dot_inactive" />
         </shape>
     </item>
     <item
@@ -87,11 +85,10 @@
         android:top="21dp"
         android:width="5dp">
         <shape android:shape="oval">
-            <solid android:color="#C6CFC8" />
+            <solid android:color="@color/widget_preview_dot_inactive" />
         </shape>
     </item>
 
-    <!-- Navigation buttons -->
     <item
         android:gravity="top|right"
         android:height="28dp"
@@ -99,7 +96,7 @@
         android:top="10dp"
         android:width="28dp">
         <shape android:shape="oval">
-            <solid android:color="#E1E7E1" />
+            <solid android:color="@color/widget_preview_surface" />
         </shape>
     </item>
     <item
@@ -109,48 +106,33 @@
         android:top="10dp"
         android:width="28dp">
         <shape android:shape="oval">
-            <solid android:color="#E1E7E1" />
+            <solid android:color="@color/widget_preview_surface" />
         </shape>
     </item>
 
-    <!-- Post title -->
     <item
         android:gravity="top|left"
         android:height="10dp"
         android:left="16dp"
-        android:top="76dp"
+        android:top="82dp"
         android:width="170dp">
         <shape android:shape="rectangle">
             <corners android:radius="99dp" />
-            <solid android:color="#333A35" />
+            <solid android:color="@color/widget_preview_on_surface" />
         </shape>
     </item>
     <item
         android:gravity="top|left"
         android:height="10dp"
         android:left="16dp"
-        android:top="92dp"
+        android:top="98dp"
         android:width="136dp">
         <shape android:shape="rectangle">
             <corners android:radius="99dp" />
-            <solid android:color="#333A35" />
+            <solid android:color="@color/widget_preview_on_surface" />
         </shape>
     </item>
 
-    <!-- Post description -->
-    <item
-        android:gravity="top|left"
-        android:height="8dp"
-        android:left="16dp"
-        android:top="110dp"
-        android:width="152dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="99dp" />
-            <solid android:color="#9AA69D" />
-        </shape>
-    </item>
-
-    <!-- Feed icon and name -->
     <item
         android:bottom="14dp"
         android:gravity="bottom|left"
@@ -159,7 +141,7 @@
         android:width="12dp">
         <shape android:shape="rectangle">
             <corners android:radius="3dp" />
-            <solid android:color="#9AA69D" />
+            <solid android:color="@color/widget_preview_on_surface_variant" />
         </shape>
     </item>
     <item
@@ -170,11 +152,10 @@
         android:width="56dp">
         <shape android:shape="rectangle">
             <corners android:radius="99dp" />
-            <solid android:color="#9AA69D" />
+            <solid android:color="@color/widget_preview_on_surface_variant" />
         </shape>
     </item>
 
-    <!-- Post image -->
     <item
         android:bottom="8dp"
         android:gravity="right|fill_vertical"
@@ -182,8 +163,8 @@
         android:top="48dp"
         android:width="124dp">
         <shape android:shape="rectangle">
-            <corners android:radius="20dp" />
-            <solid android:color="#E1E7E1" />
+            <corners android:radius="@dimen/widget_preview_inner_radius" />
+            <solid android:color="@color/widget_preview_media_placeholder" />
         </shape>
     </item>
 </layer-list>

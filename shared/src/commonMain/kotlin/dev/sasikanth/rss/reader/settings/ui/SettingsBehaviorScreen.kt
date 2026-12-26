@@ -146,7 +146,7 @@ private fun SettingsBehaviorContent(
           defaultSources = defaultSources,
           listState = defaultSourceListState,
           selectedSourceId = state.defaultSource?.id,
-          onSourceSelected = { dispatch(SettingsEvent.OnDefaultSourceChanged(it)) },
+          onSourceSelect = { dispatch(SettingsEvent.OnDefaultSourceChanged(it)) },
           onDismiss = { showDefaultSourcePicker = false },
         )
       }
@@ -174,9 +174,7 @@ private fun SettingsBehaviorContent(
               title = stringResource(Res.string.settingsShowReaderViewTitle),
               subtitle = stringResource(Res.string.settingsShowReaderViewSubtitle),
               checked = state.showReaderView,
-              onValueChanged = { newValue ->
-                dispatch(SettingsEvent.ToggleShowReaderView(newValue))
-              },
+              onValueChange = { newValue -> dispatch(SettingsEvent.ToggleShowReaderView(newValue)) },
             )
           }
 
@@ -194,7 +192,7 @@ private fun SettingsBehaviorContent(
                 title = stringResource(Res.string.settingsAlwaysFetchSourceArticleTitle),
                 subtitle = stringResource(Res.string.settingsAlwaysFetchSourceArticleSubtitle),
                 checked = state.alwaysFetchSourceArticle,
-                onValueChanged = { newValue ->
+                onValueChange = { newValue ->
                   dispatch(SettingsEvent.ToggleAlwaysFetchSourceArticle(newValue))
                 },
               )
@@ -207,7 +205,7 @@ private fun SettingsBehaviorContent(
                 title = stringResource(Res.string.settingsBrowserTypeTitle),
                 subtitle = stringResource(Res.string.settingsBrowserTypeSubtitle),
                 checked = state.browserType == BrowserType.InApp,
-                onValueChanged = { useInAppBrowser ->
+                onValueChange = { useInAppBrowser ->
                   val newBrowserType =
                     if (useInAppBrowser) {
                       BrowserType.InApp
@@ -230,15 +228,16 @@ private fun SettingsBehaviorContent(
           }
 
           item {
-            MarkAsReadOnSettingItem(articleMarkAsReadOn = state.markAsReadOn) {
-              dispatch(SettingsEvent.MarkAsReadOnChanged(it))
-            }
+            MarkAsReadOnSettingItem(
+              articleMarkAsReadOn = state.markAsReadOn,
+              onMarkAsReadOnChange = { dispatch(SettingsEvent.MarkAsReadOnChanged(it)) },
+            )
           }
 
           item {
             AudioMarkAsReadThresholdSettingItem(
               threshold = state.audioMarkAsReadThreshold,
-              onThresholdChanged = { dispatch(SettingsEvent.AudioMarkAsReadThresholdChanged(it)) },
+              onThresholdChange = { dispatch(SettingsEvent.AudioMarkAsReadThresholdChanged(it)) },
             )
           }
 
@@ -247,7 +246,7 @@ private fun SettingsBehaviorContent(
               title = stringResource(Res.string.settingsConfirmMarkAllAsReadTitle),
               subtitle = stringResource(Res.string.settingsConfirmMarkAllAsReadSubtitle),
               checked = state.confirmMarkAllAsRead,
-              onValueChanged = { newValue ->
+              onValueChange = { newValue ->
                 dispatch(SettingsEvent.ToggleConfirmMarkAllAsRead(newValue))
               },
             )
@@ -259,7 +258,7 @@ private fun SettingsBehaviorContent(
                 title = stringResource(Res.string.settingsKeepRunningInBackgroundTitle),
                 subtitle = stringResource(Res.string.settingsKeepRunningInBackgroundSubtitle),
                 checked = state.closeToTray,
-                onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleCloseToTray(newValue)) },
+                onValueChange = { newValue -> dispatch(SettingsEvent.ToggleCloseToTray(newValue)) },
               )
             }
           }

@@ -85,7 +85,6 @@ import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.image.AsyncImage
-import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
 import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
@@ -120,85 +119,6 @@ import twine.shared.generated.resources.pause
 import twine.shared.generated.resources.play
 import twine.shared.generated.resources.readerExpandPlayer
 import twine.shared.generated.resources.readerNowPlaying
-
-internal enum class HomePlayerPanelMode {
-  Collapsed,
-  Player,
-  SleepTimer,
-}
-
-@Immutable
-private data class NowPlayingTrackSnapshot(
-  val postId: String? = null,
-  val isPlaying: Boolean = false,
-  val isBuffering: Boolean = false,
-  val coverUrl: String? = null,
-  val title: String? = null,
-  val artist: String? = null,
-) {
-  val hasTrack: Boolean
-    get() = postId != null
-}
-
-private fun PlaybackState.toTrackSnapshot(): NowPlayingTrackSnapshot =
-  NowPlayingTrackSnapshot(
-    postId = playingPostId,
-    isPlaying = isPlaying,
-    isBuffering = buffering,
-    coverUrl = coverUrl,
-    title = title,
-    artist = artist,
-  )
-
-@Composable
-private fun rememberTrackSnapshot(
-  playbackState: StateFlow<PlaybackState>
-): NowPlayingTrackSnapshot {
-  val initial = remember(playbackState) { playbackState.value.toTrackSnapshot() }
-  val live by
-    remember(playbackState) { playbackState.map { it.toTrackSnapshot() }.distinctUntilChanged() }
-      .collectAsStateWithLifecycle(initial)
-  var lastActive by remember { mutableStateOf(initial.takeIf { it.hasTrack }) }
-  if (live.hasTrack) {
-    lastActive = live
-  }
-  return if (live.hasTrack) live else (lastActive ?: live)
-}
-
-@Composable
-private fun rememberHasTrack(playbackState: StateFlow<PlaybackState>): Boolean {
-  val initial = remember(playbackState) { playbackState.value.playingPostId != null }
-  return remember(playbackState) {
-      playbackState.map { it.playingPostId != null }.distinctUntilChanged()
-    }
-    .collectAsStateWithLifecycle(initial)
-    .value
-}
-
-@Composable
-private fun rememberProgressState(playbackState: StateFlow<PlaybackState>): State<Float> {
-  val initial =
-    remember(playbackState) {
-      val state = playbackState.value
-      if (state.duration > 0L) {
-        (state.currentPosition.toFloat() / state.duration).coerceIn(0f, 1f)
-      } else {
-        0f
-      }
-    }
-  return remember(playbackState) {
-      playbackState
-        .map {
-          if (it.duration > 0L) {
-            (it.currentPosition.toFloat() / it.duration).coerceIn(0f, 1f)
-          } else {
-            0f
-          }
-        }
-        .distinctUntilChanged()
-    }
-    .collectAsStateWithLifecycle(initial)
-}
 
 @Composable
 internal fun CompactNowPlayingSlot(
@@ -244,7 +164,7 @@ internal fun CompactNowPlayingSlot(
           NowPlayingProgressArtwork(
             coverUrl = snapshot.coverUrl,
             isBuffering = snapshot.isBuffering,
-            progress = progress,
+            progressProvider = { progress.value },
             slotSize = COMPACT_ARTWORK_SLOT_SIZE,
             artworkSize = COMPACT_ARTWORK_SIZE,
             fallbackIconSize = 18.dp,
@@ -359,7 +279,7 @@ internal fun StandaloneNowPlayingBar(
       NowPlayingProgressArtwork(
         coverUrl = snapshot.coverUrl,
         isBuffering = snapshot.isBuffering,
-        progress = progress,
+        progressProvider = { progress.value },
         slotSize = STANDALONE_ARTWORK_SLOT_SIZE,
         artworkSize = STANDALONE_ARTWORK_SIZE,
         fallbackIconSize = 16.dp,
@@ -432,19 +352,8 @@ internal fun StandaloneNowPlayingBar(
 @Composable
 internal fun HomeExpandedPlayerPanel(
   playbackState: StateFlow<PlaybackState>,
-  seekForwardDuration: AudioSeekDuration,
-  seekBackwardDuration: AudioSeekDuration,
-  onOpenEpisodeClick: () -> Unit,
-  onStopClick: () -> Unit,
-  onPauseClick: () -> Unit,
-  onResumeClick: () -> Unit,
-  onSeek: (Long) -> Unit,
-  onSeekForward: () -> Unit,
-  onSeekBackward: () -> Unit,
-  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
-  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
-  onPlaybackSpeedChange: (Float) -> Unit,
-  onOpenSleepTimer: () -> Unit,
+  seekConfig: MediaSeekConfig,
+  playbackActions: MediaPlaybackActions,
   modifier: Modifier = Modifier,
 ) {
   val snapshot = rememberTrackSnapshot(playbackState)
@@ -453,6 +362,8 @@ internal fun HomeExpandedPlayerPanel(
   val openLabel = stringResource(Res.string.nowPlayingOpenEpisode)
   val stopLabel = stringResource(Res.string.nowPlayingStop)
   val fallbackTitle = stringResource(Res.string.readerNowPlaying)
+  val panelPlaybackActions =
+    remember(playbackActions) { playbackActions.copy(onPlay = playbackActions.onResume) }
 
   Column(modifier = modifier.fillMaxWidth()) {
     Row(
@@ -465,7 +376,7 @@ internal fun HomeExpandedPlayerPanel(
         modifier =
           Modifier.weight(1f)
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onOpenEpisodeClick)
+            .clickable(onClick = playbackActions.onOpenCurrentlyPlaying)
             .semantics {
               role = Role.Button
               contentDescription = openLabel
@@ -515,7 +426,7 @@ internal fun HomeExpandedPlayerPanel(
         contentColor = AppTheme.colorScheme.onSurfaceVariant,
         onClick = {
           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          onStopClick()
+          playbackActions.onStop()
         },
       )
     }
@@ -523,17 +434,8 @@ internal fun HomeExpandedPlayerPanel(
     MediaControls(
       playbackStateFlow = playbackState,
       settledPostId = targetPostId,
-      seekForwardDuration = seekForwardDuration,
-      seekBackwardDuration = seekBackwardDuration,
-      onPlayClick = onResumeClick,
-      onPauseClick = onPauseClick,
-      onSeek = onSeek,
-      onSeekForward = onSeekForward,
-      onSeekBackward = onSeekBackward,
-      onSeekForwardDurationChange = onSeekForwardDurationChange,
-      onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-      onPlaybackSpeedChange = onPlaybackSpeedChange,
-      onSleepTimerClick = onOpenSleepTimer,
+      seekConfig = seekConfig,
+      playbackActions = panelPlaybackActions,
       contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 20.dp),
     )
   }
@@ -542,7 +444,7 @@ internal fun HomeExpandedPlayerPanel(
 @Composable
 internal fun HomeExpandedSleepTimerPanel(
   playbackState: StateFlow<PlaybackState>,
-  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
+  onSleepTimerOptionSelect: (SleepTimerOption) -> Unit,
   onAdjustSleepTimer: (Long) -> Unit,
   onReturnToPlayer: () -> Unit,
   modifier: Modifier = Modifier,
@@ -567,8 +469,8 @@ internal fun HomeExpandedSleepTimerPanel(
 
   ReaderSleepTimerContent(
     sleepTimerState = sleepTimerState,
-    onOptionSelected = { option ->
-      onSleepTimerOptionSelected(option)
+    onOptionSelect = { option ->
+      onSleepTimerOptionSelect(option)
       onReturnToPlayer()
     },
     onAdjustTimer = onAdjustSleepTimer,
@@ -578,10 +480,60 @@ internal fun HomeExpandedSleepTimerPanel(
 }
 
 @Composable
+private fun rememberTrackSnapshot(
+  playbackState: StateFlow<PlaybackState>
+): NowPlayingTrackSnapshot {
+  val initial = remember(playbackState) { playbackState.value.toTrackSnapshot() }
+  val live by
+    remember(playbackState) { playbackState.map { it.toTrackSnapshot() }.distinctUntilChanged() }
+      .collectAsStateWithLifecycle(initial)
+  var lastActive by remember { mutableStateOf(initial.takeIf { it.hasTrack }) }
+  if (live.hasTrack) {
+    lastActive = live
+  }
+  return if (live.hasTrack) live else (lastActive ?: live)
+}
+
+@Composable
+private fun rememberHasTrack(playbackState: StateFlow<PlaybackState>): Boolean {
+  val initial = remember(playbackState) { playbackState.value.playingPostId != null }
+  return remember(playbackState) {
+      playbackState.map { it.playingPostId != null }.distinctUntilChanged()
+    }
+    .collectAsStateWithLifecycle(initial)
+    .value
+}
+
+@Composable
+private fun rememberProgressState(playbackState: StateFlow<PlaybackState>): State<Float> {
+  val initial =
+    remember(playbackState) {
+      val state = playbackState.value
+      if (state.duration > 0L) {
+        (state.currentPosition.toFloat() / state.duration).coerceIn(0f, 1f)
+      } else {
+        0f
+      }
+    }
+  return remember(playbackState) {
+      playbackState
+        .map {
+          if (it.duration > 0L) {
+            (it.currentPosition.toFloat() / it.duration).coerceIn(0f, 1f)
+          } else {
+            0f
+          }
+        }
+        .distinctUntilChanged()
+    }
+    .collectAsStateWithLifecycle(initial)
+}
+
+@Composable
 private fun NowPlayingProgressArtwork(
   coverUrl: String?,
   isBuffering: Boolean,
-  progress: State<Float>,
+  progressProvider: () -> Float,
   slotSize: Dp,
   artworkSize: Dp,
   fallbackIconSize: Dp,
@@ -610,7 +562,7 @@ private fun NowPlayingProgressArtwork(
             style = stroke,
           )
 
-          val sweep = progress.value.coerceIn(0f, 1f) * 360f
+          val sweep = progressProvider().coerceIn(0f, 1f) * 360f
           if (sweep > 0f) {
             drawArc(
               color = ringColor,
@@ -768,6 +720,35 @@ private fun NowPlayingPlayPauseButton(isPlaying: Boolean, label: String, onClick
     }
   }
 }
+
+internal enum class HomePlayerPanelMode {
+  Collapsed,
+  Player,
+  SleepTimer,
+}
+
+@Immutable
+private data class NowPlayingTrackSnapshot(
+  val postId: String? = null,
+  val isPlaying: Boolean = false,
+  val isBuffering: Boolean = false,
+  val coverUrl: String? = null,
+  val title: String? = null,
+  val artist: String? = null,
+) {
+  val hasTrack: Boolean
+    get() = postId != null
+}
+
+private fun PlaybackState.toTrackSnapshot(): NowPlayingTrackSnapshot =
+  NowPlayingTrackSnapshot(
+    postId = playingPostId,
+    isPlaying = isPlaying,
+    isBuffering = buffering,
+    coverUrl = coverUrl,
+    title = title,
+    artist = artist,
+  )
 
 private val SCRIM = Color.Black.copy(alpha = 0.45f)
 private val EXPANDED_ARTWORK_CORNER_RADIUS = 16.dp

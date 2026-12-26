@@ -17,8 +17,7 @@
 
 package dev.sasikanth.rss.reader.components.shaders
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeShader
 import org.jetbrains.skia.RuntimeEffect
@@ -28,38 +27,38 @@ private val floatingSurfaceShadowEffect: RuntimeEffect? by lazy {
   runCatching { RuntimeEffect.makeForShader(FLOATING_SURFACE_SHADOW_SHADER_SOURCE) }.getOrNull()
 }
 
-@Composable
-internal actual fun rememberFloatingSurfaceShadowProvider(): FloatingSurfaceShadowProvider? {
-  return remember {
-    val effect = floatingSurfaceShadowEffect ?: return@remember null
-    FloatingSurfaceShadowProvider {
-      rectMinX,
-      rectMinY,
-      rectMaxX,
-      rectMaxY,
-      cornerRadius,
-      offset1X,
-      offset1Y,
-      sigma1,
-      alpha1,
-      offset2X,
-      offset2Y,
-      sigma2,
-      alpha2 ->
-      runCatching {
-          val builder = RuntimeShaderBuilder(effect)
-          builder.uniform("uRectMin", rectMinX, rectMinY)
-          builder.uniform("uRectMax", rectMaxX, rectMaxY)
-          builder.uniform("uCornerRadius", cornerRadius)
-          builder.uniform("uOffset1", offset1X, offset1Y)
-          builder.uniform("uSigma1", sigma1)
-          builder.uniform("uAlpha1", alpha1)
-          builder.uniform("uOffset2", offset2X, offset2Y)
-          builder.uniform("uSigma2", sigma2)
-          builder.uniform("uAlpha2", alpha2)
-          ShaderBrush(builder.makeShader().asComposeShader())
-        }
-        .getOrNull()
-    }
+internal actual fun isFloatingSurfaceShadowSupported(): Boolean =
+  floatingSurfaceShadowEffect != null
+
+internal actual fun createFloatingSurfaceShadowProvider(): FloatingSurfaceShadowProvider? {
+  val effect = floatingSurfaceShadowEffect ?: return null
+  return FloatingSurfaceShadowProvider {
+    rectMinX,
+    rectMinY,
+    rectMaxX,
+    rectMaxY,
+    cornerRadius,
+    offset1X,
+    offset1Y,
+    sigma1,
+    alpha1,
+    offset2X,
+    offset2Y,
+    sigma2,
+    alpha2 ->
+    runCatching {
+        val builder = RuntimeShaderBuilder(effect)
+        builder.uniform("uRectMin", rectMinX, rectMinY)
+        builder.uniform("uRectMax", rectMaxX, rectMaxY)
+        builder.uniform("uCornerRadius", cornerRadius)
+        builder.uniform("uOffset1", offset1X, offset1Y)
+        builder.uniform("uSigma1", sigma1)
+        builder.uniform("uAlpha1", alpha1)
+        builder.uniform("uOffset2", offset2X, offset2Y)
+        builder.uniform("uSigma2", sigma2)
+        builder.uniform("uAlpha2", alpha2)
+        ShaderBrush(builder.makeShader().asComposeShader())
+      }
+      .getOrNull()
   }
 }

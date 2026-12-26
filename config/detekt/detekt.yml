@@ -1,0 +1,129 @@
+Compose:
+  active: true
+  ComposableAnnotationNaming:
+    active: true
+  ComposableNaming:
+    active: true
+  ComposableParamOrder:
+    active: true
+  CompositionLocalAllowlist:
+    active: true
+    allowedCompositionLocals:
+      - LocalActiveSpeechHighlight
+      - LocalAmoledSetting
+      - LocalAppAmbientBackdropController
+      - LocalAppColorScheme
+      - LocalAppCommandController
+      - LocalAppCoroutineScope
+      - LocalAppFont
+      - LocalAppFontScale
+      - LocalAudioDownloadManager
+      - LocalBlockImage
+      - LocalDynamicColorState
+      - LocalEdgeFadeSurfaceColor
+      - LocalEdgeFadeWindowInsets
+      - LocalFloatingPaneBottomBarPadding
+      - LocalHasPointer
+      - LocalImageDownloader
+      - LocalImageSharedElementScopeKey
+      - LocalInAppRating
+      - LocalIsDarkTheme
+      - LocalIsFloatingPane
+      - LocalLinkHandler
+      - LocalMarkdownAnnotatorSettings
+      - LocalMarkdownTextColorProducer
+      - LocalNavAnimatedContentScopeOrNull
+      - LocalOnImageClick
+      - LocalOnVideoClick
+      - LocalPostSharedAnimatedVisibilityScope
+      - LocalPostSharedTransitionState
+      - LocalPreviewSystemDynamicColorScheme
+      - LocalReaderChromeController
+      - LocalReaderContentWidth
+      - LocalReaderFindPresentation
+      - LocalReaderHighlightsPresentation
+      - LocalReaderIsCurrentPageProvider
+      - LocalReaderSelectionBoundsRegistry
+      - LocalRelativeDateFormatter
+      - LocalRootWindowSizeClass
+      - LocalSeedColorExtractor
+      - LocalSharedTransitionScope
+      - LocalShareHandler
+      - LocalShortcutDispatcher
+      - LocalSnackbarHostState
+      - LocalTranslucentStyles
+      - LocalVideoPlayer
+      - LocalWindowSizeClass
+  CompositionLocalNaming:
+    active: true
+  ContentEmitterReturningValues:
+    active: true
+    composeEmittersDenylist:
+      - BackHandler
+      - CommandHandler
+      - NavigationEventHandler
+      - ObserveFrameMetrics
+      - ShortcutHandler
+      - SuppressShortcuts
+  ContentSlotReused:
+    active: true
+  ContentTrailingLambda:
+    active: true
+  DefaultsVisibility:
+    active: true
+  LambdaParameterEventTrailing:
+    active: false
+  LambdaParameterInRestartableEffect:
+    active: true
+  Material2:
+    active: true
+  ModifierClickableOrder:
+    active: true
+  ModifierComposable:
+    active: true
+  ModifierMissing:
+    active: true
+    checkModifiersForVisibility: public_and_internal
+  ModifierNaming:
+    active: true
+  ModifierNotUsedAtRoot:
+    active: true
+  ModifierReused:
+    active: true
+  ModifierWithoutDefault:
+    active: true
+  MultipleEmitters:
+    active: true
+    composeEmittersDenylist:
+      - BackHandler
+      - CommandHandler
+      - NavigationEventHandler
+      - ObserveFrameMetrics
+      - ShortcutHandler
+      - SuppressShortcuts
+  MultipleModifiers:
+    active: true
+  MutableParams:
+    active: true
+  MutableStateAutoboxing:
+    active: true
+  MutableStateParam:
+    active: true
+  ParameterNaming:
+    active: true
+  PreviewAnnotationNaming:
+    active: true
+  PreviewNaming:
+    active: true
+  PreviewPublic:
+    active: true
+  RememberContentMissing:
+    active: true
+  RememberMissing:
+    active: true
+  UnstableCollections:
+    active: false
+  ViewModelForwarding:
+    active: true
+  ViewModelInjection:
+    active: true

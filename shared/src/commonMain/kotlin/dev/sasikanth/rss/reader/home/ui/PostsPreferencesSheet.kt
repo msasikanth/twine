@@ -82,9 +82,6 @@ import twine.shared.generated.resources.postsSortOldest
 import twine.shared.generated.resources.postsToday
 import twine.shared.generated.resources.postsUnread
 
-private val FilterTileShape = SmoothRoundedCornerShape(16.dp)
-private val PopoverShape = SmoothRoundedCornerShape(24.dp)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PostsPreferencesSheet(
@@ -414,3 +411,6 @@ private enum class SortDirection {
   Newest,
   Oldest,
 }
+
+private val FilterTileShape = SmoothRoundedCornerShape(16.dp)
+private val PopoverShape = SmoothRoundedCornerShape(24.dp)

@@ -79,8 +79,6 @@ import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.statisticsNoData
 import twine.shared.generated.resources.statisticsNoDataForPeriod
 
-private val StatisticsMaxContentWidth = 920.dp
-
 @Composable
 internal fun StatisticsScreen(
   viewModel: StatisticsViewModel,
@@ -314,18 +312,6 @@ private fun EmptyStatisticsState(modifier: Modifier = Modifier) {
   }
 }
 
-@Preview(locale = "en")
-@Composable
-private fun StatisticsPreview() {
-  AppTheme(useDarkTheme = false) { StatisticsPreviewContent() }
-}
-
-@Preview(locale = "en")
-@Composable
-private fun StatisticsDarkPreview() {
-  AppTheme(useDarkTheme = true) { StatisticsPreviewContent() }
-}
-
 @Composable
 private fun StatisticsPreviewContent() {
   val mockHourly =
@@ -428,4 +414,18 @@ private fun StatisticsPreviewContent() {
       goBack = {},
     )
   }
+}
+
+private val StatisticsMaxContentWidth = 920.dp
+
+@Preview(locale = "en")
+@Composable
+private fun StatisticsPreview() {
+  AppTheme(useDarkTheme = false) { StatisticsPreviewContent() }
+}
+
+@Preview(locale = "en")
+@Composable
+private fun StatisticsDarkPreview() {
+  AppTheme(useDarkTheme = true) { StatisticsPreviewContent() }
 }

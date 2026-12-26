@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -107,12 +108,13 @@ internal fun OnboardingPlansScreen(
   modifier: Modifier = Modifier,
 ) {
   val isSubscribed by viewModel.isSubscribed.collectAsStateWithLifecycle()
+  val currentOnSubscribedContinue by rememberUpdatedState(onSubscribedContinue)
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
 
   LaunchedEffect(isSubscribed) {
     if (isSubscribed) {
-      onSubscribedContinue()
+      currentOnSubscribedContinue()
     }
   }
 

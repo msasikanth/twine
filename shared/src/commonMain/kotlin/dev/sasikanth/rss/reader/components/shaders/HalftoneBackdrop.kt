@@ -61,159 +61,6 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-internal const val HALFTONE_SHADER_SOURCE =
-  """
-  uniform float2 uResolution;
-  uniform float uTime;
-  uniform float uDensity;
-  uniform float uIsDark;
-  uniform float uCellDp;
-  uniform float uRampStart;
-  uniform float uRampEnd;
-  uniform float uPeakTone;
-  uniform float uSlopeX;
-  uniform float uSlopeY;
-  uniform float uWaveAmp;
-  uniform float uInkAlpha;
-  uniform float4 uSurfaceColor;
-  uniform float4 uPrimaryColor;
-  uniform float4 uPrimaryContainerColor;
-  uniform float4 uSecondaryColor;
-
-  half4 main(float2 fragCoord) {
-    float2 res = max(uResolution, float2(1.0, 1.0));
-    float2 uv = fragCoord / res;
-
-    float curveOffset =
-      uWaveAmp * sin(uv.x * 3.14159 - uTime * 3.0) +
-      (uWaveAmp * 0.5) * cos((uv.x * 1.4 - uv.y) * 4.2 + uTime * 2.0);
-    float sweep = uv.y * uSlopeY + (1.0 - uv.x) * uSlopeX + curveOffset;
-    float tone = clamp(1.0 - smoothstep(uRampStart, uRampEnd, sweep), 0.0, 1.0);
-    tone = pow(tone, 1.06) * uPeakTone;
-
-    float cellSize = max(uCellDp * uDensity, 5.0);
-    float2 rotated = float2(
-      fragCoord.x * 0.8660254 - fragCoord.y * 0.5,
-      fragCoord.x * 0.5 + fragCoord.y * 0.8660254
-    );
-    float2 g = (rotated / cellSize) * 6.2831853;
-    float spot = 0.5 + 0.25 * (cos(g.x) + cos(g.y));
-    float gradLen = (1.5707963 / cellSize) * length(float2(sin(g.x), sin(g.y)));
-    float aa = max(gradLen * 1.15, (1.5707963 / cellSize) * 0.25);
-    float threshold = mix(1.0 + aa, -aa, tone);
-    float inkMask = smoothstep(threshold - aa, threshold + aa, spot) * uInkAlpha;
-
-    float3 lightMid = mix(uPrimaryColor.rgb, uPrimaryContainerColor.rgb, 0.22);
-    float3 lightLow = mix(uPrimaryColor.rgb, uSecondaryColor.rgb, 0.52);
-    float3 lightInk = mix(
-      lightLow,
-      mix(lightMid, uPrimaryColor.rgb, smoothstep(0.45, 0.92, tone)),
-      smoothstep(0.08, 0.52, tone)
-    );
-
-    float3 darkLow = mix(uPrimaryColor.rgb, uSecondaryColor.rgb, 0.55);
-    float3 darkInk = mix(
-      darkLow,
-      mix(uPrimaryColor.rgb, uPrimaryContainerColor.rgb, smoothstep(0.62, 0.96, tone)),
-      smoothstep(0.10, 0.58, tone)
-    );
-
-    float3 inkColor = mix(lightInk, darkInk, uIsDark);
-    float3 finalRgb = mix(uSurfaceColor.rgb, inkColor, inkMask);
-    return half4(half3(finalRgb), 1.0);
-  }
-  """
-
-@Immutable
-internal data class HalftoneConfig(
-  val cellDp: Float,
-  val rampStart: Float,
-  val rampEnd: Float,
-  val peakTone: Float,
-  val slopeX: Float,
-  val slopeY: Float,
-  val waveAmp: Float,
-  val inkAlpha: Float = 1f,
-  val animate: Boolean = false,
-) {
-  companion object {
-    val Onboarding =
-      HalftoneConfig(
-        cellDp = 8.5f,
-        rampStart = -0.06f,
-        rampEnd = 0.78f,
-        peakTone = 0.96f,
-        slopeX = 0.22f,
-        slopeY = 1.0f,
-        waveAmp = 0.055f,
-        inkAlpha = 1f,
-        animate = true,
-      )
-
-    val PaywallHeader =
-      HalftoneConfig(
-        cellDp = 7.0f,
-        rampStart = -0.14f,
-        rampEnd = 0.82f,
-        peakTone = 0.64f,
-        slopeX = 0.16f,
-        slopeY = 1.0f,
-        waveAmp = 0.04f,
-        inkAlpha = 0.90f,
-        animate = false,
-      )
-
-    val SubscribedCard =
-      HalftoneConfig(
-        cellDp = 5.5f,
-        rampStart = -0.08f,
-        rampEnd = 0.64f,
-        peakTone = 0.88f,
-        slopeX = 1.0f,
-        slopeY = 0.24f,
-        waveAmp = 0.025f,
-        inkAlpha = 0.92f,
-        animate = false,
-      )
-
-    val UpgradeCard =
-      HalftoneConfig(
-        cellDp = 5.5f,
-        rampStart = -0.12f,
-        rampEnd = 0.56f,
-        peakTone = 0.64f,
-        slopeX = 1.0f,
-        slopeY = 0.26f,
-        waveAmp = 0.02f,
-        inkAlpha = 0.68f,
-        animate = false,
-      )
-  }
-}
-
-internal fun interface HalftoneShaderProvider {
-  fun createBrush(
-    width: Float,
-    height: Float,
-    time: Float,
-    density: Float,
-    isDark: Boolean,
-    config: HalftoneConfig,
-    surfaceColor: Color,
-    primaryColor: Color,
-    primaryContainerColor: Color,
-    secondaryColor: Color,
-  ): Brush?
-}
-
-@Composable internal expect fun rememberHalftoneShaderProvider(): HalftoneShaderProvider?
-
-private class StaticBrushCache {
-  var width: Float = -1f
-  var height: Float = -1f
-  var brush: Brush? = null
-}
-
 @Composable
 internal fun HalftoneBackdrop(
   modifier: Modifier = Modifier,
@@ -314,6 +161,173 @@ internal fun HalftoneBackdrop(
   }
 }
 
+@Composable internal expect fun rememberHalftoneShaderProvider(): HalftoneShaderProvider?
+
+private class StaticBrushCache {
+  var width: Float = -1f
+  var height: Float = -1f
+  var brush: Brush? = null
+}
+
+@Composable
+private fun HalftoneFallbackCard(
+  label: String,
+  config: HalftoneConfig,
+  surfaceColor: Color,
+  height: Dp,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val isDark = AppTheme.isDark
+  val density = LocalDensity.current.density
+  val primaryColor = colorScheme.primary
+  val primaryContainerColor = colorScheme.primaryContainer
+  val secondaryColor = colorScheme.secondary
+  val shape = RoundedCornerShape(20.dp)
+
+  Box(
+    modifier =
+      Modifier.fillMaxWidth()
+        .height(height)
+        .clip(shape)
+        .border(1.dp, colorScheme.outlineVariant, shape)
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      drawHalftoneFallback(
+        density = density,
+        isDark = isDark,
+        config = config,
+        surfaceColor = surfaceColor,
+        primaryColor = primaryColor,
+        primaryContainerColor = primaryContainerColor,
+        secondaryColor = secondaryColor,
+      )
+    }
+
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelLarge,
+      color = colorScheme.onSurface,
+      modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+    )
+  }
+}
+
+@Composable
+private fun HalftoneFallbackShowcase() {
+  val colorScheme = AppTheme.colorScheme
+  Column(
+    modifier = Modifier.fillMaxSize().background(colorScheme.backdrop).padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    HalftoneFallbackCard(
+      label = "Onboarding",
+      config = HalftoneConfig.Onboarding,
+      surfaceColor = colorScheme.surface,
+      height = 340.dp,
+    )
+    HalftoneFallbackCard(
+      label = "PaywallHeader",
+      config = HalftoneConfig.PaywallHeader,
+      surfaceColor = colorScheme.surface,
+      height = 200.dp,
+    )
+    HalftoneFallbackCard(
+      label = "SubscribedCard",
+      config = HalftoneConfig.SubscribedCard,
+      surfaceColor = colorScheme.surfaceContainerLow,
+      height = 140.dp,
+    )
+    HalftoneFallbackCard(
+      label = "UpgradeCard",
+      config = HalftoneConfig.UpgradeCard,
+      surfaceColor = colorScheme.surfaceContainerLow,
+      height = 140.dp,
+    )
+  }
+}
+
+@Immutable
+internal data class HalftoneConfig(
+  val cellDp: Float,
+  val rampStart: Float,
+  val rampEnd: Float,
+  val peakTone: Float,
+  val slopeX: Float,
+  val slopeY: Float,
+  val waveAmp: Float,
+  val inkAlpha: Float = 1f,
+  val animate: Boolean = false,
+) {
+  companion object {
+    val Onboarding =
+      HalftoneConfig(
+        cellDp = 8.5f,
+        rampStart = -0.06f,
+        rampEnd = 0.78f,
+        peakTone = 0.96f,
+        slopeX = 0.22f,
+        slopeY = 1.0f,
+        waveAmp = 0.055f,
+        inkAlpha = 1f,
+        animate = true,
+      )
+
+    val PaywallHeader =
+      HalftoneConfig(
+        cellDp = 7.0f,
+        rampStart = -0.14f,
+        rampEnd = 0.82f,
+        peakTone = 0.64f,
+        slopeX = 0.16f,
+        slopeY = 1.0f,
+        waveAmp = 0.04f,
+        inkAlpha = 0.90f,
+        animate = false,
+      )
+
+    val SubscribedCard =
+      HalftoneConfig(
+        cellDp = 5.5f,
+        rampStart = -0.08f,
+        rampEnd = 0.64f,
+        peakTone = 0.88f,
+        slopeX = 1.0f,
+        slopeY = 0.24f,
+        waveAmp = 0.025f,
+        inkAlpha = 0.92f,
+        animate = false,
+      )
+
+    val UpgradeCard =
+      HalftoneConfig(
+        cellDp = 5.5f,
+        rampStart = -0.12f,
+        rampEnd = 0.56f,
+        peakTone = 0.64f,
+        slopeX = 1.0f,
+        slopeY = 0.26f,
+        waveAmp = 0.02f,
+        inkAlpha = 0.68f,
+        animate = false,
+      )
+  }
+}
+
+internal fun interface HalftoneShaderProvider {
+  fun createBrush(
+    width: Float,
+    height: Float,
+    time: Float,
+    density: Float,
+    isDark: Boolean,
+    config: HalftoneConfig,
+    surfaceColor: Color,
+    primaryColor: Color,
+    primaryContainerColor: Color,
+    secondaryColor: Color,
+  ): Brush?
+}
+
 private fun DrawScope.drawHalftoneFallback(
   density: Float,
   isDark: Boolean,
@@ -394,82 +408,68 @@ private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
   return t * t * (3f - 2f * t)
 }
 
-@Composable
-private fun HalftoneFallbackCard(
-  label: String,
-  config: HalftoneConfig,
-  surfaceColor: Color,
-  height: Dp,
-) {
-  val colorScheme = AppTheme.colorScheme
-  val isDark = AppTheme.isDark
-  val density = LocalDensity.current.density
-  val primaryColor = colorScheme.primary
-  val primaryContainerColor = colorScheme.primaryContainer
-  val secondaryColor = colorScheme.secondary
-  val shape = RoundedCornerShape(20.dp)
+internal const val HALFTONE_SHADER_SOURCE =
+  """
+  uniform float2 uResolution;
+  uniform float uTime;
+  uniform float uDensity;
+  uniform float uIsDark;
+  uniform float uCellDp;
+  uniform float uRampStart;
+  uniform float uRampEnd;
+  uniform float uPeakTone;
+  uniform float uSlopeX;
+  uniform float uSlopeY;
+  uniform float uWaveAmp;
+  uniform float uInkAlpha;
+  uniform float4 uSurfaceColor;
+  uniform float4 uPrimaryColor;
+  uniform float4 uPrimaryContainerColor;
+  uniform float4 uSecondaryColor;
 
-  Box(
-    modifier =
-      Modifier.fillMaxWidth()
-        .height(height)
-        .clip(shape)
-        .border(1.dp, colorScheme.outlineVariant, shape)
-  ) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      drawHalftoneFallback(
-        density = density,
-        isDark = isDark,
-        config = config,
-        surfaceColor = surfaceColor,
-        primaryColor = primaryColor,
-        primaryContainerColor = primaryContainerColor,
-        secondaryColor = secondaryColor,
-      )
-    }
+  half4 main(float2 fragCoord) {
+    float2 res = max(uResolution, float2(1.0, 1.0));
+    float2 uv = fragCoord / res;
 
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelLarge,
-      color = colorScheme.onSurface,
-      modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
-    )
+    float curveOffset =
+      uWaveAmp * sin(uv.x * 3.14159 - uTime * 3.0) +
+      (uWaveAmp * 0.5) * cos((uv.x * 1.4 - uv.y) * 4.2 + uTime * 2.0);
+    float sweep = uv.y * uSlopeY + (1.0 - uv.x) * uSlopeX + curveOffset;
+    float tone = clamp(1.0 - smoothstep(uRampStart, uRampEnd, sweep), 0.0, 1.0);
+    tone = pow(tone, 1.06) * uPeakTone;
+
+    float cellSize = max(uCellDp * uDensity, 5.0);
+    float2 rotated = float2(
+      fragCoord.x * 0.8660254 - fragCoord.y * 0.5,
+      fragCoord.x * 0.5 + fragCoord.y * 0.8660254
+    );
+    float2 g = (rotated / cellSize) * 6.2831853;
+    float spot = 0.5 + 0.25 * (cos(g.x) + cos(g.y));
+    float gradLen = (1.5707963 / cellSize) * length(float2(sin(g.x), sin(g.y)));
+    float aa = max(gradLen * 1.15, (1.5707963 / cellSize) * 0.25);
+    float threshold = mix(1.0 + aa, -aa, tone);
+    float inkMask = smoothstep(threshold - aa, threshold + aa, spot) * uInkAlpha;
+
+    float3 lightMid = mix(uPrimaryColor.rgb, uPrimaryContainerColor.rgb, 0.22);
+    float3 lightLow = mix(uPrimaryColor.rgb, uSecondaryColor.rgb, 0.52);
+    float3 lightInk = mix(
+      lightLow,
+      mix(lightMid, uPrimaryColor.rgb, smoothstep(0.45, 0.92, tone)),
+      smoothstep(0.08, 0.52, tone)
+    );
+
+    float3 darkLow = mix(uPrimaryColor.rgb, uSecondaryColor.rgb, 0.55);
+    float3 darkInk = mix(
+      darkLow,
+      mix(uPrimaryColor.rgb, uPrimaryContainerColor.rgb, smoothstep(0.62, 0.96, tone)),
+      smoothstep(0.10, 0.58, tone)
+    );
+
+    float3 inkColor = mix(lightInk, darkInk, uIsDark);
+    float3 finalRgb = mix(uSurfaceColor.rgb, inkColor, inkMask);
+    return half4(half3(finalRgb), 1.0);
   }
-}
-
-@Composable
-private fun HalftoneFallbackShowcase() {
-  val colorScheme = AppTheme.colorScheme
-  Column(
-    modifier = Modifier.fillMaxSize().background(colorScheme.backdrop).padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    HalftoneFallbackCard(
-      label = "Onboarding",
-      config = HalftoneConfig.Onboarding,
-      surfaceColor = colorScheme.surface,
-      height = 340.dp,
-    )
-    HalftoneFallbackCard(
-      label = "PaywallHeader",
-      config = HalftoneConfig.PaywallHeader,
-      surfaceColor = colorScheme.surface,
-      height = 200.dp,
-    )
-    HalftoneFallbackCard(
-      label = "SubscribedCard",
-      config = HalftoneConfig.SubscribedCard,
-      surfaceColor = colorScheme.surfaceContainerLow,
-      height = 140.dp,
-    )
-    HalftoneFallbackCard(
-      label = "UpgradeCard",
-      config = HalftoneConfig.UpgradeCard,
-      surfaceColor = colorScheme.surfaceContainerLow,
-      height = 140.dp,
-    )
-  }
-}
+  """
 
 @Preview(locale = "en", device = "spec:width=412dp,height=960dp,dpi=420")
 @Composable

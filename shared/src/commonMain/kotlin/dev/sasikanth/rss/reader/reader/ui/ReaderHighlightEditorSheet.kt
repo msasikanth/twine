@@ -76,6 +76,7 @@ internal fun ReaderHighlightEditorSheet(
   onCopyQuote: (String) -> Unit,
   onDelete: () -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   var noteText by remember(highlight.id) { mutableStateOf(highlight.note.orEmpty()) }
@@ -96,6 +97,7 @@ internal fun ReaderHighlightEditorSheet(
 
   ModalSheet(
     onDismissRequest = saveAndDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
     contentWindowInsets = {
@@ -117,7 +119,7 @@ internal fun ReaderHighlightEditorSheet(
         HighlightColorPicker(
           selectedColor = highlight.color,
           isDarkTheme = isDarkTheme,
-          onColorSelected = onColorChange,
+          onColorSelect = onColorChange,
           horizontalSpacing = 4.dp,
         )
 

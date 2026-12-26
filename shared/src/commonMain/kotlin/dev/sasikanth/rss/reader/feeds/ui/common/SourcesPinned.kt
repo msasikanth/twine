@@ -234,13 +234,13 @@ private fun PinnedSourceItem(
 
   Box(
     modifier =
-      Modifier.onPointerContextMenu { offset ->
+      modifier.onPointerContextMenu { offset ->
         contextMenuOffset = offset
         showContextMenu = true
       }
   ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Box(modifier = modifier.requiredSize(64.dp), contentAlignment = Alignment.Center) {
+      Box(modifier = Modifier.requiredSize(64.dp), contentAlignment = Alignment.Center) {
         Box(
           modifier =
             Modifier.requiredSize(56.dp).drawWithCache {

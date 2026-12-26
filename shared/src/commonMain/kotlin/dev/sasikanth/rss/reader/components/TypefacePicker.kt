@@ -48,12 +48,10 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.readerFontMatchApp
 
-private val loadedPreviewFonts = mutableSetOf(AppFont.System)
-
 @Composable
 internal fun TypefacePickerRow(
   selectedFont: AppFont?,
-  onFontSelected: (AppFont?) -> Unit,
+  onFontSelect: (AppFont?) -> Unit,
   modifier: Modifier = Modifier,
   includeMatchApp: Boolean = false,
   matchAppFont: AppFont = LocalAppFont.current,
@@ -121,7 +119,7 @@ internal fun TypefacePickerRow(
             selected = selectedFont == null,
             label = stringResource(Res.string.readerFontMatchApp),
             fontFamily = matchAppFont.toPreviewFontFamily(),
-            onClick = remember(onFontSelected) { { onFontSelected(null) } },
+            onClick = remember(onFontSelect) { { onFontSelect(null) } },
           )
         }
       }
@@ -146,7 +144,7 @@ internal fun TypefacePickerRow(
           selected = font == selectedFont,
           label = font.displayName(),
           fontFamily = fontFamily,
-          onClick = remember(font, onFontSelected) { { onFontSelected(font) } },
+          onClick = remember(font, onFontSelect) { { onFontSelect(font) } },
         )
       }
     }
@@ -158,3 +156,5 @@ internal fun TypefacePickerRow(
     )
   }
 }
+
+private val loadedPreviewFonts = mutableSetOf(AppFont.System)

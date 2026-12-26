@@ -104,8 +104,6 @@ import twine.shared.generated.resources.highlightsUnmatchedIndicator
 import twine.shared.generated.resources.notesTitle
 import twine.shared.generated.resources.share
 
-private val ArticleNoteFieldShape = SmoothRoundedCornerShape(16.dp)
-
 @Composable
 internal fun ReaderAnnotationsSheet(
   postId: String,
@@ -122,6 +120,7 @@ internal fun ReaderAnnotationsSheet(
   onSaveMarkdownFile: () -> Unit,
   onShareMarkdown: () -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   val translucentStyles = LocalTranslucentStyles.current
@@ -168,6 +167,7 @@ internal fun ReaderAnnotationsSheet(
 
   ModalSheet(
     onDismissRequest = dismissWithSave,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
     contentWindowInsets = {
@@ -412,3 +412,5 @@ internal fun ReaderAnnotationsSheet(
     }
   }
 }
+
+private val ArticleNoteFieldShape = SmoothRoundedCornerShape(16.dp)

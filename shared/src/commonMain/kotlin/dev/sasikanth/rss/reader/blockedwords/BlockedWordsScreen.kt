@@ -53,6 +53,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -105,69 +106,6 @@ import twine.shared.generated.resources.contentFilterTargetTitle
 import twine.shared.generated.resources.contentFilterWholeWordShort
 import twine.shared.generated.resources.delete
 
-private data class EditorSheetRequest(
-  val requestId: Long,
-  val existingFilter: BlockedWord? = null,
-  val initialWord: String = "",
-  val initialFeedIds: Set<String> = emptySet(),
-  val initialGroupIds: Set<String> = emptySet(),
-  val initialIsGlobal: Boolean = true,
-)
-
-private val EditorSheetRequestSaver =
-  listSaver<EditorSheetRequest?, Any?>(
-    save = { request ->
-      if (request == null) {
-        emptyList()
-      } else {
-        val existing = request.existingFilter
-        listOf(
-          request.requestId,
-          existing?.id?.toString(),
-          existing?.content,
-          existing?.let { encodeBlockedWordTargets(it.targets) },
-          existing?.matchWholeWord,
-          existing?.isGlobal,
-          existing?.let { encodeScopeIds(it.feedIds) },
-          existing?.let { encodeScopeIds(it.groupIds) },
-          request.initialWord,
-          encodeScopeIds(request.initialFeedIds),
-          encodeScopeIds(request.initialGroupIds),
-          request.initialIsGlobal,
-        )
-      }
-    },
-    restore = { saved ->
-      if (saved.isEmpty()) {
-        null
-      } else {
-        val existingId = saved[1] as? String
-        val existingFilter =
-          if (existingId != null) {
-            BlockedWord(
-              id = uuidFrom(existingId),
-              content = saved[2] as String,
-              targets = decodeBlockedWordTargets(saved[3] as? String),
-              matchWholeWord = saved[4] as Boolean,
-              isGlobal = saved[5] as Boolean,
-              feedIds = decodeScopeIds(saved[6] as? String),
-              groupIds = decodeScopeIds(saved[7] as? String),
-            )
-          } else {
-            null
-          }
-        EditorSheetRequest(
-          requestId = saved[0] as Long,
-          existingFilter = existingFilter,
-          initialWord = saved[8] as String,
-          initialFeedIds = decodeScopeIds(saved[9] as? String),
-          initialGroupIds = decodeScopeIds(saved[10] as? String),
-          initialIsGlobal = saved[11] as Boolean,
-        )
-      }
-    },
-  )
-
 @Composable
 fun BlockedWordsScreen(
   viewModel: BlockedWordsViewModel,
@@ -182,12 +120,12 @@ fun BlockedWordsScreen(
   val colorScheme = AppTheme.colorScheme
   val containerShape = RoundedCornerShape(50)
   val newBlockedWord = rememberTextFieldState()
-  var nextEditorRequestId by rememberSaveable { mutableStateOf(0L) }
+  var nextEditorRequestId by rememberSaveable { mutableLongStateOf(0L) }
   var editorRequest by
     rememberSaveable(stateSaver = EditorSheetRequestSaver) {
       mutableStateOf<EditorSheetRequest?>(null)
     }
-  var consumedLaunchToken by rememberSaveable { mutableStateOf(-1L) }
+  var consumedLaunchToken by rememberSaveable { mutableLongStateOf(-1L) }
 
   LaunchedEffect(preselectedFeedId, openAddSheet, launchToken) {
     if (openAddSheet && preselectedFeedId != null && consumedLaunchToken != launchToken) {
@@ -210,7 +148,7 @@ fun BlockedWordsScreen(
       initialGroupIds = request.initialGroupIds,
       initialIsGlobal = request.initialIsGlobal,
       sources = viewModel.sources,
-      onSearchQueryChanged = viewModel::updateSourceSearchQuery,
+      onSearchQueryChange = viewModel::updateSourceSearchQuery,
       sourceNames = state.sourceNames,
       onSave = { id, word, targets, matchWholeWord, isGlobal, feedIds, groupIds ->
         viewModel.dispatch(
@@ -532,3 +470,66 @@ private fun buildContentFilterMetadata(
     .takeIf { it.isNotEmpty() }
     ?.joinToString(" · ")
 }
+
+private data class EditorSheetRequest(
+  val requestId: Long,
+  val existingFilter: BlockedWord? = null,
+  val initialWord: String = "",
+  val initialFeedIds: Set<String> = emptySet(),
+  val initialGroupIds: Set<String> = emptySet(),
+  val initialIsGlobal: Boolean = true,
+)
+
+private val EditorSheetRequestSaver =
+  listSaver<EditorSheetRequest?, Any?>(
+    save = { request ->
+      if (request == null) {
+        emptyList()
+      } else {
+        val existing = request.existingFilter
+        listOf(
+          request.requestId,
+          existing?.id?.toString(),
+          existing?.content,
+          existing?.let { encodeBlockedWordTargets(it.targets) },
+          existing?.matchWholeWord,
+          existing?.isGlobal,
+          existing?.let { encodeScopeIds(it.feedIds) },
+          existing?.let { encodeScopeIds(it.groupIds) },
+          request.initialWord,
+          encodeScopeIds(request.initialFeedIds),
+          encodeScopeIds(request.initialGroupIds),
+          request.initialIsGlobal,
+        )
+      }
+    },
+    restore = { saved ->
+      if (saved.isEmpty()) {
+        null
+      } else {
+        val existingId = saved[1] as? String
+        val existingFilter =
+          if (existingId != null) {
+            BlockedWord(
+              id = uuidFrom(existingId),
+              content = saved[2] as String,
+              targets = decodeBlockedWordTargets(saved[3] as? String),
+              matchWholeWord = saved[4] as Boolean,
+              isGlobal = saved[5] as Boolean,
+              feedIds = decodeScopeIds(saved[6] as? String),
+              groupIds = decodeScopeIds(saved[7] as? String),
+            )
+          } else {
+            null
+          }
+        EditorSheetRequest(
+          requestId = saved[0] as Long,
+          existingFilter = existingFilter,
+          initialWord = saved[8] as String,
+          initialFeedIds = decodeScopeIds(saved[9] as? String),
+          initialGroupIds = decodeScopeIds(saved[10] as? String),
+          initialIsGlobal = saved[11] as Boolean,
+        )
+      }
+    },
+  )

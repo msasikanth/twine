@@ -32,26 +32,15 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
 
-internal const val NO_POST_SELECTED = -1
-
-internal fun resolveNextPostSelection(currentIndex: Int, itemCount: Int, delta: Int): Int {
-  if (itemCount <= 0) return NO_POST_SELECTED
-  val lastIndex = itemCount - 1
-  return when {
-    currentIndex == NO_POST_SELECTED -> if (delta >= 0) 0 else lastIndex
-    else -> (currentIndex + delta).coerceIn(0, lastIndex)
-  }
-}
-
 @Composable
 internal fun rememberPostListKeyboardSelection(
   postsProvider: () -> LazyPagingItems<ResolvedPost>?,
   listState: LazyListState,
   enabled: Boolean,
   headerOffset: Int,
-  resetKey: Any? = null,
   onOpenPost: (index: Int, post: ResolvedPost) -> Unit,
   onToggleBookmark: (ResolvedPost) -> Unit,
+  resetKey: Any? = null,
   onToggleRead: ((ResolvedPost) -> Unit)? = null,
   onOpenInBrowser: (ResolvedPost) -> Unit,
 ): Int {
@@ -142,3 +131,14 @@ internal fun rememberPostListKeyboardSelection(
 
   return selectedPostIndex
 }
+
+internal fun resolveNextPostSelection(currentIndex: Int, itemCount: Int, delta: Int): Int {
+  if (itemCount <= 0) return NO_POST_SELECTED
+  val lastIndex = itemCount - 1
+  return when {
+    currentIndex == NO_POST_SELECTED -> if (delta >= 0) 0 else lastIndex
+    else -> (currentIndex + delta).coerceIn(0, lastIndex)
+  }
+}
+
+internal const val NO_POST_SELECTED = -1

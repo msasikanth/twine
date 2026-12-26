@@ -90,10 +90,10 @@ internal fun FeedGroupItem(
   canShowUnreadPostsCount: Boolean,
   isInMultiSelectMode: Boolean,
   selected: Boolean,
-  onFeedGroupSelected: (FeedGroup) -> Unit,
+  onFeedGroupSelect: (FeedGroup) -> Unit,
   onFeedGroupClick: (FeedGroup) -> Unit,
-  onPinClick: ((FeedGroup) -> Unit)? = null,
   modifier: Modifier = Modifier,
+  onPinClick: ((FeedGroup) -> Unit)? = null,
   isExpanded: Boolean = false,
   canExpand: Boolean = false,
   onToggleExpand: (() -> Unit)? = null,
@@ -128,7 +128,7 @@ internal fun FeedGroupItem(
         }
         .onModifierPrimaryClick {
           haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-          onFeedGroupSelected(feedGroup)
+          onFeedGroupSelect(feedGroup)
         }
         .combinedClickable(
           interactionSource = interactionSource ?: remember { MutableInteractionSource() },
@@ -136,14 +136,14 @@ internal fun FeedGroupItem(
           onClick = {
             if (isInMultiSelectMode) {
               haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-              onFeedGroupSelected(feedGroup)
+              onFeedGroupSelect(feedGroup)
             } else {
               onFeedGroupClick(feedGroup)
             }
           },
           onLongClick = {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onFeedGroupSelected(feedGroup)
+            onFeedGroupSelect(feedGroup)
           },
         )
         .let { base ->

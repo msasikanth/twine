@@ -63,6 +63,7 @@ import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.home.ui.PostItemActions
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
@@ -88,13 +89,6 @@ import twine.shared.generated.resources.bookmarksPlaceholder
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.moreMenuOptions
 
-private val BookmarksPostMetadataConfig =
-  PostMetadataConfig.DEFAULT.copy(
-    showUnreadIndicator = false,
-    showToggleReadUnreadOption = false,
-    enablePostSource = false,
-  )
-
 @Composable
 internal fun BookmarksScreen(
   bookmarksViewModel: BookmarksViewModel,
@@ -103,7 +97,7 @@ internal fun BookmarksScreen(
   modifier: Modifier = Modifier,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onBookmarksAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onBookmarksAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
@@ -121,7 +115,7 @@ internal fun BookmarksScreen(
     activeReaderPostId = activeReaderPostId,
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
-    onBookmarksAvailabilityChanged = onBookmarksAvailabilityChanged,
+    onBookmarksAvailabilityChange = onBookmarksAvailabilityChange,
     onAutoSelectFirstPost = onAutoSelectFirstPost,
     canAutoSelectFirstPost = canAutoSelectFirstPost,
     shortcutsEnabled = shortcutsEnabled,
@@ -138,7 +132,7 @@ private fun BookmarksContent(
   activeReaderPostId: String? = null,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onBookmarksAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onBookmarksAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
@@ -158,7 +152,7 @@ private fun BookmarksContent(
     LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
       WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
-  val currentOnBookmarksAvailabilityChanged by rememberUpdatedState(onBookmarksAvailabilityChanged)
+  val currentOnBookmarksAvailabilityChanged by rememberUpdatedState(onBookmarksAvailabilityChange)
   val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
 
   val availability =
@@ -240,18 +234,22 @@ private fun BookmarksContent(
               if (post != null) {
                 PostListItem(
                   item = post,
+                  actions =
+                    PostItemActions(
+                      onClick = { openPost(index, post) },
+                      onBookmarkClick = { dispatch(BookmarksEvent.OnPostBookmarkClick(post)) },
+                      onCommentsClick = {
+                        post.commentsLink?.let {
+                          coroutineScope.launch { linkHandler.openLink(it) }
+                        }
+                      },
+                      onToggleRead = { updatedReadStatus ->
+                        dispatch(BookmarksEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
+                      },
+                    ),
                   highlighted =
                     (isExpandedWidth && post.id == activeReaderPostId) ||
                       index == selectedPostIndex,
-                  onClick = { openPost(index, post) },
-                  onPostBookmarkClick = { dispatch(BookmarksEvent.OnPostBookmarkClick(post)) },
-                  onPostCommentsClick = {
-                    post.commentsLink?.let { coroutineScope.launch { linkHandler.openLink(it) } }
-                  },
-                  onPostSourceClick = {},
-                  updatePostReadStatus = { updatedReadStatus ->
-                    dispatch(BookmarksEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
-                  },
                   postMetadataConfig = BookmarksPostMetadataConfig,
                   blockImages = blockImages,
                   sharedElementScope = PostSharedElementScope.Bookmarks,
@@ -317,6 +315,13 @@ private fun BookmarksContent(
     contentColor = Color.Unspecified,
   )
 }
+
+private val BookmarksPostMetadataConfig =
+  PostMetadataConfig.DEFAULT.copy(
+    showUnreadIndicator = false,
+    showToggleReadUnreadOption = false,
+    enablePostSource = false,
+  )
 
 @Preview(locale = "en")
 @Composable

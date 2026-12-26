@@ -367,7 +367,26 @@ internal fun resolveViewportInitialMatchIndex(
   return if (firstVisibleOrBelow >= 0) firstVisibleOrBelow else 0
 }
 
-private data class FoldedText(val text: String, val origIndices: IntArray)
+private data class FoldedText(val text: String, val origIndices: IntArray) {
+
+  override fun equals(other: Any?): Boolean {
+    if (this === other) return true
+    if (other == null || this::class != other::class) return false
+
+    other as FoldedText
+
+    if (text != other.text) return false
+    if (!origIndices.contentEquals(other.origIndices)) return false
+
+    return true
+  }
+
+  override fun hashCode(): Int {
+    var result = text.hashCode()
+    result = 31 * result + origIndices.contentHashCode()
+    return result
+  }
+}
 
 internal fun foldForFind(input: String): String = foldForFindWithMapping(input).text
 
