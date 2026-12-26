@@ -160,7 +160,6 @@ import twine.shared.generated.resources.undo
 internal fun HomeScreen(
   viewModel: HomeViewModel,
   feedsViewModel: FeedsViewModel,
-  triggerSync: Boolean,
   openPost: (Int, ResolvedPost) -> Unit,
   openCurrentlyPlaying: () -> Unit,
   modifier: Modifier = Modifier,
@@ -276,12 +275,6 @@ internal fun HomeScreen(
 
   LaunchedEffect(forceShowAllPosts) {
     viewModel.dispatch(HomeEvent.UpdateFeaturedSectionVisibility(visible = !forceShowAllPosts))
-  }
-
-  LaunchedEffect(triggerSync) {
-    if (triggerSync) {
-      viewModel.dispatch(HomeEvent.OnSwipeToRefresh)
-    }
   }
 
   LaunchedEffect(state.activeSource) {

@@ -46,7 +46,6 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
-import dev.sasikanth.rss.reader.bazqux.ui.BAZQUX_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
 import dev.sasikanth.rss.reader.bookmarks.ui.BookmarksScreen
 import dev.sasikanth.rss.reader.commands.MainCommandBridge
@@ -57,17 +56,15 @@ import dev.sasikanth.rss.reader.downloads.DownloadsViewModel
 import dev.sasikanth.rss.reader.downloads.ui.DownloadsScreen
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
-import dev.sasikanth.rss.reader.freshrss.ui.FRESH_RSS_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.groupselection.ui.SELECTED_GROUPS_KEY
 import dev.sasikanth.rss.reader.highlights.HighlightsViewModel
 import dev.sasikanth.rss.reader.highlights.ui.HighlightsScreen
+import dev.sasikanth.rss.reader.home.HomeEvent
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.home.ui.HomePaneContext
 import dev.sasikanth.rss.reader.home.ui.HomeScreen
 import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.MainScreen
-import dev.sasikanth.rss.reader.miniflux.ui.MINIFLUX_LOGIN_SUCCESS_KEY
-import dev.sasikanth.rss.reader.nextcloudnews.ui.NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
@@ -75,7 +72,6 @@ import dev.sasikanth.rss.reader.reader.ui.ReaderScreen
 import dev.sasikanth.rss.reader.search.SearchEvent
 import dev.sasikanth.rss.reader.search.SearchViewModel
 import dev.sasikanth.rss.reader.search.ui.SearchScreen
-import dev.sasikanth.rss.reader.settings.SettingsEvent
 import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.SettingsScreen
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
@@ -155,7 +151,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
         }
       )
   ) { mainRoute ->
-    val triggerSync = mainRoute.triggerSync
     val startTab = mainRoute.startTab
     val feedsViewModel = viewModel { feedsViewModel() }
     val postSharedScope =
@@ -249,6 +244,16 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           homeContent = { openDrawer ->
             val viewModel = viewModel { homeViewModel() }
 
+            LaunchedEffect(viewModel, navigator) {
+              navigator
+                .result(MAIN_TRIGGER_SYNC_KEY)
+                .filter { it }
+                .collect {
+                  navigator.consumeResult(MAIN_TRIGGER_SYNC_KEY)
+                  viewModel.dispatch(HomeEvent.OnSwipeToRefresh)
+                }
+            }
+
             LaunchedEffect(Unit) {
               viewModel.state
                 .map { it.activeSource?.id }
@@ -274,7 +279,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
             HomeScreen(
               viewModel = viewModel,
               feedsViewModel = feedsViewModel,
-              triggerSync = triggerSync,
               openPost = { index, post -> openPost(index, post, FromScreen.Home) },
               openCurrentlyPlaying = openCurrentlyPlaying,
               onMenuClick = openDrawer,
@@ -395,41 +399,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           },
           settingsContent = { goBack ->
             val viewModel = viewModel { settingsViewModel() }
-
-            LaunchedEffect(Unit) {
-              navigator
-                .result(FRESH_RSS_LOGIN_SUCCESS_KEY)
-                .filter { it }
-                .onEach {
-                  viewModel.dispatch(SettingsEvent.TriggerSync)
-                  navigator.consumeResult(FRESH_RSS_LOGIN_SUCCESS_KEY)
-                }
-                .launchIn(this)
-              navigator
-                .result(MINIFLUX_LOGIN_SUCCESS_KEY)
-                .filter { it }
-                .onEach {
-                  viewModel.dispatch(SettingsEvent.TriggerSync)
-                  navigator.consumeResult(MINIFLUX_LOGIN_SUCCESS_KEY)
-                }
-                .launchIn(this)
-              navigator
-                .result(BAZQUX_LOGIN_SUCCESS_KEY)
-                .filter { it }
-                .onEach {
-                  viewModel.dispatch(SettingsEvent.TriggerSync)
-                  navigator.consumeResult(BAZQUX_LOGIN_SUCCESS_KEY)
-                }
-                .launchIn(this)
-              navigator
-                .result(NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY)
-                .filter { it }
-                .onEach {
-                  viewModel.dispatch(SettingsEvent.TriggerSync)
-                  navigator.consumeResult(NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY)
-                }
-                .launchIn(this)
-            }
 
             val selectedSection =
               navigator.backStack.lastOrNull { !it.isBottomSheetOverlay() }.toSettingsSection()
