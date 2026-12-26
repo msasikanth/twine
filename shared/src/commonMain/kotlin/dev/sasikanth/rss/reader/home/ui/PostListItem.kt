@@ -368,7 +368,7 @@ internal fun PostListItem(
           durationMetadata = durationMetadata,
         )
       val barActions =
-        remember(actions) {
+        remember(actions, item.id, item.read) {
           actions.copy(
             onToggleRead = { updated ->
               readStatus = updated

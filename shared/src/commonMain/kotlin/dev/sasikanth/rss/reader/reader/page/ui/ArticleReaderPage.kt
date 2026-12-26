@@ -581,7 +581,7 @@ internal fun ArticleReaderPage(
   }
 
   val articlePlaybackActions =
-    remember(playbackActions) {
+    remember(playbackActions, readerPost.id) {
       playbackActions.copy(
         onSeek = { position ->
           seekSignal++
