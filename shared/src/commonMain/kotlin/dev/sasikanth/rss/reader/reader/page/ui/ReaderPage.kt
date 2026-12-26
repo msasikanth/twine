@@ -221,6 +221,7 @@ internal fun ReaderPage(
 
   val isCurrentPageProvider = remember(pagerState, page) { { pagerState.currentPage == page } }
   val isCurrentPage = pagerState.currentPage == page
+  val isPageSelectionActive = isCurrentPage && !pagerState.isScrollInProgress
   val selectionState = remember(readerPost.id) { SelectionState() }
   var activeHighlightPill by
     remember(readerPost.id) { mutableStateOf<ActiveHighlightPillState?>(null) }
@@ -231,9 +232,12 @@ internal fun ReaderPage(
   val currentOnHighlightCreated by rememberUpdatedState(highlightActions.onHighlightCreate)
   val currentOnColorChange by rememberUpdatedState(highlightActions.onLastUsedColorChange)
 
-  LaunchedEffect(isCurrentPage) {
-    if (!isCurrentPage) {
+  LaunchedEffect(isPageSelectionActive) {
+    if (!isPageSelectionActive) {
       activeHighlightPill = null
+      if (selectionState.selectedTexts.isNotEmpty()) {
+        selectionState.clear()
+      }
     }
   }
 
@@ -281,7 +285,7 @@ internal fun ReaderPage(
                 overlappingIdsToMerge = payload.overlappingHighlightIds,
               )
             activeHighlightPill =
-              ActiveHighlightPillState(highlight = saved, anchorBoundsInWindow = anchorBounds)
+              ActiveHighlightPillState(highlight = saved, selectionBoundsInAnchor = anchorBounds)
             selectionState.clear()
             onSelectionClosed()
           }
@@ -413,6 +417,7 @@ internal fun ReaderPage(
     },
     onDismissActiveHighlightPill = { activeHighlightPill = null },
     onSelectionFeedback = highlightActions.onSelectionFeedback,
+    isSelectionToolbarVisible = isPageSelectionActive,
   ) { updateContentWidth ->
     val pageHostCallbacks =
       remember(hostCallbacks, updateContentWidth) {
