@@ -312,6 +312,7 @@ private fun SettingsServicesContent(
               CloudSyncSettingItem(
                 syncProgress = state.syncProgress,
                 lastSyncedAt = state.lastSyncedAt,
+                signedInService = state.signedInService,
                 availableProviders = cloudStorageProviders,
                 isSubscribed = state.isSubscribed,
                 onSyncClick = onSyncClicked,
@@ -335,6 +336,7 @@ private fun SettingsServicesContent(
               CloudSyncSettingItem(
                 syncProgress = state.syncProgress,
                 lastSyncedAt = state.lastSyncedAt,
+                signedInService = state.signedInService,
                 availableProviders = feedServiceProviders,
                 isSubscribed = state.isSubscribed,
                 onSyncClick = onSyncClicked,
