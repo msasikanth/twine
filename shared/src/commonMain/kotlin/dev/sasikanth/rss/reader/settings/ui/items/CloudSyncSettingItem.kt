@@ -81,7 +81,6 @@ import twine.shared.generated.resources.settingsSyncNextcloudNews
 import twine.shared.generated.resources.settingsSyncSignIn
 import twine.shared.generated.resources.settingsSyncSignOut
 import twine.shared.generated.resources.settingsSyncStatusFailure
-import twine.shared.generated.resources.settingsSyncStatusIdle
 import twine.shared.generated.resources.settingsSyncStatusLocalNetworkRequired
 import twine.shared.generated.resources.settingsSyncStatusSessionExpired
 import twine.shared.generated.resources.settingsSyncStatusSuccess
@@ -173,15 +172,19 @@ internal fun CloudSyncSettingItem(
 
             val statusString =
               when (syncProgress) {
-                SettingsState.SyncProgress.Idle -> stringResource(Res.string.settingsSyncStatusIdle)
                 SettingsState.SyncProgress.Syncing ->
                   stringResource(Res.string.settingsSyncStatusSyncing)
 
-                SettingsState.SyncProgress.Success if (lastSyncedAt != null && isSignedIn) ->
-                  stringResource(
-                    Res.string.settingsSyncStatusSuccess,
-                    lastSyncedAt.formatRelativeTime(),
-                  )
+                SettingsState.SyncProgress.Idle,
+                SettingsState.SyncProgress.Success ->
+                  if (lastSyncedAt != null && isSignedIn) {
+                    stringResource(
+                      Res.string.settingsSyncStatusSuccess,
+                      lastSyncedAt.formatRelativeTime(),
+                    )
+                  } else {
+                    ""
+                  }
 
                 is SettingsState.SyncProgress.Failure ->
                   when {
@@ -191,18 +194,9 @@ internal fun CloudSyncSettingItem(
                       stringResource(Res.string.settingsSyncStatusLocalNetworkRequired)
                     else -> stringResource(Res.string.settingsSyncStatusFailure)
                   }
-
-                else -> {
-                  ""
-                }
               }
 
-            AnimatedVisibility(
-              visible =
-                syncProgress !is SettingsState.SyncProgress.Idle &&
-                  isSignedIn &&
-                  statusString.isNotBlank()
-            ) {
+            AnimatedVisibility(visible = isSignedIn && statusString.isNotBlank()) {
               Text(
                 text = statusString,
                 style = MaterialTheme.typography.bodyMedium,
