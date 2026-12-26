@@ -69,22 +69,12 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import coil3.compose.setSingletonImageLoaderFactory
-import coil3.imageLoader
-import coil3.request.CachePolicy
-import coil3.request.ErrorResult
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.toBitmap
 import dev.sasikanth.rss.reader.MainActivity
 import dev.sasikanth.rss.reader.R
 import dev.sasikanth.rss.reader.ReaderApplication
 import dev.sasikanth.rss.reader.app.Screen
 import dev.sasikanth.rss.reader.core.model.local.WidgetPost
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
-import kotlin.time.Clock
-import kotlin.time.Instant
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class TwineUnreadMediumWidget : GlanceAppWidget() {
 
@@ -121,11 +111,33 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
     }
   }
 
+  override suspend fun providePreview(context: Context, widgetCategory: Int) {
+    val previewData =
+      loadWidgetPreviewData(
+        context = context,
+        maxPosts = NUMBER_OF_UNREAD_POSTS_IN_WIDGET,
+        visiblePostCount = 1,
+        postImageSizePx = 300,
+      )
+
+    provideContent {
+      GlanceTheme {
+        WidgetContent(
+          unreadPosts = previewData.posts,
+          currentIndex = 0,
+          isSubscribed = true,
+          preloadedImages = previewData.bitmaps,
+        )
+      }
+    }
+  }
+
   @Composable
   private fun WidgetContent(
     unreadPosts: List<WidgetPost>,
     currentIndex: Int,
     isSubscribed: Boolean?,
+    preloadedImages: Map<String, Bitmap> = emptyMap(),
   ) {
     val context = LocalContext.current
 
@@ -149,6 +161,7 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
               post = post,
               index = safeIndex,
               count = unreadPosts.size,
+              preloadedImages = preloadedImages,
               onClick = {
                 val readerScreenArgs =
                   ReaderScreenArgs(
@@ -175,7 +188,13 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
   }
 
   @Composable
-  private fun PostContent(post: WidgetPost, index: Int, count: Int, onClick: () -> Unit) {
+  private fun PostContent(
+    post: WidgetPost,
+    index: Int,
+    count: Int,
+    preloadedImages: Map<String, Bitmap> = emptyMap(),
+    onClick: () -> Unit,
+  ) {
     val context = LocalContext.current
 
     Column(modifier = GlanceModifier.fillMaxSize().clickable(onClick)) {
@@ -225,22 +244,33 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
             modifier = GlanceModifier.fillMaxWidth(),
           )
           Spacer(GlanceModifier.defaultWeight())
-          PublisherInfo(post = post)
+          PublisherInfo(post = post, preloadedImages = preloadedImages)
         }
 
         val hasImage = !post.image.isNullOrBlank()
         if (hasImage) {
-          PostImage(url = post.image, modifier = GlanceModifier.size(128.dp).fillMaxHeight())
+          PostImage(
+            url = post.image,
+            preloadedImages = preloadedImages,
+            modifier = GlanceModifier.size(128.dp).fillMaxHeight(),
+          )
         }
       }
     }
   }
 
   @Composable
-  private fun PostImage(url: String?, modifier: GlanceModifier = GlanceModifier) {
+  private fun PostImage(
+    url: String?,
+    preloadedImages: Map<String, Bitmap> = emptyMap(),
+    modifier: GlanceModifier = GlanceModifier,
+  ) {
     val context = LocalContext.current
-    var postImage by remember(url) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(url) { postImage = context.getImage(url = url) }
+    var postImage by
+      remember(url, preloadedImages) { mutableStateOf(url?.let(preloadedImages::get)) }
+    if (postImage == null && !url.isNullOrBlank()) {
+      LaunchedEffect(url) { postImage = context.loadWidgetBitmap(url = url, sizePx = 300) }
+    }
 
     Box(modifier = GlanceModifier.then(modifier).appWidgetInnerCornerRadius(4.dp)) {
       if (postImage != null) {
@@ -255,13 +285,20 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
   }
 
   @Composable
-  private fun PublisherInfo(post: WidgetPost) {
+  private fun PublisherInfo(post: WidgetPost, preloadedImages: Map<String, Bitmap> = emptyMap()) {
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
       // Feed Icon
       Box(modifier = GlanceModifier.size(16.dp)) {
-        var feedIcon by remember(post.feedIcon) { mutableStateOf<Bitmap?>(null) }
-        LaunchedEffect(post.feedIcon) { feedIcon = context.getImage(url = post.feedIcon) }
+        var feedIcon by
+          remember(post.feedIcon, preloadedImages) {
+            mutableStateOf(post.feedIcon?.let(preloadedImages::get))
+          }
+        if (feedIcon == null && !post.feedIcon.isNullOrBlank()) {
+          LaunchedEffect(post.feedIcon) {
+            feedIcon = context.loadWidgetBitmap(url = post.feedIcon, sizePx = 48)
+          }
+        }
 
         if (feedIcon != null) {
           Image(
@@ -290,7 +327,7 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
         maxLines = 1,
       )
 
-      val relativeTime = post.postedOn.formatRelativeTime(context)
+      val relativeTime = post.postedOn.formatWidgetRelativeTime(context)
       if (relativeTime.isNotBlank()) {
         Text(
           text = " \u2022 $relativeTime",
@@ -417,40 +454,6 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
               fontWeight = FontWeight.Medium,
             ),
         )
-      }
-    }
-  }
-
-  private fun Instant.formatRelativeTime(context: Context): String {
-    val now = Clock.System.now()
-    val duration = now - this
-    val seconds = duration.inWholeSeconds
-    val days = duration.inWholeDays
-
-    return when {
-      seconds < 60 -> context.getString(R.string.unit_seconds)
-      seconds < 3600 -> context.getString(R.string.unit_minutes, duration.inWholeMinutes.toInt())
-      seconds < 86400 -> context.getString(R.string.unit_hours, duration.inWholeHours.toInt())
-      days < 7 -> context.getString(R.string.unit_days, days.toInt())
-      else -> "" // Don't show for older posts in widget
-    }
-  }
-
-  private suspend fun Context.getImage(url: String?): Bitmap? {
-    if (url.isNullOrBlank()) return null
-
-    val request =
-      ImageRequest.Builder(this)
-        .size(300)
-        .data(url)
-        .memoryCachePolicy(CachePolicy.ENABLED)
-        .diskCachePolicy(CachePolicy.ENABLED)
-        .build()
-
-    return withContext(Dispatchers.IO) {
-      when (val result = imageLoader.execute(request)) {
-        is ErrorResult -> null
-        is SuccessResult -> result.image.toBitmap()
       }
     }
   }

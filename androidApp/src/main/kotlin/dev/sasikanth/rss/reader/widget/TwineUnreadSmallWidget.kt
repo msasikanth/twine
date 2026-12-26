@@ -70,20 +70,12 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import coil3.compose.setSingletonImageLoaderFactory
-import coil3.imageLoader
-import coil3.request.CachePolicy
-import coil3.request.ErrorResult
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.toBitmap
 import dev.sasikanth.rss.reader.MainActivity
 import dev.sasikanth.rss.reader.R
 import dev.sasikanth.rss.reader.ReaderApplication
 import dev.sasikanth.rss.reader.app.Screen
 import dev.sasikanth.rss.reader.core.model.local.WidgetPost
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class TwineUnreadSmallWidget : GlanceAppWidget() {
 
@@ -112,8 +104,32 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
     }
   }
 
+  override suspend fun providePreview(context: Context, widgetCategory: Int) {
+    val previewData =
+      loadWidgetPreviewData(
+        context = context,
+        maxPosts = NUMBER_OF_UNREAD_POSTS_IN_WIDGET,
+        visiblePostCount = 1,
+        postImageSizePx = 250,
+      )
+
+    provideContent {
+      GlanceTheme {
+        WidgetContent(
+          unreadPosts = previewData.posts,
+          currentIndex = 0,
+          preloadedImages = previewData.bitmaps,
+        )
+      }
+    }
+  }
+
   @Composable
-  private fun WidgetContent(unreadPosts: List<WidgetPost>, currentIndex: Int) {
+  private fun WidgetContent(
+    unreadPosts: List<WidgetPost>,
+    currentIndex: Int,
+    preloadedImages: Map<String, Bitmap> = emptyMap(),
+  ) {
     val context = LocalContext.current
 
     Box(
@@ -133,6 +149,7 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
           post = post,
           index = safeIndex,
           count = unreadPosts.size,
+          preloadedImages = preloadedImages,
           onClick = {
             val readerScreenArgs =
               ReaderScreenArgs(
@@ -154,12 +171,25 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
   }
 
   @Composable
-  private fun PostContent(post: WidgetPost, index: Int, count: Int, onClick: () -> Unit) {
+  private fun PostContent(
+    post: WidgetPost,
+    index: Int,
+    count: Int,
+    preloadedImages: Map<String, Bitmap> = emptyMap(),
+    onClick: () -> Unit,
+  ) {
     val context = LocalContext.current
     val hasImage = !post.image.isNullOrBlank()
-    var postImage by remember(post.image) { mutableStateOf<Bitmap?>(null) }
+    var postImage by
+      remember(post.image, preloadedImages) {
+        mutableStateOf(post.image?.let(preloadedImages::get))
+      }
 
-    LaunchedEffect(post.image) { postImage = context.getImage(url = post.image) }
+    if (postImage == null && hasImage) {
+      LaunchedEffect(post.image) {
+        postImage = context.loadWidgetBitmap(url = post.image, sizePx = 250)
+      }
+    }
 
     Box(modifier = GlanceModifier.fillMaxSize().clickable(onClick)) {
       Column(modifier = GlanceModifier.fillMaxSize()) {
@@ -225,14 +255,28 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
             modifier = GlanceModifier.defaultWeight(),
           ) {
             Box(modifier = GlanceModifier.size(12.dp)) {
-              var feedIcon by remember(post.feedIcon) { mutableStateOf<Bitmap?>(null) }
-              LaunchedEffect(post.feedIcon) { feedIcon = context.getImage(url = post.feedIcon) }
+              var feedIcon by
+                remember(post.feedIcon, preloadedImages) {
+                  mutableStateOf(post.feedIcon?.let(preloadedImages::get))
+                }
+              if (feedIcon == null && !post.feedIcon.isNullOrBlank()) {
+                LaunchedEffect(post.feedIcon) {
+                  feedIcon = context.loadWidgetBitmap(url = post.feedIcon, sizePx = 48)
+                }
+              }
 
               if (feedIcon != null) {
                 Image(
                   provider = ImageProvider(feedIcon!!),
                   contentDescription = null,
                   modifier = GlanceModifier.fillMaxSize().cornerRadius(2.dp),
+                )
+              } else {
+                Image(
+                  provider = ImageProvider(R.drawable.ic_newsstand),
+                  contentDescription = null,
+                  colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurface),
+                  modifier = GlanceModifier.fillMaxSize(),
                 )
               }
             }
@@ -360,25 +404,6 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
               fontWeight = FontWeight.Medium,
             ),
         )
-      }
-    }
-  }
-
-  private suspend fun Context.getImage(url: String?): Bitmap? {
-    if (url.isNullOrBlank()) return null
-
-    val request =
-      ImageRequest.Builder(this)
-        .size(250)
-        .data(url)
-        .memoryCachePolicy(CachePolicy.ENABLED)
-        .diskCachePolicy(CachePolicy.ENABLED)
-        .build()
-
-    return withContext(Dispatchers.IO) {
-      when (val result = imageLoader.execute(request)) {
-        is ErrorResult -> null
-        is SuccessResult -> result.image.toBitmap()
       }
     }
   }

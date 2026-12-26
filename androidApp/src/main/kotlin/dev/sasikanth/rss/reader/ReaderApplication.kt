@@ -132,6 +132,7 @@ class ReaderApplication : Application(), Configuration.Provider {
       enqueuePeriodicFeedsRefresh()
       enqueuePeriodicPostsCleanUp()
       enqueueCloudSyncWorker()
+      GlanceWidgetUpdater.updatePreviews(this@ReaderApplication)
     }
   }
 
