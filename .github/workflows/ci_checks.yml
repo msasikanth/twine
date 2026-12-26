@@ -29,6 +29,9 @@ jobs:
       - name: Check Spotless
         run: ./gradlew spotlessCheck
 
+      - name: Check Compose Rules (Detekt)
+        run: ./gradlew detekt
+
   db-migrations:
     runs-on: ubuntu-latest
     steps:
