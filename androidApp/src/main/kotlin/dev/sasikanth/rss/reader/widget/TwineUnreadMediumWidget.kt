@@ -214,8 +214,10 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
               fontWeight = FontWeight.Medium,
             ),
         )
-        Spacer(GlanceModifier.width(16.dp))
-        PaginationDots(index = index, count = count)
+        if (count > 1) {
+          Spacer(GlanceModifier.width(16.dp))
+          PaginationDots(index = index, count = count)
+        }
         Spacer(GlanceModifier.defaultWeight())
         NavigationButtons(index = index, count = count)
       }
@@ -416,6 +418,8 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
 
   @Composable
   private fun PaginationDots(index: Int, count: Int) {
+    if (count <= 1) return
+
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
       for (i in 0 until minOf(count, 5)) {
