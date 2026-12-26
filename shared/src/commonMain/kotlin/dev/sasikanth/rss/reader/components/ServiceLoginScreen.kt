@@ -77,8 +77,6 @@ import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.settingsSyncSignIn
 
-internal val LoginFieldShape = RoundedCornerShape(50)
-
 @Composable
 internal fun ServiceLoginScreen(
   icon: ImageVector,
@@ -279,3 +277,5 @@ internal fun ServiceLoginScreen(
     }
   }
 }
+
+internal val LoginFieldShape = RoundedCornerShape(50)

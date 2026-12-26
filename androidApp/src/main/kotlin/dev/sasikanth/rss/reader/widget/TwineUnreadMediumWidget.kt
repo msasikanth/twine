@@ -262,8 +262,8 @@ class TwineUnreadMediumWidget : GlanceAppWidget() {
   @Composable
   private fun PostImage(
     url: String?,
-    preloadedImages: Map<String, Bitmap> = emptyMap(),
     modifier: GlanceModifier = GlanceModifier,
+    preloadedImages: Map<String, Bitmap> = emptyMap(),
   ) {
     val context = LocalContext.current
     var postImage by

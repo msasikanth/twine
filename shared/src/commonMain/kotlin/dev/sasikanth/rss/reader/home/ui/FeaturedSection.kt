@@ -61,95 +61,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-internal const val FEATURED_PAGER_VIRTUAL_PAGE_COUNT = 12_000
-
-internal fun featuredPagerPageCount(actualCount: Int): Int =
-  if (actualCount > 1) FEATURED_PAGER_VIRTUAL_PAGE_COUNT else actualCount
-
-internal fun featuredActualIndex(virtualPage: Int, actualCount: Int): Int =
-  when {
-    actualCount <= 0 -> -1
-    actualCount == 1 -> 0
-    else -> ((virtualPage % actualCount) + actualCount) % actualCount
-  }
-
-internal fun featuredInitialPage(actualCount: Int, actualIndex: Int = 0): Int {
-  if (actualCount <= 1) return 0
-  val safeIndex = actualIndex.coerceIn(0, actualCount - 1)
-  val mid = FEATURED_PAGER_VIRTUAL_PAGE_COUNT / 2
-  return mid - (mid % actualCount) + safeIndex
-}
-
-internal fun isFeaturedVirtualPageCentered(virtualPage: Int, actualCount: Int): Boolean {
-  if (actualCount <= 1) return true
-  val margin = (actualCount * 2).coerceAtMost(FEATURED_PAGER_VIRTUAL_PAGE_COUNT / 4)
-  return virtualPage in margin until (FEATURED_PAGER_VIRTUAL_PAGE_COUNT - margin)
-}
-
-internal fun nearestFeaturedVirtualPage(
-  currentVirtualPage: Int,
-  targetActualIndex: Int,
-  actualCount: Int,
-): Int {
-  if (actualCount <= 1) return 0
-  val safeTarget = targetActualIndex.coerceIn(0, actualCount - 1)
-  val basePage =
-    if (isFeaturedVirtualPageCentered(currentVirtualPage, actualCount)) {
-      currentVirtualPage
-    } else {
-      featuredInitialPage(actualCount, actualIndex = 0)
-    }
-  val currentActual = featuredActualIndex(basePage, actualCount)
-  var delta = safeTarget - currentActual
-  if (delta > actualCount / 2) {
-    delta -= actualCount
-  } else if (delta < -(actualCount / 2)) {
-    delta += actualCount
-  }
-  return (basePage + delta).coerceIn(0, FEATURED_PAGER_VIRTUAL_PAGE_COUNT - 1)
-}
-
-internal fun resolveReanchoredFeaturedActualIndex(
-  previousCount: Int,
-  previousActualIndex: Int,
-  previousPostId: String?,
-  newFeaturedPosts: List<FeaturedPostItem>,
-): Int {
-  if (newFeaturedPosts.size <= 1 || previousCount <= 1) return 0
-  if (previousPostId != null) {
-    val keptIndex = newFeaturedPosts.indexOfFirst { it.resolvedPost.id == previousPostId }
-    if (keptIndex >= 0) return keptIndex
-  }
-  return previousActualIndex.coerceIn(0, newFeaturedPosts.lastIndex)
-}
-
-internal fun resolveLoopingIndicatorPosition(
-  virtualPage: Int,
-  pageOffsetFraction: Float,
-  actualCount: Int,
-): Float {
-  if (actualCount <= 1) return 0f
-  val actualPage = featuredActualIndex(virtualPage, actualCount)
-  val lastIndex = actualCount - 1
-  val clampedOffset = pageOffsetFraction.coerceIn(-0.5f, 0.5f)
-  return when {
-    actualPage == lastIndex && clampedOffset > 0f -> lastIndex * (1f - clampedOffset)
-    actualPage == 0 && clampedOffset < 0f -> lastIndex * (-clampedOffset)
-    else -> (actualPage + clampedOffset).coerceIn(0f, lastIndex.toFloat())
-  }
-}
-
-internal fun resolveFeaturedForwardReadIndices(
-  anchorVirtualPage: Int,
-  settledVirtualPage: Int,
-  actualCount: Int,
-): List<Int> {
-  if (actualCount <= 1 || settledVirtualPage <= anchorVirtualPage) return emptyList()
-  val steps = (settledVirtualPage - anchorVirtualPage).coerceAtMost(actualCount - 1)
-  val startVirtualPage = settledVirtualPage - steps
-  return List(steps) { offset -> featuredActualIndex(startVirtualPage + offset, actualCount) }
-}
-
 @Composable
 internal fun FeaturedSection(
   paddingValues: PaddingValues,
@@ -157,7 +68,6 @@ internal fun FeaturedSection(
   pagerState: PagerState,
   postsType: PostsType,
   markAsReadOn: MarkAsReadOn,
-  modifier: Modifier = Modifier,
   markFeaturedPostAsReadOnScroll: (String) -> Unit,
   onItemClick: (ResolvedPost, postIndex: Int) -> Unit,
   onPostBookmarkClick: (ResolvedPost) -> Unit,
@@ -167,6 +77,7 @@ internal fun FeaturedSection(
   hasNonFeaturedPosts: Boolean,
   onMarkAboveAsRead: (ResolvedPost) -> Unit,
   onMarkBelowAsRead: (ResolvedPost) -> Unit,
+  modifier: Modifier = Modifier,
   isProgrammaticScroll: () -> Boolean = { false },
 ) {
   val layoutDirection = LocalLayoutDirection.current
@@ -396,7 +307,96 @@ internal fun FeaturedSection(
   }
 }
 
+internal fun featuredPagerPageCount(actualCount: Int): Int =
+  if (actualCount > 1) FEATURED_PAGER_VIRTUAL_PAGE_COUNT else actualCount
+
+internal fun featuredActualIndex(virtualPage: Int, actualCount: Int): Int =
+  when {
+    actualCount <= 0 -> -1
+    actualCount == 1 -> 0
+    else -> ((virtualPage % actualCount) + actualCount) % actualCount
+  }
+
+internal fun featuredInitialPage(actualCount: Int, actualIndex: Int = 0): Int {
+  if (actualCount <= 1) return 0
+  val safeIndex = actualIndex.coerceIn(0, actualCount - 1)
+  val mid = FEATURED_PAGER_VIRTUAL_PAGE_COUNT / 2
+  return mid - (mid % actualCount) + safeIndex
+}
+
+internal fun isFeaturedVirtualPageCentered(virtualPage: Int, actualCount: Int): Boolean {
+  if (actualCount <= 1) return true
+  val margin = (actualCount * 2).coerceAtMost(FEATURED_PAGER_VIRTUAL_PAGE_COUNT / 4)
+  return virtualPage in margin until (FEATURED_PAGER_VIRTUAL_PAGE_COUNT - margin)
+}
+
+internal fun nearestFeaturedVirtualPage(
+  currentVirtualPage: Int,
+  targetActualIndex: Int,
+  actualCount: Int,
+): Int {
+  if (actualCount <= 1) return 0
+  val safeTarget = targetActualIndex.coerceIn(0, actualCount - 1)
+  val basePage =
+    if (isFeaturedVirtualPageCentered(currentVirtualPage, actualCount)) {
+      currentVirtualPage
+    } else {
+      featuredInitialPage(actualCount, actualIndex = 0)
+    }
+  val currentActual = featuredActualIndex(basePage, actualCount)
+  var delta = safeTarget - currentActual
+  if (delta > actualCount / 2) {
+    delta -= actualCount
+  } else if (delta < -(actualCount / 2)) {
+    delta += actualCount
+  }
+  return (basePage + delta).coerceIn(0, FEATURED_PAGER_VIRTUAL_PAGE_COUNT - 1)
+}
+
+internal fun resolveReanchoredFeaturedActualIndex(
+  previousCount: Int,
+  previousActualIndex: Int,
+  previousPostId: String?,
+  newFeaturedPosts: List<FeaturedPostItem>,
+): Int {
+  if (newFeaturedPosts.size <= 1 || previousCount <= 1) return 0
+  if (previousPostId != null) {
+    val keptIndex = newFeaturedPosts.indexOfFirst { it.resolvedPost.id == previousPostId }
+    if (keptIndex >= 0) return keptIndex
+  }
+  return previousActualIndex.coerceIn(0, newFeaturedPosts.lastIndex)
+}
+
+internal fun resolveLoopingIndicatorPosition(
+  virtualPage: Int,
+  pageOffsetFraction: Float,
+  actualCount: Int,
+): Float {
+  if (actualCount <= 1) return 0f
+  val actualPage = featuredActualIndex(virtualPage, actualCount)
+  val lastIndex = actualCount - 1
+  val clampedOffset = pageOffsetFraction.coerceIn(-0.5f, 0.5f)
+  return when {
+    actualPage == lastIndex && clampedOffset > 0f -> lastIndex * (1f - clampedOffset)
+    actualPage == 0 && clampedOffset < 0f -> lastIndex * (-clampedOffset)
+    else -> (actualPage + clampedOffset).coerceIn(0f, lastIndex.toFloat())
+  }
+}
+
+internal fun resolveFeaturedForwardReadIndices(
+  anchorVirtualPage: Int,
+  settledVirtualPage: Int,
+  actualCount: Int,
+): List<Int> {
+  if (actualCount <= 1 || settledVirtualPage <= anchorVirtualPage) return emptyList()
+  val steps = (settledVirtualPage - anchorVirtualPage).coerceAtMost(actualCount - 1)
+  val startVirtualPage = settledVirtualPage - steps
+  return List(steps) { offset -> featuredActualIndex(startVirtualPage + offset, actualCount) }
+}
+
 private fun calculateContentAlpha(pageOffset: Float): Float {
   val offsetAbsolute = minOf(1f, pageOffset.absoluteValue)
   return EaseInSine.transform(offsetAbsolute.inverse())
 }
+
+internal const val FEATURED_PAGER_VIRTUAL_PAGE_COUNT = 12_000

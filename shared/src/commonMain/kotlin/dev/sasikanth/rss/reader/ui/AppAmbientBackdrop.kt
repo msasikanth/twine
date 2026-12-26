@@ -70,7 +70,278 @@ import dev.sasikanth.rss.reader.utils.disableAnimation
 import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import kotlin.math.floor
 
-private const val HOME_AMBIENT_MAX_ALPHA = 0.75f
+@Composable
+internal fun rememberAppAmbientBackdropController(): AppAmbientBackdropController = remember {
+  AppAmbientBackdropController()
+}
+
+@Composable
+internal fun AppAmbientBackdropLayer(
+  controller: AppAmbientBackdropController,
+  isDarkTheme: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  val shouldBlockImage = LocalBlockImage.current
+  val blurEffect = rememberAmbientBlurEffect()
+  val colorFilter = rememberAmbientImageColorFilter()
+  val rootSizeClass = LocalRootWindowSizeClass.current
+  val statusBarTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val backdropHeight =
+    statusBarTopInset +
+      if (rootSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
+        360.dp
+      } else {
+        320.dp
+      }
+
+  val loadedImageUrls = remember { mutableStateMapOf<String, Unit>() }
+  val canBlur =
+    shouldRenderBlurredBackdrop(
+      canBlur = canBlurImage,
+      hasBlurEffect = blurEffect != null,
+      imageUrl = "placeholder",
+      blockImages = shouldBlockImage,
+    )
+
+  val candidateEntries by
+    remember(controller, isDarkTheme) {
+      derivedStateOf {
+        val urls = LinkedHashMap<String, AmbientSourceEntry>()
+        for (entry in controller.homeEntries) {
+          val url = entry.spec.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+          if (url != null) {
+            urls[url] = entry
+          }
+        }
+        for (entry in controller.readerEntries) {
+          val url = entry.spec.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+          if (url != null) {
+            urls[url] = entry
+          }
+        }
+        val pending = controller.pendingReaderPost
+        if (pending != null) {
+          val pendingSpec = pending.resolveReaderAmbientBackdropSpec(isDarkTheme = isDarkTheme)
+          val url = pendingSpec.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+          if (url != null && !urls.containsKey(url)) {
+            urls[url] = AmbientSourceEntry(page = 0, postId = pending.id, spec = pendingSpec)
+          }
+        }
+        urls.keys.toList()
+      }
+    }
+
+  val allowAnyTonalFallback by
+    remember(controller, isDarkTheme) {
+      derivedStateOf {
+        controller.homeEntries.any { it.spec.allowTonalFallback } ||
+          controller.readerEntries.any { it.spec.allowTonalFallback } ||
+          controller.pendingReaderPost
+            ?.resolveReaderAmbientBackdropSpec(isDarkTheme = isDarkTheme)
+            ?.allowTonalFallback == true
+      }
+    }
+
+  val computeCompositeState =
+    remember(controller, isDarkTheme, canBlur) {
+      {
+        val hw = controller.homeEffectiveWeight
+        val homeTargets =
+          if (hw > 0f && controller.homeEntries.isNotEmpty()) {
+            buildPagerTargets(
+              entries = controller.homeEntries,
+              exactPage = controller.homeExactPageProvider(),
+              scrollVisibilityForPost = { controller.homeScrollVisibilityProvider() },
+              canBlur = canBlur,
+              isImageLoaded = { url -> loadedImageUrls.containsKey(url) },
+            )
+          } else {
+            emptyList()
+          }
+
+        val rw = controller.readerEffectiveWeight
+        val readerTargets =
+          if (rw > 0f) {
+            if (controller.readerEntries.isNotEmpty()) {
+              buildPagerTargets(
+                entries = controller.readerEntries,
+                exactPage = controller.readerExactPageProvider(),
+                scrollVisibilityForPost = { postId ->
+                  controller.readerScrollVisibilityProviders[postId]?.invoke() ?: 1f
+                },
+                canBlur = canBlur,
+                isImageLoaded = { url -> loadedImageUrls.containsKey(url) },
+              )
+            } else {
+              val pending = controller.pendingReaderPost
+              if (pending != null) {
+                val spec = pending.resolveReaderAmbientBackdropSpec(isDarkTheme = isDarkTheme)
+                val url = spec.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+                val canRenderImage = canBlur && url != null
+                val isLoaded = canRenderImage && loadedImageUrls.containsKey(url)
+                listOf(
+                  AmbientLayerTarget(
+                    imageUrl = url,
+                    blurredAlpha = if (canRenderImage) spec.maxAlpha else 0f,
+                    fallbackAlpha = if (spec.allowTonalFallback && !isLoaded) spec.maxAlpha else 0f,
+                  )
+                )
+              } else {
+                emptyList()
+              }
+            }
+          } else {
+            emptyList()
+          }
+
+        resolveAmbientCompositeState(
+          homeWeight = hw,
+          homeTargets = homeTargets,
+          readerWeight = rw,
+          readerTargets = readerTargets,
+        )
+      }
+    }
+
+  val hasVisibleBlurredContent =
+    remember(computeCompositeState) {
+      {
+        val state = computeCompositeState()
+        state.containerBlurredAlpha > 0.001f &&
+          state.layers.any { it.alpha > 0.001f && loadedImageUrls.containsKey(it.imageUrl) }
+      }
+    }
+
+  val effectiveBlurredAlphaProvider =
+    remember(computeCompositeState, hasVisibleBlurredContent) {
+      {
+        if (hasVisibleBlurredContent()) {
+          computeCompositeState().containerBlurredAlpha
+        } else {
+          0f
+        }
+      }
+    }
+
+  val fallbackAlphaProvider =
+    remember(computeCompositeState) { { computeCompositeState().fallbackAlpha } }
+
+  val colorScheme = AppTheme.colorScheme
+
+  Box(modifier = modifier.fillMaxWidth().height(backdropHeight).clipToBounds()) {
+    if (canBlur && blurEffect != null && candidateEntries.isNotEmpty()) {
+      Box(
+        modifier =
+          Modifier.matchParentSize().drawWithCache {
+            val scrimMask =
+              smoothVerticalFade(
+                color = Color.White,
+                startY = size.height * 0.45f,
+                endY = size.height.coerceAtLeast(1f),
+                reversed = true,
+              )
+            var lastBackdrop = Color.Unspecified
+            var cachedScrimFilter: ColorFilter? = null
+            onDrawWithContent {
+              val alphaValue = effectiveBlurredAlphaProvider().coerceIn(0f, 1f)
+              if (alphaValue <= 0.001f) {
+                return@onDrawWithContent
+              }
+              drawContent()
+              val backdrop = colorScheme.backdrop
+              if (alphaValue < 0.999f) {
+                drawRect(color = backdrop, alpha = 1f - alphaValue)
+              }
+              val scrimFilter =
+                if (backdrop == lastBackdrop) {
+                  cachedScrimFilter
+                } else {
+                  lastBackdrop = backdrop
+                  ColorFilter.tint(backdrop).also { cachedScrimFilter = it }
+                }
+              drawRect(brush = scrimMask, colorFilter = scrimFilter)
+            }
+          }
+      ) {
+        AmbientBlurredBackdrop(
+          blurEffect = blurEffect,
+          hasVisibleContent = hasVisibleBlurredContent,
+          applyBottomScrim = false,
+          modifier = Modifier.matchParentSize(),
+        ) {
+          for (imageUrl in candidateEntries) {
+            key(imageUrl) {
+              val imageAlphaProvider =
+                remember(imageUrl, computeCompositeState) {
+                  { computeCompositeState().imageAlphaForUrl(imageUrl) }
+                }
+              val onLoad = remember(imageUrl) { { loadedImageUrls[imageUrl] = Unit } }
+
+              DisposableEffect(imageUrl) { onDispose { loadedImageUrls.remove(imageUrl) } }
+
+              AppAmbientBackdropImage(
+                imageUrl = imageUrl,
+                imageAlphaProvider = imageAlphaProvider,
+                colorFilter = colorFilter,
+                onLoad = onLoad,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    if (allowAnyTonalFallback) {
+      AmbientTonalFallbackBackdrop(
+        alphaProvider = fallbackAlphaProvider,
+        modifier = Modifier.matchParentSize(),
+      )
+    }
+  }
+}
+
+@Composable
+private fun BoxScope.AppAmbientBackdropImage(
+  imageUrl: String,
+  imageAlphaProvider: () -> Float,
+  colorFilter: ColorFilter,
+  onLoad: () -> Unit,
+) {
+  val context = LocalPlatformContext.current
+  val model =
+    remember(context, imageUrl) {
+      val memoryCacheKey = "$imageUrl#${AmbientBlurImageSize.width}x${AmbientBlurImageSize.height}"
+      ImageRequest.Builder(context)
+        .data(imageUrl)
+        .size(AmbientBlurImageSize)
+        .diskCacheKey(imageUrl)
+        .memoryCacheKey(memoryCacheKey)
+        .disableAnimation()
+        .crossfade(false)
+        .build()
+    }
+  val onState =
+    remember(onLoad) {
+      { state: AsyncImagePainter.State ->
+        if (state is AsyncImagePainter.State.Success) {
+          onLoad()
+        }
+      }
+    }
+
+  CoilAsyncImage(
+    model = model,
+    modifier =
+      Modifier.matchParentSize().graphicsLayer {
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+        alpha = imageAlphaProvider()
+      },
+    contentDescription = null,
+    contentScale = widthBiasedScale,
+    colorFilter = colorFilter,
+    onState = onState,
+  )
+}
 
 @Immutable
 internal sealed interface DynamicColorTarget {
@@ -436,239 +707,6 @@ private fun blendOptionalSeedColors(from: Color?, to: Color?, progress: Float): 
   }
 }
 
-internal val LocalAppAmbientBackdropController =
-  staticCompositionLocalOf<AppAmbientBackdropController?> { null }
-
-@Composable
-internal fun rememberAppAmbientBackdropController(): AppAmbientBackdropController = remember {
-  AppAmbientBackdropController()
-}
-
-@Composable
-internal fun AppAmbientBackdropLayer(
-  controller: AppAmbientBackdropController,
-  isDarkTheme: Boolean,
-  modifier: Modifier = Modifier,
-) {
-  val shouldBlockImage = LocalBlockImage.current
-  val blurEffect = rememberAmbientBlurEffect()
-  val colorFilter = rememberAmbientImageColorFilter()
-  val rootSizeClass = LocalRootWindowSizeClass.current
-  val statusBarTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-  val backdropHeight =
-    statusBarTopInset +
-      if (rootSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
-        360.dp
-      } else {
-        320.dp
-      }
-
-  val loadedImageUrls = remember { mutableStateMapOf<String, Unit>() }
-  val canBlur =
-    shouldRenderBlurredBackdrop(
-      canBlur = canBlurImage,
-      hasBlurEffect = blurEffect != null,
-      imageUrl = "placeholder",
-      blockImages = shouldBlockImage,
-    )
-
-  val candidateEntries by
-    remember(controller, isDarkTheme) {
-      derivedStateOf {
-        val urls = LinkedHashMap<String, AmbientSourceEntry>()
-        for (entry in controller.homeEntries) {
-          val url = entry.spec.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
-          if (url != null) {
-            urls[url] = entry
-          }
-        }
-        for (entry in controller.readerEntries) {
-          val url = entry.spec.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
-          if (url != null) {
-            urls[url] = entry
-          }
-        }
-        val pending = controller.pendingReaderPost
-        if (pending != null) {
-          val pendingSpec = pending.resolveReaderAmbientBackdropSpec(isDarkTheme = isDarkTheme)
-          val url = pendingSpec.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
-          if (url != null && !urls.containsKey(url)) {
-            urls[url] = AmbientSourceEntry(page = 0, postId = pending.id, spec = pendingSpec)
-          }
-        }
-        urls.keys.toList()
-      }
-    }
-
-  val allowAnyTonalFallback by
-    remember(controller, isDarkTheme) {
-      derivedStateOf {
-        controller.homeEntries.any { it.spec.allowTonalFallback } ||
-          controller.readerEntries.any { it.spec.allowTonalFallback } ||
-          controller.pendingReaderPost
-            ?.resolveReaderAmbientBackdropSpec(isDarkTheme = isDarkTheme)
-            ?.allowTonalFallback == true
-      }
-    }
-
-  val computeCompositeState =
-    remember(controller, isDarkTheme, canBlur) {
-      {
-        val hw = controller.homeEffectiveWeight
-        val homeTargets =
-          if (hw > 0f && controller.homeEntries.isNotEmpty()) {
-            buildPagerTargets(
-              entries = controller.homeEntries,
-              exactPage = controller.homeExactPageProvider(),
-              scrollVisibilityForPost = { controller.homeScrollVisibilityProvider() },
-              canBlur = canBlur,
-              isImageLoaded = { url -> loadedImageUrls.containsKey(url) },
-            )
-          } else {
-            emptyList()
-          }
-
-        val rw = controller.readerEffectiveWeight
-        val readerTargets =
-          if (rw > 0f) {
-            if (controller.readerEntries.isNotEmpty()) {
-              buildPagerTargets(
-                entries = controller.readerEntries,
-                exactPage = controller.readerExactPageProvider(),
-                scrollVisibilityForPost = { postId ->
-                  controller.readerScrollVisibilityProviders[postId]?.invoke() ?: 1f
-                },
-                canBlur = canBlur,
-                isImageLoaded = { url -> loadedImageUrls.containsKey(url) },
-              )
-            } else {
-              val pending = controller.pendingReaderPost
-              if (pending != null) {
-                val spec = pending.resolveReaderAmbientBackdropSpec(isDarkTheme = isDarkTheme)
-                val url = spec.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
-                val canRenderImage = canBlur && url != null
-                val isLoaded = canRenderImage && loadedImageUrls.containsKey(url)
-                listOf(
-                  AmbientLayerTarget(
-                    imageUrl = url,
-                    blurredAlpha = if (canRenderImage) spec.maxAlpha else 0f,
-                    fallbackAlpha = if (spec.allowTonalFallback && !isLoaded) spec.maxAlpha else 0f,
-                  )
-                )
-              } else {
-                emptyList()
-              }
-            }
-          } else {
-            emptyList()
-          }
-
-        resolveAmbientCompositeState(
-          homeWeight = hw,
-          homeTargets = homeTargets,
-          readerWeight = rw,
-          readerTargets = readerTargets,
-        )
-      }
-    }
-
-  val hasVisibleBlurredContent =
-    remember(computeCompositeState) {
-      {
-        val state = computeCompositeState()
-        state.containerBlurredAlpha > 0.001f &&
-          state.layers.any { it.alpha > 0.001f && loadedImageUrls.containsKey(it.imageUrl) }
-      }
-    }
-
-  val effectiveBlurredAlphaProvider =
-    remember(computeCompositeState, hasVisibleBlurredContent) {
-      {
-        if (hasVisibleBlurredContent()) {
-          computeCompositeState().containerBlurredAlpha
-        } else {
-          0f
-        }
-      }
-    }
-
-  val fallbackAlphaProvider =
-    remember(computeCompositeState) { { computeCompositeState().fallbackAlpha } }
-
-  val colorScheme = AppTheme.colorScheme
-
-  Box(modifier = modifier.fillMaxWidth().height(backdropHeight).clipToBounds()) {
-    if (canBlur && blurEffect != null && candidateEntries.isNotEmpty()) {
-      Box(
-        modifier =
-          Modifier.matchParentSize().drawWithCache {
-            val scrimMask =
-              smoothVerticalFade(
-                color = Color.White,
-                startY = size.height * 0.45f,
-                endY = size.height.coerceAtLeast(1f),
-                reversed = true,
-              )
-            var lastBackdrop = Color.Unspecified
-            var cachedScrimFilter: ColorFilter? = null
-            onDrawWithContent {
-              val alphaValue = effectiveBlurredAlphaProvider().coerceIn(0f, 1f)
-              if (alphaValue <= 0.001f) {
-                return@onDrawWithContent
-              }
-              drawContent()
-              val backdrop = colorScheme.backdrop
-              if (alphaValue < 0.999f) {
-                drawRect(color = backdrop, alpha = 1f - alphaValue)
-              }
-              val scrimFilter =
-                if (backdrop == lastBackdrop) {
-                  cachedScrimFilter
-                } else {
-                  lastBackdrop = backdrop
-                  ColorFilter.tint(backdrop).also { cachedScrimFilter = it }
-                }
-              drawRect(brush = scrimMask, colorFilter = scrimFilter)
-            }
-          }
-      ) {
-        AmbientBlurredBackdrop(
-          blurEffect = blurEffect,
-          hasVisibleContent = hasVisibleBlurredContent,
-          applyBottomScrim = false,
-          modifier = Modifier.matchParentSize(),
-        ) {
-          for (imageUrl in candidateEntries) {
-            key(imageUrl) {
-              val imageAlphaProvider =
-                remember(imageUrl, computeCompositeState) {
-                  { computeCompositeState().imageAlphaForUrl(imageUrl) }
-                }
-              val onLoad = remember(imageUrl) { { loadedImageUrls[imageUrl] = Unit } }
-
-              DisposableEffect(imageUrl) { onDispose { loadedImageUrls.remove(imageUrl) } }
-
-              AppAmbientBackdropImage(
-                imageUrl = imageUrl,
-                imageAlphaProvider = imageAlphaProvider,
-                colorFilter = colorFilter,
-                onLoad = onLoad,
-              )
-            }
-          }
-        }
-      }
-    }
-
-    if (allowAnyTonalFallback) {
-      AmbientTonalFallbackBackdrop(
-        alphaProvider = fallbackAlphaProvider,
-        modifier = Modifier.matchParentSize(),
-      )
-    }
-  }
-}
-
 private fun buildPagerTargets(
   entries: List<AmbientSourceEntry>,
   exactPage: Float,
@@ -707,45 +745,6 @@ private fun buildPagerTargets(
   }
 }
 
-@Composable
-private fun BoxScope.AppAmbientBackdropImage(
-  imageUrl: String,
-  imageAlphaProvider: () -> Float,
-  colorFilter: ColorFilter,
-  onLoad: () -> Unit,
-) {
-  val context = LocalPlatformContext.current
-  val model =
-    remember(context, imageUrl) {
-      val memoryCacheKey = "$imageUrl#${AmbientBlurImageSize.width}x${AmbientBlurImageSize.height}"
-      ImageRequest.Builder(context)
-        .data(imageUrl)
-        .size(AmbientBlurImageSize)
-        .diskCacheKey(imageUrl)
-        .memoryCacheKey(memoryCacheKey)
-        .disableAnimation()
-        .crossfade(false)
-        .build()
-    }
-  val onState =
-    remember(onLoad) {
-      { state: AsyncImagePainter.State ->
-        if (state is AsyncImagePainter.State.Success) {
-          onLoad()
-        }
-      }
-    }
-
-  CoilAsyncImage(
-    model = model,
-    modifier =
-      Modifier.matchParentSize().graphicsLayer {
-        compositingStrategy = CompositingStrategy.ModulateAlpha
-        alpha = imageAlphaProvider()
-      },
-    contentDescription = null,
-    contentScale = widthBiasedScale,
-    colorFilter = colorFilter,
-    onState = onState,
-  )
-}
+private const val HOME_AMBIENT_MAX_ALPHA = 0.75f
+internal val LocalAppAmbientBackdropController =
+  staticCompositionLocalOf<AppAmbientBackdropController?> { null }

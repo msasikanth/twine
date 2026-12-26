@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -147,25 +148,6 @@ import twine.shared.generated.resources.feedGroupFeeds
 import twine.shared.generated.resources.feedsSearchHint
 import twine.shared.generated.resources.searchNoResults
 
-private val FilterTileShape = SmoothRoundedCornerShape(16.dp)
-
-private enum class ContentFilterSheetStep {
-  Editor,
-  Sources,
-}
-
-private val TargetsSaver =
-  listSaver<Set<BlockedWordTarget>, String>(
-    save = { listOf(encodeBlockedWordTargets(it)) },
-    restore = { decodeBlockedWordTargets(it.firstOrNull()) },
-  )
-
-private val StringSetSaver =
-  listSaver<Set<String>, String>(
-    save = { listOf(encodeScopeIds(it)) },
-    restore = { decodeScopeIds(it.firstOrNull()) },
-  )
-
 @Composable
 internal fun ContentFilterEditorSheet(
   requestKey: Long,
@@ -175,7 +157,7 @@ internal fun ContentFilterEditorSheet(
   initialGroupIds: Set<String>,
   initialIsGlobal: Boolean,
   sources: Flow<PagingData<Source>>,
-  onSearchQueryChanged: (String) -> Unit,
+  onSearchQueryChange: (String) -> Unit,
   sourceNames: ImmutableMap<String, String>,
   onSave:
     (
@@ -188,6 +170,7 @@ internal fun ContentFilterEditorSheet(
       groupIds: Set<String>,
     ) -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   val isEditing = initialFilter != null
@@ -262,6 +245,7 @@ internal fun ContentFilterEditorSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
     contentWindowInsets = {
@@ -496,7 +480,7 @@ internal fun ContentFilterEditorSheet(
         }
         ContentFilterSheetStep.Sources -> {
           ContentFilterSourcesStep(
-            onSearchQueryChanged = onSearchQueryChanged,
+            onSearchQueryChange = onSearchQueryChange,
             sourceItems = sourceItems,
             listState = sourcePickerListState,
             initialIsGlobal = isGlobal,
@@ -524,8 +508,38 @@ internal fun ContentFilterEditorSheet(
 }
 
 @Composable
+internal fun formatScopeSummary(
+  feedIds: Set<String>,
+  groupIds: Set<String>,
+  sourceNames: Map<String, String>,
+): String? {
+  val allIds = (groupIds + feedIds).toList()
+  if (allIds.isEmpty()) return null
+
+  val resolvedNames = allIds.mapNotNull { sourceNames[it] }
+  val unresolvedCount = allIds.size - resolvedNames.size
+  return when {
+    resolvedNames.isEmpty() ->
+      pluralStringResource(Res.plurals.feedGroupFeeds, allIds.size, allIds.size)
+    resolvedNames.size <= 2 && unresolvedCount == 0 -> resolvedNames.joinToString(", ")
+    resolvedNames.size >= 2 ->
+      stringResource(
+        Res.string.contentFilterSourcesSelectedMore,
+        resolvedNames.take(2).joinToString(", "),
+        allIds.size - 2,
+      )
+    else ->
+      stringResource(
+        Res.string.contentFilterSourcesSelectedMore,
+        resolvedNames.first(),
+        unresolvedCount,
+      )
+  }
+}
+
+@Composable
 private fun ContentFilterSourcesStep(
-  onSearchQueryChanged: (String) -> Unit,
+  onSearchQueryChange: (String) -> Unit,
   sourceItems: LazyPagingItems<Source>,
   listState: LazyListState,
   initialIsGlobal: Boolean,
@@ -558,8 +572,10 @@ private fun ContentFilterSourcesStep(
   val isSearching = trimmedQuery.isNotEmpty()
   val activeListState = listState
 
-  LaunchedEffect(trimmedQuery) { onSearchQueryChanged(trimmedQuery) }
-  DisposableEffect(Unit) { onDispose { onSearchQueryChanged("") } }
+  val currentOnSearchQueryChanged by rememberUpdatedState(onSearchQueryChange)
+
+  LaunchedEffect(trimmedQuery) { currentOnSearchQueryChanged(trimmedQuery) }
+  DisposableEffect(Unit) { onDispose { currentOnSearchQueryChanged("") } }
 
   Column(modifier = Modifier.fillMaxWidth()) {
     Text(
@@ -891,6 +907,11 @@ private fun TargetToggleTile(
   }
 }
 
+private enum class ContentFilterSheetStep {
+  Editor,
+  Sources,
+}
+
 private fun toggleTarget(
   current: Set<BlockedWordTarget>,
   target: BlockedWordTarget,
@@ -902,32 +923,14 @@ private fun toggleTarget(
   }
 }
 
-@Composable
-internal fun formatScopeSummary(
-  feedIds: Set<String>,
-  groupIds: Set<String>,
-  sourceNames: Map<String, String>,
-): String? {
-  val allIds = (groupIds + feedIds).toList()
-  if (allIds.isEmpty()) return null
-
-  val resolvedNames = allIds.mapNotNull { sourceNames[it] }
-  val unresolvedCount = allIds.size - resolvedNames.size
-  return when {
-    resolvedNames.isEmpty() ->
-      pluralStringResource(Res.plurals.feedGroupFeeds, allIds.size, allIds.size)
-    resolvedNames.size <= 2 && unresolvedCount == 0 -> resolvedNames.joinToString(", ")
-    resolvedNames.size >= 2 ->
-      stringResource(
-        Res.string.contentFilterSourcesSelectedMore,
-        resolvedNames.take(2).joinToString(", "),
-        allIds.size - 2,
-      )
-    else ->
-      stringResource(
-        Res.string.contentFilterSourcesSelectedMore,
-        resolvedNames.first(),
-        unresolvedCount,
-      )
-  }
-}
+private val FilterTileShape = SmoothRoundedCornerShape(16.dp)
+private val TargetsSaver =
+  listSaver<Set<BlockedWordTarget>, String>(
+    save = { listOf(encodeBlockedWordTargets(it)) },
+    restore = { decodeBlockedWordTargets(it.firstOrNull()) },
+  )
+private val StringSetSaver =
+  listSaver<Set<String>, String>(
+    save = { listOf(encodeScopeIds(it)) },
+    restore = { decodeScopeIds(it.firstOrNull()) },
+  )

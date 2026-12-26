@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.home.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -117,14 +118,6 @@ import twine.shared.generated.resources.share
 import twine.shared.generated.resources.shareLinkCopied
 import twine.shared.generated.resources.unBookmark
 
-@Immutable
-internal data class PostActionLabels(
-  val comments: String,
-  val bookmark: String,
-  val unBookmark: String,
-  val moreMenuOptions: String,
-)
-
 @Composable
 internal fun rememberPostActionLabels(): PostActionLabels {
   val comments = stringResource(Res.string.comments)
@@ -139,32 +132,6 @@ internal fun rememberPostActionLabels(): PostActionLabels {
       moreMenuOptions = moreMenuOptions,
     )
   }
-}
-
-@Immutable
-internal sealed interface PostDurationMetadata {
-  data object None : PostDurationMetadata
-
-  data class ReadingTime(val minutes: Int) : PostDurationMetadata
-
-  data class AudioDuration(val durationMs: Long) : PostDurationMetadata
-}
-
-internal fun ResolvedPost.resolveDurationMetadata(
-  readingTimeOverride: Int? = null
-): PostDurationMetadata {
-  if (!audioUrl.isNullOrBlank()) {
-    return if (audioDuration > 0L) {
-      PostDurationMetadata.AudioDuration(audioDuration)
-    } else {
-      PostDurationMetadata.None
-    }
-  }
-  if (UrlUtils.videoProviderName(link) != null) {
-    return PostDurationMetadata.None
-  }
-  val minutes = readingTimeOverride ?: feedContentReadingTime ?: 0
-  return if (minutes > 0) PostDurationMetadata.ReadingTime(minutes) else PostDurationMetadata.None
 }
 
 @Composable
@@ -201,30 +168,16 @@ internal fun rememberAudioDownloadActionState(
 
 @Composable
 internal fun PostActionBar(
-  feedName: String,
-  feedIcon: String,
-  feedHomepageLink: String,
-  showFeedFavIcon: Boolean,
-  postRead: Boolean,
-  postRelativeTimestamp: String,
-  postLink: String,
-  postBookmarked: Boolean,
-  commentsLink: String?,
-  postDurationMetadata: PostDurationMetadata = PostDurationMetadata.None,
-  onBookmarkClick: () -> Unit,
-  onCommentsClick: () -> Unit,
-  onTogglePostReadClick: () -> Unit,
+  sourceSummary: PostSourceSummary,
+  actions: PostItemActions,
   modifier: Modifier = Modifier,
   showDropdown: Boolean = false,
   alwaysShowMarkAsUnread: Boolean = false,
   hideMarkAsOptions: Boolean = false,
   onDropdownChange: (Boolean) -> Unit = {},
   config: PostMetadataConfig = PostMetadataConfig.DEFAULT,
-  onSourceClick: () -> Unit,
   actionLabels: PostActionLabels? = null,
   unreadIndicatorCutoutColor: (() -> Color)? = null,
-  onMarkAboveAsRead: (() -> Unit)? = null,
-  onMarkBelowAsRead: (() -> Unit)? = null,
   audioDownloadStatus: AudioDownloadStatus? = null,
   onAudioDownloadAction: (() -> Unit)? = null,
   audioFileSizeLabel: String? = null,
@@ -239,13 +192,13 @@ internal fun PostActionBar(
             .widthIn(max = 120.dp)
             .heightIn(min = IconButtonSize.Small.containerSize)
             .clearAndSetSemantics {},
-        feedName = feedName,
-        feedIcon = feedIcon,
-        feedHomepageLink = feedHomepageLink,
-        showFeedFavIcon = showFeedFavIcon,
+        feedName = sourceSummary.feedName,
+        feedIcon = sourceSummary.feedIcon,
+        feedHomepageLink = sourceSummary.feedHomepageLink,
+        showFeedFavIcon = sourceSummary.showFeedFavIcon,
         config = config,
-        postRead = postRead,
-        onSourceClick = onSourceClick,
+        postRead = sourceSummary.postRead,
+        onSourceClick = actions.onSourceClick,
         unreadIndicatorCutoutColor = unreadIndicatorCutoutColor,
       )
 
@@ -261,23 +214,22 @@ internal fun PostActionBar(
         modifier = Modifier.clearAndSetSemantics {},
         style = MaterialTheme.typography.labelMedium,
         maxLines = 1,
-        text = postRelativeTimestamp,
+        text = sourceSummary.postRelativeTimestamp,
         color = { colorScheme.outline },
         textAlign = TextAlign.Start,
         overflow = TextOverflow.Ellipsis,
       )
 
       val durationLabel =
-        when (postDurationMetadata) {
+        when (val duration = sourceSummary.durationMetadata) {
           PostDurationMetadata.None -> null
           is PostDurationMetadata.ReadingTime ->
-            if (postDurationMetadata.minutes > 0) {
-              stringResource(Res.string.readingTimeEstimate, postDurationMetadata.minutes)
+            if (duration.minutes > 0) {
+              stringResource(Res.string.readingTimeEstimate, duration.minutes)
             } else {
               null
             }
-          is PostDurationMetadata.AudioDuration ->
-            formatCompactDuration(postDurationMetadata.durationMs)
+          is PostDurationMetadata.AudioDuration -> formatCompactDuration(duration.durationMs)
         }
       if (durationLabel != null) {
         Text(
@@ -326,21 +278,21 @@ internal fun PostActionBar(
     }
 
     PostActions(
-      postLink = postLink,
-      postBookmarked = postBookmarked,
-      postRead = postRead,
+      postLink = sourceSummary.postLink,
+      postBookmarked = sourceSummary.postBookmarked,
+      postRead = sourceSummary.postRead,
       config = config,
-      commentsLink = commentsLink,
+      commentsLink = sourceSummary.commentsLink,
       showDropdown = showDropdown,
       alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
       hideMarkAsOptions = hideMarkAsOptions,
       onDropdownChange = onDropdownChange,
-      onBookmarkClick = onBookmarkClick,
-      onCommentsClick = onCommentsClick,
-      togglePostReadClick = onTogglePostReadClick,
+      onBookmarkClick = actions.onBookmarkClick,
+      onCommentsClick = actions.onCommentsClick,
+      togglePostReadClick = { actions.onToggleRead(!sourceSummary.postRead) },
       actionLabels = actionLabels,
-      onMarkAboveAsRead = onMarkAboveAsRead,
-      onMarkBelowAsRead = onMarkBelowAsRead,
+      onMarkAboveAsRead = actions.onMarkAboveAsRead,
+      onMarkBelowAsRead = actions.onMarkBelowAsRead,
       audioDownloadStatus = audioDownloadStatus,
       onAudioDownloadAction = onAudioDownloadAction,
     )
@@ -378,6 +330,138 @@ internal fun AudioDownloadStatusIndicator(
         modifier = modifier.requiredSize(14.dp),
       )
     }
+  }
+}
+
+@Composable
+internal fun PostActions(
+  postLink: String,
+  postBookmarked: Boolean,
+  postRead: Boolean,
+  config: PostMetadataConfig,
+  commentsLink: String?,
+  onBookmarkClick: () -> Unit,
+  onCommentsClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  showDropdown: Boolean = false,
+  alwaysShowMarkAsUnread: Boolean = false,
+  hideMarkAsOptions: Boolean = false,
+  onDropdownChange: (Boolean) -> Unit = {},
+  actionLabels: PostActionLabels? = null,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
+  audioDownloadStatus: AudioDownloadStatus? = null,
+  onAudioDownloadAction: (() -> Unit)? = null,
+  togglePostReadClick: () -> Unit,
+) {
+  Row(
+    modifier = modifier.semantics { isTraversalGroup = true },
+    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+  ) {
+    if (!commentsLink.isNullOrBlank()) {
+      val commentsLabel = actionLabels?.comments ?: stringResource(Res.string.comments)
+      IconButton(
+        icon = TwineIcons.Comments,
+        contentDescription = commentsLabel,
+        size = IconButtonSize.Small,
+        onClick = onCommentsClick,
+      )
+    }
+
+    val bookmarkLabel =
+      if (postBookmarked) {
+        actionLabels?.unBookmark ?: stringResource(Res.string.unBookmark)
+      } else {
+        actionLabels?.bookmark ?: stringResource(Res.string.bookmark)
+      }
+
+    IconButton(
+      icon =
+        if (postBookmarked) {
+          TwineIcons.Bookmarked
+        } else {
+          TwineIcons.Bookmark
+        },
+      contentDescription = bookmarkLabel,
+      size = IconButtonSize.Small,
+      onClick = onBookmarkClick,
+    )
+
+    Box {
+      val moreMenuOptionsLabel =
+        actionLabels?.moreMenuOptions ?: stringResource(Res.string.moreMenuOptions)
+
+      IconButton(
+        icon = TwineIcons.MoreHorizFilled,
+        contentDescription = moreMenuOptionsLabel,
+        size = IconButtonSize.Small,
+      ) {
+        onDropdownChange(true)
+      }
+
+      DropdownMenu(
+        modifier = Modifier.width(IntrinsicSize.Min),
+        expanded = showDropdown,
+        onDismissRequest = { onDropdownChange(false) },
+      ) {
+        PostActionsMenuItems(
+          postLink = postLink,
+          postRead = postRead,
+          config = config,
+          alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
+          hideMarkAsOptions = hideMarkAsOptions,
+          onDropdownChange = onDropdownChange,
+          togglePostReadClick = togglePostReadClick,
+          onMarkAboveAsRead = onMarkAboveAsRead,
+          onMarkBelowAsRead = onMarkBelowAsRead,
+          audioDownloadStatus = audioDownloadStatus,
+          onAudioDownloadAction = onAudioDownloadAction,
+        )
+      }
+    }
+  }
+}
+
+/**
+ * A context menu with the same options as [PostActions]'s overflow menu, anchored at an arbitrary
+ * [offset] (in px, relative to the current layout position) rather than a fixed icon. Used to show
+ * a secondary-click context menu.
+ */
+@Composable
+internal fun PostActionsContextMenu(
+  postLink: String,
+  postRead: Boolean,
+  config: PostMetadataConfig,
+  expanded: Boolean,
+  onDismissRequest: () -> Unit,
+  togglePostReadClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  alwaysShowMarkAsUnread: Boolean = false,
+  hideMarkAsOptions: Boolean = false,
+  onMarkAboveAsRead: (() -> Unit)? = null,
+  onMarkBelowAsRead: (() -> Unit)? = null,
+  audioDownloadStatus: AudioDownloadStatus? = null,
+  onAudioDownloadAction: (() -> Unit)? = null,
+) {
+  DropdownMenu(
+    modifier = modifier.width(IntrinsicSize.Min),
+    expanded = expanded,
+    onDismissRequest = onDismissRequest,
+    offset = DpOffset.Zero,
+  ) {
+    PostActionsMenuItems(
+      postLink = postLink,
+      postRead = postRead,
+      config = config,
+      alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
+      hideMarkAsOptions = hideMarkAsOptions,
+      onDropdownChange = { if (!it) onDismissRequest() },
+      togglePostReadClick = togglePostReadClick,
+      onMarkAboveAsRead = onMarkAboveAsRead,
+      onMarkBelowAsRead = onMarkBelowAsRead,
+      audioDownloadStatus = audioDownloadStatus,
+      onAudioDownloadAction = onAudioDownloadAction,
+    )
   }
 }
 
@@ -505,139 +589,7 @@ private fun SourceInfo(
 }
 
 @Composable
-internal fun PostActions(
-  postLink: String,
-  postBookmarked: Boolean,
-  postRead: Boolean,
-  config: PostMetadataConfig,
-  commentsLink: String?,
-  modifier: Modifier = Modifier,
-  showDropdown: Boolean = false,
-  alwaysShowMarkAsUnread: Boolean = false,
-  hideMarkAsOptions: Boolean = false,
-  onDropdownChange: (Boolean) -> Unit = {},
-  onBookmarkClick: () -> Unit,
-  onCommentsClick: () -> Unit,
-  actionLabels: PostActionLabels? = null,
-  onMarkAboveAsRead: (() -> Unit)? = null,
-  onMarkBelowAsRead: (() -> Unit)? = null,
-  audioDownloadStatus: AudioDownloadStatus? = null,
-  onAudioDownloadAction: (() -> Unit)? = null,
-  togglePostReadClick: () -> Unit,
-) {
-  Row(
-    modifier = modifier.semantics { isTraversalGroup = true },
-    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-  ) {
-    if (!commentsLink.isNullOrBlank()) {
-      val commentsLabel = actionLabels?.comments ?: stringResource(Res.string.comments)
-      IconButton(
-        icon = TwineIcons.Comments,
-        contentDescription = commentsLabel,
-        size = IconButtonSize.Small,
-        onClick = onCommentsClick,
-      )
-    }
-
-    val bookmarkLabel =
-      if (postBookmarked) {
-        actionLabels?.unBookmark ?: stringResource(Res.string.unBookmark)
-      } else {
-        actionLabels?.bookmark ?: stringResource(Res.string.bookmark)
-      }
-
-    IconButton(
-      icon =
-        if (postBookmarked) {
-          TwineIcons.Bookmarked
-        } else {
-          TwineIcons.Bookmark
-        },
-      contentDescription = bookmarkLabel,
-      size = IconButtonSize.Small,
-      onClick = onBookmarkClick,
-    )
-
-    Box {
-      val moreMenuOptionsLabel =
-        actionLabels?.moreMenuOptions ?: stringResource(Res.string.moreMenuOptions)
-
-      IconButton(
-        icon = TwineIcons.MoreHorizFilled,
-        contentDescription = moreMenuOptionsLabel,
-        size = IconButtonSize.Small,
-      ) {
-        onDropdownChange(true)
-      }
-
-      DropdownMenu(
-        modifier = Modifier.width(IntrinsicSize.Min),
-        expanded = showDropdown,
-        onDismissRequest = { onDropdownChange(false) },
-      ) {
-        PostActionsMenuItems(
-          postLink = postLink,
-          postRead = postRead,
-          config = config,
-          alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
-          hideMarkAsOptions = hideMarkAsOptions,
-          onDropdownChange = onDropdownChange,
-          togglePostReadClick = togglePostReadClick,
-          onMarkAboveAsRead = onMarkAboveAsRead,
-          onMarkBelowAsRead = onMarkBelowAsRead,
-          audioDownloadStatus = audioDownloadStatus,
-          onAudioDownloadAction = onAudioDownloadAction,
-        )
-      }
-    }
-  }
-}
-
-/**
- * A context menu with the same options as [PostActions]'s overflow menu, anchored at an arbitrary
- * [offset] (in px, relative to the current layout position) rather than a fixed icon. Used to show
- * a secondary-click context menu.
- */
-@Composable
-internal fun PostActionsContextMenu(
-  postLink: String,
-  postRead: Boolean,
-  config: PostMetadataConfig,
-  expanded: Boolean,
-  onDismissRequest: () -> Unit,
-  togglePostReadClick: () -> Unit,
-  modifier: Modifier = Modifier,
-  alwaysShowMarkAsUnread: Boolean = false,
-  hideMarkAsOptions: Boolean = false,
-  onMarkAboveAsRead: (() -> Unit)? = null,
-  onMarkBelowAsRead: (() -> Unit)? = null,
-  audioDownloadStatus: AudioDownloadStatus? = null,
-  onAudioDownloadAction: (() -> Unit)? = null,
-) {
-  DropdownMenu(
-    modifier = modifier.width(IntrinsicSize.Min),
-    expanded = expanded,
-    onDismissRequest = onDismissRequest,
-    offset = DpOffset.Zero,
-  ) {
-    PostActionsMenuItems(
-      postLink = postLink,
-      postRead = postRead,
-      config = config,
-      alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
-      hideMarkAsOptions = hideMarkAsOptions,
-      onDropdownChange = { if (!it) onDismissRequest() },
-      togglePostReadClick = togglePostReadClick,
-      onMarkAboveAsRead = onMarkAboveAsRead,
-      onMarkBelowAsRead = onMarkBelowAsRead,
-      audioDownloadStatus = audioDownloadStatus,
-      onAudioDownloadAction = onAudioDownloadAction,
-    )
-  }
-}
-
-@Composable
-private fun PostActionsMenuItems(
+private fun ColumnScope.PostActionsMenuItems(
   postLink: String,
   postRead: Boolean,
   config: PostMetadataConfig,
@@ -778,6 +730,40 @@ private fun PostActionsMenuItems(
       }
     },
   )
+}
+
+@Immutable
+internal data class PostActionLabels(
+  val comments: String,
+  val bookmark: String,
+  val unBookmark: String,
+  val moreMenuOptions: String,
+)
+
+@Immutable
+internal sealed interface PostDurationMetadata {
+  data object None : PostDurationMetadata
+
+  data class ReadingTime(val minutes: Int) : PostDurationMetadata
+
+  data class AudioDuration(val durationMs: Long) : PostDurationMetadata
+}
+
+internal fun ResolvedPost.resolveDurationMetadata(
+  readingTimeOverride: Int? = null
+): PostDurationMetadata {
+  if (!audioUrl.isNullOrBlank()) {
+    return if (audioDuration > 0L) {
+      PostDurationMetadata.AudioDuration(audioDuration)
+    } else {
+      PostDurationMetadata.None
+    }
+  }
+  if (UrlUtils.videoProviderName(link) != null) {
+    return PostDurationMetadata.None
+  }
+  val minutes = readingTimeOverride ?: feedContentReadingTime ?: 0
+  return if (minutes > 0) PostDurationMetadata.ReadingTime(minutes) else PostDurationMetadata.None
 }
 
 @Immutable

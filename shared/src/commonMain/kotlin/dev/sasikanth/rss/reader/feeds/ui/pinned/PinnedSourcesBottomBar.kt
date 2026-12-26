@@ -66,8 +66,6 @@ import kotlinx.collections.immutable.ImmutableList
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-internal val FloatingBottomBarShape = SmoothRoundedCornerShape(36.dp)
-
 @Composable
 internal fun FloatingBottomBarPill(
   modifier: Modifier = Modifier,
@@ -170,8 +168,8 @@ internal fun PinnedSourcesBottomBar(
   activeSource: Source?,
   canShowUnreadPostsCount: Boolean,
   onSourceClick: (Source) -> Unit,
-  onHomeSelected: () -> Unit,
-  onPinnedSourceOrderChanged: (List<Source>) -> Unit,
+  onHomeSelect: () -> Unit,
+  onPinnedSourceOrderChange: (List<Source>) -> Unit,
   modifier: Modifier = Modifier,
   sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
   isDarkTheme: Boolean = false,
@@ -189,8 +187,8 @@ internal fun PinnedSourcesBottomBar(
       activeSource = activeSource,
       canShowUnreadPostsCount = canShowUnreadPostsCount,
       onSourceClick = onSourceClick,
-      onHomeSelected = onHomeSelected,
-      onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
+      onHomeSelect = onHomeSelect,
+      onPinnedSourceOrderChange = onPinnedSourceOrderChange,
       nowPlayingChip = nowPlayingChip,
     )
   }
@@ -203,8 +201,9 @@ internal fun RowScope.PinnedSourcesBottomBarContent(
   activeSource: Source?,
   canShowUnreadPostsCount: Boolean,
   onSourceClick: (Source) -> Unit,
-  onHomeSelected: () -> Unit,
-  onPinnedSourceOrderChanged: (List<Source>) -> Unit,
+  onHomeSelect: () -> Unit,
+  onPinnedSourceOrderChange: (List<Source>) -> Unit,
+  modifier: Modifier = Modifier,
   nowPlayingChip: (@Composable RowScope.() -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -215,7 +214,7 @@ internal fun RowScope.PinnedSourcesBottomBarContent(
     rememberReorderableLazyListState(
       lazyListState = lazyListState,
       onMove = { from, to ->
-        onPinnedSourceOrderChanged(
+        onPinnedSourceOrderChange(
           pinnedSources.toMutableList().apply { add(to.index, removeAt(from.index)) }
         )
       },
@@ -237,7 +236,7 @@ internal fun RowScope.PinnedSourcesBottomBarContent(
   LazyRow(
     state = lazyListState,
     modifier =
-      Modifier.weight(1f).fillMaxHeight().scrollOnMouseWheel(lazyListState).drawWithCache {
+      modifier.weight(1f).fillMaxHeight().scrollOnMouseWheel(lazyListState).drawWithCache {
         val fadeWidth = BOTTOM_BAR_FADE_WIDTH.toPx()
         val fadeSize = size.copy(width = fadeWidth)
         val startMask =
@@ -297,7 +296,7 @@ internal fun RowScope.PinnedSourcesBottomBarContent(
           source = source,
           activeSource = activeSource,
           canShowUnreadPostsCount = canShowUnreadPostsCount,
-          onHomeSelected = onHomeSelected,
+          onHomeSelect = onHomeSelect,
           onSourceClick = onSourceClick,
           isDragging = isDragging,
           modifier =
@@ -315,7 +314,7 @@ private fun SourceItem(
   source: Source,
   activeSource: Source?,
   canShowUnreadPostsCount: Boolean,
-  onHomeSelected: () -> Unit,
+  onHomeSelect: () -> Unit,
   onSourceClick: (Source) -> Unit,
   isDragging: Boolean,
   modifier: Modifier = Modifier,
@@ -331,7 +330,7 @@ private fun SourceItem(
         modifier = modifier,
         onClick = {
           if (activeSource?.id == source.id) {
-            onHomeSelected()
+            onHomeSelect()
           } else {
             onSourceClick(source)
           }
@@ -352,7 +351,7 @@ private fun SourceItem(
         modifier = modifier,
         onClick = {
           if (activeSource?.id == source.id) {
-            onHomeSelected()
+            onHomeSelect()
           } else {
             onSourceClick(source)
           }
@@ -362,11 +361,6 @@ private fun SourceItem(
   }
 }
 
-private val BOTTOM_BAR_FADE_WIDTH = 40.dp
-private val FadeAlphas = floatArrayOf(1f, 0.94f, 0.78f, 0.5f, 0.22f, 0.06f, 0f)
-private val StartFadeStops = fadeStops(reversed = false)
-private val EndFadeStops = fadeStops(reversed = true)
-
 private fun fadeStops(reversed: Boolean): Array<Pair<Float, Color>> {
   return Array(FadeAlphas.size) { index ->
     val position = index / (FadeAlphas.size - 1).toFloat()
@@ -374,3 +368,9 @@ private fun fadeStops(reversed: Boolean): Array<Pair<Float, Color>> {
     position to Color.White.copy(alpha = alpha)
   }
 }
+
+internal val FloatingBottomBarShape = SmoothRoundedCornerShape(36.dp)
+private val BOTTOM_BAR_FADE_WIDTH = 40.dp
+private val FadeAlphas = floatArrayOf(1f, 0.94f, 0.78f, 0.5f, 0.22f, 0.06f, 0f)
+private val StartFadeStops = fadeStops(reversed = false)
+private val EndFadeStops = fadeStops(reversed = true)

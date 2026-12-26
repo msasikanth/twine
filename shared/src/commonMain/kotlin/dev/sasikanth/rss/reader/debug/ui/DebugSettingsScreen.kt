@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +103,7 @@ internal fun DebugSettingsScreen(
   val inAppRating = LocalInAppRating.current
   val clipboard = LocalClipboard.current
   val coroutineScope = rememberCoroutineScope()
+  val currentNavigateToOnboarding by rememberUpdatedState(navigateToOnboarding)
 
   LaunchedEffect(viewModel) {
     viewModel.effects.collect { effect ->
@@ -110,7 +112,7 @@ internal fun DebugSettingsScreen(
           snackbarHostState.currentSnackbarData?.dismiss()
           snackbarHostState.showSnackbar(message = effect.message)
         }
-        DebugSettingsEffect.NavigateToOnboarding -> navigateToOnboarding()
+        DebugSettingsEffect.NavigateToOnboarding -> currentNavigateToOnboarding()
       }
     }
   }
@@ -206,7 +208,7 @@ private fun DebugSettingsContent(
             title = "Show FPS overlay",
             subtitle = "Live frame rate and frame time pill across the app",
             checked = state.showFpsOverlay,
-            onValueChanged = { dispatch(DebugSettingsEvent.ToggleFpsOverlay(it)) },
+            onValueChange = { dispatch(DebugSettingsEvent.ToggleFpsOverlay(it)) },
           )
         }
 
@@ -215,7 +217,7 @@ private fun DebugSettingsContent(
             title = "Show window size overlay",
             subtitle = "Display current WindowSizeClass and window dp dimensions",
             checked = state.showWindowSizeOverlay,
-            onValueChanged = { dispatch(DebugSettingsEvent.ToggleWindowSizeOverlay(it)) },
+            onValueChange = { dispatch(DebugSettingsEvent.ToggleWindowSizeOverlay(it)) },
           )
         }
 
@@ -225,7 +227,7 @@ private fun DebugSettingsContent(
           SubscriptionOverrideSettingItem(
             subscriptionOverride = state.subscriptionOverride,
             effectiveSubscriptionResult = state.effectiveSubscriptionResult,
-            onOverrideChanged = { dispatch(DebugSettingsEvent.UpdateSubscriptionOverride(it)) },
+            onOverrideChange = { dispatch(DebugSettingsEvent.UpdateSubscriptionOverride(it)) },
           )
         }
 
@@ -362,7 +364,7 @@ private fun DebugSettingsContent(
         item {
           LogSeveritySettingItem(
             logSeverity = state.logSeverity,
-            onSeverityChanged = { dispatch(DebugSettingsEvent.UpdateLogSeverity(it)) },
+            onSeverityChange = { dispatch(DebugSettingsEvent.UpdateLogSeverity(it)) },
           )
         }
 
@@ -382,7 +384,7 @@ private fun DebugSettingsContent(
 private fun SubscriptionOverrideSettingItem(
   subscriptionOverride: DebugSubscriptionOverride,
   effectiveSubscriptionResult: SubscriptionResult?,
-  onOverrideChanged: (DebugSubscriptionOverride) -> Unit,
+  onOverrideChange: (DebugSubscriptionOverride) -> Unit,
 ) {
   val effectiveStatus =
     when (effectiveSubscriptionResult) {
@@ -425,9 +427,9 @@ private fun SubscriptionOverrideSettingItem(
     ToggleableButtonGroup(
       modifier = Modifier.fillMaxWidth(),
       items = items,
-      onItemSelected = { item ->
+      onItemSelect = { item ->
         val selected = item.identifier as DebugSubscriptionOverride
-        onOverrideChanged(selected)
+        onOverrideChange(selected)
       },
     )
   }
@@ -436,7 +438,7 @@ private fun SubscriptionOverrideSettingItem(
 @Composable
 private fun LogSeveritySettingItem(
   logSeverity: DebugLogSeverity,
-  onSeverityChanged: (DebugLogSeverity) -> Unit,
+  onSeverityChange: (DebugLogSeverity) -> Unit,
 ) {
   var showDropdown by remember { mutableStateOf(false) }
 
@@ -458,7 +460,7 @@ private fun LogSeveritySettingItem(
               text = severity.name,
               selected = severity == logSeverity,
               onClick = {
-                onSeverityChanged(severity)
+                onSeverityChange(severity)
                 showDropdown = false
               },
             )

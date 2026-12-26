@@ -19,47 +19,44 @@ package dev.sasikanth.rss.reader.components.shaders
 
 import android.graphics.RuntimeShader
 import android.os.Build
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.ShaderBrush
 
-@Composable
-internal actual fun rememberFloatingSurfaceShadowProvider(): FloatingSurfaceShadowProvider? {
+internal actual fun isFloatingSurfaceShadowSupported(): Boolean =
+  Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+internal actual fun createFloatingSurfaceShadowProvider(): FloatingSurfaceShadowProvider? {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
 
-  return remember {
-    val shader = runCatching { RuntimeShader(FLOATING_SURFACE_SHADOW_SHADER_SOURCE) }.getOrNull()
-    if (shader == null) {
-      null
-    } else {
-      FloatingSurfaceShadowProvider {
-        rectMinX,
-        rectMinY,
-        rectMaxX,
-        rectMaxY,
-        cornerRadius,
-        offset1X,
-        offset1Y,
-        sigma1,
-        alpha1,
-        offset2X,
-        offset2Y,
-        sigma2,
-        alpha2 ->
-        runCatching {
-            shader.setFloatUniform("uRectMin", rectMinX, rectMinY)
-            shader.setFloatUniform("uRectMax", rectMaxX, rectMaxY)
-            shader.setFloatUniform("uCornerRadius", cornerRadius)
-            shader.setFloatUniform("uOffset1", offset1X, offset1Y)
-            shader.setFloatUniform("uSigma1", sigma1)
-            shader.setFloatUniform("uAlpha1", alpha1)
-            shader.setFloatUniform("uOffset2", offset2X, offset2Y)
-            shader.setFloatUniform("uSigma2", sigma2)
-            shader.setFloatUniform("uAlpha2", alpha2)
-            ShaderBrush(shader)
-          }
-          .getOrNull()
+  val shader = runCatching { RuntimeShader(FLOATING_SURFACE_SHADOW_SHADER_SOURCE) }.getOrNull()
+  if (shader == null) return null
+
+  return FloatingSurfaceShadowProvider {
+    rectMinX,
+    rectMinY,
+    rectMaxX,
+    rectMaxY,
+    cornerRadius,
+    offset1X,
+    offset1Y,
+    sigma1,
+    alpha1,
+    offset2X,
+    offset2Y,
+    sigma2,
+    alpha2 ->
+    runCatching {
+        shader.setFloatUniform("uRectMin", rectMinX, rectMinY)
+        shader.setFloatUniform("uRectMax", rectMaxX, rectMaxY)
+        shader.setFloatUniform("uCornerRadius", cornerRadius)
+        shader.setFloatUniform("uOffset1", offset1X, offset1Y)
+        shader.setFloatUniform("uSigma1", sigma1)
+        shader.setFloatUniform("uAlpha1", alpha1)
+        shader.setFloatUniform("uOffset2", offset2X, offset2Y)
+        shader.setFloatUniform("uSigma2", sigma2)
+        shader.setFloatUniform("uAlpha2", alpha2)
+        ShaderBrush(shader)
       }
-    }
+      .getOrNull()
   }
 }

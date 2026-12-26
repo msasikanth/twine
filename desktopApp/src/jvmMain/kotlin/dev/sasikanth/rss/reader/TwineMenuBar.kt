@@ -30,21 +30,6 @@ import dev.sasikanth.rss.reader.commands.CommandSource
 import dev.sasikanth.rss.reader.commands.rememberAppMenuBarStrings
 import dev.sasikanth.rss.reader.utils.usesMetaAsPrimaryShortcutModifier
 
-private fun primaryKeyShortcut(key: Key): KeyShortcut =
-  KeyShortcut(
-    key,
-    meta = usesMetaAsPrimaryShortcutModifier,
-    ctrl = !usesMetaAsPrimaryShortcutModifier,
-  )
-
-private fun primaryShiftKeyShortcut(key: Key): KeyShortcut =
-  KeyShortcut(
-    key,
-    meta = usesMetaAsPrimaryShortcutModifier,
-    ctrl = !usesMetaAsPrimaryShortcutModifier,
-    shift = true,
-  )
-
 @Composable
 internal fun FrameWindowScope.TwineMenuBar(
   commandController: AppCommandController,
@@ -254,3 +239,18 @@ internal fun FrameWindowScope.TwineMenuBar(
     }
   }
 }
+
+private fun primaryKeyShortcut(key: Key): KeyShortcut =
+  KeyShortcut(
+    key,
+    meta = usesMetaAsPrimaryShortcutModifier,
+    ctrl = !usesMetaAsPrimaryShortcutModifier,
+  )
+
+private fun primaryShiftKeyShortcut(key: Key): KeyShortcut =
+  KeyShortcut(
+    key,
+    meta = usesMetaAsPrimaryShortcutModifier,
+    ctrl = !usesMetaAsPrimaryShortcutModifier,
+    shift = true,
+  )

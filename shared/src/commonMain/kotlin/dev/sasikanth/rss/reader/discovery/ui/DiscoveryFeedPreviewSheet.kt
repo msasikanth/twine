@@ -135,15 +135,6 @@ import twine.shared.generated.resources.localNetworkPermissionDeniedError
 import twine.shared.generated.resources.removeFeed
 import twine.shared.generated.resources.removeFeedDesc
 
-private val PreviewFeedIconShape = SmoothRoundedCornerShape(25)
-private val PreviewThumbnailShape = SmoothRoundedCornerShape(12.dp)
-private val PreviewThumbnailSize = Size(256, 256)
-
-private enum class DiscoveryPreviewStep {
-  Preview,
-  ConfirmRemove,
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DiscoveryFeedPreviewSheet(
@@ -158,6 +149,7 @@ internal fun DiscoveryFeedPreviewSheet(
   onRemoveFeed: () -> Unit,
   onRetryPreview: () -> Unit,
   dismiss: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -165,6 +157,7 @@ internal fun DiscoveryFeedPreviewSheet(
 
   ModalSheet(
     onDismissRequest = dismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
   ) {
@@ -491,6 +484,27 @@ internal fun DiscoveryFeedPreviewSheetBody(
 }
 
 @Composable
+internal fun discoveryErrorMessage(errorType: AddFeedErrorType): String {
+  return when (errorType) {
+    AddFeedErrorType.UnknownFeedType -> stringResource(Res.string.errorUnsupportedFeed)
+    AddFeedErrorType.FailedToParseXML -> stringResource(Res.string.errorMalformedXml)
+    AddFeedErrorType.Timeout -> stringResource(Res.string.errorRequestTimeout)
+    is AddFeedErrorType.Unknown -> errorType.e.message ?: stringResource(Res.string.errorUnknown)
+    is AddFeedErrorType.FeedNotFound ->
+      stringResource(Res.string.errorFeedNotFound, errorType.statusCode.value)
+    is AddFeedErrorType.ServerError ->
+      stringResource(Res.string.errorServer, errorType.statusCode.value)
+    AddFeedErrorType.TooManyRedirects -> stringResource(Res.string.errorTooManyRedirects)
+    AddFeedErrorType.LocalNetworkPermissionDenied ->
+      stringResource(Res.string.localNetworkPermissionDeniedError)
+    is AddFeedErrorType.UnAuthorized ->
+      stringResource(Res.string.errorUnAuthorized, errorType.statusCode.value)
+    is AddFeedErrorType.UnknownHttpStatusError ->
+      stringResource(Res.string.errorUnknownHttpStatus, errorType.statusCode.value)
+  }
+}
+
+@Composable
 private fun buildCadenceSummary(latestPostDate: Long?, cadence: DiscoveryFeedCadence?): String {
   val parts = buildList {
     if (latestPostDate != null && latestPostDate > 0L) {
@@ -678,25 +692,9 @@ private fun PreviewErrorRow(
   }
 }
 
-@Composable
-internal fun discoveryErrorMessage(errorType: AddFeedErrorType): String {
-  return when (errorType) {
-    AddFeedErrorType.UnknownFeedType -> stringResource(Res.string.errorUnsupportedFeed)
-    AddFeedErrorType.FailedToParseXML -> stringResource(Res.string.errorMalformedXml)
-    AddFeedErrorType.Timeout -> stringResource(Res.string.errorRequestTimeout)
-    is AddFeedErrorType.Unknown -> errorType.e.message ?: stringResource(Res.string.errorUnknown)
-    is AddFeedErrorType.FeedNotFound ->
-      stringResource(Res.string.errorFeedNotFound, errorType.statusCode.value)
-    is AddFeedErrorType.ServerError ->
-      stringResource(Res.string.errorServer, errorType.statusCode.value)
-    AddFeedErrorType.TooManyRedirects -> stringResource(Res.string.errorTooManyRedirects)
-    AddFeedErrorType.LocalNetworkPermissionDenied ->
-      stringResource(Res.string.localNetworkPermissionDeniedError)
-    is AddFeedErrorType.UnAuthorized ->
-      stringResource(Res.string.errorUnAuthorized, errorType.statusCode.value)
-    is AddFeedErrorType.UnknownHttpStatusError ->
-      stringResource(Res.string.errorUnknownHttpStatus, errorType.statusCode.value)
-  }
+private enum class DiscoveryPreviewStep {
+  Preview,
+  ConfirmRemove,
 }
 
 internal suspend fun resolveDiscoveryErrorMessage(errorType: AddFeedErrorType): String {
@@ -717,3 +715,7 @@ internal suspend fun resolveDiscoveryErrorMessage(errorType: AddFeedErrorType): 
       getString(Res.string.errorUnknownHttpStatus, errorType.statusCode.value)
   }
 }
+
+private val PreviewFeedIconShape = SmoothRoundedCornerShape(25)
+private val PreviewThumbnailShape = SmoothRoundedCornerShape(12.dp)
+private val PreviewThumbnailSize = Size(256, 256)

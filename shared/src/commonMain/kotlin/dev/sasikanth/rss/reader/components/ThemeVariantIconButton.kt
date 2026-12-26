@@ -79,9 +79,6 @@ import twine.shared.generated.resources.themeVariantSlate
 import twine.shared.generated.resources.themeVariantSolarized
 import twine.shared.generated.resources.themeVariantSystemDynamic
 
-internal val LocalPreviewSystemDynamicColorScheme =
-  staticCompositionLocalOf<((Boolean) -> AppColorScheme)?> { null }
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ThemeVariantIconButton(
@@ -147,7 +144,7 @@ fun ThemeVariantIconButton(
     )
 
   Column(
-    modifier = Modifier.width(IntrinsicSize.Min),
+    modifier = modifier.width(IntrinsicSize.Min),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Box(
@@ -163,8 +160,7 @@ fun ThemeVariantIconButton(
     ) {
       Box(
         modifier =
-          modifier
-            .requiredSize(width = 64.dp, height = 96.dp)
+          Modifier.requiredSize(width = 64.dp, height = 96.dp)
             .padding(4.dp)
             .clip(MaterialTheme.shapes.large)
             .background(backgroundColor)
@@ -262,3 +258,6 @@ fun ThemeVariantIconButton(
     }
   }
 }
+
+internal val LocalPreviewSystemDynamicColorScheme =
+  staticCompositionLocalOf<((Boolean) -> AppColorScheme)?> { null }

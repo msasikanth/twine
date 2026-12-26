@@ -59,18 +59,6 @@ import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.disableAnimation
 
-internal val FeaturedCardImageSize = CoilSize(960, 540)
-private val UnlockedFeaturedImageSize = CoilSize(Dimension.Undefined, 500)
-
-internal fun featuredImageMemoryCacheKey(url: String, unlockAspectRatio: Boolean): String {
-  val imageSize = if (unlockAspectRatio) UnlockedFeaturedImageSize else FeaturedCardImageSize
-  return "$url#${imageSize.width}x${imageSize.height}"
-}
-
-private class MemoryCacheKeyRef {
-  var key: MemoryCache.Key? = null
-}
-
 @Composable
 fun FeaturedImage(
   imageUrl: String?,
@@ -258,6 +246,15 @@ fun FeaturedImage(
   }
 }
 
+internal fun featuredImageMemoryCacheKey(url: String, unlockAspectRatio: Boolean): String {
+  val imageSize = if (unlockAspectRatio) UnlockedFeaturedImageSize else FeaturedCardImageSize
+  return "$url#${imageSize.width}x${imageSize.height}"
+}
+
+private class MemoryCacheKeyRef {
+  var key: MemoryCache.Key? = null
+}
+
 private fun mayBeAnimatedUrl(url: String): Boolean {
   val lowerUrl = url.lowercase()
   if (lowerUrl.contains(".gif") || lowerUrl.contains("format=gif")) return true
@@ -270,6 +267,8 @@ private fun mayBeAnimatedUrl(url: String): Boolean {
     path.endsWith(".avif"))
 }
 
+internal val FeaturedCardImageSize = CoilSize(960, 540)
+private val UnlockedFeaturedImageSize = CoilSize(Dimension.Undefined, 500)
 internal val widthBiasedScale =
   object : ContentScale {
     override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {

@@ -123,18 +123,6 @@ import twine.shared.generated.resources.imageViewerResetZoom
 import twine.shared.generated.resources.imageViewerZoomIn
 import twine.shared.generated.resources.imageViewerZoomOut
 
-private val ImageViewerMaxSize = CoilSize(2048, 2048)
-private val ImageViewerZoomConfig = ZoomableConfig(enableSubSampling = false)
-private val ImageViewerButtonScrim = Color.Black.copy(alpha = 0.65f)
-private val DisableAnimationCacheExtras = mapOf("disable_animation" to "true")
-
-internal fun resolveTargetImageZoom(
-  currentScale: Float,
-  factor: Float,
-  minZoom: Float,
-  maxZoom: Float,
-): Float = (currentScale * factor).coerceIn(minZoom, maxZoom)
-
 @Composable
 internal fun ImageViewerScreen(
   imageUrl: String,
@@ -598,6 +586,18 @@ private fun ImageViewerContent(
     )
   }
 }
+
+internal fun resolveTargetImageZoom(
+  currentScale: Float,
+  factor: Float,
+  minZoom: Float,
+  maxZoom: Float,
+): Float = (currentScale * factor).coerceIn(minZoom, maxZoom)
+
+private val ImageViewerMaxSize = CoilSize(2048, 2048)
+private val ImageViewerZoomConfig = ZoomableConfig(enableSubSampling = false)
+private val ImageViewerButtonScrim = Color.Black.copy(alpha = 0.65f)
+private val DisableAnimationCacheExtras = mapOf("disable_animation" to "true")
 
 @Preview(locale = "en")
 @Composable

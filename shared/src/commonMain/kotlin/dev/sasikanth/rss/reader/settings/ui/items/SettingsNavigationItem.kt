@@ -45,9 +45,6 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 
-private val SettingsNavItemShape = SmoothRoundedCornerShape(16.dp)
-private val SettingsNavItemCornerRadius = 16.dp
-
 @Composable
 internal fun SettingsNavigationItem(
   title: String,
@@ -116,3 +113,6 @@ internal fun SettingsNavigationItem(
     }
   }
 }
+
+private val SettingsNavItemShape = SmoothRoundedCornerShape(16.dp)
+private val SettingsNavItemCornerRadius = 16.dp

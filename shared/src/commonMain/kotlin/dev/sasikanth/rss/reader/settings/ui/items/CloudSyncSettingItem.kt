@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,163 +93,166 @@ internal fun CloudSyncSettingItem(
   lastSyncedAt: Instant?,
   availableProviders: List<CloudServiceProvider>,
   isSubscribed: Boolean,
-  onSyncClicked: (CloudServiceProvider) -> Unit,
-  onAPIServiceClicked: (APIServiceProvider) -> Unit,
-  onSignOutClicked: () -> Unit,
-  onSyncErrorClicked: (Exception) -> Unit,
+  onSyncClick: (CloudServiceProvider) -> Unit,
+  onApiServiceClick: (APIServiceProvider) -> Unit,
+  onSignOutClick: () -> Unit,
+  onSyncErrorClick: (Exception) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
-  availableProviders.forEach { provider ->
-    val label =
-      when (val service = provider.cloudService) {
-        ServiceType.DROPBOX -> stringResource(Res.string.settingsSyncDropbox)
-        ServiceType.FRESH_RSS -> stringResource(Res.string.settingsSyncFreshRSS)
-        ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
-        ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
-        ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
-        ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
-      }
-    val isSignedIn by provider.isSignedIn().collectAsStateWithLifecycle(false)
-    val verticalPadding by animateDpAsState(if (isSignedIn) 16.dp else 12.dp)
-    val translucentStyle = LocalTranslucentStyles.current
-
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .then(
-            if (syncProgress is SettingsState.SyncProgress.Failure && isSignedIn) {
-              Modifier.clickable { onSyncErrorClicked(syncProgress.exception) }
-            } else {
-              Modifier
-            }
-          )
-          .padding(vertical = verticalPadding)
-          .padding(start = 16.dp, end = 24.dp)
-          .clip(MaterialTheme.shapes.medium)
-    ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        val icon =
-          when (provider.cloudService) {
-            ServiceType.FRESH_RSS -> TwineIcons.Freshrss
-            ServiceType.MINIFLUX -> TwineIcons.Miniflux
-            ServiceType.DROPBOX -> TwineIcons.Dropbox
-            ServiceType.GOOGLE_DRIVE -> TwineIcons.GoogleDrive
-            ServiceType.BAZQUX -> TwineIcons.Bazqux
-            ServiceType.NEXTCLOUD_NEWS -> TwineIcons.NextcloudNews
-          }
-
-        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-          Icon(
-            modifier = Modifier.size(20.dp),
-            imageVector = icon,
-            contentDescription = null,
-            tint = AppTheme.colorScheme.onSurface,
-          )
+  Column(modifier = modifier) {
+    availableProviders.forEach { provider ->
+      val label =
+        when (val service = provider.cloudService) {
+          ServiceType.DROPBOX -> stringResource(Res.string.settingsSyncDropbox)
+          ServiceType.FRESH_RSS -> stringResource(Res.string.settingsSyncFreshRSS)
+          ServiceType.MINIFLUX -> stringResource(Res.string.settingsSyncMiniflux)
+          ServiceType.GOOGLE_DRIVE -> stringResource(Res.string.settingsSyncGoogleDrive)
+          ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
+          ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
         }
+      val isSignedIn by provider.isSignedIn().collectAsStateWithLifecycle(false)
+      val verticalPadding by animateDpAsState(if (isSignedIn) 16.dp else 12.dp)
+      val translucentStyle = LocalTranslucentStyles.current
 
-        Spacer(Modifier.width(8.dp))
-
-        Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-              text = label,
-              style = MaterialTheme.typography.titleMedium,
-              color = AppTheme.colorScheme.onSurface,
-            )
-
-            if (provider.isPremium && !isSubscribed) {
-              Spacer(Modifier.width(8.dp))
-
-              ProBadge()
-            }
-          }
-
-          Spacer(Modifier.height(4.dp))
-
-          val statusString =
-            when (syncProgress) {
-              SettingsState.SyncProgress.Idle -> stringResource(Res.string.settingsSyncStatusIdle)
-              SettingsState.SyncProgress.Syncing ->
-                stringResource(Res.string.settingsSyncStatusSyncing)
-
-              SettingsState.SyncProgress.Success if (lastSyncedAt != null && isSignedIn) ->
-                stringResource(
-                  Res.string.settingsSyncStatusSuccess,
-                  lastSyncedAt.formatRelativeTime(),
-                )
-
-              is SettingsState.SyncProgress.Failure ->
-                when {
-                  syncProgress.exception is OAuthSessionExpiredException ->
-                    stringResource(Res.string.settingsSyncStatusSessionExpired)
-                  syncProgress.exception.isLocalNetworkPermissionRequired() ->
-                    stringResource(Res.string.settingsSyncStatusLocalNetworkRequired)
-                  else -> stringResource(Res.string.settingsSyncStatusFailure)
-                }
-
-              else -> {
-                ""
-              }
-            }
-
-          AnimatedVisibility(
-            visible = syncProgress !is SettingsState.SyncProgress.Idle && isSignedIn
-          ) {
-            Text(
-              text = statusString,
-              style = MaterialTheme.typography.bodyMedium,
-              color = AppTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-
-        Spacer(Modifier.width(8.dp))
-
-        if (isSignedIn) {
-          val isSyncing = syncProgress is SettingsState.SyncProgress.Syncing
-          var syncRotation = 0f
-          if (isSyncing) {
-            val infiniteTransition = rememberInfiniteTransition()
-            syncRotation =
-              infiniteTransition
-                .animateFloat(
-                  initialValue = 0f,
-                  targetValue = 360f,
-                  animationSpec =
-                    infiniteRepeatable(
-                      animation = tween(1000, easing = LinearEasing),
-                      repeatMode = RepeatMode.Restart,
-                    ),
-                )
-                .value
-          }
-
-          CircularIconButton(
-            modifier = Modifier.rotate(syncRotation),
-            icon = TwineIcons.Sync,
-            label = stringResource(Res.string.settingSyncLabel),
-            onClick = { onSyncClicked(provider) },
-            enabled = !isSyncing,
-          )
-
-          Spacer(modifier = Modifier.width(12.dp))
-        }
-
-        if (isSignedIn) {
-          TranslucentButton(
-            text = stringResource(Res.string.settingsSyncSignOut),
-            onClick = { onSignOutClicked() },
-          )
-        } else {
-          InverseButton(
-            text = stringResource(Res.string.settingsSyncSignIn),
-            onClick = {
-              if (provider is APIServiceProvider && !isSignedIn) {
-                onAPIServiceClicked(provider)
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .then(
+              if (syncProgress is SettingsState.SyncProgress.Failure && isSignedIn) {
+                Modifier.clickable { onSyncErrorClick(syncProgress.exception) }
               } else {
-                onSyncClicked(provider)
+                Modifier
               }
-            },
-          )
+            )
+            .padding(vertical = verticalPadding)
+            .padding(start = 16.dp, end = 24.dp)
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          val icon =
+            when (provider.cloudService) {
+              ServiceType.FRESH_RSS -> TwineIcons.Freshrss
+              ServiceType.MINIFLUX -> TwineIcons.Miniflux
+              ServiceType.DROPBOX -> TwineIcons.Dropbox
+              ServiceType.GOOGLE_DRIVE -> TwineIcons.GoogleDrive
+              ServiceType.BAZQUX -> TwineIcons.Bazqux
+              ServiceType.NEXTCLOUD_NEWS -> TwineIcons.NextcloudNews
+            }
+
+          Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(
+              modifier = Modifier.size(20.dp),
+              imageVector = icon,
+              contentDescription = null,
+              tint = AppTheme.colorScheme.onSurface,
+            )
+          }
+
+          Spacer(Modifier.width(8.dp))
+
+          Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                color = AppTheme.colorScheme.onSurface,
+              )
+
+              if (provider.isPremium && !isSubscribed) {
+                Spacer(Modifier.width(8.dp))
+
+                ProBadge()
+              }
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            val statusString =
+              when (syncProgress) {
+                SettingsState.SyncProgress.Idle -> stringResource(Res.string.settingsSyncStatusIdle)
+                SettingsState.SyncProgress.Syncing ->
+                  stringResource(Res.string.settingsSyncStatusSyncing)
+
+                SettingsState.SyncProgress.Success if (lastSyncedAt != null && isSignedIn) ->
+                  stringResource(
+                    Res.string.settingsSyncStatusSuccess,
+                    lastSyncedAt.formatRelativeTime(),
+                  )
+
+                is SettingsState.SyncProgress.Failure ->
+                  when {
+                    syncProgress.exception is OAuthSessionExpiredException ->
+                      stringResource(Res.string.settingsSyncStatusSessionExpired)
+                    syncProgress.exception.isLocalNetworkPermissionRequired() ->
+                      stringResource(Res.string.settingsSyncStatusLocalNetworkRequired)
+                    else -> stringResource(Res.string.settingsSyncStatusFailure)
+                  }
+
+                else -> {
+                  ""
+                }
+              }
+
+            AnimatedVisibility(
+              visible = syncProgress !is SettingsState.SyncProgress.Idle && isSignedIn
+            ) {
+              Text(
+                text = statusString,
+                style = MaterialTheme.typography.bodyMedium,
+                color = AppTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+
+          Spacer(Modifier.width(8.dp))
+
+          if (isSignedIn) {
+            val isSyncing = syncProgress is SettingsState.SyncProgress.Syncing
+            var syncRotation = 0f
+            if (isSyncing) {
+              val infiniteTransition = rememberInfiniteTransition()
+              syncRotation =
+                infiniteTransition
+                  .animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec =
+                      infiniteRepeatable(
+                        animation = tween(1000, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                      ),
+                  )
+                  .value
+            }
+
+            CircularIconButton(
+              modifier = Modifier.rotate(syncRotation),
+              icon = TwineIcons.Sync,
+              label = stringResource(Res.string.settingSyncLabel),
+              onClick = { onSyncClick(provider) },
+              enabled = !isSyncing,
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+          }
+
+          if (isSignedIn) {
+            TranslucentButton(
+              text = stringResource(Res.string.settingsSyncSignOut),
+              onClick = { onSignOutClick() },
+            )
+          } else {
+            InverseButton(
+              text = stringResource(Res.string.settingsSyncSignIn),
+              onClick = {
+                if (provider is APIServiceProvider && !isSignedIn) {
+                  onApiServiceClick(provider)
+                } else {
+                  onSyncClick(provider)
+                }
+              },
+            )
+          }
         }
       }
     }

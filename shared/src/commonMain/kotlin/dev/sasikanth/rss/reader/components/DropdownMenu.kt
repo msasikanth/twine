@@ -65,8 +65,6 @@ import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import kotlin.math.max
 import kotlin.math.min
 
-private class DropdownExpandTracker(var everExpanded: Boolean = false)
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DropdownMenu(
@@ -101,7 +99,7 @@ internal fun DropdownMenu(
     val isDark = AppTheme.isDark
     Surface(
       modifier =
-        Modifier.floatingBorderOuterShadow(
+        modifier.floatingBorderOuterShadow(
           shape = menuShape,
           isDarkTheme = isDark,
           colorProvider = { borderColor },
@@ -113,8 +111,7 @@ internal fun DropdownMenu(
     ) {
       Column(
         modifier =
-          modifier
-            .floatingBorderInnerShadow(
+          Modifier.floatingBorderInnerShadow(
               shape = menuShape,
               isDarkTheme = isDark,
               colorProvider = { borderColor },
@@ -128,6 +125,73 @@ internal fun DropdownMenu(
     }
   }
 }
+
+@Composable
+internal fun DropdownMenuItem(
+  text: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  leadingIcon: ImageVector? = null,
+  trailingIcon: ImageVector? = null,
+  contentDescription: String? = null,
+  enabled: Boolean = true,
+  selected: Boolean = false,
+) {
+  Row(
+    modifier =
+      modifier
+        .clickable(onClickLabel = contentDescription, enabled = enabled, onClick = onClick)
+        .padding(vertical = 12.dp, horizontal = 20.dp)
+        .fillMaxWidth()
+  ) {
+    val translucentStyle = LocalTranslucentStyles.current
+    val contentColor =
+      when {
+        !enabled -> translucentStyle.default.outline
+        selected -> AppTheme.colorScheme.primary
+        else -> AppTheme.colorScheme.onSurface
+      }
+    val iconColor =
+      if (enabled) {
+        AppTheme.colorScheme.onSurfaceVariant
+      } else {
+        translucentStyle.default.outline
+      }
+
+    CompositionLocalProvider(LocalContentColor provides iconColor) {
+      if (leadingIcon != null) {
+        Icon(modifier = Modifier.size(20.dp), imageVector = leadingIcon, contentDescription = null)
+        Spacer(Modifier.width(12.dp))
+      }
+    }
+
+    CompositionLocalProvider(LocalContentColor provides contentColor) {
+      Text(text = text, style = MaterialTheme.typography.bodyMedium)
+    }
+
+    if (trailingIcon != null) {
+      Spacer(Modifier.weight(1f))
+
+      CompositionLocalProvider(LocalContentColor provides contentColor) {
+        Icon(
+          modifier = Modifier.padding(start = 12.dp).size(20.dp),
+          imageVector = trailingIcon,
+          contentDescription = null,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+fun DropdownMenuDivider(modifier: Modifier = Modifier) {
+  HorizontalDivider(
+    modifier = modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+    color = AppTheme.colorScheme.outlineVariant,
+  )
+}
+
+private class DropdownExpandTracker(var everExpanded: Boolean = false)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal class DirectionAwareDropdownMenuPositionProvider(
@@ -234,69 +298,4 @@ internal class DirectionAwareDropdownMenuPositionProvider(
       }
     return TransformOrigin(pivotX, pivotY)
   }
-}
-
-@Composable
-internal fun DropdownMenuItem(
-  text: String,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-  leadingIcon: ImageVector? = null,
-  trailingIcon: ImageVector? = null,
-  contentDescription: String? = null,
-  enabled: Boolean = true,
-  selected: Boolean = false,
-) {
-  Row(
-    modifier =
-      modifier
-        .clickable(onClickLabel = contentDescription, enabled = enabled, onClick = onClick)
-        .padding(vertical = 12.dp, horizontal = 20.dp)
-        .fillMaxWidth()
-  ) {
-    val translucentStyle = LocalTranslucentStyles.current
-    val contentColor =
-      when {
-        !enabled -> translucentStyle.default.outline
-        selected -> AppTheme.colorScheme.primary
-        else -> AppTheme.colorScheme.onSurface
-      }
-    val iconColor =
-      if (enabled) {
-        AppTheme.colorScheme.onSurfaceVariant
-      } else {
-        translucentStyle.default.outline
-      }
-
-    CompositionLocalProvider(LocalContentColor provides iconColor) {
-      if (leadingIcon != null) {
-        Icon(modifier = Modifier.size(20.dp), imageVector = leadingIcon, contentDescription = null)
-        Spacer(Modifier.width(12.dp))
-      }
-    }
-
-    CompositionLocalProvider(LocalContentColor provides contentColor) {
-      Text(text = text, style = MaterialTheme.typography.bodyMedium)
-    }
-
-    if (trailingIcon != null) {
-      Spacer(Modifier.weight(1f))
-
-      CompositionLocalProvider(LocalContentColor provides contentColor) {
-        Icon(
-          modifier = Modifier.padding(start = 12.dp).size(20.dp),
-          imageVector = trailingIcon,
-          contentDescription = null,
-        )
-      }
-    }
-  }
-}
-
-@Composable
-fun DropdownMenuDivider() {
-  HorizontalDivider(
-    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-    color = AppTheme.colorScheme.outlineVariant,
-  )
 }

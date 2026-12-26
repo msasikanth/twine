@@ -86,6 +86,7 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.downloads.DownloadsEvent
 import dev.sasikanth.rss.reader.downloads.DownloadsState
 import dev.sasikanth.rss.reader.downloads.DownloadsViewModel
+import dev.sasikanth.rss.reader.home.ui.PostItemActions
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
@@ -134,12 +135,6 @@ import twine.shared.generated.resources.removeDownload
 import twine.shared.generated.resources.retryDownload
 import twine.shared.generated.resources.settingsDownloadedAudioSummary
 
-private val DownloadsPostMetadataConfig =
-  PostMetadataConfig.DEFAULT.copy(showUnreadIndicator = false, enablePostSource = false)
-
-private val ActiveDownloadArtworkShape = SmoothRoundedCornerShape(12.dp)
-private val ActiveDownloadArtworkSize = Size(192, 192)
-
 @Composable
 internal fun DownloadsScreen(
   downloadsViewModel: DownloadsViewModel,
@@ -149,7 +144,7 @@ internal fun DownloadsScreen(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   showNavigationIcon: Boolean = true,
-  onDownloadsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onDownloadsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
@@ -169,7 +164,7 @@ internal fun DownloadsScreen(
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
     showNavigationIcon = showNavigationIcon,
-    onDownloadsAvailabilityChanged = onDownloadsAvailabilityChanged,
+    onDownloadsAvailabilityChange = onDownloadsAvailabilityChange,
     onAutoSelectFirstPost = onAutoSelectFirstPost,
     canAutoSelectFirstPost = canAutoSelectFirstPost,
     shortcutsEnabled = shortcutsEnabled,
@@ -188,7 +183,7 @@ private fun DownloadsContent(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   showNavigationIcon: Boolean = true,
-  onDownloadsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
+  onDownloadsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
@@ -220,7 +215,7 @@ private fun DownloadsContent(
     LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
       WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
-  val currentOnAvailabilityChanged by rememberUpdatedState(onDownloadsAvailabilityChanged)
+  val currentOnAvailabilityChanged by rememberUpdatedState(onDownloadsAvailabilityChange)
   val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
   var showClearAllDialog by remember { mutableStateOf(false) }
 
@@ -394,18 +389,22 @@ private fun DownloadsContent(
                     ?.let { formatFileSize(it) }
                 PostListItem(
                   item = post,
+                  actions =
+                    PostItemActions(
+                      onClick = { openPost(index, post) },
+                      onBookmarkClick = { dispatch(DownloadsEvent.OnPostBookmarkClick(post)) },
+                      onCommentsClick = {
+                        post.commentsLink?.let {
+                          coroutineScope.launch { linkHandler.openLink(it) }
+                        }
+                      },
+                      onToggleRead = { updatedReadStatus ->
+                        dispatch(DownloadsEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
+                      },
+                    ),
                   highlighted =
                     (isExpandedWidth && post.id == activeReaderPostId) ||
                       index == selectedPostIndex,
-                  onClick = { openPost(index, post) },
-                  onPostBookmarkClick = { dispatch(DownloadsEvent.OnPostBookmarkClick(post)) },
-                  onPostCommentsClick = {
-                    post.commentsLink?.let { coroutineScope.launch { linkHandler.openLink(it) } }
-                  },
-                  onPostSourceClick = {},
-                  updatePostReadStatus = { updatedReadStatus ->
-                    dispatch(DownloadsEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
-                  },
                   postMetadataConfig = DownloadsPostMetadataConfig,
                   blockImages = blockImages,
                   sharedElementScope = PostSharedElementScope.Downloads,
@@ -610,6 +609,11 @@ private fun ActiveAudioDownloadRow(
     }
   }
 }
+
+private val DownloadsPostMetadataConfig =
+  PostMetadataConfig.DEFAULT.copy(showUnreadIndicator = false, enablePostSource = false)
+private val ActiveDownloadArtworkShape = SmoothRoundedCornerShape(12.dp)
+private val ActiveDownloadArtworkSize = Size(192, 192)
 
 @Preview(locale = "en")
 @Composable

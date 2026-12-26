@@ -80,36 +80,6 @@ import twine.shared.generated.resources.unit_hours
 import twine.shared.generated.resources.unit_minutes
 import twine.shared.generated.resources.unit_seconds
 
-expect fun String.toClipEntry(): ClipEntry
-
-/**
- * Fills the available space while capping the content width to [maxWidth] and centering it, so
- * full-window screens don't stretch on wide windows.
- */
-fun Modifier.restrictContentWidth(maxWidth: Dp = Constants.MAX_CONTENT_WIDTH): Modifier =
-  fillMaxSize()
-    .wrapContentWidth(Alignment.CenterHorizontally)
-    .widthIn(max = maxWidth)
-    .fillMaxWidth()
-
-fun Modifier.ignoreHorizontalParentPadding(horizontal: Dp): Modifier {
-  return this.layout { measurable, constraints ->
-    val updatedMaxWidth = constraints.maxWidth + (2 * horizontal.roundToPx())
-    val placeable = measurable.measure(constraints.copy(maxWidth = updatedMaxWidth))
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-  }
-}
-
-/**
- * The numeric date format behind [formatRelativeTime] is built from twelve localized month names.
- * Resolving those per list item costs twelve resource reads, a list allocation and a cache probe on
- * every recomposition, so the formatter is built once for the whole theme and read back here.
- */
-val LocalRelativeDateFormatter =
-  staticCompositionLocalOf<DateTimeFormat<LocalDateTime>> {
-    error("No relative date formatter provided")
-  }
-
 @Composable
 internal fun rememberRelativeDateFormatter(): DateTimeFormat<LocalDateTime> {
   val monthNames =
@@ -160,30 +130,6 @@ fun Instant.formatRelativeTime(): String {
   }
 }
 
-internal sealed interface CompactDurationParts {
-  data object LessThanMinute : CompactDurationParts
-
-  data class Minutes(val minutes: Long) : CompactDurationParts
-
-  data class Hours(val hours: Long) : CompactDurationParts
-
-  data class HoursAndMinutes(val hours: Long, val minutes: Long) : CompactDurationParts
-}
-
-internal fun splitCompactDuration(durationMs: Long): CompactDurationParts? {
-  if (durationMs <= 0L) return null
-  val totalSeconds = durationMs / 1000L
-  if (totalSeconds < 60L) return CompactDurationParts.LessThanMinute
-  val totalMinutes = (totalSeconds + 30L) / 60L
-  val hours = totalMinutes / 60L
-  val minutes = totalMinutes % 60L
-  return when {
-    hours > 0L && minutes > 0L -> CompactDurationParts.HoursAndMinutes(hours, minutes)
-    hours > 0L -> CompactDurationParts.Hours(hours)
-    else -> CompactDurationParts.Minutes(minutes)
-  }
-}
-
 @Composable
 internal fun formatCompactDuration(durationMs: Long): String? {
   return when (val parts = splitCompactDuration(durationMs)) {
@@ -200,17 +146,6 @@ internal fun formatCompactDuration(durationMs: Long): String? {
 @ReadOnlyComposable
 internal fun Dp.toSp() = with(LocalDensity.current) { this@toSp.toSp() }
 
-/**
- * Idea is to take a value of a animation/transition progress, like if progress is going from 0-1,
- * this function will switch the values to map to 1-0 instead.
- */
-internal fun Float.inverse() = 1f - this
-
-internal enum class KeyboardState {
-  Opened,
-  Closed,
-}
-
 @Composable
 internal fun keyboardVisibilityAsState(): State<KeyboardState> {
   val density = LocalDensity.current
@@ -222,8 +157,6 @@ internal fun keyboardVisibilityAsState(): State<KeyboardState> {
   }
 }
 
-internal class Ref(var value: Int)
-
 // Note the inline function below which ensures that this function is essentially
 // copied at the call site to ensure that its logging only recompositions from the
 // original call site.
@@ -232,10 +165,6 @@ internal fun LogCompositions(msg: String) {
   val ref = remember { Ref(0) }
   SideEffect { ref.value++ }
   Logger.i { "Compositions: $msg ${ref.value}" }
-}
-
-fun PagerState.getOffsetFractionForPage(page: Int): Float {
-  return (currentPage - page) + currentPageOffsetFraction
 }
 
 @Composable
@@ -285,12 +214,6 @@ fun <T> PagerState.CollectItemTransition(
         currentOnTransition(fromItem, toItem, normalizedOffset)
       }
   }
-}
-
-internal interface SubtlePageChangeHaptic {
-  fun prepare() {}
-
-  fun perform()
 }
 
 @Composable internal expect fun rememberSubtlePageChangeHaptic(): SubtlePageChangeHaptic
@@ -373,3 +296,80 @@ fun rememberSelectionListState(selectedIndex: Int): LazyListState {
 
   return listState
 }
+
+expect fun String.toClipEntry(): ClipEntry
+
+/**
+ * Fills the available space while capping the content width to [maxWidth] and centering it, so
+ * full-window screens don't stretch on wide windows.
+ */
+fun Modifier.restrictContentWidth(maxWidth: Dp = Constants.MAX_CONTENT_WIDTH): Modifier =
+  fillMaxSize()
+    .wrapContentWidth(Alignment.CenterHorizontally)
+    .widthIn(max = maxWidth)
+    .fillMaxWidth()
+
+fun Modifier.ignoreHorizontalParentPadding(horizontal: Dp): Modifier {
+  return this.layout { measurable, constraints ->
+    val updatedMaxWidth = constraints.maxWidth + (2 * horizontal.roundToPx())
+    val placeable = measurable.measure(constraints.copy(maxWidth = updatedMaxWidth))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+  }
+}
+
+internal sealed interface CompactDurationParts {
+  data object LessThanMinute : CompactDurationParts
+
+  data class Minutes(val minutes: Long) : CompactDurationParts
+
+  data class Hours(val hours: Long) : CompactDurationParts
+
+  data class HoursAndMinutes(val hours: Long, val minutes: Long) : CompactDurationParts
+}
+
+internal fun splitCompactDuration(durationMs: Long): CompactDurationParts? {
+  if (durationMs <= 0L) return null
+  val totalSeconds = durationMs / 1000L
+  if (totalSeconds < 60L) return CompactDurationParts.LessThanMinute
+  val totalMinutes = (totalSeconds + 30L) / 60L
+  val hours = totalMinutes / 60L
+  val minutes = totalMinutes % 60L
+  return when {
+    hours > 0L && minutes > 0L -> CompactDurationParts.HoursAndMinutes(hours, minutes)
+    hours > 0L -> CompactDurationParts.Hours(hours)
+    else -> CompactDurationParts.Minutes(minutes)
+  }
+}
+
+/**
+ * Idea is to take a value of a animation/transition progress, like if progress is going from 0-1,
+ * this function will switch the values to map to 1-0 instead.
+ */
+internal fun Float.inverse() = 1f - this
+
+internal enum class KeyboardState {
+  Opened,
+  Closed,
+}
+
+internal class Ref(var value: Int)
+
+fun PagerState.getOffsetFractionForPage(page: Int): Float {
+  return (currentPage - page) + currentPageOffsetFraction
+}
+
+internal interface SubtlePageChangeHaptic {
+  fun prepare() {}
+
+  fun perform()
+}
+
+/**
+ * The numeric date format behind [formatRelativeTime] is built from twelve localized month names.
+ * Resolving those per list item costs twelve resource reads, a list allocation and a cache probe on
+ * every recomposition, so the formatter is built once for the whole theme and read back here.
+ */
+val LocalRelativeDateFormatter =
+  staticCompositionLocalOf<DateTimeFormat<LocalDateTime>> {
+    error("No relative date formatter provided")
+  }

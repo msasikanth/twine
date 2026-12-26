@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,17 +59,19 @@ fun PlaceholderScreen(
 ) {
   val navigateToHome by viewModel.navigateToHome.collectAsStateWithLifecycle()
   val navigateToOnboarding by viewModel.navigateToOnboarding.collectAsStateWithLifecycle()
+  val currentNavigateHome by rememberUpdatedState(navigateHome)
+  val currentNavigateOnboarding by rememberUpdatedState(navigateOnboarding)
 
   LaunchedEffect(navigateToHome) {
     if (navigateToHome) {
-      navigateHome()
+      currentNavigateHome()
       viewModel.markNavigateToHomeAsDone()
     }
   }
 
   LaunchedEffect(navigateToOnboarding) {
     if (navigateToOnboarding) {
-      navigateOnboarding()
+      currentNavigateOnboarding()
       viewModel.markNavigateToOnboardingAsDone()
     }
   }

@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -136,20 +137,11 @@ import twine.shared.generated.resources.feedEntryLinkHint
 import twine.shared.generated.resources.feedEntryTitleHint
 import twine.shared.generated.resources.localNetworkPermissionDeniedError
 
-private val FEED_OPTION_ROW_HEIGHT = 48.dp
-private val FEED_OPTION_ROW_SPACING = 16.dp
-
-private enum class AddFeedStep {
-  FeedLink,
-  FeedDetails,
-  GroupSelection,
-  CreateGroup,
-}
-
 @Composable
 fun AddFeedScreen(viewModel: AddFeedViewModel, dismiss: () -> Unit, modifier: Modifier = Modifier) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val inAppRating = LocalInAppRating.current
+  val currentDismiss by rememberUpdatedState(dismiss)
 
   LaunchedEffect(Unit) {
     viewModel.effects.collect { effect ->
@@ -161,7 +153,7 @@ fun AddFeedScreen(viewModel: AddFeedViewModel, dismiss: () -> Unit, modifier: Mo
 
   LaunchedEffect(state.goBack) {
     if (state.goBack) {
-      dismiss()
+      currentDismiss()
       viewModel.dispatch(AddFeedEvent.MarkGoBackAsDone)
     }
   }
@@ -276,7 +268,7 @@ private fun AddFeedContent(
                   FeedLinkStep(
                     state = state,
                     feedLink = feedLink,
-                    onFeedLinkChanged = { feedLink = it },
+                    onFeedLinkChange = { feedLink = it },
                     sheetState = sheetState,
                     dispatch = dispatch,
                   )
@@ -388,7 +380,7 @@ private fun AddFeedContent(
 private fun ColumnScope.FeedLinkStep(
   state: AddFeedState,
   feedLink: TextFieldValue,
-  onFeedLinkChanged: (TextFieldValue) -> Unit,
+  onFeedLinkChange: (TextFieldValue) -> Unit,
   sheetState: SheetState,
   dispatch: (AddFeedEvent) -> Unit,
 ) {
@@ -413,7 +405,7 @@ private fun ColumnScope.FeedLinkStep(
     modifier = Modifier.fillMaxWidth().focusRequester(feedLinkFocus),
     value = feedLink,
     onValueChange = {
-      onFeedLinkChanged(it)
+      onFeedLinkChange(it)
       if (state.error != null) {
         dispatch(AddFeedEvent.MarkErrorAsShown)
       }
@@ -458,7 +450,7 @@ private fun ColumnScope.FeedDetailsStep(
     icon = addedFeed.icon,
     homepageLink = addedFeed.homepageLink,
     showFeedFavIcon = addedFeed.showFeedFavIcon,
-    onShowFeedFavIconChanged = { dispatch(AddFeedEvent.ShowFavIconToggled(it)) },
+    onShowFeedFavIconChange = { dispatch(AddFeedEvent.ShowFavIconToggled(it)) },
   )
 
   Spacer(Modifier.height(24.dp))
@@ -488,21 +480,21 @@ private fun ColumnScope.FeedDetailsStep(
     FeedOptionSwitch(
       title = stringResource(Res.string.alwaysFetchSourceArticle),
       checked = addedFeed.alwaysFetchSourceArticle,
-      onValueChanged = { dispatch(AddFeedEvent.AlwaysFetchSourceArticleToggled(it)) },
+      onValueChange = { dispatch(AddFeedEvent.AlwaysFetchSourceArticleToggled(it)) },
     )
 
     if (isNotificationsSupported) {
       FeedOptionSwitch(
         title = stringResource(Res.string.enableNotifications),
         checked = state.globalNotificationsEnabled && addedFeed.enableNotifications,
-        onValueChanged = { dispatch(AddFeedEvent.NotificationsToggled(it)) },
+        onValueChange = { dispatch(AddFeedEvent.NotificationsToggled(it)) },
       )
     }
   }
 }
 
 @Composable
-private fun StepHeader(title: String, subtitle: String) {
+private fun ColumnScope.StepHeader(title: String, subtitle: String) {
   Text(
     text = title,
     style = MaterialTheme.typography.titleLarge,
@@ -604,14 +596,14 @@ private fun GroupChip(name: String, onClick: () -> Unit, onClearClick: () -> Uni
 }
 
 @Composable
-private fun FeedOptionSwitch(title: String, checked: Boolean, onValueChanged: (Boolean) -> Unit) {
+private fun FeedOptionSwitch(title: String, checked: Boolean, onValueChange: (Boolean) -> Unit) {
   val interactionSource = remember { MutableInteractionSource() }
 
   Row(
     modifier =
       Modifier.fillMaxWidth()
         .clickable(indication = null, interactionSource = interactionSource) {
-          onValueChanged(!checked)
+          onValueChange(!checked)
         }
         .requiredHeight(FEED_OPTION_ROW_HEIGHT),
     verticalAlignment = Alignment.CenterVertically,
@@ -628,7 +620,7 @@ private fun FeedOptionSwitch(title: String, checked: Boolean, onValueChanged: (B
     Switch(
       interactionSource = interactionSource,
       checked = checked,
-      onCheckedChange = onValueChanged,
+      onCheckedChange = onValueChange,
     )
   }
 }
@@ -689,3 +681,13 @@ private fun errorMessageForErrorType(errorType: AddFeedErrorType): String {
       stringResource(Res.string.errorUnknownHttpStatus, errorType.statusCode.value)
   }
 }
+
+private enum class AddFeedStep {
+  FeedLink,
+  FeedDetails,
+  GroupSelection,
+  CreateGroup,
+}
+
+private val FEED_OPTION_ROW_HEIGHT = 48.dp
+private val FEED_OPTION_ROW_SPACING = 16.dp

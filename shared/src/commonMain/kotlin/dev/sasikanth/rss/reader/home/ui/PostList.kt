@@ -67,14 +67,6 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-private const val FEATURED_ITEMS_KEY = "featured_items"
-private const val POST_ITEM_CONTENT_TYPE = "post_item"
-private val PostFadeInSpec = FloatingEnterEffectSpec
-private val PostPlacementSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
-private val PostFadeOutSpec = FloatingExitEffectSpec
-private const val WINDOW_HASH_OFFSET = -3750763034362895579L
-private const val WINDOW_HASH_PRIME = 1099511628211L
-
 @OptIn(FlowPreview::class)
 @Composable
 internal fun PostsList(
@@ -89,12 +81,12 @@ internal fun PostsList(
   markAsReadOn: MarkAsReadOn,
   posts: () -> LazyPagingItems<ResolvedPost>,
   markFeaturedPostAsReadOnScroll: (String) -> Unit,
-  onVisiblePostsChanged:
+  onVisiblePostsChange:
     (
       visiblePosts: Map<String, Int>, firstVisibleItemIndex: Int, isProgrammaticScroll: Boolean,
     ) -> Unit,
-  onPostClicked: (post: ResolvedPost, postIndex: Int) -> Unit,
-  onFeaturedPostClicked: (post: ResolvedPost) -> Unit,
+  onPostClick: (post: ResolvedPost, postIndex: Int) -> Unit,
+  onFeaturedPostClick: (post: ResolvedPost) -> Unit,
   onPostBookmarkClick: (ResolvedPost) -> Unit,
   onPostCommentsClick: (String) -> Unit,
   onPostSourceClick: (String) -> Unit,
@@ -105,7 +97,7 @@ internal fun PostsList(
   activeReaderPostId: String? = null,
   selectedPostIndex: Int = -1,
   isProgrammaticScroll: () -> Boolean = { false },
-  onScrollStateChanged: (Boolean) -> Unit = {},
+  onScrollStateChange: (Boolean) -> Unit = {},
 ) {
   val itemAnimationsEnabled =
     rememberItemAnimationsEnabled(
@@ -155,10 +147,12 @@ internal fun PostsList(
 
   val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
   val currentIsProgrammaticScroll by rememberUpdatedState(isProgrammaticScroll)
+  val currentOnScrollStateChanged by rememberUpdatedState(onScrollStateChange)
+  val currentOnVisiblePostsChanged by rememberUpdatedState(onVisiblePostsChange)
 
   LaunchedEffect(listState, featuredPostsPagerState, markAsReadOn) {
     if (markAsReadOn != MarkAsReadOn.Scroll) {
-      onScrollStateChanged(false)
+      currentOnScrollStateChanged(false)
       return@LaunchedEffect
     }
 
@@ -166,7 +160,7 @@ internal fun PostsList(
       launch {
         snapshotFlow { listState.isScrollInProgress }
           .distinctUntilChanged()
-          .collect { onScrollStateChanged(it) }
+          .collect { currentOnScrollStateChanged(it) }
       }
 
       snapshotFlow {
@@ -198,10 +192,14 @@ internal fun PostsList(
               featuredPosts = currentFeaturedPosts,
               featuredPostsPagerState = featuredPostsPagerState,
             )
-          onVisiblePostsChanged(visibleItems, firstVisibleItemIndex, currentIsProgrammaticScroll())
+          currentOnVisiblePostsChanged(
+            visibleItems,
+            firstVisibleItemIndex,
+            currentIsProgrammaticScroll(),
+          )
         }
     } finally {
-      onScrollStateChanged(false)
+      currentOnScrollStateChanged(false)
     }
   }
 
@@ -223,7 +221,7 @@ internal fun PostsList(
         postsType = postsType,
         markAsReadOn = markAsReadOn,
         markFeaturedPostAsReadOnScroll = markFeaturedPostAsReadOnScroll,
-        onItemClick = { post, _ -> onFeaturedPostClicked(post) },
+        onItemClick = { post, _ -> onFeaturedPostClick(post) },
         onPostBookmarkClick = onPostBookmarkClick,
         onPostCommentsClick = onPostCommentsClick,
         onPostSourceClick = onPostSourceClick,
@@ -271,90 +269,82 @@ internal fun PostsList(
           null
         }
 
+      val postActions =
+        remember(
+          post,
+          index,
+          markAboveCallback,
+          markBelowCallback,
+          onPostClick,
+          onPostBookmarkClick,
+          onPostCommentsClick,
+          onPostSourceClick,
+          updateReadStatus,
+        ) {
+          PostItemActions(
+            onClick = { onPostClick(post, index) },
+            onBookmarkClick = { onPostBookmarkClick(post) },
+            onCommentsClick = { onPostCommentsClick(post.commentsLink!!) },
+            onSourceClick = { onPostSourceClick(post.sourceId) },
+            onToggleRead = { updatedReadStatus -> updateReadStatus(post.id, updatedReadStatus) },
+            onMarkAboveAsRead = markAboveCallback,
+            onMarkBelowAsRead = markBelowCallback,
+          )
+        }
+
       when (homeViewMode) {
         HomeViewMode.Expanded -> {
           ExpandedPostListItem(
             modifier = itemModifier,
             item = post,
+            actions = postActions,
             highlighted = highlighted,
-            onClick = { onPostClicked(post, index) },
-            onPostBookmarkClick = { onPostBookmarkClick(post) },
-            onPostCommentsClick = { onPostCommentsClick(post.commentsLink!!) },
-            onPostSourceClick = { onPostSourceClick(post.sourceId) },
-            updatePostReadStatus = { updatedReadStatus ->
-              updateReadStatus(post.id, updatedReadStatus)
-            },
             reduceReadItemAlpha = true,
             contentPadding = effectiveListItemPadding,
             blockImages = blockImages,
             applyHorizontalSystemBarInsets = false,
             actionLabels = actionLabels,
             sharedElementScope = PostSharedElementScope.Home,
-            onMarkAboveAsRead = markAboveCallback,
-            onMarkBelowAsRead = markBelowCallback,
           )
         }
         HomeViewMode.Default -> {
           PostListItem(
             modifier = itemModifier,
             item = post,
+            actions = postActions,
             highlighted = highlighted,
-            onClick = { onPostClicked(post, index) },
-            onPostBookmarkClick = { onPostBookmarkClick(post) },
-            onPostCommentsClick = { onPostCommentsClick(post.commentsLink!!) },
-            onPostSourceClick = { onPostSourceClick(post.sourceId) },
-            updatePostReadStatus = { updatedReadStatus ->
-              updateReadStatus(post.id, updatedReadStatus)
-            },
             reduceReadItemAlpha = true,
             contentPadding = effectiveListItemPadding,
             blockImages = blockImages,
             applyHorizontalSystemBarInsets = false,
             actionLabels = actionLabels,
             sharedElementScope = PostSharedElementScope.Home,
-            onMarkAboveAsRead = markAboveCallback,
-            onMarkBelowAsRead = markBelowCallback,
           )
         }
         HomeViewMode.Simple -> {
           SimplePostListItem(
             modifier = itemModifier,
             item = post,
+            actions = postActions,
             highlighted = highlighted,
-            onClick = { onPostClicked(post, index) },
-            onPostBookmarkClick = { onPostBookmarkClick(post) },
-            onPostCommentsClick = { onPostCommentsClick(post.commentsLink!!) },
-            onPostSourceClick = { onPostSourceClick(post.sourceId) },
-            updatePostReadStatus = { updatedReadStatus ->
-              updateReadStatus(post.id, updatedReadStatus)
-            },
             reduceReadItemAlpha = true,
             contentPadding = effectiveListItemPadding,
             blockImages = blockImages,
             applyHorizontalSystemBarInsets = false,
             actionLabels = actionLabels,
             sharedElementScope = PostSharedElementScope.Home,
-            onMarkAboveAsRead = markAboveCallback,
-            onMarkBelowAsRead = markBelowCallback,
           )
         }
         HomeViewMode.Compact -> {
           CompactPostListItem(
             modifier = itemModifier,
             item = post,
+            actions = postActions,
             highlighted = highlighted,
-            onClick = { onPostClicked(post, index) },
-            onPostBookmarkClick = { onPostBookmarkClick(post) },
-            onPostCommentsClick = { onPostCommentsClick(post.commentsLink!!) },
-            updatePostReadStatus = { updatedReadStatus ->
-              updateReadStatus(post.id, updatedReadStatus)
-            },
             reduceReadItemAlpha = true,
             contentPadding = compactItemPadding,
             actionLabels = actionLabels,
             sharedElementScope = PostSharedElementScope.Home,
-            onMarkAboveAsRead = markAboveCallback,
-            onMarkBelowAsRead = markBelowCallback,
           )
         }
       }
@@ -413,3 +403,11 @@ internal fun extractVisiblePosts(
 
 internal fun postItemContentType(homeViewMode: HomeViewMode): String =
   "${POST_ITEM_CONTENT_TYPE}_${homeViewMode.name}"
+
+private const val FEATURED_ITEMS_KEY = "featured_items"
+private const val POST_ITEM_CONTENT_TYPE = "post_item"
+private val PostFadeInSpec = FloatingEnterEffectSpec
+private val PostPlacementSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
+private val PostFadeOutSpec = FloatingExitEffectSpec
+private const val WINDOW_HASH_OFFSET = -3750763034362895579L
+private const val WINDOW_HASH_PRIME = 1099511628211L

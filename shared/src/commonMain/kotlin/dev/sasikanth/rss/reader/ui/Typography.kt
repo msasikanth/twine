@@ -19,8 +19,9 @@ package dev.sasikanth.rss.reader.ui
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -194,8 +195,8 @@ internal fun typography(
   )
 }
 
-internal val LocalAppFont = staticCompositionLocalOf { AppFont.Outfit }
-internal val LocalAppFontScale = staticCompositionLocalOf { 1f }
+internal val LocalAppFont = compositionLocalOf { AppFont.Outfit }
+internal val LocalAppFontScale = compositionLocalOf { 1f }
 
 @Composable internal expect fun AppFont.toFontFamily(): FontFamily
 

@@ -108,10 +108,11 @@ internal fun SettingsScreen(
   onAutoSelectInitialSection: () -> Unit = {},
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val currentOpenPaywall by rememberUpdatedState(openPaywall)
 
   LaunchedEffect(state.openPaywall) {
     if (state.openPaywall) {
-      openPaywall()
+      currentOpenPaywall()
       viewModel.dispatch(SettingsEvent.MarkOpenPaywallAsDone)
     }
   }

@@ -14,6 +14,7 @@
  * limitations under the License.
  *
  */
+
 package dev.sasikanth.rss.reader.app
 
 import androidx.compose.animation.SharedTransitionLayout
@@ -46,7 +47,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.VerticalDragHandle
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
@@ -80,10 +80,10 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -224,24 +224,7 @@ import org.jetbrains.compose.resources.getString
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.settingsSyncSignInFailed
 
-/**
- * Window-scoped [CoroutineScope] provided at the root of [App].
- *
- * Reserve this strictly for window-scoped actions that must survive transient UI dismissal, such as
- * opening external links, triggering share sheets, or showing root snackbars. Do not use it for
- * screen-local work (animations, collectors, or screen effects) that should cancel when leaving a
- * screen; use a local `rememberCoroutineScope()` or `viewModelScope` for those.
- */
-internal val LocalAppCoroutineScope = staticCompositionLocalOf<CoroutineScope?> { null }
-
-typealias App =
-  @Composable
-  (
-    onThemeChange: (useDarkTheme: Boolean) -> Unit,
-    toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
-    toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
-  ) -> Unit
-
+@Suppress("ModifierMissing", "ViewModelInjection")
 @Inject
 @Composable
 @OptIn(
@@ -1710,10 +1693,32 @@ fun App(
                 drawerContent = {
                   val feedsVm = foldablePaneHostState.feedsViewModel
                   if (feedsVm != null) {
+                    val feedsState by feedsVm.state.collectAsStateWithLifecycle()
+                    val focusManager = LocalFocusManager.current
+                    val currentOpenPaywall by rememberUpdatedState {
+                      navigator.navigate(Screen.Paywall)
+                    }
+                    val currentOpenAddFeed by rememberUpdatedState {
+                      navigator.navigate(Screen.AddFeed)
+                    }
+                    LaunchedEffect(feedsState.openPaywall, feedsState.openAddFeedScreen) {
+                      when {
+                        feedsState.openPaywall -> {
+                          currentOpenPaywall()
+                          feedsVm.dispatch(FeedsEvent.MarkOpenPaywallDone)
+                        }
+                        feedsState.openAddFeedScreen -> {
+                          currentOpenAddFeed()
+                          feedsVm.dispatch(FeedsEvent.MarkOpenAddFeedDone)
+                        }
+                      }
+                    }
+                    LaunchedEffect(true) { focusManager.clearFocus() }
                     NavigationDrawerContent(
-                      feedsViewModel = feedsVm,
+                      state = feedsState,
+                      searchQuery = feedsVm.searchQuery,
                       selectedDestination = foldablePaneHostState.selectedDestination,
-                      onDestinationSelected = { destination ->
+                      onDestinationSelect = { destination ->
                         if (
                           destination == MainDestination.Home &&
                             foldablePaneHostState.selectedDestination == MainDestination.Home
@@ -1729,6 +1734,7 @@ fun App(
                         }
                         foldablePaneHostState.isDrawerOpen = false
                       },
+                      dispatch = feedsVm::dispatch,
                       openFeedInfoSheet = { feedId -> navigator.navigate(Modals.FeedInfo(feedId)) },
                       openFeedHealth = {
                         foldablePaneHostState.isDrawerOpen = false
@@ -1737,12 +1743,19 @@ fun App(
                       openGroupSelectionSheet = {
                         feedsVm.dispatch(FeedsEvent.OnAddToGroupClicked)
                       },
-                      openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
-                      openPaywall = { navigator.navigate(Screen.Paywall) },
-                      closeDrawer = { foldablePaneHostState.isDrawerOpen = false },
+                      closeDrawer = {
+                        focusManager.clearFocus()
+                        foldablePaneHostState.isDrawerOpen = false
+                      },
                       expanded = true,
                       showCloseIcon = false,
                       dismissOnSelection = true,
+                      scrollIndex = feedsVm.drawerListScrollIndex,
+                      scrollOffset = feedsVm.drawerListScrollOffset,
+                      onScrollPositionChange = { index, offset ->
+                        feedsVm.drawerListScrollIndex = index
+                        feedsVm.drawerListScrollOffset = offset
+                      },
                     )
                   }
                 },
@@ -1826,16 +1839,16 @@ fun App(
           CommandPaletteDialog(
             dataState = commandPaletteData,
             menuState = currentMenuState,
-            onCommandSelected = { command ->
+            onCommandSelect = { command ->
               isCommandPaletteOpen = false
               commandController.dispatch(command, CommandSource.Palette)
             },
-            onSourceSelected = { source ->
+            onSourceSelect = { source ->
               isCommandPaletteOpen = false
               commandPaletteVm.selectSource(source)
               navigateToMainDestination(MainDestination.Home, false)
             },
-            onSavedSearchSelected = { savedSearch ->
+            onSavedSearchSelect = { savedSearch ->
               isCommandPaletteOpen = false
               mainCommandBridge.requestSavedSearch(savedSearch)
               navigateToMainDestination(MainDestination.Search, false)
@@ -1867,6 +1880,24 @@ fun App(
   }
 }
 
+/**
+ * Window-scoped [CoroutineScope] provided at the root of [App].
+ *
+ * Reserve this strictly for window-scoped actions that must survive transient UI dismissal, such as
+ * opening external links, triggering share sheets, or showing root snackbars. Do not use it for
+ * screen-local work (animations, collectors, or screen effects) that should cancel when leaving a
+ * screen; use a local `rememberCoroutineScope()` or `viewModelScope` for those.
+ */
+internal val LocalAppCoroutineScope = staticCompositionLocalOf<CoroutineScope?> { null }
+
+typealias App =
+  @Composable
+  (
+    onThemeChange: (useDarkTheme: Boolean) -> Unit,
+    toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
+    toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
+  ) -> Unit
+
 private class FloatRef(var value: Float)
 
 private fun AppNavigator.navigateToReaderOrOpenLink(
@@ -1892,82 +1923,4 @@ private fun AppNavigator.navigateToReaderOrOpenLink(
   } else {
     openLink()
   }
-}
-
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
-internal fun calculateReaderPaneScaffoldDirective(
-  baseDirective: PaneScaffoldDirective,
-  windowWidth: Dp,
-  listPaneWidth: Dp,
-  minReaderPaneWidth: Dp,
-  isReaderExpanded: Boolean,
-  forceSinglePane: Boolean = false,
-  partitionSpacerSize: Dp = baseDirective.horizontalPartitionSpacerSize,
-): PaneScaffoldDirective {
-  val requiredTwoPaneWidth = listPaneWidth + partitionSpacerSize + minReaderPaneWidth
-  return when {
-    isReaderExpanded || forceSinglePane ->
-      baseDirective.copy(
-        maxHorizontalPartitions = 1,
-        horizontalPartitionSpacerSize = 0.dp,
-        excludedBounds = emptyList(),
-      )
-    windowWidth < requiredTwoPaneWidth -> baseDirective.copy(maxHorizontalPartitions = 1)
-    else -> baseDirective.copy(horizontalPartitionSpacerSize = partitionSpacerSize)
-  }
-}
-
-private fun isFloatingCanvasRoute(route: NavKey?): Boolean =
-  when (route) {
-    is Screen.Main,
-    is Screen.Reader,
-    is Screen.SettingsAppearance,
-    is Screen.SettingsBehavior,
-    is Screen.SettingsServices,
-    is Screen.SettingsData,
-    is Screen.SettingsAppInfo,
-    is Screen.SettingsDebug,
-    is Screen.BlockedWords,
-    is Screen.Downloads -> true
-    else -> false
-  }
-
-internal fun shouldUseListDetailForSinglePane(
-  isDesktop: Boolean,
-  isSplitCapableWindow: Boolean,
-  isReaderExpanded: Boolean,
-): Boolean {
-  return isDesktop || isSplitCapableWindow || isReaderExpanded
-}
-
-internal fun calculateDefaultListPaneContentWidth(
-  usableWindowWidth: Dp,
-  hasInlineNavigation: Boolean,
-): Dp {
-  if (hasInlineNavigation) return 420.dp
-  return (usableWindowWidth * 0.43f).coerceIn(360.dp, 420.dp)
-}
-
-internal fun calculateListPaneWidthRange(
-  windowWidth: Dp,
-  startSystemInset: Dp,
-  endSystemInset: Dp,
-  navigationPaneWidth: Dp,
-  partitionSpacerSize: Dp,
-  minListPaneContentWidth: Dp,
-  minReaderPaneWidth: Dp,
-): ClosedRange<Dp> {
-  val min = startSystemInset + navigationPaneWidth + minListPaneContentWidth
-  val max =
-    (windowWidth - endSystemInset - partitionSpacerSize - minReaderPaneWidth).coerceAtLeast(min)
-  return min..max
-}
-
-internal fun calculateReaderPaneWidth(
-  windowWidth: Dp,
-  partitionSpacerWidth: Dp,
-  listPaneWidth: Dp,
-  minReaderPaneWidth: Dp,
-): Dp {
-  return (windowWidth - partitionSpacerWidth - listPaneWidth).coerceAtLeast(minReaderPaneWidth)
 }

@@ -39,15 +39,13 @@ import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 
-private val FeedGroupIconShape = SmoothRoundedCornerShape(25)
-
 @Composable
 internal fun FeedGroupIconGrid(
   feedHomepageLinks: List<String>,
   feedIconLinks: List<String>,
   feedShowFavIconSettings: List<Boolean>,
-  iconSize: Dp = 14.dp,
   modifier: Modifier = Modifier,
+  iconSize: Dp = 14.dp,
   cutoutColor: (() -> Color)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -104,19 +102,6 @@ internal fun FeedGroupIconGrid(
   }
 }
 
-private fun Modifier.drawSiblingHalo(
-  colorScheme: AppColorScheme,
-  cutoutColor: (() -> Color)?,
-): Modifier = drawWithCache {
-  val spread = 1.dp.toPx()
-  val haloPath =
-    buildSmoothRectPath(size = size, radiusPx = size.minDimension * 0.25f, inset = -spread)
-  onDrawBehind {
-    val color = cutoutColor?.invoke() ?: colorScheme.backdrop
-    drawPath(path = haloPath, color = color)
-  }
-}
-
 @Composable
 private fun FeedGroupSlotIcon(
   index: Int,
@@ -151,3 +136,18 @@ private fun FeedGroupSlotIcon(
     )
   }
 }
+
+private fun Modifier.drawSiblingHalo(
+  colorScheme: AppColorScheme,
+  cutoutColor: (() -> Color)?,
+): Modifier = drawWithCache {
+  val spread = 1.dp.toPx()
+  val haloPath =
+    buildSmoothRectPath(size = size, radiusPx = size.minDimension * 0.25f, inset = -spread)
+  onDrawBehind {
+    val color = cutoutColor?.invoke() ?: colorScheme.backdrop
+    drawPath(path = haloPath, color = color)
+  }
+}
+
+private val FeedGroupIconShape = SmoothRoundedCornerShape(25)

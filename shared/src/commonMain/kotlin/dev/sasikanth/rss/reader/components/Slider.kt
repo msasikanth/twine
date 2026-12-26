@@ -46,10 +46,6 @@ import dev.sasikanth.rss.reader.ui.aquaColorScheme
 import dev.sasikanth.rss.reader.ui.parchmentColorScheme
 import dev.sasikanth.rss.reader.ui.solarizedColorScheme
 
-private val SliderThumbShape = CircleShape
-private val SliderThumbSize = 24.dp
-private val SliderThumbInnerDotSize = 14.dp
-
 @Composable
 internal fun Slider(
   value: Float,
@@ -152,18 +148,6 @@ internal fun SliderThumb(modifier: Modifier = Modifier, enabled: Boolean = true)
   }
 }
 
-@Preview(locale = "en", device = "spec:width=412dp,height=520dp,dpi=420")
-@Composable
-private fun SliderLightPreview() {
-  SliderThemePreviewContent(useDarkTheme = false)
-}
-
-@Preview(locale = "en", device = "spec:width=412dp,height=520dp,dpi=420")
-@Composable
-private fun SliderDarkPreview() {
-  SliderThemePreviewContent(useDarkTheme = true)
-}
-
 @Composable
 private fun SliderThemePreviewContent(useDarkTheme: Boolean) {
   Column(modifier = Modifier.fillMaxWidth()) {
@@ -206,4 +190,20 @@ private fun SliderPreviewBlock(
       )
     }
   }
+}
+
+private val SliderThumbShape = CircleShape
+private val SliderThumbSize = 24.dp
+private val SliderThumbInnerDotSize = 14.dp
+
+@Preview(locale = "en", device = "spec:width=412dp,height=520dp,dpi=420")
+@Composable
+private fun SliderLightPreview() {
+  SliderThemePreviewContent(useDarkTheme = false)
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=520dp,dpi=420")
+@Composable
+private fun SliderDarkPreview() {
+  SliderThemePreviewContent(useDarkTheme = true)
 }

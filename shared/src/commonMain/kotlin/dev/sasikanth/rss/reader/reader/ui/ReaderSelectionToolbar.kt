@@ -103,11 +103,6 @@ import twine.shared.generated.resources.highlightDelete
 import twine.shared.generated.resources.highlightsActionBarCopy
 import twine.shared.generated.resources.share
 
-private val SelectionPillShape = RoundedCornerShape(50)
-private val ShadowHorizontalBleed = 32.dp
-private val ShadowTopBleed = 24.dp
-private val ShadowBottomBleed = 40.dp
-
 @Composable
 internal fun rememberReaderTextContextMenuProvider(
   contextMenu:
@@ -128,62 +123,11 @@ internal fun rememberReaderTextContextMenuProvider(
   return provider
 }
 
-internal class ReaderTextContextMenuProvider(
-  private val contextMenuBlock:
-    @Composable
-    (
-      session: TextContextMenuSession,
-      dataProvider: TextContextMenuDataProvider,
-      anchorLayoutCoordinates: () -> LayoutCoordinates,
-    ) -> Unit
-) : TextContextMenuProvider {
-  private val mutatorMutex = MutatorMutex()
-  private var activeSession: SessionImpl? by mutableStateOf(null)
-
-  val isActive: Boolean
-    get() = activeSession != null
-
-  override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
-    val localSession = SessionImpl(dataProvider)
-    mutatorMutex.mutate {
-      try {
-        activeSession = localSession
-        localSession.awaitClose()
-      } finally {
-        activeSession = null
-      }
-    }
-  }
-
-  @Composable
-  fun ContextMenu(anchorLayoutCoordinates: () -> LayoutCoordinates) {
-    val currentSession = activeSession ?: return
-    contextMenuBlock(currentSession, currentSession.dataProvider, anchorLayoutCoordinates)
-  }
-
-  fun cancel() {
-    activeSession?.close()
-  }
-
-  private class SessionImpl(val dataProvider: TextContextMenuDataProvider) :
-    TextContextMenuSession {
-    private val channel = Channel<Unit>(capacity = Channel.CONFLATED)
-
-    override fun close() {
-      channel.trySend(Unit)
-    }
-
-    suspend fun awaitClose() {
-      channel.receive()
-    }
-  }
-}
-
 @Composable
 internal fun ReaderSelectionPillPopup(
   anchorBoundsInWindow: Rect,
   isDarkTheme: Boolean,
-  onColorSelected: (HighlightColor) -> Unit,
+  onColorSelect: (HighlightColor) -> Unit,
   onAddNote: () -> Unit,
   onCopy: () -> Unit,
   onShare: () -> Unit,
@@ -277,7 +221,7 @@ internal fun ReaderSelectionPillPopup(
       ReaderSelectionPill(
         isDarkTheme = isDarkTheme,
         selectedColor = selectedColor,
-        onColorSelected = onColorSelected,
+        onColorSelect = onColorSelect,
         onAddNote = onAddNote,
         onCopy = onCopy,
         onShare = onShare,
@@ -290,7 +234,7 @@ internal fun ReaderSelectionPillPopup(
 @Composable
 internal fun ReaderSelectionPill(
   isDarkTheme: Boolean,
-  onColorSelected: (HighlightColor) -> Unit,
+  onColorSelect: (HighlightColor) -> Unit,
   onAddNote: () -> Unit,
   onCopy: () -> Unit,
   onShare: () -> Unit,
@@ -334,7 +278,7 @@ internal fun ReaderSelectionPill(
     HighlightColorPicker(
       selectedColor = selectedColor,
       isDarkTheme = isDarkTheme,
-      onColorSelected = onColorSelected,
+      onColorSelect = onColorSelect,
       horizontalSpacing = 2.dp,
     )
 
@@ -383,7 +327,7 @@ internal fun ReaderSelectionPill(
 internal fun HighlightColorPicker(
   selectedColor: HighlightColor?,
   isDarkTheme: Boolean,
-  onColorSelected: (HighlightColor) -> Unit,
+  onColorSelect: (HighlightColor) -> Unit,
   modifier: Modifier = Modifier,
   horizontalSpacing: Dp = 4.dp,
 ) {
@@ -397,11 +341,20 @@ internal fun HighlightColorPicker(
         color = color,
         selected = color == selectedColor,
         isDarkTheme = isDarkTheme,
-        onClick = { onColorSelected(color) },
+        onClick = { onColorSelect(color) },
       )
     }
   }
 }
+
+@Composable
+internal fun HighlightColor.labelString(): String =
+  when (this) {
+    HighlightColor.Amber -> stringResource(Res.string.highlightColorAmber)
+    HighlightColor.Green -> stringResource(Res.string.highlightColorGreen)
+    HighlightColor.Blue -> stringResource(Res.string.highlightColorBlue)
+    HighlightColor.Rose -> stringResource(Res.string.highlightColorRose)
+  }
 
 @Composable
 private fun HighlightColorSwatch(
@@ -470,11 +423,58 @@ private fun HighlightColorSwatch(
   }
 }
 
-@Composable
-internal fun HighlightColor.labelString(): String =
-  when (this) {
-    HighlightColor.Amber -> stringResource(Res.string.highlightColorAmber)
-    HighlightColor.Green -> stringResource(Res.string.highlightColorGreen)
-    HighlightColor.Blue -> stringResource(Res.string.highlightColorBlue)
-    HighlightColor.Rose -> stringResource(Res.string.highlightColorRose)
+internal class ReaderTextContextMenuProvider(
+  private val contextMenuBlock:
+    @Composable
+    (
+      session: TextContextMenuSession,
+      dataProvider: TextContextMenuDataProvider,
+      anchorLayoutCoordinates: () -> LayoutCoordinates,
+    ) -> Unit
+) : TextContextMenuProvider {
+  private val mutatorMutex = MutatorMutex()
+  private var activeSession: SessionImpl? by mutableStateOf(null)
+
+  val isActive: Boolean
+    get() = activeSession != null
+
+  override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+    val localSession = SessionImpl(dataProvider)
+    mutatorMutex.mutate {
+      try {
+        activeSession = localSession
+        localSession.awaitClose()
+      } finally {
+        activeSession = null
+      }
+    }
   }
+
+  @Composable
+  fun ContextMenu(anchorLayoutCoordinates: () -> LayoutCoordinates) {
+    val currentSession = activeSession ?: return
+    contextMenuBlock(currentSession, currentSession.dataProvider, anchorLayoutCoordinates)
+  }
+
+  fun cancel() {
+    activeSession?.close()
+  }
+
+  private class SessionImpl(val dataProvider: TextContextMenuDataProvider) :
+    TextContextMenuSession {
+    private val channel = Channel<Unit>(capacity = Channel.CONFLATED)
+
+    override fun close() {
+      channel.trySend(Unit)
+    }
+
+    suspend fun awaitClose() {
+      channel.receive()
+    }
+  }
+}
+
+private val SelectionPillShape = RoundedCornerShape(50)
+private val ShadowHorizontalBleed = 32.dp
+private val ShadowTopBleed = 24.dp
+private val ShadowBottomBleed = 40.dp

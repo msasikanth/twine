@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.DisableSelection
@@ -46,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +63,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
 import com.mikepenz.markdown.compose.components.MarkdownComponents
@@ -75,6 +74,8 @@ import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
 import dev.sasikanth.rss.reader.home.ui.PostDurationMetadata
+import dev.sasikanth.rss.reader.home.ui.PostItemActions
+import dev.sasikanth.rss.reader.home.ui.PostSourceSummary
 import dev.sasikanth.rss.reader.home.ui.postListImageMemoryCacheKey
 import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
 import dev.sasikanth.rss.reader.reader.ReaderContentType
@@ -100,13 +101,6 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdWatchVideo
 
-private val VideoHeroCornerRadius = 28.dp
-private val VideoHeroShape = SmoothRoundedCornerShape(VideoHeroCornerRadius)
-private val VideoHeroScrim = Color.Black.copy(alpha = 0.18f)
-private val VideoPlayButtonBackground = Color.Black.copy(alpha = 0.62f)
-private val VideoPlayButtonBorder = Color.White.copy(alpha = 0.24f)
-private val VideoProviderBadgeBackground = Color.Black.copy(alpha = 0.72f)
-
 @Composable
 internal fun VideoReaderPage(
   readerPost: ResolvedPost,
@@ -118,29 +112,29 @@ internal fun VideoReaderPage(
   themeVariant: ThemeVariant,
   fromScreen: ReaderScreenArgs.FromScreen,
   contentPaddingValues: PaddingValues,
-  onWatchVideo: (String) -> Unit,
-  onBookmarkClick: () -> Unit,
-  onCommentsClick: () -> Unit,
-  onMarkAsUnread: () -> Unit,
-  onContentWidthChanged: (Dp) -> Unit,
+  postActions: ReaderPagePostActions,
+  hostCallbacks: ReaderPageHostCallbacks,
   modifier: Modifier = Modifier,
   authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
-  onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
-  onScrollStateChanged: (LazyListState?) -> Unit = {},
   displayTitle: String = readerPost.title,
   bylineText: String? = null,
-  findScrollRequest: ReaderFindScrollRequest? = null,
-  latestFindBounds: ActiveFindMatchBounds? = null,
-  onFindContextUpdated: (ReaderPageFindContext) -> Unit = {},
-  highlightScrollRequest: ReaderHighlightScrollRequest? = null,
-  latestJumpHighlightBounds: Triple<String, Float, Float>? = null,
+  searchAndHighlightState: ReaderSearchAndHighlightState = ReaderSearchAndHighlightState(),
 ) {
+  val findScrollRequest = searchAndHighlightState.findScrollRequest
+  val latestFindBounds = searchAndHighlightState.latestFindBounds
+  val highlightScrollRequest = searchAndHighlightState.highlightScrollRequest
+  val latestJumpHighlightBounds = searchAndHighlightState.latestJumpHighlightBounds
+  val currentOnScrollStateChanged by rememberUpdatedState(hostCallbacks.onScrollStateChange)
+  val currentOnBackdropVisibilityProviderChanged by
+    rememberUpdatedState(hostCallbacks.onBackdropVisibilityProviderChange)
+  val currentOnFindContextUpdated by rememberUpdatedState(hostCallbacks.onFindContextUpdate)
+
   val listState = rememberLazyListState()
   val density = LocalDensity.current
   DisposableEffect(readerPost.id, listState) {
-    onScrollStateChanged(listState)
-    onDispose { onScrollStateChanged(null) }
+    currentOnScrollStateChanged(listState)
+    onDispose { currentOnScrollStateChanged(null) }
   }
   val fadeDistancePx = with(density) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
   val backdropVisibilityProvider =
@@ -154,8 +148,8 @@ internal fun VideoReaderPage(
       }
     }
   DisposableEffect(readerPost.id, backdropVisibilityProvider) {
-    onBackdropVisibilityProviderChanged(backdropVisibilityProvider)
-    onDispose { onBackdropVisibilityProviderChanged(null) }
+    currentOnBackdropVisibilityProviderChanged(backdropVisibilityProvider)
+    onDispose { currentOnBackdropVisibilityProviderChanged(null) }
   }
 
   val topPadding = contentPaddingValues.calculateTopPadding()
@@ -204,7 +198,7 @@ internal fun VideoReaderPage(
     listState,
     resolveFindLazyIndex,
   ) {
-    onFindContextUpdated(
+    currentOnFindContextUpdated(
       ReaderPageFindContext(
         postId = readerPost.id,
         displayTitle = displayTitle,
@@ -315,7 +309,7 @@ internal fun VideoReaderPage(
         .readerContentWidthAndScrims(
           listState = listState,
           topPadding = topPadding,
-          onContentWidthChanged = onContentWidthChanged,
+          onContentWidthChanged = hostCallbacks.onContentWidthChange,
           backdropVisibilityProvider = backdropVisibilityProvider,
         ),
     state = listState,
@@ -355,7 +349,7 @@ internal fun VideoReaderPage(
             VideoHeroSurface(
               thumbnailUrl = thumbnailUrl,
               providerLabel = contentType.providerLabel,
-              onClick = { onWatchVideo(contentType.videoUrl) },
+              onClick = { postActions.onWatchVideo(contentType.videoUrl) },
               sharedModifier = imageTransition.modifier,
               clipModifier = imageTransition.clipModifier,
               overlayChromeModifier = heroOverlayChromeModifier,
@@ -391,19 +385,25 @@ internal fun VideoReaderPage(
             var showDropdown by remember { mutableStateOf(false) }
 
             PostActionBar(
-              feedName = readerPost.feedName,
-              feedIcon = readerPost.feedIcon,
-              feedHomepageLink = readerPost.feedHomepageLink,
-              showFeedFavIcon = readerPost.showFeedFavIcon,
-              postRead = readerPost.read,
-              postRelativeTimestamp = readerPost.date.formatRelativeTime(),
-              postLink = readerPost.link,
-              postBookmarked = readerPost.bookmarked,
-              commentsLink = readerPost.commentsLink,
-              postDurationMetadata = PostDurationMetadata.None,
-              onBookmarkClick = onBookmarkClick,
-              onCommentsClick = onCommentsClick,
-              onTogglePostReadClick = onMarkAsUnread,
+              sourceSummary =
+                PostSourceSummary(
+                  feedName = readerPost.feedName,
+                  feedIcon = readerPost.feedIcon,
+                  feedHomepageLink = readerPost.feedHomepageLink,
+                  showFeedFavIcon = readerPost.showFeedFavIcon,
+                  postRead = readerPost.read,
+                  postRelativeTimestamp = readerPost.date.formatRelativeTime(),
+                  postLink = readerPost.link,
+                  postBookmarked = readerPost.bookmarked,
+                  commentsLink = readerPost.commentsLink,
+                  durationMetadata = PostDurationMetadata.None,
+                ),
+              actions =
+                PostItemActions(
+                  onBookmarkClick = postActions.onBookmarkClick,
+                  onCommentsClick = postActions.onCommentsClick,
+                  onToggleRead = { postActions.onMarkAsUnread() },
+                ),
               showDropdown = showDropdown,
               alwaysShowMarkAsUnread = true,
               hideMarkAsOptions =
@@ -411,7 +411,6 @@ internal fun VideoReaderPage(
                   fromScreen == ReaderScreenArgs.FromScreen.Highlights,
               config = ReaderPostMetadataConfig,
               onDropdownChange = { showDropdown = it },
-              onSourceClick = {},
             )
           }
         }
@@ -484,42 +483,49 @@ private fun VideoHeroSurface(
       )
     }
 
-    Box(modifier = Modifier.fillMaxSize().then(overlayChromeModifier).background(VideoHeroScrim))
+    Box(modifier = Modifier.fillMaxSize().then(overlayChromeModifier)) {
+      Box(modifier = Modifier.fillMaxSize().background(VideoHeroScrim))
 
-    Box(
-      modifier =
-        Modifier.align(Alignment.Center)
-          .then(overlayChromeModifier)
-          .size(64.dp)
-          .clip(CircleShape)
-          .background(VideoPlayButtonBackground)
-          .border(width = 1.dp, color = VideoPlayButtonBorder, shape = CircleShape),
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        modifier = Modifier.size(32.dp),
-        imageVector = TwineIcons.Play,
-        contentDescription = watchLabel,
-        tint = Color.White,
-      )
-    }
+      Box(
+        modifier =
+          Modifier.align(Alignment.Center)
+            .size(64.dp)
+            .clip(CircleShape)
+            .background(VideoPlayButtonBackground)
+            .border(width = 1.dp, color = VideoPlayButtonBorder, shape = CircleShape),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          modifier = Modifier.size(32.dp),
+          imageVector = TwineIcons.Play,
+          contentDescription = watchLabel,
+          tint = Color.White,
+        )
+      }
 
-    Box(
-      modifier =
-        Modifier.align(Alignment.BottomEnd)
-          .padding(12.dp)
-          .then(overlayChromeModifier)
-          .clip(CircleShape)
-          .background(VideoProviderBadgeBackground)
-          .padding(horizontal = 10.dp, vertical = 4.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(
-        text = providerLabel,
-        style = MaterialTheme.typography.labelSmall,
-        color = Color.White,
-        maxLines = 1,
-      )
+      Box(
+        modifier =
+          Modifier.align(Alignment.BottomEnd)
+            .padding(12.dp)
+            .clip(CircleShape)
+            .background(VideoProviderBadgeBackground)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = providerLabel,
+          style = MaterialTheme.typography.labelSmall,
+          color = Color.White,
+          maxLines = 1,
+        )
+      }
     }
   }
 }
+
+private val VideoHeroCornerRadius = 28.dp
+private val VideoHeroShape = SmoothRoundedCornerShape(VideoHeroCornerRadius)
+private val VideoHeroScrim = Color.Black.copy(alpha = 0.18f)
+private val VideoPlayButtonBackground = Color.Black.copy(alpha = 0.62f)
+private val VideoPlayButtonBorder = Color.White.copy(alpha = 0.24f)
+private val VideoProviderBadgeBackground = Color.Black.copy(alpha = 0.72f)

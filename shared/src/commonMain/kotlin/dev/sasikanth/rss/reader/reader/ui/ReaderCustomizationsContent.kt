@@ -38,7 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -73,29 +75,19 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.readerCustomisationsTypeface
 import twine.shared.generated.resources.themeVariantColorScheme
 
-private val ThemeVariantRowPadding = PaddingValues(horizontal = 28.dp, vertical = 8.dp)
-private val TypefaceRowPadding =
-  PaddingValues(start = 28.dp, top = 8.dp, end = 28.dp, bottom = 16.dp)
-
 @Composable
 internal fun ReaderCustomizationsContent(
-  selectedFont: AppFont?,
-  appFont: AppFont,
-  selectedThemeVariant: ThemeVariant,
-  fontScaleFactor: Float,
-  fontLineHeightFactor: Float,
-  isSubscribed: Boolean,
+  state: ReaderCustomizationsState,
+  actions: ReaderCustomizationsActions,
   isParentThemeDark: Boolean,
-  onFontChange: (AppFont?) -> Unit,
-  onThemeVariantChange: (ThemeVariant) -> Unit,
-  onFontScaleFactorChange: (Float) -> Unit,
-  onFontLineHeightFactorChange: (Float) -> Unit,
+  modifier: Modifier = Modifier,
   availableVariants: List<ThemeVariant> = remember { availableThemeVariants() },
 ) {
   val colorScheme = AppTheme.colorScheme
   Column(
     modifier =
-      Modifier.fillMaxWidth()
+      modifier
+        .fillMaxWidth()
         .drawBehind { drawRect(colorScheme.bottomSheet) }
         .padding(vertical = 16.dp)
   ) {
@@ -108,7 +100,7 @@ internal fun ReaderCustomizationsContent(
     val themeVariantListState =
       rememberLazyListState(
         initialFirstVisibleItemIndex =
-          themeVariantListIndex(availableVariants, selectedThemeVariant).coerceAtLeast(0)
+          themeVariantListIndex(availableVariants, state.selectedThemeVariant).coerceAtLeast(0)
       )
 
     val themeVariantScrollbarHoverState = rememberScrollbarHoverState()
@@ -126,11 +118,11 @@ internal fun ReaderCustomizationsContent(
           themeVariant ->
           ThemeVariantIconButton(
             themeVariant = themeVariant,
-            selected = themeVariant == selectedThemeVariant,
-            isSubscribed = isSubscribed,
+            selected = themeVariant == state.selectedThemeVariant,
+            isSubscribed = state.isSubscribed,
             useDarkTheme = isParentThemeDark,
             showLabel = true,
-            onClick = { onThemeVariantChange(themeVariant) },
+            onClick = { actions.onThemeVariantChange(themeVariant) },
           )
         }
 
@@ -150,11 +142,11 @@ internal fun ReaderCustomizationsContent(
           themeVariant ->
           ThemeVariantIconButton(
             themeVariant = themeVariant,
-            selected = themeVariant == selectedThemeVariant,
-            isSubscribed = isSubscribed,
+            selected = themeVariant == state.selectedThemeVariant,
+            isSubscribed = state.isSubscribed,
             useDarkTheme = isParentThemeDark,
             showLabel = true,
-            onClick = { onThemeVariantChange(themeVariant) },
+            onClick = { actions.onThemeVariantChange(themeVariant) },
           )
         }
       }
@@ -169,26 +161,26 @@ internal fun ReaderCustomizationsContent(
     CustomisationsTypefaceHeader()
 
     TypefacePickerRow(
-      selectedFont = selectedFont,
+      selectedFont = state.selectedFont,
       includeMatchApp = true,
-      matchAppFont = appFont,
+      matchAppFont = state.appFont,
       contentPadding = TypefaceRowPadding,
-      onFontSelected = onFontChange,
+      onFontSelect = actions.onFontChange,
     )
 
     Spacer(Modifier.requiredHeight(8.dp))
 
     FontScaleSlider(
-      value = fontScaleFactor,
+      value = state.fontScaleFactor,
       valueRange = 0.8f..2f,
       steps = 11,
       horizontalPadding = 28.dp,
-      onValueChange = onFontScaleFactorChange,
+      onValueChange = actions.onFontScaleFactorChange,
     )
 
     FontLineHeightStepper(
-      defaultValue = fontLineHeightFactor,
-      onValueChange = { onFontLineHeightFactorChange(it) },
+      defaultValue = state.fontLineHeightFactor,
+      onValueChange = actions.onFontLineHeightFactorChange,
     )
   }
 }
@@ -280,9 +272,13 @@ private fun Float.roundToDecimals(decimals: Int): Float {
   return (roundedValue / dotAt) + (roundedValue % dotAt).toFloat() / dotAt
 }
 
+private val ThemeVariantRowPadding = PaddingValues(horizontal = 28.dp, vertical = 8.dp)
+private val TypefaceRowPadding =
+  PaddingValues(start = 28.dp, top = 8.dp, end = 28.dp, bottom = 16.dp)
+
 @Preview(locale = "en", device = "spec:width=412dp,height=500dp,dpi=420")
 @Composable
-internal fun ReaderCustomizationsThemePickerPreview() {
+private fun ReaderCustomizationsThemePickerPreview() {
   val previewSystemScheme: (Boolean) -> AppColorScheme = remember {
     val light =
       AppColorScheme(
@@ -307,17 +303,23 @@ internal fun ReaderCustomizationsThemePickerPreview() {
   CompositionLocalProvider(LocalPreviewSystemDynamicColorScheme provides previewSystemScheme) {
     AppTheme(useDarkTheme = true) {
       ReaderCustomizationsContent(
-        selectedFont = null,
-        appFont = AppFont.Outfit,
-        selectedThemeVariant = ThemeVariant.Dynamic,
-        fontScaleFactor = 1f,
-        fontLineHeightFactor = 1.2f,
-        isSubscribed = false,
+        state =
+          ReaderCustomizationsState(
+            selectedFont = null,
+            appFont = AppFont.Outfit,
+            selectedThemeVariant = ThemeVariant.Dynamic,
+            fontScaleFactor = 1f,
+            fontLineHeightFactor = 1.2f,
+            isSubscribed = false,
+          ),
+        actions =
+          ReaderCustomizationsActions(
+            onFontChange = {},
+            onThemeVariantChange = {},
+            onFontScaleFactorChange = {},
+            onFontLineHeightFactorChange = {},
+          ),
         isParentThemeDark = true,
-        onFontChange = {},
-        onThemeVariantChange = {},
-        onFontScaleFactorChange = {},
-        onFontLineHeightFactorChange = {},
         availableVariants = ThemeVariant.entries,
       )
     }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.TranslucentButton
@@ -43,11 +44,13 @@ import twine.shared.generated.resources.settingsPostsDeletionPeriodTitle
 @Composable
 internal fun PostsDeletionPeriodSettingItem(
   postsDeletionPeriod: Period?,
-  onValueChanged: (Period) -> Unit,
+  onValueChange: (Period) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   var showDropdown by remember { mutableStateOf(false) }
 
   SettingItem(
+    modifier = modifier,
     title = stringResource(Res.string.settingsPostsDeletionPeriodTitle),
     onClick = { showDropdown = !showDropdown },
     action = {
@@ -86,7 +89,7 @@ internal fun PostsDeletionPeriodSettingItem(
               text = periodString,
               selected = periodOption == postsDeletionPeriod,
               onClick = {
-                onValueChanged(periodOption)
+                onValueChange(periodOption)
                 showDropdown = false
               },
             )

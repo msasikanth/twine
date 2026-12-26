@@ -75,8 +75,6 @@ import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.feedSyncErrorTitle
 import twine.shared.generated.resources.moreMenuOptions
 
-private val FeedListItemShape = SmoothRoundedCornerShape(16.dp)
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FeedListItem(
@@ -85,10 +83,10 @@ internal fun FeedListItem(
   isInMultiSelectMode: Boolean,
   isFeedSelected: Boolean,
   onFeedClick: (Feed) -> Unit,
-  onFeedSelected: (Feed) -> Unit,
+  onFeedSelect: (Feed) -> Unit,
+  modifier: Modifier = Modifier,
   onPinClick: ((Feed) -> Unit)? = null,
   onSyncErrorClick: ((Feed) -> Unit)? = null,
-  modifier: Modifier = Modifier,
   interactionSource: MutableInteractionSource? = null,
   dropdownMenuContent: (@Composable ColumnScope.(onDismiss: () -> Unit) -> Unit)? = null,
   haptic: HapticFeedback = LocalHapticFeedback.current,
@@ -120,7 +118,7 @@ internal fun FeedListItem(
         }
         .onModifierPrimaryClick {
           haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-          onFeedSelected(feed)
+          onFeedSelect(feed)
         }
         .combinedClickable(
           interactionSource = interactionSource ?: remember { MutableInteractionSource() },
@@ -128,14 +126,14 @@ internal fun FeedListItem(
           onClick = {
             if (isInMultiSelectMode) {
               haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-              onFeedSelected(feed)
+              onFeedSelect(feed)
             } else {
               onFeedClick(feed)
             }
           },
           onLongClick = {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onFeedSelected(feed)
+            onFeedSelect(feed)
           },
         )
         .let { base ->
@@ -252,3 +250,5 @@ internal fun FeedListItem(
     }
   }
 }
+
+private val FeedListItemShape = SmoothRoundedCornerShape(16.dp)

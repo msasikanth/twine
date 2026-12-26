@@ -311,12 +311,13 @@ internal fun SaveSearchSheet(
   initialName: String,
   existingSavedSearchName: String?,
   isModifyingExisting: Boolean,
-  isManagingSynced: Boolean = false,
   onSaveNew: (String) -> Unit,
   onUpdateExisting: (String) -> Unit,
+  onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
+  isManagingSynced: Boolean = false,
   onRenameExisting: (String) -> Unit = {},
   onDeleteExisting: () -> Unit = {},
-  onDismiss: () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
   var nameField by
@@ -327,6 +328,7 @@ internal fun SaveSearchSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
     contentWindowInsets = {
@@ -457,6 +459,7 @@ internal fun RenameSavedSearchSheet(
   savedSearch: SavedSearch,
   onRename: (String) -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   var nameField by
@@ -469,6 +472,7 @@ internal fun RenameSavedSearchSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
     contentWindowInsets = {

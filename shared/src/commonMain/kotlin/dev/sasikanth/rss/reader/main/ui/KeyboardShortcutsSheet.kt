@@ -78,9 +78,10 @@ import twine.shared.generated.resources.readerSettings
 import twine.shared.generated.resources.screenHome
 
 @Composable
-internal fun KeyboardShortcutsSheet(onDismiss: () -> Unit) {
+internal fun KeyboardShortcutsSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = AppTheme.colorScheme.surfaceContainerLowest,
     contentColor = AppTheme.colorScheme.onSurface,
   ) {

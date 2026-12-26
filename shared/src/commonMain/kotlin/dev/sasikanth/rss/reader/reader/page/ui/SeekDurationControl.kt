@@ -127,105 +127,6 @@ import twine.shared.generated.resources.seek_backward
 import twine.shared.generated.resources.seek_duration_seconds
 import twine.shared.generated.resources.seek_forward
 
-internal enum class SeekDirection {
-  Backward,
-  Forward,
-}
-
-internal val PlaybackSpeedOptions: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
-
-private val SeekPickerSegmentWidth = 56.dp
-private val SpeedPickerSegmentWidth = 62.dp
-private val PickerPadding = 8.dp
-private val PickerHeight = 56.dp
-private val PickerAnchorGap = 12.dp
-private val PickerEdgeMargin = 16.dp
-private val DragStepWidth = 44.dp
-private val ShadowHorizontalBleed = 32.dp
-private val ShadowTopBleed = 24.dp
-private val ShadowBottomBleed = 40.dp
-
-internal fun AudioSeekDuration.iconFor(direction: SeekDirection): ImageVector =
-  when (direction) {
-    SeekDirection.Backward ->
-      when (this) {
-        AudioSeekDuration.Five -> TwineIcons.Replay5
-        AudioSeekDuration.Ten -> TwineIcons.Replay10
-        AudioSeekDuration.Fifteen -> TwineIcons.Replay15
-        AudioSeekDuration.Twenty -> TwineIcons.Replay20
-        AudioSeekDuration.Thirty -> TwineIcons.Replay30
-      }
-    SeekDirection.Forward ->
-      when (this) {
-        AudioSeekDuration.Five -> TwineIcons.Forward5
-        AudioSeekDuration.Ten -> TwineIcons.Forward10
-        AudioSeekDuration.Fifteen -> TwineIcons.Forward15
-        AudioSeekDuration.Twenty -> TwineIcons.Forward20
-        AudioSeekDuration.Thirty -> TwineIcons.Forward30
-      }
-  }
-
-internal fun <T> resolveOptionForDrag(
-  startIndex: Int,
-  deltaX: Float,
-  stepPx: Float,
-  isRtl: Boolean,
-  options: List<T>,
-  fallback: T,
-): T {
-  if (options.isEmpty()) return fallback
-  val safeStep = stepPx.coerceAtLeast(1f)
-  val signedDelta = if (isRtl) -deltaX else deltaX
-  val stepDelta = (signedDelta / safeStep).roundToInt()
-  val targetIndex = (startIndex + stepDelta).coerceIn(0, options.lastIndex)
-  return options[targetIndex]
-}
-
-internal fun <T> resolveOptionForTrackPosition(
-  x: Float,
-  trackWidth: Float,
-  isRtl: Boolean,
-  options: List<T>,
-  fallback: T,
-): T {
-  if (options.isEmpty()) return fallback
-  if (trackWidth <= 0f) return options.first()
-  val normalized = (x / trackWidth).coerceIn(0f, 0.9999f)
-  val adjusted = if (isRtl) 1f - normalized else normalized
-  val index = (adjusted * options.size).toInt().coerceIn(0, options.lastIndex)
-  return options[index]
-}
-
-internal fun resolveSeekDurationForDrag(
-  startIndex: Int,
-  deltaX: Float,
-  stepPx: Float,
-  isRtl: Boolean,
-  options: List<AudioSeekDuration> = AudioSeekDuration.entries,
-): AudioSeekDuration =
-  resolveOptionForDrag(
-    startIndex = startIndex,
-    deltaX = deltaX,
-    stepPx = stepPx,
-    isRtl = isRtl,
-    options = options,
-    fallback = AudioSeekDuration.Default,
-  )
-
-internal fun resolveSeekDurationForTrackPosition(
-  x: Float,
-  trackWidth: Float,
-  isRtl: Boolean,
-  options: List<AudioSeekDuration> = AudioSeekDuration.entries,
-): AudioSeekDuration =
-  resolveOptionForTrackPosition(
-    x = x,
-    trackWidth = trackWidth,
-    isRtl = isRtl,
-    options = options,
-    fallback = AudioSeekDuration.Default,
-  )
-
 @Composable
 internal fun SeekDurationButton(
   direction: SeekDirection,
@@ -264,7 +165,7 @@ internal fun SeekDurationButton(
     segmentWidth = SeekPickerSegmentWidth,
     indication = indication,
     onTap = onSeek,
-    onOptionSelected = onDurationChange,
+    onOptionSelect = onDurationChange,
     modifier = modifier.requiredSize(MediaTransportButtonContainerSize),
   ) { displayedDuration ->
     if (displayedDuration != previousDuration) {
@@ -339,7 +240,7 @@ internal fun PlaybackSpeedButton(
     segmentWidth = SpeedPickerSegmentWidth,
     indication = indication,
     onTap = { onPlaybackSpeedChange(nextPlaybackSpeed(currentSpeed)) },
-    onOptionSelected = onPlaybackSpeedChange,
+    onOptionSelect = onPlaybackSpeedChange,
     modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 40.dp).clip(CircleShape),
   ) { displayedSpeed ->
     Box(
@@ -389,7 +290,7 @@ private fun <T> LongPressOptionPickerButton(
   segmentWidth: Dp,
   indication: Indication,
   onTap: () -> Unit,
-  onOptionSelected: (T) -> Unit,
+  onOptionSelect: (T) -> Unit,
   modifier: Modifier = Modifier,
   content: @Composable (displayedOption: T) -> Unit,
 ) {
@@ -400,7 +301,7 @@ private fun <T> LongPressOptionPickerButton(
 
   val currentOption by rememberUpdatedState(selectedOption)
   val currentOnTap by rememberUpdatedState(onTap)
-  val currentOnOptionSelected by rememberUpdatedState(onOptionSelected)
+  val currentOnOptionSelected by rememberUpdatedState(onOptionSelect)
 
   var isPopupOpen by remember { mutableStateOf(false) }
   var isPopupMounted by remember { mutableStateOf(false) }
@@ -567,7 +468,7 @@ private fun <T> LongPressOptionPickerButton(
               haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
             }
           },
-          onOptionSelected = { selected ->
+          onOptionSelect = { selected ->
             highlightedOption = selected
             if (selected != currentOption) {
               haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -579,7 +480,7 @@ private fun <T> LongPressOptionPickerButton(
             isHoldingGesture = false
             isPopupOpen = false
           },
-          onExitFinished = {
+          onExitFinish = {
             if (!isPopupOpen) {
               isPopupMounted = false
             }
@@ -599,9 +500,9 @@ private fun <T> InlineOptionPickerPopup(
   isHoldingGesture: Boolean,
   highlightedOption: T,
   onHighlightedOptionChange: (T) -> Unit,
-  onOptionSelected: (T) -> Unit,
+  onOptionSelect: (T) -> Unit,
   onDismissRequest: () -> Unit,
-  onExitFinished: () -> Unit,
+  onExitFinish: () -> Unit,
 ) {
   val density = LocalDensity.current
   SuppressShortcuts(enabled = visible && !isHoldingGesture)
@@ -611,7 +512,8 @@ private fun <T> InlineOptionPickerPopup(
   val isDarkTheme = AppTheme.isDark
 
   val currentOnHighlightedChange by rememberUpdatedState(onHighlightedOptionChange)
-  val currentOnOptionSelected by rememberUpdatedState(onOptionSelected)
+  val currentOnOptionSelected by rememberUpdatedState(onOptionSelect)
+  val currentOnExitFinished by rememberUpdatedState(onExitFinish)
 
   val selectedIndex = options.indexOf(highlightedOption).coerceAtLeast(0)
 
@@ -621,7 +523,7 @@ private fun <T> InlineOptionPickerPopup(
       appearance.animateTo(targetValue = 1f, animationSpec = floatingQuickSpring())
     } else {
       appearance.animateTo(targetValue = 0f, animationSpec = FloatingExitEffectSpec)
-      onExitFinished()
+      currentOnExitFinished()
     }
   }
 
@@ -831,6 +733,92 @@ private fun <T> InlineOptionPickerPopup(
   }
 }
 
+internal enum class SeekDirection {
+  Backward,
+  Forward,
+}
+
+internal fun AudioSeekDuration.iconFor(direction: SeekDirection): ImageVector =
+  when (direction) {
+    SeekDirection.Backward ->
+      when (this) {
+        AudioSeekDuration.Five -> TwineIcons.Replay5
+        AudioSeekDuration.Ten -> TwineIcons.Replay10
+        AudioSeekDuration.Fifteen -> TwineIcons.Replay15
+        AudioSeekDuration.Twenty -> TwineIcons.Replay20
+        AudioSeekDuration.Thirty -> TwineIcons.Replay30
+      }
+    SeekDirection.Forward ->
+      when (this) {
+        AudioSeekDuration.Five -> TwineIcons.Forward5
+        AudioSeekDuration.Ten -> TwineIcons.Forward10
+        AudioSeekDuration.Fifteen -> TwineIcons.Forward15
+        AudioSeekDuration.Twenty -> TwineIcons.Forward20
+        AudioSeekDuration.Thirty -> TwineIcons.Forward30
+      }
+  }
+
+internal fun <T> resolveOptionForDrag(
+  startIndex: Int,
+  deltaX: Float,
+  stepPx: Float,
+  isRtl: Boolean,
+  options: List<T>,
+  fallback: T,
+): T {
+  if (options.isEmpty()) return fallback
+  val safeStep = stepPx.coerceAtLeast(1f)
+  val signedDelta = if (isRtl) -deltaX else deltaX
+  val stepDelta = (signedDelta / safeStep).roundToInt()
+  val targetIndex = (startIndex + stepDelta).coerceIn(0, options.lastIndex)
+  return options[targetIndex]
+}
+
+internal fun <T> resolveOptionForTrackPosition(
+  x: Float,
+  trackWidth: Float,
+  isRtl: Boolean,
+  options: List<T>,
+  fallback: T,
+): T {
+  if (options.isEmpty()) return fallback
+  if (trackWidth <= 0f) return options.first()
+  val normalized = (x / trackWidth).coerceIn(0f, 0.9999f)
+  val adjusted = if (isRtl) 1f - normalized else normalized
+  val index = (adjusted * options.size).toInt().coerceIn(0, options.lastIndex)
+  return options[index]
+}
+
+internal fun resolveSeekDurationForDrag(
+  startIndex: Int,
+  deltaX: Float,
+  stepPx: Float,
+  isRtl: Boolean,
+  options: List<AudioSeekDuration> = AudioSeekDuration.entries,
+): AudioSeekDuration =
+  resolveOptionForDrag(
+    startIndex = startIndex,
+    deltaX = deltaX,
+    stepPx = stepPx,
+    isRtl = isRtl,
+    options = options,
+    fallback = AudioSeekDuration.Default,
+  )
+
+internal fun resolveSeekDurationForTrackPosition(
+  x: Float,
+  trackWidth: Float,
+  isRtl: Boolean,
+  options: List<AudioSeekDuration> = AudioSeekDuration.entries,
+): AudioSeekDuration =
+  resolveOptionForTrackPosition(
+    x = x,
+    trackWidth = trackWidth,
+    isRtl = isRtl,
+    options = options,
+    fallback = AudioSeekDuration.Default,
+  )
+
 private class InlineOptionPopupPositionProvider(
   private val gapPx: Int,
   private val edgeMarginPx: Int,
@@ -878,3 +866,15 @@ private class InlineOptionPopupPositionProvider(
     return IntOffset(x = popupX, y = pillY - shadowTopBleedPx)
   }
 }
+
+internal val PlaybackSpeedOptions: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
+private val SeekPickerSegmentWidth = 56.dp
+private val SpeedPickerSegmentWidth = 62.dp
+private val PickerPadding = 8.dp
+private val PickerHeight = 56.dp
+private val PickerAnchorGap = 12.dp
+private val PickerEdgeMargin = 16.dp
+private val DragStepWidth = 44.dp
+private val ShadowHorizontalBleed = 32.dp
+private val ShadowTopBleed = 24.dp
+private val ShadowBottomBleed = 40.dp

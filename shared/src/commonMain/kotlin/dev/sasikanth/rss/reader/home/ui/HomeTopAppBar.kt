@@ -95,21 +95,21 @@ internal fun HomeTopAppBar(
   listState: LazyListState,
   hasUnreadPosts: Boolean,
   confirmMarkAllAsRead: Boolean,
-  modifier: Modifier = Modifier,
-  showBackButton: Boolean = false,
-  isDrawerOpen: Boolean = false,
-  onMenuClicked: (() -> Unit)? = null,
-  onBackClicked: () -> Unit = {},
   onShowPostsSortFilter: () -> Unit,
   onApplyPostsSortFilter: (PostsType, PostsSortOrder) -> Unit,
   onDismissPostsSortFilter: () -> Unit,
+  modifier: Modifier = Modifier,
+  showBackButton: Boolean = false,
+  isDrawerOpen: Boolean = false,
+  onMenuClick: (() -> Unit)? = null,
+  onBackClick: () -> Unit = {},
   onMarkPostsAsRead: (Source?) -> Unit,
 ) {
   var hasUnreadPosts by remember(hasUnreadPosts) { mutableStateOf(hasUnreadPosts) }
   var showConfirmDialog by remember { mutableStateOf(false) }
 
   val colorScheme = AppTheme.colorScheme
-  val hasNavigationIcon = showBackButton || onMenuClicked != null
+  val hasNavigationIcon = showBackButton || onMenuClick != null
   TopAppBar(
     expandedHeight =
       TopAppBarDefaults.TopAppBarExpandedHeight * LocalAppFontScale.current.coerceAtLeast(1f),
@@ -137,9 +137,9 @@ internal fun HomeTopAppBar(
           label = label,
           onClick = {
             if (showBackButton) {
-              onBackClicked()
+              onBackClick()
             } else {
-              onMenuClicked?.invoke()
+              onMenuClick?.invoke()
             }
           },
         )

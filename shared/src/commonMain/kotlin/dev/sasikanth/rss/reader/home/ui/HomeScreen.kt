@@ -14,43 +14,20 @@
  * limitations under the License.
  *
  */
+
 package dev.sasikanth.rss.reader.home.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -60,15 +37,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,13 +60,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -111,19 +80,14 @@ import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.AlertDialog
-import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
-import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
-import dev.sasikanth.rss.reader.core.model.local.Feed
-import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
-import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.PostKey
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -131,41 +95,24 @@ import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsState
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
-import dev.sasikanth.rss.reader.feeds.ui.pinned.FloatingBottomBarPill
-import dev.sasikanth.rss.reader.feeds.ui.pinned.PinnedSourcesBottomBarContent
-import dev.sasikanth.rss.reader.feeds.ui.pinned.PinnedSourcesBottomBarScrollBehavior
 import dev.sasikanth.rss.reader.feeds.ui.pinned.rememberPinnedSourcesBottomBarScrollBehavior
 import dev.sasikanth.rss.reader.home.HomeEffect
 import dev.sasikanth.rss.reader.home.HomeEvent
 import dev.sasikanth.rss.reader.home.HomeState
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.media.PlaybackState
-import dev.sasikanth.rss.reader.media.SleepTimerOption
-import dev.sasikanth.rss.reader.media.ui.CompactNowPlayingSlot
-import dev.sasikanth.rss.reader.media.ui.HomeExpandedPlayerPanel
-import dev.sasikanth.rss.reader.media.ui.HomeExpandedSleepTimerPanel
 import dev.sasikanth.rss.reader.media.ui.HomePlayerPanelMode
-import dev.sasikanth.rss.reader.media.ui.StandaloneNowPlayingBar
+import dev.sasikanth.rss.reader.media.ui.MediaPlaybackActions
+import dev.sasikanth.rss.reader.media.ui.MediaSeekConfig
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
-import dev.sasikanth.rss.reader.resources.icons.Add
-import dev.sasikanth.rss.reader.resources.icons.ArrowUp
-import dev.sasikanth.rss.reader.resources.icons.Newsstand
 import dev.sasikanth.rss.reader.resources.icons.Platform
-import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AmbientSourceEntry
-import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
-import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
-import dev.sasikanth.rss.reader.ui.horizontalStepTransform
-import dev.sasikanth.rss.reader.ui.lightEnterVertical
-import dev.sasikanth.rss.reader.ui.lightExitVertical
-import dev.sasikanth.rss.reader.ui.rememberFloatingBottomBarSharedTransition
 import dev.sasikanth.rss.reader.ui.resolveHomeAmbientBackdropSpec
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
@@ -176,7 +123,6 @@ import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
-import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
@@ -200,46 +146,14 @@ import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
-import twine.shared.generated.resources.buttonAddFeed
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.feedHealthRetry
 import twine.shared.generated.resources.freshRssErrorUnknown
-import twine.shared.generated.resources.noFeeds
-import twine.shared.generated.resources.noNewPosts
 import twine.shared.generated.resources.postsMarkedAsRead
 import twine.shared.generated.resources.settingsSyncSessionExpiredMessage
 import twine.shared.generated.resources.settingsSyncStatusFailure
 import twine.shared.generated.resources.settingsSyncStatusSessionExpired
-import twine.shared.generated.resources.swipeLeftGetStarted
-import twine.shared.generated.resources.swipeRightGetStarted
 import twine.shared.generated.resources.undo
-
-private const val BOTTOM_SCRIM_FRACTION = 0.15f
-
-private val EMPTY_STATE_SWITCH_DELAY = 300.milliseconds
-
-@Immutable
-private data class MarkAboveScrollTarget(val anchor: PostKey, val markedPosts: Set<PostKey>)
-
-private sealed interface AnchorScrollDestination {
-  data class Featured(val page: Int) : AnchorScrollDestination
-
-  data class ListItem(val listIndex: Int, val hasFeaturedPosts: Boolean) : AnchorScrollDestination
-}
-
-@Immutable
-private data class HomePinnedBarState(
-  val pinnedSources: ImmutableList<Source>,
-  val activeSource: Source?,
-  val canShowUnreadPostsCount: Boolean,
-)
-
-private fun FeedsState.toHomePinnedBarState() =
-  HomePinnedBarState(
-    pinnedSources = pinnedSources,
-    activeSource = activeSource,
-    canShowUnreadPostsCount = canShowUnreadPostsCount,
-  )
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 @Composable
@@ -249,15 +163,10 @@ internal fun HomeScreen(
   triggerSync: Boolean,
   openPost: (Int, ResolvedPost) -> Unit,
   openCurrentlyPlaying: () -> Unit,
-  onMenuClicked: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
-  isFoldablePaneLayout: Boolean = false,
-  isDrawerOpen: Boolean = false,
-  onPostsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
-  canAutoSelectFirstPost: Boolean = false,
+  onMenuClick: (() -> Unit)? = null,
+  paneContext: HomePaneContext = HomePaneContext(),
   showNowPlaying: Boolean = true,
-  shortcutsEnabled: Boolean = true,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val initialPinnedSourceIds =
@@ -384,6 +293,54 @@ internal fun HomeScreen(
 
   val activeReaderPostId by viewModel.activeReaderPostId.collectAsStateWithLifecycle()
   val hasActiveTrack by viewModel.hasActiveTrack.collectAsStateWithLifecycle()
+  val resolvedPaneContext =
+    remember(paneContext, activeReaderPostId, viewModel) {
+      paneContext.copy(
+        activeReaderPostId = activeReaderPostId,
+        onScrollStateChange = viewModel::onScrollStateChanged,
+      )
+    }
+  val syncBannerState =
+    remember(activeSyncError) {
+      HomeSyncBannerState(
+        syncError = activeSyncError,
+        onSyncErrorClick = {
+          val error = activeSyncError
+          activeSyncError = null
+          syncErrorDialogException = error
+        },
+        onSyncErrorDismiss = { activeSyncError = null },
+      )
+    }
+  val seekConfig =
+    remember(state.audioSeekForwardDuration, state.audioSeekBackwardDuration) {
+      MediaSeekConfig(
+        forwardDuration = state.audioSeekForwardDuration,
+        backwardDuration = state.audioSeekBackwardDuration,
+      )
+    }
+  val playbackActions =
+    remember(viewModel, openCurrentlyPlaying) {
+      MediaPlaybackActions(
+        onTogglePlayback = viewModel::togglePlayback,
+        onPause = viewModel::pauseAudio,
+        onResume = viewModel::resumeAudio,
+        onStop = viewModel::stopPlayback,
+        onSeek = viewModel::seekAudio,
+        onSeekForward = viewModel::seekForward,
+        onSeekBackward = viewModel::seekBackward,
+        onSeekForwardDurationChange = { duration ->
+          viewModel.dispatch(HomeEvent.UpdateAudioSeekForwardDuration(duration))
+        },
+        onSeekBackwardDurationChange = { duration ->
+          viewModel.dispatch(HomeEvent.UpdateAudioSeekBackwardDuration(duration))
+        },
+        onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
+        onOpenCurrentlyPlaying = openCurrentlyPlaying,
+        onSleepTimerOptionSelect = viewModel::setSleepTimer,
+        onAdjustSleepTimer = viewModel::adjustSleepTimer,
+      )
+    }
 
   CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
     HomeContent(
@@ -394,44 +351,22 @@ internal fun HomeScreen(
       featuredPosts = featuredPosts,
       dispatch = viewModel::dispatch,
       feedsDispatch = feedsViewModel::dispatch,
-      onMenuClicked = onMenuClicked,
-      modifier = modifier,
-      activeReaderPostId = activeReaderPostId,
+      onMenuClick = onMenuClick,
       playbackState = viewModel.playbackState,
       hasActiveTrack = hasActiveTrack,
+      seekConfig = seekConfig,
+      playbackActions = playbackActions,
       showNowPlaying = showNowPlaying,
-      onTogglePlayback = viewModel::togglePlayback,
-      onPausePlayback = viewModel::pauseAudio,
-      onResumePlayback = viewModel::resumeAudio,
-      onOpenCurrentlyPlaying = openCurrentlyPlaying,
-      onStopPlayback = viewModel::stopPlayback,
-      onSeekAudio = viewModel::seekAudio,
-      onSeekForward = viewModel::seekForward,
-      onSeekBackward = viewModel::seekBackward,
-      onPlaybackSpeedChange = viewModel::setPlaybackSpeed,
-      onSleepTimerOptionSelected = viewModel::setSleepTimer,
-      onAdjustSleepTimer = viewModel::adjustSleepTimer,
-      onScrollStateChanged = viewModel::onScrollStateChanged,
+      modifier = modifier,
       snackbarHostState = snackbarHostState,
-      isFoldablePaneLayout = isFoldablePaneLayout,
-      isDrawerOpen = isDrawerOpen,
-      onPostsAvailabilityChanged = onPostsAvailabilityChanged,
-      onAutoSelectFirstPost = onAutoSelectFirstPost,
-      canAutoSelectFirstPost = canAutoSelectFirstPost,
-      shortcutsEnabled = shortcutsEnabled,
+      paneContext = resolvedPaneContext,
+      syncBannerState = syncBannerState,
       pendingAnchorScroll = pendingAnchorScroll,
-      onAnchorScrollHandled = { handled ->
+      onAnchorScrollHandle = { handled ->
         if (pendingAnchorScroll === handled) {
           pendingAnchorScroll = null
         }
       },
-      syncError = activeSyncError,
-      onSyncErrorClick = {
-        val error = activeSyncError
-        activeSyncError = null
-        syncErrorDialogException = error
-      },
-      onSyncErrorDismiss = { activeSyncError = null },
     )
 
     val dialogError = syncErrorDialogException
@@ -471,36 +406,18 @@ private fun HomeContent(
   featuredPosts: ImmutableList<FeaturedPostItem>,
   dispatch: (HomeEvent) -> Unit,
   feedsDispatch: (FeedsEvent) -> Unit,
-  onMenuClicked: (() -> Unit)?,
+  onMenuClick: (() -> Unit)?,
   playbackState: StateFlow<PlaybackState>,
   hasActiveTrack: Boolean,
-  showNowPlaying: Boolean = true,
-  onTogglePlayback: () -> Unit,
-  onOpenCurrentlyPlaying: () -> Unit,
-  onStopPlayback: () -> Unit,
-  onPausePlayback: () -> Unit = {},
-  onResumePlayback: () -> Unit = {},
-  onSeekAudio: (Long) -> Unit = {},
-  onSeekForward: () -> Unit = {},
-  onSeekBackward: () -> Unit = {},
-  onPlaybackSpeedChange: (Float) -> Unit = {},
-  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit = {},
-  onAdjustSleepTimer: (Long) -> Unit = {},
+  seekConfig: MediaSeekConfig,
+  playbackActions: MediaPlaybackActions,
   modifier: Modifier = Modifier,
-  activeReaderPostId: String? = null,
-  onScrollStateChanged: (Boolean) -> Unit = {},
+  showNowPlaying: Boolean = true,
   snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-  isFoldablePaneLayout: Boolean = false,
-  isDrawerOpen: Boolean = false,
-  onPostsAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
-  canAutoSelectFirstPost: Boolean = false,
-  shortcutsEnabled: Boolean = true,
+  paneContext: HomePaneContext = HomePaneContext(),
+  syncBannerState: HomeSyncBannerState = HomeSyncBannerState(),
   pendingAnchorScroll: MarkAboveScrollTarget? = null,
-  onAnchorScrollHandled: (MarkAboveScrollTarget) -> Unit = {},
-  syncError: Exception? = null,
-  onSyncErrorClick: () -> Unit = {},
-  onSyncErrorDismiss: () -> Unit = {},
+  onAnchorScrollHandle: (MarkAboveScrollTarget) -> Unit = {},
 ) {
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
@@ -514,17 +431,19 @@ private fun HomeContent(
       pageCount = { featuredPagerPageCount(featuredPosts.size) },
     )
   val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
+  val currentDispatch by rememberUpdatedState(dispatch)
+  val currentOnAnchorScrollHandled by rememberUpdatedState(onAnchorScrollHandle)
   var programmaticScrollCount by remember { mutableIntStateOf(0) }
   val runProgrammaticScroll: suspend (suspend () -> Unit) -> Unit =
-    remember(postsListState, featuredPostsPagerState, dispatch) {
+    remember(postsListState, featuredPostsPagerState) {
       { block ->
         programmaticScrollCount++
-        dispatch(HomeEvent.SyncVisiblePosts(emptyMap()))
+        currentDispatch(HomeEvent.SyncVisiblePosts(emptyMap()))
         try {
           block()
           withFrameNanos {}
         } finally {
-          dispatch(
+          currentDispatch(
             HomeEvent.SyncVisiblePosts(
               extractVisiblePosts(
                 listState = postsListState,
@@ -695,7 +614,7 @@ private fun HomeContent(
     rememberPostListKeyboardSelection(
       postsProvider = posts,
       listState = postsListState,
-      enabled = shortcutsEnabled && !isPlayerPanelExpanded,
+      enabled = paneContext.shortcutsEnabled && !isPlayerPanelExpanded,
       headerOffset = 1,
       resetKey = Triple(state.activeSource?.id, state.postsType, state.postsSortOrder),
       onOpenPost = { _, post -> dispatch(HomeEvent.OnPostClicked(post)) },
@@ -885,10 +804,12 @@ private fun HomeContent(
             hasUnreadPosts = latestState.hasUnreadPosts,
             confirmMarkAllAsRead = latestState.confirmMarkAllAsRead,
             showBackButton =
-              !hasInlineNavigation && !isFoldablePaneLayout && latestState.activeSource != null,
-            isDrawerOpen = isDrawerOpen,
-            onMenuClicked = if (hasInlineNavigation) null else onMenuClicked,
-            onBackClicked = onHomeSelected,
+              !hasInlineNavigation &&
+                !paneContext.isFoldablePaneLayout &&
+                latestState.activeSource != null,
+            isDrawerOpen = paneContext.isDrawerOpen,
+            onMenuClick = if (hasInlineNavigation) null else onMenuClick,
+            onBackClick = onHomeSelected,
             onShowPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(true)) },
             onApplyPostsSortFilter = { postsType, postsSortOrder ->
               dispatch(HomeEvent.OnPostsSortFilterApplied(postsType, postsSortOrder))
@@ -994,7 +915,7 @@ private fun HomeContent(
                 }
               }
             } finally {
-              onAnchorScrollHandled(request)
+              currentOnAnchorScrollHandled(request)
             }
           }
 
@@ -1110,11 +1031,11 @@ private fun HomeContent(
           }
 
           val saveVisibleItemIndex =
-            remember(dispatch, postsListState, featuredPostsPagerState) {
+            remember(postsListState, featuredPostsPagerState) {
               {
                 val firstVisibleItem = postsListState.layoutInfo.visibleItemsInfo.firstOrNull()
                 if (firstVisibleItem != null) {
-                  dispatch(
+                  currentDispatch(
                     HomeEvent.OnScreenStopped(
                       firstVisibleItemIndex = firstVisibleItem.index,
                       firstVisibleItemKey = firstVisibleItem.key as? String,
@@ -1132,7 +1053,7 @@ private fun HomeContent(
             }
 
           LifecycleEventEffect(event = Lifecycle.Event.ON_START) {
-            dispatch(HomeEvent.OnScreenStarted)
+            currentDispatch(HomeEvent.OnScreenStarted)
           }
 
           LifecycleEventEffect(event = Lifecycle.Event.ON_STOP) { saveVisibleItemIndex() }
@@ -1158,8 +1079,10 @@ private fun HomeContent(
             }
           }
 
-          val currentOnPostsAvailabilityChanged by rememberUpdatedState(onPostsAvailabilityChanged)
-          val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
+          val currentOnPostsAvailabilityChanged by
+            rememberUpdatedState(paneContext.onPostsAvailabilityChange)
+          val currentOnAutoSelectFirstPost by
+            rememberUpdatedState(paneContext.onAutoSelectFirstPost)
           val availability =
             when {
               state.hasFeeds == false -> PaneContentAvailability.Empty
@@ -1172,14 +1095,14 @@ private fun HomeContent(
           LaunchedEffect(availability) { currentOnPostsAvailabilityChanged(availability) }
 
           LaunchedEffect(
-            canAutoSelectFirstPost,
+            paneContext.canAutoSelectFirstPost,
             state.hasFeeds,
             state.activeSource?.id,
             state.postsType,
             state.postsSortOrder,
             posts,
           ) {
-            if (!canAutoSelectFirstPost || posts == null || state.hasFeeds != true) {
+            if (!paneContext.canAutoSelectFirstPost || posts == null || state.hasFeeds != true) {
               return@LaunchedEffect
             }
             withTimeoutOrNull(120) {
@@ -1212,16 +1135,16 @@ private fun HomeContent(
               PullToRefreshContent(
                 pullToRefreshState = pullToRefreshState,
                 isRefreshing = state.isSyncing,
-                isError = syncError != null,
-                errorKey = syncError,
-                onErrorClick = onSyncErrorClick,
-                onErrorDismiss = onSyncErrorDismiss,
+                isError = syncBannerState.syncError != null,
+                errorKey = syncBannerState.syncError,
+                onErrorClick = syncBannerState.onSyncErrorClick,
+                onErrorDismiss = syncBannerState.onSyncErrorDismiss,
                 enabled = false,
                 paddingValues = paddingValues,
                 onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
               ) {
                 NoFeeds(
-                  onNoFeedsSwipe = { onMenuClicked?.invoke() },
+                  onNoFeedsSwipe = { onMenuClick?.invoke() },
                   onAddFeedClick = { feedsDispatch(FeedsEvent.OnNewFeedClicked) },
                 )
               }
@@ -1230,10 +1153,10 @@ private fun HomeContent(
               PullToRefreshContent(
                 pullToRefreshState = pullToRefreshState,
                 isRefreshing = state.isSyncing,
-                isError = syncError != null,
-                errorKey = syncError,
-                onErrorClick = onSyncErrorClick,
-                onErrorDismiss = onSyncErrorDismiss,
+                isError = syncBannerState.syncError != null,
+                errorKey = syncBannerState.syncError,
+                onErrorClick = syncBannerState.onSyncErrorClick,
+                onErrorDismiss = syncBannerState.onSyncErrorDismiss,
                 paddingValues = paddingValues,
                 onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
               ) {
@@ -1245,10 +1168,10 @@ private fun HomeContent(
               PullToRefreshContent(
                 pullToRefreshState = pullToRefreshState,
                 isRefreshing = state.isSyncing,
-                isError = syncError != null,
-                errorKey = syncError,
-                onErrorClick = onSyncErrorClick,
-                onErrorDismiss = onSyncErrorDismiss,
+                isError = syncBannerState.syncError != null,
+                errorKey = syncBannerState.syncError,
+                onErrorClick = syncBannerState.onSyncErrorClick,
+                onErrorDismiss = syncBannerState.onSyncErrorDismiss,
                 paddingValues = paddingValues,
                 onRefresh = { dispatch(HomeEvent.OnSwipeToRefresh) },
                 modifier = Modifier.trackScrollbarHover(scrollbarHoverState),
@@ -1297,10 +1220,8 @@ private fun HomeContent(
                   markFeaturedPostAsReadOnScroll = {
                     dispatch(HomeEvent.MarkFeaturedPostsAsRead(it))
                   },
-                  onVisiblePostsChanged = {
-                    visiblePosts,
-                    firstVisibleItemIndex,
-                    isProgrammaticScroll ->
+                  onVisiblePostsChange = { visiblePosts, firstVisibleItemIndex, isProgrammaticScroll
+                    ->
                     dispatch(
                       HomeEvent.OnVisiblePostsChanged(
                         visiblePosts = visiblePosts,
@@ -1309,8 +1230,8 @@ private fun HomeContent(
                       )
                     )
                   },
-                  onPostClicked = { post, _ -> dispatch(HomeEvent.OnPostClicked(post)) },
-                  onFeaturedPostClicked = { post -> dispatch(HomeEvent.OnPostClicked(post)) },
+                  onPostClick = { post, _ -> dispatch(HomeEvent.OnPostClicked(post)) },
+                  onFeaturedPostClick = { post -> dispatch(HomeEvent.OnPostClicked(post)) },
                   onPostBookmarkClick = { dispatch(HomeEvent.OnPostBookmarkClick(it)) },
                   onPostCommentsClick = { commentsLink ->
                     coroutineScope.launch { linkHandler.openLink(commentsLink) }
@@ -1321,10 +1242,11 @@ private fun HomeContent(
                   },
                   onMarkAboveAsRead = { post -> dispatch(HomeEvent.MarkPostsAboveAsRead(post)) },
                   onMarkBelowAsRead = { post -> dispatch(HomeEvent.MarkPostsBelowAsRead(post)) },
-                  activeReaderPostId = if (isExpandedWidth) activeReaderPostId else null,
+                  activeReaderPostId =
+                    if (isExpandedWidth) paneContext.activeReaderPostId else null,
                   selectedPostIndex = selectedPostIndex,
                   isProgrammaticScroll = { programmaticScrollCount > 0 },
-                  onScrollStateChanged = onScrollStateChanged,
+                  onScrollStateChange = paneContext.onScrollStateChange,
                   modifier = listScrimModifier,
                 )
 
@@ -1450,442 +1372,19 @@ private fun HomeContent(
         overriddenDarkColorScheme = overriddenDarkColorScheme,
         feedsStateFlow = feedsStateFlow,
         onSourceClick = onSourceClick,
-        onHomeSelected = onHomeSelected,
-        onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
+        onHomeSelect = onHomeSelected,
+        onPinnedSourceOrderChange = onPinnedSourceOrderChanged,
         bottomBarScrollState = bottomBarScrollState,
         playbackState = playbackState,
-        seekForwardDuration = state.audioSeekForwardDuration,
-        seekBackwardDuration = state.audioSeekBackwardDuration,
-        onTogglePlayback = onTogglePlayback,
-        onPausePlayback = onPausePlayback,
-        onResumePlayback = onResumePlayback,
-        onOpenCurrentlyPlaying = onOpenCurrentlyPlaying,
-        onStopPlayback = onStopPlayback,
-        onSeekAudio = onSeekAudio,
-        onSeekForward = onSeekForward,
-        onSeekBackward = onSeekBackward,
-        onSeekForwardDurationChange = { duration ->
-          dispatch(HomeEvent.UpdateAudioSeekForwardDuration(duration))
-        },
-        onSeekBackwardDurationChange = { duration ->
-          dispatch(HomeEvent.UpdateAudioSeekBackwardDuration(duration))
-        },
-        onPlaybackSpeedChange = onPlaybackSpeedChange,
-        onSleepTimerOptionSelected = onSleepTimerOptionSelected,
-        onAdjustSleepTimer = onAdjustSleepTimer,
+        seekConfig = seekConfig,
+        playbackActions = playbackActions,
       )
     }
   }
 }
 
-private enum class HomeBottomBarDisplayMode {
-  PinnedSources,
-  StandaloneNowPlaying,
-  ExpandedPlayer,
-  ExpandedSleepTimer,
-}
-
-private val EXPANDED_PLAYER_MAX_WIDTH = 464.dp
-private val PanelSizeTransformSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
-
-@Composable
-private fun HomeBottomBar(
-  canShowBottomBar: Boolean,
-  showNowPlaying: Boolean,
-  hasActiveTrack: Boolean,
-  panelMode: HomePlayerPanelMode,
-  onPanelModeChange: (HomePlayerPanelMode) -> Unit,
-  overriddenDarkColorScheme: AppColorScheme?,
-  feedsStateFlow: StateFlow<FeedsState>,
-  onSourceClick: (Source) -> Unit,
-  onHomeSelected: () -> Unit,
-  onPinnedSourceOrderChanged: (List<Source>) -> Unit,
-  bottomBarScrollState: PinnedSourcesBottomBarScrollBehavior,
-  playbackState: StateFlow<PlaybackState>,
-  seekForwardDuration: AudioSeekDuration,
-  seekBackwardDuration: AudioSeekDuration,
-  onTogglePlayback: () -> Unit,
-  onPausePlayback: () -> Unit,
-  onResumePlayback: () -> Unit,
-  onOpenCurrentlyPlaying: () -> Unit,
-  onStopPlayback: () -> Unit,
-  onSeekAudio: (Long) -> Unit,
-  onSeekForward: () -> Unit,
-  onSeekBackward: () -> Unit,
-  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
-  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
-  onPlaybackSpeedChange: (Float) -> Unit,
-  onSleepTimerOptionSelected: (SleepTimerOption) -> Unit,
-  onAdjustSleepTimer: (Long) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val isFloatingPane = LocalIsFloatingPane.current
-  val scaffoldBottomPadding =
-    when {
-      isFloatingPane -> LocalFloatingPaneBottomBarPadding.current
-      platform == Platform.Desktop -> 16.dp
-      else -> 0.dp
-    }
-
-  val bottomBarModifier =
-    remember(scaffoldBottomPadding) { Modifier.padding(bottom = scaffoldBottomPadding) }
-  val isVisible = canShowBottomBar || (showNowPlaying && hasActiveTrack)
-  val isExpanded = showNowPlaying && hasActiveTrack && panelMode != HomePlayerPanelMode.Collapsed
-  val isBottomBarExpanded by
-    remember(bottomBarScrollState) {
-      derivedStateOf { bottomBarScrollState.state.collapsedFraction < 0.05f }
-    }
-  val canSharePill = isVisible && isBottomBarExpanded
-
-  val horizontalPadding by
-    animateDpAsState(
-      targetValue = if (isExpanded) 16.dp else 32.dp,
-      animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
-      label = "HomeBottomBarHorizontalPadding",
-    )
-  val maxWidth by
-    animateDpAsState(
-      targetValue = if (isExpanded) EXPANDED_PLAYER_MAX_WIDTH else BOTTOM_BAR_MAX_WIDTH,
-      animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
-      label = "HomeBottomBarMaxWidth",
-    )
-
-  val displayMode =
-    when {
-      isExpanded && panelMode == HomePlayerPanelMode.SleepTimer ->
-        HomeBottomBarDisplayMode.ExpandedSleepTimer
-      isExpanded -> HomeBottomBarDisplayMode.ExpandedPlayer
-      canShowBottomBar -> HomeBottomBarDisplayMode.PinnedSources
-      else -> HomeBottomBarDisplayMode.StandaloneNowPlaying
-    }
-
-  val isAppDarkTheme = AppTheme.isDark
-  val appTypography = MaterialTheme.typography
-  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-
-  Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-    AppTheme(
-      useDarkTheme = true,
-      typography = appTypography,
-      overriddenColorScheme = overriddenDarkColorScheme,
-    ) {
-      AnimatedVisibility(
-        visible = isVisible,
-        enter = lightEnterVertical(),
-        exit = lightExitVertical(),
-      ) {
-        val sharedPillTransition = rememberFloatingBottomBarSharedTransition(enabled = canSharePill)
-
-        FloatingBottomBarPill(
-          modifier = bottomBarModifier,
-          sharedTransition = sharedPillTransition,
-          isDarkTheme = isAppDarkTheme,
-          scrollBehavior = if (canShowBottomBar && !isExpanded) bottomBarScrollState else null,
-          horizontalPadding = horizontalPadding,
-          maxWidth = maxWidth,
-          height = null,
-          onCollapseGesture =
-            if (isExpanded && platform !is Platform.Desktop) {
-              { onPanelModeChange(HomePlayerPanelMode.Collapsed) }
-            } else {
-              null
-            },
-        ) {
-          AnimatedContent(
-            targetState = displayMode,
-            contentAlignment = Alignment.BottomCenter,
-            transitionSpec = {
-              val isPlayerToSleepTimer =
-                (initialState == HomeBottomBarDisplayMode.ExpandedPlayer &&
-                  targetState == HomeBottomBarDisplayMode.ExpandedSleepTimer) ||
-                  (initialState == HomeBottomBarDisplayMode.ExpandedSleepTimer &&
-                    targetState == HomeBottomBarDisplayMode.ExpandedPlayer)
-              if (isPlayerToSleepTimer) {
-                horizontalStepTransform(
-                  forward = targetState == HomeBottomBarDisplayMode.ExpandedSleepTimer,
-                  isRtl = isRtl,
-                )
-              } else {
-                fadeIn(tween(durationMillis = 200, delayMillis = 50)) togetherWith
-                  fadeOut(FloatingExitEffectSpec) using
-                  SizeTransform(clip = true) { _, _ -> PanelSizeTransformSpec }
-              }
-            },
-            label = "HomeBottomBarMode",
-            modifier = Modifier.fillMaxWidth(),
-          ) { targetMode ->
-            when (targetMode) {
-              HomeBottomBarDisplayMode.PinnedSources -> {
-                Row(
-                  modifier = Modifier.fillMaxWidth().height(PINNED_SOURCES_BOTTOM_BAR_HEIGHT),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  PinnedSourcesBottomBarHost(
-                    feedsStateFlow = feedsStateFlow,
-                    onSourceClick = onSourceClick,
-                    onHomeSelected = onHomeSelected,
-                    onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
-                    playbackState = playbackState,
-                    showNowPlaying = showNowPlaying,
-                    onTogglePlayback = onTogglePlayback,
-                    onExpandClick = { onPanelModeChange(HomePlayerPanelMode.Player) },
-                    onStopClick = onStopPlayback,
-                  )
-                }
-              }
-
-              HomeBottomBarDisplayMode.StandaloneNowPlaying -> {
-                StandaloneNowPlayingBar(
-                  playbackState = playbackState,
-                  onPlayPauseClick = onTogglePlayback,
-                  onExpandClick = { onPanelModeChange(HomePlayerPanelMode.Player) },
-                  onStopClick = onStopPlayback,
-                )
-              }
-
-              HomeBottomBarDisplayMode.ExpandedPlayer -> {
-                HomeExpandedPlayerPanel(
-                  playbackState = playbackState,
-                  seekForwardDuration = seekForwardDuration,
-                  seekBackwardDuration = seekBackwardDuration,
-                  onOpenEpisodeClick = onOpenCurrentlyPlaying,
-                  onStopClick = onStopPlayback,
-                  onPauseClick = onPausePlayback,
-                  onResumeClick = onResumePlayback,
-                  onSeek = onSeekAudio,
-                  onSeekForward = onSeekForward,
-                  onSeekBackward = onSeekBackward,
-                  onSeekForwardDurationChange = onSeekForwardDurationChange,
-                  onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-                  onPlaybackSpeedChange = onPlaybackSpeedChange,
-                  onOpenSleepTimer = { onPanelModeChange(HomePlayerPanelMode.SleepTimer) },
-                )
-              }
-
-              HomeBottomBarDisplayMode.ExpandedSleepTimer -> {
-                HomeExpandedSleepTimerPanel(
-                  playbackState = playbackState,
-                  onSleepTimerOptionSelected = onSleepTimerOptionSelected,
-                  onAdjustSleepTimer = onAdjustSleepTimer,
-                  onReturnToPlayer = { onPanelModeChange(HomePlayerPanelMode.Player) },
-                )
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun RowScope.PinnedSourcesBottomBarHost(
-  feedsStateFlow: StateFlow<FeedsState>,
-  onSourceClick: (Source) -> Unit,
-  onHomeSelected: () -> Unit,
-  onPinnedSourceOrderChanged: (List<Source>) -> Unit,
-  playbackState: StateFlow<PlaybackState>,
-  showNowPlaying: Boolean,
-  onTogglePlayback: () -> Unit,
-  onExpandClick: () -> Unit,
-  onStopClick: () -> Unit,
-) {
-  val initialBarState = remember(feedsStateFlow) { feedsStateFlow.value.toHomePinnedBarState() }
-  val barState by
-    remember(feedsStateFlow) {
-        feedsStateFlow.map { it.toHomePinnedBarState() }.distinctUntilChanged()
-      }
-      .collectAsStateWithLifecycle(initialValue = initialBarState)
-
-  PinnedSourcesBottomBarContent(
-    pinnedSources = barState.pinnedSources,
-    activeSource = barState.activeSource,
-    canShowUnreadPostsCount = barState.canShowUnreadPostsCount,
-    onSourceClick = onSourceClick,
-    onHomeSelected = onHomeSelected,
-    onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
-    nowPlayingChip = {
-      CompactNowPlayingSlot(
-        playbackState = playbackState,
-        onPlayPauseClick = onTogglePlayback,
-        onExpandClick = onExpandClick,
-        onStopClick = onStopClick,
-        visible = showNowPlaying,
-      )
-    },
-  )
-}
-
-@Composable
-private fun PullToRefreshContent(
-  pullToRefreshState: PullToRefreshState,
-  isRefreshing: Boolean,
-  paddingValues: PaddingValues,
-  onRefresh: () -> Unit,
-  modifier: Modifier = Modifier,
-  enabled: Boolean = platform !is Platform.Desktop,
-  isError: Boolean = false,
-  errorKey: Any? = null,
-  onErrorClick: (() -> Unit)? = null,
-  onErrorDismiss: (() -> Unit)? = null,
-  content: @Composable BoxScope.() -> Unit,
-) {
-  TwinePullToRefreshBox(
-    modifier = modifier,
-    state = pullToRefreshState,
-    isRefreshing = isRefreshing,
-    isError = isError,
-    errorKey = errorKey,
-    onErrorClick = onErrorClick,
-    onErrorDismiss = onErrorDismiss,
-    onRefresh = onRefresh,
-    enabled = enabled,
-    indicatorTopPadding = (paddingValues.calculateTopPadding() - 10.dp).coerceAtLeast(0.dp),
-    content = content,
-  )
-}
-
-@Composable
-private fun NoFeeds(onNoFeedsSwipe: () -> Unit, onAddFeedClick: () -> Unit) {
-  val layoutDirection = LocalLayoutDirection.current
-  val isRtl = layoutDirection == LayoutDirection.Rtl
-  val swipeModifier =
-    if (platform is Platform.Desktop) {
-      Modifier
-    } else {
-      Modifier.pointerInput(Unit) {
-        detectDragGestures { change, dragAmount ->
-          change.consume()
-          if (isRtl) {
-            if (dragAmount.x < 0 && abs(dragAmount.x) > abs(dragAmount.y)) {
-              onNoFeedsSwipe()
-            }
-          } else {
-            if (dragAmount.x > 0 && dragAmount.x > abs(dragAmount.y)) {
-              onNoFeedsSwipe()
-            }
-          }
-        }
-      }
-    }
-
-  Column(
-    modifier = Modifier.padding(horizontal = 16.dp).fillMaxSize().then(swipeModifier),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
-  ) {
-    Text(
-      text = stringResource(Res.string.noFeeds),
-      style = MaterialTheme.typography.headlineMedium,
-      color = AppTheme.colorScheme.onSurface,
-      textAlign = TextAlign.Center,
-    )
-
-    if (platform is Platform.Desktop) {
-      Spacer(Modifier.requiredHeight(16.dp))
-
-      InverseButton(
-        text = stringResource(Res.string.buttonAddFeed),
-        icon = TwineIcons.Add,
-        onClick = onAddFeedClick,
-      )
-    } else {
-      Spacer(Modifier.requiredHeight(8.dp))
-
-      Text(
-        text =
-          if (isRtl) {
-            stringResource(Res.string.swipeLeftGetStarted)
-          } else {
-            stringResource(Res.string.swipeRightGetStarted)
-          },
-        style = MaterialTheme.typography.labelLarge,
-        color = AppTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-      )
-
-      Spacer(Modifier.requiredHeight(12.dp))
-
-      Icon(
-        imageVector = TwineIcons.ArrowUp,
-        contentDescription = null,
-        tint = AppTheme.colorScheme.primary,
-        modifier = Modifier.graphicsLayer { rotationZ = if (isRtl) -90f else 90f },
-      )
-    }
-  }
-}
-
-@Composable
-private fun NoNewPosts() {
-  Column(
-    modifier =
-      Modifier.padding(horizontal = 16.dp).fillMaxSize().verticalScroll(rememberScrollState()),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
-  ) {
-    Icon(
-      imageVector = TwineIcons.Newsstand,
-      contentDescription = null,
-      tint = AppTheme.colorScheme.onSurface,
-      modifier = Modifier.requiredSize(80.dp),
-    )
-
-    Spacer(Modifier.requiredHeight(12.dp))
-
-    Text(
-      text = stringResource(Res.string.noNewPosts),
-      style = MaterialTheme.typography.headlineMedium,
-      color = AppTheme.colorScheme.onSurface,
-      textAlign = TextAlign.Center,
-    )
-  }
-}
-
-internal fun isFeaturedSectionSupported(
-  platform: Platform,
-  rootWindowSizeClass: WindowSizeClass,
-): Boolean {
-  return platform !is Platform.Desktop &&
-    !rootWindowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-}
-
-internal fun shouldSkipListPostRestoreScroll(
-  savedScrollOffset: Int?,
-  targetIndex: Int,
-  visibleItems: List<Pair<Int, IntRange>>,
-  viewportTop: Int,
-  viewportBottom: Int,
-): Boolean {
-  if (savedScrollOffset != null) return false
-  val targetBounds = visibleItems.firstOrNull { it.first == targetIndex }?.second ?: return false
-  return targetBounds.first >= viewportTop && targetBounds.last <= viewportBottom
-}
-
-internal fun shouldSkipFeaturedPostRestoreScroll(
-  savedScrollOffset: Int?,
-  firstVisibleItemIndex: Int,
-  currentFeaturedPage: Int,
-  targetFeaturedIndex: Int,
-): Boolean {
-  return savedScrollOffset == null &&
-    firstVisibleItemIndex == 0 &&
-    currentFeaturedPage == targetFeaturedIndex
-}
-
-internal fun shouldWaitForPostsBeforeRestoreScroll(
-  targetIsFeatured: Boolean,
-  savedScrollOffset: Int?,
-): Boolean = !targetIsFeatured || (savedScrollOffset != null && savedScrollOffset < 0)
-
-private fun postMatchesActiveSource(post: ResolvedPost, activeSource: Source?): Boolean {
-  return when (activeSource) {
-    null -> true
-    is Feed -> post.sourceId == activeSource.id
-    is FeedGroup -> post.sourceId in activeSource.feedIds
-    else -> true
-  }
-}
+private const val BOTTOM_SCRIM_FRACTION = 0.15f
+private val EMPTY_STATE_SWITCH_DELAY = 300.milliseconds
 
 @Preview(locale = "en")
 @Composable
@@ -1899,12 +1398,11 @@ private fun HomePreview() {
       featuredPosts = persistentListOf(),
       dispatch = {},
       feedsDispatch = {},
-      onMenuClicked = {},
+      onMenuClick = {},
       playbackState = remember { MutableStateFlow(PlaybackState.Idle) },
       hasActiveTrack = false,
-      onTogglePlayback = {},
-      onOpenCurrentlyPlaying = {},
-      onStopPlayback = {},
+      seekConfig = MediaSeekConfig(),
+      playbackActions = MediaPlaybackActions(),
     )
   }
 }

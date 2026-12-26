@@ -80,7 +80,7 @@ internal fun LazyListScope.sourcesSearchResults(
             activeSource?.id == feed.id
           },
         onFeedClick = onSourceClick,
-        onFeedSelected = onToggleSourceSelection,
+        onFeedSelect = onToggleSourceSelection,
         onPinClick = onPinClick,
         onSyncErrorClick = onSourceEditClick,
         modifier =

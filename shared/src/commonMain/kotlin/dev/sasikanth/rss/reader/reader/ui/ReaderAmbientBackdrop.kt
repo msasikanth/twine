@@ -62,161 +62,6 @@ import dev.sasikanth.rss.reader.utils.disableAnimation
 import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import kotlin.math.floor
 
-internal val READER_BACKDROP_SCROLL_FADE_DISTANCE = 260.dp
-private const val READER_MEDIA_DARK_MAX_ALPHA = 0.65f
-private const val READER_MEDIA_LIGHT_MAX_ALPHA = 0.65f
-
-@Immutable
-internal data class ReaderAmbientBackdropSpec(
-  val imageUrl: String?,
-  val maxAlpha: Float,
-  val allowTonalFallback: Boolean,
-)
-
-@Immutable
-internal data class ReaderAmbientPageTarget(val blurredAlpha: Float, val fallbackAlpha: Float)
-
-@Immutable
-internal data class ReaderAmbientBlendState(
-  val containerBlurredAlpha: Float,
-  val fallbackAlpha: Float,
-  val leftPage: Int,
-  val leftImageAlpha: Float,
-  val rightPage: Int,
-  val rightImageAlpha: Float,
-) {
-  fun imageAlphaForPage(page: Int): Float =
-    when (page) {
-      leftPage -> leftImageAlpha
-      rightPage -> rightImageAlpha
-      else -> 0f
-    }
-}
-
-private data class ReaderAmbientPageEntry(
-  val page: Int,
-  val postId: String,
-  val spec: ReaderAmbientBackdropSpec,
-)
-
-internal fun ResolvedPost.resolveReaderAmbientBackdropSpec(
-  isDarkTheme: Boolean,
-  enrichedCoverArtUrl: String? = null,
-): ReaderAmbientBackdropSpec {
-  if (!audioUrl.isNullOrBlank()) {
-    return ReaderAmbientBackdropSpec(
-      imageUrl = resolvePodcastHeroArtworkUrl(enrichedCoverArtUrl),
-      maxAlpha = 1f,
-      allowTonalFallback = true,
-    )
-  }
-
-  if (UrlUtils.videoProviderName(link) != null) {
-    val thumbnailUrl = UrlUtils.youTubeThumbnail(link) ?: UrlUtils.upgradeYouTubeThumbnail(imageUrl)
-    return ReaderAmbientBackdropSpec(
-      imageUrl = thumbnailUrl,
-      maxAlpha = if (isDarkTheme) READER_MEDIA_DARK_MAX_ALPHA else READER_MEDIA_LIGHT_MAX_ALPHA,
-      allowTonalFallback = true,
-    )
-  }
-
-  val articleImage = imageUrl?.trim()?.takeIf { it.isNotEmpty() }
-  val articleAlpha =
-    if (articleImage != null) {
-      if (isDarkTheme) READER_MEDIA_DARK_MAX_ALPHA else READER_MEDIA_LIGHT_MAX_ALPHA
-    } else {
-      0f
-    }
-
-  return ReaderAmbientBackdropSpec(
-    imageUrl = articleImage,
-    maxAlpha = articleAlpha,
-    allowTonalFallback = false,
-  )
-}
-
-internal fun resolveReaderBackdropScrollVisibility(
-  firstVisibleItemIndex: Int,
-  firstVisibleItemScrollOffset: Int,
-  fadeDistancePx: Float,
-): Float {
-  if (fadeDistancePx <= 0f || firstVisibleItemIndex > 0) return 0f
-  return (1f - (firstVisibleItemScrollOffset / fadeDistancePx)).coerceIn(0f, 1f)
-}
-
-internal fun resolveReaderBackdropScrollVisibility(
-  scrollOffsetPx: Int,
-  fadeDistancePx: Float,
-): Float {
-  if (fadeDistancePx <= 0f) return 0f
-  return (1f - (scrollOffsetPx / fadeDistancePx)).coerceIn(0f, 1f)
-}
-
-internal fun resolveReaderAmbientBlendState(
-  exactPage: Float,
-  itemCount: Int,
-  targetForPage: (Int) -> ReaderAmbientPageTarget,
-): ReaderAmbientBlendState {
-  if (itemCount <= 0) {
-    return ReaderAmbientBlendState(
-      containerBlurredAlpha = 0f,
-      fallbackAlpha = 0f,
-      leftPage = -1,
-      leftImageAlpha = 0f,
-      rightPage = -1,
-      rightImageAlpha = 0f,
-    )
-  }
-
-  val clampedExact = exactPage.coerceIn(0f, (itemCount - 1).toFloat())
-  val leftPage = floor(clampedExact).toInt().coerceIn(0, itemCount - 1)
-  val rightPage = (leftPage + 1).coerceIn(0, itemCount - 1)
-
-  if (leftPage == rightPage) {
-    val target = targetForPage(leftPage)
-    val blurred = target.blurredAlpha.coerceIn(0f, 1f)
-    val fallback = target.fallbackAlpha.coerceIn(0f, 1f)
-    return ReaderAmbientBlendState(
-      containerBlurredAlpha = blurred,
-      fallbackAlpha = fallback,
-      leftPage = leftPage,
-      leftImageAlpha = if (blurred > 0f) 1f else 0f,
-      rightPage = rightPage,
-      rightImageAlpha = 0f,
-    )
-  }
-
-  val fraction = (clampedExact - leftPage).coerceIn(0f, 1f)
-  val left = targetForPage(leftPage)
-  val right = targetForPage(rightPage)
-
-  val wL = left.blurredAlpha.coerceIn(0f, 1f) * (1f - fraction)
-  val wR = right.blurredAlpha.coerceIn(0f, 1f) * fraction
-  val total = wL + wR
-  val containerBlurredAlpha = total.coerceIn(0f, 1f)
-  val fallbackAlpha =
-    (left.fallbackAlpha.coerceIn(0f, 1f) * (1f - fraction) +
-        right.fallbackAlpha.coerceIn(0f, 1f) * fraction)
-      .coerceIn(0f, 1f)
-
-  val (leftImageAlpha, rightImageAlpha) =
-    when {
-      total <= 0f -> 0f to 0f
-      wL <= 0f -> 0f to 1f
-      wR <= 0f -> 1f to 0f
-      else -> 1f to (wR / total)
-    }
-
-  return ReaderAmbientBlendState(
-    containerBlurredAlpha = containerBlurredAlpha,
-    fallbackAlpha = fallbackAlpha,
-    leftPage = leftPage,
-    leftImageAlpha = leftImageAlpha,
-    rightPage = rightPage,
-    rightImageAlpha = rightImageAlpha,
-  )
-}
-
 @Composable
 internal fun ReaderAmbientBackdrop(
   posts: LazyPagingItems<ResolvedPost>,
@@ -469,3 +314,158 @@ private fun BoxScope.ReaderAmbientBackdropImage(
     onState = onState,
   )
 }
+
+@Immutable
+internal data class ReaderAmbientBackdropSpec(
+  val imageUrl: String?,
+  val maxAlpha: Float,
+  val allowTonalFallback: Boolean,
+)
+
+@Immutable
+internal data class ReaderAmbientPageTarget(val blurredAlpha: Float, val fallbackAlpha: Float)
+
+@Immutable
+internal data class ReaderAmbientBlendState(
+  val containerBlurredAlpha: Float,
+  val fallbackAlpha: Float,
+  val leftPage: Int,
+  val leftImageAlpha: Float,
+  val rightPage: Int,
+  val rightImageAlpha: Float,
+) {
+  fun imageAlphaForPage(page: Int): Float =
+    when (page) {
+      leftPage -> leftImageAlpha
+      rightPage -> rightImageAlpha
+      else -> 0f
+    }
+}
+
+private data class ReaderAmbientPageEntry(
+  val page: Int,
+  val postId: String,
+  val spec: ReaderAmbientBackdropSpec,
+)
+
+internal fun ResolvedPost.resolveReaderAmbientBackdropSpec(
+  isDarkTheme: Boolean,
+  enrichedCoverArtUrl: String? = null,
+): ReaderAmbientBackdropSpec {
+  if (!audioUrl.isNullOrBlank()) {
+    return ReaderAmbientBackdropSpec(
+      imageUrl = resolvePodcastHeroArtworkUrl(enrichedCoverArtUrl),
+      maxAlpha = 1f,
+      allowTonalFallback = true,
+    )
+  }
+
+  if (UrlUtils.videoProviderName(link) != null) {
+    val thumbnailUrl = UrlUtils.youTubeThumbnail(link) ?: UrlUtils.upgradeYouTubeThumbnail(imageUrl)
+    return ReaderAmbientBackdropSpec(
+      imageUrl = thumbnailUrl,
+      maxAlpha = if (isDarkTheme) READER_MEDIA_DARK_MAX_ALPHA else READER_MEDIA_LIGHT_MAX_ALPHA,
+      allowTonalFallback = true,
+    )
+  }
+
+  val articleImage = imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+  val articleAlpha =
+    if (articleImage != null) {
+      if (isDarkTheme) READER_MEDIA_DARK_MAX_ALPHA else READER_MEDIA_LIGHT_MAX_ALPHA
+    } else {
+      0f
+    }
+
+  return ReaderAmbientBackdropSpec(
+    imageUrl = articleImage,
+    maxAlpha = articleAlpha,
+    allowTonalFallback = false,
+  )
+}
+
+internal fun resolveReaderBackdropScrollVisibility(
+  firstVisibleItemIndex: Int,
+  firstVisibleItemScrollOffset: Int,
+  fadeDistancePx: Float,
+): Float {
+  if (fadeDistancePx <= 0f || firstVisibleItemIndex > 0) return 0f
+  return (1f - (firstVisibleItemScrollOffset / fadeDistancePx)).coerceIn(0f, 1f)
+}
+
+internal fun resolveReaderBackdropScrollVisibility(
+  scrollOffsetPx: Int,
+  fadeDistancePx: Float,
+): Float {
+  if (fadeDistancePx <= 0f) return 0f
+  return (1f - (scrollOffsetPx / fadeDistancePx)).coerceIn(0f, 1f)
+}
+
+internal fun resolveReaderAmbientBlendState(
+  exactPage: Float,
+  itemCount: Int,
+  targetForPage: (Int) -> ReaderAmbientPageTarget,
+): ReaderAmbientBlendState {
+  if (itemCount <= 0) {
+    return ReaderAmbientBlendState(
+      containerBlurredAlpha = 0f,
+      fallbackAlpha = 0f,
+      leftPage = -1,
+      leftImageAlpha = 0f,
+      rightPage = -1,
+      rightImageAlpha = 0f,
+    )
+  }
+
+  val clampedExact = exactPage.coerceIn(0f, (itemCount - 1).toFloat())
+  val leftPage = floor(clampedExact).toInt().coerceIn(0, itemCount - 1)
+  val rightPage = (leftPage + 1).coerceIn(0, itemCount - 1)
+
+  if (leftPage == rightPage) {
+    val target = targetForPage(leftPage)
+    val blurred = target.blurredAlpha.coerceIn(0f, 1f)
+    val fallback = target.fallbackAlpha.coerceIn(0f, 1f)
+    return ReaderAmbientBlendState(
+      containerBlurredAlpha = blurred,
+      fallbackAlpha = fallback,
+      leftPage = leftPage,
+      leftImageAlpha = if (blurred > 0f) 1f else 0f,
+      rightPage = rightPage,
+      rightImageAlpha = 0f,
+    )
+  }
+
+  val fraction = (clampedExact - leftPage).coerceIn(0f, 1f)
+  val left = targetForPage(leftPage)
+  val right = targetForPage(rightPage)
+
+  val wL = left.blurredAlpha.coerceIn(0f, 1f) * (1f - fraction)
+  val wR = right.blurredAlpha.coerceIn(0f, 1f) * fraction
+  val total = wL + wR
+  val containerBlurredAlpha = total.coerceIn(0f, 1f)
+  val fallbackAlpha =
+    (left.fallbackAlpha.coerceIn(0f, 1f) * (1f - fraction) +
+        right.fallbackAlpha.coerceIn(0f, 1f) * fraction)
+      .coerceIn(0f, 1f)
+
+  val (leftImageAlpha, rightImageAlpha) =
+    when {
+      total <= 0f -> 0f to 0f
+      wL <= 0f -> 0f to 1f
+      wR <= 0f -> 1f to 0f
+      else -> 1f to (wR / total)
+    }
+
+  return ReaderAmbientBlendState(
+    containerBlurredAlpha = containerBlurredAlpha,
+    fallbackAlpha = fallbackAlpha,
+    leftPage = leftPage,
+    leftImageAlpha = leftImageAlpha,
+    rightPage = rightPage,
+    rightImageAlpha = rightImageAlpha,
+  )
+}
+
+internal val READER_BACKDROP_SCROLL_FADE_DISTANCE = 260.dp
+private const val READER_MEDIA_DARK_MAX_ALPHA = 0.65f
+private const val READER_MEDIA_LIGHT_MAX_ALPHA = 0.65f

@@ -39,7 +39,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,11 +83,14 @@ internal fun OnboardingScreen(
   onNavigateToAccountSelection: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val currentOnNavigateToPlans by rememberUpdatedState(onNavigateToPlans)
+  val currentOnNavigateToAccountSelection by rememberUpdatedState(onNavigateToAccountSelection)
+
   LaunchedEffect(Unit) {
     viewModel.effects.collect { effect ->
       when (effect) {
-        OnboardingEffect.NavigateToPlans -> onNavigateToPlans()
-        OnboardingEffect.NavigateToAccountSelection -> onNavigateToAccountSelection()
+        OnboardingEffect.NavigateToPlans -> currentOnNavigateToPlans()
+        OnboardingEffect.NavigateToAccountSelection -> currentOnNavigateToAccountSelection()
       }
     }
   }

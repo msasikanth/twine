@@ -42,7 +42,7 @@ import twine.shared.generated.resources.audioMarkAsReadThresholdTitle
 @Composable
 internal fun AudioMarkAsReadThresholdSettingItem(
   threshold: AudioMarkAsReadThreshold,
-  onThresholdChanged: (AudioMarkAsReadThreshold) -> Unit,
+  onThresholdChange: (AudioMarkAsReadThreshold) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var showDropdown by remember { mutableStateOf(false) }
@@ -65,7 +65,7 @@ internal fun AudioMarkAsReadThresholdSettingItem(
               text = thresholdOption.label(),
               selected = thresholdOption == threshold,
               onClick = {
-                onThresholdChanged(thresholdOption)
+                onThresholdChange(thresholdOption)
                 showDropdown = false
               },
             )
