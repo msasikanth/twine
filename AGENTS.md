@@ -46,6 +46,7 @@ The project follows a modular Kotlin Multiplatform structure:
 - **Audit callers when lifting shared behavior**: When moving a wrapper (such as `ActionTooltip`) into a shared primitive (such as `Button.kt`), grep all call sites of that wrapper to remove duplicates.
 - **Scrollbar overlays in shrink-wrapping containers**: Desktop `VerticalScrollbar` / `HorizontalScrollbar` overloads must skip composition when the target state cannot scroll so `fillMaxHeight()` / `fillMaxWidth()` does not stretch `weight(..., fill = false)` sheets.
 - **Verify both touch and pointer modes**: Whenever modifying shared UI primitives or layouts—even for desktop-only features—verify visually on a touch device/emulator (`LocalHasPointer = false`) in addition to Desktop.
+- **Top-down Compose file ordering (AndroidX style)**: In Compose UI `.kt` files, order declarations top-down after `package`/`import`s: (1) primary public/`internal` `@Composable` entry point(s), (2) private helper `@Composable`s in call order, (3) `*Defaults`, `@Immutable`/state classes, `ModifierNodeElement`/`Modifier.Node` classes, and non-composable helpers, (4) file-private constants/tokens (preserving initializer dependency order), and (5) `private @Preview`s at the bottom (or in sibling `*Previews.kt`).
 
 ## Key Features
 - Supports **RDF**, **RSS**, **Atom**, and **JSON** feeds.
