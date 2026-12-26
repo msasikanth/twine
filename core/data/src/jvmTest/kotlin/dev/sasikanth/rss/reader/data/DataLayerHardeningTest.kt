@@ -870,7 +870,7 @@ class DataLayerHardeningTest {
     )
 
     val migrationStatements =
-      File("src/commonMain/sqldelight/migrations/82.sqm")
+      File("src/commonMain/sqldelight/migrations/83.sqm")
         .readText()
         .split(";")
         .map { it.trim() }

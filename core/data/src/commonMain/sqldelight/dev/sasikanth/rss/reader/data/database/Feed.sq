@@ -29,6 +29,7 @@ CREATE TABLE feed(
   lastFetchErrorType TEXT,
   lastFetchErrorMessage TEXT,
   isPaused INTEGER AS Boolean NOT NULL DEFAULT 0,
+  websiteHost TEXT,
   etag TEXT,
   lastModified TEXT,
   retryAfter INTEGER AS Instant DEFAULT NULL
@@ -224,6 +225,9 @@ feedByLink:
 SELECT * FROM feed
 WHERE link = :link AND isDeleted = 0
 LIMIT 1;
+
+updateWebsiteHost:
+UPDATE feed SET websiteHost = :websiteHost WHERE id = :id AND homepageLink = :homepageLink;
 
 updateFeedLink:
 UPDATE feed

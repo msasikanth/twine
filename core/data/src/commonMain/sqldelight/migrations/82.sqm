@@ -1,71 +1,25 @@
-DROP TRIGGER IF EXISTS delete_post_content_AFTER_DELETE;
+ALTER TABLE blockedWord ADD COLUMN targets TEXT NOT NULL DEFAULT 'Title,Body';
+ALTER TABLE blockedWord ADD COLUMN matchWholeWord INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE blockedWord ADD COLUMN isGlobal INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE blockedWord ADD COLUMN feedIds TEXT NOT NULL DEFAULT '';
+ALTER TABLE blockedWord ADD COLUMN groupIds TEXT NOT NULL DEFAULT '';
 
-CREATE TRIGGER IF NOT EXISTS delete_post_content_AFTER_DELETE
-AFTER DELETE ON post
-WHEN NOT EXISTS (SELECT 1 FROM post WHERE id = old.id)
+DROP TRIGGER IF EXISTS sync_hidden_flag_on_update;
+DROP TRIGGER IF EXISTS inherit_flags_on_insert;
+
+CREATE TRIGGER inherit_flags_on_insert
+AFTER INSERT ON post
+FOR EACH ROW
 BEGIN
-  DELETE FROM postContent WHERE id = old.id;
-END;
-
-ALTER TABLE feed ADD COLUMN retryAfter INTEGER DEFAULT NULL;
-ALTER TABLE post ADD COLUMN bookmarkUpdatedAt INTEGER DEFAULT NULL;
-
-DROP INDEX IF EXISTS post_createdAt_index;
-DROP INDEX IF EXISTS post_all_posts_latest_index;
-DROP INDEX IF EXISTS post_all_posts_oldest_index;
-DROP INDEX IF EXISTS post_all_posts_added_latest_index;
-DROP INDEX IF EXISTS post_all_posts_added_oldest_index;
-DROP INDEX IF EXISTS feed_group_feed_feedGroupId_feedId_index;
-DROP INDEX IF EXISTS feed_group_feed_feedGroupId_index;
-
-DROP INDEX IF EXISTS post_bookmarked_index;
-CREATE INDEX IF NOT EXISTS post_bookmarked_date_index ON post(postDate DESC, id DESC) WHERE (flags & 1) != 0;
-
-DROP INDEX IF EXISTS post_unread_by_date_index;
-DROP INDEX IF EXISTS post_unread_by_source_date_index;
-
-CREATE INDEX IF NOT EXISTS post_unread_unblocked_date_index ON post(postDate DESC, createdAt DESC, id DESC, sourceId) WHERE (flags & 2) = 0 AND (flags & 4) = 0;
-CREATE INDEX IF NOT EXISTS post_unread_unblocked_added_index ON post(createdAt DESC, postDate DESC, id DESC, sourceId) WHERE (flags & 2) = 0 AND (flags & 4) = 0;
-
-UPDATE post SET bookmarkUpdatedAt = updatedAt WHERE remoteId IS NOT NULL AND updatedAt > syncedAt;
-
-UPDATE postSearchRow
-SET searchIndexVersion = 0
-WHERE postId IN (
-  SELECT p.id FROM post p
-  WHERE length(p.description) > 1000
-    AND (
-      NOT EXISTS (SELECT 1 FROM postContent pc WHERE pc.id = p.id)
-      OR EXISTS (
-        SELECT 1 FROM postContent pc
-        WHERE pc.id = p.id AND (pc.feedContent IS NULL OR pc.feedContent = '')
-      )
-    )
-);
-
-INSERT INTO postContent(id, feedContent, feedContentLen, createdAt, searchIndexVersion, articleContentUnavailable)
-SELECT p.id, p.description, length(p.description), p.createdAt, 0, 0
-FROM post p
-WHERE length(p.description) > 1000
-  AND NOT EXISTS (SELECT 1 FROM postContent pc WHERE pc.id = p.id)
-GROUP BY p.id;
-
-UPDATE postContent
-SET feedContent = (
-      SELECT p.description FROM post p
-      WHERE p.id = postContent.id AND length(p.description) > 1000
-      LIMIT 1
-    ),
-    feedContentLen = (
-      SELECT length(p.description) FROM post p
-      WHERE p.id = postContent.id AND length(p.description) > 1000
-      LIMIT 1
-    ),
-    searchIndexVersion = 0
-WHERE (feedContent IS NULL OR feedContent = '')
+  UPDATE post
+  SET flags = (
+    SELECT (flags & ~4) | new.flags FROM post
+    WHERE id = new.id AND sourceId != new.sourceId
+    LIMIT 1
+  )
+  WHERE id = new.id AND sourceId = new.sourceId
   AND EXISTS (
-    SELECT 1 FROM post p
-    WHERE p.id = postContent.id AND length(p.description) > 1000
+    SELECT 1 FROM post
+    WHERE id = new.id AND sourceId != new.sourceId
   );
-
-UPDATE post SET description = substr(description, 1, 1000) WHERE length(description) > 1000;
+END;

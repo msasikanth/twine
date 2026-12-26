@@ -71,6 +71,7 @@ class SettingsRepository(
     booleanPreferencesKey("feed_fav_icon_defaults_applied")
   private val markPostsAsReadOnKey = stringPreferencesKey("mark_posts_as_read_on")
   private val confirmMarkAllAsReadKey = booleanPreferencesKey("confirm_mark_all_as_read")
+  private val balanceFeedsByWebsiteKey = booleanPreferencesKey("balance_feeds_by_website")
   private val audioMarkAsReadThresholdKey = stringPreferencesKey("audio_mark_as_read_threshold")
   private val audioSeekForwardSecondsKey = intPreferencesKey("audio_seek_forward_seconds")
   private val audioSeekBackwardSecondsKey = intPreferencesKey("audio_seek_backward_seconds")
@@ -208,6 +209,11 @@ class SettingsRepository(
   val confirmMarkAllAsRead: Flow<Boolean> =
     dataStore.data
       .map { preferences -> preferences[confirmMarkAllAsReadKey] ?: true }
+      .distinctUntilChanged()
+
+  val balanceFeedsByWebsite: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[balanceFeedsByWebsiteKey] ?: false }
       .distinctUntilChanged()
 
   val audioMarkAsReadThreshold: Flow<AudioMarkAsReadThreshold> =
@@ -492,6 +498,10 @@ class SettingsRepository(
 
   suspend fun toggleConfirmMarkAllAsRead(value: Boolean) {
     dataStore.edit { preferences -> preferences[confirmMarkAllAsReadKey] = value }
+  }
+
+  suspend fun toggleBalanceFeedsByWebsite(value: Boolean) {
+    dataStore.edit { preferences -> preferences[balanceFeedsByWebsiteKey] = value }
   }
 
   suspend fun updateAudioMarkAsReadThreshold(value: AudioMarkAsReadThreshold) {

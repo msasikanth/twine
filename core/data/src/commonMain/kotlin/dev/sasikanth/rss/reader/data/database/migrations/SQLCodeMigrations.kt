@@ -27,11 +27,11 @@ import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 object SQLCodeMigrations {
 
   fun migrations(): Array<AfterVersion> {
-    return arrayOf(afterVersion12(), afterVersion13(), afterVersion35(), afterVersion82())
+    return arrayOf(afterVersion12(), afterVersion13(), afterVersion35(), afterVersion83())
   }
 
-  private fun afterVersion82(): AfterVersion {
-    return AfterVersion(82) { driver ->
+  private fun afterVersion83(): AfterVersion {
+    return AfterVersion(83) { driver ->
       driver.execute(identifier = null, sql = "ANALYZE;", parameters = 0, binders = null)
     }
   }
