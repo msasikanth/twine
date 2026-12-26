@@ -19,22 +19,40 @@ package dev.sasikanth.rss.reader.app
 
 private const val ANDROID_APP_ICON_BASE_PACKAGE = "dev.sasikanth.rss.reader"
 
+internal const val MANIFEST_DEFAULT_ENABLED_ALIAS =
+  "$ANDROID_APP_ICON_BASE_PACKAGE.MainActivityDarkJade"
+
 private fun aliasFor(name: String) = "$ANDROID_APP_ICON_BASE_PACKAGE.MainActivity$name"
+
+private fun allAppIconAliases(): List<String> =
+  AppIcon.entries.map { aliasFor(it.name) } + LegacyAppIcon.entries.map { aliasFor(it.name) }
+
+internal fun isAppIconActive(target: AppIcon, isAliasEnabled: (alias: String) -> Boolean): Boolean {
+  val activeAliases = allAppIconAliases().filter(isAliasEnabled)
+  if (activeAliases.size != 1) return false
+
+  val activeAlias = activeAliases.single()
+  val targetAlias = aliasFor(target.name)
+  return activeAlias == targetAlias ||
+    (target == AppIcon.Default && activeAlias == MANIFEST_DEFAULT_ENABLED_ALIAS)
+}
 
 internal fun applyAppIconAliases(
   target: AppIcon,
+  isAliasEnabled: (alias: String) -> Boolean,
   setAliasEnabled: (alias: String, enabled: Boolean) -> Unit,
 ): Boolean {
-  val enabledAlias = aliasFor(target.name)
-  val aliases =
-    AppIcon.entries.map { aliasFor(it.name) } + LegacyAppIcon.entries.map { aliasFor(it.name) }
+  if (isAppIconActive(target, isAliasEnabled)) return true
 
-  if (!runCatching { setAliasEnabled(enabledAlias, true) }.isSuccess) {
-    return false
+  val enabledAlias = aliasFor(target.name)
+  if (!isAliasEnabled(enabledAlias)) {
+    if (!runCatching { setAliasEnabled(enabledAlias, true) }.isSuccess) {
+      return false
+    }
   }
 
-  aliases.forEach { alias ->
-    if (alias != enabledAlias) {
+  allAppIconAliases().forEach { alias ->
+    if (alias != enabledAlias && isAliasEnabled(alias)) {
       runCatching { setAliasEnabled(alias, false) }
     }
   }

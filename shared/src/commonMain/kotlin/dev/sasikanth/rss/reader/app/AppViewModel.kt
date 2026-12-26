@@ -327,8 +327,13 @@ class AppViewModel(
   }
 
   private suspend fun completeSignIn(uri: String) {
+    val wasOnboardingDone = settingsRepository.isOnboardingDone.first()
     when (val result = oAuthManager.handleRedirect(uri)) {
-      OAuthResult.Success -> syncCoordinator.triggerPush()
+      OAuthResult.Success -> {
+        if (wasOnboardingDone) {
+          syncCoordinator.triggerPull()
+        }
+      }
       OAuthResult.Cancelled -> Unit
       is OAuthResult.Failure -> _authError.emit(result)
     }

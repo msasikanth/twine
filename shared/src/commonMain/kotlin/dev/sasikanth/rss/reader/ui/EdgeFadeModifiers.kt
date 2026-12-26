@@ -55,22 +55,39 @@ internal fun Modifier.verticalAlphaEdgeFade(
   topFadeDistancePx: Float = 0f,
   topFadeSolidPxProvider: (() -> Float)? = null,
   topFadeDistancePxProvider: (() -> Float)? = null,
-  topAlphaProvider: () -> Float = { 0f },
+  topAlphaProvider: (() -> Float)? = null,
   bottomFadeHeightPx: Float = 0f,
-  bottomAlphaProvider: () -> Float = { 0f },
+  bottomAlphaProvider: (() -> Float)? = null,
   fadeColor: Color = Color.Unspecified,
   fadeColorProvider: (() -> Color)? = null,
   useAlphaCutoutTopProvider: (() -> Boolean)? = null,
-): Modifier =
-  this.then(
+): Modifier {
+  val base =
+    if (useAlphaCutoutTopProvider != null) {
+      this.then(
+        EdgeFadeCutoutLayerElement(
+          topFadeSolidPx = topFadeSolidPx,
+          topFadeDistancePx = topFadeDistancePx,
+          topFadeSolidPxProvider = topFadeSolidPxProvider,
+          topFadeDistancePxProvider = topFadeDistancePxProvider,
+          topAlphaProvider = topAlphaProvider,
+          useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
+        )
+      )
+    } else {
+      this
+    }
+  return base.then(
     VerticalEdgeFadeElement(
       topFadeSolidPx = topFadeSolidPx,
       topFadeDistancePx = topFadeDistancePx,
       topFadeSolidPxProvider = topFadeSolidPxProvider,
       topFadeDistancePxProvider = topFadeDistancePxProvider,
       topAlphaProvider = topAlphaProvider,
+      topLazyListState = null,
       bottomFadeHeightPx = bottomFadeHeightPx,
       bottomAlphaProvider = bottomAlphaProvider,
+      bottomScrollableState = null,
       fadeColor = fadeColor,
       fadeColorProvider = fadeColorProvider,
       useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
@@ -80,15 +97,83 @@ internal fun Modifier.verticalAlphaEdgeFade(
       bottomExtraFadeHeightDp = Dp.Unspecified,
     )
   )
+}
+
+private data class EdgeFadeCutoutLayerElement(
+  val topFadeSolidPx: Float,
+  val topFadeDistancePx: Float,
+  val topFadeSolidPxProvider: (() -> Float)?,
+  val topFadeDistancePxProvider: (() -> Float)?,
+  val topAlphaProvider: (() -> Float)?,
+  val useAlphaCutoutTopProvider: () -> Boolean,
+) : ModifierNodeElement<EdgeFadeCutoutLayerNode>() {
+  override fun create(): EdgeFadeCutoutLayerNode =
+    EdgeFadeCutoutLayerNode(
+      topFadeSolidPx = topFadeSolidPx,
+      topFadeDistancePx = topFadeDistancePx,
+      topFadeSolidPxProvider = topFadeSolidPxProvider,
+      topFadeDistancePxProvider = topFadeDistancePxProvider,
+      topAlphaProvider = topAlphaProvider,
+      useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
+    )
+
+  override fun update(node: EdgeFadeCutoutLayerNode) {
+    node.topFadeSolidPx = topFadeSolidPx
+    node.topFadeDistancePx = topFadeDistancePx
+    node.topFadeSolidPxProvider = topFadeSolidPxProvider
+    node.topFadeDistancePxProvider = topFadeDistancePxProvider
+    node.topAlphaProvider = topAlphaProvider
+    node.useAlphaCutoutTopProvider = useAlphaCutoutTopProvider
+  }
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "edgeFadeCutoutLayer"
+  }
+}
+
+private class EdgeFadeCutoutLayerNode(
+  var topFadeSolidPx: Float,
+  var topFadeDistancePx: Float,
+  var topFadeSolidPxProvider: (() -> Float)?,
+  var topFadeDistancePxProvider: (() -> Float)?,
+  var topAlphaProvider: (() -> Float)?,
+  var useAlphaCutoutTopProvider: () -> Boolean,
+) : Modifier.Node(), LayoutModifierNode {
+  private fun needsOffscreenCompositing(): Boolean {
+    if (!useAlphaCutoutTopProvider()) return false
+    val topAlpha = (topAlphaProvider?.invoke() ?: 0f).coerceIn(0f, 1f)
+    if (topAlpha <= 0.001f) return false
+    val resolvedTopSolidPx = (topFadeSolidPxProvider?.invoke() ?: topFadeSolidPx).coerceAtLeast(0f)
+    val resolvedTopFadePx =
+      (topFadeDistancePxProvider?.invoke() ?: topFadeDistancePx).coerceAtLeast(0f)
+    return (resolvedTopSolidPx + resolvedTopFadePx) > 0f
+  }
+
+  override fun MeasureScope.measure(
+    measurable: Measurable,
+    constraints: Constraints,
+  ): MeasureResult {
+    val placeable = measurable.measure(constraints)
+    return layout(placeable.width, placeable.height) {
+      placeable.placeWithLayer(0, 0) {
+        compositingStrategy =
+          if (needsOffscreenCompositing()) CompositingStrategy.Offscreen
+          else CompositingStrategy.Auto
+      }
+    }
+  }
+}
 
 private data class VerticalEdgeFadeElement(
   val topFadeSolidPx: Float,
   val topFadeDistancePx: Float,
   val topFadeSolidPxProvider: (() -> Float)?,
   val topFadeDistancePxProvider: (() -> Float)?,
-  val topAlphaProvider: () -> Float,
+  val topAlphaProvider: (() -> Float)?,
+  val topLazyListState: LazyListState?,
   val bottomFadeHeightPx: Float,
-  val bottomAlphaProvider: () -> Float,
+  val bottomAlphaProvider: (() -> Float)?,
+  val bottomScrollableState: ScrollableState?,
   val fadeColor: Color,
   val fadeColorProvider: (() -> Color)?,
   val useAlphaCutoutTopProvider: (() -> Boolean)?,
@@ -104,8 +189,10 @@ private data class VerticalEdgeFadeElement(
       topFadeSolidPxProvider = topFadeSolidPxProvider,
       topFadeDistancePxProvider = topFadeDistancePxProvider,
       topAlphaProvider = topAlphaProvider,
+      topLazyListState = topLazyListState,
       bottomFadeHeightPx = bottomFadeHeightPx,
       bottomAlphaProvider = bottomAlphaProvider,
+      bottomScrollableState = bottomScrollableState,
       fadeColor = fadeColor,
       fadeColorProvider = fadeColorProvider,
       useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
@@ -121,8 +208,10 @@ private data class VerticalEdgeFadeElement(
     node.topFadeSolidPxProvider = topFadeSolidPxProvider
     node.topFadeDistancePxProvider = topFadeDistancePxProvider
     node.topAlphaProvider = topAlphaProvider
+    node.topLazyListState = topLazyListState
     node.bottomFadeHeightPx = bottomFadeHeightPx
     node.bottomAlphaProvider = bottomAlphaProvider
+    node.bottomScrollableState = bottomScrollableState
     node.fadeColor = fadeColor
     node.fadeColorProvider = fadeColorProvider
     node.useAlphaCutoutTopProvider = useAlphaCutoutTopProvider
@@ -142,9 +231,11 @@ private class VerticalEdgeFadeNode(
   var topFadeDistancePx: Float,
   var topFadeSolidPxProvider: (() -> Float)?,
   var topFadeDistancePxProvider: (() -> Float)?,
-  var topAlphaProvider: () -> Float,
+  var topAlphaProvider: (() -> Float)?,
+  var topLazyListState: LazyListState?,
   var bottomFadeHeightPx: Float,
-  var bottomAlphaProvider: () -> Float,
+  var bottomAlphaProvider: (() -> Float)?,
+  var bottomScrollableState: ScrollableState?,
   var fadeColor: Color,
   var fadeColorProvider: (() -> Color)?,
   var useAlphaCutoutTopProvider: (() -> Boolean)?,
@@ -152,40 +243,42 @@ private class VerticalEdgeFadeNode(
   var includeNavigationBarInset: Boolean,
   var topFadeDistanceDp: Dp,
   var bottomExtraFadeHeightDp: Dp,
-) : Modifier.Node(), LayoutModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
   private val cache = EdgeFadeBrushCache()
 
-  private fun needsOffscreenCompositing(): Boolean {
-    if (useAlphaCutoutTopProvider?.invoke() != true) return false
-    val topAlpha = topAlphaProvider().coerceIn(0f, 1f)
-    if (topAlpha <= 0.001f) return false
-    return true
+  private fun resolveTopAlpha(): Float {
+    val listState = topLazyListState
+    val raw =
+      when {
+        topAlphaProvider != null -> topAlphaProvider!!.invoke()
+        listState != null ->
+          if (listState.firstVisibleItemIndex == 0) {
+            listState.firstVisibleItemScrollOffset / TOP_EDGE_FADE_SCROLL_THRESHOLD_PX
+          } else {
+            1f
+          }
+        else -> 0f
+      }
+    return raw.coerceIn(0f, 1f)
   }
 
-  override fun MeasureScope.measure(
-    measurable: Measurable,
-    constraints: Constraints,
-  ): MeasureResult {
-    val placeable = measurable.measure(constraints)
-    return layout(placeable.width, placeable.height) {
-      if (useAlphaCutoutTopProvider != null) {
-        placeable.placeWithLayer(0, 0) {
-          compositingStrategy =
-            if (needsOffscreenCompositing()) CompositingStrategy.Offscreen
-            else CompositingStrategy.Auto
-        }
-      } else {
-        placeable.place(0, 0)
+  private fun resolveBottomAlpha(): Float {
+    val scrollableState = bottomScrollableState
+    val raw =
+      when {
+        bottomAlphaProvider != null -> bottomAlphaProvider!!.invoke()
+        scrollableState != null -> if (scrollableState.canScrollForward) 1f else 0f
+        else -> 0f
       }
-    }
+    return raw.coerceIn(0f, 1f)
   }
 
   override fun ContentDrawScope.draw() {
     drawContent()
     if (size.width <= 0f || size.height <= 0f) return
 
-    val topAlpha = topAlphaProvider().coerceIn(0f, 1f)
-    val bottomAlpha = bottomAlphaProvider().coerceIn(0f, 1f)
+    val topAlpha = resolveTopAlpha()
+    val bottomAlpha = resolveBottomAlpha()
     val surfaceColor =
       when {
         fadeColorProvider != null -> fadeColorProvider!!.invoke()
@@ -296,9 +389,11 @@ internal fun Modifier.edgeToEdgeBottomFade(
       topFadeDistancePx = 0f,
       topFadeSolidPxProvider = null,
       topFadeDistancePxProvider = null,
-      topAlphaProvider = { 0f },
+      topAlphaProvider = null,
+      topLazyListState = null,
       bottomFadeHeightPx = 0f,
-      bottomAlphaProvider = { if (scrollableState.canScrollForward) 1f else 0f },
+      bottomAlphaProvider = null,
+      bottomScrollableState = scrollableState,
       fadeColor = fadeColor,
       fadeColorProvider = fadeColorProvider,
       useAlphaCutoutTopProvider = null,
@@ -324,18 +419,11 @@ internal fun Modifier.edgeToEdgeVerticalFade(
       topFadeDistancePx = 0f,
       topFadeSolidPxProvider = null,
       topFadeDistancePxProvider = null,
-      topAlphaProvider = {
-        if (listState.firstVisibleItemIndex == 0) {
-          (listState.firstVisibleItemScrollOffset / TOP_EDGE_FADE_SCROLL_THRESHOLD_PX).coerceIn(
-            0f,
-            1f,
-          )
-        } else {
-          1f
-        }
-      },
+      topAlphaProvider = null,
+      topLazyListState = listState,
       bottomFadeHeightPx = 0f,
-      bottomAlphaProvider = { if (listState.canScrollForward) 1f else 0f },
+      bottomAlphaProvider = null,
+      bottomScrollableState = listState,
       fadeColor = fadeColor,
       fadeColorProvider = fadeColorProvider,
       useAlphaCutoutTopProvider = null,

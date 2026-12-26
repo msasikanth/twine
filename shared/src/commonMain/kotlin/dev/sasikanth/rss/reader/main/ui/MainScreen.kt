@@ -368,8 +368,11 @@ internal fun MainScreen(
   val currentOpenPaywall by rememberUpdatedState(openPaywall)
   val currentOpenAddFeedScreen by rememberUpdatedState(openAddFeedScreen)
   val currentHasInlineNavigation by rememberUpdatedState(hasInlineNavigation)
-  val currentOpenDrawer by rememberUpdatedState(openDrawer)
-  val currentGoBackToHome by rememberUpdatedState(goBackToHome)
+  val currentOpenDrawerState = rememberUpdatedState(openDrawer)
+  val currentGoBackToHomeState = rememberUpdatedState(goBackToHome)
+  val stableOpenDrawer = remember(currentOpenDrawerState) { { currentOpenDrawerState.value() } }
+  val stableGoBackToHome =
+    remember(currentGoBackToHomeState) { { currentGoBackToHomeState.value() } }
   val currentSetSideNavigationExpanded by rememberUpdatedState(setSideNavigationExpanded)
   val currentSelectedDestination by rememberUpdatedState(selectedDestination)
   val currentOnLeaveDestination by rememberUpdatedState(onLeaveDestination)
@@ -377,26 +380,12 @@ internal fun MainScreen(
   val currentOpenFeedHealth by rememberUpdatedState(openFeedHealth)
   val currentOpenGroupSelectionSheet by rememberUpdatedState(openGroupSelectionSheet)
   val currentFoldablePaneHostState by rememberUpdatedState(foldablePaneHostState)
-  val feedsState by feedsViewModel.state.collectAsStateWithLifecycle()
-
-  LaunchedEffect(feedsState.openPaywall, feedsState.openAddFeedScreen) {
-    when {
-      feedsState.openPaywall -> {
-        currentOpenPaywall()
-        feedsViewModel.dispatch(FeedsEvent.MarkOpenPaywallDone)
-      }
-      feedsState.openAddFeedScreen -> {
-        currentOpenAddFeedScreen()
-        feedsViewModel.dispatch(FeedsEvent.MarkOpenAddFeedDone)
-      }
-    }
-  }
 
   val movableMainContent = remember {
     movableContentOf { secondaryNavAction: () -> Unit ->
       MainScreenContent(
         navigator = navigator,
-        homeContent = { currentHomeContent(currentOpenDrawer) },
+        homeContent = { currentHomeContent(stableOpenDrawer) },
         searchContent = { currentSearchContent(secondaryNavAction) },
         bookmarksContent = { currentBookmarksContent(secondaryNavAction) },
         highlightsContent = { currentHighlightsContent(secondaryNavAction) },
@@ -404,13 +393,28 @@ internal fun MainScreen(
         settingsContent = { currentSettingsContent(secondaryNavAction) },
         discoveryContent = { currentDiscoveryContent(secondaryNavAction) },
         insightsContent = { currentInsightsContent(secondaryNavAction) },
-        onBack = currentGoBackToHome,
+        onBack = stableGoBackToHome,
       )
     }
   }
 
   val drawerContent =
     @Composable { isExpanded: Boolean, expansionProgress: (() -> Float)? ->
+      val feedsState by feedsViewModel.state.collectAsStateWithLifecycle()
+
+      LaunchedEffect(feedsState.openPaywall, feedsState.openAddFeedScreen) {
+        when {
+          feedsState.openPaywall -> {
+            currentOpenPaywall()
+            feedsViewModel.dispatch(FeedsEvent.MarkOpenPaywallDone)
+          }
+          feedsState.openAddFeedScreen -> {
+            currentOpenAddFeedScreen()
+            feedsViewModel.dispatch(FeedsEvent.MarkOpenAddFeedDone)
+          }
+        }
+      }
+
       val showCloseIcon = !currentHasInlineNavigation
       val dismissOnSelection = !currentHasInlineNavigation
       val closeDrawerWithFocusClear = {
@@ -426,7 +430,7 @@ internal fun MainScreen(
         if (currentHasInlineNavigation) {
           {
             focusManager.clearFocus()
-            currentOpenDrawer()
+            stableOpenDrawer()
           }
         } else {
           null
@@ -564,12 +568,12 @@ internal fun MainScreen(
             },
           modifier = Modifier.weight(1f),
         ) {
-          movableMainContent(goBackToHome)
+          movableMainContent(stableGoBackToHome)
         }
       }
     }
     hasFloatingDrawerDeck -> {
-      Box(modifier = modifier.fillMaxSize()) { movableMainContent(openDrawer) }
+      Box(modifier = modifier.fillMaxSize()) { movableMainContent(stableOpenDrawer) }
     }
     else -> {
       val containerWidthPx = LocalWindowInfo.current.containerSize.width
@@ -616,7 +620,7 @@ internal fun MainScreen(
                   }
                 }
             ) {
-              movableMainContent(goBackToHome)
+              movableMainContent(stableGoBackToHome)
             }
           }
         }

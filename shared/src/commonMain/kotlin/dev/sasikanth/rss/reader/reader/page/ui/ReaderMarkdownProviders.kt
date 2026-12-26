@@ -31,6 +31,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -138,6 +139,7 @@ internal fun ProvideReaderMarkdownLocals(
   onActiveHighlightDelete: (String) -> Unit = {},
   onDismissActiveHighlightPill: () -> Unit = {},
   onSelectionFeedback: (String) -> Unit = {},
+  isSelectionToolbarVisible: Boolean = true,
   content: @Composable (updateContentWidth: (Dp) -> Unit) -> Unit,
 ) {
   val shouldBlockImage = LocalBlockImage.current
@@ -264,6 +266,13 @@ internal fun ProvideReaderMarkdownLocals(
   val copySelection = { copyText(selectedPlainText()) }
   val shareSelection = { shareText(selectedPlainText()) }
 
+  var toolbarAnchorCoords by remember {
+    mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(
+      null,
+      androidx.compose.runtime.neverEqualPolicy(),
+    )
+  }
+
   LaunchedEffect(selectionState.selectedTexts, isPointerPressed, selectionReleaseTick) {
     if (platform !is Platform.Desktop) return@LaunchedEffect
     val selected = selectionState.selectedTexts
@@ -271,28 +280,32 @@ internal fun ProvideReaderMarkdownLocals(
       desktopSelectionAnchor = null
     } else if (!isPointerPressed) {
       val pointerHint = lastPointerBoundsInRoot
-      desktopSelectionAnchor =
+      val boundsInRoot =
         selectionBoundsRegistry?.resolveSelectionBoundsInRoot(
           selectedTexts = selected,
           pointerBoundsInRoot = pointerHint,
         ) ?: pointerHint
+      val anchorOriginInRoot =
+        toolbarAnchorCoords?.takeIf { it.isAttached }?.localToRoot(Offset.Zero) ?: Offset.Zero
+      desktopSelectionAnchor = boundsInRoot?.translate(-anchorOriginInRoot.x, -anchorOriginInRoot.y)
     }
   }
 
-  var toolbarAnchorCoords by remember {
-    mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(
-      null,
-      androidx.compose.runtime.neverEqualPolicy(),
-    )
-  }
   val toolbarProvider =
     rememberReaderTextContextMenuProvider { session, dataProvider, anchorLayoutCoordinates ->
-      val coords = anchorLayoutCoordinates()
-      val bounds = dataProvider.contentBounds(coords)
+      val resolveBoundsInAnchor =
+        remember(dataProvider, anchorLayoutCoordinates) {
+          {
+            val coords = anchorLayoutCoordinates()
+            if (coords.isAttached) dataProvider.contentBounds(coords) else Rect.Zero
+          }
+        }
       ReaderSelectionPillPopup(
-        anchorBoundsInWindow = bounds,
+        selectionBoundsInAnchor = resolveBoundsInAnchor,
         isDarkTheme = isDarkTheme,
-        onColorSelect = { color -> currentOnHighlightForPill(color, bounds) { session.close() } },
+        onColorSelect = { color ->
+          currentOnHighlightForPill(color, resolveBoundsInAnchor()) { session.close() }
+        },
         onAddNote = {
           currentOnHighlight(currentLastUsedColor, true)
           session.close()
@@ -309,6 +322,13 @@ internal fun ProvideReaderMarkdownLocals(
         dismissOnOutsideClickAndBack = false,
       )
     }
+
+  LaunchedEffect(isSelectionToolbarVisible) {
+    if (!isSelectionToolbarVisible) {
+      desktopSelectionAnchor = null
+      toolbarProvider.cancel()
+    }
+  }
 
   CompositionLocalProvider(
     LocalTextSelectionColors provides textSelectionColors,
@@ -392,19 +412,22 @@ internal fun ProvideReaderMarkdownLocals(
         }
       }
 
-      toolbarProvider.ContextMenu {
-        checkNotNull(toolbarAnchorCoords) { "Reader selection anchor coordinates not measured" }
+      if (isSelectionToolbarVisible) {
+        toolbarProvider.ContextMenu {
+          checkNotNull(toolbarAnchorCoords) { "Reader selection anchor coordinates not measured" }
+        }
       }
 
       val showDesktopPill =
-        platform is Platform.Desktop &&
+        isSelectionToolbarVisible &&
+          platform is Platform.Desktop &&
           !isPointerPressed &&
           selectionState.selectedTexts.isNotEmpty() &&
           desktopSelectionAnchor != null
 
       NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = showDesktopPill || toolbarProvider.isActive,
+        isBackEnabled = isSelectionToolbarVisible && (showDesktopPill || toolbarProvider.isActive),
       ) {
         desktopSelectionAnchor = null
         toolbarProvider.cancel()
@@ -412,12 +435,12 @@ internal fun ProvideReaderMarkdownLocals(
       }
 
       if (showDesktopPill) {
+        val currentDesktopAnchor = desktopSelectionAnchor!!
         ReaderSelectionPillPopup(
-          anchorBoundsInWindow = desktopSelectionAnchor!!,
+          selectionBoundsInAnchor = { currentDesktopAnchor },
           isDarkTheme = isDarkTheme,
           onColorSelect = { color ->
-            val bounds = desktopSelectionAnchor!!
-            currentOnHighlightForPill(color, bounds) { desktopSelectionAnchor = null }
+            currentOnHighlightForPill(color, currentDesktopAnchor) { desktopSelectionAnchor = null }
           },
           onAddNote = {
             desktopSelectionAnchor = null
@@ -439,9 +462,11 @@ internal fun ProvideReaderMarkdownLocals(
       }
 
       val activePill = activeHighlightPill
-      if (activePill != null && selectionState.selectedTexts.isEmpty()) {
+      if (
+        isSelectionToolbarVisible && activePill != null && selectionState.selectedTexts.isEmpty()
+      ) {
         ReaderSelectionPillPopup(
-          anchorBoundsInWindow = activePill.anchorBoundsInWindow,
+          selectionBoundsInAnchor = { activePill.selectionBoundsInAnchor },
           isDarkTheme = isDarkTheme,
           selectedColor = activePill.highlight.color,
           onColorSelect = currentOnActiveHighlightColorChange,
@@ -475,9 +500,10 @@ internal fun ReaderProgressIndicator(modifier: Modifier = Modifier) {
   }
 }
 
+@Immutable
 internal data class ActiveHighlightPillState(
   val highlight: PostHighlight,
-  val anchorBoundsInWindow: Rect,
+  val selectionBoundsInAnchor: Rect,
 )
 
 internal fun LazyListScope.readerMarkdownItems(

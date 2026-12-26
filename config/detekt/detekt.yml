@@ -58,7 +58,7 @@ Compose:
     active: true
   ContentEmitterReturningValues:
     active: true
-    composeEmittersDenylist:
+    contentEmittersDenylist:
       - BackHandler
       - CommandHandler
       - NavigationEventHandler
@@ -79,7 +79,7 @@ Compose:
     active: true
   ModifierClickableOrder:
     active: true
-  ModifierComposable:
+  ModifierComposed:
     active: true
   ModifierMissing:
     active: true
@@ -94,15 +94,13 @@ Compose:
     active: true
   MultipleEmitters:
     active: true
-    composeEmittersDenylist:
+    contentEmittersDenylist:
       - BackHandler
       - CommandHandler
       - NavigationEventHandler
       - ObserveFrameMetrics
       - ShortcutHandler
       - SuppressShortcuts
-  MultipleModifiers:
-    active: true
   MutableParams:
     active: true
   MutableStateAutoboxing:

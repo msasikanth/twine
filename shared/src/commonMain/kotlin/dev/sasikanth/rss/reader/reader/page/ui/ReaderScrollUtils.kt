@@ -158,11 +158,17 @@ private data class ReaderContentWidthAndScrimsElement(
     )
 
   override fun update(node: ReaderContentWidthAndScrimsNode) {
+    val shouldResetReportedWidth =
+      node.onContentWidthChanged !== onContentWidthChanged ||
+        node.horizontalPadding != horizontalPadding
     node.listState = listState
     node.topPadding = topPadding
     node.onContentWidthChanged = onContentWidthChanged
     node.horizontalPadding = horizontalPadding
     node.backdropVisibilityProvider = backdropVisibilityProvider
+    if (shouldResetReportedWidth) {
+      node.resetReportedWidth()
+    }
   }
 
   override fun InspectorInfo.inspectableProperties() {
@@ -178,7 +184,15 @@ private class ReaderContentWidthAndScrimsNode(
   var backdropVisibilityProvider: (() -> Float)?,
 ) : DelegatingNode(), LayoutModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
   private val edgeFadeCache = EdgeFadeBrushCache()
-  private var lastReportedWidthPx = -1
+  private var lastReportedWidthDp: Dp = Dp.Unspecified
+
+  fun resetReportedWidth() {
+    lastReportedWidthDp = Dp.Unspecified
+  }
+
+  override fun onReset() {
+    lastReportedWidthDp = Dp.Unspecified
+  }
 
   private val nestedScrollConnection =
     object : NestedScrollConnection {
@@ -247,9 +261,9 @@ private class ReaderContentWidthAndScrimsNode(
     constraints: Constraints,
   ): MeasureResult {
     val placeable = measurable.measure(constraints)
-    if (placeable.width != lastReportedWidthPx) {
-      lastReportedWidthPx = placeable.width
-      val widthDp = (placeable.width.toDp() - horizontalPadding).coerceAtLeast(0.dp)
+    val widthDp = (placeable.width.toDp() - horizontalPadding).coerceAtLeast(0.dp)
+    if (widthDp != lastReportedWidthDp) {
+      lastReportedWidthDp = widthDp
       onContentWidthChanged(widthDp)
     }
     return layout(placeable.width, placeable.height) {

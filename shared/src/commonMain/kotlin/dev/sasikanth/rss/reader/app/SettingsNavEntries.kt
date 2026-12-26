@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.app
 
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -27,14 +28,22 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.metadata
 import androidx.window.core.layout.WindowSizeClass
+import dev.sasikanth.rss.reader.bazqux.ui.BAZQUX_LOGIN_SUCCESS_KEY
 import dev.sasikanth.rss.reader.debug.DebugSettingsViewModel
 import dev.sasikanth.rss.reader.debug.ui.DebugSettingsScreen
+import dev.sasikanth.rss.reader.freshrss.ui.FRESH_RSS_LOGIN_SUCCESS_KEY
+import dev.sasikanth.rss.reader.miniflux.ui.MINIFLUX_LOGIN_SUCCESS_KEY
+import dev.sasikanth.rss.reader.nextcloudnews.ui.NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY
+import dev.sasikanth.rss.reader.settings.SettingsEvent
 import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.SettingsAppInfoScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsAppearanceScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsBehaviorScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsDataScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsServicesScreen
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.settingsAppearanceScreen(
@@ -104,6 +113,26 @@ fun EntryProviderScope<NavKey>.settingsServicesScreen(
   entry<Screen.SettingsServices>(metadata = ListDetailSceneStrategy.detailPane()) {
     val viewModel = viewModel { settingsViewModel() }
     val twoPaneActive = isTwoPane.value
+
+    LaunchedEffect(viewModel, navigator) {
+      listOf(
+          FRESH_RSS_LOGIN_SUCCESS_KEY,
+          MINIFLUX_LOGIN_SUCCESS_KEY,
+          BAZQUX_LOGIN_SUCCESS_KEY,
+          NEXTCLOUD_NEWS_LOGIN_SUCCESS_KEY,
+        )
+        .forEach { key ->
+          navigator
+            .result(key)
+            .filter { it }
+            .onEach {
+              navigator.consumeResult(key)
+              viewModel.dispatch(SettingsEvent.TriggerSync)
+            }
+            .launchIn(this)
+        }
+    }
+
     DetailFloatingPane(
       enabled = isFoldablePaneLayout.value,
       isTwoPane = twoPaneActive,

@@ -91,6 +91,7 @@ import twine.shared.generated.resources.settingsSyncStatusSyncing
 internal fun CloudSyncSettingItem(
   syncProgress: SettingsState.SyncProgress,
   lastSyncedAt: Instant?,
+  signedInService: ServiceType?,
   availableProviders: List<CloudServiceProvider>,
   isSubscribed: Boolean,
   onSyncClick: (CloudServiceProvider) -> Unit,
@@ -110,7 +111,10 @@ internal fun CloudSyncSettingItem(
           ServiceType.BAZQUX -> stringResource(Res.string.settingsSyncBazQux)
           ServiceType.NEXTCLOUD_NEWS -> stringResource(Res.string.settingsSyncNextcloudNews)
         }
-      val isSignedIn by provider.isSignedIn().collectAsStateWithLifecycle(false)
+      val isSignedIn by
+        provider
+          .isSignedIn()
+          .collectAsStateWithLifecycle(initialValue = signedInService == provider.cloudService)
       val verticalPadding by animateDpAsState(if (isSignedIn) 16.dp else 12.dp)
       val translucentStyle = LocalTranslucentStyles.current
 
@@ -194,7 +198,10 @@ internal fun CloudSyncSettingItem(
               }
 
             AnimatedVisibility(
-              visible = syncProgress !is SettingsState.SyncProgress.Idle && isSignedIn
+              visible =
+                syncProgress !is SettingsState.SyncProgress.Idle &&
+                  isSignedIn &&
+                  statusString.isNotBlank()
             ) {
               Text(
                 text = statusString,

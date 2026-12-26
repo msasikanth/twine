@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE
 import android.content.pm.PackageManager
 import android.os.Build
+import dev.sasikanth.rss.reader.app.AndroidAppIconManager
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.app.isFoss
@@ -68,6 +69,8 @@ abstract class ApplicationComponent(@get:Provides val context: Context) :
   abstract val speechSynthesizer: SpeechSynthesizer
 
   abstract val androidArticleTtsManager: AndroidArticleTtsManager
+
+  abstract val androidAppIconManager: AndroidAppIconManager
 
   @Provides
   @AppScope

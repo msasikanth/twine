@@ -31,7 +31,7 @@ sealed interface Screen : NavKey {
   @Serializable data object OnboardingPlans : Screen
 
   @Serializable
-  data class Main(val triggerSync: Boolean = false, val startTab: String? = null) : Screen {
+  data class Main(val startTab: String? = null) : Screen {
     companion object {
       const val TAB_BOOKMARKS = "bookmarks"
     }

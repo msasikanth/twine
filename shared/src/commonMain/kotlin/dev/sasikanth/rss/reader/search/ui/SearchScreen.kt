@@ -215,22 +215,29 @@ private fun SearchContent(
     }
   }
 
-  val openSearchPost: (Int, ResolvedPost) -> Unit = { index, post ->
-    val activeSearch = state.activeSearch
-    val activeFilters = activeSearch?.filters ?: state.filters
-    openPost(
-      ReaderScreenArgs.FromScreen.Search(
-        searchQuery = activeSearch?.query ?: searchQueryState.text.toString(),
-        sortOrder = activeSearch?.sortOrder ?: searchSortOrder,
-        sourceIds = activeSearch?.sourceIds.orEmpty(),
-        onlyBookmarked = activeFilters.onlyBookmarked,
-        onlyUnread = activeFilters.readStatus == SearchReadStatus.Unread,
-        filters = activeFilters,
-      ),
-      index,
-      post,
-    )
-  }
+  val onOpenComments: (String) -> Unit =
+    remember(coroutineScope, linkHandler) {
+      { link -> coroutineScope.launch { linkHandler.openLink(link) } }
+    }
+  val openSearchPost: (Int, ResolvedPost) -> Unit =
+    remember(state.activeSearch, state.filters, searchQueryState, searchSortOrder, openPost) {
+      { index, post ->
+        val activeSearch = state.activeSearch
+        val activeFilters = activeSearch?.filters ?: state.filters
+        openPost(
+          ReaderScreenArgs.FromScreen.Search(
+            searchQuery = activeSearch?.query ?: searchQueryState.text.toString(),
+            sortOrder = activeSearch?.sortOrder ?: searchSortOrder,
+            sourceIds = activeSearch?.sourceIds.orEmpty(),
+            onlyBookmarked = activeFilters.onlyBookmarked,
+            onlyUnread = activeFilters.readStatus == SearchReadStatus.Unread,
+            filters = activeFilters,
+          ),
+          index,
+          post,
+        )
+      }
+    }
 
   val selectedPostIndex =
     rememberPostListKeyboardSelection(
@@ -428,22 +435,21 @@ private fun SearchContent(
               ) { index ->
                 val post = searchResults[index]
                 if (post != null) {
-                  PostListItem(
-                    modifier = Modifier.animateItem(),
-                    item = post,
-                    actions =
+                  val postActions =
+                    remember(post, index, openSearchPost, dispatch, onOpenComments) {
                       PostItemActions(
                         onClick = { openSearchPost(index, post) },
                         onBookmarkClick = { dispatch(SearchEvent.OnPostBookmarkClick(post)) },
-                        onCommentsClick = {
-                          post.commentsLink?.let {
-                            coroutineScope.launch { linkHandler.openLink(it) }
-                          }
-                        },
+                        onCommentsClick = { post.commentsLink?.let(onOpenComments) },
                         onToggleRead = { updatedReadStatus ->
                           dispatch(SearchEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
                         },
-                      ),
+                      )
+                    }
+                  PostListItem(
+                    modifier = Modifier.animateItem(),
+                    item = post,
+                    actions = postActions,
                     highlighted =
                       (isExpandedWidth && post.id == activeReaderPostId) ||
                         index == selectedPostIndex,

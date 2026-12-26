@@ -43,9 +43,9 @@ import dev.sasikanth.rss.reader.utils.LocalHasPointer
 import dev.sasikanth.rss.reader.utils.onPointerHoverChanged
 
 /**
- * Hover-only tooltip for icon actions. Skips all tooltip and hover-tracking composition until a
- * pointer device is active, and ignores touch long-press so hybrid touch/pointer devices keep row
- * long-press context menus intact.
+ * Hover-only tooltip for icon actions. Keeps a single `Box` composition slot for hybrid
+ * touch/pointer transitions while skipping hover-tracking and popup composition until a pointer
+ * device is active, and ignores touch long-press so row long-press context menus stay intact.
  */
 @Composable
 internal fun ActionTooltip(
@@ -57,11 +57,8 @@ internal fun ActionTooltip(
   val hasPointer = LocalHasPointer.current
   val isTooltipEnabled = hasPointer && enabled && label.isNotBlank()
   var isHovered by remember { mutableStateOf(false) }
-
-  LaunchedEffect(isTooltipEnabled) {
-    if (!isTooltipEnabled) {
-      isHovered = false
-    }
+  if (!isTooltipEnabled && isHovered) {
+    isHovered = false
   }
 
   Box(

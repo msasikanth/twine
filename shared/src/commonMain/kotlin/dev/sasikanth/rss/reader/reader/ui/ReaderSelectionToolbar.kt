@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -125,7 +126,7 @@ internal fun rememberReaderTextContextMenuProvider(
 
 @Composable
 internal fun ReaderSelectionPillPopup(
-  anchorBoundsInWindow: Rect,
+  selectionBoundsInAnchor: () -> Rect,
   isDarkTheme: Boolean,
   onColorSelect: (HighlightColor) -> Unit,
   onAddNote: () -> Unit,
@@ -137,44 +138,13 @@ internal fun ReaderSelectionPillPopup(
   dismissOnOutsideClickAndBack: Boolean = true,
 ) {
   val density = LocalDensity.current
-  val marginPx = with(density) { 8.dp.roundToPx() }
-  val screenPadPx = with(density) { 12.dp.roundToPx() }
-  val shadowHorizontalBleedPx = with(density) { ShadowHorizontalBleed.roundToPx() }
-  val shadowTopBleedPx = with(density) { ShadowTopBleed.roundToPx() }
-  val shadowBottomBleedPx = with(density) { ShadowBottomBleed.roundToPx() }
+  val currentSelectionBoundsInAnchor by rememberUpdatedState(selectionBoundsInAnchor)
   val positionProvider =
-    object : PopupPositionProvider {
-      override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-      ): IntOffset {
-        val pillWidth = (popupContentSize.width - shadowHorizontalBleedPx * 2).coerceAtLeast(1)
-        val pillHeight =
-          (popupContentSize.height - shadowTopBleedPx - shadowBottomBleedPx).coerceAtLeast(1)
-        val centerX = ((anchorBoundsInWindow.left + anchorBoundsInWindow.right) / 2f).roundToInt()
-        val minX = maxOf(screenPadPx, anchorBounds.left + screenPadPx)
-        val maxX =
-          minOf(
-              windowSize.width - pillWidth - screenPadPx,
-              anchorBounds.right - pillWidth - screenPadPx,
-            )
-            .coerceAtLeast(minX)
-        val pillX = (centerX - pillWidth / 2).coerceIn(minX, maxX)
-        val aboveY = anchorBoundsInWindow.top.roundToInt() - pillHeight - marginPx
-        val belowY = anchorBoundsInWindow.bottom.roundToInt() + marginPx
-        val pillY =
-          if (aboveY >= screenPadPx) {
-            aboveY
-          } else {
-            belowY.coerceIn(
-              screenPadPx,
-              (windowSize.height - pillHeight - screenPadPx).coerceAtLeast(screenPadPx),
-            )
-          }
-        return IntOffset(pillX - shadowHorizontalBleedPx, pillY - shadowTopBleedPx)
-      }
+    remember(density) {
+      ReaderSelectionPillPositionProvider(
+        density = density,
+        selectionBoundsInAnchor = { currentSelectionBoundsInAnchor() },
+      )
     }
 
   Popup(
@@ -471,6 +441,61 @@ internal class ReaderTextContextMenuProvider(
     suspend fun awaitClose() {
       channel.receive()
     }
+  }
+}
+
+internal class ReaderSelectionPillPositionProvider(
+  density: Density,
+  private val selectionBoundsInAnchor: () -> Rect,
+) : PopupPositionProvider {
+  private val marginPx = with(density) { 8.dp.roundToPx() }
+  private val screenPadPx = with(density) { 12.dp.roundToPx() }
+  private val shadowHorizontalBleedPx = with(density) { ShadowHorizontalBleed.roundToPx() }
+  private val shadowTopBleedPx = with(density) { ShadowTopBleed.roundToPx() }
+  private val shadowBottomBleedPx = with(density) { ShadowBottomBleed.roundToPx() }
+
+  override fun calculatePosition(
+    anchorBounds: IntRect,
+    windowSize: IntSize,
+    layoutDirection: LayoutDirection,
+    popupContentSize: IntSize,
+  ): IntOffset {
+    val localBounds = selectionBoundsInAnchor()
+    val selectionLeft = anchorBounds.left + localBounds.left
+    val selectionRight = anchorBounds.left + localBounds.right
+    val selectionTop = anchorBounds.top + localBounds.top
+    val selectionBottom = anchorBounds.top + localBounds.bottom
+
+    val pillWidth = (popupContentSize.width - shadowHorizontalBleedPx * 2).coerceAtLeast(1)
+    val pillHeight =
+      (popupContentSize.height - shadowTopBleedPx - shadowBottomBleedPx).coerceAtLeast(1)
+
+    val centerX = ((selectionLeft + selectionRight) / 2f).roundToInt()
+    val windowMinX = screenPadPx
+    val windowMaxX = (windowSize.width - pillWidth - screenPadPx).coerceAtLeast(windowMinX)
+    val anchorMinX = (anchorBounds.left + screenPadPx).coerceIn(windowMinX, windowMaxX)
+    val anchorMaxX = (anchorBounds.right - pillWidth - screenPadPx).coerceIn(windowMinX, windowMaxX)
+    val pillX =
+      if (anchorMinX <= anchorMaxX) {
+        (centerX - pillWidth / 2).coerceIn(anchorMinX, anchorMaxX)
+      } else {
+        ((anchorBounds.left + anchorBounds.right - pillWidth) / 2).coerceIn(windowMinX, windowMaxX)
+      }
+
+    val windowMinY = screenPadPx
+    val windowMaxY = (windowSize.height - pillHeight - screenPadPx).coerceAtLeast(windowMinY)
+    val minY = maxOf(windowMinY, anchorBounds.top + screenPadPx).coerceAtMost(windowMaxY)
+    val maxY = minOf(windowMaxY, anchorBounds.bottom - pillHeight - screenPadPx).coerceAtLeast(minY)
+    val aboveY = selectionTop.roundToInt() - pillHeight - marginPx
+    val belowY = selectionBottom.roundToInt() + marginPx
+    val pillY =
+      if (aboveY >= minY) {
+        aboveY.coerceAtMost(maxY)
+      } else {
+        belowY.coerceIn(minY, maxY)
+      }
+
+    return IntOffset(pillX - shadowHorizontalBleedPx, pillY - shadowTopBleedPx)
   }
 }
 

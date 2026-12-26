@@ -54,6 +54,12 @@ class ReaderApplication : Application(), Configuration.Provider {
     }
   }
 
+  fun hasPendingAppIcon(): Boolean = appComponent.androidAppIconManager.hasPendingIcon()
+
+  fun applyPendingAppIconIfNeeded() {
+    applicationScope.launch { appComponent.androidAppIconManager.applyPendingIcon() }
+  }
+
   override val workManagerConfiguration: Configuration
     get() =
       Configuration.Builder()

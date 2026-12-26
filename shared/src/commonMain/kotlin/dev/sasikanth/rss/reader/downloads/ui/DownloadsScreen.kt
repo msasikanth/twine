@@ -209,6 +209,10 @@ private fun DownloadsContent(
     }
   val layoutDirection = LocalLayoutDirection.current
   val linkHandler = LocalLinkHandler.current
+  val onOpenComments: (String) -> Unit =
+    remember(coroutineScope, linkHandler) {
+      { link -> coroutineScope.launch { linkHandler.openLink(link) } }
+    }
   val colorScheme = AppTheme.colorScheme
   val blockImages = LocalBlockImage.current
   val isExpandedWidth =
@@ -387,21 +391,20 @@ private fun DownloadsContent(
                     ?.totalBytes
                     ?.takeIf { it > 0L }
                     ?.let { formatFileSize(it) }
-                PostListItem(
-                  item = post,
-                  actions =
+                val postActions =
+                  remember(post, index, openPost, dispatch, onOpenComments) {
                     PostItemActions(
                       onClick = { openPost(index, post) },
                       onBookmarkClick = { dispatch(DownloadsEvent.OnPostBookmarkClick(post)) },
-                      onCommentsClick = {
-                        post.commentsLink?.let {
-                          coroutineScope.launch { linkHandler.openLink(it) }
-                        }
-                      },
+                      onCommentsClick = { post.commentsLink?.let(onOpenComments) },
                       onToggleRead = { updatedReadStatus ->
                         dispatch(DownloadsEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
                       },
-                    ),
+                    )
+                  }
+                PostListItem(
+                  item = post,
+                  actions = postActions,
                   highlighted =
                     (isExpandedWidth && post.id == activeReaderPostId) ||
                       index == selectedPostIndex,

@@ -17,10 +17,15 @@
 package dev.sasikanth.rss.reader
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.content.Context
+import android.content.Intent
 import android.content.IntentSender
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -43,6 +48,8 @@ import me.tatarka.inject.annotations.Component
 import me.tatarka.inject.annotations.Provides
 
 class MainActivity : ComponentActivity() {
+
+  private var hasOutgoingActivityLaunch = false
 
   private val permissionLauncher =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -120,6 +127,50 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  override fun onResume() {
+    super.onResume()
+    hasOutgoingActivityLaunch = false
+  }
+
+  @Deprecated("Deprecated in Java")
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    hasOutgoingActivityLaunch = true
+    try {
+      @Suppress("DEPRECATION") super.startActivityForResult(intent, requestCode, options)
+    } catch (e: Throwable) {
+      hasOutgoingActivityLaunch = false
+      throw e
+    }
+  }
+
+  @Deprecated("Deprecated in Java")
+  override fun startIntentSenderForResult(
+    intent: IntentSender,
+    requestCode: Int,
+    fillInIntent: Intent?,
+    flagsMask: Int,
+    flagsValues: Int,
+    extraFlags: Int,
+    options: Bundle?,
+  ) {
+    hasOutgoingActivityLaunch = true
+    try {
+      @Suppress("DEPRECATION")
+      super.startIntentSenderForResult(
+        intent,
+        requestCode,
+        fillInIntent,
+        flagsMask,
+        flagsValues,
+        extraFlags,
+        options,
+      )
+    } catch (e: Throwable) {
+      hasOutgoingActivityLaunch = false
+      throw e
+    }
+  }
+
   override fun onPause() {
     super.onPause()
     GlanceWidgetUpdater.update(this)
@@ -128,8 +179,46 @@ class MainActivity : ComponentActivity() {
   override fun onStop() {
     super.onStop()
     if (!isChangingConfigurations) {
-      (application as ReaderApplication).pushOnBackgroundIfAutoSyncEnabled()
+      val readerApplication = application as ReaderApplication
+      readerApplication.pushOnBackgroundIfAutoSyncEnabled()
+      if (readerApplication.hasPendingAppIcon() && shouldFlushPendingAppIcon()) {
+        readerApplication.applyPendingAppIconIfNeeded()
+      }
     }
+  }
+
+  private fun shouldFlushPendingAppIcon(): Boolean {
+    if (isFinishing) return true
+    if (hasOutgoingActivityLaunch) return false
+
+    val powerManager = getSystemService(PowerManager::class.java)
+    val keyguardManager = getSystemService(KeyguardManager::class.java)
+    if (powerManager?.isInteractive == false || keyguardManager?.isKeyguardLocked == true) {
+      return false
+    }
+
+    return isSoleActivityInOwnTask()
+  }
+
+  private fun isSoleActivityInOwnTask(): Boolean {
+    val activityManager = getSystemService(ActivityManager::class.java) ?: return true
+    val appTasks = runCatching { activityManager.appTasks }.getOrNull() ?: return true
+    val matchingTaskInfo =
+      appTasks
+        .asSequence()
+        .mapNotNull { runCatching { it.taskInfo }.getOrNull() }
+        .firstOrNull { info ->
+          val id =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              info.taskId
+            } else {
+              @Suppress("DEPRECATION") info.id
+            }
+          id == taskId
+        } ?: return true
+
+    val topPackage = matchingTaskInfo.topActivity?.packageName
+    return matchingTaskInfo.numActivities <= 1 && (topPackage == null || topPackage == packageName)
   }
 
   override fun onDestroy() {
