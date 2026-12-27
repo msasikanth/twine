@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.inlineNavigationTransitionAlphas
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
@@ -193,122 +192,51 @@ class ListDetailPaneDirectiveTest {
   }
 
   @Test
-  fun shouldForceSinglePaneOnFoldable_handlesDestinationsAndAvailability() {
+  fun shouldForceSinglePaneOnFoldable_handlesDestinationsAndReaderPreference() {
+    listOf(
+        MainDestination.Home,
+        MainDestination.Bookmarks,
+        MainDestination.Downloads,
+        MainDestination.Search,
+      )
+      .forEach { destination ->
+        assertFalse(
+          shouldForceSinglePaneOnFoldable(selectedDestination = destination, showReaderView = true)
+        )
+        assertTrue(
+          shouldForceSinglePaneOnFoldable(selectedDestination = destination, showReaderView = false)
+        )
+      }
+
+    listOf(MainDestination.Settings, MainDestination.Highlights).forEach { destination ->
+      assertFalse(
+        shouldForceSinglePaneOnFoldable(selectedDestination = destination, showReaderView = true)
+      )
+      assertFalse(
+        shouldForceSinglePaneOnFoldable(selectedDestination = destination, showReaderView = false)
+      )
+    }
+
+    listOf(MainDestination.Discovery, MainDestination.Insights).forEach { destination ->
+      assertTrue(
+        shouldForceSinglePaneOnFoldable(selectedDestination = destination, showReaderView = true)
+      )
+      assertTrue(
+        shouldForceSinglePaneOnFoldable(selectedDestination = destination, showReaderView = false)
+      )
+    }
+
     assertFalse(
       shouldForceSinglePaneOnFoldable(
         selectedDestination = MainDestination.Home,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.Empty,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Home,
-        homePostsAvailability = PaneContentAvailability.Loading,
-        bookmarksAvailability = PaneContentAvailability.Empty,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Home,
-        homePostsAvailability = PaneContentAvailability.Empty,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Bookmarks,
-        homePostsAvailability = PaneContentAvailability.Empty,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Bookmarks,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.Empty,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Search,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Search,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = true,
-        showReaderView = true,
-      )
-    )
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Settings,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = true,
-        showReaderView = true,
-      )
-    )
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Settings,
-        homePostsAvailability = PaneContentAvailability.Empty,
-        bookmarksAvailability = PaneContentAvailability.Empty,
-        hasSearchReaderOnBackStack = false,
         showReaderView = false,
+        hasSettingsDetailOnBackStack = true,
       )
     )
-    assertTrue(
+    assertFalse(
       shouldForceSinglePaneOnFoldable(
         selectedDestination = MainDestination.Discovery,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = true,
-        showReaderView = true,
-      )
-    )
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Insights,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = true,
-        showReaderView = true,
-      )
-    )
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Home,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = true,
         showReaderView = false,
-      )
-    )
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Home,
-        homePostsAvailability = PaneContentAvailability.Empty,
-        bookmarksAvailability = PaneContentAvailability.Empty,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
         hasSettingsDetailOnBackStack = true,
       )
     )
@@ -345,68 +273,22 @@ class ListDetailPaneDirectiveTest {
   }
 
   @Test
-  fun resolveReaderNavIcon_handlesCompactTwoPaneExpandedAndSearch() {
-    val searchFromScreen = FromScreen.Search("kotlin", SearchSortOrder.Newest)
-
-    listOf(FromScreen.Home, FromScreen.Bookmarks, searchFromScreen).forEach { fromScreen ->
-      assertEquals(
-        ReaderNavIcon.Back,
-        resolveReaderNavIcon(
-          isSplitCapableWindow = false,
-          twoPaneActive = false,
-          isReaderPaneExpanded = false,
-          fromScreen = fromScreen,
-        ),
-      )
-    }
-
-    listOf(FromScreen.Home, FromScreen.Bookmarks).forEach { fromScreen ->
-      assertEquals(
-        ReaderNavIcon.None,
-        resolveReaderNavIcon(
-          isSplitCapableWindow = true,
-          twoPaneActive = true,
-          isReaderPaneExpanded = false,
-          fromScreen = fromScreen,
-        ),
-      )
-      assertEquals(
-        ReaderNavIcon.None,
-        resolveReaderNavIcon(
-          isSplitCapableWindow = true,
-          twoPaneActive = false,
-          isReaderPaneExpanded = true,
-          fromScreen = fromScreen,
-        ),
-      )
-      assertEquals(
-        ReaderNavIcon.Close,
-        resolveReaderNavIcon(
-          isSplitCapableWindow = true,
-          twoPaneActive = false,
-          isReaderPaneExpanded = false,
-          fromScreen = fromScreen,
-        ),
-      )
-    }
-
+  fun resolveReaderNavIcon_returnsBackForCompactOrSettingsParentAndCloseOtherwise() {
     assertEquals(
-      ReaderNavIcon.Close,
-      resolveReaderNavIcon(
-        isSplitCapableWindow = true,
-        twoPaneActive = true,
-        isReaderPaneExpanded = false,
-        fromScreen = searchFromScreen,
-      ),
+      ReaderNavIcon.Back,
+      resolveReaderNavIcon(isSplitCapableWindow = false, hasSettingsDetailParent = false),
+    )
+    assertEquals(
+      ReaderNavIcon.Back,
+      resolveReaderNavIcon(isSplitCapableWindow = false, hasSettingsDetailParent = true),
+    )
+    assertEquals(
+      ReaderNavIcon.Back,
+      resolveReaderNavIcon(isSplitCapableWindow = true, hasSettingsDetailParent = true),
     )
     assertEquals(
       ReaderNavIcon.Close,
-      resolveReaderNavIcon(
-        isSplitCapableWindow = true,
-        twoPaneActive = false,
-        isReaderPaneExpanded = true,
-        fromScreen = searchFromScreen,
-      ),
+      resolveReaderNavIcon(isSplitCapableWindow = true, hasSettingsDetailParent = false),
     )
   }
 
@@ -804,226 +686,12 @@ class ListDetailPaneDirectiveTest {
   }
 
   @Test
-  fun highlightsDestinationSupportsTwoPaneLayoutWhenPopulated() {
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Highlights,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        highlightsAvailability = PaneContentAvailability.Empty,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Highlights,
-        homePostsAvailability = PaneContentAvailability.Empty,
-        bookmarksAvailability = PaneContentAvailability.Empty,
-        highlightsAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Highlights,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        highlightsAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = false,
-      )
-    )
-  }
-
-  @Test
-  fun downloadsDestinationAndSettingsRoutesBehaveCorrectlyInTwoPaneLayout() {
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Downloads,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        downloadsAvailability = PaneContentAvailability.Empty,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Downloads,
-        homePostsAvailability = PaneContentAvailability.Empty,
-        bookmarksAvailability = PaneContentAvailability.Empty,
-        downloadsAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Downloads,
-        homePostsAvailability = PaneContentAvailability.HasPosts,
-        bookmarksAvailability = PaneContentAvailability.HasPosts,
-        downloadsAvailability = PaneContentAvailability.HasPosts,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = false,
-      )
-    )
-
+  fun downloadsSettingsRouteClassification_mapsToDataSection() {
     assertTrue(Screen.Downloads.isSettingsDetailRoute())
     assertEquals(SettingsSection.Data, Screen.Downloads.toSettingsSection())
     assertEquals(
       ReaderNavIcon.Back,
-      resolveReaderNavIcon(
-        isSplitCapableWindow = true,
-        twoPaneActive = true,
-        isReaderPaneExpanded = false,
-        fromScreen = FromScreen.Downloads,
-        hasSettingsDetailParent = true,
-      ),
-    )
-  }
-
-  @Test
-  fun resolvePaneContentAvailability_keepsEmptyDuringTransientLoading() {
-    assertEquals(
-      PaneContentAvailability.Empty,
-      resolvePaneContentAvailability(
-        previous = PaneContentAvailability.Empty,
-        next = PaneContentAvailability.Loading,
-      ),
-    )
-    assertEquals(
-      PaneContentAvailability.HasPosts,
-      resolvePaneContentAvailability(
-        previous = PaneContentAvailability.Empty,
-        next = PaneContentAvailability.HasPosts,
-      ),
-    )
-    assertEquals(
-      PaneContentAvailability.Empty,
-      resolvePaneContentAvailability(
-        previous = PaneContentAvailability.Empty,
-        next = PaneContentAvailability.Empty,
-      ),
-    )
-    assertEquals(
-      PaneContentAvailability.Loading,
-      resolvePaneContentAvailability(
-        previous = PaneContentAvailability.HasPosts,
-        next = PaneContentAvailability.Loading,
-      ),
-    )
-    assertEquals(
-      PaneContentAvailability.Empty,
-      resolvePaneContentAvailability(
-        previous = PaneContentAvailability.HasPosts,
-        next = PaneContentAvailability.Empty,
-      ),
-    )
-    assertEquals(
-      PaneContentAvailability.Empty,
-      resolvePaneContentAvailability(
-        previous = PaneContentAvailability.Loading,
-        next = PaneContentAvailability.Empty,
-      ),
-    )
-    assertEquals(
-      PaneContentAvailability.HasPosts,
-      resolvePaneContentAvailability(
-        previous = PaneContentAvailability.Loading,
-        next = PaneContentAvailability.HasPosts,
-      ),
-    )
-  }
-
-  @Test
-  fun foldablePaneHostState_preservesSinglePaneOnEmptyReloadUntilPostsArrive() {
-    val hostState = FoldablePaneHostState()
-
-    hostState.updateHomePostsAvailability(PaneContentAvailability.Empty)
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Home,
-        homePostsAvailability = hostState.homePostsAvailability,
-        bookmarksAvailability = hostState.bookmarksAvailability,
-        downloadsAvailability = hostState.downloadsAvailability,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    hostState.updateHomePostsAvailability(PaneContentAvailability.Loading)
-    assertEquals(PaneContentAvailability.Empty, hostState.homePostsAvailability)
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Home,
-        homePostsAvailability = hostState.homePostsAvailability,
-        bookmarksAvailability = hostState.bookmarksAvailability,
-        downloadsAvailability = hostState.downloadsAvailability,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    hostState.updateHomePostsAvailability(PaneContentAvailability.HasPosts)
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Home,
-        homePostsAvailability = hostState.homePostsAvailability,
-        bookmarksAvailability = hostState.bookmarksAvailability,
-        downloadsAvailability = hostState.downloadsAvailability,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-
-    hostState.updateBookmarksAvailability(PaneContentAvailability.Empty)
-    hostState.updateBookmarksAvailability(PaneContentAvailability.Loading)
-    assertEquals(PaneContentAvailability.Empty, hostState.bookmarksAvailability)
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Bookmarks,
-        homePostsAvailability = hostState.homePostsAvailability,
-        bookmarksAvailability = hostState.bookmarksAvailability,
-        downloadsAvailability = hostState.downloadsAvailability,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    hostState.updateBookmarksAvailability(PaneContentAvailability.HasPosts)
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Bookmarks,
-        homePostsAvailability = hostState.homePostsAvailability,
-        bookmarksAvailability = hostState.bookmarksAvailability,
-        downloadsAvailability = hostState.downloadsAvailability,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-
-    hostState.updateDownloadsAvailability(PaneContentAvailability.Empty)
-    hostState.updateDownloadsAvailability(PaneContentAvailability.Loading)
-    assertEquals(PaneContentAvailability.Empty, hostState.downloadsAvailability)
-    assertTrue(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Downloads,
-        homePostsAvailability = hostState.homePostsAvailability,
-        bookmarksAvailability = hostState.bookmarksAvailability,
-        downloadsAvailability = hostState.downloadsAvailability,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
-    )
-    hostState.updateDownloadsAvailability(PaneContentAvailability.HasPosts)
-    assertFalse(
-      shouldForceSinglePaneOnFoldable(
-        selectedDestination = MainDestination.Downloads,
-        homePostsAvailability = hostState.homePostsAvailability,
-        bookmarksAvailability = hostState.bookmarksAvailability,
-        downloadsAvailability = hostState.downloadsAvailability,
-        hasSearchReaderOnBackStack = false,
-        showReaderView = true,
-      )
+      resolveReaderNavIcon(isSplitCapableWindow = true, hasSettingsDetailParent = true),
     )
   }
 
@@ -1034,9 +702,6 @@ class ListDetailPaneDirectiveTest {
       assertFalse(
         shouldForceSinglePaneOnFoldable(
           selectedDestination = destination,
-          homePostsAvailability = PaneContentAvailability.Empty,
-          bookmarksAvailability = PaneContentAvailability.Empty,
-          hasSearchReaderOnBackStack = false,
           showReaderView = true,
           hasUnreadWidgetReaderOnBackStack = true,
         )

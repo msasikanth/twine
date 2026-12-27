@@ -19,18 +19,13 @@ package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import dev.sasikanth.rss.reader.app.PaneContentAvailability
-import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 
 @Immutable
 internal data class HomePaneContext(
   val isFoldablePaneLayout: Boolean = false,
   val isDrawerOpen: Boolean = false,
   val activeReaderPostId: String? = null,
-  val canAutoSelectFirstPost: Boolean = false,
   val shortcutsEnabled: Boolean = true,
-  val onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
-  val onPostsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   val onScrollStateChange: (Boolean) -> Unit = {},
   val onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
 )

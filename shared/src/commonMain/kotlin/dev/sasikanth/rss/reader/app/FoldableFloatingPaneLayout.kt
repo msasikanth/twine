@@ -79,7 +79,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.main.ui.MainDestination
-import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppColorScheme
@@ -452,113 +451,48 @@ internal fun calculateFloatingPaneBottomBarPadding(
     minBottomBarPadding
   }
 
-internal enum class PaneContentAvailability {
-  Loading,
-  HasPosts,
-  Empty,
-}
-
-internal fun resolvePaneContentAvailability(
-  previous: PaneContentAvailability,
-  next: PaneContentAvailability,
-): PaneContentAvailability {
-  return if (previous == PaneContentAvailability.Empty && next == PaneContentAvailability.Loading) {
-    PaneContentAvailability.Empty
-  } else {
-    next
-  }
-}
-
 @Stable
 internal class FoldablePaneHostState {
   var selectedDestination by mutableStateOf(MainDestination.Home)
   var isDrawerOpen by mutableStateOf(false)
-  var homePostsAvailability by mutableStateOf(PaneContentAvailability.Loading)
-    private set
-
-  var bookmarksAvailability by mutableStateOf(PaneContentAvailability.Loading)
-    private set
-
-  var highlightsAvailability by mutableStateOf(PaneContentAvailability.Loading)
-    private set
-
-  var downloadsAvailability by mutableStateOf(PaneContentAvailability.Loading)
-    private set
-
   var feedsViewModel by mutableStateOf<FeedsViewModel?>(null)
   var onDestinationSelected: ((MainDestination) -> Unit)? by mutableStateOf(null)
   var isAutoSelectedReader by mutableStateOf(false)
   var isAutoSelectedSettingsDetail by mutableStateOf(false)
   var promoteAutoSelectedReaderTick by mutableIntStateOf(0)
-  var lastAutoSelectedKey: String? = null
-
-  fun updateHomePostsAvailability(availability: PaneContentAvailability) {
-    homePostsAvailability =
-      resolvePaneContentAvailability(previous = homePostsAvailability, next = availability)
-  }
-
-  fun updateBookmarksAvailability(availability: PaneContentAvailability) {
-    bookmarksAvailability =
-      resolvePaneContentAvailability(previous = bookmarksAvailability, next = availability)
-  }
-
-  fun updateHighlightsAvailability(availability: PaneContentAvailability) {
-    highlightsAvailability =
-      resolvePaneContentAvailability(previous = highlightsAvailability, next = availability)
-  }
-
-  fun updateDownloadsAvailability(availability: PaneContentAvailability) {
-    downloadsAvailability =
-      resolvePaneContentAvailability(previous = downloadsAvailability, next = availability)
-  }
 }
 
 internal enum class ReaderNavIcon {
-  None,
   Back,
   Close,
 }
 
 internal fun resolveReaderNavIcon(
   isSplitCapableWindow: Boolean,
-  twoPaneActive: Boolean,
-  isReaderPaneExpanded: Boolean,
-  fromScreen: FromScreen,
   hasSettingsDetailParent: Boolean = false,
 ): ReaderNavIcon =
   when {
     !isSplitCapableWindow -> ReaderNavIcon.Back
     hasSettingsDetailParent -> ReaderNavIcon.Back
-    fromScreen is FromScreen.Search -> ReaderNavIcon.Close
-    twoPaneActive || isReaderPaneExpanded -> ReaderNavIcon.None
     else -> ReaderNavIcon.Close
   }
 
 internal fun shouldForceSinglePaneOnFoldable(
   selectedDestination: MainDestination,
-  homePostsAvailability: PaneContentAvailability,
-  bookmarksAvailability: PaneContentAvailability,
-  hasSearchReaderOnBackStack: Boolean,
   showReaderView: Boolean,
-  downloadsAvailability: PaneContentAvailability = PaneContentAvailability.Loading,
-  highlightsAvailability: PaneContentAvailability = PaneContentAvailability.Loading,
   hasSettingsDetailOnBackStack: Boolean = false,
   hasUnreadWidgetReaderOnBackStack: Boolean = false,
 ): Boolean {
   if (hasSettingsDetailOnBackStack || hasUnreadWidgetReaderOnBackStack) return false
   return when (selectedDestination) {
-    MainDestination.Settings -> false
+    MainDestination.Settings,
+    MainDestination.Highlights -> false
     MainDestination.Discovery,
     MainDestination.Insights -> true
-    MainDestination.Home ->
-      !showReaderView || homePostsAvailability == PaneContentAvailability.Empty
-    MainDestination.Bookmarks ->
-      !showReaderView || bookmarksAvailability == PaneContentAvailability.Empty
-    MainDestination.Highlights ->
-      !showReaderView || highlightsAvailability == PaneContentAvailability.Empty
-    MainDestination.Downloads ->
-      !showReaderView || downloadsAvailability == PaneContentAvailability.Empty
-    MainDestination.Search -> !showReaderView || !hasSearchReaderOnBackStack
+    MainDestination.Home,
+    MainDestination.Bookmarks,
+    MainDestination.Downloads,
+    MainDestination.Search -> !showReaderView
   }
 }
 

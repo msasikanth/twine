@@ -47,7 +47,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +60,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
-import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.components.AnnotationsExportSheet
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
@@ -137,9 +135,6 @@ internal fun HighlightsScreen(
   modifier: Modifier = Modifier,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onHighlightsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
-  canAutoSelectFirstPost: Boolean = false,
 ) {
   val state by highlightsViewModel.state.collectAsStateWithLifecycle()
   val activeReaderPostId by highlightsViewModel.activeReaderPostId.collectAsStateWithLifecycle()
@@ -210,9 +205,6 @@ internal fun HighlightsScreen(
     activeReaderPostId = activeReaderPostId,
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
-    onHighlightsAvailabilityChange = onHighlightsAvailabilityChange,
-    onAutoSelectFirstPost = onAutoSelectFirstPost,
-    canAutoSelectFirstPost = canAutoSelectFirstPost,
   )
 }
 
@@ -227,9 +219,6 @@ private fun HighlightsContent(
   activeReaderPostId: String? = null,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onHighlightsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
-  canAutoSelectFirstPost: Boolean = false,
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
@@ -241,24 +230,8 @@ private fun HighlightsContent(
   val colorScheme = AppTheme.colorScheme
   val isDarkTheme = AppTheme.isDark
   val blockImages = LocalBlockImage.current
-  val currentOnHighlightsAvailabilityChanged by rememberUpdatedState(onHighlightsAvailabilityChange)
-  val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
   var showExportSheet by remember { mutableStateOf(false) }
   var editingHighlight by remember { mutableStateOf<PostHighlight?>(null) }
-
-  val availability =
-    when {
-      state.annotatedPosts.isNotEmpty() -> PaneContentAvailability.HasPosts
-      state.hasLoaded -> PaneContentAvailability.Empty
-      else -> PaneContentAvailability.Loading
-    }
-  LaunchedEffect(availability) { currentOnHighlightsAvailabilityChanged(availability) }
-
-  LaunchedEffect(canAutoSelectFirstPost, state.annotatedPosts) {
-    if (!canAutoSelectFirstPost) return@LaunchedEffect
-    val firstPost = state.annotatedPosts.firstOrNull()?.post ?: return@LaunchedEffect
-    currentOnAutoSelectFirstPost(0, firstPost)
-  }
 
   if (showExportSheet) {
     AnnotationsExportSheet(

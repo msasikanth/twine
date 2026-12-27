@@ -72,14 +72,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
-import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.AlertDialog
@@ -1368,64 +1366,6 @@ private fun HomeContent(
               (state.postsType == dev.sasikanth.rss.reader.core.model.local.PostsType.UNREAD &&
                 pendingReaderExitPostIds.isNotEmpty())
           val showEmptyState = hasNoContent && !hasActiveExits
-
-          val currentOnPostsAvailabilityChanged by
-            rememberUpdatedState(paneContext.onPostsAvailabilityChange)
-          val currentOnAutoSelectFirstPost by
-            rememberUpdatedState(paneContext.onAutoSelectFirstPost)
-          val availability =
-            when {
-              state.hasFeeds == false -> PaneContentAvailability.Empty
-              state.hasFeeds == null || posts == null -> PaneContentAvailability.Loading
-              featuredPosts.isNotEmpty() || posts.itemCount > 0 -> PaneContentAvailability.HasPosts
-              showEmptyState && hasNoContent && posts.loadState.refresh is LoadState.NotLoading ->
-                PaneContentAvailability.Empty
-              else -> PaneContentAvailability.Loading
-            }
-          LaunchedEffect(availability) { currentOnPostsAvailabilityChanged(availability) }
-
-          LaunchedEffect(
-            paneContext.canAutoSelectFirstPost,
-            state.hasFeeds,
-            state.activeSource?.id,
-            state.postsType,
-            state.postsSortOrder,
-            posts,
-          ) {
-            if (!paneContext.canAutoSelectFirstPost || posts == null || state.hasFeeds != true) {
-              return@LaunchedEffect
-            }
-            withTimeoutOrNull(120) {
-              snapshotFlow { posts.loadState.refresh is LoadState.Loading }.first { it }
-            }
-            val activeSource = state.activeSource
-            val firstPost =
-              snapshotFlow {
-                  if (posts.loadState.refresh is LoadState.NotLoading && posts.itemCount > 0) {
-                    val snapshot = posts.itemSnapshotList
-                    val exitingIds = latestState.exitingPostIds
-                    val requireUnread =
-                      latestState.postsType ==
-                        dev.sasikanth.rss.reader.core.model.local.PostsType.UNREAD
-                    val loadedIdx =
-                      snapshot.items.indexOfFirst { candidate ->
-                        postMatchesActiveSource(candidate, activeSource) &&
-                          candidate.id !in exitingIds &&
-                          (!requireUnread || !candidate.read)
-                      }
-                    if (loadedIdx >= 0) {
-                      (snapshot.placeholdersBefore + loadedIdx) to snapshot.items[loadedIdx]
-                    } else {
-                      null
-                    }
-                  } else {
-                    null
-                  }
-                }
-                .filterNotNull()
-                .first()
-            currentOnAutoSelectFirstPost(firstPost.first, firstPost.second)
-          }
 
           when {
             state.hasFeeds == null || posts == null -> {

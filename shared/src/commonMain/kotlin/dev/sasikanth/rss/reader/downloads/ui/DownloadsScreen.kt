@@ -53,7 +53,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +71,6 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.window.core.layout.WindowSizeClass
 import coil3.size.Size
-import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.components.AlertDialog
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
@@ -123,8 +121,6 @@ import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.formatFileSize
 import dev.sasikanth.rss.reader.utils.truncateForDisplay
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -156,10 +152,7 @@ internal fun DownloadsScreen(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   showNavigationIcon: Boolean = true,
-  onDownloadsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
-  canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
 ) {
   val state by downloadsViewModel.state.collectAsStateWithLifecycle()
@@ -177,10 +170,7 @@ internal fun DownloadsScreen(
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
     showNavigationIcon = showNavigationIcon,
-    onDownloadsAvailabilityChange = onDownloadsAvailabilityChange,
-    onAutoSelectFirstPost = onAutoSelectFirstPost,
     onReaderExitDecision = onReaderExitDecision,
-    canAutoSelectFirstPost = canAutoSelectFirstPost,
     shortcutsEnabled = shortcutsEnabled,
   )
 }
@@ -197,10 +187,7 @@ private fun DownloadsContent(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   showNavigationIcon: Boolean = true,
-  onDownloadsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
-  canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
 ) {
   val listState = rememberLazyListState()
@@ -209,7 +196,6 @@ private fun DownloadsContent(
   val bulkClearAlpha = remember { Animatable(1f) }
   val currentDispatch by rememberUpdatedState(dispatch)
   val currentActiveReaderPostId by rememberUpdatedState(activeReaderPostId)
-  val currentExitingPostIds by rememberUpdatedState(state.exitingPostIds)
   val currentOnReaderExitDecision by rememberUpdatedState(onReaderExitDecision)
   val handledReaderExitIds = remember { mutableSetOf<String>() }
   val hasCompleted by remember(downloadedPosts) { derivedStateOf { downloadedPosts.itemCount > 0 } }
@@ -282,17 +268,7 @@ private fun DownloadsContent(
     LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
       WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
-  val currentOnAvailabilityChanged by rememberUpdatedState(onDownloadsAvailabilityChange)
-  val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
   var showClearAllDialog by remember { mutableStateOf(false) }
-
-  val availability =
-    when {
-      downloadedPosts.itemCount > 0 -> PaneContentAvailability.HasPosts
-      downloadedPosts.loadState.refresh is LoadState.NotLoading -> PaneContentAvailability.Empty
-      else -> PaneContentAvailability.Loading
-    }
-  LaunchedEffect(availability) { currentOnAvailabilityChanged(availability) }
 
   val completedHeaderOffset =
     (if (inProgressDownloads.isNotEmpty()) 1 + inProgressDownloads.size else 0) +
@@ -310,27 +286,6 @@ private fun DownloadsContent(
       onToggleRead = { post -> dispatch(DownloadsEvent.UpdatePostReadStatus(post.id, !post.read)) },
       onOpenInBrowser = { post -> coroutineScope.launch { linkHandler.openLink(post.link) } },
     )
-
-  LaunchedEffect(canAutoSelectFirstPost, downloadedPosts) {
-    if (!canAutoSelectFirstPost) return@LaunchedEffect
-    val firstPost =
-      snapshotFlow {
-          if (downloadedPosts.itemCount > 0) {
-            val snapshot = downloadedPosts.itemSnapshotList
-            val loadedIdx = snapshot.items.indexOfFirst { it.id !in currentExitingPostIds }
-            if (loadedIdx >= 0) {
-              (snapshot.placeholdersBefore + loadedIdx) to snapshot.items[loadedIdx]
-            } else {
-              null
-            }
-          } else {
-            null
-          }
-        }
-        .filterNotNull()
-        .first()
-    currentOnAutoSelectFirstPost(firstPost.first, firstPost.second)
-  }
 
   if (showClearAllDialog) {
     AlertDialog(
