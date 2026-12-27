@@ -62,6 +62,7 @@ import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissi
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
+import dev.sasikanth.rss.reader.data.vault.EncryptedSync
 import dev.sasikanth.rss.reader.notifications.isNotificationsSupported
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.Platform
@@ -147,6 +148,7 @@ internal fun SettingsServicesScreen(
     state = state,
     dispatch = viewModel::dispatch,
     availableProviders = viewModel.availableProviders,
+    vault = viewModel.encryptedSync,
     goBack = goBack,
     openPaywall = openPaywall,
     openFreshRssLogin = openFreshRssLogin,
@@ -170,8 +172,11 @@ private fun SettingsServicesContent(
   openBazQuxLogin: () -> Unit,
   openNextcloudNewsLogin: () -> Unit,
   modifier: Modifier = Modifier,
+  vault: EncryptedSync? = null,
   showNavigationIcon: Boolean = true,
 ) {
+  val vaultStatus = vault?.status?.collectAsStateWithLifecycle()?.value
+  val allowOtherProviders = vaultStatus?.active != true && vaultStatus?.busy != true
   val layoutDirection = LocalLayoutDirection.current
 
   var showSwitchServiceDialog by remember { mutableStateOf<CloudServiceProvider?>(null) }
@@ -268,6 +273,9 @@ private fun SettingsServicesContent(
               bottom = padding.calculateBottomPadding() + 80.dp,
             ),
         ) {
+          if (vault != null && vault.supported && vaultStatus != null) {
+            item { VaultSettings(vault, vaultStatus, state.hasCloudServiceSignedIn) }
+          }
           val cloudStorageProviders = availableProviders.filter { it !is APIServiceProvider }
           val feedServiceProviders = availableProviders.filterIsInstance<APIServiceProvider>()
 
@@ -305,7 +313,7 @@ private fun SettingsServicesContent(
             }
           }
 
-          if (cloudStorageProviders.isNotEmpty()) {
+          if (allowOtherProviders && cloudStorageProviders.isNotEmpty()) {
             item { SubHeader(text = stringResource(Res.string.settingsHeaderCloudStorage)) }
 
             item {
@@ -329,7 +337,7 @@ private fun SettingsServicesContent(
             }
           }
 
-          if (feedServiceProviders.isNotEmpty()) {
+          if (allowOtherProviders && feedServiceProviders.isNotEmpty()) {
             item { SubHeader(text = stringResource(Res.string.settingsHeaderFeedServices)) }
 
             item {

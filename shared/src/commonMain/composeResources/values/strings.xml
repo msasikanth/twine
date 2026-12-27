@@ -111,6 +111,8 @@
   <string name="settingsReadingAndBehavior">Reading &amp; behavior</string>
   <string name="settingsReadingAndBehaviorSubtitle">Reader view, mark as read, content filters</string>
   <string name="settingsSyncAndNotifications">Sync &amp; notifications</string>
+  <string name="encryptedWebDavTitle">Encrypted WebDAV (Koofr and others)</string>
+  <string name="encryptedWebDavUrlHint">For Koofr, enter the folder URL under https://app.koofr.net/dav/Koofr/</string>
   <string name="settingsSyncAndNotificationsSubtitle">Accounts, background sync, alerts</string>
   <string name="settingsDataAndStorage">Data &amp; storage</string>
   <string name="settingsDataAndStorageSubtitle">OPML, offline content, downloads, reset</string>

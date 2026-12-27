@@ -28,6 +28,7 @@ import dev.sasikanth.rss.reader.data.sync.miniflux.MinifluxSyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.miniflux.MinifluxSyncProvider
 import dev.sasikanth.rss.reader.data.sync.nextcloudnews.NextcloudNewsSyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.nextcloudnews.NextcloudNewsSyncProvider
+import dev.sasikanth.rss.reader.data.vault.EncryptedSync
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,7 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 @AppScope
 class DefaultSyncCoordinator(
+  private val vault: EncryptedSync,
   private val localSyncCoordinator: LocalSyncCoordinator,
   private val dropboxSyncCoordinator: DropboxSyncCoordinator,
   private val dropboxSyncProvider: DropboxCloudServiceProvider,
@@ -92,6 +94,10 @@ class DefaultSyncCoordinator(
   override suspend fun pull(): Boolean = pull(isManual = false)
 
   override suspend fun pull(isManual: Boolean): Boolean {
+    if (vault.active()) {
+      val refreshed = localSyncCoordinator.pull(isManual)
+      return vault.autoSync() && refreshed
+    }
     return when {
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.pull(isManual)
@@ -104,6 +110,10 @@ class DefaultSyncCoordinator(
   }
 
   override suspend fun pullBackground(): Boolean {
+    if (vault.active()) {
+      val refreshed = localSyncCoordinator.pullBackground()
+      return vault.autoSync() && refreshed
+    }
     return when {
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.pullBackground()
@@ -125,6 +135,10 @@ class DefaultSyncCoordinator(
   }
 
   override suspend fun pull(feedIds: List<String>): Boolean {
+    if (vault.active()) {
+      val refreshed = localSyncCoordinator.pull(feedIds)
+      return vault.autoSync() && refreshed
+    }
     return when {
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.pull(feedIds)
@@ -141,6 +155,10 @@ class DefaultSyncCoordinator(
   }
 
   override suspend fun pull(feedId: String): Boolean {
+    if (vault.active()) {
+      val refreshed = localSyncCoordinator.pull(feedId)
+      return vault.autoSync() && refreshed
+    }
     return when {
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.pull(feedId)
@@ -157,6 +175,7 @@ class DefaultSyncCoordinator(
   }
 
   override suspend fun push(): Boolean {
+    if (vault.active()) return vault.autoSync()
     return when {
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.push()
@@ -169,6 +188,7 @@ class DefaultSyncCoordinator(
   }
 
   override suspend fun pushOnBackground(): Boolean {
+    if (vault.active()) return vault.autoSync()
     return when {
       freshRssSyncProvider.isSignedInImmediate() || bazQuxSyncProvider.isSignedInImmediate() ->
         freshRSSSyncCoordinator.push()
@@ -188,6 +208,10 @@ class DefaultSyncCoordinator(
 
   override fun triggerFeedPush() {
     scope.launch {
+      if (vault.active()) {
+        vault.autoSync()
+        return@launch
+      }
       val keepsFeedsOnServer =
         freshRssSyncProvider.isSignedInImmediate() ||
           bazQuxSyncProvider.isSignedInImmediate() ||

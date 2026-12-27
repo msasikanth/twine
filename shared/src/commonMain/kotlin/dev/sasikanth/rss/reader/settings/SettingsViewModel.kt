@@ -62,6 +62,7 @@ import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthManager
+import dev.sasikanth.rss.reader.data.vault.EncryptedSync
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsManager
 import dev.sasikanth.rss.reader.notifications.Notifier
 import dev.sasikanth.rss.reader.utils.Constants
@@ -85,6 +86,7 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class SettingsViewModel(
+  val encryptedSync: EncryptedSync,
   private val rssRepository: RssRepository,
   val appInfo: AppInfo,
   private val settingsRepository: SettingsRepository,
@@ -466,6 +468,7 @@ class SettingsViewModel(
 
   private fun deleteAppData() {
     viewModelScope.launch {
+      if (!encryptedSync.prepareForLocalReset()) return@launch
       audioDownloadManager.clearAllDownloads()
       rssRepository.deleteAllLocalData()
       userRepository.deleteUser()
