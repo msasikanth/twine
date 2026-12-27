@@ -110,4 +110,41 @@ class DirectionAwareDropdownMenuPositionProviderTest {
       provider.calculatePosition(rtlLeftEdgeAnchor, window, LayoutDirection.Rtl, popupSize)
     assertEquals(rtlLeftEdgeAnchor.left, flippedRtl.x)
   }
+
+  @Test
+  fun compensatesShadowPaddingWithoutShiftingVisibleMenuBounds() {
+    val shadowPadH = 8
+    val shadowPadV = 12
+    val provider =
+      DirectionAwareDropdownMenuPositionProvider(
+        contentOffset = DpOffset(x = 0.dp, y = 8.dp),
+        density = density,
+        shadowPaddingHorizontal = shadowPadH,
+        shadowPaddingVertical = shadowPadV,
+      )
+    val window = IntSize(width = 400, height = 800)
+    val menuSize = IntSize(width = 216, height = 300)
+    val paddedPopupSize =
+      IntSize(width = menuSize.width + shadowPadH * 2, height = menuSize.height + shadowPadV * 2)
+
+    val belowAnchor = IntRect(left = 40, top = 120, right = 140, bottom = 160)
+    val belowOffset =
+      provider.calculatePosition(belowAnchor, window, LayoutDirection.Ltr, paddedPopupSize)
+    assertEquals(belowAnchor.left - shadowPadH, belowOffset.x)
+    assertEquals(belowAnchor.bottom + 8 - shadowPadV, belowOffset.y)
+    assertEquals(
+      shadowPadV.toFloat() / paddedPopupSize.height,
+      provider.transformOrigin.pivotFractionY,
+    )
+
+    val aboveAnchor = IntRect(left = 300, top = 620, right = 380, bottom = 660)
+    val aboveOffset =
+      provider.calculatePosition(aboveAnchor, window, LayoutDirection.Ltr, paddedPopupSize)
+    assertEquals(aboveAnchor.right - menuSize.width - shadowPadH, aboveOffset.x)
+    assertEquals(aboveAnchor.top - 8 - menuSize.height - shadowPadV, aboveOffset.y)
+    assertEquals(
+      (menuSize.height + shadowPadV).toFloat() / paddedPopupSize.height,
+      provider.transformOrigin.pivotFractionY,
+    )
+  }
 }
