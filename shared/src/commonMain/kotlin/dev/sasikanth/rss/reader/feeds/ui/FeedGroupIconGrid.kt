@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.feeds.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
@@ -32,8 +33,8 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.image.FeedIcon
-import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
@@ -49,6 +50,11 @@ internal fun FeedGroupIconGrid(
   cutoutColor: (() -> Color)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val edgeFadeSurfaceColorProvider = LocalEdgeFadeSurfaceColor.current
+  val resolvedCutoutColor =
+    remember(cutoutColor, edgeFadeSurfaceColorProvider, colorScheme) {
+      cutoutColor ?: edgeFadeSurfaceColorProvider ?: { colorScheme.backdrop }
+    }
   val translucentStyle = LocalTranslucentStyles.current.default
 
   Layout(
@@ -59,8 +65,8 @@ internal fun FeedGroupIconGrid(
         feedHomepageLinks = feedHomepageLinks,
         feedIconLinks = feedIconLinks,
         feedShowFavIconSettings = feedShowFavIconSettings,
-        colorScheme = colorScheme,
         translucentStyle = translucentStyle,
+        cutoutColor = resolvedCutoutColor,
       )
 
       FeedGroupSlotIcon(
@@ -68,9 +74,9 @@ internal fun FeedGroupIconGrid(
         feedHomepageLinks = feedHomepageLinks,
         feedIconLinks = feedIconLinks,
         feedShowFavIconSettings = feedShowFavIconSettings,
-        colorScheme = colorScheme,
         translucentStyle = translucentStyle,
-        modifier = Modifier.drawSiblingHalo(colorScheme, cutoutColor),
+        cutoutColor = resolvedCutoutColor,
+        modifier = Modifier.drawSiblingHalo(resolvedCutoutColor),
       )
 
       FeedGroupSlotIcon(
@@ -78,9 +84,9 @@ internal fun FeedGroupIconGrid(
         feedHomepageLinks = feedHomepageLinks,
         feedIconLinks = feedIconLinks,
         feedShowFavIconSettings = feedShowFavIconSettings,
-        colorScheme = colorScheme,
         translucentStyle = translucentStyle,
-        modifier = Modifier.drawSiblingHalo(colorScheme, cutoutColor),
+        cutoutColor = resolvedCutoutColor,
+        modifier = Modifier.drawSiblingHalo(resolvedCutoutColor),
       )
     },
   ) { measurables, constraints ->
@@ -108,8 +114,8 @@ private fun FeedGroupSlotIcon(
   feedHomepageLinks: List<String>,
   feedIconLinks: List<String>,
   feedShowFavIconSettings: List<Boolean>,
-  colorScheme: AppColorScheme,
   translucentStyle: TranslucentStyle,
+  cutoutColor: () -> Color,
   modifier: Modifier = Modifier,
 ) {
   val homepageLink = feedHomepageLinks.getOrNull(index)
@@ -129,7 +135,7 @@ private fun FeedGroupSlotIcon(
       modifier.drawWithCache {
         val outline = FeedGroupIconShape.createOutline(size, layoutDirection, this)
         onDrawBehind {
-          val placeholderColor = translucentStyle.background.compositeOver(colorScheme.backdrop)
+          val placeholderColor = translucentStyle.background.compositeOver(cutoutColor())
           drawOutline(outline, placeholderColor)
         }
       }
@@ -137,17 +143,11 @@ private fun FeedGroupSlotIcon(
   }
 }
 
-private fun Modifier.drawSiblingHalo(
-  colorScheme: AppColorScheme,
-  cutoutColor: (() -> Color)?,
-): Modifier = drawWithCache {
+private fun Modifier.drawSiblingHalo(cutoutColor: () -> Color): Modifier = drawWithCache {
   val spread = 1.dp.toPx()
   val haloPath =
     buildSmoothRectPath(size = size, radiusPx = size.minDimension * 0.25f, inset = -spread)
-  onDrawBehind {
-    val color = cutoutColor?.invoke() ?: colorScheme.backdrop
-    drawPath(path = haloPath, color = color)
-  }
+  onDrawBehind { drawPath(path = haloPath, color = cutoutColor()) }
 }
 
 private val FeedGroupIconShape = SmoothRoundedCornerShape(25)

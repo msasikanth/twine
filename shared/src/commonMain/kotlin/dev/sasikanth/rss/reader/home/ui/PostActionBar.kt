@@ -16,6 +16,9 @@
  */
 package dev.sasikanth.rss.reader.home.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +39,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -50,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
@@ -91,6 +97,8 @@ import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostItemBookmarkScaleSpec
+import dev.sasikanth.rss.reader.ui.PostItemUnreadDotSpec
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.formatCompactDuration
@@ -192,6 +200,7 @@ internal fun PostActionBar(
             .widthIn(max = 120.dp)
             .heightIn(min = IconButtonSize.Small.containerSize)
             .clearAndSetSemantics {},
+        postId = sourceSummary.postId.ifBlank { sourceSummary.postLink },
         feedName = sourceSummary.feedName,
         feedIcon = sourceSummary.feedIcon,
         feedHomepageLink = sourceSummary.feedHomepageLink,
@@ -375,7 +384,33 @@ internal fun PostActions(
         actionLabels?.bookmark ?: stringResource(Res.string.bookmark)
       }
 
+    val bookmarkScale = remember(postLink) { mutableFloatStateOf(1f) }
+    val bookmarkTracker = remember(postLink) { BookmarkPulseTracker(postBookmarked) }
+    if (bookmarkTracker.lastBookmarked != postBookmarked) {
+      bookmarkTracker.hasChanged = true
+      bookmarkTracker.lastBookmarked = postBookmarked
+    }
+    if (bookmarkTracker.hasChanged) {
+      LaunchedEffect(postLink, postBookmarked) {
+        val anim = Animatable(1f)
+        anim.animateTo(
+          targetValue = 0.82f,
+          animationSpec = tween(durationMillis = 65, easing = FastOutSlowInEasing),
+        ) {
+          bookmarkScale.floatValue = value
+        }
+        anim.animateTo(targetValue = 1f, animationSpec = PostItemBookmarkScaleSpec) {
+          bookmarkScale.floatValue = value
+        }
+      }
+    }
+
     IconButton(
+      modifier =
+        Modifier.graphicsLayer {
+          scaleX = bookmarkScale.floatValue
+          scaleY = bookmarkScale.floatValue
+        },
       icon =
         if (postBookmarked) {
           TwineIcons.Bookmarked
@@ -467,6 +502,7 @@ internal fun PostActionsContextMenu(
 
 @Composable
 private fun SourceInfo(
+  postId: String,
   feedIcon: String,
   feedHomepageLink: String,
   showFeedFavIcon: Boolean,
@@ -490,7 +526,12 @@ private fun SourceInfo(
       ),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    val showUnreadIndicator = config.showUnreadIndicator && !postRead
+    val unreadProgress =
+      rememberLazyAnimatedFloat(
+        key = postId,
+        targetValue = if (config.showUnreadIndicator && !postRead) 1f else 0f,
+        animationSpec = PostItemUnreadDotSpec,
+      )
     val usePathCutout = unreadIndicatorCutoutColor == null
     Box(
       modifier =
@@ -502,15 +543,21 @@ private fun SourceInfo(
           val dotCenter = Offset(dotCenterX, dotRadius)
           onDrawWithContent {
             drawContent()
-            if (showUnreadIndicator) {
+            val progress = unreadProgress.value.coerceIn(0f, 1f)
+            if (progress > 0.001f) {
+              val dotAlpha = (progress / 0.35f).coerceIn(0f, 1f)
               if (unreadIndicatorCutoutColor != null) {
                 drawCircle(
-                  color = unreadIndicatorCutoutColor(),
-                  radius = haloRadius,
+                  color = unreadIndicatorCutoutColor().copy(alpha = dotAlpha),
+                  radius = haloRadius * progress,
                   center = dotCenter,
                 )
               }
-              drawCircle(color = colorScheme.error, radius = dotRadius, center = dotCenter)
+              drawCircle(
+                color = colorScheme.error.copy(alpha = dotAlpha),
+                radius = dotRadius * progress,
+                center = dotCenter,
+              )
             }
           }
         }
@@ -532,22 +579,22 @@ private fun SourceInfo(
                   inset = halfStroke,
                 )
               val borderStyle = Stroke(width = strokeWidth)
-              val cutoutPath =
-                if (usePathCutout) {
-                  val dotCenterOffset = 2.dp.toPx()
-                  val dotCenterX =
-                    if (layoutDirection == LayoutDirection.Ltr) size.width - dotCenterOffset
-                    else dotCenterOffset
-                  Path().apply {
-                    addOval(
-                      Rect(center = Offset(dotCenterX, dotCenterOffset), radius = 4.dp.toPx())
-                    )
-                  }
-                } else {
-                  null
-                }
+              val dotCenterOffset = 2.dp.toPx()
+              val dotCenterX =
+                if (layoutDirection == LayoutDirection.Ltr) size.width - dotCenterOffset
+                else dotCenterOffset
+              val maxCutoutRadius = 4.dp.toPx()
+              val cutoutPath = if (usePathCutout) Path() else null
               onDrawWithContent {
-                if (showUnreadIndicator && cutoutPath != null) {
+                val progress = unreadProgress.value.coerceIn(0f, 1f)
+                if (cutoutPath != null && progress > 0.001f) {
+                  cutoutPath.reset()
+                  cutoutPath.addOval(
+                    Rect(
+                      center = Offset(dotCenterX, dotCenterOffset),
+                      radius = maxCutoutRadius * progress,
+                    )
+                  )
                   clipPath(cutoutPath, clipOp = ClipOp.Difference) {
                     this@onDrawWithContent.drawContent()
                     drawPath(
@@ -731,6 +778,8 @@ private fun ColumnScope.PostActionsMenuItems(
     },
   )
 }
+
+private class BookmarkPulseTracker(var lastBookmarked: Boolean, var hasChanged: Boolean = false)
 
 @Immutable
 internal data class PostActionLabels(

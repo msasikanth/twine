@@ -184,7 +184,13 @@ class MacOsKeychainStorageTest {
       assertEquals("", rawRow.token)
       assertEquals("", rawRow.refreshToken)
 
-      val freshRepository = UserRepository(database.userQueries, storage, testDispatchersProvider)
+      val freshStorage =
+        MacOsKeychainStorage(
+          dispatchersProvider = testDispatchersProvider,
+          serviceName = TEST_SERVICE_NAME,
+        )
+      val freshRepository =
+        UserRepository(database.userQueries, freshStorage, testDispatchersProvider)
       val hydrated = freshRepository.currentUser()
       assertNotNull(hydrated)
       assertEquals("legacy-miniflux-api-key", hydrated.token)
@@ -192,6 +198,48 @@ class MacOsKeychainStorageTest {
     } finally {
       userRepository.deleteUser()
       driver.close()
+    }
+  }
+
+  @Test
+  fun readsAndDeletesAcrossFreshStorageInstancesOnMacOs() = runTest {
+    if (!System.getProperty("os.name").orEmpty().contains("Mac", ignoreCase = true)) {
+      return@runTest
+    }
+
+    val key = "test_keychain_restart_account"
+    val secret = "persisted-miniflux-api-key"
+    val writerStorage =
+      MacOsKeychainStorage(
+        dispatchersProvider = testDispatchersProvider,
+        serviceName = TEST_SERVICE_NAME,
+      )
+
+    try {
+      writerStorage.put(key, secret)
+
+      val readerStorage =
+        MacOsKeychainStorage(
+          dispatchersProvider = testDispatchersProvider,
+          serviceName = TEST_SERVICE_NAME,
+        )
+      assertEquals(secret, readerStorage.get(key))
+
+      val deleterStorage =
+        MacOsKeychainStorage(
+          dispatchersProvider = testDispatchersProvider,
+          serviceName = TEST_SERVICE_NAME,
+        )
+      deleterStorage.delete(key)
+
+      val verifyStorage =
+        MacOsKeychainStorage(
+          dispatchersProvider = testDispatchersProvider,
+          serviceName = TEST_SERVICE_NAME,
+        )
+      assertNull(verifyStorage.get(key))
+    } finally {
+      writerStorage.delete(key)
     }
   }
 

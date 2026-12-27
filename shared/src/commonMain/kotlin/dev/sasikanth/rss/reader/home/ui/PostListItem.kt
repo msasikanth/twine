@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -79,6 +80,8 @@ import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_END
 import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_START
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostItemHighlightAlphaSpec
+import dev.sasikanth.rss.reader.ui.PostItemReadAlphaSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
@@ -93,7 +96,11 @@ import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.math.roundToInt
 
 @Composable
-internal fun rememberLazyAnimatedFloat(key: Any, targetValue: Float): State<Float> {
+internal fun rememberLazyAnimatedFloat(
+  key: Any,
+  targetValue: Float,
+  animationSpec: AnimationSpec<Float> = PostItemReadAlphaSpec,
+): State<Float> {
   val state = remember(key) { mutableFloatStateOf(targetValue) }
   val tracker = remember(key) { LazyFloatAnimTracker(targetValue) }
   if (tracker.lastTarget != targetValue) {
@@ -103,7 +110,7 @@ internal fun rememberLazyAnimatedFloat(key: Any, targetValue: Float): State<Floa
   if (tracker.hasChanged) {
     LaunchedEffect(key, targetValue) {
       val anim = tracker.animatable ?: Animatable(state.floatValue).also { tracker.animatable = it }
-      anim.animateTo(targetValue) { state.floatValue = value }
+      anim.animateTo(targetValue, animationSpec) { state.floatValue = value }
     }
   }
   return state
@@ -168,15 +175,18 @@ internal fun PostListItem(
   sharedElementScope: PostSharedElementScope? = null,
   audioFileSizeLabel: String? = null,
   showAudioDownloadIndicator: Boolean = true,
+  onAudioDownloadActionOverride: (() -> Unit)? = null,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
-  val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
+  val (audioDownloadStatus, defaultAudioDownloadAction) = rememberAudioDownloadActionState(item)
+  val onAudioDownloadAction = onAudioDownloadActionOverride ?: defaultAudioDownloadAction
   val readAlpha =
     rememberLazyAnimatedFloat(
       key = item.id,
       targetValue =
         if (readStatus && reduceReadItemAlpha) Constants.ITEM_READ_ALPHA
         else Constants.ITEM_UNREAD_ALPHA,
+      animationSpec = PostItemReadAlphaSpec,
     )
   var showDropdown by remember(item.id) { mutableStateOf(false) }
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
@@ -192,7 +202,11 @@ internal fun PostListItem(
       item.title.ifBlank { item.description }.truncateForDisplay()
     }
   val highlightAlpha =
-    rememberLazyAnimatedFloat(key = item.id, targetValue = if (highlighted) 1f else 0f)
+    rememberLazyAnimatedFloat(
+      key = item.id,
+      targetValue = if (highlighted) 1f else 0f,
+      animationSpec = PostItemHighlightAlphaSpec,
+    )
   val colorScheme = AppTheme.colorScheme
   val unreadCutoutColor =
     remember(colorScheme, highlightAlpha) {
@@ -366,6 +380,7 @@ internal fun PostListItem(
           postBookmarked = item.bookmarked,
           commentsLink = item.commentsLink,
           durationMetadata = durationMetadata,
+          postId = item.id,
         )
       val barActions =
         remember(actions, item.id, item.read) {

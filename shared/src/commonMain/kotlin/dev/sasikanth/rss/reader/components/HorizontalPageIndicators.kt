@@ -17,10 +17,12 @@
 
 package dev.sasikanth.rss.reader.components
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.PageIndicatorDefaults.MaxNumberOfIndicators
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import kotlin.math.abs
 
 /**
@@ -85,7 +88,12 @@ fun HorizontalPageIndicators(
   val pagesOnScreen = minOf(MaxNumberOfIndicators, totalPages)
   val pagesState =
     remember(totalPages) { PagesState(totalPages = totalPages, pagesOnScreen = pagesOnScreen) }
-  val totalWidth = slotWidth * (pagesOnScreen + 2)
+  val totalWidth by
+    animateDpAsState(
+      targetValue = slotWidth * (pagesOnScreen + 2),
+      animationSpec = floatingSpatialSpring(),
+      label = "PageIndicatorWidth",
+    )
 
   Box(
     modifier =

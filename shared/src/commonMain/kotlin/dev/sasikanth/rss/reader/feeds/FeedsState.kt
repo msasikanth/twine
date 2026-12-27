@@ -37,16 +37,14 @@ import kotlinx.coroutines.flow.emptyFlow
 @Immutable
 data class FeedsState(
   val pinnedSources: ImmutableList<Source>,
-  val feedGroups: ImmutableList<FeedGroup>,
+  val topLevelSources: ImmutableList<Source>,
   val expandedGroupIds: ImmutableSet<String>,
   val expandedGroupFeeds: ImmutableMap<String, ImmutableList<Feed>>,
-  val feeds: Flow<PagingData<Feed>>,
   val feedsSearchResults: Flow<PagingData<Feed>>,
   val activeSource: Source?,
   val canShowUnreadPostsCount: Boolean,
   val feedsSortOrder: FeedsOrderBy,
   val hideFeedsWithoutUnreadPosts: Boolean,
-  val hideGroupedFeeds: Boolean,
   val isPinnedSectionExpanded: Boolean,
   val selectedSources: Set<Source>,
   val selectedFeedGroupContext: Map<String, Set<String>> = emptyMap(),
@@ -65,6 +63,9 @@ data class FeedsState(
   val audioDownloadsSummary: AudioDownloadsSummary = AudioDownloadsSummary(),
   val navigationDrawerConfig: NavigationDrawerConfig = NavigationDrawerConfig.Default,
 ) {
+
+  val feedGroups: List<FeedGroup>
+    get() = topLevelSources.filterIsInstance<FeedGroup>()
 
   val isInMultiSelectMode: Boolean
     get() = selectedSources.isNotEmpty()
@@ -88,15 +89,13 @@ data class FeedsState(
       FeedsState(
         feedsSearchResults = emptyFlow(),
         pinnedSources = persistentListOf(),
-        feedGroups = persistentListOf(),
+        topLevelSources = persistentListOf(),
         expandedGroupIds = persistentSetOf(),
         expandedGroupFeeds = persistentMapOf(),
-        feeds = emptyFlow(),
         activeSource = null,
         canShowUnreadPostsCount = false,
         feedsSortOrder = FeedsOrderBy.Latest,
         hideFeedsWithoutUnreadPosts = false,
-        hideGroupedFeeds = false,
         isPinnedSectionExpanded = false,
         selectedSources = emptySet(),
         numberOfFeeds = 0,

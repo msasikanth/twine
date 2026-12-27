@@ -40,7 +40,7 @@ sealed interface Screen : NavKey {
   @Serializable data object Home : Screen
 
   @Serializable
-  data class Reader(val readerScreenArgs: ReaderScreenArgs) : Screen {
+  data class Reader(val readerScreenArgs: ReaderScreenArgs, val launchToken: Long = 0L) : Screen {
 
     companion object {
       const val ROUTE = "twine://reader"

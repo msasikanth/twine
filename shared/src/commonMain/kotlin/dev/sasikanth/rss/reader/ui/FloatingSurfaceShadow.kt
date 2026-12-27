@@ -19,6 +19,7 @@ package dev.sasikanth.rss.reader.ui
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.shaders.FloatingSurfaceShadowProvider
 import dev.sasikanth.rss.reader.components.shaders.createFloatingSurfaceShadowProvider
@@ -77,6 +79,31 @@ internal fun Modifier.floatingSurfaceDropShadow(
   shape: Shape,
   isDarkTheme: Boolean,
   alphaProvider: () -> Float = { 1f },
+): Modifier =
+  roundedSurfaceDropShadow(
+    shape = shape,
+    isDarkTheme = isDarkTheme,
+    spec = FloatingShadowSpec.Toolbar,
+    alphaProvider = alphaProvider,
+  )
+
+internal fun Modifier.floatingPaneDropShadow(
+  shape: Shape,
+  isDarkTheme: Boolean,
+  alphaProvider: () -> Float = { 1f },
+): Modifier =
+  roundedSurfaceDropShadow(
+    shape = shape,
+    isDarkTheme = isDarkTheme,
+    spec = FloatingShadowSpec.Pane,
+    alphaProvider = alphaProvider,
+  )
+
+private fun Modifier.roundedSurfaceDropShadow(
+  shape: Shape,
+  isDarkTheme: Boolean,
+  spec: FloatingShadowSpec,
+  alphaProvider: () -> Float,
 ): Modifier {
   val cornerShape = shape as? CornerBasedShape
   val isUniformRoundedShape =
@@ -88,6 +115,7 @@ internal fun Modifier.floatingSurfaceDropShadow(
     return this.fallbackFloatingSurfaceDropShadow(
       shape = shape,
       isDarkTheme = isDarkTheme,
+      spec = spec,
       alphaProvider = alphaProvider,
     )
   }
@@ -96,6 +124,7 @@ internal fun Modifier.floatingSurfaceDropShadow(
     FloatingSurfaceDropShadowElement(
       cornerShape = cornerShape,
       isDarkTheme = isDarkTheme,
+      spec = spec,
       alphaProvider = alphaProvider,
     )
   )
@@ -104,38 +133,80 @@ internal fun Modifier.floatingSurfaceDropShadow(
 private fun Modifier.fallbackFloatingSurfaceDropShadow(
   shape: Shape,
   isDarkTheme: Boolean,
+  spec: FloatingShadowSpec,
   alphaProvider: () -> Float,
 ): Modifier =
   this.dropShadow(shape = shape) {
       val a = alphaProvider().coerceIn(0f, 1f)
-      color = Color.Black.copy(alpha = (if (isDarkTheme) 0.50f else 0.24f) * a)
-      offset = Offset(0f, 10.dp.toPx())
-      radius = 22.dp.toPx()
+      color = Color.Black.copy(alpha = (if (isDarkTheme) spec.darkAlpha1 else spec.lightAlpha1) * a)
+      offset = Offset(0f, spec.offset1Y.toPx())
+      radius = spec.radius1.toPx()
       spread = 0f
     }
     .dropShadow(shape = shape) {
       val a = alphaProvider().coerceIn(0f, 1f)
-      color = Color.Black.copy(alpha = (if (isDarkTheme) 0.28f else 0.10f) * a)
-      offset = Offset(0f, 3.dp.toPx())
-      radius = 6.dp.toPx()
+      color = Color.Black.copy(alpha = (if (isDarkTheme) spec.darkAlpha2 else spec.lightAlpha2) * a)
+      offset = Offset(0f, spec.offset2Y.toPx())
+      radius = spec.radius2.toPx()
       spread = 0f
     }
+
+@Immutable
+internal data class FloatingShadowSpec(
+  val offset1Y: Dp,
+  val radius1: Dp,
+  val lightAlpha1: Float,
+  val darkAlpha1: Float,
+  val offset2Y: Dp,
+  val radius2: Dp,
+  val lightAlpha2: Float,
+  val darkAlpha2: Float,
+) {
+  companion object {
+    val Toolbar =
+      FloatingShadowSpec(
+        offset1Y = 10.dp,
+        radius1 = 22.dp,
+        lightAlpha1 = 0.24f,
+        darkAlpha1 = 0.50f,
+        offset2Y = 3.dp,
+        radius2 = 6.dp,
+        lightAlpha2 = 0.10f,
+        darkAlpha2 = 0.28f,
+      )
+
+    val Pane =
+      FloatingShadowSpec(
+        offset1Y = 2.dp,
+        radius1 = 8.dp,
+        lightAlpha1 = 0.06f,
+        darkAlpha1 = 0.22f,
+        offset2Y = 1.dp,
+        radius2 = 3.dp,
+        lightAlpha2 = 0.035f,
+        darkAlpha2 = 0.14f,
+      )
+  }
+}
 
 private data class FloatingSurfaceDropShadowElement(
   val cornerShape: CornerBasedShape,
   val isDarkTheme: Boolean,
+  val spec: FloatingShadowSpec,
   val alphaProvider: () -> Float,
 ) : ModifierNodeElement<FloatingSurfaceDropShadowNode>() {
   override fun create(): FloatingSurfaceDropShadowNode =
     FloatingSurfaceDropShadowNode(
       cornerShape = cornerShape,
       isDarkTheme = isDarkTheme,
+      spec = spec,
       alphaProvider = alphaProvider,
     )
 
   override fun update(node: FloatingSurfaceDropShadowNode) {
     node.cornerShape = cornerShape
     node.isDarkTheme = isDarkTheme
+    node.spec = spec
     node.alphaProvider = alphaProvider
   }
 
@@ -147,6 +218,7 @@ private data class FloatingSurfaceDropShadowElement(
 private class FloatingSurfaceDropShadowNode(
   var cornerShape: CornerBasedShape,
   var isDarkTheme: Boolean,
+  var spec: FloatingShadowSpec,
   var alphaProvider: () -> Float,
 ) : Modifier.Node(), DrawModifierNode {
   private val brushCache = FloatingShadowBrushCache()
@@ -168,12 +240,12 @@ private class FloatingSurfaceDropShadowNode(
       if (provider != null) {
         val cornerRadius =
           cornerShape.topStart.toPx(size, this).coerceIn(0f, minOf(size.width, size.height) * 0.5f)
-        val offset1Y = 10.dp.toPx()
-        val sigma1 = 22.dp.toPx() * 0.5f
-        val alpha1 = (if (isDarkTheme) 0.50f else 0.24f) * a
-        val offset2Y = 3.dp.toPx()
-        val sigma2 = 6.dp.toPx() * 0.5f
-        val alpha2 = (if (isDarkTheme) 0.28f else 0.10f) * a
+        val offset1Y = spec.offset1Y.toPx()
+        val sigma1 = spec.radius1.toPx() * 0.5f
+        val alpha1 = (if (isDarkTheme) spec.darkAlpha1 else spec.lightAlpha1) * a
+        val offset2Y = spec.offset2Y.toPx()
+        val sigma2 = spec.radius2.toPx() * 0.5f
+        val alpha2 = (if (isDarkTheme) spec.darkAlpha2 else spec.lightAlpha2) * a
 
         val padX = ceil(sigma1 * 3f)
         val padTop = ceil(sigma1 * 3f)
@@ -187,6 +259,7 @@ private class FloatingSurfaceDropShadowNode(
             density = density,
             alpha = a,
             isDarkTheme = isDarkTheme,
+            spec = spec,
           ) {
             provider.createBrush(
               rectMinX = padX,
@@ -227,6 +300,7 @@ private class FloatingShadowBrushCache {
   private var lastDensity = Float.NaN
   private var lastAlphaStep = -1
   private var lastIsDark = false
+  private var lastSpec: FloatingShadowSpec? = null
   private var cachedBrush: Brush? = null
 
   inline fun getOrCreate(
@@ -236,6 +310,7 @@ private class FloatingShadowBrushCache {
     density: Float,
     alpha: Float,
     isDarkTheme: Boolean,
+    spec: FloatingShadowSpec,
     factory: () -> Brush?,
   ): Brush? {
     val alphaStep = (alpha.coerceIn(0f, 1f) * 255f).roundToInt()
@@ -245,7 +320,8 @@ private class FloatingShadowBrushCache {
         lastCornerRadius == cornerRadius &&
         lastDensity == density &&
         lastAlphaStep == alphaStep &&
-        lastIsDark == isDarkTheme
+        lastIsDark == isDarkTheme &&
+        lastSpec == spec
     ) {
       return cachedBrush
     }
@@ -256,6 +332,7 @@ private class FloatingShadowBrushCache {
       lastDensity = density
       lastAlphaStep = alphaStep
       lastIsDark = isDarkTheme
+      lastSpec = spec
       cachedBrush = it
     }
   }

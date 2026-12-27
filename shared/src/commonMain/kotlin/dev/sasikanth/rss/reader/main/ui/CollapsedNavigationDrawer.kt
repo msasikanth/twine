@@ -70,8 +70,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.components.DropdownMenu
@@ -81,7 +79,6 @@ import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
-import dev.sasikanth.rss.reader.core.model.local.SourceType
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsState
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
@@ -122,7 +119,6 @@ internal fun CollapsedDrawerContent(
   reserveTopToggleSpace: Boolean = false,
   useDisplayCutoutTopInset: Boolean = false,
 ) {
-  val feeds = state.feeds.collectAsLazyPagingItems()
   val colorScheme = AppTheme.colorScheme
   val lazyListState = rememberLazyListState()
   var groupToRename by remember { mutableStateOf<FeedGroup?>(null) }
@@ -338,7 +334,7 @@ internal fun CollapsedDrawerContent(
         }
       }
 
-      if (state.feedGroups.isNotEmpty() || feeds.itemCount > 0) {
+      if (state.topLevelSources.isNotEmpty()) {
         item(key = "AllSourcesDivider", contentType = "Divider") {
           Spacer(Modifier.requiredHeight(16.dp))
 
@@ -354,47 +350,28 @@ internal fun CollapsedDrawerContent(
         }
 
         items(
-          items = state.feedGroups,
-          key = { "CollapsedGroup:${it.id}" },
-          contentType = { SourceType.FeedGroup },
-        ) { group ->
-          val selected = displayedActiveSource?.id == group.id
+          items = state.topLevelSources,
+          key = { "CollapsedSource:${it.id}" },
+          contentType = { it.sourceType },
+        ) { source ->
+          val selected = displayedActiveSource?.id == source.id
           Box(modifier = Modifier.padding(bottom = 8.dp)) {
             SourceIcon(
-              source = group,
+              source = source,
               selected = selected,
               hasActiveSource = displayedActiveSource != null,
               surfaceColorProvider = canvasSurfaceColorProvider,
-              onClick = { onSourceClick(group) },
-              onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(group)) },
-              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(group)) },
-              onEditClick = { groupToRename = group },
-              onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(group)) },
+              onClick = { onSourceClick(source) },
+              onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(source)) },
+              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(source)) },
+              onEditClick = {
+                when (source) {
+                  is Feed -> openFeedInfoSheet(source.id)
+                  is FeedGroup -> groupToRename = source
+                }
+              },
+              onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(source)) },
             )
-          }
-        }
-
-        items(
-          count = feeds.itemCount,
-          key = feeds.itemKey { "CollapsedFeed:${it.id}" },
-          contentType = { SourceType.Feed },
-        ) { index ->
-          val feed = feeds[index]
-          if (feed != null) {
-            val selected = displayedActiveSource?.id == feed.id
-            Box(modifier = Modifier.padding(bottom = 8.dp)) {
-              SourceIcon(
-                source = feed,
-                selected = selected,
-                hasActiveSource = displayedActiveSource != null,
-                surfaceColorProvider = canvasSurfaceColorProvider,
-                onClick = { onSourceClick(feed) },
-                onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(feed)) },
-                onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(feed)) },
-                onEditClick = { openFeedInfoSheet(feed.id) },
-                onRemoveClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(feed)) },
-              )
-            }
           }
         }
       }

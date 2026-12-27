@@ -18,7 +18,6 @@
 
 package dev.sasikanth.rss.reader.home.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostItemReadAlphaSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
@@ -81,16 +80,12 @@ internal fun FeaturedPostItem(
   featuredImage: @Composable (cornerRadiusProvider: (() -> Dp)?) -> Unit,
 ) {
   var readStatus by remember(item.id, item.read) { mutableStateOf(item.read) }
-  val targetAlpha = if (readStatus) Constants.ITEM_READ_ALPHA else Constants.ITEM_UNREAD_ALPHA
-  val initialAlpha = remember(item.id) { targetAlpha }
-  var hasAlphaTransitioned by remember(item.id) { mutableStateOf(false) }
-  val alphaAnimatable = remember(item.id) { Animatable(initialAlpha) }
-  if (hasAlphaTransitioned || targetAlpha != initialAlpha) {
-    LaunchedEffect(item.id, targetAlpha) {
-      hasAlphaTransitioned = true
-      alphaAnimatable.animateTo(targetAlpha)
-    }
-  }
+  val readAlpha =
+    rememberLazyAnimatedFloat(
+      key = item.id,
+      targetValue = if (readStatus) Constants.ITEM_READ_ALPHA else Constants.ITEM_UNREAD_ALPHA,
+      animationSpec = PostItemReadAlphaSpec,
+    )
   var showDropdown by remember(item.id) { mutableStateOf(false) }
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
   val (audioDownloadStatus, onAudioDownloadAction) = rememberAudioDownloadActionState(item)
@@ -134,7 +129,7 @@ internal fun FeaturedPostItem(
           }
           .graphicsLayer {
             compositingStrategy = CompositingStrategy.ModulateAlpha
-            this.alpha = alphaAnimatable.value * contentAlphaProvider.invoke()
+            this.alpha = readAlpha.value * contentAlphaProvider.invoke()
           }
           .padding(
             start = FeaturedItemHighlightPadding,
@@ -240,6 +235,7 @@ internal fun FeaturedPostItem(
             postBookmarked = item.bookmarked,
             commentsLink = item.commentsLink,
             durationMetadata = durationMetadata,
+            postId = item.id,
           ),
         actions =
           PostItemActions(

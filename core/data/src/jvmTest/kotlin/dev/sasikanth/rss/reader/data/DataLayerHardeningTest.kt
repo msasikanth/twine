@@ -135,6 +135,7 @@ class DataLayerHardeningTest {
         postSearchFTSQueries = database.postSearchFTSQueries,
         feedGroupQueries = database.feedGroupQueries,
         feedGroupFeedQueries = database.feedGroupFeedQueries,
+        sourceQueries = database.sourceQueries,
         blockedWordsQueries = database.blockedWordsQueries,
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
@@ -527,10 +528,18 @@ class DataLayerHardeningTest {
       postDate = now,
     )
 
-    assertEquals(1L, database.bookmarkQueries.countBookmarks().executeAsOne())
+    assertEquals(
+      1L,
+      database.bookmarkQueries
+        .countBookmarks(hasSessionPostIds = 0L, sessionPostIds = emptyList())
+        .executeAsOne(),
+    )
     assertEquals(
       listOf("p-live"),
-      database.bookmarkQueries.bookmarks(limit = 20L, offset = 0L).executeAsList().map { it.id },
+      database.bookmarkQueries
+        .bookmarks(hasSessionPostIds = 0L, sessionPostIds = emptyList(), limit = 20L, offset = 0L)
+        .executeAsList()
+        .map { it.id },
     )
 
     database.postAnnotationQueries.upsertHighlight(

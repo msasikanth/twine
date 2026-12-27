@@ -136,17 +136,19 @@ struct TwineUnreadSmallWidgetEntryView: View {
             Spacer()
 
             // Pagination Dots
-            HStack(spacing: 4) {
-                ForEach(
-                    0..<min(entry.posts.count, numberOfUnreadPostsInWidget),
-                    id: \.self
-                ) { i in
-                    Circle()
-                        .fill(
-                            i == (index % numberOfUnreadPostsInWidget)
-                                ? Color.primary : Color.primary.opacity(0.4)
-                        )
-                        .frame(width: 5, height: 5)
+            if entry.posts.count > 1 {
+                HStack(spacing: 4) {
+                    ForEach(
+                        0..<min(entry.posts.count, numberOfUnreadPostsInWidget),
+                        id: \.self
+                    ) { i in
+                        Circle()
+                            .fill(
+                                i == (index % numberOfUnreadPostsInWidget)
+                                    ? Color.primary : Color.primary.opacity(0.4)
+                            )
+                            .frame(width: 5, height: 5)
+                    }
                 }
             }
         }.padding(.horizontal, 4)

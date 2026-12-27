@@ -59,6 +59,8 @@ import dev.sasikanth.rss.reader.components.image.FailedImageUrlCache
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostItemHighlightAlphaSpec
+import dev.sasikanth.rss.reader.ui.PostItemReadAlphaSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.readerHeroCornerRadius
 import dev.sasikanth.rss.reader.ui.rememberPostSharedImageTransition
@@ -91,6 +93,7 @@ internal fun SimplePostListItem(
       targetValue =
         if (readStatus && reduceReadItemAlpha) Constants.ITEM_READ_ALPHA
         else Constants.ITEM_UNREAD_ALPHA,
+      animationSpec = PostItemReadAlphaSpec,
     )
   var showDropdown by remember(item.id) { mutableStateOf(false) }
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
@@ -106,7 +109,11 @@ internal fun SimplePostListItem(
       item.title.ifBlank { item.description }.truncateForDisplay()
     }
   val highlightAlpha =
-    rememberLazyAnimatedFloat(key = item.id, targetValue = if (highlighted) 1f else 0f)
+    rememberLazyAnimatedFloat(
+      key = item.id,
+      targetValue = if (highlighted) 1f else 0f,
+      animationSpec = PostItemHighlightAlphaSpec,
+    )
   val colorScheme = AppTheme.colorScheme
   val unreadCutoutColor =
     remember(colorScheme, highlightAlpha) {
@@ -245,6 +252,7 @@ internal fun SimplePostListItem(
           postBookmarked = item.bookmarked,
           commentsLink = item.commentsLink,
           durationMetadata = durationMetadata,
+          postId = item.id,
         )
       val barActions =
         remember(actions, item.id, item.read) {

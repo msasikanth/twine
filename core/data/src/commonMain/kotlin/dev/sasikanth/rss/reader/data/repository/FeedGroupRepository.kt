@@ -133,8 +133,16 @@ class FeedGroupRepository(
       feedGroupQueries
         .feedGroupByRemoteId(
           remoteId = remoteId,
-          mapper = { id, name, createdAt, updatedAt, pinnedAt, pinnedPosition, isDeleted, remoteId
-            ->
+          mapper = {
+            id,
+            name,
+            createdAt,
+            updatedAt,
+            pinnedAt,
+            pinnedPosition,
+            isDeleted,
+            remoteId,
+            position ->
             FeedGroup(
               id = id,
               name = name,
@@ -146,6 +154,7 @@ class FeedGroupRepository(
               updatedAt = updatedAt,
               pinnedAt = pinnedAt,
               pinnedPosition = pinnedPosition,
+              position = position,
               isDeleted = isDeleted,
               remoteId = remoteId,
             )
@@ -163,18 +172,33 @@ class FeedGroupRepository(
     isDeleted: Boolean,
     remoteId: String? = null,
     pinnedPosition: Double = 0.0,
+    position: Double? = null,
   ) {
     withContext(dispatchersProvider.databaseWrite) {
-      feedGroupQueries.upsertSyncGroup(
-        id = id,
-        name = name,
-        createdAt = Clock.System.now(),
-        updatedAt = updatedAt,
-        pinnedAt = pinnedAt,
-        pinnedPosition = pinnedPosition,
-        isDeleted = isDeleted,
-        remoteId = remoteId,
-      )
+      if (position != null) {
+        feedGroupQueries.upsertSyncGroup(
+          id = id,
+          name = name,
+          createdAt = Clock.System.now(),
+          updatedAt = updatedAt,
+          pinnedAt = pinnedAt,
+          pinnedPosition = pinnedPosition,
+          position = position,
+          isDeleted = isDeleted,
+          remoteId = remoteId,
+        )
+      } else {
+        feedGroupQueries.upsertSyncGroupPreservingPosition(
+          id = id,
+          name = name,
+          createdAt = Clock.System.now(),
+          updatedAt = updatedAt,
+          pinnedAt = pinnedAt,
+          pinnedPosition = pinnedPosition,
+          isDeleted = isDeleted,
+          remoteId = remoteId,
+        )
+      }
     }
     widgetUpdater.updateUnreadWidget()
   }
@@ -183,8 +207,12 @@ class FeedGroupRepository(
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
         feedGroupFeedQueries.removeAllFeedsFromGroup(groupId)
-        feedIds.forEach { feedId ->
-          feedGroupFeedQueries.addFeedToGroup(feedGroupId = groupId, feedId = feedId)
+        feedIds.forEachIndexed { index, feedId ->
+          feedGroupFeedQueries.upsertFeedInGroup(
+            feedGroupId = groupId,
+            feedId = feedId,
+            position = index.toDouble(),
+          )
         }
       }
     }
@@ -213,6 +241,7 @@ class FeedGroupRepository(
     pinnedPosition: Double,
     isDeleted: Boolean,
     remoteId: String?,
+    position: Double,
   ): FeedGroup {
     return FeedGroup(
       id = id,
@@ -225,6 +254,7 @@ class FeedGroupRepository(
       updatedAt = updatedAt,
       pinnedAt = pinnedAt,
       pinnedPosition = pinnedPosition,
+      position = position,
       isDeleted = isDeleted,
       remoteId = remoteId,
     )
@@ -242,6 +272,7 @@ class FeedGroupRepository(
     pinnedAt: Instant?,
     pinnedPosition: Double,
     remoteId: String?,
+    position: Double,
   ): FeedGroup {
     return FeedGroup(
       id = id,
@@ -254,6 +285,7 @@ class FeedGroupRepository(
       updatedAt = updatedAt,
       pinnedAt = pinnedAt,
       pinnedPosition = pinnedPosition,
+      position = position,
       remoteId = remoteId,
     )
   }
@@ -269,6 +301,7 @@ class FeedGroupRepository(
     updatedAt: Instant,
     pinnedAt: Instant?,
     remoteId: String?,
+    position: Double,
   ): FeedGroup {
     return FeedGroup(
       id = id,
@@ -280,6 +313,7 @@ class FeedGroupRepository(
       createdAt = createdAt,
       updatedAt = updatedAt,
       pinnedAt = pinnedAt,
+      position = position,
       remoteId = remoteId,
     )
   }

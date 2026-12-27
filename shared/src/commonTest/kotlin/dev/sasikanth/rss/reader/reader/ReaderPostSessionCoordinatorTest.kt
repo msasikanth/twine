@@ -663,6 +663,111 @@ class ReaderPostSessionCoordinatorTest {
     runCurrent()
   }
 
+  @Test
+  fun onClearPublishesOpenedReadPostIdsToPendingExitHandoff() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+
+    val session =
+      shared.session(
+        sessionScope = sessionScope,
+        dispatcher = dispatcher,
+        initialPostIndex = 0,
+        initialPostId = "post-1",
+      )
+
+    session.visit("post-1", 0)
+    runCurrent()
+    session.visit("post-2", 1)
+    runCurrent()
+
+    session.onClear {}
+    runCurrent()
+
+    assertEquals(emptySet(), shared.activeReaderPost.openedPostIds.value)
+    assertEquals(setOf("post-1", "post-2"), shared.activeReaderPost.pendingExitPostIds.value)
+
+    shared.activeReaderPost.consumePendingExitPostIds(setOf("post-1"))
+    assertEquals(setOf("post-2"), shared.activeReaderPost.pendingExitPostIds.value)
+
+    shared.activeReaderPost.addOpenedPost("post-2")
+    assertEquals(emptySet(), shared.activeReaderPost.pendingExitPostIds.value)
+
+    sessionScope.cancel()
+    runCurrent()
+  }
+
+  @Test
+  fun onClearExcludesMarkedUnreadPostsFromPendingExitHandoff() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+
+    val session =
+      shared.session(
+        sessionScope = sessionScope,
+        dispatcher = dispatcher,
+        initialPostIndex = 0,
+        initialPostId = "post-1",
+      )
+
+    session.visit("post-1", 0)
+    runCurrent()
+    session.visit("post-2", 1)
+    runCurrent()
+    session.onMarkAsUnread("post-2") {}
+    runCurrent()
+
+    session.onClear {}
+    runCurrent()
+
+    assertEquals(setOf("post-1"), shared.activeReaderPost.pendingExitPostIds.value)
+
+    sessionScope.cancel()
+    runCurrent()
+  }
+
+  @Test
+  fun unpinningDismissedListPostDropsOpenedPinAndSkipsRequeuingOrScrollRestoreOnClear() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scopeA = CoroutineScope(SupervisorJob() + dispatcher)
+    val scopeB = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+    shared.selectedPost.updateSelectedPost(index = 0, postId = "initial", scrollOffset = 0)
+
+    val sessionA =
+      shared.session(scopeA, dispatcher, initialPostIndex = 0, initialPostId = "post-1")
+    sessionA.visit("post-1", 0)
+    runCurrent()
+
+    val sessionB =
+      shared.session(scopeB, dispatcher, initialPostIndex = 1, initialPostId = "post-2")
+    sessionB.visit("post-2", 1)
+    runCurrent()
+    scopeA.cancel()
+    sessionA.onClear {}
+    runCurrent()
+
+    assertEquals(setOf("post-1", "post-2"), shared.activeReaderPost.openedPostIds.value)
+
+    shared.activeReaderPost.unpinPosts(setOf("post-2"))
+    assertEquals(setOf("post-1"), shared.activeReaderPost.openedPostIds.value)
+    assertEquals(setOf("post-1"), shared.activeReaderPost.allPinnedPostIds())
+
+    shared.selectedPost.updateSelectedPost(index = 0, postId = "post-1", scrollOffset = 0)
+
+    scopeB.cancel()
+    sessionB.onClear {}
+    runCurrent()
+
+    assertEquals(setOf("post-1"), shared.activeReaderPost.pendingExitPostIds.value)
+    assertEquals(
+      SelectedPost(index = 0, id = "post-1", scrollOffset = 0),
+      shared.selectedPost.selectedPost.value,
+    )
+  }
+
   private class SharedReaderObservables {
     val activeReaderPost = ObservableActiveReaderPost()
     val selectedPost = ObservableSelectedPost()

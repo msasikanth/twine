@@ -27,6 +27,9 @@ interface Source {
   val sourceType: SourceType
   val pinnedAt: Instant?
   val pinnedPosition: Double
+  val position: Double
+    get() = 0.0
+
   val isDeleted: Boolean
 }
 

@@ -21,7 +21,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -32,9 +31,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
@@ -45,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -56,17 +56,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.paging.LoadState
-import androidx.paging.compose.LazyPagingItems
-import androidx.paging.compose.itemKey
+import androidx.compose.ui.zIndex
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
@@ -83,6 +82,8 @@ import dev.sasikanth.rss.reader.resources.icons.Edit
 import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
 import dev.sasikanth.rss.reader.resources.icons.MonitorHeart
 import dev.sasikanth.rss.reader.resources.icons.NewGroup
+import dev.sasikanth.rss.reader.resources.icons.Pin
+import dev.sasikanth.rss.reader.resources.icons.PinFilled
 import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.Tune
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -93,7 +94,6 @@ import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.SidebarExpansionSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.sidebarChildReveal
-import dev.sasikanth.rss.reader.utils.bottomPaddingOfSourceItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -101,19 +101,22 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.actionAddTo
 import twine.shared.generated.resources.actionMoveTo
+import twine.shared.generated.resources.actionPin
 import twine.shared.generated.resources.actionRename
 import twine.shared.generated.resources.actionSelect
 import twine.shared.generated.resources.actionUngroup
+import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.allFeeds
 import twine.shared.generated.resources.buttonAddFeed
 import twine.shared.generated.resources.edit
 import twine.shared.generated.resources.feedHealthTitle
 import twine.shared.generated.resources.feedOptionRemove
-import twine.shared.generated.resources.feedsFilterHideGrouped
+import twine.shared.generated.resources.feedsBottomBarNewGroup
 import twine.shared.generated.resources.feedsFilterSectionTitle
 import twine.shared.generated.resources.feedsFilterUnreadOnly
 import twine.shared.generated.resources.feedsNoUnread
 import twine.shared.generated.resources.feedsSortAlphabetical
+import twine.shared.generated.resources.feedsSortCustom
 import twine.shared.generated.resources.feedsSortLatest
 import twine.shared.generated.resources.feedsSortOldest
 import twine.shared.generated.resources.feedsSortSectionTitle
@@ -148,23 +151,23 @@ internal fun AllFeedsHeader(
   visibleFeedsCount: Int,
   feedsSortOrder: FeedsOrderBy,
   hideFeedsWithoutUnreadPosts: Boolean,
-  hideGroupedFeeds: Boolean,
   onFeedsSortChange: (FeedsOrderBy) -> Unit,
   onHideFeedsWithoutUnreadPostsChange: (Boolean) -> Unit,
-  onHideGroupedFeedsChange: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  groupsCount: Int = 0,
   issueFeedsCount: Int = 0,
   onFeedHealthClick: (() -> Unit)? = null,
   showAddButton: Boolean = true,
   onAddNewFeedClick: (() -> Unit)? = null,
+  onCreateNewGroupClick: (() -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   Row(
-    modifier =
-      Modifier.then(modifier).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp),
+    modifier = modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     var showSortDropdown by remember { mutableStateOf(false) }
+    var showAddDropdown by remember { mutableStateOf(false) }
     val allFeedsLabel = stringResource(Res.string.allFeeds)
 
     Column(
@@ -187,7 +190,11 @@ internal fun AllFeedsHeader(
       )
     }
 
-    AnimatedVisibility(visible = feedsCount > 0, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(
+      visible = feedsCount > 0 || groupsCount > 0 || hideFeedsWithoutUnreadPosts,
+      enter = fadeIn(),
+      exit = fadeOut(),
+    ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.requiredWidth(12.dp))
 
@@ -195,7 +202,7 @@ internal fun AllFeedsHeader(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          if (onFeedHealthClick != null) {
+          if (onFeedHealthClick != null && feedsCount > 0) {
             Box {
               CircularIconButton(
                 icon = TwineIcons.MonitorHeart,
@@ -236,6 +243,7 @@ internal fun AllFeedsHeader(
                 .forEach { sortOrder ->
                   val label =
                     when (sortOrder) {
+                      FeedsOrderBy.Custom -> stringResource(Res.string.feedsSortCustom)
                       FeedsOrderBy.Latest -> stringResource(Res.string.feedsSortLatest)
                       FeedsOrderBy.Oldest -> stringResource(Res.string.feedsSortOldest)
                       FeedsOrderBy.Alphabetical -> stringResource(Res.string.feedsSortAlphabetical)
@@ -269,16 +277,6 @@ internal fun AllFeedsHeader(
                   showSortDropdown = false
                 },
               )
-
-              DropdownMenuItem(
-                selected = hideGroupedFeeds,
-                text = stringResource(Res.string.feedsFilterHideGrouped),
-                trailingIcon = if (hideGroupedFeeds) TwineIcons.Check else null,
-                onClick = {
-                  onHideGroupedFeedsChange(!hideGroupedFeeds)
-                  showSortDropdown = false
-                },
-              )
             }
           }
         }
@@ -288,14 +286,48 @@ internal fun AllFeedsHeader(
     if (showAddButton) {
       Spacer(Modifier.width(12.dp))
 
-      CircularIconButton(
-        icon = TwineIcons.Add,
-        label = stringResource(Res.string.buttonAddFeed),
-        backgroundColor = AppTheme.colorScheme.inverseSurface,
-        contentColor = AppTheme.colorScheme.inverseOnSurface,
-        borderColor = Color.Transparent,
-        onClick = { onAddNewFeedClick?.invoke() },
-      )
+      Box {
+        CircularIconButton(
+          icon = TwineIcons.Add,
+          label = stringResource(Res.string.buttonAddFeed),
+          backgroundColor = AppTheme.colorScheme.inverseSurface,
+          contentColor = AppTheme.colorScheme.inverseOnSurface,
+          borderColor = Color.Transparent,
+          onClick = {
+            if (onCreateNewGroupClick != null) {
+              showAddDropdown = true
+            } else {
+              onAddNewFeedClick?.invoke()
+            }
+          },
+        )
+
+        if (onCreateNewGroupClick != null) {
+          DropdownMenu(
+            modifier = Modifier.widthIn(min = 148.dp),
+            expanded = showAddDropdown,
+            onDismissRequest = { showAddDropdown = false },
+          ) {
+            DropdownMenuItem(
+              text = stringResource(Res.string.buttonAddFeed),
+              leadingIcon = TwineIcons.Add,
+              onClick = {
+                showAddDropdown = false
+                onAddNewFeedClick?.invoke()
+              },
+            )
+
+            DropdownMenuItem(
+              text = stringResource(Res.string.feedsBottomBarNewGroup),
+              leadingIcon = TwineIcons.NewGroup,
+              onClick = {
+                showAddDropdown = false
+                onCreateNewGroupClick()
+              },
+            )
+          }
+        }
+      }
     }
   }
 }
@@ -303,6 +335,7 @@ internal fun AllFeedsHeader(
 @Composable
 private fun ColumnScope.FeedDropdownMenuItems(
   feed: Feed,
+  onPinClick: (Source) -> Unit,
   onMarkAsReadClick: (Source) -> Unit,
   onAddToGroupClick: ((Source) -> Unit)?,
   onMoveToGroupClick: (() -> Unit)?,
@@ -312,6 +345,16 @@ private fun ColumnScope.FeedDropdownMenuItems(
   onRemoveSourceClick: (Source) -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val isPinned = feed.pinnedAt != null
+  DropdownMenuItem(
+    text = stringResource(if (isPinned) Res.string.actionUnpin else Res.string.actionPin),
+    leadingIcon = if (isPinned) TwineIcons.PinFilled else TwineIcons.Pin,
+    onClick = {
+      onPinClick(feed)
+      onDismiss()
+    },
+  )
+
   DropdownMenuItem(
     text = stringResource(Res.string.markAllAsRead),
     leadingIcon = TwineIcons.MarkAllAsRead,
@@ -481,6 +524,17 @@ internal class GroupExpansionMotionState(initialExpandedIds: Set<String>) {
       initialExpanded.remove(groupId)
     }
 
+    val emptiedIds =
+      (progressByGroup.keys + cachedFeedsByGroup.keys + initialExpanded).filter { groupId ->
+        groupId !in activeExpandableIds
+      }
+    emptiedIds.forEach { groupId ->
+      jobsByGroup.remove(groupId)?.cancel()
+      progressByGroup.remove(groupId)
+      cachedFeedsByGroup.remove(groupId)
+      initialExpanded.remove(groupId)
+    }
+
     expandedGroupIds.forEach { groupId ->
       if (groupId !in activeExpandableIds) return@forEach
       val liveFeeds = expandedGroupFeeds[groupId] ?: return@forEach
@@ -505,7 +559,7 @@ internal class GroupExpansionMotionState(initialExpandedIds: Set<String>) {
 
     val collapsingIds =
       (progressByGroup.keys + initialExpanded).filter { groupId ->
-        groupId !in expandedGroupIds || groupId !in activeExpandableIds
+        groupId in activeExpandableIds && groupId !in expandedGroupIds
       }
     collapsingIds.forEach { groupId ->
       initialExpanded.remove(groupId)
@@ -532,267 +586,359 @@ internal class GroupExpansionMotionState(initialExpandedIds: Set<String>) {
   }
 }
 
+@androidx.compose.runtime.Immutable
+internal data class SourcesTreeActions(
+  val onSourceClick: (Source) -> Unit,
+  val onToggleGroupExpanded: (String) -> Unit,
+  val onToggleSourceSelection: (Source, String?) -> Unit,
+  val onPinClick: (Source) -> Unit,
+  val onFeedEditClick: (Feed) -> Unit,
+  val onRenameGroupClick: (FeedGroup) -> Unit,
+  val onAddToGroupClick: (Source) -> Unit,
+  val onMoveToGroupClick: (Feed, String) -> Unit,
+  val onUngroupFeedClick: (feedId: String, groupId: String) -> Unit,
+  val onRemoveSourceClick: (Source) -> Unit,
+  val onMarkAsReadClick: (Source) -> Unit,
+)
+
 internal fun LazyListScope.allSources(
-  feedGroups: List<FeedGroup>,
+  slots: List<DrawerSourceSlot>,
   expandedGroupIds: Set<String>,
-  expandedGroupFeeds: Map<String, List<Feed>>,
   groupExpansionMotionState: GroupExpansionMotionState,
-  feeds: LazyPagingItems<Feed>,
+  treeReorderController: SourcesTreeReorderController,
   hideFeedsWithoutUnreadPosts: Boolean,
   selectedSourceIds: Set<String>,
   activeSource: Source?,
   canShowUnreadPostsCount: Boolean,
   isInMultiSelectMode: Boolean,
+  canDragSources: Boolean,
+  actions: SourcesTreeActions,
   suppressPlacementAnimations: Boolean = false,
   haptic: HapticFeedback? = null,
-  onSourceClick: (Source) -> Unit,
-  onToggleGroupExpanded: (String) -> Unit,
-  onToggleSourceSelection: (Source, String?) -> Unit,
-  onPinClick: (Source) -> Unit,
-  onFeedEditClick: (Feed) -> Unit,
-  onRenameGroupClick: (FeedGroup) -> Unit,
-  onAddToGroupClick: (Source) -> Unit,
-  onMoveToGroupClick: (Feed, String) -> Unit,
-  onUngroupFeedClick: (feedId: String, groupId: String) -> Unit,
-  onRemoveSourceClick: (Source) -> Unit,
-  onMarkAsReadClick: (Source) -> Unit,
 ) {
-  feedGroups.forEachIndexed { groupIndex, group ->
-    val canExpand = group.feedIds.isNotEmpty()
-    val isExpanded = canExpand && group.id in expandedGroupIds
+  val allowDrag = canDragSources && !isInMultiSelectMode
 
-    item(key = "Group:${group.id}", contentType = "FeedGroupItem") {
-      val itemPlacementSpec =
-        if (suppressPlacementAnimations || groupExpansionMotionState.isAnimating) {
-          null
-        } else {
-          SourceItemPlacementSpec
-        }
-      val targetBottomPadding =
-        if (isExpanded) {
-          2.dp
-        } else {
-          bottomPaddingOfSourceItem(groupIndex, feedGroups.size)
-        }
-      val bottomPadding by
-        animateDpAsState(
-          targetValue = targetBottomPadding,
-          animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
+  items(items = slots, key = { it.lazyKey }, contentType = { it.contentType }) { slot ->
+    val resolvedHaptic = haptic ?: LocalHapticFeedback.current
+    val actionButtonModifier =
+      remember(treeReorderController) { Modifier.sourceTreeActionButton(treeReorderController) }
+    DisposableEffect(slot.lazyKey, treeReorderController) {
+      onDispose { treeReorderController.removeItemCoordinates(slot.lazyKey) }
+    }
+    val isDragging = treeReorderController.isDragging(slot.lazyKey)
+    val isSettling = treeReorderController.isSettling(slot.lazyKey)
+    val itemPlacementSpec =
+      if (
+        suppressPlacementAnimations ||
+          groupExpansionMotionState.isAnimating ||
+          treeReorderController.isDraggingSource
+      ) {
+        null
+      } else {
+        SourceItemPlacementSpec
+      }
+
+    val motionModifier =
+      Modifier.zIndex(if (isDragging || isSettling) 1f else 0f)
+        .graphicsLayer { translationY = treeReorderController.translationYFor(slot.lazyKey) }
+        .then(
+          if (isDragging || isSettling) {
+            Modifier
+          } else {
+            Modifier.animateItem(
+              fadeInSpec =
+                if (slot is DrawerSourceSlot.GroupFeed) null else FloatingEnterEffectSpec,
+              placementSpec = itemPlacementSpec,
+              fadeOutSpec = FloatingExitEffectSpec,
+            )
+          }
         )
 
+    when (slot) {
+      is DrawerSourceSlot.Group -> {
+        val group = slot.group
+        val canExpand = group.feedIds.isNotEmpty()
+        val isExpanded =
+          canExpand &&
+            group.id in expandedGroupIds &&
+            group.id != treeReorderController.temporarilyCollapsedGroupId
+        val isDropTarget = treeReorderController.hoveredDropGroupId == group.id
+
+        FeedGroupItem(
+          feedGroup = group,
+          canShowUnreadPostsCount = canShowUnreadPostsCount,
+          isInMultiSelectMode = isInMultiSelectMode,
+          selected =
+            if (isInMultiSelectMode) {
+              selectedSourceIds.contains(group.id)
+            } else {
+              activeSource?.id == group.id
+            },
+          onFeedGroupSelect = { actions.onToggleSourceSelection(it, null) },
+          onFeedGroupClick = actions.onSourceClick,
+          isExpanded = isExpanded,
+          canExpand = canExpand,
+          hasVisibleChildren = slot.hasVisibleChildren,
+          expansionProgress = {
+            if (slot.hasVisibleChildren && !isDragging) {
+              groupExpansionMotionState.progressOf(groupId = group.id, isExpanded = isExpanded)
+            } else {
+              0f
+            }
+          },
+          isDragging = isDragging,
+          isDropTarget = isDropTarget,
+          enableLongPressSelection = !allowDrag,
+          actionButtonModifier = actionButtonModifier,
+          onToggleExpand = {
+            groupExpansionMotionState.beginTransition()
+            actions.onToggleGroupExpanded(group.id)
+          },
+          haptic = resolvedHaptic,
+          modifier =
+            motionModifier
+              .sourceTreeItemBounds(key = slot.lazyKey, controller = treeReorderController)
+              .padding(
+                start = 8.dp,
+                top = 4.dp,
+                end = 8.dp,
+                bottom = if (slot.hasVisibleChildren) 0.dp else 4.dp,
+              ),
+          dropdownMenuContent = { onDismiss ->
+            val isPinned = group.pinnedAt != null
+            DropdownMenuItem(
+              text = stringResource(if (isPinned) Res.string.actionUnpin else Res.string.actionPin),
+              leadingIcon = if (isPinned) TwineIcons.PinFilled else TwineIcons.Pin,
+              onClick = {
+                actions.onPinClick(group)
+                onDismiss()
+              },
+            )
+
+            DropdownMenuItem(
+              text = stringResource(Res.string.markAllAsRead),
+              leadingIcon = TwineIcons.MarkAllAsRead,
+              enabled = group.numberOfUnreadPosts > 0,
+              onClick = {
+                actions.onMarkAsReadClick(group)
+                onDismiss()
+              },
+            )
+
+            DropdownMenuItem(
+              text = stringResource(Res.string.actionRename),
+              leadingIcon = TwineIcons.Edit,
+              onClick = {
+                actions.onRenameGroupClick(group)
+                onDismiss()
+              },
+            )
+
+            DropdownMenuItem(
+              text = stringResource(Res.string.actionSelect),
+              leadingIcon = TwineIcons.Check,
+              onClick = {
+                actions.onToggleSourceSelection(group, null)
+                onDismiss()
+              },
+            )
+
+            DropdownMenuDivider()
+
+            DropdownMenuItem(
+              text = stringResource(Res.string.feedOptionRemove),
+              leadingIcon = TwineIcons.RemoveFeed,
+              onClick = {
+                actions.onRemoveSourceClick(group)
+                onDismiss()
+              },
+            )
+          },
+        )
+      }
+
+      is DrawerSourceSlot.GroupFeed -> {
+        val feed = slot.feed
+        val groupId = slot.groupId
+        val isExpanded =
+          groupId in expandedGroupIds &&
+            groupId != treeReorderController.temporarilyCollapsedGroupId
+
+        FeedListItem(
+          feed = feed,
+          canShowUnreadPostsCount = canShowUnreadPostsCount,
+          isInMultiSelectMode = isInMultiSelectMode,
+          isFeedSelected =
+            if (isInMultiSelectMode) {
+              selectedSourceIds.contains(feed.id)
+            } else {
+              activeSource?.id == feed.id
+            },
+          onFeedClick = actions.onSourceClick,
+          onFeedSelect = { actions.onToggleSourceSelection(it, groupId) },
+          onSyncErrorClick = actions.onFeedEditClick,
+          isInExpandedGroup = true,
+          isLastInExpandedGroup = slot.isLastInGroup,
+          isDragging = isDragging,
+          enableLongPressSelection = !allowDrag,
+          actionButtonModifier = actionButtonModifier,
+          haptic = resolvedHaptic,
+          modifier =
+            motionModifier
+              .sourceTreeItemBounds(key = slot.lazyKey, controller = treeReorderController)
+              .padding(bottom = if (slot.isLastInGroup) 4.dp else 0.dp)
+              .sidebarChildReveal {
+                if (isDragging || isSettling) {
+                  1f
+                } else {
+                  groupExpansionMotionState.progressOf(groupId = groupId, isExpanded = isExpanded)
+                }
+              }
+              .padding(horizontal = 8.dp),
+          dropdownMenuContent = { onDismiss ->
+            FeedDropdownMenuItems(
+              feed = feed,
+              onPinClick = actions.onPinClick,
+              onMarkAsReadClick = actions.onMarkAsReadClick,
+              onAddToGroupClick = null,
+              onMoveToGroupClick = { actions.onMoveToGroupClick(feed, groupId) },
+              onUngroupClick = { actions.onUngroupFeedClick(feed.id, groupId) },
+              onFeedEditClick = actions.onFeedEditClick,
+              onToggleSourceSelection = { actions.onToggleSourceSelection(it, groupId) },
+              onRemoveSourceClick = actions.onRemoveSourceClick,
+              onDismiss = onDismiss,
+            )
+          },
+        )
+      }
+
+      is DrawerSourceSlot.RootFeed -> {
+        val feed = slot.feed
+
+        FeedListItem(
+          feed = feed,
+          canShowUnreadPostsCount = canShowUnreadPostsCount,
+          isInMultiSelectMode = isInMultiSelectMode,
+          isFeedSelected =
+            if (isInMultiSelectMode) {
+              selectedSourceIds.contains(feed.id)
+            } else {
+              activeSource?.id == feed.id
+            },
+          onFeedClick = actions.onSourceClick,
+          onFeedSelect = { actions.onToggleSourceSelection(it, null) },
+          onSyncErrorClick = actions.onFeedEditClick,
+          isDragging = isDragging,
+          enableLongPressSelection = !allowDrag,
+          actionButtonModifier = actionButtonModifier,
+          haptic = resolvedHaptic,
+          modifier =
+            motionModifier
+              .sourceTreeItemBounds(key = slot.lazyKey, controller = treeReorderController)
+              .padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
+          dropdownMenuContent = { onDismiss ->
+            FeedDropdownMenuItems(
+              feed = feed,
+              onPinClick = actions.onPinClick,
+              onMarkAsReadClick = actions.onMarkAsReadClick,
+              onAddToGroupClick = actions.onAddToGroupClick,
+              onMoveToGroupClick = null,
+              onUngroupClick = null,
+              onFeedEditClick = actions.onFeedEditClick,
+              onToggleSourceSelection = { actions.onToggleSourceSelection(it, null) },
+              onRemoveSourceClick = actions.onRemoveSourceClick,
+              onDismiss = onDismiss,
+            )
+          },
+        )
+      }
+    }
+  }
+
+  if (slots.isEmpty() && hideFeedsWithoutUnreadPosts) {
+    item(key = "NoUnreadFeeds", contentType = "NoUnreadFeeds") { NoUnreadFeeds() }
+  }
+
+  val collapsedSpacerHeightPx = treeReorderController.collapsedGroupSpacerHeightPx
+  if (collapsedSpacerHeightPx > 0) {
+    item(key = "CollapsedGroupDragSpacer", contentType = "Spacer") {
+      val spacerHeight = with(LocalDensity.current) { collapsedSpacerHeightPx.toDp() }
+      Spacer(Modifier.fillMaxWidth().height(spacerHeight))
+    }
+  }
+}
+
+@Composable
+internal fun OffscreenDraggedSourceOverlay(
+  slot: DrawerSourceSlot,
+  expandedGroupIds: Set<String>,
+  treeReorderController: SourcesTreeReorderController,
+  canShowUnreadPostsCount: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  val overlayModifier =
+    modifier.zIndex(2f).graphicsLayer {
+      translationY = treeReorderController.offscreenOverlayTranslationY()
+    }
+
+  when (slot) {
+    is DrawerSourceSlot.Group -> {
+      val group = slot.group
+      val canExpand = group.feedIds.isNotEmpty()
+      val isExpanded =
+        canExpand &&
+          group.id in expandedGroupIds &&
+          group.id != treeReorderController.temporarilyCollapsedGroupId
       FeedGroupItem(
         feedGroup = group,
         canShowUnreadPostsCount = canShowUnreadPostsCount,
-        isInMultiSelectMode = isInMultiSelectMode,
-        selected =
-          if (isInMultiSelectMode) {
-            selectedSourceIds.contains(group.id)
-          } else {
-            activeSource?.id == group.id
-          },
-        onFeedGroupSelect = { onToggleSourceSelection(it, null) },
-        onFeedGroupClick = onSourceClick,
-        onPinClick = onPinClick,
+        isInMultiSelectMode = false,
+        selected = false,
+        onFeedGroupSelect = {},
+        onFeedGroupClick = {},
         isExpanded = isExpanded,
         canExpand = canExpand,
-        onToggleExpand = {
-          groupExpansionMotionState.beginTransition()
-          onToggleGroupExpanded(group.id)
-        },
-        haptic = haptic ?: LocalHapticFeedback.current,
-        modifier =
-          Modifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = bottomPadding)
-            .animateItem(
-              fadeInSpec = FloatingEnterEffectSpec,
-              placementSpec = itemPlacementSpec,
-              fadeOutSpec = FloatingExitEffectSpec,
-            ),
-        dropdownMenuContent = { onDismiss ->
-          DropdownMenuItem(
-            text = stringResource(Res.string.markAllAsRead),
-            leadingIcon = TwineIcons.MarkAllAsRead,
-            enabled = group.numberOfUnreadPosts > 0,
-            onClick = {
-              onMarkAsReadClick(group)
-              onDismiss()
-            },
-          )
-
-          DropdownMenuItem(
-            text = stringResource(Res.string.actionRename),
-            leadingIcon = TwineIcons.Edit,
-            onClick = {
-              onRenameGroupClick(group)
-              onDismiss()
-            },
-          )
-
-          DropdownMenuItem(
-            text = stringResource(Res.string.actionSelect),
-            leadingIcon = TwineIcons.Check,
-            onClick = {
-              onToggleSourceSelection(group, null)
-              onDismiss()
-            },
-          )
-
-          DropdownMenuDivider()
-
-          DropdownMenuItem(
-            text = stringResource(Res.string.feedOptionRemove),
-            leadingIcon = TwineIcons.RemoveFeed,
-            onClick = {
-              onRemoveSourceClick(group)
-              onDismiss()
-            },
-          )
-        },
+        isDragging = true,
+        enableLongPressSelection = false,
+        onToggleExpand = {},
+        dropdownMenuContent = {},
+        modifier = overlayModifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
       )
     }
 
-    val groupFeeds =
-      groupExpansionMotionState.feedsForGroup(
-        groupId = group.id,
-        isExpanded = isExpanded,
-        liveFeeds = expandedGroupFeeds[group.id],
-      )
-    if (groupFeeds.isNotEmpty()) {
-      items(
-        items = groupFeeds,
-        key = { feed -> "GroupFeed:${group.id}:${feed.id}" },
-        contentType = { "FeedListItem" },
-      ) { feed ->
-        val itemPlacementSpec =
-          if (suppressPlacementAnimations || groupExpansionMotionState.isAnimating) {
-            null
-          } else {
-            SourceItemPlacementSpec
-          }
-        FeedListItem(
-          feed = feed,
-          canShowUnreadPostsCount = canShowUnreadPostsCount,
-          isInMultiSelectMode = isInMultiSelectMode,
-          isFeedSelected =
-            if (isInMultiSelectMode) {
-              selectedSourceIds.contains(feed.id)
-            } else {
-              activeSource?.id == feed.id
-            },
-          onFeedClick = onSourceClick,
-          onFeedSelect = { onToggleSourceSelection(it, group.id) },
-          onPinClick = onPinClick,
-          onSyncErrorClick = onFeedEditClick,
-          haptic = haptic ?: LocalHapticFeedback.current,
-          modifier =
-            Modifier.sidebarChildReveal {
-                groupExpansionMotionState.progressOf(groupId = group.id, isExpanded = isExpanded)
-              }
-              .padding(start = 36.dp, top = 2.dp, end = 8.dp, bottom = 2.dp)
-              .animateItem(
-                fadeInSpec = null,
-                placementSpec = itemPlacementSpec,
-                fadeOutSpec = FloatingExitEffectSpec,
-              ),
-          dropdownMenuContent = { onDismiss ->
-            FeedDropdownMenuItems(
-              feed = feed,
-              onMarkAsReadClick = onMarkAsReadClick,
-              onAddToGroupClick = null,
-              onMoveToGroupClick = { onMoveToGroupClick(feed, group.id) },
-              onUngroupClick = { onUngroupFeedClick(feed.id, group.id) },
-              onFeedEditClick = onFeedEditClick,
-              onToggleSourceSelection = { onToggleSourceSelection(it, group.id) },
-              onRemoveSourceClick = onRemoveSourceClick,
-              onDismiss = onDismiss,
-            )
-          },
-        )
-      }
-    }
-  }
-
-  if (feedGroups.isNotEmpty() && feeds.itemCount > 0) {
-    item(key = "SourcesSeparator", contentType = "Separator") {
-      val itemPlacementSpec =
-        if (suppressPlacementAnimations || groupExpansionMotionState.isAnimating) {
-          null
-        } else {
-          SourceItemPlacementSpec
-        }
-      Spacer(
-        Modifier.requiredHeight(8.dp)
-          .animateItem(
-            fadeInSpec = FloatingEnterEffectSpec,
-            placementSpec = itemPlacementSpec,
-            fadeOutSpec = FloatingExitEffectSpec,
-          )
+    is DrawerSourceSlot.GroupFeed -> {
+      FeedListItem(
+        feed = slot.feed,
+        canShowUnreadPostsCount = canShowUnreadPostsCount,
+        isInMultiSelectMode = false,
+        isFeedSelected = false,
+        onFeedClick = {},
+        onFeedSelect = {},
+        onSyncErrorClick = {},
+        isInExpandedGroup = true,
+        isLastInExpandedGroup = slot.isLastInGroup,
+        isDragging = true,
+        enableLongPressSelection = false,
+        dropdownMenuContent = {},
+        modifier = overlayModifier.padding(start = 8.dp, top = 0.dp, end = 8.dp, bottom = 0.dp),
       )
     }
-  }
 
-  if (feeds.itemCount > 0) {
-    items(
-      count = feeds.itemCount,
-      key = feeds.itemKey { "Feed:${it.id}" },
-      contentType = { "FeedListItem" },
-    ) { index ->
-      val feed = feeds[index]
-      if (feed != null) {
-        val itemPlacementSpec =
-          if (suppressPlacementAnimations || groupExpansionMotionState.isAnimating) {
-            null
-          } else {
-            SourceItemPlacementSpec
-          }
-        val bottomPadding = bottomPaddingOfSourceItem(index, feeds.itemCount)
-
-        FeedListItem(
-          feed = feed,
-          canShowUnreadPostsCount = canShowUnreadPostsCount,
-          isInMultiSelectMode = isInMultiSelectMode,
-          isFeedSelected =
-            if (isInMultiSelectMode) {
-              selectedSourceIds.contains(feed.id)
-            } else {
-              activeSource?.id == feed.id
-            },
-          onFeedClick = onSourceClick,
-          onFeedSelect = { onToggleSourceSelection(it, null) },
-          onPinClick = onPinClick,
-          onSyncErrorClick = onFeedEditClick,
-          haptic = haptic ?: LocalHapticFeedback.current,
-          modifier =
-            Modifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = bottomPadding)
-              .animateItem(
-                fadeInSpec = FloatingEnterEffectSpec,
-                placementSpec = itemPlacementSpec,
-                fadeOutSpec = FloatingExitEffectSpec,
-              ),
-          dropdownMenuContent = { onDismiss ->
-            FeedDropdownMenuItems(
-              feed = feed,
-              onMarkAsReadClick = onMarkAsReadClick,
-              onAddToGroupClick = onAddToGroupClick,
-              onMoveToGroupClick = null,
-              onUngroupClick = null,
-              onFeedEditClick = onFeedEditClick,
-              onToggleSourceSelection = { onToggleSourceSelection(it, null) },
-              onRemoveSourceClick = onRemoveSourceClick,
-              onDismiss = onDismiss,
-            )
-          },
-        )
-      }
+    is DrawerSourceSlot.RootFeed -> {
+      FeedListItem(
+        feed = slot.feed,
+        canShowUnreadPostsCount = canShowUnreadPostsCount,
+        isInMultiSelectMode = false,
+        isFeedSelected = false,
+        onFeedClick = {},
+        onFeedSelect = {},
+        onSyncErrorClick = {},
+        isDragging = true,
+        enableLongPressSelection = false,
+        dropdownMenuContent = {},
+        modifier = overlayModifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
+      )
     }
-  }
-
-  if (
-    feedGroups.isEmpty() &&
-      feeds.itemCount == 0 &&
-      hideFeedsWithoutUnreadPosts &&
-      feeds.loadState.refresh is LoadState.NotLoading
-  ) {
-    item(key = "NoUnreadFeeds", contentType = "NoUnreadFeeds") { NoUnreadFeeds() }
   }
 }
 

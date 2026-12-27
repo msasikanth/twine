@@ -294,7 +294,9 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
           }
 
           // Pagination Dots
-          PaginationDots(index = index, count = count)
+          if (count > 1) {
+            PaginationDots(index = index, count = count)
+          }
         }
       }
 
@@ -366,6 +368,8 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
 
   @Composable
   private fun PaginationDots(index: Int, count: Int) {
+    if (count <= 1) return
+
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
       for (i in 0 until minOf(count, 5)) {
@@ -392,6 +396,7 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
         Image(
           provider = ImageProvider(R.drawable.ic_newsstand),
           contentDescription = null,
+          colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurface),
           modifier = GlanceModifier.size(48.dp),
         )
         Spacer(GlanceModifier.height(8.dp))

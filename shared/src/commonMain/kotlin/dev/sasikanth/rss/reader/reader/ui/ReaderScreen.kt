@@ -92,6 +92,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -1565,13 +1566,11 @@ internal fun ReaderScreen(
             val layoutDirection = LocalLayoutDirection.current
             val sizeClass = LocalWindowSizeClass.current
             val readerContentMaxWidth =
-              if (
-                sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-              ) {
-                960.dp
-              } else {
-                700.dp
-              }
+              resolveReaderContentMaxWidth(
+                isExpandedBreakpoint =
+                  sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND),
+                isTwoPane = isTwoPane,
+              )
 
             val topInset = paddingValues.calculateTopPadding()
             val panelBottomInset = readerActionsPanelBottomInset()
@@ -2321,6 +2320,13 @@ private fun rememberWatchVideoHandler(onPauseAudio: () -> Unit): (String, Boolea
     }
   }
 }
+
+internal fun resolveReaderContentMaxWidth(isExpandedBreakpoint: Boolean, isTwoPane: Boolean): Dp =
+  if (!isTwoPane && isExpandedBreakpoint) {
+    960.dp
+  } else {
+    700.dp
+  }
 
 private sealed interface ReaderSeedResolution {
   data class Resolved(val color: Color?) : ReaderSeedResolution

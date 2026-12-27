@@ -86,6 +86,7 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
@@ -218,6 +219,7 @@ private fun PinnedSourceItem(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val canvasColorProvider = LocalEdgeFadeSurfaceColor.current
   val targetSelectionAlpha = if (selected) 1f else 0f
   val initialSelectionAlpha = remember { targetSelectionAlpha }
   var hasSelectionTransitioned by remember { mutableStateOf(false) }
@@ -270,7 +272,7 @@ private fun PinnedSourceItem(
                       inset = halfStroke,
                     )
                   onDrawWithContent {
-                    drawOutline(outline, colorScheme.backdrop)
+                    drawOutline(outline, canvasColorProvider?.invoke() ?: colorScheme.backdrop)
                     drawContent()
                     drawPath(
                       path = borderPath,
@@ -311,7 +313,10 @@ private fun PinnedSourceItem(
               modifier =
                 Modifier.requiredSize(20.dp)
                   .drawBehind {
-                    drawCircle(color = colorScheme.backdrop, radius = 11.dp.toPx())
+                    drawCircle(
+                      color = canvasColorProvider?.invoke() ?: colorScheme.backdrop,
+                      radius = 11.dp.toPx(),
+                    )
                     drawCircle(color = colorScheme.inverseSurface)
                   }
                   .semantics {

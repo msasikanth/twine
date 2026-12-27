@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.app
 
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -84,7 +85,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -134,6 +137,7 @@ import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.highlights.HighlightsViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
+import dev.sasikanth.rss.reader.home.ui.ReaderExitDecision
 import dev.sasikanth.rss.reader.home.ui.isFeaturedSectionSupported
 import dev.sasikanth.rss.reader.main.ui.KeyboardShortcutsSheet
 import dev.sasikanth.rss.reader.main.ui.MainDestination
@@ -186,6 +190,7 @@ import dev.sasikanth.rss.reader.ui.lightAppColorScheme
 import dev.sasikanth.rss.reader.ui.rememberAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
 import dev.sasikanth.rss.reader.ui.rememberDynamicColorState
+import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.utils.EscapeKeyNavigationEventInput
 import dev.sasikanth.rss.reader.utils.ExternalUriHandler
@@ -507,6 +512,53 @@ fun App(
             }
           }
         }
+      val onReaderExitDecision: (ReaderExitDecision, FromScreen) -> Unit =
+        remember(navigator, currentShowReaderView, isTwoPaneActive, foldablePaneHostState) {
+          { decision, targetFromScreen ->
+            if (decision !is ReaderExitDecision.KeepCurrent && isTwoPaneActive.value) {
+              val currentReader = navigator.backStack.lastOrNull() as? Screen.Reader
+              if (
+                currentReader != null &&
+                  readerMatchesExitingList(
+                    readerFromScreen = currentReader.readerScreenArgs.fromScreen,
+                    targetFromScreen = targetFromScreen,
+                  )
+              ) {
+                when (decision) {
+                  ReaderExitDecision.KeepCurrent -> Unit
+                  ReaderExitDecision.CloseReader -> {
+                    foldablePaneHostState.isAutoSelectedReader = false
+                    navigator.goBack()
+                  }
+                  is ReaderExitDecision.AdvanceTo -> {
+                    if (currentShowReaderView.value) {
+                      foldablePaneHostState.isAutoSelectedReader = true
+                      val nextArgs =
+                        ReaderScreenArgs(
+                          postIndex = decision.index,
+                          postId = decision.post.id,
+                          fromScreen = targetFromScreen,
+                          isAutoSelected = true,
+                        )
+                      val nextToken =
+                        if (currentReader.readerScreenArgs == nextArgs) {
+                          currentReader.launchToken + 1L
+                        } else {
+                          0L
+                        }
+                      navigator.navigate(
+                        Screen.Reader(readerScreenArgs = nextArgs, launchToken = nextToken)
+                      )
+                    } else {
+                      foldablePaneHostState.isAutoSelectedReader = false
+                      navigator.goBack()
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       val screenModifier = remember { Modifier.fillMaxSize() }
 
       SideEffect(useDarkTheme, onThemeChange) { onThemeChange(useDarkTheme) }
@@ -594,11 +646,23 @@ fun App(
             WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
           )
         val isFloatingPaneLayout = isSplitCapableWindow
-        val navigationWidth =
+        val collapsedNavigationWidth =
           inlineNavigationPaneWidth(
-            isSideNavigationExpanded = isSideNavigationExpanded.value,
+            isSideNavigationExpanded = false,
             hasFloatingPane = isFloatingPaneLayout,
           )
+        val expandedNavigationWidth =
+          inlineNavigationPaneWidth(
+            isSideNavigationExpanded = true,
+            hasFloatingPane = isFloatingPaneLayout,
+          )
+        val navigationWidth =
+          if (isSideNavigationExpanded.value) expandedNavigationWidth else collapsedNavigationWidth
+        val sideNavigationExpansionProgress = remember {
+          Animatable(if (isSideNavigationExpanded.value) 1f else 0f)
+        }
+        val sideNavigationExpansionProgressProvider =
+          remember(sideNavigationExpansionProgress) { { sideNavigationExpansionProgress.value } }
         val hasFloatingDrawerDeck = isSplitCapableWindow && !hasInlineNavigation
         val systemInsetsPadding =
           WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
@@ -796,13 +860,20 @@ fun App(
           }
         val visibleListPaneWidthDp =
           (listPaneSlotWidthDp - startSystemInset).coerceAtLeast(minListPaneContentWidth)
+        val visibleListPaneContentWidthDp =
+          (visibleListPaneWidthDp - navigationPaneWidth).coerceAtLeast(minListPaneContentWidth)
         val listPaneSizeClass =
-          remember(isTwoPane, windowInfo.windowSizeClass, visibleListPaneWidthDp, windowHeight) {
+          remember(
+            isTwoPane,
+            windowInfo.windowSizeClass,
+            visibleListPaneContentWidthDp,
+            windowHeight,
+          ) {
             if (!isTwoPane) {
               windowInfo.windowSizeClass
             } else {
               WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(
-                widthDp = visibleListPaneWidthDp.value,
+                widthDp = visibleListPaneContentWidthDp.value,
                 heightDp = windowHeight.value,
               )
             }
@@ -872,6 +943,7 @@ fun App(
             openCurrentlyPlaying,
             openChangelog,
             isSideNavigationExpanded,
+            sideNavigationExpansionProgressProvider,
             isReaderPaneExpanded,
             listPaneSizeClassState,
             readerPaneSizeClassState,
@@ -880,6 +952,7 @@ fun App(
             isTwoPaneState,
             readerInitialAppearanceState,
             rootWashDimState,
+            onReaderExitDecision,
           ) {
             entryProvider {
               placeholderScreen(
@@ -925,6 +998,7 @@ fun App(
                 openCurrentlyPlaying = openCurrentlyPlaying,
                 screenModifier = screenModifier,
                 isSideNavigationExpanded = isSideNavigationExpanded,
+                sideNavigationExpansionProgress = sideNavigationExpansionProgressProvider,
                 listPaneSizeClass = listPaneSizeClassState,
                 postSharedTransitionsEnabled = postSharedTransitionsEnabledState,
                 isFloatingPaneLayout = isFloatingPaneLayoutState,
@@ -933,6 +1007,7 @@ fun App(
                 foldablePaneHostState = foldablePaneHostState,
                 mainCommandBridge = mainCommandBridge,
                 autoSelectPost = autoSelectPost,
+                onReaderExitDecision = onReaderExitDecision,
               )
 
               freshRssLoginScreen(
@@ -1097,9 +1172,49 @@ fun App(
 
         val halfSpacerPx = with(density) { partitionSpacerSize.roundToPx() } / 2
         val currentHalfSpacerPx by rememberUpdatedState(halfSpacerPx)
-        val currentListPaneWidthLimits by rememberUpdatedState(listPaneWidthLimits)
+        val currentHasInlineNavigation by rememberUpdatedState(hasInlineNavigation)
+        val currentWindowWidth by rememberUpdatedState(windowWidth)
         val currentStartSystemInset by rememberUpdatedState(startSystemInset)
-        val currentNavigationPaneWidth by rememberUpdatedState(navigationPaneWidth)
+        val currentEndSystemInset by rememberUpdatedState(endSystemInset)
+        val currentPartitionSpacerSize by rememberUpdatedState(partitionSpacerSize)
+        val currentCollapsedNavigationWidth by rememberUpdatedState(collapsedNavigationWidth)
+        val currentExpandedNavigationWidth by rememberUpdatedState(expandedNavigationWidth)
+        val currentEffectiveListPaneContentWidth by
+          rememberUpdatedState(effectiveListPaneContentWidth)
+        val currentDensity by rememberUpdatedState(density)
+        val resolveAnimatedNavigationPaneWidth = remember {
+          { progress: Float ->
+            if (currentHasInlineNavigation) {
+              lerp(
+                currentCollapsedNavigationWidth,
+                currentExpandedNavigationWidth,
+                progress.coerceIn(0f, 1f),
+              )
+            } else {
+              0.dp
+            }
+          }
+        }
+        val resolveAnimatedListPaneWidthLimitsPx =
+          remember(minListPaneContentWidth, minReaderPaneWidth) {
+            { navWidth: Dp ->
+              val rangeDp =
+                calculateListPaneWidthRange(
+                  windowWidth = currentWindowWidth,
+                  startSystemInset = currentStartSystemInset,
+                  endSystemInset = currentEndSystemInset,
+                  navigationPaneWidth = navWidth,
+                  partitionSpacerSize = currentPartitionSpacerSize,
+                  minListPaneContentWidth = minListPaneContentWidth,
+                  minReaderPaneWidth = minReaderPaneWidth,
+                )
+              with(currentDensity) {
+                val min = rangeDp.start.roundToPx()
+                val max = rangeDp.endInclusive.roundToPx().coerceAtLeast(min)
+                min..max
+              }
+            }
+          }
         val dividerCenterRef = remember { FloatRef(Float.NaN) }
         val paneExpansionState =
           rememberPaneExpansionState(
@@ -1108,27 +1223,65 @@ fun App(
               if (currentOffset.isNaN()) {
                 delta
               } else {
+                val navWidth =
+                  resolveAnimatedNavigationPaneWidth(sideNavigationExpansionProgress.value)
+                val limits = resolveAnimatedListPaneWidthLimitsPx(navWidth)
                 val target =
                   (currentOffset + delta).coerceIn(
-                    (currentListPaneWidthLimits.first + currentHalfSpacerPx).toFloat(),
-                    (currentListPaneWidthLimits.last + currentHalfSpacerPx).toFloat(),
+                    (limits.first + currentHalfSpacerPx).toFloat(),
+                    (limits.last + currentHalfSpacerPx).toFloat(),
                   )
                 target - currentOffset
               }
             }
           )
+        val syncFirstPaneWidth =
+          remember(paneExpansionState, minListPaneContentWidth, minReaderPaneWidth) {
+            { progress: Float ->
+              val navWidth = resolveAnimatedNavigationPaneWidth(progress)
+              val limits = resolveAnimatedListPaneWidthLimitsPx(navWidth)
+              val paneWidthPx =
+                with(currentDensity) {
+                  val drawerSlotWidthPx = (currentStartSystemInset + navWidth).roundToPx()
+                  val contentWidthPx = currentEffectiveListPaneContentWidth.roundToPx()
+                  calculateAnimatedFirstPaneWidthPx(
+                    drawerSlotWidthPx = drawerSlotWidthPx,
+                    listPaneContentWidthPx = contentWidthPx,
+                    minFirstPaneWidthPx = limits.first,
+                    maxFirstPaneWidthPx = limits.last,
+                  )
+                }
+              paneExpansionState.setFirstPaneWidth(paneWidthPx)
+            }
+          }
+        LaunchedEffect(isSideNavigationExpanded.value, hasInlineNavigation) {
+          val target = if (isSideNavigationExpanded.value) 1f else 0f
+          if (!hasInlineNavigation) {
+            sideNavigationExpansionProgress.snapTo(target)
+            syncFirstPaneWidth(target)
+          } else if (sideNavigationExpansionProgress.value != target) {
+            sideNavigationExpansionProgress.animateTo(
+              targetValue = target,
+              animationSpec = screenTransitionSpring(visibilityThreshold = 0.0005f),
+            ) {
+              syncFirstPaneWidth(value)
+            }
+            syncFirstPaneWidth(target)
+          } else {
+            syncFirstPaneWidth(target)
+          }
+        }
         LaunchedEffect(
+          hasInlineNavigation,
+          isFloatingPaneLayout,
+          windowWidth,
           startSystemInset,
-          navigationPaneWidth,
+          endSystemInset,
+          partitionSpacerSize,
           effectiveListPaneContentWidth,
-          listPaneWidthLimits,
           density,
         ) {
-          val paneWidthPx =
-            with(density) {
-              (startSystemInset + navigationPaneWidth + effectiveListPaneContentWidth).roundToPx()
-            }
-          paneExpansionState.setFirstPaneWidth(paneWidthPx.coerceIn(listPaneWidthLimits))
+          syncFirstPaneWidth(sideNavigationExpansionProgress.value)
         }
         val listDetailSceneStrategy =
           rememberListDetailSceneStrategy<NavKey>(
@@ -1148,8 +1301,10 @@ fun App(
                   val center = dividerCenterRef.value
                   if (!center.isNaN()) {
                     val paneWidth = with(density) { (center - currentHalfSpacerPx).toDp() }
+                    val navWidth =
+                      resolveAnimatedNavigationPaneWidth(sideNavigationExpansionProgress.value)
                     userPreferredListPaneContentWidth.value =
-                      (paneWidth - currentStartSystemInset - currentNavigationPaneWidth).value
+                      (paneWidth - currentStartSystemInset - navWidth).value
                   }
                 }
               }
@@ -1750,6 +1905,7 @@ fun App(
                       expanded = true,
                       showCloseIcon = false,
                       dismissOnSelection = true,
+                      onFloatingCanvas = true,
                       scrollIndex = feedsVm.drawerListScrollIndex,
                       scrollOffset = feedsVm.drawerListScrollOffset,
                       onScrollPositionChange = { index, offset ->
@@ -1924,3 +2080,16 @@ private fun AppNavigator.navigateToReaderOrOpenLink(
     openLink()
   }
 }
+
+internal fun readerMatchesExitingList(
+  readerFromScreen: FromScreen,
+  targetFromScreen: FromScreen,
+): Boolean =
+  when (targetFromScreen) {
+    FromScreen.Home ->
+      readerFromScreen == FromScreen.Home ||
+        readerFromScreen == FromScreen.AudioPlayer ||
+        readerFromScreen == FromScreen.UnreadWidget
+    is FromScreen.Search -> readerFromScreen is FromScreen.Search
+    else -> readerFromScreen == targetFromScreen
+  }

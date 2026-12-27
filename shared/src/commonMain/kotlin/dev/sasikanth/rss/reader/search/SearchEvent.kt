@@ -72,4 +72,11 @@ sealed interface SearchEvent {
   data class DeleteSavedSearch(val id: String) : SearchEvent
 
   data object DismissMissingSavedSourceWarning : SearchEvent
+
+  data class FinishPostExits(val postIds: Set<String>) : SearchEvent
+
+  data class StartReaderPostExits(
+    val visiblePostIds: Set<String>,
+    val allPendingPostIds: Set<String>,
+  ) : SearchEvent
 }

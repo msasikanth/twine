@@ -240,6 +240,7 @@
   <string name="feedSyncErrorTitle">Not synced to your account</string>
   <string name="feedSyncErrorDescription">Your server couldn't subscribe to this feed, so it stays on this device only. Twine retries on every sync.</string>
   <string name="noUnreadPostsInFeed">No unread articles</string>
+  <string name="feedsSortCustom">Custom</string>
   <string name="feedsSortLatest">Last added</string>
   <string name="feedsSortOldest">First added</string>
   <string name="feedsSortAlphabetical">A-Z</string>

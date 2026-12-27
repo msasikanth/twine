@@ -101,3 +101,13 @@ internal fun calculateReaderPaneWidth(
 ): Dp {
   return (windowWidth - partitionSpacerWidth - listPaneWidth).coerceAtLeast(minReaderPaneWidth)
 }
+
+internal fun calculateAnimatedFirstPaneWidthPx(
+  drawerSlotWidthPx: Int,
+  listPaneContentWidthPx: Int,
+  minFirstPaneWidthPx: Int,
+  maxFirstPaneWidthPx: Int,
+): Int {
+  val clampedMax = maxFirstPaneWidthPx.coerceAtLeast(minFirstPaneWidthPx)
+  return (drawerSlotWidthPx + listPaneContentWidthPx).coerceIn(minFirstPaneWidthPx, clampedMax)
+}

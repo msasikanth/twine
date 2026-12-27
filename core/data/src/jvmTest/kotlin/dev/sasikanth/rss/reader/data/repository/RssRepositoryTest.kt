@@ -150,6 +150,7 @@ class RssRepositoryTest {
         postSearchFTSQueries = database.postSearchFTSQueries,
         feedGroupQueries = database.feedGroupQueries,
         feedGroupFeedQueries = database.feedGroupFeedQueries,
+        sourceQueries = database.sourceQueries,
         blockedWordsQueries = database.blockedWordsQueries,
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
@@ -2991,6 +2992,33 @@ class RssRepositoryTest {
       isDateParsedCorrectly = 1L,
       contentType = 0L,
     )
+  }
+
+  @Test
+  fun bookmarksRetainsUnbookmarkedPostWhilePinnedInSessionPostIds() = runTest {
+    val now = Instant.fromEpochMilliseconds(1_700_000_000_000)
+    insertFeed(id = "feed-bm", name = "Bookmarks Feed")
+    insertPost(id = "p-bm", sourceId = "feed-bm", postDate = now)
+    repository.updateBookmarkStatus(bookmarked = true, id = "p-bm")
+
+    // Unbookmark immediately, simulating user tap before exit animation completes
+    repository.updateBookmarkStatus(bookmarked = false, id = "p-bm")
+
+    val pinnedPage =
+      repository
+        .bookmarks(sessionPostIds = listOf("p-bm"))
+        .load(
+          PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+        ) as PagingSource.LoadResult.Page
+    assertEquals(listOf("p-bm"), pinnedPage.data.map { it.id })
+
+    val unpinnedPage =
+      repository
+        .bookmarks(sessionPostIds = emptyList())
+        .load(
+          PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+        ) as PagingSource.LoadResult.Page
+    assertTrue(unpinnedPage.data.isEmpty())
   }
 
   private fun insertPostWithText(

@@ -492,6 +492,35 @@ class PostSearchFullTextTest {
       0,
     )
 
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroup (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        pinnedAt INTEGER,
+        pinnedPosition REAL NOT NULL DEFAULT 0.0,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        remoteId TEXT
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroupFeed (
+        feedGroupId TEXT,
+        feedId TEXT,
+        PRIMARY KEY (feedGroupId, feedId)
+      )
+      """
+        .trimIndent(),
+      0,
+    )
     ReaderDatabase.Schema.migrate(migDriver, 73, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)
@@ -980,6 +1009,35 @@ class PostSearchFullTextTest {
       0,
     )
 
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroup (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        pinnedAt INTEGER,
+        pinnedPosition REAL NOT NULL DEFAULT 0.0,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        remoteId TEXT
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroupFeed (
+        feedGroupId TEXT,
+        feedId TEXT,
+        PRIMARY KEY (feedGroupId, feedId)
+      )
+      """
+        .trimIndent(),
+      0,
+    )
     ReaderDatabase.Schema.migrate(migDriver, 74, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)
@@ -1140,6 +1198,7 @@ class PostSearchFullTextTest {
       postSearchFTSQueries = db.postSearchFTSQueries,
       feedGroupQueries = db.feedGroupQueries,
       feedGroupFeedQueries = db.feedGroupFeedQueries,
+      sourceQueries = db.sourceQueries,
       blockedWordsQueries = db.blockedWordsQueries,
       appConfigQueries = db.appConfigQueries,
       readingHistoryQueries = db.readingHistoryQueries,
@@ -1420,6 +1479,35 @@ class PostSearchFullTextTest {
       0,
     )
 
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroup (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        pinnedAt INTEGER,
+        pinnedPosition REAL NOT NULL DEFAULT 0.0,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        remoteId TEXT
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroupFeed (
+        feedGroupId TEXT,
+        feedId TEXT,
+        PRIMARY KEY (feedGroupId, feedId)
+      )
+      """
+        .trimIndent(),
+      0,
+    )
     ReaderDatabase.Schema.migrate(migDriver, 77, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)
@@ -1626,6 +1714,77 @@ class PostSearchFullTextTest {
     val afterFlags = repository.postOrNull("p-body-match")!!.flags
     assertEquals(setOf(dev.sasikanth.rss.reader.core.model.local.PostFlag.Hidden), afterFlags)
     assertEquals(1, widgetUpdates)
+  }
+
+  @Test
+  fun searchRetainsExitingPostsForBookmarkedAndReadOnlyFiltersWhilePinned() = runTest {
+    val now = Instant.fromEpochMilliseconds(1_700_000_000_000)
+    insertFeed("feed-exit", now)
+    insertPost(
+      id = "p-exit-1",
+      sourceId = "feed-exit",
+      title = "Exit Animation Guide",
+      description = "Smooth transitions",
+      postDate = now,
+    )
+    repository.updateBookmarkStatus(bookmarked = false, id = "p-exit-1")
+    repository.updatePostReadStatus(read = false, id = "p-exit-1")
+
+    val bookmarkedWithoutPin =
+      (repository
+          .search(
+            searchQuery = "exit",
+            sortOrder = SearchSortOrder.Relevance,
+            filters = SearchFilters(onlyBookmarked = true),
+            sessionPostIds = emptyList(),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertTrue(bookmarkedWithoutPin.isEmpty())
+
+    val bookmarkedWithPin =
+      (repository
+          .search(
+            searchQuery = "exit",
+            sortOrder = SearchSortOrder.Relevance,
+            filters = SearchFilters(onlyBookmarked = true),
+            sessionPostIds = listOf("p-exit-1"),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("p-exit-1"), bookmarkedWithPin.map { it.id })
+
+    val readWithoutPin =
+      (repository
+          .search(
+            searchQuery = "exit",
+            sortOrder = SearchSortOrder.Relevance,
+            filters = SearchFilters(readStatus = SearchReadStatus.Read),
+            sessionPostIds = emptyList(),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertTrue(readWithoutPin.isEmpty())
+
+    val readWithPin =
+      (repository
+          .search(
+            searchQuery = "exit",
+            sortOrder = SearchSortOrder.Relevance,
+            filters = SearchFilters(readStatus = SearchReadStatus.Read),
+            sessionPostIds = listOf("p-exit-1"),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("p-exit-1"), readWithPin.map { it.id })
   }
 
   private fun insertPost(

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +75,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.components.CircularIconButton
@@ -87,12 +89,19 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsState
+import dev.sasikanth.rss.reader.feeds.ui.CreateGroupSheet
 import dev.sasikanth.rss.reader.feeds.ui.RenameGroupSheet
 import dev.sasikanth.rss.reader.feeds.ui.common.AllFeedsHeader
+import dev.sasikanth.rss.reader.feeds.ui.common.DrawerSourceSlot
+import dev.sasikanth.rss.reader.feeds.ui.common.OffscreenDraggedSourceOverlay
+import dev.sasikanth.rss.reader.feeds.ui.common.SourcesTreeActions
 import dev.sasikanth.rss.reader.feeds.ui.common.allSources
+import dev.sasikanth.rss.reader.feeds.ui.common.buildDrawerSourceSlots
 import dev.sasikanth.rss.reader.feeds.ui.common.pinnedSources
 import dev.sasikanth.rss.reader.feeds.ui.common.rememberGroupExpansionMotionState
+import dev.sasikanth.rss.reader.feeds.ui.common.rememberSourcesTreeReorderController
 import dev.sasikanth.rss.reader.feeds.ui.common.sourcesSearchResults
+import dev.sasikanth.rss.reader.feeds.ui.common.sourcesTreeDragContainer
 import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Delete
 import dev.sasikanth.rss.reader.resources.icons.Edit
@@ -145,6 +154,9 @@ internal fun ExpandedDrawerContent(
   scrollOffset: Int,
   modifier: Modifier = Modifier,
   reserveTopToggleSpace: Boolean = false,
+  extraTopPadding: Dp = 0.dp,
+  useDisplayCutoutTopInset: Boolean = false,
+  onFloatingCanvas: Boolean = false,
   isDrawerVisible: Boolean = true,
   isMoreExpanded: Boolean = false,
   onToggleMoreExpand: () -> Unit = {},
@@ -153,13 +165,21 @@ internal fun ExpandedDrawerContent(
 ) {
   val colorScheme = AppTheme.colorScheme
   val isFloatingPane = LocalIsFloatingPane.current
-  val statusBarTopPadding =
-    if (isFloatingPane) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val topInsetPadding =
+    when {
+      isFloatingPane -> 0.dp
+      useDisplayCutoutTopInset ->
+        WindowInsets.systemBars
+          .union(WindowInsets.displayCutout)
+          .asPaddingValues()
+          .calculateTopPadding()
+      else -> WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    }
   val navBarBottomPadding =
     if (isFloatingPane) 0.dp
     else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   val startInsetModifier =
-    if (isFloatingPane) {
+    if (isFloatingPane || onFloatingCanvas) {
       Modifier
     } else {
       Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
@@ -167,7 +187,9 @@ internal fun ExpandedDrawerContent(
 
   Column(modifier = modifier.fillMaxWidth().fillMaxHeight().then(startInsetModifier)) {
     if (reserveTopToggleSpace) {
-      Spacer(Modifier.requiredHeight(statusBarTopPadding + InlineNavToggleHeaderHeight))
+      Spacer(
+        Modifier.requiredHeight(topInsetPadding + extraTopPadding + InlineNavToggleHeaderHeight)
+      )
     }
 
     val scrollbarHoverState = rememberScrollbarHoverState()
@@ -180,7 +202,6 @@ internal fun ExpandedDrawerContent(
           navBarBottomPadding = navBarBottomPadding,
           contextActionsBarHeight = contextActionsBarHeight,
         )
-      val allFeeds = state.feeds.collectAsLazyPagingItems()
       val isInSearchMode = searchQuery.text.length >= Constants.MINIMUM_REQUIRED_SEARCH_CHARACTERS
       val searchResults =
         if (isInSearchMode) {
@@ -191,12 +212,7 @@ internal fun ExpandedDrawerContent(
       val selectedSourceIds =
         remember(state.selectedSources) { state.selectedSources.mapTo(mutableSetOf()) { it.id } }
       var groupToRename by remember { mutableStateOf<FeedGroup?>(null) }
-      val groupExpansionMotionState =
-        rememberGroupExpansionMotionState(
-          feedGroups = state.feedGroups,
-          expandedGroupIds = state.expandedGroupIds,
-          expandedGroupFeeds = state.expandedGroupFeeds,
-        )
+      var showCreateGroupSheet by remember { mutableStateOf(false) }
 
       val lazyListState =
         rememberLazyListState(
@@ -204,45 +220,72 @@ internal fun ExpandedDrawerContent(
           initialFirstVisibleItemScrollOffset = scrollOffset,
         )
       val haptic = LocalHapticFeedback.current
+      val treeReorderController =
+        rememberSourcesTreeReorderController(
+          lazyListState = lazyListState,
+          topLevelSources = state.topLevelSources,
+          expandedGroupIds = state.expandedGroupIds,
+          expandedGroupFeeds = state.expandedGroupFeeds,
+          feedsSortOrder = state.feedsSortOrder,
+          onGroupExpandChange = { groupId, expanded ->
+            dispatch(FeedsEvent.OnSetGroupExpanded(groupId = groupId, expanded = expanded))
+          },
+          onCommitTreeMutation = { mutation -> dispatch(FeedsEvent.OnSourcesTreeUpdated(mutation)) },
+        )
+      val activeFeedGroups =
+        remember(treeReorderController.localTree.topLevelSources) {
+          treeReorderController.localTree.topLevelSources.filterIsInstance<FeedGroup>()
+        }
+      val groupExpansionMotionState =
+        rememberGroupExpansionMotionState(
+          feedGroups = activeFeedGroups,
+          expandedGroupIds = state.expandedGroupIds,
+          expandedGroupFeeds = treeReorderController.localTree.expandedGroupFeeds,
+        )
+      val drawerSourceSlots by
+        remember(state.expandedGroupIds, treeReorderController, groupExpansionMotionState) {
+          derivedStateOf {
+            buildDrawerSourceSlots(
+              tree = treeReorderController.localTree,
+              expandedGroupIds = state.expandedGroupIds,
+              collapsingDraggedGroupId = treeReorderController.temporarilyCollapsedGroupId,
+              groupFeedsProvider = { groupId, isExpanded, liveFeeds ->
+                groupExpansionMotionState.feedsForGroup(
+                  groupId = groupId,
+                  isExpanded = isExpanded,
+                  liveFeeds = liveFeeds,
+                )
+              },
+            )
+          }
+        }
+      treeReorderController.slotsProvider = { drawerSourceSlots }
+
       val currentScrollIndex by rememberUpdatedState(scrollIndex)
       val currentScrollOffset by rememberUpdatedState(scrollOffset)
       val currentIsInSearchMode by rememberUpdatedState(isInSearchMode)
       val currentOnScrollPositionChanged by rememberUpdatedState(onScrollPositionChange)
-      val currentFeedGroupsCount by rememberUpdatedState(state.feedGroups.size)
-      val currentExpandedFeedsCount by
-        rememberUpdatedState(
-          state.expandedGroupIds.sumOf { groupId -> state.expandedGroupFeeds[groupId]?.size ?: 0 }
-        )
+      val currentSourcesCount by rememberUpdatedState(drawerSourceSlots.size)
+      val currentHasSources by
+        rememberUpdatedState(state.numberOfFeeds > 0 || state.numberOfFeedGroups > 0)
       var pendingRestoreScroll by remember {
         mutableStateOf(
           if (scrollIndex > 0 || scrollOffset > 0) scrollIndex to scrollOffset else null
         )
       }
 
-      LaunchedEffect(lazyListState, allFeeds) {
-        snapshotFlow {
-            DrawerRestoreSnapshot(
-              itemCount = currentFeedGroupsCount + currentExpandedFeedsCount + allFeeds.itemCount,
-              refreshState = allFeeds.loadState.refresh,
-              isInSearchMode = currentIsInSearchMode,
-            )
-          }
+      LaunchedEffect(lazyListState) {
+        snapshotFlow { Triple(currentSourcesCount, currentIsInSearchMode, currentHasSources) }
           .distinctUntilChanged()
-          .collect { snapshot ->
-            if (snapshot.isInSearchMode) {
+          .collect { (itemCount, inSearch, hasSources) ->
+            if (inSearch) {
               if (pendingRestoreScroll == null) {
                 val index = lazyListState.firstVisibleItemIndex
                 val offset = lazyListState.firstVisibleItemScrollOffset
                 currentOnScrollPositionChanged(index, offset)
                 pendingRestoreScroll = index to offset
               }
-            } else if (snapshot.refreshState is LoadState.Loading) {
-              if (
-                pendingRestoreScroll == null && (currentScrollIndex > 0 || currentScrollOffset > 0)
-              ) {
-                pendingRestoreScroll = currentScrollIndex to currentScrollOffset
-              }
-            } else if (snapshot.itemCount > 0) {
+            } else if (itemCount > 0) {
               val savedScroll = pendingRestoreScroll
               if (savedScroll != null) {
                 pendingRestoreScroll = null
@@ -258,7 +301,7 @@ internal fun ExpandedDrawerContent(
                 lazyListState.firstVisibleItemIndex,
                 lazyListState.firstVisibleItemScrollOffset,
               )
-            } else if (snapshot.refreshState is LoadState.NotLoading) {
+            } else if (!hasSources) {
               pendingRestoreScroll = null
               currentOnScrollPositionChanged(
                 lazyListState.firstVisibleItemIndex,
@@ -410,10 +453,76 @@ internal fun ExpandedDrawerContent(
         )
       }
 
+      val canDragSources = !isDraggingDestination && !isInSearchMode && !state.isInMultiSelectMode
+      val currentCanDragSources by rememberUpdatedState(canDragSources)
+      val currentDrawerSourceSlots by rememberUpdatedState(drawerSourceSlots)
+      val currentDispatch by rememberUpdatedState(dispatch)
+      val currentOnSourceClick by rememberUpdatedState(onSourceClick)
+      val currentOpenFeedInfoSheet by rememberUpdatedState(openFeedInfoSheet)
+      val sourcesTreeActions = remember {
+        SourcesTreeActions(
+          onSourceClick = { source -> currentOnSourceClick(source) },
+          onToggleGroupExpanded = { groupId ->
+            currentDispatch(FeedsEvent.OnToggleGroupExpanded(groupId))
+          },
+          onToggleSourceSelection = { source, groupId ->
+            currentDispatch(FeedsEvent.OnToggleFeedSelection(source, groupId))
+          },
+          onPinClick = { source -> currentDispatch(FeedsEvent.OnSourcePinClicked(source)) },
+          onFeedEditClick = { feed -> currentOpenFeedInfoSheet(feed.id) },
+          onRenameGroupClick = { group -> groupToRename = group },
+          onAddToGroupClick = { source ->
+            currentDispatch(FeedsEvent.OnSourceAddToGroupClicked(source))
+          },
+          onMoveToGroupClick = { feed, fromGroupId ->
+            currentDispatch(FeedsEvent.OnSourceMoveToGroupClicked(feed, fromGroupId))
+          },
+          onUngroupFeedClick = { feedId, groupId ->
+            currentDispatch(FeedsEvent.OnUngroupFeedClicked(feedId, groupId))
+          },
+          onRemoveSourceClick = { source ->
+            currentDispatch(FeedsEvent.OnDeleteSourceClicked(source))
+          },
+          onMarkAsReadClick = { source ->
+            currentDispatch(FeedsEvent.OnMarkSourceAsReadClicked(source))
+          },
+        )
+      }
+      val offscreenDraggedSlot by
+        remember(treeReorderController) {
+          derivedStateOf {
+            val key = treeReorderController.draggingKey
+            if (key != null && !treeReorderController.isDraggedItemVisible()) {
+              currentDrawerSourceSlots.firstOrNull { it.lazyKey == key }
+            } else {
+              null
+            }
+          }
+        }
+
       LazyColumn(
         modifier =
           Modifier.fillMaxSize()
             .imePadding()
+            .sourcesTreeDragContainer(
+              enabledProvider = { currentCanDragSources },
+              controller = treeReorderController,
+              haptic = haptic,
+              onLongPressSelectKeyProvider = { key ->
+                when (val slot = currentDrawerSourceSlots.firstOrNull { it.lazyKey == key }) {
+                  is DrawerSourceSlot.Group -> {
+                    currentDispatch(FeedsEvent.OnToggleFeedSelection(slot.group, null))
+                  }
+                  is DrawerSourceSlot.GroupFeed -> {
+                    currentDispatch(FeedsEvent.OnToggleFeedSelection(slot.feed, slot.groupId))
+                  }
+                  is DrawerSourceSlot.RootFeed -> {
+                    currentDispatch(FeedsEvent.OnToggleFeedSelection(slot.feed, null))
+                  }
+                  null -> Unit
+                }
+              },
+            )
             .edgeToEdgeVerticalFade(
               listState = lazyListState,
               includeStatusBarInset = !reserveTopToggleSpace,
@@ -421,7 +530,7 @@ internal fun ExpandedDrawerContent(
         state = lazyListState,
         contentPadding =
           PaddingValues(
-            top = if (reserveTopToggleSpace) 0.dp else statusBarTopPadding,
+            top = if (reserveTopToggleSpace) 0.dp else topInsetPadding + extraTopPadding,
             end = DesktopScrollbarContentEndPadding,
             bottom = bottomContentPadding,
           ),
@@ -589,15 +698,14 @@ internal fun ExpandedDrawerContent(
         item(key = "AllFeedsHeader", contentType = "AllFeedsHeader") {
           AllFeedsHeader(
             feedsCount = state.numberOfFeeds,
+            groupsCount = state.numberOfFeedGroups,
             visibleFeedsCount = state.visibleFeedsCount,
             feedsSortOrder = state.feedsSortOrder,
             hideFeedsWithoutUnreadPosts = state.hideFeedsWithoutUnreadPosts,
-            hideGroupedFeeds = state.hideGroupedFeeds,
             onFeedsSortChange = { dispatch(FeedsEvent.OnFeedSortOrderChanged(it)) },
             onHideFeedsWithoutUnreadPostsChange = {
               dispatch(FeedsEvent.OnHideFeedsWithoutUnreadPostsChanged(it))
             },
-            onHideGroupedFeedsChange = { dispatch(FeedsEvent.OnHideGroupedFeedsChanged(it)) },
             issueFeedsCount = state.issueFeedsCount,
             onFeedHealthClick = {
               if (dismissOnSelection) {
@@ -606,6 +714,7 @@ internal fun ExpandedDrawerContent(
               openFeedHealth()
             },
             onAddNewFeedClick = { dispatch(FeedsEvent.OnNewFeedClicked) },
+            onCreateNewGroupClick = { showCreateGroupSheet = true },
           )
         }
 
@@ -657,40 +766,33 @@ internal fun ExpandedDrawerContent(
             )
           } else {
             allSources(
-              feedGroups = state.feedGroups,
+              slots = drawerSourceSlots,
               expandedGroupIds = state.expandedGroupIds,
-              expandedGroupFeeds = state.expandedGroupFeeds,
               groupExpansionMotionState = groupExpansionMotionState,
-              feeds = allFeeds,
+              treeReorderController = treeReorderController,
               hideFeedsWithoutUnreadPosts = state.hideFeedsWithoutUnreadPosts,
               selectedSourceIds = selectedSourceIds,
               activeSource = displayedActiveSource,
               canShowUnreadPostsCount = state.canShowUnreadPostsCount,
               isInMultiSelectMode = state.isInMultiSelectMode,
+              canDragSources = !isDraggingDestination && !isInSearchMode,
+              actions = sourcesTreeActions,
               suppressPlacementAnimations = isMoreAnimating,
               haptic = haptic,
-              onSourceClick = onSourceClick,
-              onToggleGroupExpanded = { groupId ->
-                dispatch(FeedsEvent.OnToggleGroupExpanded(groupId))
-              },
-              onToggleSourceSelection = { source, groupId ->
-                dispatch(FeedsEvent.OnToggleFeedSelection(source, groupId))
-              },
-              onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
-              onFeedEditClick = { openFeedInfoSheet(it.id) },
-              onRenameGroupClick = { groupToRename = it },
-              onAddToGroupClick = { dispatch(FeedsEvent.OnSourceAddToGroupClicked(it)) },
-              onMoveToGroupClick = { feed, fromGroupId ->
-                dispatch(FeedsEvent.OnSourceMoveToGroupClicked(feed, fromGroupId))
-              },
-              onUngroupFeedClick = { feedId, groupId ->
-                dispatch(FeedsEvent.OnUngroupFeedClicked(feedId, groupId))
-              },
-              onRemoveSourceClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(it)) },
-              onMarkAsReadClick = { dispatch(FeedsEvent.OnMarkSourceAsReadClicked(it)) },
             )
           }
         }
+      }
+
+      val draggedOverlaySlot = offscreenDraggedSlot
+      if (draggedOverlaySlot != null) {
+        OffscreenDraggedSourceOverlay(
+          slot = draggedOverlaySlot,
+          expandedGroupIds = state.expandedGroupIds,
+          treeReorderController = treeReorderController,
+          canShowUnreadPostsCount = state.canShowUnreadPostsCount,
+          modifier = Modifier.fillMaxWidth().padding(end = DesktopScrollbarContentEndPadding),
+        )
       }
 
       VerticalScrollbar(
@@ -700,7 +802,7 @@ internal fun ExpandedDrawerContent(
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()
             .padding(
-              top = (if (reserveTopToggleSpace) 0.dp else statusBarTopPadding) + 8.dp,
+              top = (if (reserveTopToggleSpace) 0.dp else topInsetPadding + extraTopPadding) + 8.dp,
               bottom = navBarBottomPadding + 8.dp,
               end = 2.dp,
             ),
@@ -731,6 +833,7 @@ internal fun ExpandedDrawerContent(
             isMultiSelectMode = state.isInMultiSelectMode,
             showDeleteConfirmation = state.showDeleteConfirmation,
             sourceToDelete = state.singleSourceToDelete,
+            floating = onFloatingCanvas,
             onConfirmDelete = { dispatch(FeedsEvent.DeleteSelectedSources) },
             onDismissDeleteConfirmation = { dispatch(FeedsEvent.DismissDeleteConfirmation) },
           ) {
@@ -818,6 +921,16 @@ internal fun ExpandedDrawerContent(
             groupToRename = null
           },
           onDismiss = { groupToRename = null },
+        )
+      }
+
+      if (showCreateGroupSheet) {
+        CreateGroupSheet(
+          onCreate = { name ->
+            dispatch(FeedsEvent.OnCreateGroup(name))
+            showCreateGroupSheet = false
+          },
+          onDismiss = { showCreateGroupSheet = false },
         )
       }
     }
