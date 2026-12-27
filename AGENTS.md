@@ -65,6 +65,12 @@ The project follows a modular Kotlin Multiplatform structure:
 - Background sync and Cloud sync (FreshRSS, Miniflux, Dropbox).
 - OPML import and export.
 
+## Changelog
+- Changelogs live under `shared/src/commonMain/composeResources/files/changelog/` split into `common.md`, `android.md`, `ios.md`, and `desktop.md`.
+- `ChangelogLoader` merges `common.md` with the active platform's file under canonical `## Features`, `## Changes`, and `## Fixes` headings (omitting blank sections/files).
+- Put cross-platform entries in `common.md`, platform-specific entries in their respective file, and mobile-only entries (Android + iOS, not Desktop) in both `android.md` and `ios.md`.
+- Keep entries concise and user-facing, and verify with `./gradlew :shared:jvmTest --tests "dev.sasikanth.rss.reader.changelog.ChangelogLoaderTest"`.
+
 ## PR instructions
 - Title format: <Title>. Title should not include any emojis
 - Always run `./gradlew spotlessApply detekt` before committing.
