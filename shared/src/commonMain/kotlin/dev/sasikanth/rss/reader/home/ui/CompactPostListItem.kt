@@ -55,6 +55,9 @@ import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostItemHighlightAlphaSpec
+import dev.sasikanth.rss.reader.ui.PostItemReadAlphaSpec
+import dev.sasikanth.rss.reader.ui.PostItemUnreadDotSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.utils.Constants
@@ -83,11 +86,16 @@ internal fun CompactPostListItem(
       targetValue =
         if (readStatus && reduceReadItemAlpha) Constants.ITEM_READ_ALPHA
         else Constants.ITEM_UNREAD_ALPHA,
+      animationSpec = PostItemReadAlphaSpec,
     )
   var showDropdown by remember(item.id) { mutableStateOf(false) }
   var contextMenuOffset by remember(item.id) { mutableStateOf<Offset?>(null) }
   val highlightAlpha =
-    rememberLazyAnimatedFloat(key = item.id, targetValue = if (highlighted) 1f else 0f)
+    rememberLazyAnimatedFloat(
+      key = item.id,
+      targetValue = if (highlighted) 1f else 0f,
+      animationSpec = PostItemHighlightAlphaSpec,
+    )
   val colorScheme = AppTheme.colorScheme
   val errorColor = MaterialTheme.colorScheme.error
   val layoutDirection = LocalLayoutDirection.current
@@ -171,7 +179,12 @@ internal fun CompactPostListItem(
             }
           ),
     ) {
-      val showUnreadIndicator = postMetadataConfig.showUnreadIndicator && !readStatus
+      val unreadProgress =
+        rememberLazyAnimatedFloat(
+          key = item.id,
+          targetValue = if (postMetadataConfig.showUnreadIndicator && !readStatus) 1f else 0f,
+          animationSpec = PostItemUnreadDotSpec,
+        )
       Box(
         modifier =
           Modifier.requiredSize(24.dp).drawWithCache {
@@ -182,9 +195,19 @@ internal fun CompactPostListItem(
             val dotCenter = Offset(dotCenterX, dotRadius)
             onDrawWithContent {
               drawContent()
-              if (showUnreadIndicator) {
-                drawCircle(color = unreadCutoutColor(), radius = haloRadius, center = dotCenter)
-                drawCircle(color = errorColor, radius = dotRadius, center = dotCenter)
+              val progress = unreadProgress.value.coerceIn(0f, 1f)
+              if (progress > 0.001f) {
+                val dotAlpha = (progress / 0.35f).coerceIn(0f, 1f)
+                drawCircle(
+                  color = unreadCutoutColor().copy(alpha = dotAlpha),
+                  radius = haloRadius * progress,
+                  center = dotCenter,
+                )
+                drawCircle(
+                  color = errorColor.copy(alpha = dotAlpha),
+                  radius = dotRadius * progress,
+                  center = dotCenter,
+                )
               }
             }
           }

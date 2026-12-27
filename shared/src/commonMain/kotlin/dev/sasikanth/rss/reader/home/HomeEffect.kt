@@ -26,4 +26,11 @@ sealed interface HomeEffect {
     val markedPosts: Set<PostKey>,
     val scrollToAnchor: PostKey? = null,
   ) : HomeEffect
+
+  data class AnimatePostExits(val orderedPostIds: List<String>, val playReadBeat: Boolean) :
+    HomeEffect
+
+  data object AnimateBulkListExit : HomeEffect
+
+  data class CancelPostExits(val postIds: Set<String>) : HomeEffect
 }

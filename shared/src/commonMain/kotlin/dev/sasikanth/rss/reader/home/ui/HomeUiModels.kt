@@ -53,6 +53,7 @@ internal data class PostSourceSummary(
   val postBookmarked: Boolean,
   val commentsLink: String?,
   val durationMetadata: PostDurationMetadata = PostDurationMetadata.None,
+  val postId: String = "",
 )
 
 @Immutable

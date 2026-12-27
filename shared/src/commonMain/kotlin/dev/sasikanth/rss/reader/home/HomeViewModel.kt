@@ -53,6 +53,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -100,6 +101,8 @@ class HomeViewModel(
 ) : ViewModel() {
 
   val activeReaderPostId: StateFlow<String?> = observableActiveReaderPost.activePostId
+  val pendingReaderExitPostIds: StateFlow<Set<String>> =
+    observableActiveReaderPost.pendingExitPostIds
 
   val playbackState: StateFlow<PlaybackState>
     get() = audioPlayer.playbackState
@@ -194,6 +197,9 @@ class HomeViewModel(
 
   private val isFeaturedSectionVisible = MutableStateFlow(true)
   private val selectedPostResolveTrigger = MutableStateFlow(0)
+  private val exitingPostIdsFlow = MutableStateFlow<Set<String>>(emptySet())
+  private val exitingPostTimeouts = mutableMapOf<String, Job>()
+  private val pagingInvalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
 
   init {
     init()
@@ -211,8 +217,23 @@ class HomeViewModel(
         updatePostReadStatus(event.postId, event.updatedReadStatus)
       is HomeEvent.MarkPostsAsRead -> markPostsAsRead(event.source)
       is HomeEvent.MarkPostsAsReadByIds -> markPostsAsReadByIds(event.postIds)
-      is HomeEvent.MarkPostsAboveAsRead -> markRelativePostsAsRead(event.post, markAbove = true)
-      is HomeEvent.MarkPostsBelowAsRead -> markRelativePostsAsRead(event.post, markAbove = false)
+      is HomeEvent.MarkPostsAboveAsRead ->
+        markRelativePostsAsRead(
+          post = event.post,
+          markAbove = true,
+          visiblePostIds = event.visiblePostIdsAbove,
+          hasOffscreenPostsAbove = event.hasOffscreenPostsAbove,
+        )
+      is HomeEvent.MarkPostsBelowAsRead ->
+        markRelativePostsAsRead(
+          post = event.post,
+          markAbove = false,
+          visiblePostIds = event.visiblePostIdsBelow,
+          hasOffscreenPostsAbove = false,
+        )
+      is HomeEvent.FinishPostExits -> finishPostExits(event.postIds)
+      is HomeEvent.StartReaderPostExits ->
+        startReaderPostExits(event.visiblePostIds, event.allPendingPostIds)
       is HomeEvent.UndoMarkPostsAsRead -> undoMarkPostsAsRead(event.posts)
       is HomeEvent.MarkFeaturedPostsAsRead -> markFeaturedPostAsRead(event.postId)
       is HomeEvent.OnVisiblePostsChanged ->
@@ -420,16 +441,27 @@ class HomeViewModel(
   private fun init() {
     val activeSourceFlow = observableActiveSource.activeSource
     val postsTypeFlow = settingsRepository.postsType
-    // Posts opened in the reader this session stay in the unread-filtered list instead of
-    // vanishing the instant they're marked read, so a split-layout reader doesn't yank the
-    // article the user is looking at out from under them. Cleared when the reader closes.
-    val sessionPostIds = { observableActiveReaderPost.openedPostIds.value.toList() }
+    // Posts opened in the reader this session (plus posts currently exiting) stay in the
+    // unread-filtered list instead of vanishing the instant they're marked read, so a
+    // split-layout reader doesn't yank the article out and exiting rows can collapse smoothly.
+    val sessionPostIds = {
+      (observableActiveReaderPost.allPinnedPostIds() + exitingPostIdsFlow.value).toList()
+    }
     val allPostsPagingData =
-      allPostsPager.allPostsPagingData(sessionPostIds = sessionPostIds).cachedIn(viewModelScope)
+      allPostsPager
+        .allPostsPagingData(sessionPostIds = sessionPostIds, invalidateEvents = pagingInvalidations)
+        .cachedIn(viewModelScope)
     val feedPostsPagingData =
       allPostsPager
-        .nonFeaturedPostsPagingData(sessionPostIds = sessionPostIds)
+        .nonFeaturedPostsPagingData(
+          sessionPostIds = sessionPostIds,
+          invalidateEvents = pagingInvalidations,
+        )
         .cachedIn(viewModelScope)
+
+    exitingPostIdsFlow
+      .onEach { ids -> state.update { it.copy(exitingPostIds = ids.toPersistentSet()) } }
+      .launchIn(viewModelScope)
 
     // Hot flow: keeps a single shared DB subscription so UI re-collection and the
     // `.first()` reads in calculateHomeIndex/onScreenStopped don't re-run the query.
@@ -445,7 +477,13 @@ class HomeViewModel(
         .flatMapLatest { showFeatured ->
           if (showFeatured) {
             allPostsPager.featuredPosts(
-              observableActiveReaderPost.openedPostIds.map { it.toList() }
+              combine(
+                observableActiveReaderPost.openedPostIds,
+                observableActiveReaderPost.pendingExitPostIds,
+                exitingPostIdsFlow,
+              ) { opened, pending, exiting ->
+                (opened + pending + exiting).toList()
+              }
             )
           } else {
             flowOf(persistentListOf())
@@ -559,6 +597,17 @@ class HomeViewModel(
           ::HomeUnreadStatus,
         ),
       ) { selectionFilters, unreadStatus ->
+        val previousState = state.value
+        val structureChanged =
+          previousState.activeSource?.id != selectionFilters.activeSource?.id ||
+            previousState.postsType != selectionFilters.postsType ||
+            previousState.postsSortOrder != selectionFilters.postsSortOrder ||
+            previousState.homeViewMode != selectionFilters.homeViewMode
+        if (structureChanged) {
+          clearExitingPostTimeouts()
+          exitingPostIdsFlow.value = emptySet()
+          observableActiveReaderPost.clearPendingExitPostIds()
+        }
         state.update {
           it.copy(
             activeSource = selectionFilters.activeSource,
@@ -586,6 +635,9 @@ class HomeViewModel(
     viewModelScope.launch {
       scrollReadPostsBuffer.flush()
       scrollReadPostsBuffer.syncVisiblePosts(emptyMap())
+      clearExitingPostTimeouts()
+      exitingPostIdsFlow.value = emptySet()
+      observableActiveReaderPost.clearPendingExitPostIds()
       rssRepository.clearUnreadSessionPosts()
       state.update { it.copy(unreadSinceLastSync = null) }
       refreshPolicy.updateLastRefreshedAt()
@@ -607,6 +659,15 @@ class HomeViewModel(
 
   private fun markPostsAsRead(source: Source?) {
     viewModelScope.launch {
+      val shouldAnimateBulkExit = state.value.postsType == PostsType.UNREAD
+      if (shouldAnimateBulkExit) {
+        _effects.send(HomeEffect.AnimateBulkListExit)
+        delay(120.milliseconds)
+      }
+      clearExitingPostTimeouts()
+      exitingPostIdsFlow.value = emptySet()
+      observableActiveReaderPost.clearPendingExitPostIds()
+
       val postsAfter = postsThresholdTime(state.value.postsType)
 
       when (source) {
@@ -624,7 +685,12 @@ class HomeViewModel(
     }
   }
 
-  private fun markRelativePostsAsRead(post: ResolvedPost, markAbove: Boolean) {
+  private fun markRelativePostsAsRead(
+    post: ResolvedPost,
+    markAbove: Boolean,
+    visiblePostIds: List<String> = emptyList(),
+    hasOffscreenPostsAbove: Boolean = true,
+  ) {
     viewModelScope.launch {
       if (!markRelativeMutex.tryLock()) return@launch
       try {
@@ -633,6 +699,19 @@ class HomeViewModel(
         val currentState = state.value
         val activeSource = currentState.activeSource
         if (activeSource is FeedGroup && activeSource.feedIds.isEmpty()) return@launch
+
+        val isUnreadFilter = currentState.postsType == PostsType.UNREAD
+        val useVisibleBatchCollapse =
+          isUnreadFilter && visiblePostIds.isNotEmpty() && (!markAbove || !hasOffscreenPostsAbove)
+        if (useVisibleBatchCollapse) {
+          startExitingPosts(visiblePostIds)
+          _effects.send(
+            HomeEffect.AnimatePostExits(orderedPostIds = visiblePostIds, playReadBeat = true)
+          )
+        } else if (isUnreadFilter && markAbove) {
+          _effects.send(HomeEffect.AnimateBulkListExit)
+          delay(120.milliseconds)
+        }
 
         val activeSourceIds = activeSourceIds(activeSource)
         val postsAfter = postsThresholdTime(currentState.postsType, currentState.lastRefreshedAt)
@@ -674,7 +753,7 @@ class HomeViewModel(
         if (markedPosts.isNotEmpty()) {
           syncCoordinator.triggerPushOnBackground()
           val scrollToAnchor =
-            if (markAbove && currentState.postsType == PostsType.UNREAD) {
+            if (markAbove && isUnreadFilter && !useVisibleBatchCollapse) {
               PostKey(id = post.id, sourceId = post.sourceId)
             } else {
               null
@@ -685,6 +764,11 @@ class HomeViewModel(
               scrollToAnchor = scrollToAnchor,
             )
           )
+        } else if (useVisibleBatchCollapse) {
+          val batchSet = visiblePostIds.toSet()
+          clearExitingPostTimeouts(batchSet)
+          exitingPostIdsFlow.update { it - batchSet }
+          _effects.send(HomeEffect.CancelPostExits(batchSet))
         }
       } finally {
         markRelativeMutex.unlock()
@@ -695,6 +779,12 @@ class HomeViewModel(
   private fun undoMarkPostsAsRead(posts: Set<PostKey>) {
     if (posts.isEmpty()) return
 
+    val restoredIds = posts.map { it.id }.toSet()
+    clearExitingPostTimeouts(restoredIds)
+    exitingPostIdsFlow.update { it - restoredIds }
+    observableActiveReaderPost.consumePendingExitPostIds(restoredIds)
+    _effects.trySend(HomeEffect.CancelPostExits(restoredIds))
+
     viewModelScope.launch {
       markRelativeMutex.withLock {
         rssRepository.updatePostReadStatusByKeys(posts = posts, read = false)
@@ -704,8 +794,70 @@ class HomeViewModel(
   }
 
   private fun updatePostReadStatus(postId: String, updatedReadStatus: Boolean) {
+    val isUnreadFilter = state.value.postsType == PostsType.UNREAD
+    if (updatedReadStatus && isUnreadFilter) {
+      startExitingPosts(listOf(postId))
+      _effects.trySend(
+        HomeEffect.AnimatePostExits(orderedPostIds = listOf(postId), playReadBeat = true)
+      )
+    } else if (!updatedReadStatus) {
+      clearExitingPostTimeouts(listOf(postId))
+      exitingPostIdsFlow.update { it - postId }
+      observableActiveReaderPost.consumePendingExitPostIds(setOf(postId))
+      _effects.trySend(HomeEffect.CancelPostExits(setOf(postId)))
+    }
     viewModelScope.launch {
       rssRepository.updatePostReadStatus(read = updatedReadStatus, id = postId)
+    }
+  }
+
+  private fun startReaderPostExits(visiblePostIds: Set<String>, allPendingPostIds: Set<String>) {
+    if (allPendingPostIds.isEmpty()) return
+    if (visiblePostIds.isNotEmpty()) {
+      startExitingPosts(visiblePostIds)
+    }
+    observableActiveReaderPost.consumePendingExitPostIds(allPendingPostIds)
+    if (visiblePostIds.isNotEmpty()) {
+      _effects.trySend(
+        HomeEffect.AnimatePostExits(orderedPostIds = visiblePostIds.toList(), playReadBeat = false)
+      )
+    }
+    if ((allPendingPostIds - visiblePostIds).isNotEmpty()) {
+      pagingInvalidations.tryEmit(Unit)
+    }
+  }
+
+  private fun finishPostExits(postIds: Set<String>) {
+    if (postIds.isEmpty()) return
+    clearExitingPostTimeouts(postIds)
+    exitingPostIdsFlow.update { it - postIds }
+    observableActiveReaderPost.consumePendingExitPostIds(postIds)
+    pagingInvalidations.tryEmit(Unit)
+  }
+
+  private fun startExitingPosts(postIds: Collection<String>) {
+    if (postIds.isEmpty()) return
+    exitingPostIdsFlow.update { it + postIds }
+    postIds.forEach { postId ->
+      exitingPostTimeouts.remove(postId)?.cancel()
+      lateinit var job: Job
+      job =
+        viewModelScope.launch {
+          delay(EXITING_POST_SAFETY_TIMEOUT_MS)
+          if (exitingPostTimeouts[postId] === job) {
+            finishPostExits(setOf(postId))
+          }
+        }
+      exitingPostTimeouts[postId] = job
+    }
+  }
+
+  private fun clearExitingPostTimeouts(postIds: Collection<String>? = null) {
+    if (postIds == null) {
+      exitingPostTimeouts.values.forEach { it.cancel() }
+      exitingPostTimeouts.clear()
+    } else {
+      postIds.forEach { id -> exitingPostTimeouts.remove(id)?.cancel() }
     }
   }
 
@@ -756,6 +908,9 @@ class HomeViewModel(
     viewModelScope.launch {
       scrollReadPostsBuffer.flush()
       scrollReadPostsBuffer.syncVisiblePosts(emptyMap())
+      clearExitingPostTimeouts()
+      exitingPostIdsFlow.value = emptySet()
+      observableActiveReaderPost.clearPendingExitPostIds()
       rssRepository.clearUnreadSessionPosts()
       if (state.value.unreadSinceLastSync?.hasNewArticles == true) {
         state.update { it.copy(unreadSinceLastSync = null) }
@@ -772,6 +927,7 @@ class HomeViewModel(
 
   private companion object {
     val SCROLL_MARK_READ_FLUSH_INTERVAL = 300.milliseconds
+    val EXITING_POST_SAFETY_TIMEOUT_MS = 2_000.milliseconds
   }
 }
 

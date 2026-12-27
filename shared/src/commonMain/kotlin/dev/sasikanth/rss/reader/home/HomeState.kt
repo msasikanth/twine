@@ -31,7 +31,9 @@ import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +67,7 @@ data class HomeState(
   val showPinnedSources: Boolean,
   val audioSeekForwardDuration: AudioSeekDuration,
   val audioSeekBackwardDuration: AudioSeekDuration,
+  val exitingPostIds: ImmutableSet<String> = persistentSetOf(),
 ) {
 
   companion object {

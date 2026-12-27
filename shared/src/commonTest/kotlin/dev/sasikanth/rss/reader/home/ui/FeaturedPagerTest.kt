@@ -286,4 +286,255 @@ class FeaturedPagerTest {
     // Capped at actualCount - 1 so landed page is never marked
     assertEquals(listOf(1, 2, 3, 4, 5), resolveFeaturedForwardReadIndices(6000, 6012, 6))
   }
+
+  @Test
+  fun nextSurvivingFeaturedVirtualPageSkipsExitingAndReturnsNullWhenNoneLeft() {
+    val posts = List(4) { featuredItem("p$it") }
+
+    // Single-item carousel collapses instead of gliding
+    assertEquals(
+      null,
+      resolveNextSurvivingFeaturedVirtualPage(
+        currentVirtualPage = 0,
+        featuredPosts = listOf(featuredItem("p0")),
+        exitingPostIds = setOf("p0"),
+      ),
+    )
+
+    // Active card is not exiting
+    assertEquals(
+      null,
+      resolveNextSurvivingFeaturedVirtualPage(
+        currentVirtualPage = 6000,
+        featuredPosts = posts,
+        exitingPostIds = setOf("p1"),
+      ),
+    )
+
+    // Active card exiting glides forward by 1
+    assertEquals(
+      6001,
+      resolveNextSurvivingFeaturedVirtualPage(
+        currentVirtualPage = 6000,
+        featuredPosts = posts,
+        exitingPostIds = setOf("p0"),
+      ),
+    )
+
+    // Skips consecutive exiting items and wraps cleanly across the end
+    assertEquals(
+      6004,
+      resolveNextSurvivingFeaturedVirtualPage(
+        currentVirtualPage = 6002,
+        featuredPosts = posts,
+        exitingPostIds = setOf("p2", "p3"),
+      ),
+    )
+
+    // All featured cards exiting returns null so section collapses
+    assertEquals(
+      null,
+      resolveNextSurvivingFeaturedVirtualPage(
+        currentVirtualPage = 6000,
+        featuredPosts = posts,
+        exitingPostIds = setOf("p0", "p1", "p2", "p3"),
+      ),
+    )
+  }
+
+  @Test
+  fun phaseOffsetKeepsVirtualPageMappedToSurvivingPostWithoutJump() {
+    // 6 -> 5: user glided from A (page 6000, idx 0) to B (page 6001, idx 1), then A removed so B is
+    // idx 0
+    val phaseAfterShrink =
+      computeFeaturedPhaseOffset(virtualPage = 6001, targetActualIndex = 0, actualCount = 5)
+    assertEquals(
+      0,
+      featuredActualIndex(virtualPage = 6001, actualCount = 5, phaseOffset = phaseAfterShrink),
+    )
+    assertEquals(
+      1,
+      featuredActualIndex(virtualPage = 6002, actualCount = 5, phaseOffset = phaseAfterShrink),
+    )
+    assertEquals(
+      4,
+      featuredActualIndex(virtualPage = 6000, actualCount = 5, phaseOffset = phaseAfterShrink),
+    )
+
+    // 6 -> 6 (promotion): B stayed at idx 0 on page 6001
+    val phasePromotion =
+      computeFeaturedPhaseOffset(virtualPage = 6001, targetActualIndex = 0, actualCount = 6)
+    assertEquals(
+      0,
+      featuredActualIndex(virtualPage = 6001, actualCount = 6, phaseOffset = phasePromotion),
+    )
+
+    // 3 -> 2: user on C (page 6002, idx 2) stays on idx 1
+    val phaseThreeToTwo =
+      computeFeaturedPhaseOffset(virtualPage = 6002, targetActualIndex = 1, actualCount = 2)
+    assertEquals(
+      1,
+      featuredActualIndex(virtualPage = 6002, actualCount = 2, phaseOffset = phaseThreeToTwo),
+    )
+
+    // Initial page and nearest page honor phaseOffset
+    val initialWithPhase =
+      featuredInitialPage(actualCount = 5, actualIndex = 0, phaseOffset = phaseAfterShrink)
+    assertEquals(
+      0,
+      featuredActualIndex(initialWithPhase, actualCount = 5, phaseOffset = phaseAfterShrink),
+    )
+    val nearestWithPhase =
+      nearestFeaturedVirtualPage(
+        currentVirtualPage = 6001,
+        targetActualIndex = 4,
+        actualCount = 5,
+        phaseOffset = phaseAfterShrink,
+      )
+    assertEquals(6000, nearestWithPhase)
+
+    // Looping indicator and next surviving page honor phaseOffset
+    assertFloatEquals(
+      0f,
+      resolveLoopingIndicatorPosition(
+        virtualPage = 6001,
+        pageOffsetFraction = 0f,
+        actualCount = 5,
+        phaseOffset = phaseAfterShrink,
+      ),
+    )
+    val shrunkPosts = List(5) { featuredItem("s$it") }
+    assertEquals(
+      6002,
+      resolveNextSurvivingFeaturedVirtualPage(
+        currentVirtualPage = 6001,
+        featuredPosts = shrunkPosts,
+        exitingPostIds = setOf("s0"),
+        phaseOffset = phaseAfterShrink,
+      ),
+    )
+  }
+
+  @Test
+  fun shouldRenderAndProgressPreventPopBackAfterExitControllerCollapse() {
+    // 1 -> 0 finished via exitController: hasFeatured flipped false while sectionProgress is still
+    // 1f and exitController may already have pruned the post ID.
+    assertFalse(
+      shouldRenderFeaturedSection(
+        hasFeatured = false,
+        hasLastFeaturedPost = true,
+        collapsedByExitController = true,
+        sectionProgress = 1f,
+      )
+    )
+    assertFloatEquals(
+      0f,
+      resolveFeaturedSectionCollapseProgress(
+        hasFeatured = false,
+        sectionProgress = 1f,
+        isExitingActive = false,
+        exitingProgress = 1f,
+        collapsedByExitController = true,
+      ),
+    )
+  }
+
+  @Test
+  fun externalRemovalKeepsCachedCardRenderingAndCollapsing() {
+    assertTrue(
+      shouldRenderFeaturedSection(
+        hasFeatured = false,
+        hasLastFeaturedPost = true,
+        collapsedByExitController = false,
+        sectionProgress = 1f,
+      )
+    )
+    assertFloatEquals(
+      0.6f,
+      resolveFeaturedSectionCollapseProgress(
+        hasFeatured = false,
+        sectionProgress = 0.6f,
+        isExitingActive = false,
+        exitingProgress = 1f,
+        collapsedByExitController = false,
+      ),
+    )
+    assertFalse(
+      shouldRenderFeaturedSection(
+        hasFeatured = false,
+        hasLastFeaturedPost = true,
+        collapsedByExitController = false,
+        sectionProgress = 0f,
+      )
+    )
+  }
+
+  @Test
+  fun restoreAnimatesSectionProgressBackInAndHonorsActiveExit() {
+    assertTrue(
+      shouldRenderFeaturedSection(
+        hasFeatured = true,
+        hasLastFeaturedPost = false,
+        collapsedByExitController = false,
+        sectionProgress = 0f,
+      )
+    )
+    assertFloatEquals(
+      0.35f,
+      resolveFeaturedSectionCollapseProgress(
+        hasFeatured = true,
+        sectionProgress = 0.35f,
+        isExitingActive = false,
+        exitingProgress = 1f,
+        collapsedByExitController = false,
+      ),
+    )
+    assertFloatEquals(
+      0.2f,
+      resolveFeaturedSectionCollapseProgress(
+        hasFeatured = true,
+        sectionProgress = 1f,
+        isExitingActive = true,
+        exitingProgress = 0.2f,
+        collapsedByExitController = true,
+      ),
+    )
+  }
+
+  @Test
+  fun hasSameFeaturedPostOrderIgnoresFlagsAndDetectsStructuralChanges() {
+    val base = listOf(featuredItem("p0"), featuredItem("p1"), featuredItem("p2"))
+    val sameIdsUpdatedFlags =
+      listOf(
+        featuredItem("p0").let {
+          it.copy(
+            resolvedPost =
+              it.resolvedPost.copy(
+                flags = setOf(dev.sasikanth.rss.reader.core.model.local.PostFlag.Read)
+              )
+          )
+        },
+        featuredItem("p1"),
+        featuredItem("p2"),
+      )
+    val reordered = listOf(featuredItem("p0"), featuredItem("p2"), featuredItem("p1"))
+    val shrunk = listOf(featuredItem("p0"), featuredItem("p1"))
+
+    assertTrue(hasSameFeaturedPostOrder(base, sameIdsUpdatedFlags))
+    assertFalse(hasSameFeaturedPostOrder(base, reordered))
+    assertFalse(hasSameFeaturedPostOrder(base, shrunk))
+  }
+
+  @Test
+  fun resolveNextSurvivingPageSkipsAllSimultaneouslyExitingPosts() {
+    val posts = List(4) { featuredItem("p$it") }
+    assertEquals(
+      6003,
+      resolveNextSurvivingFeaturedVirtualPage(
+        currentVirtualPage = 6000,
+        featuredPosts = posts,
+        exitingPostIds = setOf("p0", "p1", "p2"),
+      ),
+    )
+  }
 }

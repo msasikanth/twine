@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.posts
 
 import androidx.compose.ui.graphics.toArgb
+import androidx.paging.InvalidatingPagingSourceFactory
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -51,8 +52,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -99,10 +102,12 @@ class AllPostsPager(
       .distinctUntilChanged()
 
   fun allPostsPagingData(
-    sessionPostIds: () -> List<String> = { emptyList() }
+    sessionPostIds: () -> List<String> = { emptyList() },
+    invalidateEvents: Flow<Unit> = emptyFlow(),
   ): Flow<PagingData<ResolvedPost>> =
     baseParameters.flatMapLatest { params ->
-      Pager(config = PagingConfig(pageSize = 20, enablePlaceholders = true, jumpThreshold = 60)) {
+      channelFlow {
+        val factory = InvalidatingPagingSourceFactory {
           rssRepository.allPosts(
             activeSourceIds = params.activeSourceIds,
             postsSortOrder = params.postsSortOrder,
@@ -112,14 +117,27 @@ class AllPostsPager(
             sessionPostIds = sessionPostIds(),
           )
         }
-        .flow
+        val invalidationJob = launch { invalidateEvents.collect { factory.invalidate() } }
+        try {
+          Pager(
+              config = PagingConfig(pageSize = 20, enablePlaceholders = true, jumpThreshold = 60),
+              pagingSourceFactory = factory,
+            )
+            .flow
+            .collect { send(it) }
+        } finally {
+          invalidationJob.cancel()
+        }
+      }
     }
 
   fun nonFeaturedPostsPagingData(
-    sessionPostIds: () -> List<String> = { emptyList() }
+    sessionPostIds: () -> List<String> = { emptyList() },
+    invalidateEvents: Flow<Unit> = emptyFlow(),
   ): Flow<PagingData<ResolvedPost>> =
     baseParameters.flatMapLatest { params ->
-      Pager(config = PagingConfig(pageSize = 20, enablePlaceholders = true, jumpThreshold = 60)) {
+      channelFlow {
+        val factory = InvalidatingPagingSourceFactory {
           rssRepository.nonFeaturedPosts(
             activeSourceIds = params.activeSourceIds,
             postsSortOrder = params.postsSortOrder,
@@ -130,7 +148,18 @@ class AllPostsPager(
             sessionPostIds = sessionPostIds(),
           )
         }
-        .flow
+        val invalidationJob = launch { invalidateEvents.collect { factory.invalidate() } }
+        try {
+          Pager(
+              config = PagingConfig(pageSize = 20, enablePlaceholders = true, jumpThreshold = 60),
+              pagingSourceFactory = factory,
+            )
+            .flow
+            .collect { send(it) }
+        } finally {
+          invalidationJob.cancel()
+        }
+      }
     }
 
   fun featuredPosts(

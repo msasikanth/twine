@@ -45,9 +45,23 @@ sealed interface HomeEvent {
 
   data class MarkPostsAsReadByIds(val postIds: Set<String>) : HomeEvent
 
-  data class MarkPostsAboveAsRead(val post: ResolvedPost) : HomeEvent
+  data class MarkPostsAboveAsRead(
+    val post: ResolvedPost,
+    val visiblePostIdsAbove: List<String> = emptyList(),
+    val hasOffscreenPostsAbove: Boolean = true,
+  ) : HomeEvent
 
-  data class MarkPostsBelowAsRead(val post: ResolvedPost) : HomeEvent
+  data class MarkPostsBelowAsRead(
+    val post: ResolvedPost,
+    val visiblePostIdsBelow: List<String> = emptyList(),
+  ) : HomeEvent
+
+  data class FinishPostExits(val postIds: Set<String>) : HomeEvent
+
+  data class StartReaderPostExits(
+    val visiblePostIds: Set<String>,
+    val allPendingPostIds: Set<String>,
+  ) : HomeEvent
 
   data class UndoMarkPostsAsRead(val posts: Set<PostKey>) : HomeEvent
 
