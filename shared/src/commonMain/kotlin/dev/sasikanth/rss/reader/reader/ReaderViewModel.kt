@@ -627,14 +627,17 @@ internal class ReaderPostSessionCoordinator(
     isExiting = true
     pageSettleJob?.cancel()
 
+    val openedIds = _openedPostItems.value - markedUnreadPostIds
     if (ownsActivePost) {
-      observableActiveReaderPost.clearIfActive(observableActiveReaderPost.activePostId.value)
+      observableActiveReaderPost.clearIfActive(
+        postId = observableActiveReaderPost.activePostId.value,
+        exitedReadPostIds = openedIds,
+      )
       if (canPublishSelectedPost()) {
         observableSelectedPost.updateSelectedPost(index = activePostIndex, postId = activePostId)
       }
     }
 
-    val openedIds = _openedPostItems.value - markedUnreadPostIds
     if (openedIds.isNotEmpty()) {
       exitScope.launch { markOpenedPostsAsRead(openedIds) }
     }
