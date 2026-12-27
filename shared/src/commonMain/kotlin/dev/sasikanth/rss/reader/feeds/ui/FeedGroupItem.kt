@@ -17,7 +17,6 @@
 
 package dev.sasikanth.rss.reader.feeds.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -37,13 +36,14 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,13 +51,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -100,6 +103,7 @@ internal fun FeedGroupItem(
   isExpanded: Boolean = false,
   canExpand: Boolean = false,
   hasVisibleChildren: Boolean = false,
+  expansionProgress: () -> Float = { if (hasVisibleChildren) 1f else 0f },
   isDragging: Boolean = false,
   isDropTarget: Boolean = false,
   enableLongPressSelection: Boolean = true,
@@ -120,31 +124,78 @@ internal fun FeedGroupItem(
       selectionAlpha.animateTo(targetSelectionAlpha)
     }
   }
-  val containerColorState =
-    animateColorAsState(
-      targetValue =
-        when {
-          isDragging -> {
-            if (AppTheme.isDark) colorScheme.surfaceContainerHigh else colorScheme.surface
-          }
-          isDropTarget -> colorScheme.settledOnSurface.copy(alpha = 0.14f)
-          hasVisibleChildren ->
-            colorScheme.settledOnSurface.copy(alpha = ExpandedGroupContainerAlpha)
-          else -> Color.Transparent
+  val activeOverrideColor =
+    when {
+      isDragging -> {
+        if (AppTheme.isDark) colorScheme.surfaceContainerHigh else colorScheme.surface
+      }
+      isDropTarget -> colorScheme.settledOnSurface.copy(alpha = 0.14f)
+      else -> null
+    }
+  var lastOverrideColor by remember { mutableStateOf(activeOverrideColor ?: Color.Transparent) }
+  SideEffect {
+    if (activeOverrideColor != null) {
+      lastOverrideColor = activeOverrideColor
+    }
+  }
+  val overrideColorAlphaState =
+    animateFloatAsState(targetValue = if (activeOverrideColor != null) 1f else 0f)
+  val expansionProgressState = rememberUpdatedState(expansionProgress)
+  val isDraggingState = rememberUpdatedState(isDragging)
+  val overrideColorState = rememberUpdatedState(activeOverrideColor ?: lastOverrideColor)
+  val dragElevationState = animateDpAsState(targetValue = if (isDragging) 4.dp else 0.dp)
+  val resolvedContainerColor =
+    remember(
+      colorScheme,
+      expansionProgressState,
+      isDraggingState,
+      overrideColorState,
+      overrideColorAlphaState,
+    ) {
+      {
+        val progress =
+          if (isDraggingState.value) 0f else expansionProgressState.value().coerceIn(0f, 1f)
+        val expandedColor =
+          colorScheme.settledOnSurface.copy(alpha = ExpandedGroupContainerAlpha * progress)
+        val overrideAlpha = overrideColorAlphaState.value
+        if (overrideAlpha > 0f) {
+          val target = overrideColorState.value
+          val start = if (expandedColor.alpha == 0f) target.copy(alpha = 0f) else expandedColor
+          lerp(start, target, overrideAlpha)
+        } else {
+          expandedColor
         }
-    )
-  val surfaceShape =
-    if (hasVisibleChildren && !isDragging) ExpandedGroupHeaderShape else MaterialTheme.shapes.large
-  val dragElevation by animateDpAsState(targetValue = if (isDragging) 4.dp else 0.dp)
+      }
+    }
   val showExpandToggle = onToggleExpand != null && canExpand
   var showDropdownMenu by remember { mutableStateOf(false) }
   var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
 
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    color = containerColorState.value,
-    shape = surfaceShape,
-    shadowElevation = dragElevation,
+  Box(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .graphicsLayer {
+          val progress =
+            if (isDraggingState.value) 0f else expansionProgressState.value().coerceIn(0f, 1f)
+          val elevationPx = dragElevationState.value.toPx()
+          val hasContainerFill = progress > 0f || overrideColorAlphaState.value > 0f
+          if (hasContainerFill || elevationPx > 0f) {
+            val bottomRadius = expandedGroupHeaderBottomCornerRadius(progress)
+            shape = expandedGroupHeaderShape(bottomRadius)
+            shadowElevation = elevationPx
+            clip = true
+          } else {
+            shadowElevation = 0f
+            clip = false
+          }
+        }
+        .drawBehind {
+          val bg = resolvedContainerColor()
+          if (bg.alpha > 0f) {
+            drawRect(bg)
+          }
+        }
   ) {
     Box(
       modifier =
@@ -203,12 +254,13 @@ internal fun FeedGroupItem(
         val iconSize = 16.dp
 
         val groupCutoutColor =
-          remember(colorScheme, surfaceColorProvider, containerColorState, selectionAlpha) {
+          remember(colorScheme, surfaceColorProvider, resolvedContainerColor, selectionAlpha) {
             {
               val base = surfaceColorProvider?.invoke() ?: colorScheme.backdrop
+              val containerColor = resolvedContainerColor()
               val surfaceBg =
-                if (containerColorState.value.alpha > 0f) {
-                  containerColorState.value.compositeOver(base)
+                if (containerColor.alpha > 0f) {
+                  containerColor.compositeOver(base)
                 } else {
                   base
                 }
@@ -346,7 +398,36 @@ internal fun FeedGroupItem(
   }
 }
 
+internal fun expandedGroupHeaderBottomCornerRadius(expansionProgress: Float): Dp {
+  val clamped = expansionProgress.coerceIn(0f, 1f)
+  val flatFraction = (clamped / ExpandedGroupHeaderCornerThreshold).coerceIn(0f, 1f)
+  return GroupHeaderCornerRadius * (1f - flatFraction)
+}
+
+internal fun expandedGroupHeaderShape(bottomCornerRadius: Dp): Shape =
+  when {
+    bottomCornerRadius <= 0.01.dp -> ExpandedGroupHeaderShape
+    bottomCornerRadius >= GroupHeaderCornerRadius - 0.01.dp -> CollapsedGroupHeaderShape
+    else ->
+      SmoothRoundedCornerShape(
+        topStart = GroupHeaderCornerRadius,
+        topEnd = GroupHeaderCornerRadius,
+        bottomEnd = bottomCornerRadius,
+        bottomStart = bottomCornerRadius,
+      )
+  }
+
 internal const val ExpandedGroupContainerAlpha = 0.05f
 
+private val GroupHeaderCornerRadius = 16.dp
+private const val ExpandedGroupHeaderCornerThreshold = 0.4f
+
+private val CollapsedGroupHeaderShape = SmoothRoundedCornerShape(GroupHeaderCornerRadius)
+
 private val ExpandedGroupHeaderShape =
-  SmoothRoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
+  SmoothRoundedCornerShape(
+    topStart = GroupHeaderCornerRadius,
+    topEnd = GroupHeaderCornerRadius,
+    bottomEnd = 0.dp,
+    bottomStart = 0.dp,
+  )

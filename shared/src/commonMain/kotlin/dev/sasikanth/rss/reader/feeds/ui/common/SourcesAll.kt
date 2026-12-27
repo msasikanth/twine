@@ -21,7 +21,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -64,7 +63,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -665,12 +663,6 @@ internal fun LazyListScope.allSources(
             group.id in expandedGroupIds &&
             group.id != treeReorderController.temporarilyCollapsedGroupId
         val isDropTarget = treeReorderController.hoveredDropGroupId == group.id
-        val targetBottomPadding = if (slot.hasVisibleChildren) 0.dp else 4.dp
-        val bottomPadding by
-          animateDpAsState(
-            targetValue = targetBottomPadding,
-            animationSpec = floatingSpatialSpring(Dp.VisibilityThreshold),
-          )
 
         FeedGroupItem(
           feedGroup = group,
@@ -687,6 +679,13 @@ internal fun LazyListScope.allSources(
           isExpanded = isExpanded,
           canExpand = canExpand,
           hasVisibleChildren = slot.hasVisibleChildren,
+          expansionProgress = {
+            if (slot.hasVisibleChildren && !isDragging) {
+              groupExpansionMotionState.progressOf(groupId = group.id, isExpanded = isExpanded)
+            } else {
+              0f
+            }
+          },
           isDragging = isDragging,
           isDropTarget = isDropTarget,
           enableLongPressSelection = !allowDrag,
@@ -703,7 +702,7 @@ internal fun LazyListScope.allSources(
                 start = 8.dp,
                 top = 4.dp,
                 end = 8.dp,
-                bottom = bottomPadding.coerceAtLeast(0.dp),
+                bottom = if (slot.hasVisibleChildren) 0.dp else 4.dp,
               ),
           dropdownMenuContent = { onDismiss ->
             val isPinned = group.pinnedAt != null
@@ -786,6 +785,8 @@ internal fun LazyListScope.allSources(
           haptic = resolvedHaptic,
           modifier =
             motionModifier
+              .sourceTreeItemBounds(key = slot.lazyKey, controller = treeReorderController)
+              .padding(bottom = if (slot.isLastInGroup) 4.dp else 0.dp)
               .sidebarChildReveal {
                 if (isDragging || isSettling) {
                   1f
@@ -793,13 +794,7 @@ internal fun LazyListScope.allSources(
                   groupExpansionMotionState.progressOf(groupId = groupId, isExpanded = isExpanded)
                 }
               }
-              .sourceTreeItemBounds(key = slot.lazyKey, controller = treeReorderController)
-              .padding(
-                start = 8.dp,
-                top = 0.dp,
-                end = 8.dp,
-                bottom = if (slot.isLastInGroup) 4.dp else 0.dp,
-              ),
+              .padding(horizontal = 8.dp),
           dropdownMenuContent = { onDismiss ->
             FeedDropdownMenuItems(
               feed = feed,
