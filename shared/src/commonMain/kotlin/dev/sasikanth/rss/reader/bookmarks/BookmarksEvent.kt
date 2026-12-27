@@ -24,4 +24,6 @@ sealed interface BookmarksEvent {
 
   data class UpdatePostReadStatus(val postId: String, val updatedReadStatus: Boolean) :
     BookmarksEvent
+
+  data class FinishPostExit(val postId: String) : BookmarksEvent
 }
