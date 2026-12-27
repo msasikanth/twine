@@ -41,19 +41,38 @@ class ObservableActiveReaderPost {
   private val _openedPostIds = MutableStateFlow<Set<String>>(emptySet())
   val openedPostIds: StateFlow<Set<String>> = _openedPostIds
 
+  private val _pendingExitPostIds = MutableStateFlow<Set<String>>(emptySet())
+  val pendingExitPostIds: StateFlow<Set<String>> = _pendingExitPostIds
+
   fun updateActivePost(postId: String?) {
     _activePostId.value = postId
   }
 
   fun addOpenedPost(postId: String) {
     _openedPostIds.update { it + postId }
+    _pendingExitPostIds.update { if (postId in it) it - postId else it }
+  }
+
+  fun allPinnedPostIds(): Set<String> = _openedPostIds.value + _pendingExitPostIds.value
+
+  fun consumePendingExitPostIds(postIds: Set<String>) {
+    if (postIds.isNotEmpty()) {
+      _pendingExitPostIds.update { it - postIds }
+    }
+  }
+
+  fun clearPendingExitPostIds() {
+    _pendingExitPostIds.value = emptySet()
   }
 
   // A replaced reader can be cleared after its replacement has already published, so only
   // the owner may clear - otherwise the replacement's opened posts would be wiped too.
-  fun clearIfActive(postId: String?) {
+  fun clearIfActive(postId: String?, exitedReadPostIds: Set<String> = emptySet()) {
     if (_activePostId.compareAndSet(postId, null)) {
       _openedPostIds.value = emptySet()
+      if (exitedReadPostIds.isNotEmpty()) {
+        _pendingExitPostIds.update { it + exitedReadPostIds }
+      }
     }
   }
 }

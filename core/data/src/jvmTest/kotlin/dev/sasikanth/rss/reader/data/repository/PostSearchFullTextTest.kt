@@ -1628,6 +1628,77 @@ class PostSearchFullTextTest {
     assertEquals(1, widgetUpdates)
   }
 
+  @Test
+  fun searchRetainsExitingPostsForBookmarkedAndReadOnlyFiltersWhilePinned() = runTest {
+    val now = Instant.fromEpochMilliseconds(1_700_000_000_000)
+    insertFeed("feed-exit", now)
+    insertPost(
+      id = "p-exit-1",
+      sourceId = "feed-exit",
+      title = "Exit Animation Guide",
+      description = "Smooth transitions",
+      postDate = now,
+    )
+    repository.updateBookmarkStatus(bookmarked = false, id = "p-exit-1")
+    repository.updatePostReadStatus(read = false, id = "p-exit-1")
+
+    val bookmarkedWithoutPin =
+      (repository
+          .search(
+            searchQuery = "exit",
+            sortOrder = SearchSortOrder.Relevance,
+            filters = SearchFilters(onlyBookmarked = true),
+            sessionPostIds = emptyList(),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertTrue(bookmarkedWithoutPin.isEmpty())
+
+    val bookmarkedWithPin =
+      (repository
+          .search(
+            searchQuery = "exit",
+            sortOrder = SearchSortOrder.Relevance,
+            filters = SearchFilters(onlyBookmarked = true),
+            sessionPostIds = listOf("p-exit-1"),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("p-exit-1"), bookmarkedWithPin.map { it.id })
+
+    val readWithoutPin =
+      (repository
+          .search(
+            searchQuery = "exit",
+            sortOrder = SearchSortOrder.Relevance,
+            filters = SearchFilters(readStatus = SearchReadStatus.Read),
+            sessionPostIds = emptyList(),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertTrue(readWithoutPin.isEmpty())
+
+    val readWithPin =
+      (repository
+          .search(
+            searchQuery = "exit",
+            sortOrder = SearchSortOrder.Relevance,
+            filters = SearchFilters(readStatus = SearchReadStatus.Read),
+            sessionPostIds = listOf("p-exit-1"),
+          )
+          .load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
+          ) as PagingSource.LoadResult.Page)
+        .data
+    assertEquals(listOf("p-exit-1"), readWithPin.map { it.id })
+  }
+
   private fun insertPost(
     id: String,
     sourceId: String,

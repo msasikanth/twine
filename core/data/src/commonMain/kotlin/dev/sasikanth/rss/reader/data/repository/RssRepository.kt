@@ -1096,8 +1096,8 @@ class RssRepository(
     )
   }
 
-  fun bookmarks(): PagingSource<Int, ResolvedPost> {
-    return bookmarkRepository.bookmarks()
+  fun bookmarks(sessionPostIds: List<String> = emptyList()): PagingSource<Int, ResolvedPost> {
+    return bookmarkRepository.bookmarks(sessionPostIds)
   }
 
   suspend fun hasFeed(id: String): Boolean {
