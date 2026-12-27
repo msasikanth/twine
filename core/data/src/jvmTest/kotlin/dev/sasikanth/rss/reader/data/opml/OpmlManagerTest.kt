@@ -54,6 +54,7 @@ import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
 import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
 import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
+import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.NoopWidgetUpdater
 import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
@@ -84,6 +85,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -448,5 +450,63 @@ class OpmlManagerTest {
     val feedsByLink = rssRepository.allFeedsBlocking().associateBy { it.link }
     assertTrue(feedsByLink.getValue(regularFeedUrl).showFeedFavIcon)
     assertFalse(feedsByLink.getValue(mastodonFeedUrl).showFeedFavIcon)
+  }
+
+  @Test
+  fun importFetchesTopLevelFeedsConcurrentlyWhilePreservingInterleavedOrder() = runTest {
+    val firstFeedUrl = "https://first.example.com/feed.xml"
+    val brokenFeedUrl = "https://broken.example.com/feed.xml"
+    val groupFeedUrl = "https://group.example.com/feed.xml"
+    val secondFeedUrl = "https://second.example.com/feed.xml"
+    val firstStarted = CompletableDeferred<Unit>()
+    val secondStarted = CompletableDeferred<Unit>()
+
+    fun rssFor(title: String) =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0">
+        <channel>
+          <title>$title</title>
+          <link>https://example.com</link>
+          <description>Description</description>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val (opmlManager, rssRepository) =
+      createOpmlManager(createDispatchers(testScheduler)) { url ->
+        when (url) {
+          firstFeedUrl -> {
+            firstStarted.complete(Unit)
+            secondStarted.await()
+            HttpStatusCode.OK to rssFor("First")
+          }
+          secondFeedUrl -> {
+            secondStarted.complete(Unit)
+            firstStarted.await()
+            HttpStatusCode.OK to rssFor("Second")
+          }
+          brokenFeedUrl -> HttpStatusCode.NotFound to ""
+          groupFeedUrl -> HttpStatusCode.OK to rssFor("Grouped")
+          else -> HttpStatusCode.NotFound to ""
+        }
+      }
+
+    opmlManager.import(
+      listOf(
+        OpmlFeed(title = "First", link = firstFeedUrl),
+        OpmlFeed(title = "Broken", link = brokenFeedUrl),
+        OpmlFeedGroup(
+          title = "News",
+          feeds = listOf(OpmlFeed(title = "Grouped", link = groupFeedUrl)),
+        ),
+        OpmlFeed(title = "Second", link = secondFeedUrl),
+      )
+    )
+
+    val topLevelNames =
+      rssRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first().map { it.name }
+    assertEquals(listOf("First", "News", "Second"), topLevelNames)
   }
 }

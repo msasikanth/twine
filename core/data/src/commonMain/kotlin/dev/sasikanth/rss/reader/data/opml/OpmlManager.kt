@@ -21,6 +21,7 @@ import co.touchlab.kermit.Logger
 import co.touchlab.stately.concurrency.AtomicInt
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
+import dev.sasikanth.rss.reader.core.model.local.SourceType
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
@@ -206,20 +207,32 @@ class OpmlManager(
             withContext(dispatchersProvider.default) {
               val opmlSources = mutableListOf<OpmlSource>()
               val feedsById = feeds.associateBy { it.id }
+              val groupedFeedIds = feedGroups.flatMapTo(mutableSetOf()) { it.feedIds }
 
-              feedGroups.forEach { feedGroup ->
-                val feedsInGroup =
-                  feedGroup.feedIds.mapNotNull { feedId ->
-                    feedsById[feedId]?.let { feed -> OpmlFeed(title = feed.name, link = feed.link) }
+              val topLevelItems =
+                (feedGroups.map { group -> Triple(group.position, group.createdAt, group as Any) } +
+                    feeds
+                      .filter { it.id !in groupedFeedIds }
+                      .map { feed -> Triple(feed.position, feed.createdAt, feed as Any) })
+                  .sortedWith(
+                    compareBy<Triple<Double, kotlin.time.Instant, Any>> { it.first }
+                      .thenByDescending { it.second }
+                  )
+
+              topLevelItems.forEach { (_, _, item) ->
+                when (item) {
+                  is dev.sasikanth.rss.reader.core.model.local.FeedGroup -> {
+                    val feedsInGroup =
+                      item.feedIds.mapNotNull { feedId ->
+                        feedsById[feedId]?.let { feed ->
+                          OpmlFeed(title = feed.name, link = feed.link)
+                        }
+                      }
+                    opmlSources.add(OpmlFeedGroup(title = item.name, feeds = feedsInGroup))
                   }
-
-                val opmlFeedGroup = OpmlFeedGroup(title = feedGroup.name, feeds = feedsInGroup)
-                opmlSources.add(opmlFeedGroup)
-              }
-
-              feeds.forEach { feed ->
-                if (feedGroups.none { it.feedIds.contains(feed.id) }) {
-                  opmlSources.add(OpmlFeed(title = feed.name, link = feed.link))
+                  is dev.sasikanth.rss.reader.core.model.local.Feed -> {
+                    opmlSources.add(OpmlFeed(title = item.name, link = item.link))
+                  }
                 }
               }
 
@@ -291,29 +304,62 @@ class OpmlManager(
   }
 
   private fun addOpmlSources(sources: List<OpmlSource>): Flow<Int> = channelFlow {
-    val feeds = sources.filterIsInstance<OpmlFeed>()
-    val groups = sources.filterIsInstance<OpmlFeedGroup>()
-    val totalSourcesCount = feeds.size + groups.sumOf { it.feeds.size }
+    val totalSourcesCount =
+      sources.sumOf { source ->
+        when (source) {
+          is OpmlFeed -> 1
+          is OpmlFeedGroup -> source.feeds.size
+        }
+      }
     val processedFeedsCount = AtomicInt(0)
+    val topLevelByIndex = mutableMapOf<Int, Pair<SourceType, String>>()
+    val orderedGroupFeeds = mutableMapOf<String, List<String>>()
 
-    if (feeds.isNotEmpty()) {
-      addFeeds(this, feeds, processedFeedsCount, totalSourcesCount)
+    val indexedTopLevelFeeds =
+      sources.withIndex().mapNotNull { (index, source) ->
+        (source as? OpmlFeed)?.let { index to it }
+      }
+    if (indexedTopLevelFeeds.isNotEmpty()) {
+      val importedFeedIds =
+        addFeeds(
+          producerScope = this,
+          feeds = indexedTopLevelFeeds.map { it.second },
+          processedFeedsCount = processedFeedsCount,
+          totalFeedsCount = totalSourcesCount,
+        )
+      indexedTopLevelFeeds.forEachIndexed { resultIndex, (originalIndex, _) ->
+        val feedId = importedFeedIds[resultIndex]
+        if (feedId != null) {
+          topLevelByIndex[originalIndex] = SourceType.Feed to feedId
+        }
+      }
     }
 
-    if (groups.isNotEmpty()) {
-      // Since groups can contain multiple feeds, we don't want to add them in parallel
-      groups.forEach { group ->
+    sources.withIndex().forEach { (originalIndex, source) ->
+      if (source is OpmlFeedGroup) {
         val feedIds =
           addFeeds(
-            producerScope = this,
-            feeds = group.feeds,
-            processedFeedsCount,
-            totalFeedsCount = totalSourcesCount,
-          )
-        val groupId = rssRepository.createGroup(group.title)
-
-        rssRepository.addFeedIdsToGroups(groupIds = setOf(groupId), feedIds = feedIds)
+              producerScope = this,
+              feeds = source.feeds,
+              processedFeedsCount = processedFeedsCount,
+              totalFeedsCount = totalSourcesCount,
+            )
+            .filterNotNull()
+        val groupId = rssRepository.createGroup(source.title)
+        topLevelByIndex[originalIndex] = SourceType.FeedGroup to groupId
+        if (feedIds.isNotEmpty()) {
+          rssRepository.addFeedIdsToGroups(groupIds = setOf(groupId), feedIds = feedIds)
+          orderedGroupFeeds[groupId] = feedIds
+        }
       }
+    }
+
+    val orderedTopLevel = topLevelByIndex.entries.sortedBy { it.key }.map { it.value }
+    if (orderedTopLevel.isNotEmpty() || orderedGroupFeeds.isNotEmpty()) {
+      rssRepository.applyImportedSourcesOrder(
+        topLevelSources = orderedTopLevel,
+        groupFeeds = orderedGroupFeeds,
+      )
     }
   }
 
@@ -322,22 +368,22 @@ class OpmlManager(
     feeds: List<OpmlFeed>,
     processedFeedsCount: AtomicInt,
     totalFeedsCount: Int,
-  ): List<String> {
+  ): List<String?> {
     if (feeds.isEmpty()) return emptyList()
     val semaphore = Semaphore(IMPORT_CONCURRENCY)
     val resultsMutex = Mutex()
-    val acc = mutableListOf<String>()
+    val acc = arrayOfNulls<String>(feeds.size)
     val deferredMetadataUpdates = mutableListOf<FeedSyncMetadataUpdate>()
 
     coroutineScope {
-      feeds.forEach { feed ->
+      feeds.forEachIndexed { index, feed ->
         launch {
           val (feedId, stubMetadata) =
             semaphore.withPermit { hostRateLimiter.withHostPermit(feed.link) { addFeed(feed) } }
           val progressIndex = processedFeedsCount.incrementAndGet()
           resultsMutex.withLock {
             if (!feedId.isNullOrBlank()) {
-              acc.add(feedId)
+              acc[index] = feedId
             }
             if (stubMetadata != null) {
               deferredMetadataUpdates.add(stubMetadata)
@@ -352,7 +398,7 @@ class OpmlManager(
       rssRepository.applyFeedsSyncMetadata(deferredMetadataUpdates)
     }
 
-    return acc
+    return acc.toList()
   }
 
   private suspend fun addFeed(feed: OpmlFeed): Pair<String?, FeedSyncMetadataUpdate?> {
