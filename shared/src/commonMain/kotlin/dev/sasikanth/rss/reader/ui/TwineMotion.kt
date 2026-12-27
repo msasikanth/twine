@@ -60,8 +60,59 @@ internal val FloatingEnterEffectSpec: FiniteAnimationSpec<Float> =
   tween(durationMillis = 180, easing = FastOutSlowInEasing)
 internal val FloatingExitEffectSpec: FiniteAnimationSpec<Float> =
   tween(durationMillis = 120, easing = FastOutSlowInEasing)
+internal val PostItemReadAlphaSpec: FiniteAnimationSpec<Float> =
+  spring(dampingRatio = 1f, stiffness = 1400f)
+internal val PostItemHighlightAlphaSpec: FiniteAnimationSpec<Float> =
+  spring(dampingRatio = 1f, stiffness = 1400f)
+internal val PostItemUnreadDotSpec: SpringSpec<Float> =
+  floatingQuickSpring(visibilityThreshold = 0.001f)
+internal val PostItemBookmarkScaleSpec: SpringSpec<Float> =
+  floatingQuickSpring(visibilityThreshold = 0.001f)
+internal val PostItemCollapseSpring: SpringSpec<Float> =
+  floatingSpatialSpring(visibilityThreshold = 0.001f)
+internal val PostListStructuralCrossfadeSpec: FiniteAnimationSpec<Float> =
+  tween(durationMillis = 135, easing = FastOutSlowInEasing)
+internal const val POST_ITEM_EXIT_READ_BEAT_MS = 60L
+internal const val POST_ITEM_BATCH_STAGGER_MS = 15L
+internal const val POST_ITEM_BATCH_MAX_STAGGER_MS = 75L
 internal val SidebarExpansionSpring: SpringSpec<Float> =
   spring(dampingRatio = 0.92f, stiffness = 320f, visibilityThreshold = 0.001f)
+
+internal fun postItemCollapseAlpha(heightFraction: Float): Float {
+  val clamped = heightFraction.coerceIn(0f, 1f)
+  return ((clamped - 0.55f) / 0.45f).coerceIn(0f, 1f)
+}
+
+internal fun Modifier.postItemCollapse(
+  minHeightPx: Int = 0,
+  progressProvider: () -> Float,
+): Modifier =
+  this.graphicsLayer {
+      val progress = progressProvider().coerceIn(0f, 1f)
+      if (progress < 0.999f) {
+        clip = true
+        alpha = postItemCollapseAlpha(progress)
+      } else {
+        clip = false
+        alpha = 1f
+      }
+    }
+    .layout { measurable, constraints ->
+      val placeable = measurable.measure(constraints)
+      val progress = progressProvider().coerceIn(0f, 1f)
+      if (progress >= 0.999f) {
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+      } else {
+        val targetMinHeight = minHeightPx.coerceIn(0, placeable.height)
+        val collapsibleHeight = placeable.height - targetMinHeight
+        val height =
+          (targetMinHeight + collapsibleHeight * progress)
+            .roundToInt()
+            .coerceAtLeast(targetMinHeight)
+        val offsetY = -(collapsibleHeight * (1f - progress) * 0.12f).roundToInt()
+        layout(placeable.width, height) { placeable.placeRelative(0, offsetY) }
+      }
+    }
 
 internal fun Modifier.sidebarChildReveal(progressProvider: () -> Float): Modifier =
   this.graphicsLayer {
