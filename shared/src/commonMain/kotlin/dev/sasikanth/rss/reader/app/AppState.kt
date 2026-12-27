@@ -30,6 +30,7 @@ data class AppState(
   val showChangelog: Boolean,
   val showChangelogPricingBanner: Boolean = false,
   val versionName: String,
+  val platform: AppPlatform = AppPlatform.Android,
   val appFont: AppFont = AppFont.Outfit,
   val appFontScaleFactor: Float = 1f,
   val readerFont: AppFont? = null,

@@ -63,6 +63,8 @@ import com.mikepenz.markdown.compose.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.markdownPadding
+import dev.sasikanth.rss.reader.app.AppPlatform
+import dev.sasikanth.rss.reader.changelog.ChangelogLoader
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.shaders.HalftoneBackdrop
 import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
@@ -81,6 +83,7 @@ import twine.shared.generated.resources.changelogVersion
 @Composable
 internal fun ChangelogSheet(
   versionName: String,
+  platform: AppPlatform,
   showRegionalPricingBanner: Boolean,
   onOpenPaywall: () -> Unit,
   onDismiss: () -> Unit,
@@ -88,7 +91,7 @@ internal fun ChangelogSheet(
 ) {
   var changelogContent by remember { mutableStateOf<String?>(null) }
 
-  LaunchedEffect(Unit) { changelogContent = Res.readBytes("files/changelog.md").decodeToString() }
+  LaunchedEffect(platform) { changelogContent = ChangelogLoader.load(platform) }
 
   ModalSheet(
     modifier = modifier,
@@ -142,32 +145,34 @@ internal fun ChangelogSheet(
 
       Spacer(Modifier.requiredHeight(24.dp))
 
-      changelogContent?.let { content ->
-        val markdownColors =
-          markdownColor(
-            text = AppTheme.colorScheme.onSurface,
-            codeBackground = AppTheme.colorScheme.onSurface.copy(alpha = 0.1f),
-          )
-        val markdownTypography =
-          markdownTypography(
-            h1 = MaterialTheme.typography.headlineMedium,
-            h2 = MaterialTheme.typography.titleLarge,
-            h3 = MaterialTheme.typography.titleMedium,
-          )
+      changelogContent
+        ?.takeIf { it.isNotBlank() }
+        ?.let { content ->
+          val markdownColors =
+            markdownColor(
+              text = AppTheme.colorScheme.onSurface,
+              codeBackground = AppTheme.colorScheme.onSurface.copy(alpha = 0.1f),
+            )
+          val markdownTypography =
+            markdownTypography(
+              h1 = MaterialTheme.typography.headlineMedium,
+              h2 = MaterialTheme.typography.titleLarge,
+              h3 = MaterialTheme.typography.titleMedium,
+            )
 
-        CompositionLocalProvider(
-          LocalMarkdownPadding provides markdownPadding(block = 8.dp),
-          LocalMarkdownColors provides markdownColors,
-          LocalMarkdownTypography provides markdownTypography,
-        ) {
-          Markdown(
-            content = content,
-            colors = markdownColors,
-            typography = markdownTypography,
-            modifier = Modifier.fillMaxWidth(),
-          )
+          CompositionLocalProvider(
+            LocalMarkdownPadding provides markdownPadding(block = 8.dp),
+            LocalMarkdownColors provides markdownColors,
+            LocalMarkdownTypography provides markdownTypography,
+          ) {
+            Markdown(
+              content = content,
+              colors = markdownColors,
+              typography = markdownTypography,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
         }
-      }
     }
   }
 }
