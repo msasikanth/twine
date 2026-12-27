@@ -113,7 +113,7 @@ internal fun FeedListItem(
         .drawBehind {
           val alpha = selectionAlpha.value
           if (alpha > 0f) {
-            drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
+            drawRect(colorScheme.settledOnSurface.copy(alpha = 0.10f * alpha))
           }
         }
         .onModifierPrimaryClick {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -145,6 +147,9 @@ internal fun ExpandedDrawerContent(
   scrollOffset: Int,
   modifier: Modifier = Modifier,
   reserveTopToggleSpace: Boolean = false,
+  extraTopPadding: Dp = 0.dp,
+  useDisplayCutoutTopInset: Boolean = false,
+  onFloatingCanvas: Boolean = false,
   isDrawerVisible: Boolean = true,
   isMoreExpanded: Boolean = false,
   onToggleMoreExpand: () -> Unit = {},
@@ -153,13 +158,21 @@ internal fun ExpandedDrawerContent(
 ) {
   val colorScheme = AppTheme.colorScheme
   val isFloatingPane = LocalIsFloatingPane.current
-  val statusBarTopPadding =
-    if (isFloatingPane) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val topInsetPadding =
+    when {
+      isFloatingPane -> 0.dp
+      useDisplayCutoutTopInset ->
+        WindowInsets.systemBars
+          .union(WindowInsets.displayCutout)
+          .asPaddingValues()
+          .calculateTopPadding()
+      else -> WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    }
   val navBarBottomPadding =
     if (isFloatingPane) 0.dp
     else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   val startInsetModifier =
-    if (isFloatingPane) {
+    if (isFloatingPane || onFloatingCanvas) {
       Modifier
     } else {
       Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
@@ -167,7 +180,9 @@ internal fun ExpandedDrawerContent(
 
   Column(modifier = modifier.fillMaxWidth().fillMaxHeight().then(startInsetModifier)) {
     if (reserveTopToggleSpace) {
-      Spacer(Modifier.requiredHeight(statusBarTopPadding + InlineNavToggleHeaderHeight))
+      Spacer(
+        Modifier.requiredHeight(topInsetPadding + extraTopPadding + InlineNavToggleHeaderHeight)
+      )
     }
 
     val scrollbarHoverState = rememberScrollbarHoverState()
@@ -421,7 +436,7 @@ internal fun ExpandedDrawerContent(
         state = lazyListState,
         contentPadding =
           PaddingValues(
-            top = if (reserveTopToggleSpace) 0.dp else statusBarTopPadding,
+            top = if (reserveTopToggleSpace) 0.dp else topInsetPadding + extraTopPadding,
             end = DesktopScrollbarContentEndPadding,
             bottom = bottomContentPadding,
           ),
@@ -700,7 +715,7 @@ internal fun ExpandedDrawerContent(
           Modifier.align(Alignment.CenterEnd)
             .fillMaxHeight()
             .padding(
-              top = (if (reserveTopToggleSpace) 0.dp else statusBarTopPadding) + 8.dp,
+              top = (if (reserveTopToggleSpace) 0.dp else topInsetPadding + extraTopPadding) + 8.dp,
               bottom = navBarBottomPadding + 8.dp,
               end = 2.dp,
             ),
@@ -731,6 +746,7 @@ internal fun ExpandedDrawerContent(
             isMultiSelectMode = state.isInMultiSelectMode,
             showDeleteConfirmation = state.showDeleteConfirmation,
             sourceToDelete = state.singleSourceToDelete,
+            floating = onFloatingCanvas,
             onConfirmDelete = { dispatch(FeedsEvent.DeleteSelectedSources) },
             onDismissDeleteConfirmation = { dispatch(FeedsEvent.DismissDeleteConfirmation) },
           ) {

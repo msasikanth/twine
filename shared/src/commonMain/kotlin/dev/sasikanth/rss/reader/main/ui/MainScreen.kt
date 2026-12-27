@@ -487,8 +487,7 @@ internal fun MainScreen(
           },
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
-        wrapExpandedInFloatingPane =
-          currentHasInlineNavigation && currentFoldablePaneHostState != null,
+        onFloatingCanvas = currentHasInlineNavigation && currentFoldablePaneHostState != null,
         onToggleExpand = onToggleExpandWithFocusClear,
         scrollIndex = feedsViewModel.drawerListScrollIndex,
         scrollOffset = feedsViewModel.drawerListScrollOffset,

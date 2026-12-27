@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.main.ui.inlineNavigationTransitionAlphas
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.settings.ui.SettingsSection
+import dev.sasikanth.rss.reader.ui.solarizedColorScheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -760,12 +761,10 @@ class ListDetailPaneDirectiveTest {
   fun inlineNavigationTransitionAlphas_separatesCollapsedAndExpandedPhases() {
     val collapsed = inlineNavigationTransitionAlphas(0f)
     assertEquals(1f, collapsed.collapsedAlpha)
-    assertEquals(0f, collapsed.expandedSurfaceAlpha)
     assertEquals(0f, collapsed.expandedContentAlpha)
 
     val expanded = inlineNavigationTransitionAlphas(1f)
     assertEquals(0f, expanded.collapsedAlpha)
-    assertEquals(1f, expanded.expandedSurfaceAlpha)
     assertEquals(1f, expanded.expandedContentAlpha)
 
     assertEquals(collapsed, inlineNavigationTransitionAlphas(-0.2f))
@@ -777,13 +776,29 @@ class ListDetailPaneDirectiveTest {
     for (step in 0..100) {
       val alphas = inlineNavigationTransitionAlphas(step / 100f)
       assertTrue(alphas.collapsedAlpha <= prevCollapsed + 1e-6f)
-      assertTrue(alphas.expandedSurfaceAlpha >= prevSurface - 1e-6f)
       assertTrue(alphas.expandedContentAlpha >= prevContent - 1e-6f)
       assertTrue(minOf(alphas.collapsedAlpha, alphas.expandedContentAlpha) < 0.2f)
       prevCollapsed = alphas.collapsedAlpha
-      prevSurface = alphas.expandedSurfaceAlpha
       prevContent = alphas.expandedContentAlpha
     }
+  }
+
+  @Test
+  fun foldableCanvasColor_usesSurfaceContainerHighInLightAndBackdropInDarkAndAmoled() {
+    val lightScheme = solarizedColorScheme(isDark = false)
+    assertEquals(
+      lightScheme.surfaceContainerHigh,
+      foldableCanvasColor(colorScheme = lightScheme, isDarkTheme = false),
+    )
+
+    val darkScheme = solarizedColorScheme(isDark = true)
+    assertEquals(
+      darkScheme.backdrop,
+      foldableCanvasColor(colorScheme = darkScheme, isDarkTheme = true),
+    )
+
+    val amoledScheme = darkScheme.copy().apply { updateFrom(darkScheme.toValues(), amoled = true) }
+    assertEquals(Color.Black, foldableCanvasColor(colorScheme = amoledScheme, isDarkTheme = true))
   }
 
   @Test

@@ -20,7 +20,6 @@ package dev.sasikanth.rss.reader.main.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
@@ -32,6 +31,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -48,13 +48,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.sasikanth.rss.reader.app.FloatingPaneContainer
+import dev.sasikanth.rss.reader.app.FoldableDrawerGap
 import dev.sasikanth.rss.reader.app.FoldableDrawerWidth
+import dev.sasikanth.rss.reader.app.FoldablePaneOuterHorizontalPadding
+import dev.sasikanth.rss.reader.app.InlineNavRailContentGap
 import dev.sasikanth.rss.reader.app.InlineNavRailWidth
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.floatingPaneOuterTopPadding
 import dev.sasikanth.rss.reader.app.foldableCanvasColor
-import dev.sasikanth.rss.reader.app.inlineNavExpandedDrawerPanePadding
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.feeds.FeedsEvent
 import dev.sasikanth.rss.reader.feeds.FeedsState
@@ -62,6 +63,7 @@ import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.commandHideSidebar
@@ -84,7 +86,7 @@ internal fun NavigationDrawerContent(
   isDrawerOpen: Boolean = true,
   showCloseIcon: Boolean = true,
   dismissOnSelection: Boolean = true,
-  wrapExpandedInFloatingPane: Boolean = false,
+  onFloatingCanvas: Boolean = false,
   onToggleExpand: (() -> Unit)? = null,
   scrollIndex: Int = 0,
   scrollOffset: Int = 0,
@@ -99,25 +101,25 @@ internal fun NavigationDrawerContent(
   }
 
   val reserveTopToggleSpace = onToggleExpand != null
-  val extraTopPadding = if (wrapExpandedInFloatingPane) floatingPaneOuterTopPadding else 0.dp
+  val extraTopPadding = if (onFloatingCanvas) floatingPaneOuterTopPadding else 0.dp
   val isFloatingPane = LocalIsFloatingPane.current
   val layoutDirection = LocalLayoutDirection.current
   val systemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
   val startSystemInset =
-    if (wrapExpandedInFloatingPane) {
+    if (onFloatingCanvas) {
       systemInsets.calculateStartPadding(layoutDirection)
     } else {
       0.dp
     }
   val toggleStartSystemInset =
     when {
-      wrapExpandedInFloatingPane -> startSystemInset
+      onFloatingCanvas -> startSystemInset
       !isFloatingPane -> systemInsets.calculateStartPadding(layoutDirection)
       else -> 0.dp
     }
   val toggleTopSystemInset =
     when {
-      wrapExpandedInFloatingPane -> systemInsets.calculateTopPadding()
+      onFloatingCanvas -> systemInsets.calculateTopPadding()
       isFloatingPane -> 0.dp
       else -> WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     }
@@ -137,6 +139,9 @@ internal fun NavigationDrawerContent(
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
         reserveTopToggleSpace = reserveTopToggleSpace,
+        extraTopPadding = extraTopPadding,
+        useDisplayCutoutTopInset = onFloatingCanvas,
+        onFloatingCanvas = onFloatingCanvas,
         isDrawerVisible = isDrawerVisible,
         isMoreExpanded = isMoreExpanded,
         onToggleMoreExpand = { isMoreExpanded = !isMoreExpanded },
@@ -150,9 +155,9 @@ internal fun NavigationDrawerContent(
   val colorScheme = AppTheme.colorScheme
   val isDarkTheme = AppTheme.isDark
   val canvasSurfaceColorProvider =
-    remember(wrapExpandedInFloatingPane, colorScheme, isDarkTheme) {
+    remember(onFloatingCanvas, colorScheme, isDarkTheme) {
       {
-        if (wrapExpandedInFloatingPane) {
+        if (onFloatingCanvas) {
           foldableCanvasColor(colorScheme, isDarkTheme)
         } else {
           colorScheme.backdrop
@@ -160,156 +165,133 @@ internal fun NavigationDrawerContent(
       }
     }
 
-  if (expansionProgress == null) {
-    LaunchedEffect(isDrawerOpen) {
-      if (!isDrawerOpen) {
-        isMoreExpanded = false
+  CompositionLocalProvider(LocalEdgeFadeSurfaceColor provides canvasSurfaceColorProvider) {
+    if (expansionProgress == null) {
+      LaunchedEffect(isDrawerOpen) {
+        if (!isDrawerOpen) {
+          isMoreExpanded = false
+        }
       }
-    }
 
-    Box(modifier = modifier) {
-      if (expanded) {
-        if (wrapExpandedInFloatingPane) {
-          FloatingPaneContainer(
-            enabled = true,
-            outerPadding = inlineNavExpandedDrawerPanePadding(),
-            insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
-          ) {
-            expandedContent(isDrawerOpen)
-          }
-        } else {
+      Box(modifier = modifier) {
+        if (expanded) {
           expandedContent(isDrawerOpen)
+        } else {
+          CollapsedDrawerContent(
+            state = state,
+            selectedDestination = selectedDestination,
+            onDestinationSelect = onDestinationSelect,
+            dispatch = dispatch,
+            openFeedInfoSheet = openFeedInfoSheet,
+            closeDrawer = closeDrawer,
+            dismissOnSelection = dismissOnSelection,
+            canvasSurfaceColorProvider = canvasSurfaceColorProvider,
+            extraTopPadding = extraTopPadding,
+            reserveTopToggleSpace = reserveTopToggleSpace,
+            useDisplayCutoutTopInset = onFloatingCanvas,
+          )
         }
-      } else {
-        CollapsedDrawerContent(
-          state = state,
-          selectedDestination = selectedDestination,
-          onDestinationSelect = onDestinationSelect,
-          dispatch = dispatch,
-          openFeedInfoSheet = openFeedInfoSheet,
-          closeDrawer = closeDrawer,
-          dismissOnSelection = dismissOnSelection,
-          canvasSurfaceColorProvider = canvasSurfaceColorProvider,
-          extraTopPadding = extraTopPadding,
-          reserveTopToggleSpace = reserveTopToggleSpace,
-          useDisplayCutoutTopInset = wrapExpandedInFloatingPane,
-        )
+
+        if (onToggleExpand != null) {
+          InlineNavigationToggleButton(
+            expanded = expanded,
+            onToggleExpand = onToggleExpand,
+            startPadding = toggleStartSystemInset + InlineNavToggleButtonStartPadding,
+            topPadding = toggleTopSystemInset + extraTopPadding + InlineNavToggleButtonTopPadding,
+          )
+        }
+      }
+    } else {
+      val currentExpansionProgress by rememberUpdatedState(expansionProgress)
+      val currentExpanded by rememberUpdatedState(expanded)
+
+      val showCollapsed by remember { derivedStateOf { currentExpansionProgress() < 0.36f } }
+      val showExpandedContent by remember {
+        derivedStateOf { currentExpanded || currentExpansionProgress() > 0.18f }
       }
 
-      if (onToggleExpand != null) {
-        InlineNavigationToggleButton(
-          expanded = expanded,
-          onToggleExpand = onToggleExpand,
-          startPadding = toggleStartSystemInset + InlineNavToggleButtonStartPadding,
-          topPadding = toggleTopSystemInset + extraTopPadding + InlineNavToggleButtonTopPadding,
-        )
+      LaunchedEffect(expanded, showExpandedContent) {
+        if (!expanded && !showExpandedContent) {
+          isMoreExpanded = false
+        }
       }
-    }
-    return
-  }
 
-  val currentExpansionProgress by rememberUpdatedState(expansionProgress)
-  val currentExpanded by rememberUpdatedState(expanded)
-
-  val showCollapsed by remember { derivedStateOf { currentExpansionProgress() < 0.36f } }
-  val showExpandedSurface by remember {
-    derivedStateOf { currentExpanded || currentExpansionProgress() > 0.02f }
-  }
-  val showExpandedContent by remember {
-    derivedStateOf { currentExpanded || currentExpansionProgress() > 0.18f }
-  }
-
-  LaunchedEffect(expanded, showExpandedContent) {
-    if (!expanded && !showExpandedContent) {
-      isMoreExpanded = false
-    }
-  }
-
-  Box(modifier = modifier.fillMaxSize()) {
-    if (showCollapsed) {
-      Box(
-        modifier =
-          Modifier.fillMaxHeight()
-            .layout { measurable, constraints ->
-              val fixedWidthPx =
-                (InlineNavRailWidth + startSystemInset).roundToPx().coerceAtLeast(0)
-              val placeable =
-                measurable.measure(
-                  constraints.copy(minWidth = fixedWidthPx, maxWidth = fixedWidthPx)
-                )
-              layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
-            }
-            .graphicsLayer {
-              alpha = inlineNavigationTransitionAlphas(currentExpansionProgress()).collapsedAlpha
-            }
-      ) {
-        CollapsedDrawerContent(
-          state = state,
-          selectedDestination = selectedDestination,
-          onDestinationSelect = onDestinationSelect,
-          dispatch = dispatch,
-          openFeedInfoSheet = openFeedInfoSheet,
-          closeDrawer = closeDrawer,
-          dismissOnSelection = dismissOnSelection,
-          canvasSurfaceColorProvider = canvasSurfaceColorProvider,
-          extraTopPadding = extraTopPadding,
-          reserveTopToggleSpace = reserveTopToggleSpace,
-          useDisplayCutoutTopInset = wrapExpandedInFloatingPane,
-        )
-      }
-    }
-
-    if (showExpandedSurface) {
-      val fixedExpandedContent =
-        @Composable {
-          if (showExpandedContent) {
-            Box(
-              modifier =
-                Modifier.fillMaxSize()
-                  .layout { measurable, constraints ->
-                    val fixedWidthPx = FoldableDrawerWidth.roundToPx()
-                    val placeable =
-                      measurable.measure(
-                        constraints.copy(minWidth = fixedWidthPx, maxWidth = fixedWidthPx)
-                      )
-                    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
-                  }
-                  .graphicsLayer {
-                    alpha =
-                      inlineNavigationTransitionAlphas(currentExpansionProgress())
-                        .expandedContentAlpha
-                  }
-            ) {
-              expandedContent(showExpandedContent)
-            }
+      Box(modifier = modifier.fillMaxSize()) {
+        if (showCollapsed) {
+          Box(
+            modifier =
+              Modifier.fillMaxHeight()
+                .layout { measurable, constraints ->
+                  val fixedWidthPx =
+                    (InlineNavRailWidth + startSystemInset).roundToPx().coerceAtLeast(0)
+                  val placeable =
+                    measurable.measure(
+                      constraints.copy(minWidth = fixedWidthPx, maxWidth = fixedWidthPx)
+                    )
+                  layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
+                }
+                .graphicsLayer {
+                  alpha =
+                    inlineNavigationTransitionAlphas(currentExpansionProgress()).collapsedAlpha
+                }
+          ) {
+            CollapsedDrawerContent(
+              state = state,
+              selectedDestination = selectedDestination,
+              onDestinationSelect = onDestinationSelect,
+              dispatch = dispatch,
+              openFeedInfoSheet = openFeedInfoSheet,
+              closeDrawer = closeDrawer,
+              dismissOnSelection = dismissOnSelection,
+              canvasSurfaceColorProvider = canvasSurfaceColorProvider,
+              extraTopPadding = extraTopPadding,
+              reserveTopToggleSpace = reserveTopToggleSpace,
+              useDisplayCutoutTopInset = onFloatingCanvas,
+            )
           }
         }
 
-      if (wrapExpandedInFloatingPane) {
-        FloatingPaneContainer(
-          enabled = true,
-          outerPadding = inlineNavExpandedDrawerPanePadding(),
-          insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
-          modifier =
-            Modifier.fillMaxSize().graphicsLayer {
-              alpha =
-                inlineNavigationTransitionAlphas(currentExpansionProgress()).expandedSurfaceAlpha
-            },
-        ) {
-          fixedExpandedContent()
+        if (showExpandedContent) {
+          Box(
+            modifier =
+              Modifier.fillMaxSize()
+                .then(
+                  if (onFloatingCanvas) {
+                    Modifier.padding(
+                      start = startSystemInset + FoldablePaneOuterHorizontalPadding,
+                      end = FoldableDrawerGap - InlineNavRailContentGap,
+                    )
+                  } else {
+                    Modifier
+                  }
+                )
+                .layout { measurable, constraints ->
+                  val fixedWidthPx = FoldableDrawerWidth.roundToPx()
+                  val placeable =
+                    measurable.measure(
+                      constraints.copy(minWidth = fixedWidthPx, maxWidth = fixedWidthPx)
+                    )
+                  layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
+                }
+                .graphicsLayer {
+                  alpha =
+                    inlineNavigationTransitionAlphas(currentExpansionProgress())
+                      .expandedContentAlpha
+                }
+          ) {
+            expandedContent(showExpandedContent)
+          }
         }
-      } else {
-        fixedExpandedContent()
-      }
-    }
 
-    if (onToggleExpand != null) {
-      InlineNavigationToggleButton(
-        expanded = expanded,
-        onToggleExpand = onToggleExpand,
-        startPadding = toggleStartSystemInset + InlineNavToggleButtonStartPadding,
-        topPadding = toggleTopSystemInset + extraTopPadding + InlineNavToggleButtonTopPadding,
-      )
+        if (onToggleExpand != null) {
+          InlineNavigationToggleButton(
+            expanded = expanded,
+            onToggleExpand = onToggleExpand,
+            startPadding = toggleStartSystemInset + InlineNavToggleButtonStartPadding,
+            topPadding = toggleTopSystemInset + extraTopPadding + InlineNavToggleButtonTopPadding,
+          )
+        }
+      }
     }
   }
 }

@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -68,6 +69,7 @@ import dev.sasikanth.rss.reader.resources.icons.Pin
 import dev.sasikanth.rss.reader.resources.icons.PinFilled
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.onModifierPrimaryClick
 import dev.sasikanth.rss.reader.utils.onPointerContextMenu
@@ -102,6 +104,7 @@ internal fun FeedGroupItem(
   haptic: HapticFeedback = LocalHapticFeedback.current,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val surfaceColorProvider = LocalEdgeFadeSurfaceColor.current
   val targetSelectionAlpha = if (selected) 1f else 0f
   val initialSelectionAlpha = remember { targetSelectionAlpha }
   var hasSelectionTransitioned by remember { mutableStateOf(false) }
@@ -123,7 +126,7 @@ internal fun FeedGroupItem(
         .drawBehind {
           val alpha = selectionAlpha.value
           if (alpha > 0f) {
-            drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
+            drawRect(colorScheme.settledOnSurface.copy(alpha = 0.10f * alpha))
           }
         }
         .onModifierPrimaryClick {
@@ -199,11 +202,24 @@ internal fun FeedGroupItem(
         Spacer(Modifier.requiredWidth(4.dp))
       }
 
+      val groupCutoutColor =
+        remember(colorScheme, surfaceColorProvider, selectionAlpha) {
+          {
+            val base = surfaceColorProvider?.invoke() ?: colorScheme.backdrop
+            val alpha = selectionAlpha.value
+            if (alpha > 0f) {
+              colorScheme.settledOnSurface.copy(alpha = 0.10f * alpha).compositeOver(base)
+            } else {
+              base
+            }
+          }
+        }
       FeedGroupIconGrid(
         feedHomepageLinks = feedGroup.feedHomepageLinks,
         feedIconLinks = feedGroup.feedIconLinks,
         feedShowFavIconSettings = feedGroup.feedShowFavIconSettings,
         iconSize = iconSize,
+        cutoutColor = groupCutoutColor,
         modifier = Modifier.requiredSize(36.dp),
       )
 

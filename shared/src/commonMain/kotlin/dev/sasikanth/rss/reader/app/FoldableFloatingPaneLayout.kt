@@ -87,6 +87,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.DRAWER_PIXEL_VISIBILITY_THRESHOLD
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.floatingPaneDropShadow
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import kotlin.math.roundToInt
@@ -138,6 +139,7 @@ internal fun FloatingPaneContainer(
         edgeFadeSurfaceColorProvider = containerColorProvider
       }
       val hasAmoledBorder = isDarkTheme && useAmoled
+      val shadowAlphaProvider = remember(hasAmoledBorder) { { if (hasAmoledBorder) 0f else 1f } }
       val allSystemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
       val appliedInsets = floatingPaneOuterSystemInsets(insetSides)
       val rawBottomInset = with(LocalDensity.current) { allSystemInsets.getBottom(this).toDp() }
@@ -152,6 +154,11 @@ internal fun FloatingPaneContainer(
         .windowInsetsPadding(appliedInsets)
         .consumeWindowInsets(allSystemInsets)
         .padding(outerPadding)
+        .floatingPaneDropShadow(
+          shape = FoldablePaneShape,
+          isDarkTheme = isDarkTheme,
+          alphaProvider = shadowAlphaProvider,
+        )
         .clip(FoldablePaneShape)
         .drawWithCache {
           val outline = FoldablePaneShape.createOutline(size, layoutDirection, this)
@@ -339,12 +346,14 @@ internal fun FoldableDrawerDeckLayout(
         Box(modifier = Modifier.fillMaxSize()) { content() }
 
         if (isDrawerVisible) {
-          FloatingPaneContainer(
-            enabled = true,
-            outerPadding = foldableTwoPaneStartPadding(),
-            insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
+          Box(
+            modifier =
+              Modifier.windowInsetsPadding(floatingPaneOuterSystemInsets(WindowInsetsSides.Start))
+                .padding(start = FoldablePaneOuterHorizontalPadding)
+                .width(FoldableDrawerWidth)
+                .fillMaxHeight()
           ) {
-            Box(modifier = Modifier.width(FoldableDrawerWidth).fillMaxHeight()) { drawerContent() }
+            drawerContent()
           }
         }
       },
@@ -422,14 +431,6 @@ internal fun inlineNavigationPaneWidth(
         (FoldableDrawerGap - InlineNavRailContentGap)
     else -> FoldableDrawerWidth
   }
-
-internal fun inlineNavExpandedDrawerPanePadding(): PaddingValues =
-  PaddingValues(
-    start = FoldablePaneOuterHorizontalPadding,
-    end = FoldableDrawerGap - InlineNavRailContentGap,
-    top = floatingPaneOuterTopPadding,
-    bottom = floatingPaneOuterBottomPadding,
-  )
 
 internal fun inlineNavContentPanePadding(isTwoPane: Boolean): PaddingValues =
   PaddingValues(
@@ -562,7 +563,7 @@ internal fun shouldForceSinglePaneOnFoldable(
 }
 
 internal fun foldableCanvasColor(colorScheme: AppColorScheme, isDarkTheme: Boolean): Color {
-  return if (isDarkTheme) Color.Black else colorScheme.surfaceContainerHigh
+  return if (isDarkTheme) colorScheme.backdrop else colorScheme.surfaceContainerHigh
 }
 
 internal fun foldablePaneSurfaceColor(

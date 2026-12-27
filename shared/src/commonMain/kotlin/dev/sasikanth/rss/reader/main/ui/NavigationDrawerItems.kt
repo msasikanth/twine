@@ -114,7 +114,12 @@ internal fun NavigationDrawerDestinationItem(
   var isHovered by remember { mutableStateOf(false) }
   val dragBackgroundColor by
     animateColorAsState(
-      targetValue = if (isDragging) colorScheme.surfaceContainerHigh else Color.Transparent
+      targetValue =
+        if (isDragging) {
+          if (AppTheme.isDark) colorScheme.surfaceContainerHigh else colorScheme.surface
+        } else {
+          Color.Transparent
+        }
     )
   val dragElevation by animateDpAsState(targetValue = if (isDragging) 4.dp else 0.dp)
   val handleAlpha by animateFloatAsState(targetValue = if (isHovered || isDragging) 1f else 0f)
@@ -144,7 +149,7 @@ internal fun NavigationDrawerDestinationItem(
           .drawBehind {
             val alpha = selectionAlpha.value
             if (alpha > 0f) {
-              drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
+              drawRect(colorScheme.settledOnSurface.copy(alpha = SelectedDrawerItemAlpha * alpha))
             }
           }
           .selectable(
@@ -239,7 +244,7 @@ internal fun NavigationDrawerMoreItem(
         .drawBehind {
           val alpha = selectionAlpha.value
           if (alpha > 0f) {
-            drawRect(colorScheme.surfaceContainerHighest.copy(alpha = alpha))
+            drawRect(colorScheme.settledOnSurface.copy(alpha = SelectedDrawerItemAlpha * alpha))
           }
         }
         .clickable(onClick = onClick)
@@ -447,3 +452,5 @@ internal fun NoFeeds(modifier: Modifier = Modifier) {
     }
   }
 }
+
+private const val SelectedDrawerItemAlpha = 0.10f

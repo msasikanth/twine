@@ -72,7 +72,6 @@ internal val InlineNavToggleButtonStartPadding =
 
 internal data class InlineNavigationTransitionAlphas(
   val collapsedAlpha: Float,
-  val expandedSurfaceAlpha: Float,
   val expandedContentAlpha: Float,
 )
 
@@ -80,7 +79,6 @@ internal fun inlineNavigationTransitionAlphas(progress: Float): InlineNavigation
   val p = progress.coerceIn(0f, 1f)
   return InlineNavigationTransitionAlphas(
     collapsedAlpha = 1f - smoothStep(edge0 = 0f, edge1 = 0.28f, x = p),
-    expandedSurfaceAlpha = smoothStep(edge0 = 0.04f, edge1 = 0.40f, x = p),
     expandedContentAlpha = smoothStep(edge0 = 0.20f, edge1 = 0.82f, x = p),
   )
 }

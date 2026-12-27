@@ -1750,6 +1750,7 @@ fun App(
                       expanded = true,
                       showCloseIcon = false,
                       dismissOnSelection = true,
+                      onFloatingCanvas = true,
                       scrollIndex = feedsVm.drawerListScrollIndex,
                       scrollOffset = feedsVm.drawerListScrollOffset,
                       onScrollPositionChange = { index, offset ->
