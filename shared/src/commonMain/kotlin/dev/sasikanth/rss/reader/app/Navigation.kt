@@ -63,6 +63,7 @@ import dev.sasikanth.rss.reader.home.HomeEvent
 import dev.sasikanth.rss.reader.home.HomeViewModel
 import dev.sasikanth.rss.reader.home.ui.HomePaneContext
 import dev.sasikanth.rss.reader.home.ui.HomeScreen
+import dev.sasikanth.rss.reader.home.ui.ReaderExitDecision
 import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.MainScreen
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
@@ -127,6 +128,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   foldablePaneHostState: FoldablePaneHostState,
   mainCommandBridge: MainCommandBridge,
   autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit,
+  onReaderExitDecision: (ReaderExitDecision, FromScreen) -> Unit = { _, _ -> },
 ) {
   entry<Screen.Main>(
     metadata =
@@ -302,6 +304,9 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                       "home:${homeState.activeSource?.id}:${homeState.postsType}:${homeState.postsSortOrder}",
                     )
                   },
+                  onReaderExitDecision = { decision ->
+                    onReaderExitDecision(decision, FromScreen.Home)
+                  },
                 ),
               showNowPlaying = !(twoPaneActive && isReaderDetailOpen),
             )
@@ -334,6 +339,9 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   navigator.goBack()
                 }
               },
+              onReaderExitDecision = { decision, fromSearch ->
+                onReaderExitDecision(decision, fromSearch)
+              },
             )
           },
           bookmarksContent = { goBack ->
@@ -354,6 +362,9 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   !isDetailOpen,
               onAutoSelectFirstPost = { index, post ->
                 autoSelectPost(index, post, FromScreen.Bookmarks, "bookmarks")
+              },
+              onReaderExitDecision = { decision ->
+                onReaderExitDecision(decision, FromScreen.Bookmarks)
               },
             )
           },
@@ -395,6 +406,9 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                   !isDetailOpen,
               onAutoSelectFirstPost = { index, post ->
                 autoSelectPost(index, post, FromScreen.Downloads, "downloads")
+              },
+              onReaderExitDecision = { decision ->
+                onReaderExitDecision(decision, FromScreen.Downloads)
               },
             )
           },

@@ -137,6 +137,7 @@ import dev.sasikanth.rss.reader.freshrss.FreshRssLoginViewModel
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionViewModel
 import dev.sasikanth.rss.reader.highlights.HighlightsViewModel
 import dev.sasikanth.rss.reader.home.HomeViewModel
+import dev.sasikanth.rss.reader.home.ui.ReaderExitDecision
 import dev.sasikanth.rss.reader.home.ui.isFeaturedSectionSupported
 import dev.sasikanth.rss.reader.main.ui.KeyboardShortcutsSheet
 import dev.sasikanth.rss.reader.main.ui.MainDestination
@@ -508,6 +509,53 @@ fun App(
                   )
                 )
               )
+            }
+          }
+        }
+      val onReaderExitDecision: (ReaderExitDecision, FromScreen) -> Unit =
+        remember(navigator, currentShowReaderView, isTwoPaneActive, foldablePaneHostState) {
+          { decision, targetFromScreen ->
+            if (decision !is ReaderExitDecision.KeepCurrent && isTwoPaneActive.value) {
+              val currentReader = navigator.backStack.lastOrNull() as? Screen.Reader
+              if (
+                currentReader != null &&
+                  readerMatchesExitingList(
+                    readerFromScreen = currentReader.readerScreenArgs.fromScreen,
+                    targetFromScreen = targetFromScreen,
+                  )
+              ) {
+                when (decision) {
+                  ReaderExitDecision.KeepCurrent -> Unit
+                  ReaderExitDecision.CloseReader -> {
+                    foldablePaneHostState.isAutoSelectedReader = false
+                    navigator.goBack()
+                  }
+                  is ReaderExitDecision.AdvanceTo -> {
+                    if (currentShowReaderView.value) {
+                      foldablePaneHostState.isAutoSelectedReader = true
+                      val nextArgs =
+                        ReaderScreenArgs(
+                          postIndex = decision.index,
+                          postId = decision.post.id,
+                          fromScreen = targetFromScreen,
+                          isAutoSelected = true,
+                        )
+                      val nextToken =
+                        if (currentReader.readerScreenArgs == nextArgs) {
+                          currentReader.launchToken + 1L
+                        } else {
+                          0L
+                        }
+                      navigator.navigate(
+                        Screen.Reader(readerScreenArgs = nextArgs, launchToken = nextToken)
+                      )
+                    } else {
+                      foldablePaneHostState.isAutoSelectedReader = false
+                      navigator.goBack()
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -904,6 +952,7 @@ fun App(
             isTwoPaneState,
             readerInitialAppearanceState,
             rootWashDimState,
+            onReaderExitDecision,
           ) {
             entryProvider {
               placeholderScreen(
@@ -958,6 +1007,7 @@ fun App(
                 foldablePaneHostState = foldablePaneHostState,
                 mainCommandBridge = mainCommandBridge,
                 autoSelectPost = autoSelectPost,
+                onReaderExitDecision = onReaderExitDecision,
               )
 
               freshRssLoginScreen(
@@ -2030,3 +2080,16 @@ private fun AppNavigator.navigateToReaderOrOpenLink(
     openLink()
   }
 }
+
+internal fun readerMatchesExitingList(
+  readerFromScreen: FromScreen,
+  targetFromScreen: FromScreen,
+): Boolean =
+  when (targetFromScreen) {
+    FromScreen.Home ->
+      readerFromScreen == FromScreen.Home ||
+        readerFromScreen == FromScreen.AudioPlayer ||
+        readerFromScreen == FromScreen.UnreadWidget
+    is FromScreen.Search -> readerFromScreen is FromScreen.Search
+    else -> readerFromScreen == targetFromScreen
+  }

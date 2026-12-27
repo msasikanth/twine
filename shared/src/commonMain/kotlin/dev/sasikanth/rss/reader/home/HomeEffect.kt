@@ -33,4 +33,14 @@ sealed interface HomeEffect {
   data object AnimateBulkListExit : HomeEffect
 
   data class CancelPostExits(val postIds: Set<String>) : HomeEffect
+
+  sealed interface SyncReaderOnPostExit : HomeEffect {
+    data object CloseReader : SyncReaderOnPostExit
+
+    data class AdvanceIfActiveExited(
+      val exitedPostIds: Set<String>,
+      val anchorPostId: String? = null,
+      val allBeforeAnchorRemoved: Boolean = false,
+    ) : SyncReaderOnPostExit
+  }
 }

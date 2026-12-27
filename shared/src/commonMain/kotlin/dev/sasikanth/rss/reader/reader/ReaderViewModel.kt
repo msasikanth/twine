@@ -618,6 +618,7 @@ internal class ReaderPostSessionCoordinator(
     markedUnreadPostIds.add(postId)
     pageSettleJob?.cancel()
     _openedPostItems.update { it - postId }
+    observableActiveReaderPost.removeOpenedPosts(setOf(postId))
     exitScope.launch { markUnreadAndExit() }
   }
 
@@ -627,13 +628,14 @@ internal class ReaderPostSessionCoordinator(
     isExiting = true
     pageSettleJob?.cancel()
 
+    val unpinnedIds = observableActiveReaderPost.unpinnedPostIds.value
     val openedIds = _openedPostItems.value - markedUnreadPostIds
     if (ownsActivePost) {
       observableActiveReaderPost.clearIfActive(
         postId = observableActiveReaderPost.activePostId.value,
-        exitedReadPostIds = openedIds,
+        exitedReadPostIds = openedIds - unpinnedIds,
       )
-      if (canPublishSelectedPost()) {
+      if (canPublishSelectedPost() && activePostId !in unpinnedIds) {
         observableSelectedPost.updateSelectedPost(index = activePostIndex, postId = activePostId)
       }
     }

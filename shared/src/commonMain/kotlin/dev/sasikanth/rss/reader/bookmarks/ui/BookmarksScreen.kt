@@ -70,8 +70,10 @@ import dev.sasikanth.rss.reader.home.ui.PostListExitController
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.ReaderExitDecision
 import dev.sasikanth.rss.reader.home.ui.animatePostItem
 import dev.sasikanth.rss.reader.home.ui.rememberPostListKeyboardSelection
+import dev.sasikanth.rss.reader.home.ui.resolveReaderExitDecision
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.BookmarkStacks
@@ -108,6 +110,7 @@ internal fun BookmarksScreen(
   isDrawerOpen: Boolean = false,
   onBookmarksAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
+  onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
   canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
 ) {
@@ -127,6 +130,7 @@ internal fun BookmarksScreen(
     isDrawerOpen = isDrawerOpen,
     onBookmarksAvailabilityChange = onBookmarksAvailabilityChange,
     onAutoSelectFirstPost = onAutoSelectFirstPost,
+    onReaderExitDecision = onReaderExitDecision,
     canAutoSelectFirstPost = canAutoSelectFirstPost,
     shortcutsEnabled = shortcutsEnabled,
   )
@@ -145,6 +149,7 @@ private fun BookmarksContent(
   isDrawerOpen: Boolean = false,
   onBookmarksAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
+  onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
   canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
 ) {
@@ -152,13 +157,34 @@ private fun BookmarksContent(
   val coroutineScope = rememberCoroutineScope()
   val exitController = remember { PostListExitController() }
   val currentDispatch by rememberUpdatedState(dispatch)
+  val currentActiveReaderPostId by rememberUpdatedState(activeReaderPostId)
+  val currentExitingPostIds by rememberUpdatedState(exitingPostIds)
+  val currentOnReaderExitDecision by rememberUpdatedState(onReaderExitDecision)
+  val handledReaderExitIds = remember { mutableSetOf<String>() }
   val hasBookmarks by remember(bookmarks) { derivedStateOf { bookmarks.itemCount > 0 } }
   val hasActiveExits = exitController.hasActiveExits || exitingPostIds.isNotEmpty()
   val showEmptyState =
     !hasBookmarks && !hasActiveExits && bookmarks.loadState.refresh is LoadState.NotLoading
 
   LaunchedEffect(exitingPostIds) {
+    handledReaderExitIds.retainAll(exitingPostIds)
     if (exitingPostIds.isEmpty()) return@LaunchedEffect
+    val readerPostId = currentActiveReaderPostId
+    if (
+      readerPostId != null &&
+        readerPostId in exitingPostIds &&
+        handledReaderExitIds.add(readerPostId)
+    ) {
+      val snapshot = bookmarks.itemSnapshotList
+      currentOnReaderExitDecision(
+        resolveReaderExitDecision(
+          placeholdersBefore = snapshot.placeholdersBefore,
+          items = snapshot.items,
+          activeReaderPostId = readerPostId,
+          newlyExitingPostIds = exitingPostIds,
+        )
+      )
+    }
     val visibleIds =
       listState.layoutInfo.visibleItemsInfo
         .mapNotNull { info -> (info.key as? String)?.let(PostListKey::decodePostId) }
@@ -222,14 +248,20 @@ private fun BookmarksContent(
     val firstPost =
       snapshotFlow {
           if (bookmarks.itemCount > 0) {
-            runCatching { bookmarks.peek(0) }.getOrNull()
+            val snapshot = bookmarks.itemSnapshotList
+            val loadedIdx = snapshot.items.indexOfFirst { it.id !in currentExitingPostIds }
+            if (loadedIdx >= 0) {
+              (snapshot.placeholdersBefore + loadedIdx) to snapshot.items[loadedIdx]
+            } else {
+              null
+            }
           } else {
             null
           }
         }
         .filterNotNull()
         .first()
-    currentOnAutoSelectFirstPost(0, firstPost)
+    currentOnAutoSelectFirstPost(firstPost.first, firstPost.second)
   }
 
   Scaffold(

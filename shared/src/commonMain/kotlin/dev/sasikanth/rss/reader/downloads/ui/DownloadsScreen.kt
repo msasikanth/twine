@@ -96,8 +96,10 @@ import dev.sasikanth.rss.reader.home.ui.PostListExitController
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.ReaderExitDecision
 import dev.sasikanth.rss.reader.home.ui.animatePostItem
 import dev.sasikanth.rss.reader.home.ui.rememberPostListKeyboardSelection
+import dev.sasikanth.rss.reader.home.ui.resolveReaderExitDecision
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
@@ -156,6 +158,7 @@ internal fun DownloadsScreen(
   showNavigationIcon: Boolean = true,
   onDownloadsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
+  onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
   canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
 ) {
@@ -176,6 +179,7 @@ internal fun DownloadsScreen(
     showNavigationIcon = showNavigationIcon,
     onDownloadsAvailabilityChange = onDownloadsAvailabilityChange,
     onAutoSelectFirstPost = onAutoSelectFirstPost,
+    onReaderExitDecision = onReaderExitDecision,
     canAutoSelectFirstPost = canAutoSelectFirstPost,
     shortcutsEnabled = shortcutsEnabled,
   )
@@ -195,6 +199,7 @@ private fun DownloadsContent(
   showNavigationIcon: Boolean = true,
   onDownloadsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
+  onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
   canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
 ) {
@@ -203,6 +208,10 @@ private fun DownloadsContent(
   val exitController = remember { PostListExitController() }
   val bulkClearAlpha = remember { Animatable(1f) }
   val currentDispatch by rememberUpdatedState(dispatch)
+  val currentActiveReaderPostId by rememberUpdatedState(activeReaderPostId)
+  val currentExitingPostIds by rememberUpdatedState(state.exitingPostIds)
+  val currentOnReaderExitDecision by rememberUpdatedState(onReaderExitDecision)
+  val handledReaderExitIds = remember { mutableSetOf<String>() }
   val hasCompleted by remember(downloadedPosts) { derivedStateOf { downloadedPosts.itemCount > 0 } }
   val hasActiveExits = exitController.hasActiveExits || state.exitingPostIds.isNotEmpty()
   val inProgressDownloads =
@@ -222,7 +231,22 @@ private fun DownloadsContent(
 
   LaunchedEffect(state.exitingPostIds) {
     val exitingIds = state.exitingPostIds
+    handledReaderExitIds.retainAll(exitingIds)
     if (exitingIds.isEmpty()) return@LaunchedEffect
+    val readerPostId = currentActiveReaderPostId
+    if (
+      readerPostId != null && readerPostId in exitingIds && handledReaderExitIds.add(readerPostId)
+    ) {
+      val snapshot = downloadedPosts.itemSnapshotList
+      currentOnReaderExitDecision(
+        resolveReaderExitDecision(
+          placeholdersBefore = snapshot.placeholdersBefore,
+          items = snapshot.items,
+          activeReaderPostId = readerPostId,
+          newlyExitingPostIds = exitingIds,
+        )
+      )
+    }
     val visibleIds =
       listState.layoutInfo.visibleItemsInfo
         .mapNotNull { info -> decodeDownloadsItemPostId(info.key as? String) }
@@ -292,14 +316,20 @@ private fun DownloadsContent(
     val firstPost =
       snapshotFlow {
           if (downloadedPosts.itemCount > 0) {
-            runCatching { downloadedPosts.peek(0) }.getOrNull()
+            val snapshot = downloadedPosts.itemSnapshotList
+            val loadedIdx = snapshot.items.indexOfFirst { it.id !in currentExitingPostIds }
+            if (loadedIdx >= 0) {
+              (snapshot.placeholdersBefore + loadedIdx) to snapshot.items[loadedIdx]
+            } else {
+              null
+            }
           } else {
             null
           }
         }
         .filterNotNull()
         .first()
-    currentOnAutoSelectFirstPost(0, firstPost)
+    currentOnAutoSelectFirstPost(firstPost.first, firstPost.second)
   }
 
   if (showClearAllDialog) {
@@ -310,6 +340,7 @@ private fun DownloadsContent(
       dismissText = stringResource(Res.string.buttonCancel),
       onConfirm = {
         showClearAllDialog = false
+        currentOnReaderExitDecision(ReaderExitDecision.CloseReader)
         coroutineScope.launch {
           bulkClearAlpha.animateTo(0f, animationSpec = FloatingExitEffectSpec)
           dispatch(DownloadsEvent.ClearAllDownloads)

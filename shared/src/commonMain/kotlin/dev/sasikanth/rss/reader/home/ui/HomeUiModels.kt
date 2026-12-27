@@ -32,6 +32,7 @@ internal data class HomePaneContext(
   val onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   val onPostsAvailabilityChange: (PaneContentAvailability) -> Unit = {},
   val onScrollStateChange: (Boolean) -> Unit = {},
+  val onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
 )
 
 @Immutable

@@ -359,10 +359,15 @@ class SearchViewModel(
       (updatedReadStatus && readStatusFilter == SearchReadStatus.Unread) ||
         (!updatedReadStatus && readStatusFilter == SearchReadStatus.Read)
     if (shouldExit) {
+      observableActiveReaderPost.unpinPosts(setOf(postId))
       exitingPostIdsFlow.update { it + postId }
     } else {
+      if (!updatedReadStatus) {
+        observableActiveReaderPost.removeOpenedPosts(setOf(postId))
+      } else {
+        observableActiveReaderPost.consumePendingExitPostIds(setOf(postId))
+      }
       exitingPostIdsFlow.update { it - postId }
-      observableActiveReaderPost.consumePendingExitPostIds(setOf(postId))
     }
     viewModelScope.launch {
       rssRepository.updatePostReadStatus(read = updatedReadStatus, id = postId)
@@ -372,6 +377,7 @@ class SearchViewModel(
   private fun onPostBookmarkClick(post: ResolvedPost) {
     val onlyBookmarked = activeSearch.value?.filters?.onlyBookmarked ?: filters.onlyBookmarked
     if (post.bookmarked && onlyBookmarked) {
+      observableActiveReaderPost.unpinPosts(setOf(post.id))
       exitingPostIdsFlow.update { it + post.id }
     }
     viewModelScope.launch {

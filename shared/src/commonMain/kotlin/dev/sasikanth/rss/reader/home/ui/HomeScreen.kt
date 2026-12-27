@@ -218,7 +218,8 @@ internal fun HomeScreen(
           HomeEffect.RequestInAppRating -> latestInAppRating.request()
           is HomeEffect.AnimatePostExits,
           HomeEffect.AnimateBulkListExit,
-          is HomeEffect.CancelPostExits -> exitEffects.tryEmit(effect)
+          is HomeEffect.CancelPostExits,
+          is HomeEffect.SyncReaderOnPostExit -> exitEffects.tryEmit(effect)
           is HomeEffect.ShowMarkAsReadUndoSnackbar -> {
             if (effect.scrollToAnchor != null) {
               pendingAnchorScroll =
@@ -864,6 +865,11 @@ private fun HomeContent(
 
       val latestPostsType by rememberUpdatedState(state.postsType)
       val latestExitingPostIds by rememberUpdatedState(state.exitingPostIds)
+      val latestActiveReaderPostId by rememberUpdatedState(paneContext.activeReaderPostId)
+      val latestOnReaderExitDecision by rememberUpdatedState(paneContext.onReaderExitDecision)
+      val latestState by rememberUpdatedState(state)
+      val latestPosts by rememberUpdatedState(posts())
+      val latestFeaturedPosts by rememberUpdatedState(featuredPosts)
       LaunchedEffect(exitEffects, postsListState) {
         exitEffects.collect { effect ->
           when (effect) {
@@ -996,6 +1002,36 @@ private fun HomeContent(
                 }
               }
             }
+            HomeEffect.SyncReaderOnPostExit.CloseReader -> {
+              latestOnReaderExitDecision(ReaderExitDecision.CloseReader)
+            }
+            is HomeEffect.SyncReaderOnPostExit.AdvanceIfActiveExited -> {
+              val snapshot = latestPosts?.itemSnapshotList
+              val decision =
+                if (snapshot == null) {
+                  if (
+                    !latestActiveReaderPostId.isNullOrBlank() &&
+                      latestActiveReaderPostId in effect.exitedPostIds
+                  ) {
+                    ReaderExitDecision.CloseReader
+                  } else {
+                    ReaderExitDecision.KeepCurrent
+                  }
+                } else {
+                  resolveReaderExitDecision(
+                    placeholdersBefore = snapshot.placeholdersBefore,
+                    items = snapshot.items,
+                    activeReaderPostId = latestActiveReaderPostId,
+                    newlyExitingPostIds = effect.exitedPostIds,
+                    alreadyExitingPostIds = latestExitingPostIds - effect.exitedPostIds,
+                    requireUnread =
+                      latestPostsType == dev.sasikanth.rss.reader.core.model.local.PostsType.UNREAD,
+                    anchorPostId = effect.anchorPostId,
+                    allBeforeAnchorRemoved = effect.allBeforeAnchorRemoved,
+                  )
+                }
+              latestOnReaderExitDecision(decision)
+            }
             else -> Unit
           }
         }
@@ -1020,9 +1056,6 @@ private fun HomeContent(
         currentDispatch(HomeEvent.StartReaderPostExits(visiblePendingIds, pendingReaderExitPostIds))
       }
 
-      val latestState by rememberUpdatedState(state)
-      val latestPosts by rememberUpdatedState(posts())
-      val latestFeaturedPosts by rememberUpdatedState(featuredPosts)
       val contentBottomPadding =
         scaffoldPadding.calculateBottomPadding() +
           collapsedBottomBarHeight +
@@ -1369,9 +1402,19 @@ private fun HomeContent(
             val firstPost =
               snapshotFlow {
                   if (posts.loadState.refresh is LoadState.NotLoading && posts.itemCount > 0) {
-                    val candidate = runCatching { posts.peek(0) }.getOrNull()
-                    if (candidate != null && postMatchesActiveSource(candidate, activeSource)) {
-                      candidate
+                    val snapshot = posts.itemSnapshotList
+                    val exitingIds = latestState.exitingPostIds
+                    val requireUnread =
+                      latestState.postsType ==
+                        dev.sasikanth.rss.reader.core.model.local.PostsType.UNREAD
+                    val loadedIdx =
+                      snapshot.items.indexOfFirst { candidate ->
+                        postMatchesActiveSource(candidate, activeSource) &&
+                          candidate.id !in exitingIds &&
+                          (!requireUnread || !candidate.read)
+                      }
+                    if (loadedIdx >= 0) {
+                      (snapshot.placeholdersBefore + loadedIdx) to snapshot.items[loadedIdx]
                     } else {
                       null
                     }
@@ -1381,7 +1424,7 @@ private fun HomeContent(
                 }
                 .filterNotNull()
                 .first()
-            currentOnAutoSelectFirstPost(0, firstPost)
+            currentOnAutoSelectFirstPost(firstPost.first, firstPost.second)
           }
 
           when {

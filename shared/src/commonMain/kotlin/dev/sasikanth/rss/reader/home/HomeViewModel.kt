@@ -661,6 +661,8 @@ class HomeViewModel(
     viewModelScope.launch {
       val shouldAnimateBulkExit = state.value.postsType == PostsType.UNREAD
       if (shouldAnimateBulkExit) {
+        observableActiveReaderPost.unpinAllOpenedPosts()
+        _effects.send(HomeEffect.SyncReaderOnPostExit.CloseReader)
         _effects.send(HomeEffect.AnimateBulkListExit)
         delay(120.milliseconds)
       }
@@ -750,6 +752,28 @@ class HomeViewModel(
             )
           }
 
+        val markedIds = markedPosts.map { it.id }.toSet()
+        val batchVisibleSet = if (isUnreadFilter) visiblePostIds.toSet() else emptySet()
+        val pinnedVisibleIds =
+          batchVisibleSet.intersect(observableActiveReaderPost.allPinnedPostIds())
+        val exitedIds = markedIds + batchVisibleSet
+        if (
+          isUnreadFilter &&
+            exitedIds.isNotEmpty() &&
+            (markedPosts.isNotEmpty() || pinnedVisibleIds.isNotEmpty())
+        ) {
+          observableActiveReaderPost.unpinPosts(exitedIds)
+          if (observableActiveReaderPost.activePostId.value in exitedIds) {
+            _effects.send(
+              HomeEffect.SyncReaderOnPostExit.AdvanceIfActiveExited(
+                exitedPostIds = exitedIds,
+                anchorPostId = post.id,
+                allBeforeAnchorRemoved = markAbove && !useVisibleBatchCollapse,
+              )
+            )
+          }
+        }
+
         if (markedPosts.isNotEmpty()) {
           syncCoordinator.triggerPushOnBackground()
           val scrollToAnchor =
@@ -764,7 +788,7 @@ class HomeViewModel(
               scrollToAnchor = scrollToAnchor,
             )
           )
-        } else if (useVisibleBatchCollapse) {
+        } else if (useVisibleBatchCollapse && pinnedVisibleIds.isEmpty()) {
           val batchSet = visiblePostIds.toSet()
           clearExitingPostTimeouts(batchSet)
           exitingPostIdsFlow.update { it - batchSet }
@@ -782,7 +806,7 @@ class HomeViewModel(
     val restoredIds = posts.map { it.id }.toSet()
     clearExitingPostTimeouts(restoredIds)
     exitingPostIdsFlow.update { it - restoredIds }
-    observableActiveReaderPost.consumePendingExitPostIds(restoredIds)
+    observableActiveReaderPost.removeOpenedPosts(restoredIds)
     _effects.trySend(HomeEffect.CancelPostExits(restoredIds))
 
     viewModelScope.launch {
@@ -796,14 +820,21 @@ class HomeViewModel(
   private fun updatePostReadStatus(postId: String, updatedReadStatus: Boolean) {
     val isUnreadFilter = state.value.postsType == PostsType.UNREAD
     if (updatedReadStatus && isUnreadFilter) {
+      val exitedSet = setOf(postId)
+      observableActiveReaderPost.unpinPosts(exitedSet)
       startExitingPosts(listOf(postId))
       _effects.trySend(
         HomeEffect.AnimatePostExits(orderedPostIds = listOf(postId), playReadBeat = true)
       )
+      if (observableActiveReaderPost.activePostId.value == postId) {
+        _effects.trySend(
+          HomeEffect.SyncReaderOnPostExit.AdvanceIfActiveExited(exitedPostIds = exitedSet)
+        )
+      }
     } else if (!updatedReadStatus) {
       clearExitingPostTimeouts(listOf(postId))
       exitingPostIdsFlow.update { it - postId }
-      observableActiveReaderPost.consumePendingExitPostIds(setOf(postId))
+      observableActiveReaderPost.removeOpenedPosts(setOf(postId))
       _effects.trySend(HomeEffect.CancelPostExits(setOf(postId)))
     }
     viewModelScope.launch {

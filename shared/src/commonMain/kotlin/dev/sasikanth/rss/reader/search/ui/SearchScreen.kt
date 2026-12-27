@@ -92,10 +92,12 @@ import dev.sasikanth.rss.reader.home.ui.PostListExitController
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.ReaderExitDecision
 import dev.sasikanth.rss.reader.home.ui.animatePostItem
 import dev.sasikanth.rss.reader.home.ui.rememberItemAnimationsEnabled
 import dev.sasikanth.rss.reader.home.ui.rememberPostListKeyboardSelection
 import dev.sasikanth.rss.reader.home.ui.rememberStructuralCrossfadeAlpha
+import dev.sasikanth.rss.reader.home.ui.resolveReaderExitDecision
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.resources.icons.Search
@@ -133,6 +135,8 @@ internal fun SearchScreen(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   onSearchResultsEmpty: () -> Unit = {},
+  onReaderExitDecision: (ReaderExitDecision, ReaderScreenArgs.FromScreen.Search) -> Unit = { _, _ ->
+  },
   shortcutsEnabled: Boolean = true,
 ) {
   val state by searchViewModel.state.collectAsStateWithLifecycle()
@@ -156,6 +160,7 @@ internal fun SearchScreen(
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
     onSearchResultsEmpty = onSearchResultsEmpty,
+    onReaderExitDecision = onReaderExitDecision,
     shortcutsEnabled = shortcutsEnabled,
   )
 }
@@ -177,6 +182,8 @@ private fun SearchContent(
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
   onSearchResultsEmpty: () -> Unit = {},
+  onReaderExitDecision: (ReaderExitDecision, ReaderScreenArgs.FromScreen.Search) -> Unit = { _, _ ->
+  },
   shortcutsEnabled: Boolean = true,
 ) {
   val listState = rememberLazyListState()
@@ -201,6 +208,11 @@ private fun SearchContent(
       WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
   val currentOnSearchResultsEmpty by rememberUpdatedState(onSearchResultsEmpty)
+  val currentOnReaderExitDecision by rememberUpdatedState(onReaderExitDecision)
+  val currentActiveReaderPostId by rememberUpdatedState(activeReaderPostId)
+  val currentState by rememberUpdatedState(state)
+  val currentSearchSortOrder by rememberUpdatedState(searchSortOrder)
+  val handledReaderExitIds = remember { mutableSetOf<String>() }
 
   val currentDispatch by rememberUpdatedState(dispatch)
 
@@ -221,7 +233,36 @@ private fun SearchContent(
 
   LaunchedEffect(state.exitingPostIds) {
     val exitingIds = state.exitingPostIds
+    handledReaderExitIds.retainAll(exitingIds)
     if (exitingIds.isEmpty()) return@LaunchedEffect
+    val readerPostId = currentActiveReaderPostId
+    if (
+      readerPostId != null && readerPostId in exitingIds && handledReaderExitIds.add(readerPostId)
+    ) {
+      val snapshot = searchResults.itemSnapshotList
+      val latestState = currentState
+      val activeSearch = latestState.activeSearch
+      val activeFilters = activeSearch?.filters ?: latestState.filters
+      val decision =
+        resolveReaderExitDecision(
+          placeholdersBefore = snapshot.placeholdersBefore,
+          items = snapshot.items,
+          activeReaderPostId = readerPostId,
+          newlyExitingPostIds = exitingIds,
+          requireUnread = activeFilters.readStatus == SearchReadStatus.Unread,
+        )
+      currentOnReaderExitDecision(
+        decision,
+        ReaderScreenArgs.FromScreen.Search(
+          searchQuery = activeSearch?.query ?: searchQueryState.text.toString(),
+          sortOrder = activeSearch?.sortOrder ?: currentSearchSortOrder,
+          sourceIds = activeSearch?.sourceIds.orEmpty(),
+          onlyBookmarked = activeFilters.onlyBookmarked,
+          onlyUnread = activeFilters.readStatus == SearchReadStatus.Unread,
+          filters = activeFilters,
+        ),
+      )
+    }
     val visibleIds =
       listState.layoutInfo.visibleItemsInfo
         .mapNotNull { info -> (info.key as? String)?.let(PostListKey::decodePostId) }
