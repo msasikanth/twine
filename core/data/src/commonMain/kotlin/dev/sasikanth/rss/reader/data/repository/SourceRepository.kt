@@ -131,6 +131,41 @@ class SourceRepository(
     )
   }
 
+  fun topLevelSources(
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    orderBy: FeedsOrderBy = FeedsOrderBy.Latest,
+    unreadOnly: Boolean = false,
+  ): Flow<List<Source>> {
+    val unreadOnlyFlag = if (unreadOnly) 1L else 0L
+    return sourceQueries
+      .topLevelSources(
+        postsAfter = postsAfter,
+        postsUpperBound = postsUpperBound,
+        orderBy = orderBy.value,
+        unreadOnly = unreadOnlyFlag,
+        mapper = ::mapToSource,
+      )
+      .asFlow()
+      .mapToList(dispatchersProvider.databaseRead)
+  }
+
+  suspend fun topLevelSourcesBlocking(
+    orderBy: FeedsOrderBy,
+    unreadOnly: Boolean = false,
+  ): List<Source> {
+    val unreadOnlyFlag = if (unreadOnly) 1L else 0L
+    return sourceQueries
+      .topLevelSources(
+        postsAfter = Instant.DISTANT_PAST,
+        postsUpperBound = Instant.DISTANT_FUTURE,
+        orderBy = orderBy.value,
+        unreadOnly = unreadOnlyFlag,
+        mapper = ::mapToSource,
+      )
+      .executeAsList()
+  }
+
   fun feedGroups(
     postsAfter: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
@@ -222,6 +257,7 @@ class SourceRepository(
     feedShowFavIconSettings: String?,
     updatedAt: Instant,
     pinnedPosition: Double,
+    position: Double,
   ): FeedGroup {
     return FeedGroup(
       id = id,
@@ -236,6 +272,7 @@ class SourceRepository(
       pinnedAt = pinnedAt,
       numberOfUnreadPosts = numberOfUnreadPosts,
       pinnedPosition = pinnedPosition,
+      position = position,
     )
   }
 
@@ -256,6 +293,7 @@ class SourceRepository(
     syncError: String?,
     consecutiveFetchErrors: Long,
     isPaused: Boolean,
+    position: Double,
   ): Feed {
     return Feed(
       id = id,
@@ -269,6 +307,7 @@ class SourceRepository(
       lastCleanUpAt = lastCleanUpAt,
       numberOfUnreadPosts = numberOfUnreadPosts,
       pinnedPosition = pinnedPosition,
+      position = position,
       showFeedFavIcon = showFeedFavIcon,
       remoteId = remoteId,
       syncError = syncError,
@@ -295,6 +334,7 @@ class SourceRepository(
     syncError: String?,
     consecutiveFetchErrors: Long,
     isPaused: Boolean,
+    position: Double,
   ): Pair<String, Feed> {
     return feedGroupId to
       mapToFeed(
@@ -314,6 +354,7 @@ class SourceRepository(
         syncError = syncError,
         consecutiveFetchErrors = consecutiveFetchErrors,
         isPaused = isPaused,
+        position = position,
       )
   }
 
@@ -338,6 +379,9 @@ class SourceRepository(
     showFeedFavIcon: Boolean?,
     remoteId: String?,
     syncError: String?,
+    consecutiveFetchErrors: Long,
+    isPaused: Boolean,
+    position: Double,
   ): Source {
     return if (type == "group") {
       FeedGroup(
@@ -353,6 +397,7 @@ class SourceRepository(
         pinnedAt = pinnedAt,
         numberOfUnreadPosts = numberOfUnreadPosts,
         pinnedPosition = pinnedPosition,
+        position = position,
       )
     } else {
       Feed(
@@ -367,9 +412,12 @@ class SourceRepository(
         lastCleanUpAt = lastCleanUpAt,
         numberOfUnreadPosts = numberOfUnreadPosts,
         pinnedPosition = pinnedPosition,
+        position = position,
         showFeedFavIcon = showFeedFavIcon ?: true,
         remoteId = remoteId,
         syncError = syncError,
+        consecutiveFetchErrors = consecutiveFetchErrors,
+        isPaused = isPaused,
       )
     }
   }

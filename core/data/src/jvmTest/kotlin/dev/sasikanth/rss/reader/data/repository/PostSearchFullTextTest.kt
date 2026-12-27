@@ -492,6 +492,35 @@ class PostSearchFullTextTest {
       0,
     )
 
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroup (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        pinnedAt INTEGER,
+        pinnedPosition REAL NOT NULL DEFAULT 0.0,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        remoteId TEXT
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroupFeed (
+        feedGroupId TEXT,
+        feedId TEXT,
+        PRIMARY KEY (feedGroupId, feedId)
+      )
+      """
+        .trimIndent(),
+      0,
+    )
     ReaderDatabase.Schema.migrate(migDriver, 73, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)
@@ -980,6 +1009,35 @@ class PostSearchFullTextTest {
       0,
     )
 
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroup (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        pinnedAt INTEGER,
+        pinnedPosition REAL NOT NULL DEFAULT 0.0,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        remoteId TEXT
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroupFeed (
+        feedGroupId TEXT,
+        feedId TEXT,
+        PRIMARY KEY (feedGroupId, feedId)
+      )
+      """
+        .trimIndent(),
+      0,
+    )
     ReaderDatabase.Schema.migrate(migDriver, 74, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)
@@ -1140,6 +1198,7 @@ class PostSearchFullTextTest {
       postSearchFTSQueries = db.postSearchFTSQueries,
       feedGroupQueries = db.feedGroupQueries,
       feedGroupFeedQueries = db.feedGroupFeedQueries,
+      sourceQueries = db.sourceQueries,
       blockedWordsQueries = db.blockedWordsQueries,
       appConfigQueries = db.appConfigQueries,
       readingHistoryQueries = db.readingHistoryQueries,
@@ -1420,6 +1479,35 @@ class PostSearchFullTextTest {
       0,
     )
 
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroup (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        pinnedAt INTEGER,
+        pinnedPosition REAL NOT NULL DEFAULT 0.0,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        remoteId TEXT
+      )
+      """
+        .trimIndent(),
+      0,
+    )
+    migDriver.execute(
+      null,
+      """
+      CREATE TABLE IF NOT EXISTS feedGroupFeed (
+        feedGroupId TEXT,
+        feedId TEXT,
+        PRIMARY KEY (feedGroupId, feedId)
+      )
+      """
+        .trimIndent(),
+      0,
+    )
     ReaderDatabase.Schema.migrate(migDriver, 77, ReaderDatabase.Schema.version)
 
     val migratedDb = createDatabase(migDriver)

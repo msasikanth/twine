@@ -365,6 +365,7 @@ class FeedRepository(
     etag: String?,
     lastModified: String?,
     retryAfter: Instant?,
+    position: Double,
   ): Feed {
     return Feed(
       id = id,
@@ -380,6 +381,7 @@ class FeedRepository(
       refreshInterval = Duration.parse(refreshInterval),
       alwaysFetchSourceArticle = alwaysFetchSourceArticle,
       pinnedPosition = pinnedPosition,
+      position = position,
       showFeedFavIcon = showFeedFavIcon,
       hideFromAllFeeds = hideFromAllFeeds,
       enableNotifications = enableNotifications,
@@ -425,6 +427,7 @@ class FeedRepository(
     lastFetchErrorType: String?,
     lastFetchErrorMessage: String?,
     isPaused: Boolean,
+    position: Double,
   ): Feed {
     return Feed(
       id = id,
@@ -438,6 +441,7 @@ class FeedRepository(
       lastCleanUpAt = lastCleanUpAt,
       alwaysFetchSourceArticle = alwaysFetchSourceArticle,
       pinnedPosition = pinnedPosition,
+      position = position,
       numberOfUnreadPosts = numberOfUnreadPosts,
       showFeedFavIcon = showFeedFavIcon,
       hideFromAllFeeds = hideFromAllFeeds,

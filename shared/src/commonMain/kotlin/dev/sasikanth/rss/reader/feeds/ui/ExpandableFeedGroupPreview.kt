@@ -185,12 +185,11 @@ private fun ExpandableGroupsSidebarPreviewContent() {
       visibleFeedsCount = 12,
       feedsSortOrder = FeedsOrderBy.Latest,
       hideFeedsWithoutUnreadPosts = false,
-      hideGroupedFeeds = true,
       onFeedsSortChange = {},
       onHideFeedsWithoutUnreadPostsChange = {},
-      onHideGroupedFeedsChange = {},
       onFeedHealthClick = {},
       onAddNewFeedClick = {},
+      onCreateNewGroupClick = {},
     )
 
     FeedGroupItem(
@@ -200,7 +199,6 @@ private fun ExpandableGroupsSidebarPreviewContent() {
       selected = false,
       onFeedGroupSelect = {},
       onFeedGroupClick = {},
-      onPinClick = {},
       isExpanded = false,
       canExpand = true,
       onToggleExpand = {},
@@ -215,15 +213,16 @@ private fun ExpandableGroupsSidebarPreviewContent() {
       selected = false,
       onFeedGroupSelect = {},
       onFeedGroupClick = {},
-      onPinClick = {},
       isExpanded = true,
       canExpand = true,
+      hasVisibleChildren = true,
       onToggleExpand = {},
       dropdownMenuContent = {},
-      modifier = Modifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = 2.dp),
+      modifier = Modifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = 0.dp),
     )
 
     expandedGroupFeeds.forEachIndexed { index, feed ->
+      val isLast = index == expandedGroupFeeds.lastIndex
       FeedListItem(
         feed = feed,
         canShowUnreadPostsCount = true,
@@ -231,10 +230,17 @@ private fun ExpandableGroupsSidebarPreviewContent() {
         isFeedSelected = index == 0,
         onFeedClick = {},
         onFeedSelect = {},
-        onPinClick = {},
         onSyncErrorClick = {},
+        isInExpandedGroup = true,
+        isLastInExpandedGroup = isLast,
         dropdownMenuContent = {},
-        modifier = Modifier.padding(start = 36.dp, top = 2.dp, end = 8.dp, bottom = 2.dp),
+        modifier =
+          Modifier.padding(
+            start = 8.dp,
+            top = 0.dp,
+            end = 8.dp,
+            bottom = if (isLast) 4.dp else 0.dp,
+          ),
       )
     }
 
@@ -245,7 +251,6 @@ private fun ExpandableGroupsSidebarPreviewContent() {
       selected = true,
       onFeedGroupSelect = {},
       onFeedGroupClick = {},
-      onPinClick = {},
       isExpanded = false,
       canExpand = true,
       onToggleExpand = {},
@@ -260,7 +265,6 @@ private fun ExpandableGroupsSidebarPreviewContent() {
       selected = false,
       onFeedGroupSelect = {},
       onFeedGroupClick = {},
-      onPinClick = {},
       isExpanded = false,
       canExpand = false,
       onToggleExpand = {},
@@ -278,7 +282,6 @@ private fun ExpandableGroupsSidebarPreviewContent() {
         isFeedSelected = false,
         onFeedClick = {},
         onFeedSelect = {},
-        onPinClick = {},
         onSyncErrorClick = {},
         dropdownMenuContent = {},
         modifier = Modifier.padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),

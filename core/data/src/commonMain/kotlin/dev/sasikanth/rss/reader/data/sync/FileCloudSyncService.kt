@@ -132,6 +132,7 @@ class FileCloudSyncService(
                 link = it.link,
                 homepageLink = it.homepageLink,
                 pinnedPosition = it.pinnedPosition,
+                position = it.position,
                 pinnedAt = it.pinnedAt?.toEpochMilliseconds(),
                 lastCleanUpAt = it.lastCleanUpAt?.toEpochMilliseconds(),
                 alwaysFetchSourceArticle = it.alwaysFetchSourceArticle,
@@ -151,6 +152,7 @@ class FileCloudSyncService(
                 name = it.name,
                 feedIds = it.feedIds,
                 pinnedPosition = it.pinnedPosition,
+                position = it.position,
                 pinnedAt = it.pinnedAt?.toEpochMilliseconds(),
                 updatedAt = it.updatedAt.toEpochMilliseconds(),
                 isDeleted = it.isDeleted,
@@ -351,6 +353,7 @@ class FileCloudSyncService(
             pinnedAt = it.pinnedAt?.let(Instant::fromEpochMilliseconds),
             lastCleanUpAt = it.lastCleanUpAt?.let(Instant::fromEpochMilliseconds),
             pinnedPosition = it.pinnedPosition,
+            position = it.position,
             showFeedFavIcon = it.showFeedFavIcon,
             lastUpdatedAt = it.lastUpdatedAt?.let(Instant::fromEpochMilliseconds),
             refreshInterval = localFeed?.refreshInterval ?: 1.hours,
@@ -402,6 +405,7 @@ class FileCloudSyncService(
           updatedAt = remoteUpdatedAt,
           isDeleted = remoteGroup.isDeleted,
           pinnedPosition = remoteGroup.pinnedPosition,
+          position = remoteGroup.position,
         )
         rssRepository.replaceFeedsInGroup(groupId = remoteGroup.id, feedIds = remoteGroup.feedIds)
       }

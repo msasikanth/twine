@@ -32,13 +32,17 @@ import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.Edit
 import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
 import dev.sasikanth.rss.reader.resources.icons.NewGroup
+import dev.sasikanth.rss.reader.resources.icons.Pin
+import dev.sasikanth.rss.reader.resources.icons.PinFilled
 import dev.sasikanth.rss.reader.resources.icons.RemoveFeed
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.utils.bottomPaddingOfSourceItem
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.actionAddTo
+import twine.shared.generated.resources.actionPin
 import twine.shared.generated.resources.actionSelect
+import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.edit
 import twine.shared.generated.resources.feedOptionRemove
 import twine.shared.generated.resources.markAllAsRead
@@ -81,7 +85,6 @@ internal fun LazyListScope.sourcesSearchResults(
           },
         onFeedClick = onSourceClick,
         onFeedSelect = onToggleSourceSelection,
-        onPinClick = onPinClick,
         onSyncErrorClick = onSourceEditClick,
         modifier =
           Modifier.padding(
@@ -91,6 +94,16 @@ internal fun LazyListScope.sourcesSearchResults(
             bottom = bottomPadding,
           ),
         dropdownMenuContent = { onDismiss ->
+          val isPinned = feed.pinnedAt != null
+          DropdownMenuItem(
+            text = stringResource(if (isPinned) Res.string.actionUnpin else Res.string.actionPin),
+            leadingIcon = if (isPinned) TwineIcons.PinFilled else TwineIcons.Pin,
+            onClick = {
+              onPinClick(feed)
+              onDismiss()
+            },
+          )
+
           DropdownMenuItem(
             text = stringResource(Res.string.markAllAsRead),
             leadingIcon = TwineIcons.MarkAllAsRead,

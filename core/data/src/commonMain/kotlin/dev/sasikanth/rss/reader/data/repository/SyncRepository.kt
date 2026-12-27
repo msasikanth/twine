@@ -238,6 +238,7 @@ class SyncRepository(
             createdAt = feed.createdAt,
             pinnedAt = feed.pinnedAt,
             pinnedPosition = feed.pinnedPosition,
+            position = feed.position,
             lastCleanUpAt = feed.lastCleanUpAt,
             alwaysFetchSourceArticle = feed.alwaysFetchSourceArticle,
             showFeedFavIcon = feed.showFeedFavIcon,
@@ -285,6 +286,7 @@ class SyncRepository(
     etag: String?,
     lastModified: String?,
     retryAfter: Instant?,
+    position: Double,
   ): Feed {
     return Feed(
       id = id,
@@ -300,6 +302,7 @@ class SyncRepository(
       refreshInterval = Duration.parse(refreshInterval),
       alwaysFetchSourceArticle = alwaysFetchSourceArticle,
       pinnedPosition = pinnedPosition,
+      position = position,
       showFeedFavIcon = showFeedFavIcon,
       hideFromAllFeeds = hideFromAllFeeds,
       enableNotifications = enableNotifications,

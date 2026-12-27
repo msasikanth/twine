@@ -211,6 +211,7 @@ class LocalSyncCoordinatorBackgroundTest {
         postSearchFTSQueries = database.postSearchFTSQueries,
         feedGroupQueries = database.feedGroupQueries,
         feedGroupFeedQueries = database.feedGroupFeedQueries,
+        sourceQueries = database.sourceQueries,
         blockedWordsQueries = database.blockedWordsQueries,
         appConfigQueries = database.appConfigQueries,
         readingHistoryQueries = database.readingHistoryQueries,
