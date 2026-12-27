@@ -79,7 +79,10 @@ class AppViewModel(
   private val billingHandler: BillingHandler,
 ) : ViewModel() {
 
-  private val _state = MutableStateFlow(AppState.DEFAULT.copy(versionName = appInfo.versionName))
+  private val _state =
+    MutableStateFlow(
+      AppState.DEFAULT.copy(versionName = appInfo.versionName, platform = appInfo.platform)
+    )
   val state: StateFlow<AppState>
     get() = _state
 

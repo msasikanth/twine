@@ -2023,6 +2023,7 @@ fun App(
         if (appState.showChangelog) {
           ChangelogSheet(
             versionName = appState.versionName,
+            platform = appState.platform,
             showRegionalPricingBanner = appState.showChangelogPricingBanner,
             onOpenPaywall = {
               appViewModel.onChangelogDismissed()
