@@ -396,6 +396,7 @@ class TwineUnreadSmallWidget : GlanceAppWidget() {
         Image(
           provider = ImageProvider(R.drawable.ic_newsstand),
           contentDescription = null,
+          colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurface),
           modifier = GlanceModifier.size(48.dp),
         )
         Spacer(GlanceModifier.height(8.dp))
