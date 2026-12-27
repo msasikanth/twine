@@ -140,6 +140,7 @@ internal fun MainScreen(
   isSideNavigationExpanded: Boolean,
   setSideNavigationExpanded: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  sideNavigationExpansionProgress: (() -> Float)? = null,
   canHandleBack: Boolean = true,
   canResetActiveSourceOnBack: Boolean = true,
   isModalOpen: Boolean = false,
@@ -536,16 +537,22 @@ internal fun MainScreen(
             isSideNavigationExpanded = true,
             hasFloatingPane = hasFloatingPane,
           )
-        val expansionProgressState =
-          animateFloatAsState(
-            targetValue = if (isSideNavigationExpanded) 1f else 0f,
-            animationSpec = screenTransitionSpring(visibilityThreshold = 0.0005f),
-          )
+        val expansionProgressProvider: () -> Float =
+          if (sideNavigationExpansionProgress != null) {
+            sideNavigationExpansionProgress
+          } else {
+            val expansionProgressState =
+              animateFloatAsState(
+                targetValue = if (isSideNavigationExpanded) 1f else 0f,
+                animationSpec = screenTransitionSpring(visibilityThreshold = 0.0005f),
+              )
+            remember(expansionProgressState) { { expansionProgressState.value } }
+          }
 
         Box(
           modifier =
             Modifier.clipToBounds().layout { measurable, constraints ->
-              val progress = expansionProgressState.value.coerceIn(0f, 1f)
+              val progress = expansionProgressProvider().coerceIn(0f, 1f)
               val currentWidth = lerp(collapsedWidth, expandedWidth, progress)
               val widthPx = (startSystemInset + currentWidth).roundToPx()
               val placeable =
@@ -553,7 +560,7 @@ internal fun MainScreen(
               layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
             }
         ) {
-          drawerContent(isSideNavigationExpanded) { expansionProgressState.value }
+          drawerContent(isSideNavigationExpanded, expansionProgressProvider)
         }
 
         FloatingPaneContainer(

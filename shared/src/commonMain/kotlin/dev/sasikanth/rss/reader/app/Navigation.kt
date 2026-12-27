@@ -118,6 +118,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   openCurrentlyPlaying: () -> Unit,
   screenModifier: Modifier,
   isSideNavigationExpanded: MutableState<Boolean>,
+  sideNavigationExpansionProgress: () -> Float,
   listPaneSizeClass: State<WindowSizeClass>,
   postSharedTransitionsEnabled: State<Boolean>,
   isFloatingPaneLayout: State<Boolean>,
@@ -472,6 +473,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           isModalOpen = hasBottomSheetOverlay,
           isSideNavigationExpanded = isSideNavigationExpanded.value,
           setSideNavigationExpanded = { isSideNavigationExpanded.value = it },
+          sideNavigationExpansionProgress = sideNavigationExpansionProgress,
         )
       }
     }

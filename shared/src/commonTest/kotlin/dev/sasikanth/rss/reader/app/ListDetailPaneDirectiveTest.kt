@@ -20,7 +20,10 @@ package dev.sasikanth.rss.reader.app
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.main.ui.MainDestination
 import dev.sasikanth.rss.reader.main.ui.inlineNavigationTransitionAlphas
@@ -771,7 +774,6 @@ class ListDetailPaneDirectiveTest {
     assertEquals(expanded, inlineNavigationTransitionAlphas(1.2f))
 
     var prevCollapsed = 1f
-    var prevSurface = 0f
     var prevContent = 0f
     for (step in 0..100) {
       val alphas = inlineNavigationTransitionAlphas(step / 100f)
@@ -1039,6 +1041,53 @@ class ListDetailPaneDirectiveTest {
           hasUnreadWidgetReaderOnBackStack = true,
         )
       )
+    }
+  }
+
+  @Test
+  fun calculateAnimatedFirstPaneWidthPx_keepsListPaneContentWidthConstantAcrossDrawerAnimation() {
+    val density = Density(density = 2f)
+    val collapsedWidth =
+      inlineNavigationPaneWidth(isSideNavigationExpanded = false, hasFloatingPane = true)
+    val expandedWidth =
+      inlineNavigationPaneWidth(isSideNavigationExpanded = true, hasFloatingPane = true)
+    val listPaneContentWidth = 420.dp
+    val minListPaneContentWidth = 320.dp
+    val minReaderPaneWidth = 360.dp
+
+    listOf(1200.dp, 1280.dp).forEach { windowWidth ->
+      val contentWidthPx = with(density) { listPaneContentWidth.roundToPx() }
+      for (step in 0..100) {
+        val progress = step / 100f
+        val navWidth = lerp(collapsedWidth, expandedWidth, progress)
+        val limitsDp =
+          calculateListPaneWidthRange(
+            windowWidth = windowWidth,
+            startSystemInset = 0.dp,
+            endSystemInset = 0.dp,
+            navigationPaneWidth = navWidth,
+            partitionSpacerSize = FoldablePaneCenterGutter,
+            minListPaneContentWidth = minListPaneContentWidth,
+            minReaderPaneWidth = minReaderPaneWidth,
+          )
+        val drawerSlotWidthPx = with(density) { navWidth.roundToPx() }
+        val minFirstPaneWidthPx = with(density) { limitsDp.start.roundToPx() }
+        val maxFirstPaneWidthPx =
+          with(density) { limitsDp.endInclusive.roundToPx() }.coerceAtLeast(minFirstPaneWidthPx)
+
+        val firstPaneWidthPx =
+          calculateAnimatedFirstPaneWidthPx(
+            drawerSlotWidthPx = drawerSlotWidthPx,
+            listPaneContentWidthPx = contentWidthPx,
+            minFirstPaneWidthPx = minFirstPaneWidthPx,
+            maxFirstPaneWidthPx = maxFirstPaneWidthPx,
+          )
+        assertEquals(
+          contentWidthPx,
+          firstPaneWidthPx - drawerSlotWidthPx,
+          "Expected constant list pane content width at windowWidth=$windowWidth progress=$progress",
+        )
+      }
     }
   }
 }
