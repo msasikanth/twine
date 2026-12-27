@@ -67,7 +67,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.IconButton
-import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.UnreadBadge
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
@@ -340,7 +339,6 @@ internal fun FeedGroupItem(
               stringResource(
                 if (isExpanded) Res.string.feedGroupCollapse else Res.string.feedGroupExpand
               ),
-            size = IconButtonSize.Small,
             modifier = actionButtonModifier.graphicsLayer { rotationZ = chevronRotation },
             onClick = onToggleExpand,
           )
