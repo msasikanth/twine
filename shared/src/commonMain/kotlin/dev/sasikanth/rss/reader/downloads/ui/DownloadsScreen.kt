@@ -17,6 +17,9 @@
 
 package dev.sasikanth.rss.reader.downloads.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,10 +54,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,9 +92,11 @@ import dev.sasikanth.rss.reader.downloads.DownloadsEvent
 import dev.sasikanth.rss.reader.downloads.DownloadsState
 import dev.sasikanth.rss.reader.downloads.DownloadsViewModel
 import dev.sasikanth.rss.reader.home.ui.PostItemActions
+import dev.sasikanth.rss.reader.home.ui.PostListExitController
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.animatePostItem
 import dev.sasikanth.rss.reader.home.ui.rememberPostListKeyboardSelection
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
@@ -103,9 +110,12 @@ import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
+import dev.sasikanth.rss.reader.ui.lightEnterVertical
+import dev.sasikanth.rss.reader.ui.postItemCollapse
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
@@ -190,7 +200,11 @@ private fun DownloadsContent(
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
+  val exitController = remember { PostListExitController() }
+  val bulkClearAlpha = remember { Animatable(1f) }
+  val currentDispatch by rememberUpdatedState(dispatch)
   val hasCompleted by remember(downloadedPosts) { derivedStateOf { downloadedPosts.itemCount > 0 } }
+  val hasActiveExits = exitController.hasActiveExits || state.exitingPostIds.isNotEmpty()
   val inProgressDownloads =
     remember(state.activeDownloads) {
       state.activeDownloads.filter {
@@ -203,6 +217,31 @@ private fun DownloadsContent(
       state.activeDownloads.filter { it.download.status == AudioDownloadStatus.FAILED }
     }
   val hasAnyItems = inProgressDownloads.isNotEmpty() || failedDownloads.isNotEmpty() || hasCompleted
+  val showEmptyState =
+    !hasAnyItems && !hasActiveExits && downloadedPosts.loadState.refresh is LoadState.NotLoading
+
+  LaunchedEffect(state.exitingPostIds) {
+    val exitingIds = state.exitingPostIds
+    if (exitingIds.isEmpty()) return@LaunchedEffect
+    val visibleIds =
+      listState.layoutInfo.visibleItemsInfo
+        .mapNotNull { info -> decodeDownloadsItemPostId(info.key as? String) }
+        .toSet()
+    exitingIds
+      .filter { it !in visibleIds }
+      .forEach { currentDispatch(DownloadsEvent.CommitPendingRemoval(it)) }
+    exitingIds
+      .filter { it in visibleIds && !exitController.isExiting(it) }
+      .forEach { postId ->
+        exitController.startSingleExit(
+          scope = coroutineScope,
+          postId = postId,
+          playReadBeat = false,
+        ) { finishedId ->
+          currentDispatch(DownloadsEvent.CommitPendingRemoval(finishedId))
+        }
+      }
+  }
   val showScrollToTop by
     remember(downloadedPosts, listState) {
       derivedStateOf { hasCompleted && listState.firstVisibleItemIndex > 0 }
@@ -271,7 +310,12 @@ private fun DownloadsContent(
       dismissText = stringResource(Res.string.buttonCancel),
       onConfirm = {
         showClearAllDialog = false
-        dispatch(DownloadsEvent.ClearAllDownloads)
+        coroutineScope.launch {
+          bulkClearAlpha.animateTo(0f, animationSpec = FloatingExitEffectSpec)
+          dispatch(DownloadsEvent.ClearAllDownloads)
+          withFrameNanos {}
+          bulkClearAlpha.snapTo(1f)
+        }
       },
       onDismiss = { showClearAllDialog = false },
     )
@@ -305,163 +349,203 @@ private fun DownloadsContent(
       )
     },
     content = { padding ->
-      if (hasAnyItems) {
-        val scrollbarHoverState = rememberScrollbarHoverState()
-        Box(
-          modifier =
-            Modifier.fillMaxSize()
-              .padding(top = padding.calculateTopPadding())
-              .trackScrollbarHover(scrollbarHoverState)
-        ) {
-          LazyColumn(
-            modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
-            contentPadding =
-              PaddingValues(
-                end = DesktopScrollbarContentEndPadding,
-                bottom = padding.calculateBottomPadding() + 80.dp,
-              ),
-            state = listState,
+      Box(modifier = Modifier.fillMaxSize()) {
+        if (hasAnyItems || hasActiveExits) {
+          val scrollbarHoverState = rememberScrollbarHoverState()
+          Box(
+            modifier =
+              Modifier.fillMaxSize()
+                .padding(top = padding.calculateTopPadding())
+                .trackScrollbarHover(scrollbarHoverState)
           ) {
-            if (inProgressDownloads.isNotEmpty()) {
-              item(key = "active-downloads-header", contentType = "SubHeader") {
-                SubHeader(text = stringResource(Res.string.downloadsSectionActive))
-              }
-
-              items(
-                items = inProgressDownloads,
-                key = { item -> "active:${item.download.postId}" },
-                contentType = { "ActiveAudioDownloadRow" },
-              ) { item ->
-                ActiveAudioDownloadRow(
-                  item = item,
-                  blockImages = blockImages,
-                  onCancel = { dispatch(DownloadsEvent.CancelDownload(item.download.postId)) },
-                  onRetry = { dispatch(DownloadsEvent.RetryDownload(item.post)) },
-                  onRemove = { dispatch(DownloadsEvent.RemoveDownload(item.download.postId)) },
-                )
-              }
-            }
-
-            if (failedDownloads.isNotEmpty()) {
-              item(key = "failed-downloads-header", contentType = "SubHeader") {
-                SubHeader(text = stringResource(Res.string.downloadsSectionFailed))
-              }
-
-              items(
-                items = failedDownloads,
-                key = { item -> "failed:${item.download.postId}" },
-                contentType = { "ActiveAudioDownloadRow" },
-              ) { item ->
-                ActiveAudioDownloadRow(
-                  item = item,
-                  blockImages = blockImages,
-                  onCancel = { dispatch(DownloadsEvent.CancelDownload(item.download.postId)) },
-                  onRetry = { dispatch(DownloadsEvent.RetryDownload(item.post)) },
-                  onRemove = { dispatch(DownloadsEvent.RemoveDownload(item.download.postId)) },
-                )
-              }
-            }
-
-            if (hasCompleted && state.summary.completedCount > 0) {
-              item(key = "downloaded-summary-header", contentType = "SubHeader") {
-                val countLabel =
-                  pluralStringResource(
-                    Res.plurals.downloadsEpisodeCount,
-                    state.summary.completedCount,
-                    state.summary.completedCount,
+            LazyColumn(
+              modifier =
+                Modifier.fillMaxSize()
+                  .graphicsLayer { alpha = bulkClearAlpha.value }
+                  .edgeToEdgeBottomFade(scrollableState = listState),
+              contentPadding =
+                PaddingValues(
+                  end = DesktopScrollbarContentEndPadding,
+                  bottom = padding.calculateBottomPadding() + 80.dp,
+                ),
+              state = listState,
+            ) {
+              if (inProgressDownloads.isNotEmpty()) {
+                item(key = "active-downloads-header", contentType = "SubHeader") {
+                  SubHeader(
+                    text = stringResource(Res.string.downloadsSectionActive),
+                    modifier = animatePostItem(),
                   )
-                val sizeLabel = formatFileSize(state.summary.totalBytes)
-                SubHeader(
-                  text =
-                    stringResource(Res.string.settingsDownloadedAudioSummary, countLabel, sizeLabel)
-                )
-              }
-            }
+                }
 
-            val itemCount = downloadedPosts.itemCount
-            items(
-              count = itemCount,
-              key = downloadedPosts.itemKey { PostListKey.encode(it) },
-              contentType = { "PostListItem" },
-            ) { index ->
-              val post = downloadedPosts[index]
-              if (post != null) {
-                val sizeLabel =
-                  state.downloadsByPostId[post.id]
-                    ?.totalBytes
-                    ?.takeIf { it > 0L }
-                    ?.let { formatFileSize(it) }
-                val postActions =
-                  remember(post, index, openPost, dispatch, onOpenComments) {
-                    PostItemActions(
-                      onClick = { openPost(index, post) },
-                      onBookmarkClick = { dispatch(DownloadsEvent.OnPostBookmarkClick(post)) },
-                      onCommentsClick = { post.commentsLink?.let(onOpenComments) },
-                      onToggleRead = { updatedReadStatus ->
-                        dispatch(DownloadsEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
-                      },
+                items(
+                  items = inProgressDownloads,
+                  key = { item -> "active:${item.download.postId}" },
+                  contentType = { "ActiveAudioDownloadRow" },
+                ) { item ->
+                  val postId = item.download.postId
+                  val isExiting = exitController.isExiting(postId)
+                  ActiveAudioDownloadRow(
+                    modifier =
+                      Modifier.then(if (!isExiting) animatePostItem() else Modifier)
+                        .postItemCollapse { exitController.progressOf(postId) },
+                    item = item,
+                    blockImages = blockImages,
+                    onCancel = { dispatch(DownloadsEvent.CancelDownload(postId)) },
+                    onRetry = { dispatch(DownloadsEvent.RetryDownload(item.post)) },
+                    onRemove = { dispatch(DownloadsEvent.RemoveDownload(postId)) },
+                  )
+                }
+              }
+
+              if (failedDownloads.isNotEmpty()) {
+                item(key = "failed-downloads-header", contentType = "SubHeader") {
+                  SubHeader(
+                    text = stringResource(Res.string.downloadsSectionFailed),
+                    modifier = animatePostItem(),
+                  )
+                }
+
+                items(
+                  items = failedDownloads,
+                  key = { item -> "failed:${item.download.postId}" },
+                  contentType = { "ActiveAudioDownloadRow" },
+                ) { item ->
+                  val postId = item.download.postId
+                  val isExiting = exitController.isExiting(postId)
+                  ActiveAudioDownloadRow(
+                    modifier =
+                      Modifier.then(if (!isExiting) animatePostItem() else Modifier)
+                        .postItemCollapse { exitController.progressOf(postId) },
+                    item = item,
+                    blockImages = blockImages,
+                    onCancel = { dispatch(DownloadsEvent.CancelDownload(postId)) },
+                    onRetry = { dispatch(DownloadsEvent.RetryDownload(item.post)) },
+                    onRemove = { dispatch(DownloadsEvent.RemoveDownload(postId)) },
+                  )
+                }
+              }
+
+              if (hasCompleted && state.summary.completedCount > 0) {
+                item(key = "downloaded-summary-header", contentType = "SubHeader") {
+                  val countLabel =
+                    pluralStringResource(
+                      Res.plurals.downloadsEpisodeCount,
+                      state.summary.completedCount,
+                      state.summary.completedCount,
                     )
-                  }
-                PostListItem(
-                  item = post,
-                  actions = postActions,
-                  highlighted =
-                    (isExpandedWidth && post.id == activeReaderPostId) ||
-                      index == selectedPostIndex,
-                  postMetadataConfig = DownloadsPostMetadataConfig,
-                  blockImages = blockImages,
-                  sharedElementScope = PostSharedElementScope.Downloads,
-                  audioFileSizeLabel = sizeLabel,
-                  showAudioDownloadIndicator = false,
-                )
-              } else {
-                Spacer(Modifier.requiredHeight(144.dp))
+                  val sizeLabel = formatFileSize(state.summary.totalBytes)
+                  SubHeader(
+                    text =
+                      stringResource(
+                        Res.string.settingsDownloadedAudioSummary,
+                        countLabel,
+                        sizeLabel,
+                      ),
+                    modifier = animatePostItem(),
+                  )
+                }
+              }
+
+              val itemCount = downloadedPosts.itemCount
+              items(
+                count = itemCount,
+                key = downloadedPosts.itemKey { PostListKey.encode(it) },
+                contentType = { "PostListItem" },
+              ) { index ->
+                val post = downloadedPosts[index]
+                if (post != null) {
+                  val isExiting = exitController.isExiting(post.id)
+                  val sizeLabel =
+                    state.downloadsByPostId[post.id]
+                      ?.totalBytes
+                      ?.takeIf { it > 0L }
+                      ?.let { formatFileSize(it) }
+                  val postActions =
+                    remember(post, index, openPost, dispatch, onOpenComments) {
+                      PostItemActions(
+                        onClick = { openPost(index, post) },
+                        onBookmarkClick = { dispatch(DownloadsEvent.OnPostBookmarkClick(post)) },
+                        onCommentsClick = { post.commentsLink?.let(onOpenComments) },
+                        onToggleRead = { updatedReadStatus ->
+                          dispatch(DownloadsEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
+                        },
+                      )
+                    }
+                  val onRemoveDownloadOverride =
+                    remember(post.id, dispatch) {
+                      { dispatch(DownloadsEvent.RemoveDownload(post.id)) }
+                    }
+                  PostListItem(
+                    modifier =
+                      Modifier.then(if (!isExiting) animatePostItem() else Modifier)
+                        .postItemCollapse { exitController.progressOf(post.id) },
+                    item = post,
+                    actions = postActions,
+                    reduceReadItemAlpha = true,
+                    highlighted =
+                      (isExpandedWidth && post.id == activeReaderPostId) ||
+                        index == selectedPostIndex,
+                    postMetadataConfig = DownloadsPostMetadataConfig,
+                    blockImages = blockImages,
+                    sharedElementScope = PostSharedElementScope.Downloads,
+                    audioFileSizeLabel = sizeLabel,
+                    showAudioDownloadIndicator = false,
+                    onAudioDownloadActionOverride = onRemoveDownloadOverride,
+                  )
+                } else {
+                  Spacer(Modifier.requiredHeight(144.dp))
+                }
               }
             }
-          }
 
-          NewArticlesScrollToTopButton(
-            unreadSinceLastSync = null,
-            canShowScrollToTop = showScrollToTop,
-            modifier =
-              Modifier.padding(
-                end = padding.calculateEndPadding(layoutDirection) + 16.dp,
-                bottom = padding.calculateBottomPadding() + 16.dp,
-              ),
-            onLoadNewArticlesClick = {},
-          ) {
-            listState.animateScrollToItem(0)
-          }
+            NewArticlesScrollToTopButton(
+              unreadSinceLastSync = null,
+              canShowScrollToTop = showScrollToTop,
+              modifier =
+                Modifier.padding(
+                  end = padding.calculateEndPadding(layoutDirection) + 16.dp,
+                  bottom = padding.calculateBottomPadding() + 16.dp,
+                ),
+              onLoadNewArticlesClick = {},
+            ) {
+              listState.animateScrollToItem(0)
+            }
 
-          VerticalScrollbar(
-            listState = listState,
-            hoverState = scrollbarHoverState,
-            modifier =
-              Modifier.align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .padding(top = 4.dp, bottom = padding.calculateBottomPadding() + 8.dp, end = 3.dp),
-          )
+            VerticalScrollbar(
+              listState = listState,
+              hoverState = scrollbarHoverState,
+              modifier =
+                Modifier.align(Alignment.CenterEnd)
+                  .fillMaxHeight()
+                  .padding(top = 4.dp, bottom = padding.calculateBottomPadding() + 8.dp, end = 3.dp),
+            )
+          }
         }
-      } else if (downloadedPosts.loadState.refresh is LoadState.NotLoading) {
-        Box(
+
+        AnimatedVisibility(
+          visible = showEmptyState,
+          enter = lightEnterVertical(),
+          exit = fadeOut(animationSpec = FloatingExitEffectSpec),
           modifier = Modifier.fillMaxSize().padding(padding),
-          contentAlignment = Alignment.Center,
         ) {
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-              imageVector = TwineIcons.Download,
-              contentDescription = null,
-              modifier = Modifier.size(80.dp),
-              tint = colorScheme.onSurface,
-            )
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Icon(
+                imageVector = TwineIcons.Download,
+                contentDescription = null,
+                modifier = Modifier.size(80.dp),
+                tint = colorScheme.onSurface,
+              )
 
-            Spacer(Modifier.requiredHeight(16.dp))
+              Spacer(Modifier.requiredHeight(16.dp))
 
-            Text(
-              text = stringResource(Res.string.downloadsEmptyPlaceholder),
-              style = MaterialTheme.typography.labelLarge,
-              color = colorScheme.onSurfaceVariant,
-            )
+              Text(
+                text = stringResource(Res.string.downloadsEmptyPlaceholder),
+                style = MaterialTheme.typography.labelLarge,
+                color = colorScheme.onSurfaceVariant,
+              )
+            }
           }
         }
       }
@@ -478,6 +562,7 @@ private fun ActiveAudioDownloadRow(
   onCancel: () -> Unit,
   onRetry: () -> Unit,
   onRemove: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   val download = item.download
@@ -490,7 +575,7 @@ private fun ActiveAudioDownloadRow(
     }
 
   Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+    modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (thumbnailUrl != null && !blockImages) {
@@ -613,8 +698,16 @@ private fun ActiveAudioDownloadRow(
   }
 }
 
+private fun decodeDownloadsItemPostId(key: String?): String? =
+  when {
+    key.isNullOrBlank() -> null
+    key.startsWith("active:") -> key.removePrefix("active:")
+    key.startsWith("failed:") -> key.removePrefix("failed:")
+    else -> PostListKey.decodePostId(key)
+  }
+
 private val DownloadsPostMetadataConfig =
-  PostMetadataConfig.DEFAULT.copy(showUnreadIndicator = false, enablePostSource = false)
+  PostMetadataConfig.DEFAULT.copy(showUnreadIndicator = true, enablePostSource = false)
 private val ActiveDownloadArtworkShape = SmoothRoundedCornerShape(12.dp)
 private val ActiveDownloadArtworkSize = Size(192, 192)
 
