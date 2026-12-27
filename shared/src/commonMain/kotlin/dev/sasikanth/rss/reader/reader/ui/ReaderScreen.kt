@@ -1467,7 +1467,6 @@ internal fun ReaderScreen(
                     ),
                   navigationIcon = {
                     when (navIcon) {
-                      ReaderNavIcon.None -> Unit
                       ReaderNavIcon.Back -> {
                         CircularIconButton(
                           modifier = Modifier.padding(start = 12.dp),

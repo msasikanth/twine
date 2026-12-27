@@ -483,35 +483,6 @@ fun App(
             openPostWithHighlight(index, post, FromScreen.Highlights, highlightId)
           }
         }
-      val autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit =
-        remember(
-          navigator,
-          currentShowReaderView,
-          isFloatingPaneLayoutState,
-          foldablePaneHostState,
-        ) {
-          { index, post, fromScreen, selectionKey ->
-            if (
-              isFloatingPaneLayoutState.value &&
-                currentShowReaderView.value &&
-                navigator.backStack.lastOrNull() is Screen.Main &&
-                foldablePaneHostState.lastAutoSelectedKey != selectionKey
-            ) {
-              foldablePaneHostState.lastAutoSelectedKey = selectionKey
-              foldablePaneHostState.isAutoSelectedReader = true
-              navigator.navigate(
-                Screen.Reader(
-                  ReaderScreenArgs(
-                    postIndex = index,
-                    postId = post.id,
-                    fromScreen = fromScreen,
-                    isAutoSelected = true,
-                  )
-                )
-              )
-            }
-          }
-        }
       val onReaderExitDecision: (ReaderExitDecision, FromScreen) -> Unit =
         remember(navigator, currentShowReaderView, isTwoPaneActive, foldablePaneHostState) {
           { decision, targetFromScreen ->
@@ -692,13 +663,6 @@ fun App(
         val hasReaderOnBackStack by remember {
           derivedStateOf { backStack.any { it is Screen.Reader } }
         }
-        val hasSearchReaderOnBackStack by remember {
-          derivedStateOf {
-            backStack.any {
-              it is Screen.Reader && it.readerScreenArgs.fromScreen is FromScreen.Search
-            }
-          }
-        }
         val hasUnreadWidgetReaderOnBackStack by remember {
           derivedStateOf {
             backStack.any {
@@ -715,12 +679,7 @@ fun App(
           isFloatingPaneLayout &&
             shouldForceSinglePaneOnFoldable(
               selectedDestination = foldablePaneHostState.selectedDestination,
-              homePostsAvailability = foldablePaneHostState.homePostsAvailability,
-              bookmarksAvailability = foldablePaneHostState.bookmarksAvailability,
-              hasSearchReaderOnBackStack = hasSearchReaderOnBackStack,
               showReaderView = appState.showReaderView,
-              downloadsAvailability = foldablePaneHostState.downloadsAvailability,
-              highlightsAvailability = foldablePaneHostState.highlightsAvailability,
               hasSettingsDetailOnBackStack = hasSettingsDetailOnBackStack,
               hasUnreadWidgetReaderOnBackStack = hasUnreadWidgetReaderOnBackStack,
             )
@@ -734,7 +693,6 @@ fun App(
         LaunchedEffect(isFloatingPaneLayout) {
           if (!isFloatingPaneLayout) {
             foldablePaneHostState.isDrawerOpen = false
-            foldablePaneHostState.lastAutoSelectedKey = null
             if (
               (foldablePaneHostState.isAutoSelectedReader &&
                 backStack.lastOrNull() is Screen.Reader) ||
@@ -1006,7 +964,6 @@ fun App(
                 isTwoPane = isTwoPaneState,
                 foldablePaneHostState = foldablePaneHostState,
                 mainCommandBridge = mainCommandBridge,
-                autoSelectPost = autoSelectPost,
                 onReaderExitDecision = onReaderExitDecision,
               )
 
@@ -1449,7 +1406,6 @@ fun App(
             navigator.popUpTo(Screen.Main::class, inclusive = false)
             foldablePaneHostState.isAutoSelectedReader = false
             foldablePaneHostState.isAutoSelectedSettingsDetail = false
-            foldablePaneHostState.lastAutoSelectedKey = null
             foldablePaneHostState.isDrawerOpen = false
             foldablePaneHostState.selectedDestination = destination
             isReaderPaneExpanded.value = false
@@ -1591,7 +1547,6 @@ fun App(
               foldablePaneHostState.isDrawerOpen = false
               foldablePaneHostState.isAutoSelectedReader = false
               foldablePaneHostState.isAutoSelectedSettingsDetail = false
-              foldablePaneHostState.lastAutoSelectedKey = null
               isReaderPaneExpanded.value = false
               if (currentShowReaderView.value) {
                 if (foldablePaneHostState.selectedDestination != MainDestination.Home) {
@@ -1884,7 +1839,6 @@ fun App(
                           navigator.popUpTo(Screen.Main::class, inclusive = false)
                           foldablePaneHostState.isAutoSelectedReader = false
                           foldablePaneHostState.isAutoSelectedSettingsDetail = false
-                          foldablePaneHostState.lastAutoSelectedKey = null
                           foldablePaneHostState.onDestinationSelected?.invoke(destination)
                         }
                         foldablePaneHostState.isDrawerOpen = false

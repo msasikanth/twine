@@ -41,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,7 +53,6 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.window.core.layout.WindowSizeClass
-import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.bookmarks.BookmarksEvent
 import dev.sasikanth.rss.reader.bookmarks.BookmarksState
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
@@ -90,8 +88,6 @@ import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentSetOf
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -108,10 +104,7 @@ internal fun BookmarksScreen(
   modifier: Modifier = Modifier,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onBookmarksAvailabilityChange: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
-  canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
 ) {
   val state by bookmarksViewModel.state.collectAsStateWithLifecycle()
@@ -128,10 +121,7 @@ internal fun BookmarksScreen(
     exitingPostIds = state.exitingPostIds,
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
-    onBookmarksAvailabilityChange = onBookmarksAvailabilityChange,
-    onAutoSelectFirstPost = onAutoSelectFirstPost,
     onReaderExitDecision = onReaderExitDecision,
-    canAutoSelectFirstPost = canAutoSelectFirstPost,
     shortcutsEnabled = shortcutsEnabled,
   )
 }
@@ -147,10 +137,7 @@ private fun BookmarksContent(
   exitingPostIds: ImmutableSet<String> = persistentSetOf(),
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onBookmarksAvailabilityChange: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
   onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
-  canAutoSelectFirstPost: Boolean = false,
   shortcutsEnabled: Boolean = true,
 ) {
   val listState = rememberLazyListState()
@@ -158,7 +145,6 @@ private fun BookmarksContent(
   val exitController = remember { PostListExitController() }
   val currentDispatch by rememberUpdatedState(dispatch)
   val currentActiveReaderPostId by rememberUpdatedState(activeReaderPostId)
-  val currentExitingPostIds by rememberUpdatedState(exitingPostIds)
   val currentOnReaderExitDecision by rememberUpdatedState(onReaderExitDecision)
   val handledReaderExitIds = remember { mutableSetOf<String>() }
   val hasBookmarks by remember(bookmarks) { derivedStateOf { bookmarks.itemCount > 0 } }
@@ -220,16 +206,6 @@ private fun BookmarksContent(
     LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
       WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
-  val currentOnBookmarksAvailabilityChanged by rememberUpdatedState(onBookmarksAvailabilityChange)
-  val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
-
-  val availability =
-    when {
-      bookmarks.itemCount > 0 -> PaneContentAvailability.HasPosts
-      bookmarks.loadState.refresh is LoadState.NotLoading -> PaneContentAvailability.Empty
-      else -> PaneContentAvailability.Loading
-    }
-  LaunchedEffect(availability) { currentOnBookmarksAvailabilityChanged(availability) }
 
   val selectedPostIndex =
     rememberPostListKeyboardSelection(
@@ -242,27 +218,6 @@ private fun BookmarksContent(
       onToggleRead = null,
       onOpenInBrowser = { post -> coroutineScope.launch { linkHandler.openLink(post.link) } },
     )
-
-  LaunchedEffect(canAutoSelectFirstPost, bookmarks) {
-    if (!canAutoSelectFirstPost) return@LaunchedEffect
-    val firstPost =
-      snapshotFlow {
-          if (bookmarks.itemCount > 0) {
-            val snapshot = bookmarks.itemSnapshotList
-            val loadedIdx = snapshot.items.indexOfFirst { it.id !in currentExitingPostIds }
-            if (loadedIdx >= 0) {
-              (snapshot.placeholdersBefore + loadedIdx) to snapshot.items[loadedIdx]
-            } else {
-              null
-            }
-          } else {
-            null
-          }
-        }
-        .filterNotNull()
-        .first()
-    currentOnAutoSelectFirstPost(firstPost.first, firstPost.second)
-  }
 
   Scaffold(
     modifier = modifier,

@@ -17,11 +17,7 @@
 
 package dev.sasikanth.rss.reader.app
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.runtime.Composable
@@ -35,11 +31,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
@@ -77,7 +71,6 @@ import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.SettingsScreen
 import dev.sasikanth.rss.reader.statistics.StatisticsViewModel
 import dev.sasikanth.rss.reader.statistics.ui.StatisticsScreen
-import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimState
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalPostSharedAnimatedVisibilityScope
@@ -93,9 +86,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
-import org.jetbrains.compose.resources.stringResource
-import twine.shared.generated.resources.Res
-import twine.shared.generated.resources.readerPanePlaceholder
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 internal fun EntryProviderScope<NavKey>.mainScreen(
@@ -127,7 +117,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
   isTwoPane: State<Boolean>,
   foldablePaneHostState: FoldablePaneHostState,
   mainCommandBridge: MainCommandBridge,
-  autoSelectPost: (Int, ResolvedPost, FromScreen, String) -> Unit,
   onReaderExitDecision: (ReaderExitDecision, FromScreen) -> Unit = { _, _ -> },
 ) {
   entry<Screen.Main>(
@@ -172,14 +161,12 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
       remember(navigator) {
         derivedStateOf { navigator.backStack.lastOrNull().isBottomSheetOverlay() }
       }
-    val isTopPrimaryDetail by
+    val isTopPrimarySettings by
       remember(navigator) {
-        derivedStateOf {
-          val top = navigator.backStack.lastOrNull()
-          (top is Screen.Reader && top.readerScreenArgs.fromScreen !is FromScreen.Search) ||
-            top.isPrimarySettingsDetailRoute()
-        }
+        derivedStateOf { navigator.backStack.lastOrNull().isPrimarySettingsDetailRoute() }
       }
+    val isTopReader by
+      remember(navigator) { derivedStateOf { navigator.backStack.lastOrNull() is Screen.Reader } }
     val isReaderDetailOpen by
       remember(navigator) {
         derivedStateOf {
@@ -189,7 +176,9 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
     val floatingPaneEnabled = isFloatingPaneLayout.value
     val floatingDrawerEnabled = hasFloatingDrawerDeck.value
     val twoPaneActive = isTwoPane.value
-    val isMainActive = !isDetailOpen || (twoPaneActive && isTopPrimaryDetail)
+    val canMainHandleBack = !isDetailOpen || (twoPaneActive && isTopPrimarySettings)
+    val isListShortcutsEnabled =
+      !isDetailOpen || (twoPaneActive && (isTopReader || isTopPrimarySettings))
 
     LaunchedEffect(feedsViewModel) {
       navigator
@@ -241,7 +230,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
             navigator.popUpTo(Screen.Main::class, inclusive = false)
             foldablePaneHostState.isAutoSelectedReader = false
             foldablePaneHostState.isAutoSelectedSettingsDetail = false
-            foldablePaneHostState.lastAutoSelectedKey = null
           },
           onRootBack = { navigator.goBack() },
           homeContent = { openDrawer ->
@@ -263,7 +251,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { activeSourceId ->
-                  foldablePaneHostState.lastAutoSelectedKey = null
                   foldablePaneHostState.isAutoSelectedReader = false
                   val top = navigator.backStack.lastOrNull()
                   if (
@@ -277,8 +264,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 }
             }
 
-            val homeState by viewModel.state.collectAsStateWithLifecycle()
-
             HomeScreen(
               viewModel = viewModel,
               feedsViewModel = feedsViewModel,
@@ -290,20 +275,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
                 HomePaneContext(
                   isFoldablePaneLayout = floatingDrawerEnabled,
                   isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
-                  canAutoSelectFirstPost =
-                    floatingPaneEnabled &&
-                      foldablePaneHostState.selectedDestination == MainDestination.Home &&
-                      !isDetailOpen,
-                  shortcutsEnabled = isMainActive,
-                  onPostsAvailabilityChange = foldablePaneHostState::updateHomePostsAvailability,
-                  onAutoSelectFirstPost = { index, post ->
-                    autoSelectPost(
-                      index,
-                      post,
-                      FromScreen.Home,
-                      "home:${homeState.activeSource?.id}:${homeState.postsType}:${homeState.postsSortOrder}",
-                    )
-                  },
+                  shortcutsEnabled = isListShortcutsEnabled,
                   onReaderExitDecision = { decision ->
                     onReaderExitDecision(decision, FromScreen.Home)
                   },
@@ -330,7 +302,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
-              shortcutsEnabled = isMainActive,
+              shortcutsEnabled = isListShortcutsEnabled,
               onSearchResultsEmpty = {
                 val topReader = navigator.backStack.lastOrNull() as? Screen.Reader
                 if (
@@ -354,15 +326,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
-              shortcutsEnabled = isMainActive,
-              onBookmarksAvailabilityChange = foldablePaneHostState::updateBookmarksAvailability,
-              canAutoSelectFirstPost =
-                floatingPaneEnabled &&
-                  foldablePaneHostState.selectedDestination == MainDestination.Bookmarks &&
-                  !isDetailOpen,
-              onAutoSelectFirstPost = { index, post ->
-                autoSelectPost(index, post, FromScreen.Bookmarks, "bookmarks")
-              },
+              shortcutsEnabled = isListShortcutsEnabled,
               onReaderExitDecision = { decision ->
                 onReaderExitDecision(decision, FromScreen.Bookmarks)
               },
@@ -378,14 +342,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
-              onHighlightsAvailabilityChange = foldablePaneHostState::updateHighlightsAvailability,
-              canAutoSelectFirstPost =
-                floatingPaneEnabled &&
-                  foldablePaneHostState.selectedDestination == MainDestination.Highlights &&
-                  !isDetailOpen,
-              onAutoSelectFirstPost = { index, post ->
-                autoSelectPost(index, post, FromScreen.Highlights, "highlights")
-              },
             )
           },
           downloadsContent = { goBack ->
@@ -398,15 +354,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               modifier = screenModifier,
               useMenuIcon = floatingDrawerEnabled,
               isDrawerOpen = floatingDrawerEnabled && foldablePaneHostState.isDrawerOpen,
-              shortcutsEnabled = isMainActive,
-              onDownloadsAvailabilityChange = foldablePaneHostState::updateDownloadsAvailability,
-              canAutoSelectFirstPost =
-                floatingPaneEnabled &&
-                  foldablePaneHostState.selectedDestination == MainDestination.Downloads &&
-                  !isDetailOpen,
-              onAutoSelectFirstPost = { index, post ->
-                autoSelectPost(index, post, FromScreen.Downloads, "downloads")
-              },
+              shortcutsEnabled = isListShortcutsEnabled,
               onReaderExitDecision = { decision ->
                 onReaderExitDecision(decision, FromScreen.Downloads)
               },
@@ -482,7 +430,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           openGroupSelectionSheet = { feedsViewModel.dispatch(FeedsEvent.OnAddToGroupClicked) },
           openAddFeedScreen = { navigator.navigate(Screen.AddFeed) },
           openPaywall = { navigator.navigate(Screen.Paywall) },
-          canHandleBack = isMainActive,
+          canHandleBack = canMainHandleBack,
           canResetActiveSourceOnBack = !isDetailOpen,
           isModalOpen = hasBottomSheetOverlay,
           isSideNavigationExpanded = isSideNavigationExpanded.value,
@@ -597,9 +545,6 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
           navIcon =
             resolveReaderNavIcon(
               isSplitCapableWindow = isSplitCapableWindow,
-              twoPaneActive = twoPaneActive,
-              isReaderPaneExpanded = isReaderPaneExpanded.value,
-              fromScreen = route.readerScreenArgs.fromScreen,
               hasSettingsDetailParent = navigator.backStack.any { it.isSettingsDetailRoute() },
             ),
           isReaderPaneExpanded = isReaderPaneExpanded.value,
@@ -643,24 +588,5 @@ internal fun DetailFloatingPane(
         },
       content = content,
     )
-  }
-}
-
-@Composable
-private fun ReaderPanePlaceholder(isFloatingPaneLayout: Boolean, modifier: Modifier = Modifier) {
-  FloatingPaneContainer(
-    modifier = modifier,
-    enabled = isFloatingPaneLayout,
-    outerPadding = foldableTwoPaneEndPadding(),
-    insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End,
-  ) {
-    val colorScheme = AppTheme.colorScheme
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-      Text(
-        text = stringResource(Res.string.readerPanePlaceholder),
-        style = MaterialTheme.typography.labelLarge,
-        color = colorScheme.onSurfaceVariant,
-      )
-    }
   }
 }
