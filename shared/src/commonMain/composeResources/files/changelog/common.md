@@ -14,7 +14,7 @@
 - **Expandable Drawer Overflow & Drag-to-Hide**: Hidden navigation destinations stay accessible under a collapsible More section in the drawer and a popover menu in the rail, and you can drag items to show or hide them directly in the drawer.
 - **Expanded Video Descriptions**: Video descriptions now open expanded by default with a refreshed header that matches the article reader.
 - **Smooth Post Transitions & Reader Handoff**: Articles now animate smoothly out of lists when marked read, unbookmarked, or deleted across Home, Bookmarks, Search, and Downloads, and two-pane reader views automatically advance to the next post or close when the current post leaves the list.
-- **Refined Large-Screen Layouts**: Seated the expanded navigation drawer directly on the canvas so the list pane stays steady as you expand or collapse it, added subtle shadows to floating panes, and kept two-pane reader articles at a comfortable reading width.
+- **Refined Large-Screen Layouts**: Seated the expanded navigation drawer directly on the canvas so the list pane stays steady as you expand or collapse it, added subtle shadows to floating panes, replaced automatic first-post selection with a woven empty-state placeholder and always-available close button in the reader pane, and kept two-pane reader articles at a comfortable reading width.
 - **Aligned Controls & Surfaces**: Updated audio player controls, navigation drawer selection indicators, and inline buttons to match Twine's visual style, with subtler elevation and crisp borders on floating surfaces and dropdown menus.
 - **Organized Account Setup**: Account selection now groups sync providers into Cloud storage and Feed services.
 - **Streamlined Navigation Toggle**: Moved the sidebar toggle into the navigation rail and drawer for easier access.
@@ -23,7 +23,8 @@
 ## Fixes
 
 - Fixed selecting a feed or group from the navigation drawer not navigating back to Home.
-- Fixed split-pane layouts briefly showing an empty pane while content reloads.
+- Fixed the Home feed jumping or losing its scroll position when returning from the Reader or Settings, and ensured tapping "New articles" resets the featured carousel.
+- Fixed dropdown menu shadows getting clipped at the edges.
 - Fixed signing in to a sync service in Settings not starting an initial sync right away or losing sync progress when switching screens.
 - Fixed fetching full-article content hiding the article you are currently reading when it matches a content filter, and excluded page navigation, sidebars, and footers from filter matching and reading time estimates.
 - Fixed bookmark sync conflicts and feeds getting stuck during refreshes or OPML imports.
