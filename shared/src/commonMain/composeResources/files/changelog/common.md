@@ -1,7 +1,7 @@
 ## Features
 
 - **Highlights & Notes**: Select text in articles, podcast show notes, or video descriptions to highlight passages in four colors and attach notes to highlights or articles. Browse everything in the new Highlights screen, export to Markdown (Obsidian or Logseq formats, as a single file, `.zip`, or copied to clipboard), and sync annotations with cloud file sync.
-- **Custom Feed & Group Ordering**: Organize your sidebar with a new Custom sort option and drag-and-drop reordering for feeds and groups, create groups inline, and preserve your feed and group order across OPML imports and exports.
+- **Custom Feed & Group Ordering**: Organize your sidebar with a new Custom sort option and drag-and-drop reordering for feeds and groups, drag feeds or groups onto the Pinned section to pin them, create groups inline, and preserve your feed and group order across OPML imports and exports.
 - **Content Filters**: Blocked words have been expanded into Content Filters. Match words or phrases in titles, article bodies, or authors, optionally require whole-word matches, and apply rules globally or to specific feeds and groups, or manage them directly from a feed's details sheet.
 - **Find in Article**: Search inside the open article, podcast show notes, or video description from the Reader top bar or with Cmd+F / Ctrl+F. Global search is now Cmd+Shift+F / Ctrl+Shift+F.
 
