@@ -284,5 +284,5 @@ internal fun FeedListItem(
 }
 
 private val FeedListItemShape = SmoothRoundedCornerShape(16.dp)
-private val ExpandedGroupLastItemShape =
+internal val ExpandedGroupLastItemShape =
   SmoothRoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 16.dp, bottomStart = 16.dp)

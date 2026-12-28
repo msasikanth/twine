@@ -17,15 +17,25 @@
 
 package dev.sasikanth.rss.reader.feeds.ui.common
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -49,11 +59,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -102,14 +117,24 @@ import twine.shared.generated.resources.actionUnpin
 import twine.shared.generated.resources.edit
 import twine.shared.generated.resources.feedOptionRemove
 import twine.shared.generated.resources.markAllAsRead
+import twine.shared.generated.resources.pinnedFeedsDropToPin
+import twine.shared.generated.resources.pinnedFeedsEmpty
 
+private val PinnedSourceIconContainerSize = 64.dp
 private val SelectedPinnedSourceShape = SmoothRoundedCornerShape(16.dp)
 private val PinnedSourceIconShape = SmoothRoundedCornerShape(25)
+
+internal fun shouldShowPinnedSourcesRow(
+  showEmptyPlaceholder: Boolean,
+  pinnedSourcesCount: Int,
+): Boolean = showEmptyPlaceholder || pinnedSourcesCount > 0
 
 internal fun LazyListScope.pinnedSources(
   pinnedSources: List<Source>,
   activeSource: Source?,
   suppressPlacementAnimations: Boolean = false,
+  showEmptyPlaceholder: Boolean = false,
+  isPinnedDropTarget: Boolean = false,
   onSourceClick: (Source) -> Unit,
   onPinClick: (Source) -> Unit,
   onPinnedSourceOrderChanged: (List<Source>) -> Unit,
@@ -118,19 +143,28 @@ internal fun LazyListScope.pinnedSources(
   onRenameGroupClick: ((FeedGroup) -> Unit)? = null,
   onRemoveSourceClick: ((Source) -> Unit)? = null,
 ) {
-  if (pinnedSources.isNotEmpty()) {
-    item(key = "PinnedSourcesRow", contentType = "PinnedSourcesRow") {
+  if (shouldShowPinnedSourcesRow(showEmptyPlaceholder, pinnedSources.size)) {
+    item(key = PinnedSourcesRowKey, contentType = "PinnedSourcesRow") {
+      var lastNonEmptyPinnedSources by remember { mutableStateOf(pinnedSources) }
+      if (pinnedSources.isNotEmpty()) {
+        lastNonEmptyPinnedSources = pinnedSources
+      }
       val lazyListState = rememberLazyListState()
       val haptic = LocalHapticFeedback.current
       val reorderableLazyRowState =
         rememberReorderableLazyListState(
           lazyListState = lazyListState,
           onMove = { from, to ->
-            onPinnedSourceOrderChanged(
-              pinnedSources.toMutableList().apply { add(to.index, removeAt(from.index)) }
-            )
+            if (pinnedSources.isNotEmpty()) {
+              onPinnedSourceOrderChanged(
+                pinnedSources.toMutableList().apply { add(to.index, removeAt(from.index)) }
+              )
+            }
           },
         )
+      val pinnedSectionContentHeight =
+        PinnedSourceIconContainerSize +
+          with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
 
       val scrollbarHoverState = rememberScrollbarHoverState()
       Column(
@@ -149,58 +183,170 @@ internal fun LazyListScope.pinnedSources(
             )
             .trackScrollbarHover(scrollbarHoverState)
       ) {
-        LazyRow(
-          state = lazyListState,
-          contentPadding = PaddingValues(horizontal = 16.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(lazyListState),
-        ) {
-          items(
-            items = pinnedSources,
-            key = { "PinnedSource: ${it.id}" },
-            contentType = { it.sourceType },
-          ) { source ->
-            ReorderableItem(state = reorderableLazyRowState, key = "PinnedSource: ${source.id}") {
-              isDragging ->
-              val interactionSource = remember { MutableInteractionSource() }
-              val dragModifier =
-                if (platform is Platform.Desktop) {
-                  Modifier.draggableHandle(
-                      onDragStarted = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                      },
-                      interactionSource = interactionSource,
-                    )
-                    .pointerHoverIcon(PointerIcon.Hand)
-                } else {
-                  Modifier.longPressDraggableHandle(
-                    onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                    interactionSource = interactionSource,
-                  )
-                }
+        AnimatedContent(
+          targetState = pinnedSources.isEmpty(),
+          transitionSpec = {
+            fadeIn(animationSpec = FloatingEnterEffectSpec) togetherWith
+              fadeOut(animationSpec = FloatingExitEffectSpec) using
+              SizeTransform(clip = false)
+          },
+          label = "PinnedSourcesContent",
+        ) { isEmpty ->
+          if (isEmpty) {
+            EmptyPinnedSourcesPlaceholder(
+              isDropTarget = isPinnedDropTarget,
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(horizontal = 16.dp)
+                  .height(pinnedSectionContentHeight),
+            )
+          } else {
+            val isInteractive = pinnedSources.isNotEmpty()
+            val displayedPinnedSources =
+              if (isInteractive) pinnedSources else lastNonEmptyPinnedSources
+            val dropHighlightAlpha =
+              animateFloatAsState(
+                targetValue = if (isPinnedDropTarget) 1f else 0f,
+                animationSpec =
+                  if (isPinnedDropTarget) FloatingEnterEffectSpec else FloatingExitEffectSpec,
+              )
+            Column(modifier = Modifier.fillMaxWidth()) {
+              Box(modifier = Modifier.fillMaxWidth()) {
+                DashedDropPlaceholder(
+                  isHighlighted = true,
+                  cornerRadius = 16.dp,
+                  alpha = { dropHighlightAlpha.value },
+                  modifier = Modifier.matchParentSize().padding(horizontal = 16.dp),
+                )
 
-              PinnedSourceItem(
-                source = source,
-                selected = activeSource?.id == source.id,
-                onSourceClick = onSourceClick,
-                onRemoveClick = onPinClick,
-                onMarkAsReadClick = onMarkAsReadClick,
-                onFeedEditClick = onFeedEditClick,
-                onRenameGroupClick = onRenameGroupClick,
-                onRemoveSourceClick = onRemoveSourceClick,
-                isDragging = isDragging,
-                modifier = dragModifier,
+                LazyRow(
+                  state = lazyListState,
+                  contentPadding = PaddingValues(horizontal = 16.dp),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .heightIn(min = pinnedSectionContentHeight)
+                      .drawWithCache {
+                        val insetX = (16.dp + 1.5.dp).toPx()
+                        val insetY = 1.5.dp.toPx()
+                        val clipRadius = (16.dp - 1.5.dp).toPx()
+                        val rowClipPath =
+                          buildSmoothRectPath(
+                            rect =
+                              Rect(
+                                left = insetX,
+                                top = insetY,
+                                right = (size.width - insetX).coerceAtLeast(insetX),
+                                bottom = (size.height - insetY).coerceAtLeast(insetY),
+                              ),
+                            topLeftRadiusPx = clipRadius,
+                            topRightRadiusPx = clipRadius,
+                            bottomRightRadiusPx = clipRadius,
+                            bottomLeftRadiusPx = clipRadius,
+                          )
+                        onDrawWithContent {
+                          if (dropHighlightAlpha.value > 0.01f) {
+                            clipPath(rowClipPath) { this@onDrawWithContent.drawContent() }
+                          } else {
+                            drawContent()
+                          }
+                        }
+                      }
+                      .scrollOnMouseWheel(lazyListState),
+                ) {
+                  items(
+                    items = displayedPinnedSources,
+                    key = { "PinnedSource: ${it.id}" },
+                    contentType = { it.sourceType },
+                  ) { source ->
+                    ReorderableItem(
+                      state = reorderableLazyRowState,
+                      key = "PinnedSource: ${source.id}",
+                      enabled = isInteractive,
+                    ) { isDragging ->
+                      val interactionSource = remember { MutableInteractionSource() }
+                      val dragModifier =
+                        if (platform is Platform.Desktop) {
+                          Modifier.draggableHandle(
+                              enabled = isInteractive,
+                              onDragStarted = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                              },
+                              interactionSource = interactionSource,
+                            )
+                            .pointerHoverIcon(PointerIcon.Hand)
+                        } else {
+                          Modifier.longPressDraggableHandle(
+                            enabled = isInteractive,
+                            onDragStarted = {
+                              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            interactionSource = interactionSource,
+                          )
+                        }
+
+                      PinnedSourceItem(
+                        source = source,
+                        selected = activeSource?.id == source.id,
+                        onSourceClick = { if (isInteractive) onSourceClick(it) },
+                        onRemoveClick = { if (isInteractive) onPinClick(it) },
+                        onMarkAsReadClick = onMarkAsReadClick,
+                        onFeedEditClick = onFeedEditClick,
+                        onRenameGroupClick = onRenameGroupClick,
+                        onRemoveSourceClick = onRemoveSourceClick,
+                        isDragging = isDragging,
+                        isPinnedDropTarget = isPinnedDropTarget,
+                        unpinButtonAlpha = { 1f - dropHighlightAlpha.value },
+                        modifier = dragModifier,
+                      )
+                    }
+                  }
+                }
+              }
+
+              HorizontalScrollbar(
+                listState = lazyListState,
+                hoverState = scrollbarHoverState,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 16.dp),
               )
             }
           }
         }
-
-        HorizontalScrollbar(
-          listState = lazyListState,
-          hoverState = scrollbarHoverState,
-          modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 16.dp),
-        )
       }
+    }
+  }
+}
+
+@Composable
+private fun EmptyPinnedSourcesPlaceholder(isDropTarget: Boolean, modifier: Modifier = Modifier) {
+  val colorScheme = AppTheme.colorScheme
+  val contentColor by
+    animateColorAsState(
+      targetValue = if (isDropTarget) colorScheme.onSurface else colorScheme.onSurfaceVariant
+    )
+
+  DashedDropPlaceholder(isHighlighted = isDropTarget, cornerRadius = 16.dp, modifier = modifier) {
+    Row(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.padding(horizontal = 16.dp),
+    ) {
+      Icon(
+        imageVector = TwineIcons.Pin,
+        contentDescription = null,
+        modifier = Modifier.requiredSize(16.dp),
+        tint = contentColor,
+      )
+      Text(
+        text =
+          stringResource(
+            if (isDropTarget) Res.string.pinnedFeedsDropToPin else Res.string.pinnedFeedsEmpty
+          ),
+        style = MaterialTheme.typography.labelLarge,
+        color = { contentColor },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
   }
 }
@@ -217,6 +363,8 @@ private fun PinnedSourceItem(
   onRemoveSourceClick: ((Source) -> Unit)?,
   isDragging: Boolean,
   modifier: Modifier = Modifier,
+  isPinnedDropTarget: Boolean = false,
+  unpinButtonAlpha: () -> Float = { 1f },
 ) {
   val colorScheme = AppTheme.colorScheme
   val canvasColorProvider = LocalEdgeFadeSurfaceColor.current
@@ -242,7 +390,10 @@ private fun PinnedSourceItem(
       }
   ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Box(modifier = Modifier.requiredSize(64.dp), contentAlignment = Alignment.Center) {
+      Box(
+        modifier = Modifier.requiredSize(PinnedSourceIconContainerSize),
+        contentAlignment = Alignment.Center,
+      ) {
         Box(
           modifier =
             Modifier.requiredSize(56.dp).drawWithCache {
@@ -308,7 +459,15 @@ private fun PinnedSourceItem(
         }
 
         if (!isDragging) {
-          ActionTooltip(label = unpinLabel, modifier = Modifier.align(Alignment.TopEnd)) {
+          ActionTooltip(
+            label = unpinLabel,
+            enabled = !isPinnedDropTarget,
+            modifier =
+              Modifier.align(Alignment.TopEnd).graphicsLayer {
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+                alpha = unpinButtonAlpha().coerceIn(0f, 1f)
+              },
+          ) {
             Box(
               modifier =
                 Modifier.requiredSize(20.dp)
@@ -324,6 +483,7 @@ private fun PinnedSourceItem(
                     contentDescription = unpinLabel
                   }
                   .clickable(
+                    enabled = !isPinnedDropTarget,
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = { onRemoveClick(source) },

@@ -93,6 +93,7 @@ import dev.sasikanth.rss.reader.feeds.ui.CreateGroupSheet
 import dev.sasikanth.rss.reader.feeds.ui.RenameGroupSheet
 import dev.sasikanth.rss.reader.feeds.ui.common.AllFeedsHeader
 import dev.sasikanth.rss.reader.feeds.ui.common.DrawerSourceSlot
+import dev.sasikanth.rss.reader.feeds.ui.common.FeedsSearchBarKey
 import dev.sasikanth.rss.reader.feeds.ui.common.OffscreenDraggedSourceOverlay
 import dev.sasikanth.rss.reader.feeds.ui.common.SourcesTreeActions
 import dev.sasikanth.rss.reader.feeds.ui.common.allSources
@@ -220,6 +221,9 @@ internal fun ExpandedDrawerContent(
           initialFirstVisibleItemScrollOffset = scrollOffset,
         )
       val haptic = LocalHapticFeedback.current
+      val hasSources = state.numberOfFeeds > 0 || state.numberOfFeedGroups > 0
+      val pinnedSourceIds =
+        remember(state.pinnedSources) { state.pinnedSources.mapTo(mutableSetOf()) { it.id } }
       val treeReorderController =
         rememberSourcesTreeReorderController(
           lazyListState = lazyListState,
@@ -230,7 +234,16 @@ internal fun ExpandedDrawerContent(
           onGroupExpandChange = { groupId, expanded ->
             dispatch(FeedsEvent.OnSetGroupExpanded(groupId = groupId, expanded = expanded))
           },
-          onCommitTreeMutation = { mutation -> dispatch(FeedsEvent.OnSourcesTreeUpdated(mutation)) },
+          onCommitTreeMutation = { mutation ->
+            dispatch(FeedsEvent.OnSourcesTreeUpdated(mutation))
+          },
+          canDropOnPinned = hasSources,
+          pinnedSourceIds = pinnedSourceIds,
+          onPinDroppedSource = { source ->
+            if (source.pinnedAt == null) {
+              dispatch(FeedsEvent.OnSourcePinClicked(source))
+            }
+          },
         )
       val activeFeedGroups =
         remember(treeReorderController.localTree.topLevelSources) {
@@ -266,8 +279,7 @@ internal fun ExpandedDrawerContent(
       val currentIsInSearchMode by rememberUpdatedState(isInSearchMode)
       val currentOnScrollPositionChanged by rememberUpdatedState(onScrollPositionChange)
       val currentSourcesCount by rememberUpdatedState(drawerSourceSlots.size)
-      val currentHasSources by
-        rememberUpdatedState(state.numberOfFeeds > 0 || state.numberOfFeedGroups > 0)
+      val currentHasSources by rememberUpdatedState(hasSources)
       var pendingRestoreScroll by remember {
         mutableStateOf(
           if (scrollIndex > 0 || scrollOffset > 0) scrollIndex to scrollOffset else null
@@ -722,6 +734,8 @@ internal fun ExpandedDrawerContent(
           pinnedSources = state.pinnedSources,
           activeSource = displayedActiveSource,
           suppressPlacementAnimations = isMoreAnimating,
+          showEmptyPlaceholder = hasSources,
+          isPinnedDropTarget = treeReorderController.isHoveringPinnedDropTarget,
           onSourceClick = onSourceClick,
           onPinClick = { dispatch(FeedsEvent.OnSourcePinClicked(it)) },
           onPinnedSourceOrderChanged = { dispatch(FeedsEvent.OnPinnedSourcePositionChanged(it)) },
@@ -731,8 +745,7 @@ internal fun ExpandedDrawerContent(
           onRemoveSourceClick = { dispatch(FeedsEvent.OnDeleteSourceClicked(it)) },
         )
 
-        val hasSources = state.numberOfFeeds > 0 || state.numberOfFeedGroups > 0
-        item(key = "FeedsSearchBar", contentType = "SearchBar") {
+        item(key = FeedsSearchBarKey, contentType = "SearchBar") {
           androidx.compose.animation.AnimatedVisibility(
             visible = hasSources,
             enter = fadeIn(),

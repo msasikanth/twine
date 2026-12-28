@@ -93,6 +93,9 @@ internal fun rememberSourcesTreeReorderController(
   feedsSortOrder: FeedsOrderBy,
   onGroupExpandChange: (groupId: String, expanded: Boolean) -> Unit,
   onCommitTreeMutation: (SourcesTreeMutation) -> Unit,
+  canDropOnPinned: Boolean = false,
+  pinnedSourceIds: Set<String> = emptySet(),
+  onPinDroppedSource: (Source) -> Unit = {},
 ): SourcesTreeReorderController {
   val scope = rememberCoroutineScope()
   val haptic = LocalHapticFeedback.current
@@ -108,6 +111,9 @@ internal fun rememberSourcesTreeReorderController(
   val currentExpandedGroupFeeds by rememberUpdatedState(expandedGroupFeeds)
   val currentOnSetGroupExpanded by rememberUpdatedState(onGroupExpandChange)
   val currentOnCommitTreeMutation by rememberUpdatedState(onCommitTreeMutation)
+  val currentCanDropOnPinned by rememberUpdatedState(canDropOnPinned)
+  val currentPinnedSourceIds by rememberUpdatedState(pinnedSourceIds)
+  val currentOnPinDroppedSource by rememberUpdatedState(onPinDroppedSource)
 
   val controller =
     remember(lazyListState) {
@@ -132,6 +138,9 @@ internal fun rememberSourcesTreeReorderController(
           currentOnSetGroupExpanded(groupId, expanded)
         },
         onCommitTreeMutationProvider = { mutation -> currentOnCommitTreeMutation(mutation) },
+        canDropOnPinnedProvider = { currentCanDropOnPinned },
+        pinnedSourceIdsProvider = { currentPinnedSourceIds },
+        onPinDroppedSourceProvider = { source -> currentOnPinDroppedSource(source) },
       )
     }
 
@@ -170,6 +179,9 @@ internal class SourcesTreeReorderController(
   private val currentExpandedGroupFeedsProvider: () -> Map<String, List<Feed>>,
   private val onSetGroupExpandedProvider: (groupId: String, expanded: Boolean) -> Unit,
   private val onCommitTreeMutationProvider: (SourcesTreeMutation) -> Unit,
+  private val canDropOnPinnedProvider: () -> Boolean = { false },
+  private val pinnedSourceIdsProvider: () -> Set<String> = { emptySet() },
+  private val onPinDroppedSourceProvider: (Source) -> Unit = {},
 ) {
   var slotsProvider: () -> List<DrawerSourceSlot> = { emptyList() }
 
@@ -180,6 +192,12 @@ internal class SourcesTreeReorderController(
     private set
 
   var hoveredDropGroupId by mutableStateOf<String?>(null)
+    private set
+
+  var isHoveringPinnedDropTarget by mutableStateOf(false)
+    private set
+
+  var hasDragMovementStarted by mutableStateOf(false)
     private set
 
   var temporarilyCollapsedGroupId by mutableStateOf<String?>(null)
@@ -206,11 +224,14 @@ internal class SourcesTreeReorderController(
   private var preDragTree: DrawerSourceTreeState? = null
   private var preCommitTopLevelRef: List<Source>? = null
   private var preCommitExpandedRef: Map<String, List<Feed>>? = null
+  private var initialDraggingKey: String? = null
+  private var activeDraggedSource: Source? = null
   private var activeDraggedFeedId: String? = null
   private var activeDraggedFeedGroupId: String? = null
   private var initialDraggedFeedGroupId: String? = null
   private var pendingCollapseGroupId: String? = null
   private var hadOrderChange = false
+  private var suppressSwapUntilReenterSources = false
   private val autoExpandedGroupIds = mutableSetOf<String>()
   private var dwellGroupId: String? = null
   private var dwellJob: Job? = null
@@ -318,11 +339,19 @@ internal class SourcesTreeReorderController(
 
   fun isDragging(key: String): Boolean = draggingKey == key
 
+  fun isActivelyDragging(key: String): Boolean = draggingKey == key && hasDragMovementStarted
+
   fun isSettling(key: String): Boolean = settlingKey == key
 
   fun isDraggedItemVisible(): Boolean {
     val activeKey = draggingKey ?: return true
-    return lazyListState.layoutInfo.visibleItemsInfo.any { it.key == activeKey }
+    val visibleItemKeys =
+      lazyListState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? String }
+    return isDraggedSlotExpectedVisible(
+      activeKey = activeKey,
+      currentSlots = slotsProvider(),
+      visibleItemKeys = visibleItemKeys,
+    )
   }
 
   fun offscreenOverlayTranslationY(): Float =
@@ -341,6 +370,13 @@ internal class SourcesTreeReorderController(
     }
   }
 
+  private fun canPinActiveDraggedSource(): Boolean =
+    canPinDraggedSource(
+      canDropOnPinned = canDropOnPinnedProvider(),
+      draggedSource = activeDraggedSource,
+      pinnedSourceIds = pinnedSourceIdsProvider(),
+    )
+
   fun startDrag(key: String, collapseExpandedGroup: Boolean = true): Boolean {
     val itemInfo =
       lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return false
@@ -357,19 +393,24 @@ internal class SourcesTreeReorderController(
     settlingKey = null
 
     draggingKey = key
+    initialDraggingKey = key
+    hasDragMovementStarted = collapseExpandedGroup
     initialItemOffsetY = itemInfo.offset.toFloat()
     initialItemHeight = itemInfo.size.toFloat()
     draggedDelta = Offset.Zero
     indentAnchorX = 0f
     preDragTree = localTree
     hadOrderChange = false
+    suppressSwapUntilReenterSources = false
     hoveredDropGroupId = null
+    isHoveringPinnedDropTarget = false
     pendingCollapseGroupId = null
     collapsedGroupSpacerHeightPx = 0
     autoExpandedGroupIds.clear()
 
     when (slot) {
       is DrawerSourceSlot.Group -> {
+        activeDraggedSource = slot.group
         activeDraggedFeedId = null
         activeDraggedFeedGroupId = null
         initialDraggedFeedGroupId = null
@@ -385,12 +426,14 @@ internal class SourcesTreeReorderController(
         }
       }
       is DrawerSourceSlot.GroupFeed -> {
+        activeDraggedSource = slot.feed
         activeDraggedFeedId = slot.feed.id
         activeDraggedFeedGroupId = slot.groupId
         initialDraggedFeedGroupId = slot.groupId
         temporarilyCollapsedGroupId = null
       }
       is DrawerSourceSlot.RootFeed -> {
+        activeDraggedSource = slot.feed
         activeDraggedFeedId = slot.feed.id
         activeDraggedFeedGroupId = null
         initialDraggedFeedGroupId = null
@@ -399,6 +442,8 @@ internal class SourcesTreeReorderController(
       null -> {
         if (key.isGroupKey()) {
           val groupId = key.removePrefix(GroupKeyPrefix)
+          activeDraggedSource =
+            localTree.topLevelSources.filterIsInstance<FeedGroup>().find { it.id == groupId }
           activeDraggedFeedId = null
           activeDraggedFeedGroupId = null
           initialDraggedFeedGroupId = null
@@ -417,9 +462,12 @@ internal class SourcesTreeReorderController(
           val groupId = resolveGroupIdFromFeedKey(key) ?: findFeedGroupId(localTree, feedId)
           if (groupId != null && groupId !in currentExpandedGroupIdsProvider()) {
             draggingKey = null
+            initialDraggingKey = null
+            hasDragMovementStarted = false
             preDragTree = null
             return false
           }
+          activeDraggedSource = findFeed(localTree, feedId, groupId)
           activeDraggedFeedId = feedId
           activeDraggedFeedGroupId = groupId
           initialDraggedFeedGroupId = groupId
@@ -435,6 +483,7 @@ internal class SourcesTreeReorderController(
   }
 
   fun onDragMovementStarted() {
+    hasDragMovementStarted = true
     val groupId = pendingCollapseGroupId
     if (groupId != null) {
       pendingCollapseGroupId = null
@@ -466,6 +515,9 @@ internal class SourcesTreeReorderController(
     val activeKey = draggingKey ?: return
     val preDrag = preDragTree
     val hoveredGroupId = hoveredDropGroupId
+    val wasHoveringPinned = isHoveringPinnedDropTarget
+    val draggedSource = activeDraggedSource
+    val canPinOnDrop = canPinActiveDraggedSource()
     val startFeedGroupId = initialDraggedFeedGroupId
     val currentFeedGroupId = activeDraggedFeedGroupId
     val draggedFeedId = activeDraggedFeedId
@@ -480,12 +532,17 @@ internal class SourcesTreeReorderController(
     val isActiveItemVisible = lazyListState.layoutInfo.visibleItemsInfo.any { it.key == activeKey }
     val settleStart = translationYFor(activeKey)
     draggingKey = null
+    initialDraggingKey = null
+    hasDragMovementStarted = false
+    suppressSwapUntilReenterSources = false
     hoveredDropGroupId = null
+    isHoveringPinnedDropTarget = false
     temporarilyCollapsedGroupId = null
     pendingCollapseGroupId = null
     collapsedGroupSpacerHeightPx = 0
     autoExpandedGroupIds.clear()
     preDragTree = null
+    activeDraggedSource = null
     activeDraggedFeedId = null
     activeDraggedFeedGroupId = null
     initialDraggedFeedGroupId = null
@@ -501,6 +558,15 @@ internal class SourcesTreeReorderController(
         settleJob?.cancel()
         settlingKey = null
       }
+      return
+    }
+
+    if (wasHoveringPinned && canPinOnDrop && draggedSource != null) {
+      localTree = preDrag
+      autoExpandedSnapshot.forEach { groupId -> onSetGroupExpandedProvider(groupId, false) }
+      settleJob?.cancel()
+      settlingKey = null
+      onPinDroppedSourceProvider(draggedSource)
       return
     }
 
@@ -591,9 +657,53 @@ internal class SourcesTreeReorderController(
 
   private fun evaluateDragInteractions(activeKey: String) {
     val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
+    val visibleSourceItems =
+      visibleItems.mapNotNull { item ->
+        val key = item.key as? String ?: return@mapNotNull null
+        VisibleSourceItem(key = key, offset = item.offset.toFloat(), size = item.size.toFloat())
+      }
     val draggedCenterY = initialItemOffsetY + draggedDelta.y + (initialItemHeight / 2f)
     val draggedFeedId = activeDraggedFeedId
     val isDraggingFeed = draggedFeedId != null
+
+    if (
+      isHoveringPinnedDropTarget(
+        visibleItems = visibleSourceItems,
+        draggedCenterY = draggedCenterY,
+        canDropOnPinned = canPinActiveDraggedSource(),
+      )
+    ) {
+      if (!isHoveringPinnedDropTarget) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val preDrag = preDragTree
+        if (preDrag != null && localTree != preDrag) {
+          localTree = preDrag
+          activeDraggedFeedGroupId = initialDraggedFeedGroupId
+          initialDraggingKey?.let { originalKey -> draggingKey = originalKey }
+          hadOrderChange = false
+        }
+      }
+      isHoveringPinnedDropTarget = true
+      suppressSwapUntilReenterSources = true
+      hoveredDropGroupId = null
+      cancelDwellAutoExpand()
+      return
+    } else if (isHoveringPinnedDropTarget) {
+      isHoveringPinnedDropTarget = false
+    }
+
+    if (
+      isAboveSourcesReorderZone(
+        visibleItems = visibleSourceItems,
+        draggedCenterY = draggedCenterY,
+        suppressSearchBarZone = suppressSwapUntilReenterSources,
+      )
+    ) {
+      hoveredDropGroupId = null
+      cancelDwellAutoExpand()
+      return
+    }
+    suppressSwapUntilReenterSources = false
 
     if (draggedFeedId != null) {
       val centerGroupTarget =
@@ -637,11 +747,7 @@ internal class SourcesTreeReorderController(
 
     val targetKey =
       resolveSwapTargetKey(
-        visibleItems =
-          visibleItems.mapNotNull { item ->
-            val key = item.key as? String ?: return@mapNotNull null
-            VisibleSourceItem(key = key, offset = item.offset.toFloat(), size = item.size.toFloat())
-          },
+        visibleItems = visibleSourceItems,
         currentSlots = currentSlots,
         tree = localTree,
         effectiveExpandedIds = effectiveExpandedIds,
@@ -801,7 +907,11 @@ internal class SourcesTreeReorderController(
           withFrameNanos {}
           val activeKey = draggingKey ?: break
           val layoutInfo = lazyListState.layoutInfo
-          val viewportStart = layoutInfo.viewportStartOffset.toFloat()
+          val contentViewportStart =
+            resolveContentViewportStart(
+              viewportStartOffset = layoutInfo.viewportStartOffset,
+              beforeContentPadding = layoutInfo.beforeContentPadding,
+            )
           val viewportEnd = layoutInfo.viewportEndOffset.toFloat()
           val draggedTop = initialItemOffsetY + draggedDelta.y
           val draggedBottom = draggedTop + initialItemHeight
@@ -811,7 +921,7 @@ internal class SourcesTreeReorderController(
               draggedTop = draggedTop,
               draggedBottom = draggedBottom,
               draggedDeltaY = draggedDelta.y,
-              viewportStart = viewportStart,
+              viewportStart = contentViewportStart,
               viewportEnd = viewportEnd,
               scrollThresholdPx = scrollThresholdPx,
               maxScrollPerFramePx = maxScrollPerFramePx,
@@ -820,14 +930,20 @@ internal class SourcesTreeReorderController(
           if (scrollDelta != 0f) {
             val slots = slotsProvider()
             if (scrollDelta < 0f) {
-              val firstSourceKey = slots.firstOrNull()?.lazyKey
-              val firstVisibleSource =
-                if (firstSourceKey != null) {
-                  layoutInfo.visibleItemsInfo.firstOrNull { it.key == firstSourceKey }
+              val topBoundaryKey =
+                resolveAutoScrollTopBoundaryKey(
+                  slots = slots,
+                  canDropOnPinned = canPinActiveDraggedSource(),
+                )
+              val firstVisibleBoundary =
+                if (topBoundaryKey != null) {
+                  layoutInfo.visibleItemsInfo.firstOrNull { it.key == topBoundaryKey }
                 } else {
                   null
                 }
-              if (firstVisibleSource != null && firstVisibleSource.offset >= viewportStart) {
+              if (
+                firstVisibleBoundary != null && firstVisibleBoundary.offset >= contentViewportStart
+              ) {
                 scrollDelta = 0f
               }
             } else {
@@ -1867,6 +1983,86 @@ private fun resolveGroupIdFromFeedKey(key: String): String? {
   val prefix = body.substring(0, separatorIndex)
   return if (prefix == "root") null else prefix
 }
+
+internal fun canPinDraggedSource(
+  canDropOnPinned: Boolean,
+  draggedSource: Source?,
+  pinnedSourceIds: Set<String>,
+): Boolean =
+  canDropOnPinned &&
+    draggedSource != null &&
+    draggedSource.pinnedAt == null &&
+    draggedSource.id !in pinnedSourceIds
+
+internal fun isHoveringPinnedDropTarget(
+  visibleItems: List<VisibleSourceItem>,
+  draggedCenterY: Float,
+  canDropOnPinned: Boolean,
+): Boolean {
+  if (!canDropOnPinned) return false
+  val pinnedItem =
+    visibleItems.firstOrNull { it.key == PinnedSourcesRowKey && it.size > 0f } ?: return false
+  return draggedCenterY in pinnedItem.offset..(pinnedItem.offset + pinnedItem.size)
+}
+
+internal fun resolveAutoScrollTopBoundaryKey(
+  slots: List<DrawerSourceSlot>,
+  canDropOnPinned: Boolean,
+): String? = if (canDropOnPinned) PinnedSourcesRowKey else slots.firstOrNull()?.lazyKey
+
+internal fun resolveContentViewportStart(
+  viewportStartOffset: Int,
+  beforeContentPadding: Int,
+): Float = (viewportStartOffset + beforeContentPadding).toFloat()
+
+internal fun isAboveSourcesReorderZone(
+  visibleItems: List<VisibleSourceItem>,
+  draggedCenterY: Float,
+  suppressSearchBarZone: Boolean,
+): Boolean {
+  val pinnedItem = visibleItems.firstOrNull { it.key == PinnedSourcesRowKey && it.size > 0f }
+  if (pinnedItem != null && draggedCenterY < pinnedItem.offset) {
+    return true
+  }
+  if (suppressSearchBarZone) {
+    val searchBarItem = visibleItems.firstOrNull { it.key == FeedsSearchBarKey && it.size > 0f }
+    if (searchBarItem != null && draggedCenterY < searchBarItem.offset + searchBarItem.size) {
+      return true
+    }
+    if (pinnedItem != null && draggedCenterY <= pinnedItem.offset + pinnedItem.size) {
+      return true
+    }
+  }
+  return false
+}
+
+internal fun isDraggedSlotExpectedVisible(
+  activeKey: String,
+  currentSlots: List<DrawerSourceSlot>,
+  visibleItemKeys: Set<String>,
+): Boolean {
+  if (activeKey !in visibleItemKeys) return false
+  val activeSlotIndex = currentSlots.indexOfFirst { it.lazyKey == activeKey }
+  if (activeSlotIndex == -1) return false
+  var minOtherVisibleIndex = Int.MAX_VALUE
+  var maxOtherVisibleIndex = Int.MIN_VALUE
+  currentSlots.forEachIndexed { index, slot ->
+    if (slot.lazyKey != activeKey && slot.lazyKey in visibleItemKeys) {
+      if (index < minOtherVisibleIndex) minOtherVisibleIndex = index
+      if (index > maxOtherVisibleIndex) maxOtherVisibleIndex = index
+    }
+  }
+  if (minOtherVisibleIndex == Int.MAX_VALUE) return true
+  return activeSlotIndex in (minOtherVisibleIndex - 1)..(maxOtherVisibleIndex + 1)
+}
+
+internal fun shouldShowDraggedSlotPlaceholder(
+  isActivelyDragging: Boolean,
+  hoveredDropGroupId: String?,
+): Boolean = isActivelyDragging && hoveredDropGroupId == null
+
+internal const val PinnedSourcesRowKey = "PinnedSourcesRow"
+internal const val FeedsSearchBarKey = "FeedsSearchBar"
 
 private const val GroupKeyPrefix = "Group:"
 private const val FeedKeyPrefix = "Feed:"
