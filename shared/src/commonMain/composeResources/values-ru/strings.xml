@@ -197,6 +197,8 @@
   <string name="allFeeds">Новостные ленты</string>
   <string name="allFeedsCount">%1$s: %2$d</string>
   <string name="pinnedFeeds">Закреплённые</string>
+  <string name="pinnedFeedsEmpty">Нет закреплённых лент</string>
+  <string name="pinnedFeedsDropToPin">Перетащите сюда, чтобы закрепить</string>
   <string name="markAllAsRead">Отметить как прочитанное</string>
   <string name="markAllAsReadDialogTitle">Отметить всё как прочитанное?</string>
   <string name="markAllAsReadDialogDesc">Вы уверены, что хотите отметить все статьи как прочитанные?</string>
@@ -237,6 +239,7 @@
   <string name="feedSyncErrorTitle">Не синхронизировано с вашим аккаунтом</string>
   <string name="feedSyncErrorDescription">Серверу не удалось подписаться на эту ленту, поэтому она останется только на этом устройстве. Twine будет повторять попытку при каждой синхронизации.</string>
   <string name="noUnreadPostsInFeed">Все статьи прочитаны</string>
+  <string name="feedsSortCustom">Пользовательский</string>
   <string name="feedsSortLatest">Последнее добавленное</string>
   <string name="feedsSortOldest">Добавленное первым</string>
   <string name="feedsSortAlphabetical">По алфавиту</string>
