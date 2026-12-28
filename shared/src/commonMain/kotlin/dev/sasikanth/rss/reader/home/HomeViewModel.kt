@@ -42,7 +42,9 @@ import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
-import dev.sasikanth.rss.reader.home.ui.PostListKey
+import dev.sasikanth.rss.reader.home.ui.HomeFeedQueryKey
+import dev.sasikanth.rss.reader.home.ui.HomeScrollAnchor
+import dev.sasikanth.rss.reader.home.ui.ReaderScrollHandoff
 import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
@@ -196,7 +198,8 @@ class HomeViewModel(
     )
 
   private val isFeaturedSectionVisible = MutableStateFlow(true)
-  private val selectedPostResolveTrigger = MutableStateFlow(0)
+  private val lastConsumedHandoffToken = MutableStateFlow(0L)
+  private var lastFeedQueryKey: HomeFeedQueryKey? = null
   private val exitingPostIdsFlow = MutableStateFlow<Set<String>>(emptySet())
   private val exitingPostTimeouts = mutableMapOf<String, Job>()
   private val pagingInvalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
@@ -244,12 +247,12 @@ class HomeViewModel(
         )
       is HomeEvent.SyncVisiblePosts -> scrollReadPostsBuffer.syncVisiblePosts(event.visiblePosts)
       is HomeEvent.ChangeHomeViewMode -> changeHomeViewMode(event.homeViewMode)
-      is HomeEvent.UpdateVisibleItemIndex -> updateVisibleItemIndex(event.index, event.postId)
-      HomeEvent.OnScreenStarted -> onScreenStarted()
-      is HomeEvent.OnScreenStopped -> onScreenStopped(event)
+      is HomeEvent.SaveScrollAnchor -> saveScrollAnchor(event.anchor)
+      is HomeEvent.RestorePersistedScrollAnchor -> restorePersistedScrollAnchor(event.anchor)
+      is HomeEvent.ConsumeReaderHandoff -> consumeReaderHandoff(event.token)
+      HomeEvent.OnScreenStopped -> onScreenStopped()
       is HomeEvent.UpdateFeaturedSectionVisibility -> updateFeaturedSectionVisibility(event.visible)
       HomeEvent.LoadNewArticlesClick -> loadNewArticles()
-      is HomeEvent.UpdatePrevActiveSource -> updatePrevActiveSource(event)
       is HomeEvent.OnPostsSortFilterApplied -> onPostsSortFilterApplied(event)
       is HomeEvent.ShowPostsSortFilter -> showPostsSortFilter(event.show)
       is HomeEvent.OnPostClicked -> onPostClicked(event.post)
@@ -269,8 +272,33 @@ class HomeViewModel(
     viewModelScope.launch { settingsRepository.updateAudioSeekBackwardDuration(duration) }
   }
 
-  private fun onScreenStarted() {
-    selectedPostResolveTrigger.update { it + 1 }
+  suspend fun resolveAnchorHomeIndex(postId: String, fallbackIndex: Int): Int {
+    return calculateHomeIndex(postId, fallbackIndex)
+  }
+
+  private fun saveScrollAnchor(anchor: HomeScrollAnchor) {
+    state.update { it.copy(scrollAnchor = anchor, hasSavedScrollAnchor = true) }
+  }
+
+  private fun restorePersistedScrollAnchor(anchor: HomeScrollAnchor) {
+    state.update { current ->
+      if (current.hasSavedScrollAnchor) {
+        current
+      } else {
+        current.copy(scrollAnchor = anchor, hasSavedScrollAnchor = true)
+      }
+    }
+  }
+
+  private fun consumeReaderHandoff(token: Long) {
+    lastConsumedHandoffToken.update { maxOf(it, token) }
+    state.update { current ->
+      if (current.pendingReaderHandoff?.token == token) {
+        current.copy(pendingReaderHandoff = null)
+      } else {
+        current
+      }
+    }
   }
 
   private fun updateFeaturedSectionVisibility(visible: Boolean) {
@@ -284,29 +312,7 @@ class HomeViewModel(
       persistentListOf()
     }
 
-  private fun onScreenStopped(event: HomeEvent.OnScreenStopped) {
-    val featuredPosts = effectiveFeaturedPosts()
-    val isFeaturedItem = featuredPosts.isNotEmpty() && event.firstVisibleItemIndex == 0
-    val postId =
-      if (isFeaturedItem) {
-        featuredPosts.getOrNull(event.settledPage)?.resolvedPost?.id
-      } else {
-        event.firstVisibleItemKey?.let { PostListKey.decodePostId(it) }
-      }
-
-    val fallbackIndex =
-      if (event.firstVisibleItemIndex == 0) {
-        if (isFeaturedItem) event.settledPage else 0
-      } else {
-        featuredPosts.size + event.firstVisibleItemIndex - 1
-      }
-
-    observableSelectedPost.updateSelectedPost(
-      index = fallbackIndex,
-      postId = postId,
-      scrollOffset = event.firstVisibleItemOffset,
-    )
-
+  private fun onScreenStopped() {
     scrollReadPostsBuffer.flushAsync()
   }
 
@@ -370,7 +376,8 @@ class HomeViewModel(
     val lastRefreshedAt =
       state.value.lastRefreshedAt?.toInstant(TimeZone.currentSystemDefault()) ?: Clock.System.now()
 
-    val sessionPostIds = observableActiveReaderPost.openedPostIds.value.toList()
+    val sessionPostIds =
+      (observableActiveReaderPost.allPinnedPostIds() + exitingPostIdsFlow.value).toList()
 
     if (featuredPosts.isEmpty()) {
       return rssRepository.postPosition(
@@ -505,35 +512,20 @@ class HomeViewModel(
 
     combine(
         observableSelectedPost.selectedPost,
-        selectedPostResolveTrigger,
+        lastConsumedHandoffToken,
         isFeaturedSectionVisible,
-      ) { selectedPost, _, _ ->
-        selectedPost
-      }
-      .mapLatest { selectedPost ->
-        val postId = selectedPost?.id
-        val homeIndex =
-          if (postId != null) {
-            calculateHomeIndex(postId, selectedPost.index)
-          } else {
-            selectedPost?.index ?: 0
-          }
-        ActivePostPosition(
-          postId = postId,
-          index = homeIndex,
-          scrollOffset = selectedPost?.scrollOffset,
-        )
+      ) { selectedPost, consumedToken, featuredVisible ->
+        selectedPost.takeIf { it != null && it.id != null && it.token > consumedToken } to
+          featuredVisible
       }
       .distinctUntilChanged()
-      .onEach { position ->
-        state.update {
-          it.copy(
-            activePostId = position.postId,
-            activePostIndex = position.index,
-            activePostScrollOffset = position.scrollOffset,
-          )
-        }
+      .mapLatest { (selectedPost, _) ->
+        val postId = selectedPost?.id ?: return@mapLatest null
+        val homeIndex = calculateHomeIndex(postId, selectedPost.index)
+        ReaderScrollHandoff(token = selectedPost.token, postId = postId, homeIndex = homeIndex)
       }
+      .distinctUntilChanged()
+      .onEach { handoff -> state.update { it.copy(pendingReaderHandoff = handoff) } }
       .launchIn(viewModelScope)
 
     syncCoordinator.syncState
@@ -597,6 +589,19 @@ class HomeViewModel(
           ::HomeUnreadStatus,
         ),
       ) { selectionFilters, unreadStatus ->
+        val newQueryKey =
+          HomeFeedQueryKey(
+            activeSourceId = selectionFilters.activeSource?.id,
+            postsType = selectionFilters.postsType,
+            postsSortOrder = selectionFilters.postsSortOrder,
+          )
+        val shouldResetScroll = lastFeedQueryKey != null && lastFeedQueryKey != newQueryKey
+        lastFeedQueryKey = newQueryKey
+        if (shouldResetScroll) {
+          observableSelectedPost.selectedPost.value?.token?.let { latestToken ->
+            lastConsumedHandoffToken.update { maxOf(it, latestToken) }
+          }
+        }
         val previousState = state.value
         val structureChanged =
           previousState.activeSource?.id != selectionFilters.activeSource?.id ||
@@ -621,14 +626,16 @@ class HomeViewModel(
             hasUnreadPosts = unreadStatus.hasUnreadPosts,
             unreadSinceLastSync = unreadStatus.unreadSinceLastSync,
             lastRefreshedAt = unreadStatus.lastRefreshedAt,
+            hasLoadedFeedQuery = true,
+            scrollAnchor = if (shouldResetScroll) HomeScrollAnchor.AtTop else it.scrollAnchor,
+            hasSavedScrollAnchor = if (shouldResetScroll) true else it.hasSavedScrollAnchor,
+            pendingReaderHandoff = if (shouldResetScroll) null else it.pendingReaderHandoff,
+            scrollResetVersion =
+              if (shouldResetScroll) it.scrollResetVersion + 1 else it.scrollResetVersion,
           )
         }
       }
       .launchIn(viewModelScope)
-  }
-
-  private fun updatePrevActiveSource(event: HomeEvent.UpdatePrevActiveSource) {
-    state.update { it.copy(prevActiveSource = event.source) }
   }
 
   private fun loadNewArticles() {
@@ -643,10 +650,6 @@ class HomeViewModel(
       refreshPolicy.updateLastRefreshedAt()
       _effects.send(HomeEffect.RequestInAppRating)
     }
-  }
-
-  private fun updateVisibleItemIndex(index: Int, postId: String?) {
-    observableSelectedPost.updateSelectedPost(index, postId)
   }
 
   private fun changeHomeViewMode(homeViewMode: HomeViewMode) {
@@ -961,8 +964,6 @@ class HomeViewModel(
     val EXITING_POST_SAFETY_TIMEOUT_MS = 2_000.milliseconds
   }
 }
-
-private data class ActivePostPosition(val postId: String?, val index: Int, val scrollOffset: Int?)
 
 private data class HomeSelectionFiltersCombined(
   val homeViewMode: HomeViewMode,

@@ -511,6 +511,7 @@ internal class ReaderPostSessionCoordinator(
   private var activePostIndex = initialPostIndex
   private var activePostId = initialPostId
   private var lastPublishedPostId: String? = null
+  private var hasSwipedFromInitialPost = false
 
   private val markedUnreadPostIds = mutableSetOf<String>()
   private var isExiting = false
@@ -548,6 +549,10 @@ internal class ReaderPostSessionCoordinator(
   ) {
     if (shouldIgnorePageChange(postId)) return
 
+    if (postId != initialPostId) {
+      hasSwipedFromInitialPost = true
+    }
+
     if (!hasUserInteractedWithInitialPost && postId != initialPostId) {
       hasUserInteractedWithInitialPost = true
       deferredInitialPostMarkRead = null
@@ -570,7 +575,12 @@ internal class ReaderPostSessionCoordinator(
       sessionScope.launch {
         initialTransitionGate.await()
         if (shouldIgnorePageChange(postId)) return@launch
-        if (canPublishSelectedPost() && ownsActiveReaderPost() && lastPublishedPostId != postId) {
+        if (
+          hasSwipedFromInitialPost &&
+            canPublishSelectedPost() &&
+            ownsActiveReaderPost() &&
+            lastPublishedPostId != postId
+        ) {
           observableSelectedPost.updateSelectedPost(postIndex, postId)
           lastPublishedPostId = postId
         }
@@ -603,10 +613,6 @@ internal class ReaderPostSessionCoordinator(
       sessionScope.launch {
         initialTransitionGate.await()
         if (shouldIgnorePageChange(postId)) return@launch
-        if (canPublishSelectedPost() && ownsActiveReaderPost() && lastPublishedPostId != postId) {
-          observableSelectedPost.updateSelectedPost(activePostIndex, postId)
-          lastPublishedPostId = postId
-        }
         if (postId in _openedPostItems.value) {
           pendingMarkRead?.invoke()
         }
@@ -635,8 +641,15 @@ internal class ReaderPostSessionCoordinator(
         postId = observableActiveReaderPost.activePostId.value,
         exitedReadPostIds = openedIds - unpinnedIds,
       )
-      if (canPublishSelectedPost() && activePostId !in unpinnedIds) {
+      if (
+        hasSwipedFromInitialPost &&
+          canPublishSelectedPost() &&
+          activePostId !in unpinnedIds &&
+          activePostId.isNotBlank() &&
+          lastPublishedPostId != activePostId
+      ) {
         observableSelectedPost.updateSelectedPost(index = activePostIndex, postId = activePostId)
+        lastPublishedPostId = activePostId
       }
     }
 
