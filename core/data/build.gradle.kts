@@ -50,6 +50,9 @@ kotlin {
   listOf(iosArm64(), iosSimulatorArm64())
 
   sourceSets {
+    named("androidMain") { kotlin.srcDir("src/androidJvmMain/kotlin") }
+    named("jvmMain") { kotlin.srcDir("src/androidJvmMain/kotlin") }
+
     commonMain.dependencies {
       api(projects.core.model)
       api(projects.core.base)
@@ -84,6 +87,7 @@ kotlin {
     }
 
     androidMain.dependencies {
+      implementation("com.squareup.okhttp3:okhttp:5.5.1")
       implementation(libs.androidx.annotation)
       implementation(libs.sqldelight.driver.android)
       api(libs.sqliteAndroid)
@@ -98,12 +102,17 @@ kotlin {
     }
 
     jvmMain.dependencies {
+      implementation("com.squareup.okhttp3:okhttp:5.5.1")
       implementation(libs.sqldelight.driver.jdbc)
       implementation(libs.jna)
       implementation(libs.jna.platform)
     }
 
-    jvmTest.dependencies { implementation(libs.ktor.client.okhttp) }
+    jvmTest.dependencies {
+      implementation(libs.ktor.client.okhttp)
+      implementation("com.squareup.okhttp3:mockwebserver:5.5.1")
+      implementation("com.squareup.okhttp3:okhttp-tls:5.5.1")
+    }
 
     getByName("androidHostTest").dependencies { implementation(libs.kotlin.test) }
 

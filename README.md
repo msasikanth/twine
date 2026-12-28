@@ -1,5 +1,7 @@
 # Twine - RSS Reader
 
+> **Encrypted WebDAV fork** · Start with [ENCRYPTED_SYNC.md](ENCRYPTED_SYNC.md) for build, setup and recovery. The official download links below refer to upstream Twine.
+
 ![CI-MAIN](https://github.com/msasikanth/twine/actions/workflows/ci_checks.yml/badge.svg?branch=main)
 [![Crowdin](https://badges.crowdin.net/twine-rss-reader/localized.svg)](https://crowdin.com/project/twine-rss-reader)
 

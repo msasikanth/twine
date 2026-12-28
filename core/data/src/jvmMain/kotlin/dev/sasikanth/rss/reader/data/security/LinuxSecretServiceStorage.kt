@@ -25,6 +25,7 @@ import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import com.sun.jna.ptr.PointerByReference
+import dev.sasikanth.rss.reader.data.vault.VAULT_SECRET
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -87,6 +88,7 @@ internal class LinuxSecretServiceStorage(
         }
       }
 
+    check(handled || key != VAULT_SECRET)
     return if (handled) value else fallback.get(key)
   }
 
@@ -130,6 +132,7 @@ internal class LinuxSecretServiceStorage(
       }
 
     if (!handled) {
+      check(key != VAULT_SECRET)
       fallback.put(key, value)
     }
   }
@@ -164,11 +167,8 @@ internal class LinuxSecretServiceStorage(
         }
       }
 
-    if (!handled) {
-      fallback.delete(key)
-    } else {
-      fallback.delete(key)
-    }
+    check(handled || key != VAULT_SECRET)
+    if (key != VAULT_SECRET) fallback.delete(key)
   }
 
   private fun markUnavailable(reason: String) {
