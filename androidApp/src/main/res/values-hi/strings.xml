@@ -15,12 +15,4 @@
   ~ limitations under the License.
   ~
   -->
-
-<resources>
-    <string name="widget_no_posts">No posts</string>
-    <plurals name="notification_new_articles_title">
-        <item quantity="one">आपके पास आज %1$d अपठित लेख है</item>
-        <item quantity="other">आपके पास आज %1$d अपठित लेख हैं</item>
-    </plurals>
-    <string name="notification_new_articles_content">देखें कि आपके फीड में नया क्या है।</string>
-</resources>
+<resources></resources>
