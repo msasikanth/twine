@@ -5,3 +5,4 @@
 ## Fixes
 
 - Fixed saved account credentials not persisting after restarting the app on macOS.
+- Fixed file picker dialogs failing to open in packaged Linux builds (`.deb` and AppImage).
