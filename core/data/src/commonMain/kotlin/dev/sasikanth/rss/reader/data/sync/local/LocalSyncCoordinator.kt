@@ -28,10 +28,11 @@ import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.FeedSyncMetadataUpdate
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -72,7 +73,8 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class LocalSyncCoordinator(
   private val feedFetcher: FeedFetcher,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val postRepository: PostRepository,
   private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
   private val observableActiveSource: ObservableActiveSource,
@@ -150,7 +152,7 @@ class LocalSyncCoordinator(
           checkAndRefreshLastRefreshTime {
             val allFeeds =
               withContext(dispatchersProvider.databaseRead) {
-                rssRepository.allFeedsBlocking().filterNot { it.isDeleted }
+                feedRepository.allFeedsBlocking().filterNot { it.isDeleted }
               }
             val now = Clock.System.now()
             val eligibleFeeds = allFeeds.filter { feed -> shouldRefreshFeed(feed, now, isManual) }
@@ -212,7 +214,7 @@ class LocalSyncCoordinator(
 
                         if (batchToCommit != null) {
                           withContext(NonCancellable) {
-                            rssRepository.applyFeedsSyncMetadata(batchToCommit)
+                            feedRepository.applyFeedsSyncMetadata(batchToCommit)
                             commitMutex.withLock {
                               inFlightUpdates.removeAll(batchToCommit.toSet())
                             }
@@ -234,7 +236,7 @@ class LocalSyncCoordinator(
                   }
                 }
               if (remaining.isNotEmpty()) {
-                rssRepository.applyFeedsSyncMetadata(remaining)
+                feedRepository.applyFeedsSyncMetadata(remaining)
                 anyCommitted = true
               }
             }
@@ -254,7 +256,7 @@ class LocalSyncCoordinator(
                 }
               }
             if (partialUpdates.isNotEmpty()) {
-              rssRepository.applyFeedsSyncMetadata(partialUpdates)
+              feedRepository.applyFeedsSyncMetadata(partialUpdates)
             }
             if (anyCommitted || partialUpdates.isNotEmpty()) {
               refreshPolicy.updateLastSyncedAt()
@@ -281,7 +283,7 @@ class LocalSyncCoordinator(
             val now = Clock.System.now()
             val feeds =
               withContext(dispatchersProvider.databaseRead) {
-                feedIds.mapNotNull { feedId -> rssRepository.feed(feedId = feedId) }
+                feedIds.mapNotNull { feedId -> feedRepository.feed(feedId = feedId) }
               }
             val eligibleFeeds = feeds.filter { feed -> !feed.isDeleted && !feed.isPaused }
 
@@ -312,7 +314,7 @@ class LocalSyncCoordinator(
                   }
                   .awaitAll()
               }
-              rssRepository.applyFeedsSyncMetadata(metadataUpdates)
+              feedRepository.applyFeedsSyncMetadata(metadataUpdates)
             }
           }
 
@@ -338,14 +340,14 @@ class LocalSyncCoordinator(
           updateSyncState(SyncState.InProgress(0f))
 
           val feed =
-            withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId = feedId) }
+            withContext(dispatchersProvider.databaseRead) { feedRepository.feed(feedId = feedId) }
           val now = Clock.System.now()
 
           if (feed != null) {
             checkAndRefreshLastRefreshTime {
               updateSyncState(SyncState.InProgress(0.5f))
               val metadataUpdate = hostRateLimiter.withHostPermit(feed.link) { pullFeed(feed, now) }
-              rssRepository.applyFeedsSyncMetadata(listOf(metadataUpdate))
+              feedRepository.applyFeedsSyncMetadata(listOf(metadataUpdate))
             }
           }
 
@@ -407,7 +409,7 @@ class LocalSyncCoordinator(
         )
       }
       is FeedFetchResult.Success -> {
-        val initialPostCount = rssRepository.postsCountForFeed(feed.id)
+        val initialPostCount = postRepository.postsCountForFeed(feed.id)
         val payloadToUpsert =
           if (shouldFetchFullContent) {
             enrichMissingFullArticles(feedFetchResult.feedPayload, feed.lastCleanUpAt)
@@ -415,7 +417,7 @@ class LocalSyncCoordinator(
             feedFetchResult.feedPayload
           }
 
-        rssRepository.upsertFeedWithPosts(
+        feedRepository.upsertFeedWithPosts(
           feedPayload = payloadToUpsert,
           feedId = feed.id,
           feedLastCleanUpAt = feed.lastCleanUpAt,
@@ -428,9 +430,9 @@ class LocalSyncCoordinator(
             payloadToUpsert.link.isNotBlank() &&
             payloadToUpsert.link != feed.link
         ) {
-          val existingTarget = rssRepository.feedByLink(payloadToUpsert.link)
+          val existingTarget = feedRepository.feedByLink(payloadToUpsert.link)
           if (existingTarget == null || existingTarget.id == feed.id) {
-            rssRepository.updateFeedLink(
+            feedRepository.updateFeedLink(
               feedId = feed.id,
               newLink = payloadToUpsert.link,
               homepageLink = payloadToUpsert.homepageLink,
@@ -440,7 +442,7 @@ class LocalSyncCoordinator(
           }
         }
 
-        val finalPostCount = rssRepository.postsCountForFeed(feed.id)
+        val finalPostCount = postRepository.postsCountForFeed(feed.id)
         val hasNewContent = finalPostCount > initialPostCount
         val fetchedCoverArtUrl = payloadToUpsert.coverArtUrl?.takeIf { it.isNotBlank() }
         val updatedCoverArtUrl =
@@ -552,7 +554,7 @@ class LocalSyncCoordinator(
 
       val allPostsCount =
         withContext(dispatchersProvider.databaseRead) {
-          rssRepository.allPostsCount(
+          postRepository.allPostsCount(
             activeSourceIds = activeSourceIds,
             unreadOnly = unreadOnly,
             after = postsAfter,

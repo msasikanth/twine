@@ -101,7 +101,8 @@ class ReaderApplication : Application(), Configuration.Provider {
                   PostsCleanUpWorker(
                     context = appContext,
                     workerParameters = workerParameters,
-                    rssRepository = appComponent.rssRepository,
+                    databaseMaintenanceRepository = appComponent.databaseMaintenanceRepository,
+                    feedRepository = appComponent.feedRepository,
                     settingsRepository = appComponent.settingsRepository,
                     audioDownloadManager = appComponent.audioDownloadManager,
                   )

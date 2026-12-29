@@ -27,7 +27,7 @@ import androidx.paging.cachedIn
 import com.benasher44.uuid.Uuid
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,7 +48,7 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class BlockedWordsViewModel(
   private val blockedWordsRepository: BlockedWordsRepository,
-  private val rssRepository: RssRepository,
+  private val sourceRepository: SourceRepository,
 ) : ViewModel() {
 
   private val sourceSearchQuery = MutableStateFlow("")
@@ -60,7 +60,7 @@ class BlockedWordsViewModel(
       .distinctUntilChanged()
       .flatMapLatest { query ->
         Pager(config = PagingConfig(pageSize = 20)) {
-            rssRepository.searchSources(searchQuery = query)
+            sourceRepository.searchSources(searchQuery = query)
           }
           .flow
       }
@@ -79,7 +79,7 @@ class BlockedWordsViewModel(
       }
       .launchIn(viewModelScope)
 
-    rssRepository
+    sourceRepository
       .activeSourceNames()
       .distinctUntilChanged()
       .onEach { resolved -> _state.update { it.copy(sourceNames = resolved.toImmutableMap()) } }

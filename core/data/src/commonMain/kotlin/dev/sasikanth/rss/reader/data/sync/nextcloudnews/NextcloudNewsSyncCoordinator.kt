@@ -24,8 +24,14 @@ import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
 import dev.sasikanth.rss.reader.core.network.nextcloudnews.NextcloudNewsSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
+import dev.sasikanth.rss.reader.data.repository.SyncRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.di.scopes.AppScope
@@ -46,7 +52,13 @@ import me.tatarka.inject.annotations.Inject
 @AppScope
 class NextcloudNewsSyncCoordinator(
   private val nextcloudNewsSource: NextcloudNewsSource,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val feedGroupRepository: FeedGroupRepository,
+  private val sourceRepository: SourceRepository,
+  private val postRepository: PostRepository,
+  private val bookmarkRepository: BookmarkRepository,
+  private val syncRepository: SyncRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val dispatchersProvider: DispatchersProvider,
   private val articleHtmlParser: ArticleHtmlParser,
   private val refreshPolicy: RefreshPolicy,
@@ -62,7 +74,10 @@ class NextcloudNewsSyncCoordinator(
   private val subscriptionSyncer =
     NextcloudNewsSubscriptionSyncer(
       nextcloudNewsSource = nextcloudNewsSource,
-      rssRepository = rssRepository,
+      feedRepository = feedRepository,
+      feedGroupRepository = feedGroupRepository,
+      sourceRepository = sourceRepository,
+      syncRepository = syncRepository,
       refreshPolicy = refreshPolicy,
       settingsRepository = settingsRepository,
     )
@@ -70,7 +85,10 @@ class NextcloudNewsSyncCoordinator(
   private val itemSyncer =
     NextcloudNewsItemSyncer(
       nextcloudNewsSource = nextcloudNewsSource,
-      rssRepository = rssRepository,
+      feedRepository = feedRepository,
+      postRepository = postRepository,
+      bookmarkRepository = bookmarkRepository,
+      syncRepository = syncRepository,
       dispatchersProvider = dispatchersProvider,
       articleHtmlParser = articleHtmlParser,
       settingsRepository = settingsRepository,
@@ -145,8 +163,8 @@ class NextcloudNewsSyncCoordinator(
       updateSyncState(SyncState.InProgress(0.3f))
 
       if (isInitialSync) {
-        val existingLatestId = rssRepository.latestPostRemoteId()?.toLongOrNull()
-        val existingEarliestId = rssRepository.earliestPostRemoteId()?.toLongOrNull()
+        val existingLatestId = syncRepository.latestPostRemoteId()?.toLongOrNull()
+        val existingEarliestId = syncRepository.earliestPostRemoteId()?.toLongOrNull()
         val resumedInitialSync = existingLatestId != null
         if (existingLatestId != null) {
           itemSyncer.syncNewerArticlesGlobal(afterItemId = existingLatestId)
@@ -165,7 +183,7 @@ class NextcloudNewsSyncCoordinator(
         refreshPolicy.updateLastSyncedAt()
         refreshPolicy.updateLastFullStatusSyncAt(syncStartTime)
         refreshPolicy.updateLastRefreshedAt()
-        rssRepository.optimizeDatabase()
+        databaseMaintenanceRepository.optimizeDatabase()
       } else {
         val fetchedForNewFeeds = mutableListOf<NextcloudNewsItem>()
         newRemoteFeedIds.forEach { remoteFeedId ->
@@ -232,14 +250,14 @@ class NextcloudNewsSyncCoordinator(
 
       pushChangesForFeed(feedId)
 
-      val feed = withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId) }
+      val feed = withContext(dispatchersProvider.databaseRead) { feedRepository.feed(feedId) }
       val remoteFeedId = feed?.remoteId?.toLongOrNull()
       if (feed != null && remoteFeedId != null) {
         val syncStartTime = Clock.System.now()
         try {
           val remoteFeed = nextcloudNewsSource.feeds().feeds.find { it.id == remoteFeedId }
           if (remoteFeed != null) {
-            rssRepository.applyRemoteFeedsHealth(
+            feedRepository.applyRemoteFeedsHealth(
               listOf(remoteFeed.toHealthUpdate(feed.id, syncStartTime))
             )
           }
@@ -249,7 +267,7 @@ class NextcloudNewsSyncCoordinator(
           Logger.w(e) { "Nextcloud News failed to fetch feed metadata for feed: $feedId" }
         }
 
-        val latestRemoteId = rssRepository.latestPostRemoteIdForFeed(feed.id)?.toLongOrNull()
+        val latestRemoteId = syncRepository.latestPostRemoteIdForFeed(feed.id)?.toLongOrNull()
         if (latestRemoteId != null) {
           itemSyncer.syncNewerArticlesForFeed(remoteFeedId, latestRemoteId)
         } else {

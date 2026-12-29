@@ -32,7 +32,7 @@ import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -74,7 +74,7 @@ class AllPostsPager(
   observableActiveSource: ObservableActiveSource,
   settingsRepository: SettingsRepository,
   private val refreshPolicy: RefreshPolicy,
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
   private val syncCoordinator: SyncCoordinator,
   private val seedColorExtractor: SeedColorExtractor,
   private val dispatchersProvider: DispatchersProvider,
@@ -108,7 +108,7 @@ class AllPostsPager(
     baseParameters.flatMapLatest { params ->
       channelFlow {
         val factory = InvalidatingPagingSourceFactory {
-          rssRepository.allPosts(
+          postRepository.allPosts(
             activeSourceIds = params.activeSourceIds,
             postsSortOrder = params.postsSortOrder,
             unreadOnly = params.unreadOnly,
@@ -138,7 +138,7 @@ class AllPostsPager(
     baseParameters.flatMapLatest { params ->
       channelFlow {
         val factory = InvalidatingPagingSourceFactory {
-          rssRepository.nonFeaturedPosts(
+          postRepository.nonFeaturedPosts(
             activeSourceIds = params.activeSourceIds,
             postsSortOrder = params.postsSortOrder,
             unreadOnly = params.unreadOnly,
@@ -166,7 +166,7 @@ class AllPostsPager(
     sessionPostIds: Flow<List<String>> = flowOf(emptyList())
   ): Flow<ImmutableList<FeaturedPostItem>> =
     combine(baseParameters, sessionPostIds, ::Pair).flatMapLatest { (params, sessionPostIds) ->
-      rssRepository
+      postRepository
         .featuredPosts(
           activeSourceIds = params.activeSourceIds,
           postsSortOrder = params.postsSortOrder,
@@ -199,7 +199,7 @@ class AllPostsPager(
                 .toMap()
 
             if (seedColorUpdates.isNotEmpty()) {
-              rssRepository.updateSeedColors(seedColorUpdates)
+              postRepository.updateSeedColors(seedColorUpdates)
             }
           }
         }
@@ -223,13 +223,13 @@ class AllPostsPager(
   }
 
   private fun observeUnreadSessionReset() {
-    baseParameters.onEach { rssRepository.clearUnreadSessionPosts() }.launchIn(coroutineScope)
+    baseParameters.onEach { postRepository.clearUnreadSessionPosts() }.launchIn(coroutineScope)
   }
 
   private fun observeHasNewerArticles() {
     baseParameters
       .flatMapLatest { params ->
-        rssRepository
+        postRepository
           .unreadSinceLastSync(
             sources = params.activeSourceIds,
             postsAfter = params.postsAfter,
@@ -243,7 +243,7 @@ class AllPostsPager(
       .onEach { (unreadSinceLastSync, params, _) ->
         if (unreadSinceLastSync.hasNewArticles) {
           val currentPostsCount =
-            rssRepository.allPostsCount(
+            postRepository.allPostsCount(
               activeSourceIds = params.activeSourceIds,
               unreadOnly = params.unreadOnly,
               after = params.postsAfter,
@@ -265,7 +265,7 @@ class AllPostsPager(
   private fun observeHasUnreadPosts() {
     baseParameters
       .flatMapLatest { params ->
-        rssRepository.hasUnreadPostsInSource(
+        postRepository.hasUnreadPostsInSource(
           activeSourceIds = params.activeSourceIds,
           postsAfter = params.postsAfter,
         )

@@ -23,9 +23,12 @@ import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.nextcloudnews.NextcloudNewsFeed
 import dev.sasikanth.rss.reader.core.network.nextcloudnews.NextcloudNewsSource
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.RemoteFeedHealthUpdate
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
+import dev.sasikanth.rss.reader.data.repository.SyncRepository
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
@@ -34,24 +37,27 @@ import kotlinx.coroutines.flow.first
 
 internal class NextcloudNewsSubscriptionSyncer(
   private val nextcloudNewsSource: NextcloudNewsSource,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val feedGroupRepository: FeedGroupRepository,
+  private val sourceRepository: SourceRepository,
+  private val syncRepository: SyncRepository,
   private val refreshPolicy: RefreshPolicy,
   private val settingsRepository: SettingsRepository,
 ) {
 
   suspend fun purgeDeletedSources() {
-    val feedGroups = rssRepository.allFeedGroupsBlocking()
-    val feeds = rssRepository.allFeedsBlocking()
+    val feedGroups = feedGroupRepository.allFeedGroupsBlocking()
+    val feeds = feedRepository.allFeedsBlocking()
     val localSources = feeds + feedGroups
 
     val toDelete = localSources.filter { it.isDeleted }.toSet()
     if (toDelete.isNotEmpty()) {
-      rssRepository.deleteSources(toDelete)
+      sourceRepository.deleteSources(toDelete)
     }
   }
 
   suspend fun pushFeedChanges(syncStartTime: Instant) {
-    val localFeeds = rssRepository.allFeedsBlocking()
+    val localFeeds = feedRepository.allFeedsBlocking()
     val lastSyncedAt = refreshPolicy.fetchLastSyncedAt() ?: Instant.DISTANT_PAST
 
     val hasFeedsToPush =
@@ -76,7 +82,7 @@ internal class NextcloudNewsSubscriptionSyncer(
           ((it.lastUpdatedAt ?: Instant.DISTANT_PAST) > lastSyncedAt || it.syncError != null)
       }
     if (newFeeds.isNotEmpty()) {
-      val localGroups = rssRepository.allFeedGroupsBlocking()
+      val localGroups = feedGroupRepository.allFeedGroupsBlocking()
       newFeeds.forEach { feed ->
         val folderId =
           localGroups
@@ -88,13 +94,13 @@ internal class NextcloudNewsSubscriptionSyncer(
           if (feed.name.isNotBlank() && (remoteFeed.title ?: remoteFeed.url) != feed.name) {
             nextcloudNewsSource.renameFeed(remoteFeed.id, feed.name)
           }
-          rssRepository.updateFeedRemoteId(remoteFeed.id.toString(), feed.id, syncStartTime)
-          rssRepository.updateFeedSyncError(feed.id, null)
+          syncRepository.updateFeedRemoteId(remoteFeed.id.toString(), feed.id, syncStartTime)
+          feedRepository.updateFeedSyncError(feed.id, null)
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {
           Logger.e(e) { "Failed to add feed to Nextcloud News: ${feed.link}" }
-          rssRepository.updateFeedSyncError(
+          feedRepository.updateFeedSyncError(
             feed.id,
             e.message?.takeIf { it.isNotBlank() } ?: e.toString(),
           )
@@ -115,15 +121,15 @@ internal class NextcloudNewsSubscriptionSyncer(
         val remoteFeed = remoteFeeds.find { it.id == remoteFeedId }
         if (remoteFeed != null && (remoteFeed.title ?: remoteFeed.url) != feed.name) {
           nextcloudNewsSource.renameFeed(remoteFeed.id, feed.name)
-          rssRepository.updateFeedLastUpdatedAt(feed.id, syncStartTime)
+          feedRepository.updateFeedLastUpdatedAt(feed.id, syncStartTime)
         }
       }
     }
   }
 
   suspend fun pushFolderChanges(syncStartTime: Instant) {
-    val localGroups = rssRepository.allFeedGroupsBlocking()
-    val localFeeds = rssRepository.allFeedsBlocking()
+    val localGroups = feedGroupRepository.allFeedGroupsBlocking()
+    val localFeeds = feedRepository.allFeedsBlocking()
     val lastSyncedAt = refreshPolicy.fetchLastSyncedAt() ?: Instant.DISTANT_PAST
 
     val hasFolderOrFeedUpdates =
@@ -166,12 +172,16 @@ internal class NextcloudNewsSubscriptionSyncer(
           val remoteFolder = nextcloudNewsSource.addFolder(group.name)
           remoteFolderId = remoteFolder.id
           updatedGroupRemoteIds.add(remoteFolder.id)
-          rssRepository.updateFeedGroupRemoteId(remoteFolder.id.toString(), group.id, syncStartTime)
+          feedGroupRepository.updateFeedGroupRemoteId(
+            remoteFolder.id.toString(),
+            group.id,
+            syncStartTime,
+          )
         } else if (remoteFolderId != null && group.updatedAt > lastSyncedAt) {
           updatedGroupRemoteIds.add(remoteFolderId)
           if (remoteFoldersById[remoteFolderId]?.name != group.name) {
             nextcloudNewsSource.renameFolder(remoteFolderId, group.name)
-            rssRepository.updateFeedGroupUpdatedAt(group.id, syncStartTime)
+            feedGroupRepository.updateFeedGroupUpdatedAt(group.id, syncStartTime)
           }
         }
 
@@ -196,7 +206,7 @@ internal class NextcloudNewsSubscriptionSyncer(
 
         if (currentRemoteFolderId != targetFolderId && shouldMove) {
           nextcloudNewsSource.moveFeed(remoteFeedId, targetFolderId)
-          rssRepository.updateFeedLastUpdatedAt(localFeed.id, syncStartTime)
+          feedRepository.updateFeedLastUpdatedAt(localFeed.id, syncStartTime)
         }
       }
   }
@@ -204,8 +214,8 @@ internal class NextcloudNewsSubscriptionSyncer(
   suspend fun syncSubscriptions(syncStartTime: Instant): List<Long> {
     val remoteFeeds = nextcloudNewsSource.feeds().feeds
     val remoteFolders = nextcloudNewsSource.folders()
-    val localFeeds = rssRepository.allFeedsBlocking()
-    val localGroups = rssRepository.allFeedGroupsBlocking()
+    val localFeeds = feedRepository.allFeedsBlocking()
+    val localGroups = feedGroupRepository.allFeedGroupsBlocking()
     val newRemoteFeedIds = mutableListOf<Long>()
 
     val remoteIds = remoteFeeds.map { it.id.toString() }.toSet()
@@ -218,7 +228,7 @@ internal class NextcloudNewsSubscriptionSyncer(
           localFeed.remoteId !in remoteIds &&
           localFeed.link !in remoteUrls
       ) {
-        rssRepository.removeFeed(localFeed.id)
+        feedRepository.removeFeed(localFeed.id)
       }
     }
 
@@ -230,7 +240,7 @@ internal class NextcloudNewsSubscriptionSyncer(
           localGroup.remoteId != null &&
           localGroup.remoteId !in remoteFolderIds
       ) {
-        rssRepository.markSourcesAsDeleted(setOf(localGroup))
+        sourceRepository.markSourcesAsDeleted(setOf(localGroup))
       }
     }
 
@@ -255,7 +265,7 @@ internal class NextcloudNewsSubscriptionSyncer(
               } else {
                 syncStartTime
               }
-            rssRepository.upsertGroup(
+            feedGroupRepository.upsertGroup(
               id = localGroup.id,
               name = folder.name,
               pinnedAt = localGroup.pinnedAt,
@@ -267,7 +277,7 @@ internal class NextcloudNewsSubscriptionSyncer(
           localGroup.id
         } else {
           val newGroupId = nameBasedUuidOf(folder.name).toString()
-          rssRepository.upsertGroup(
+          feedGroupRepository.upsertGroup(
             id = newGroupId,
             name = folder.name,
             pinnedAt = null,
@@ -275,7 +285,7 @@ internal class NextcloudNewsSubscriptionSyncer(
             isDeleted = false,
             remoteId = folderRemoteId,
           )
-          rssRepository.feedGroupByRemoteId(folderRemoteId)?.id ?: newGroupId
+          feedGroupRepository.feedGroupByRemoteId(folderRemoteId)?.id ?: newGroupId
         }
       resolvedGroupIdsByRemoteId[folder.id] = groupId
     }
@@ -316,7 +326,7 @@ internal class NextcloudNewsSubscriptionSyncer(
                   syncStartTime
                 }
               } ?: syncStartTime
-            rssRepository.upsertFeeds(
+            syncRepository.upsertFeeds(
               listOf(
                 localFeed.copy(
                   name = resolvedTitle,
@@ -332,12 +342,12 @@ internal class NextcloudNewsSubscriptionSyncer(
           }
 
           if (localFeed.remoteId != remoteIdString) {
-            rssRepository.updateFeedRemoteId(remoteIdString, localFeed.id, syncStartTime)
+            syncRepository.updateFeedRemoteId(remoteIdString, localFeed.id, syncStartTime)
           }
 
           localFeed.id
         } else {
-          rssRepository
+          feedRepository
             .upsertFeedWithPosts(
               feedPayload =
                 FeedPayload(
@@ -355,7 +365,7 @@ internal class NextcloudNewsSubscriptionSyncer(
             )
             .also {
               newRemoteFeedIds.add(remoteFeed.id)
-              rssRepository.updateFeedRemoteId(remoteIdString, it, syncStartTime)
+              syncRepository.updateFeedRemoteId(remoteIdString, it, syncStartTime)
             }
         }
 
@@ -369,7 +379,7 @@ internal class NextcloudNewsSubscriptionSyncer(
           !it.isDeleted && it.feedIds.contains(feedId) && it.id != targetGroupId
         }
       if (groupsContainingFeed.isNotEmpty()) {
-        rssRepository.removeFeedIdsFromGroups(
+        feedGroupRepository.removeFeedIdsFromGroups(
           groupIds = groupsContainingFeed.map { it.id }.toSet(),
           feedIds = listOf(feedId),
         )
@@ -379,12 +389,12 @@ internal class NextcloudNewsSubscriptionSyncer(
         val isFeedInGroup =
           localGroups.find { it.id == targetGroupId }?.feedIds?.contains(feedId) ?: false
         if (!isFeedInGroup) {
-          rssRepository.addFeedIdsToGroups(setOf(targetGroupId), listOf(feedId))
+          feedGroupRepository.addFeedIdsToGroups(setOf(targetGroupId), listOf(feedId))
         }
       }
     }
 
-    rssRepository.applyRemoteFeedsHealth(remoteHealthUpdates)
+    feedRepository.applyRemoteFeedsHealth(remoteHealthUpdates)
     purgeDeletedSources()
 
     return newRemoteFeedIds

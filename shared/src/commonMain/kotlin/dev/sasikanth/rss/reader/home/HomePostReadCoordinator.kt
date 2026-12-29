@@ -25,7 +25,7 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.PostKey
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -47,7 +47,7 @@ import kotlinx.datetime.toInstant
 
 internal class HomePostReadCoordinator(
   private val scope: CoroutineScope,
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
   private val syncCoordinator: SyncCoordinator,
   private val observableActiveReaderPost: ObservableActiveReaderPost,
   private val scrollReadPostsBuffer: ScrollReadPostsBuffer,
@@ -80,13 +80,13 @@ internal class HomePostReadCoordinator(
 
       when (source) {
         is Feed -> {
-          rssRepository.markPostsInFeedAsRead(feedIds = listOf(source.id), postsAfter = postsAfter)
+          postRepository.markPostsInFeedAsRead(feedIds = listOf(source.id), postsAfter = postsAfter)
         }
         is FeedGroup -> {
-          rssRepository.markPostsInFeedAsRead(feedIds = source.feedIds, postsAfter = postsAfter)
+          postRepository.markPostsInFeedAsRead(feedIds = source.feedIds, postsAfter = postsAfter)
         }
         null -> {
-          rssRepository.markPostsAsRead(postsAfter = postsAfter)
+          postRepository.markPostsAsRead(postsAfter = postsAfter)
         }
       }
       syncCoordinator.triggerPushOnBackground()
@@ -133,7 +133,7 @@ internal class HomePostReadCoordinator(
 
         val markedPosts =
           if (markAbove) {
-            rssRepository.markPostsAboveAsRead(
+            postRepository.markPostsAboveAsRead(
               postId = post.id,
               postSourceId = post.sourceId,
               postDate = post.date,
@@ -145,7 +145,7 @@ internal class HomePostReadCoordinator(
               featuredPosts = featuredPosts,
             )
           } else {
-            rssRepository.markPostsBelowAsRead(
+            postRepository.markPostsBelowAsRead(
               postId = post.id,
               postSourceId = post.sourceId,
               postDate = post.date,
@@ -217,7 +217,7 @@ internal class HomePostReadCoordinator(
 
     scope.launch {
       markRelativeMutex.withLock {
-        rssRepository.updatePostReadStatusByKeys(posts = posts, read = false)
+        postRepository.updatePostReadStatusByKeys(posts = posts, read = false)
         syncCoordinator.triggerPushOnBackground()
       }
     }
@@ -243,7 +243,7 @@ internal class HomePostReadCoordinator(
       observableActiveReaderPost.removeOpenedPosts(setOf(postId))
       effects.trySend(HomeEffect.CancelPostExits(setOf(postId)))
     }
-    scope.launch { rssRepository.updatePostReadStatus(read = updatedReadStatus, id = postId) }
+    scope.launch { postRepository.updatePostReadStatus(read = updatedReadStatus, id = postId) }
   }
 
   fun startReaderPostExits(visiblePostIds: Set<String>, allPendingPostIds: Set<String>) {

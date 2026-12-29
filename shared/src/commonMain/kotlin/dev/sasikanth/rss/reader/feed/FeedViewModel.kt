@@ -28,8 +28,9 @@ import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
@@ -59,7 +60,8 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class FeedViewModel(
   private val dispatchersProvider: DispatchersProvider,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val postRepository: PostRepository,
   private val settingsRepository: SettingsRepository,
   private val userRepository: UserRepository,
   private val observableActiveSource: ObservableActiveSource,
@@ -103,7 +105,7 @@ class FeedViewModel(
 
   private fun onPauseFeedChanged(isPaused: Boolean, feedId: String) {
     viewModelScope.launch {
-      rssRepository.updateFeedPaused(feedId, isPaused)
+      feedRepository.updateFeedPaused(feedId, isPaused)
       if (_state.value.serviceType == ServiceType.MINIFLUX) {
         syncCoordinator.triggerFeedPush()
       }
@@ -149,7 +151,7 @@ class FeedViewModel(
     viewModelScope.launch {
       _state.update { it.copy(isUpdatingUrl = true, urlUpdateError = null) }
       try {
-        val existingByInput = rssRepository.feedByLink(normalizedUrl)
+        val existingByInput = feedRepository.feedByLink(normalizedUrl)
         if (existingByInput != null && existingByInput.id != feedId) {
           _state.update {
             it.copy(isUpdatingUrl = false, urlUpdateError = FeedUrlUpdateError.DuplicateUrl)
@@ -171,7 +173,7 @@ class FeedViewModel(
 
           try {
             minifluxSource.updateFeed(feedId = remoteId, feedUrl = normalizedUrl)
-            rssRepository.updateFeedLink(
+            feedRepository.updateFeedLink(
               feedId = feedId,
               newLink = normalizedUrl,
               homepageLink = currentFeed.homepageLink,
@@ -206,7 +208,7 @@ class FeedViewModel(
         when (val fetchResult = feedFetcher.fetch(url = normalizedUrl)) {
           is FeedFetchResult.Success -> {
             val feedPayload = fetchResult.feedPayload
-            val existingByResolved = rssRepository.feedByLink(feedPayload.link)
+            val existingByResolved = feedRepository.feedByLink(feedPayload.link)
             if (existingByResolved != null && existingByResolved.id != feedId) {
               _state.update {
                 it.copy(isUpdatingUrl = false, urlUpdateError = FeedUrlUpdateError.DuplicateUrl)
@@ -214,14 +216,14 @@ class FeedViewModel(
               return@launch
             }
 
-            rssRepository.updateFeedLink(
+            feedRepository.updateFeedLink(
               feedId = feedId,
               newLink = feedPayload.link,
               homepageLink = feedPayload.homepageLink,
               icon = feedPayload.icon,
               fetchedAt = Clock.System.now(),
             )
-            rssRepository.upsertFeedWithPosts(
+            feedRepository.upsertFeedWithPosts(
               feedPayload = feedPayload,
               feedId = feedId,
               feedLastCleanUpAt = currentFeed.lastCleanUpAt,
@@ -264,18 +266,18 @@ class FeedViewModel(
       if (newValue && !_state.value.globalNotificationsEnabled) {
         val granted = notifier.requestPermission()
         if (granted) {
-          rssRepository.disableNotificationsForFeeds()
-          rssRepository.updateFeedEnableNotifications(feedId, true)
+          feedRepository.disableNotificationsForFeeds()
+          feedRepository.updateFeedEnableNotifications(feedId, true)
           settingsRepository.toggleNotifications(true)
         }
       } else {
-        rssRepository.updateFeedEnableNotifications(feedId, newValue)
+        feedRepository.updateFeedEnableNotifications(feedId, newValue)
       }
     }
   }
 
   private fun onHideFromAllFeedsChanged(newValue: Boolean, feedId: String) {
-    viewModelScope.launch { rssRepository.updateFeedHideFromAllFeeds(feedId, newValue) }
+    viewModelScope.launch { feedRepository.updateFeedHideFromAllFeeds(feedId, newValue) }
   }
 
   private fun onMarkPostsAsRead(feedId: String) {
@@ -290,26 +292,26 @@ class FeedViewModel(
       val postsAfter =
         PostsFilterUtils.postsThresholdTime(postsType = postsType, dateTime = dateTime)
 
-      rssRepository.markPostsInFeedAsRead(feedIds = listOf(feedId), postsAfter = postsAfter)
+      postRepository.markPostsInFeedAsRead(feedIds = listOf(feedId), postsAfter = postsAfter)
       syncCoordinator.triggerPushOnBackground()
     }
   }
 
   private fun onAlwaysFetchSourceArticleChanged(newValue: Boolean, feedId: String) {
-    viewModelScope.launch { rssRepository.updateFeedAlwaysFetchSource(feedId, newValue) }
+    viewModelScope.launch { feedRepository.updateFeedAlwaysFetchSource(feedId, newValue) }
   }
 
   private fun onShowFeedFavIconChanged(newValue: Boolean, feedId: String) {
-    viewModelScope.launch { rssRepository.updateFeedShowFavIcon(feedId, newValue) }
+    viewModelScope.launch { feedRepository.updateFeedShowFavIcon(feedId, newValue) }
   }
 
   private fun onFeedNameUpdated(newFeedName: String, feedId: String) {
-    viewModelScope.launch { rssRepository.updateFeedName(newFeedName, feedId) }
+    viewModelScope.launch { feedRepository.updateFeedName(newFeedName, feedId) }
   }
 
   private fun removeFeed() {
     viewModelScope.launch {
-      rssRepository.removeFeed(feedId)
+      feedRepository.removeFeed(feedId)
       observableActiveSource.clearSelection()
       _state.update { it.copy(dismissSheet = true) }
     }
@@ -347,8 +349,8 @@ class FeedViewModel(
       val postsAfter =
         PostsFilterUtils.postsThresholdTime(postsType = postsType, dateTime = dateTime)
 
-      rssRepository
-        .feed(
+      feedRepository
+        .feedWithUnreadCount(
           feedId = feedId,
           postsAfter = postsAfter,
           postsUpperBound = dateTime.toInstant(TimeZone.currentSystemDefault()),

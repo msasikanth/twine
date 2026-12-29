@@ -23,8 +23,14 @@ import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
+import dev.sasikanth.rss.reader.data.repository.SyncRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -46,7 +52,13 @@ import me.tatarka.inject.annotations.Inject
 @AppScope
 class MinifluxSyncCoordinator(
   private val minifluxSource: MinifluxSource,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val feedGroupRepository: FeedGroupRepository,
+  private val sourceRepository: SourceRepository,
+  private val postRepository: PostRepository,
+  private val bookmarkRepository: BookmarkRepository,
+  private val syncRepository: SyncRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val dispatchersProvider: DispatchersProvider,
   private val articleHtmlParser: ArticleHtmlParser,
   private val refreshPolicy: RefreshPolicy,
@@ -64,7 +76,10 @@ class MinifluxSyncCoordinator(
   private val subscriptionSyncer =
     MinifluxSubscriptionSyncer(
       minifluxSource = minifluxSource,
-      rssRepository = rssRepository,
+      feedRepository = feedRepository,
+      feedGroupRepository = feedGroupRepository,
+      sourceRepository = sourceRepository,
+      syncRepository = syncRepository,
       refreshPolicy = refreshPolicy,
       settingsRepository = settingsRepository,
     )
@@ -72,7 +87,10 @@ class MinifluxSyncCoordinator(
   private val entrySyncer =
     MinifluxEntrySyncer(
       minifluxSource = minifluxSource,
-      rssRepository = rssRepository,
+      feedRepository = feedRepository,
+      postRepository = postRepository,
+      bookmarkRepository = bookmarkRepository,
+      syncRepository = syncRepository,
       dispatchersProvider = dispatchersProvider,
       articleHtmlParser = articleHtmlParser,
       settingsRepository = settingsRepository,
@@ -151,8 +169,8 @@ class MinifluxSyncCoordinator(
       // 3. Sync Articles
       var resumedInitialSync = false
       if (isInitialSync) {
-        val existingLatestId = rssRepository.latestPostRemoteId()?.toLongOrNull()
-        val existingEarliestId = rssRepository.earliestPostRemoteId()?.toLongOrNull()
+        val existingLatestId = syncRepository.latestPostRemoteId()?.toLongOrNull()
+        val existingEarliestId = syncRepository.earliestPostRemoteId()?.toLongOrNull()
         resumedInitialSync = existingLatestId != null
         if (existingLatestId != null) {
           entrySyncer.syncArticles(
@@ -199,7 +217,7 @@ class MinifluxSyncCoordinator(
         refreshPolicy.updateLastSyncedAt()
         refreshPolicy.updateLastFullStatusSyncAt(syncStartTime)
         refreshPolicy.updateLastRefreshedAt()
-        rssRepository.optimizeDatabase()
+        databaseMaintenanceRepository.optimizeDatabase()
       } else {
         val lastFullStatusSyncAt = refreshPolicy.fetchLastFullStatusSyncAt()
         val shouldRunFullStatusSync =
@@ -252,7 +270,7 @@ class MinifluxSyncCoordinator(
       // Push local changes for this feed before pulling
       pushChangesForFeed(feedId)
 
-      val feed = withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId) }
+      val feed = withContext(dispatchersProvider.databaseRead) { feedRepository.feed(feedId) }
       if (feed?.remoteId != null) {
         val remoteFeedId = feed.remoteId!!.toLong()
         try {
@@ -264,7 +282,7 @@ class MinifluxSyncCoordinator(
         }
         try {
           val remoteFeed = minifluxSource.feed(remoteFeedId)
-          rssRepository.applyRemoteFeedsHealth(listOf(remoteFeed.toHealthUpdate(feed.id)))
+          feedRepository.applyRemoteFeedsHealth(listOf(remoteFeed.toHealthUpdate(feed.id)))
         } catch (e: CancellationException) {
           throw e
         } catch (_: Exception) {}

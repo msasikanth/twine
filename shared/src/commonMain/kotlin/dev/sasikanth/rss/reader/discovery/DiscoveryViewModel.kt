@@ -27,8 +27,8 @@ import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -75,7 +75,7 @@ private sealed interface FeedAddOutcome {
 @Inject
 class DiscoveryViewModel(
   private val discoveryRepository: DiscoveryRepository,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
   private val feedFetcher: FeedFetcher,
   private val settingsRepository: SettingsRepository,
   private val dispatchersProvider: DispatchersProvider,
@@ -102,7 +102,7 @@ class DiscoveryViewModel(
     dispatch(DiscoveryEvent.LoadDiscoveryGroups)
     refreshSubscription()
 
-    rssRepository
+    feedRepository
       .allFeeds()
       .onEach { feeds ->
         val activeFeeds = feeds.filterNot { it.isDeleted }
@@ -563,7 +563,7 @@ class DiscoveryViewModel(
       markedRecentlyAdded = true
 
       withContext(dispatchersProvider.io) {
-        rssRepository.upsertFeedWithPosts(
+        feedRepository.upsertFeedWithPosts(
           title = feed.name.ifBlank { feedPayload.name },
           feedPayload = feedPayload,
           showWebsiteFavIcon = showWebsiteFavIcon,
@@ -613,7 +613,7 @@ class DiscoveryViewModel(
       }
 
       try {
-        withContext(dispatchersProvider.io) { rssRepository.removeFeed(feedId) }
+        withContext(dispatchersProvider.io) { feedRepository.removeFeed(feedId) }
         if (observableActiveSource.currentActiveSource?.id == feedId) {
           observableActiveSource.clearSelection()
         }

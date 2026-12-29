@@ -142,7 +142,7 @@ fun main() {
       applicationComponent.settingsRepository.closeToTray.collectAsState(initialCloseToTray)
     val showUnreadBadge by
       applicationComponent.settingsRepository.showUnreadBadge.collectAsState(initialShowUnreadBadge)
-    val unreadCount by applicationComponent.rssRepository.unreadPostsCount().collectAsState(0L)
+    val unreadCount by applicationComponent.postRepository.unreadPostsCount().collectAsState(0L)
     val recentUnreadPosts by
       applicationComponent.widgetDataRepository
         .unreadPosts(numberOfPosts = MAX_TRAY_UNREAD_POSTS)

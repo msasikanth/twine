@@ -93,13 +93,18 @@ class PostContentRepositoryTest {
     val transactionRunner = TransactionRunner(database)
     val readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider)
     widgetUpdates = 0
+    val blockedWordsEvaluator =
+      BlockedWordsEvaluator(
+        blockedWordsQueries = database.blockedWordsQueries,
+        postQueries = database.postQueries,
+        postSearchFTSQueries = database.postSearchFTSQueries,
+        feedGroupFeedQueries = database.feedGroupFeedQueries,
+      )
     val backfillCoordinator =
       SearchIndexBackfillCoordinator(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        postQueries = database.postQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        blockedWordsEvaluator = blockedWordsEvaluator,
         widgetUpdater = trackingWidgetUpdater,
         transactionRunner = transactionRunner,
         sqlDriver = driver,
@@ -110,9 +115,7 @@ class PostContentRepositoryTest {
       PostContentRepository(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        postQueries = database.postQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        blockedWordsEvaluator = blockedWordsEvaluator,
         widgetUpdater = trackingWidgetUpdater,
         transactionRunner = transactionRunner,
         searchIndexBackfillCoordinator = backfillCoordinator,

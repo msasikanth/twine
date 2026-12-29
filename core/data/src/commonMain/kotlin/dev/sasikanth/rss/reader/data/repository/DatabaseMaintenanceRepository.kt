@@ -29,11 +29,15 @@ import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
 import dev.sasikanth.rss.reader.data.database.SavedSearchQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
+import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Instant
 import kotlinx.coroutines.withContext
+import me.tatarka.inject.annotations.Inject
 
-internal class DatabaseMaintenanceStore(
+@Inject
+@AppScope
+class DatabaseMaintenanceRepository(
   private val transactionRunner: TransactionRunner,
   private val sqlDriver: SqlDriver,
   private val feedQueries: FeedQueries,

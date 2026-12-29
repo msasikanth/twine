@@ -24,7 +24,7 @@ import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
@@ -35,7 +35,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 
 internal class HomePostPositionResolver(
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
   private val observableActiveReaderPost: ObservableActiveReaderPost,
   private val stateProvider: () -> HomeState,
   private val effectiveFeaturedPostsProvider: () -> ImmutableList<FeaturedPostItem>,
@@ -50,7 +50,7 @@ internal class HomePostPositionResolver(
     val postsUpperBound =
       currentState.lastRefreshedAt?.toInstant(TimeZone.currentSystemDefault()) ?: Clock.System.now()
 
-    return rssRepository.postPosition(
+    return postRepository.postPosition(
       postId = post.id,
       sourceId = post.sourceId,
       activeSourceIds = activeSourceIds,
@@ -75,7 +75,7 @@ internal class HomePostPositionResolver(
       (observableActiveReaderPost.allPinnedPostIds() + exitingPostIdsProvider()).toList()
 
     if (featuredPosts.isEmpty()) {
-      return rssRepository.postPosition(
+      return postRepository.postPosition(
         postId = postId,
         activeSourceIds = activeSourceIds,
         postsSortOrder = currentState.postsSortOrder,
@@ -95,7 +95,7 @@ internal class HomePostPositionResolver(
 
     if (unreadOnly == true) {
       val featuredWithSelectedPost =
-        rssRepository.featuredPostsBlocking(
+        postRepository.featuredPostsBlocking(
           activeSourceIds = activeSourceIds,
           postsSortOrder = currentState.postsSortOrder,
           unreadOnly = unreadOnly,
@@ -111,7 +111,7 @@ internal class HomePostPositionResolver(
     }
 
     val position =
-      rssRepository.nonFeaturedPostPosition(
+      postRepository.nonFeaturedPostPosition(
         postId = postId,
         activeSourceIds = activeSourceIds,
         postsSortOrder = currentState.postsSortOrder,

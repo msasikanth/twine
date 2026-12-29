@@ -26,8 +26,10 @@ import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
 import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toPersistentSet
@@ -50,7 +52,9 @@ import me.tatarka.inject.annotations.Inject
 class DownloadsViewModel(
   private val audioDownloadRepository: AudioDownloadRepository,
   private val audioDownloadManager: AudioDownloadManager,
-  private val rssRepository: RssRepository,
+  private val bookmarkRepository: BookmarkRepository,
+  private val feedRepository: FeedRepository,
+  private val postRepository: PostRepository,
   observableActiveReaderPost: ObservableActiveReaderPost,
 ) : ViewModel() {
 
@@ -113,7 +117,7 @@ class DownloadsViewModel(
       is DownloadsEvent.OnPostBookmarkClick -> onPostBookmarkClicked(event.post)
       is DownloadsEvent.UpdatePostReadStatus -> {
         viewModelScope.launch {
-          rssRepository.updatePostReadStatus(read = event.updatedReadStatus, id = event.postId)
+          postRepository.updatePostReadStatus(read = event.updatedReadStatus, id = event.postId)
         }
       }
     }
@@ -167,10 +171,10 @@ class DownloadsViewModel(
 
   private fun onPostBookmarkClicked(post: ResolvedPost) {
     viewModelScope.launch {
-      if (rssRepository.hasFeed(post.sourceId) && rssRepository.hasPost(post.id)) {
-        rssRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
+      if (feedRepository.hasFeed(post.sourceId) && postRepository.hasPost(post.id)) {
+        bookmarkRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
       } else {
-        rssRepository.deleteBookmark(id = post.id)
+        bookmarkRepository.deleteBookmark(id = post.id)
       }
     }
   }

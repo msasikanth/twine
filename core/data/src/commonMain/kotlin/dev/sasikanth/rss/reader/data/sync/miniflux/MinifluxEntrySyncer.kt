@@ -28,8 +28,11 @@ import dev.sasikanth.rss.reader.core.network.FullArticleUnavailableException
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SyncRepository
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.dateStringToEpochMillis
 import dev.sasikanth.rss.reader.util.decodeHTMLString
@@ -42,7 +45,10 @@ import kotlinx.coroutines.withContext
 
 internal class MinifluxEntrySyncer(
   private val minifluxSource: MinifluxSource,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val postRepository: PostRepository,
+  private val bookmarkRepository: BookmarkRepository,
+  private val syncRepository: SyncRepository,
   private val dispatchersProvider: DispatchersProvider,
   private val articleHtmlParser: ArticleHtmlParser,
   private val settingsRepository: SettingsRepository,
@@ -74,9 +80,9 @@ internal class MinifluxEntrySyncer(
 
     var currentAfterEntryId = afterEntryId
     if (currentAfterEntryId == null && beforeEntryId == null && starred != true && feedId != null) {
-      val feed = rssRepository.allFeedsBlocking().find { it.remoteId == feedId.toString() }
+      val feed = feedRepository.allFeedsBlocking().find { it.remoteId == feedId.toString() }
       if (feed != null) {
-        currentAfterEntryId = rssRepository.latestPostRemoteIdForFeed(feed.id)?.toLongOrNull()
+        currentAfterEntryId = syncRepository.latestPostRemoteIdForFeed(feed.id)?.toLongOrNull()
       }
     }
 
@@ -107,11 +113,11 @@ internal class MinifluxEntrySyncer(
       val feedRemoteIds = entries.map { it.feedId.toString() }.toSet()
 
       val existingPostsByRemoteId =
-        rssRepository.postsByRemoteIds(remoteIds).associateBy { it.remoteId }
-      val existingPostsByLink = rssRepository.postsByLinks(urls).associateBy { it.link }
+        syncRepository.postsByRemoteIds(remoteIds).associateBy { it.remoteId }
+      val existingPostsByLink = postRepository.postsByLinks(urls).associateBy { it.link }
       val existingFeeds =
         withContext(dispatchersProvider.databaseRead) {
-            rssRepository.feedsByRemoteIds(feedRemoteIds)
+            syncRepository.feedsByRemoteIds(feedRemoteIds)
           }
           .associateBy { it.remoteId }
 
@@ -122,7 +128,7 @@ internal class MinifluxEntrySyncer(
 
         if (localPost != null) {
           if (localPost.remoteId != remoteId) {
-            rssRepository.updatePostRemoteId(remoteId, localPost.id)
+            syncRepository.updatePostRemoteId(remoteId, localPost.id)
           }
         } else {
           val feed = existingFeeds[entry.feedId.toString()]
@@ -167,7 +173,7 @@ internal class MinifluxEntrySyncer(
       if (applyRemoteStatuses && entries.isNotEmpty()) {
         val newlyInsertedRemoteIds = newEntries.map { (entry, _) -> entry.id.toString() }.toSet()
         val insertedByRemoteId =
-          rssRepository.postsByRemoteIds(entries.map { it.id.toString() }.toSet()).associateBy {
+          syncRepository.postsByRemoteIds(entries.map { it.id.toString() }.toSet()).associateBy {
             it.remoteId
           }
         val readIdsWithHistory = mutableSetOf<String>()
@@ -203,30 +209,30 @@ internal class MinifluxEntrySyncer(
           }
         }
         if (readIdsWithoutHistory.isNotEmpty()) {
-          rssRepository.updatePostReadStatus(
+          postRepository.updatePostReadStatus(
             readIdsWithoutHistory,
             read = true,
             recordHistory = false,
           )
         }
         if (readIdsWithHistory.isNotEmpty()) {
-          rssRepository.updatePostReadStatus(readIdsWithHistory, read = true, recordHistory = true)
+          postRepository.updatePostReadStatus(readIdsWithHistory, read = true, recordHistory = true)
         }
         if (unreadIds.isNotEmpty()) {
-          rssRepository.updatePostReadStatus(
+          postRepository.updatePostReadStatus(
             unreadIds,
             read = false,
             recordHistory = !isInitialSync,
           )
         }
         if (starredIds.isNotEmpty()) {
-          rssRepository.updateBookmarkStatus(starredIds, bookmarked = true)
+          bookmarkRepository.updateBookmarkStatus(starredIds, bookmarked = true)
         }
         if (unstarredIds.isNotEmpty()) {
-          rssRepository.updateBookmarkStatus(unstarredIds, bookmarked = false)
+          bookmarkRepository.updateBookmarkStatus(unstarredIds, bookmarked = false)
         }
         if (syncedIds.isNotEmpty()) {
-          rssRepository.updatePostSyncedAt(syncedIds, Clock.System.now())
+          syncRepository.updatePostSyncedAt(syncedIds, Clock.System.now())
         }
       }
 
@@ -279,7 +285,7 @@ internal class MinifluxEntrySyncer(
     var localPosts: List<Post>
     do {
       localPosts =
-        rssRepository.postsWithRemoteIdPaged(
+        syncRepository.postsWithRemoteIdPaged(
           limit = LOCAL_POSTS_PAGE_SIZE.toLong(),
           offset = localOffset,
         )
@@ -312,20 +318,21 @@ internal class MinifluxEntrySyncer(
       }
 
       if (toMarkRead.isNotEmpty()) {
-        rssRepository.updatePostReadStatus(toMarkRead, read = true, recordHistory = !isInitialSync)
+        postRepository.updatePostReadStatus(toMarkRead, read = true, recordHistory = !isInitialSync)
       }
       if (toMarkUnread.isNotEmpty()) {
-        rssRepository.updatePostReadStatus(
+        postRepository.updatePostReadStatus(
           toMarkUnread,
           read = false,
           recordHistory = !isInitialSync,
         )
       }
-      if (toBookmark.isNotEmpty()) rssRepository.updateBookmarkStatus(toBookmark, bookmarked = true)
+      if (toBookmark.isNotEmpty())
+        bookmarkRepository.updateBookmarkStatus(toBookmark, bookmarked = true)
       if (toUnbookmark.isNotEmpty())
-        rssRepository.updateBookmarkStatus(toUnbookmark, bookmarked = false)
+        bookmarkRepository.updateBookmarkStatus(toUnbookmark, bookmarked = false)
       if (toUpdateSyncedAt.isNotEmpty())
-        rssRepository.updatePostSyncedAt(toUpdateSyncedAt, Clock.System.now())
+        syncRepository.updatePostSyncedAt(toUpdateSyncedAt, Clock.System.now())
 
       localOffset += localPosts.size
     } while (localPosts.size >= LOCAL_POSTS_PAGE_SIZE)
@@ -350,7 +357,7 @@ internal class MinifluxEntrySyncer(
       if (entries.isEmpty()) break
 
       val remoteIds = entries.map { it.id.toString() }.toSet()
-      val localByRemoteId = rssRepository.postsByRemoteIds(remoteIds).associateBy { it.remoteId }
+      val localByRemoteId = syncRepository.postsByRemoteIds(remoteIds).associateBy { it.remoteId }
 
       val toMarkRead = mutableSetOf<String>()
       val toMarkUnread = mutableSetOf<String>()
@@ -386,25 +393,25 @@ internal class MinifluxEntrySyncer(
       }
 
       if (toMarkRead.isNotEmpty()) {
-        rssRepository.updatePostReadStatus(toMarkRead, read = true, recordHistory = true)
+        postRepository.updatePostReadStatus(toMarkRead, read = true, recordHistory = true)
       }
       if (toMarkUnread.isNotEmpty()) {
-        rssRepository.updatePostReadStatus(toMarkUnread, read = false, recordHistory = true)
+        postRepository.updatePostReadStatus(toMarkUnread, read = false, recordHistory = true)
       }
       if (toBookmark.isNotEmpty()) {
-        rssRepository.updateBookmarkStatus(toBookmark, bookmarked = true)
+        bookmarkRepository.updateBookmarkStatus(toBookmark, bookmarked = true)
       }
       if (toUnbookmark.isNotEmpty()) {
-        rssRepository.updateBookmarkStatus(toUnbookmark, bookmarked = false)
+        bookmarkRepository.updateBookmarkStatus(toUnbookmark, bookmarked = false)
       }
       if (toUpdateSyncedAt.isNotEmpty()) {
-        rssRepository.updatePostSyncedAt(toUpdateSyncedAt, Clock.System.now())
+        syncRepository.updatePostSyncedAt(toUpdateSyncedAt, Clock.System.now())
       }
 
       if (missingEntries.isNotEmpty()) {
         val feedRemoteIds = missingEntries.map { it.feedId.toString() }.toSet()
         val existingFeeds =
-          rssRepository.feedsByRemoteIds(feedRemoteIds).associateBy { it.remoteId }
+          syncRepository.feedsByRemoteIds(feedRemoteIds).associateBy { it.remoteId }
         val postsByFeed = mutableMapOf<String, MutableList<PostPayload>>()
         missingEntries.forEach { entry ->
           val feed = existingFeeds[entry.feedId.toString()] ?: return@forEach
@@ -425,7 +432,7 @@ internal class MinifluxEntrySyncer(
         }
         upsertPostsByFeed(postsByFeed, existingFeeds)
         val insertedByRemoteId =
-          rssRepository
+          syncRepository
             .postsByRemoteIds(missingEntries.map { it.id.toString() }.toSet())
             .associateBy { it.remoteId }
         val insertedReadIds = mutableSetOf<String>()
@@ -438,13 +445,13 @@ internal class MinifluxEntrySyncer(
           insertedSyncedIds.add(localPost.id)
         }
         if (insertedReadIds.isNotEmpty()) {
-          rssRepository.updatePostReadStatus(insertedReadIds, read = true, recordHistory = false)
+          postRepository.updatePostReadStatus(insertedReadIds, read = true, recordHistory = false)
         }
         if (insertedStarredIds.isNotEmpty()) {
-          rssRepository.updateBookmarkStatus(insertedStarredIds, bookmarked = true)
+          bookmarkRepository.updateBookmarkStatus(insertedStarredIds, bookmarked = true)
         }
         if (insertedSyncedIds.isNotEmpty()) {
-          rssRepository.updatePostSyncedAt(insertedSyncedIds, Clock.System.now())
+          syncRepository.updatePostSyncedAt(insertedSyncedIds, Clock.System.now())
         }
       }
 
@@ -459,13 +466,13 @@ internal class MinifluxEntrySyncer(
     while (true) {
       val dirtyPosts =
         if (feedId != null) {
-          rssRepository.postsWithLocalChangesForFeedPaged(
+          syncRepository.postsWithLocalChangesForFeedPaged(
             feedId = feedId,
             limit = LOCAL_POSTS_PAGE_SIZE.toLong(),
             offset = 0,
           )
         } else {
-          rssRepository.postsWithLocalChangesPaged(
+          syncRepository.postsWithLocalChangesPaged(
             limit = LOCAL_POSTS_PAGE_SIZE.toLong(),
             offset = 0,
           )
@@ -510,7 +517,7 @@ internal class MinifluxEntrySyncer(
       toBookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> minifluxSource.addBookmarks(ids) }
       toUnbookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> minifluxSource.removeBookmarks(ids) }
 
-      rssRepository.updatePostsSyncedAtIfUnchanged(dirtyPosts)
+      syncRepository.updatePostsSyncedAtIfUnchanged(dirtyPosts)
     }
   }
 
@@ -589,7 +596,7 @@ internal class MinifluxEntrySyncer(
   ) {
     postsByFeed.forEach { (targetFeedId, posts) ->
       val feed = existingFeeds.values.find { it.id == targetFeedId } ?: return@forEach
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           FeedPayload(
             name = feed.name,

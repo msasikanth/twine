@@ -34,11 +34,11 @@ import dev.sasikanth.rss.reader.data.repository.AnnotationsRepository
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.ObservableSelectedPost
 import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
 import dev.sasikanth.rss.reader.media.AudioPlayer as MediaAudioPlayer
@@ -76,8 +76,8 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class ReaderViewModel(
   dispatchersProvider: DispatchersProvider,
-  private val rssRepository: RssRepository,
   private val postRepository: PostRepository,
+  private val bookmarkRepository: BookmarkRepository,
   private val audioPlayer: MediaAudioPlayer,
   private val articleTtsManager: ArticleTtsManager,
   private val widgetDataRepository: WidgetDataRepository,
@@ -274,13 +274,13 @@ class ReaderViewModel(
 
   private fun togglePostReadStatus(postId: String, currentReadStatus: Boolean) {
     coroutineScope.launch {
-      rssRepository.updatePostReadStatus(read = !currentReadStatus, id = postId)
+      postRepository.updatePostReadStatus(read = !currentReadStatus, id = postId)
     }
   }
 
   private fun onMarkAsUnreadAndExit(postId: String) {
     sessionCoordinator.onMarkAsUnread(postId) {
-      rssRepository.updatePostReadStatus(read = false, id = postId)
+      postRepository.updatePostReadStatus(read = false, id = postId)
       _exitScreen.emit(true)
     }
   }
@@ -340,7 +340,7 @@ class ReaderViewModel(
       postId = post.id,
       postIndex = postIndex,
       shouldMarkReadImmediately = !post.read && post.audioUrl.isNullOrBlank(),
-      markPostRead = { rssRepository.updatePostReadStatus(read = true, id = post.id) },
+      markPostRead = { postRepository.updatePostReadStatus(read = true, id = post.id) },
     )
   }
 
@@ -352,7 +352,7 @@ class ReaderViewModel(
       posts.asSequence().filter { it.audioUrl.isNullOrBlank() }.map { it.id }.toSet()
 
     if (postsToMarkAsRead.isNotEmpty()) {
-      rssRepository.updatePostReadStatus(postIds = postsToMarkAsRead, read = true)
+      postRepository.updatePostReadStatus(postIds = postsToMarkAsRead, read = true)
     }
   }
 
@@ -379,7 +379,7 @@ class ReaderViewModel(
               val sessionPostIds = (_openedPostItems.value + readerScreenArgs.postId).toList()
               when (readerScreenArgs.fromScreen) {
                 is Search -> {
-                  rssRepository.search(
+                  postRepository.search(
                     searchQuery = readerScreenArgs.fromScreen.searchQuery,
                     sortOrder = readerScreenArgs.fromScreen.sortOrder,
                     sourceIds = readerScreenArgs.fromScreen.sourceIds,
@@ -388,7 +388,7 @@ class ReaderViewModel(
                   )
                 }
                 Bookmarks -> {
-                  rssRepository.bookmarks()
+                  bookmarkRepository.bookmarks()
                 }
                 Highlights -> {
                   annotationsRepository.annotatedPostsPagingSource()
@@ -479,7 +479,7 @@ class ReaderViewModel(
 
   private fun togglePostBookmark(postId: String, currentBookmarkStatus: Boolean) {
     coroutineScope.launch {
-      rssRepository.updateBookmarkStatus(bookmarked = !currentBookmarkStatus, id = postId)
+      bookmarkRepository.updateBookmarkStatus(bookmarked = !currentBookmarkStatus, id = postId)
     }
   }
 

@@ -30,8 +30,14 @@ import dev.sasikanth.rss.reader.core.network.freshrss.FreshRssSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
+import dev.sasikanth.rss.reader.data.repository.SyncRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.di.scopes.AppScope
@@ -60,7 +66,13 @@ import me.tatarka.inject.annotations.Inject
 @AppScope
 class FreshRSSSyncCoordinator(
   private val freshRssSource: FreshRssSource,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val feedGroupRepository: FeedGroupRepository,
+  private val sourceRepository: SourceRepository,
+  private val postRepository: PostRepository,
+  private val bookmarkRepository: BookmarkRepository,
+  private val syncRepository: SyncRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val dispatchersProvider: DispatchersProvider,
   private val articleHtmlParser: ArticleHtmlParser,
   private val refreshPolicy: RefreshPolicy,
@@ -159,7 +171,7 @@ class FreshRSSSyncCoordinator(
       // After finishing feeds, categories and articles, we continue syncing statuses and bookmarks.
       val bookmarkIds = freshRssSource.bookmarkIds().toSet()
       val existingStarredRemoteIds =
-        rssRepository.postsByRemoteIds(bookmarkIds).mapNotNull { it.remoteId }.toSet()
+        syncRepository.postsByRemoteIds(bookmarkIds).mapNotNull { it.remoteId }.toSet()
       if (isInitialSync || (bookmarkIds - existingStarredRemoteIds).isNotEmpty()) {
         syncArticles(
           streamId = FreshRssSource.USER_STATE_STARRED,
@@ -172,7 +184,7 @@ class FreshRSSSyncCoordinator(
         refreshPolicy.updateLastRefreshedAt()
       }
       if (isInitialSync) {
-        rssRepository.optimizeDatabase()
+        databaseMaintenanceRepository.optimizeDatabase()
       }
 
       updateSyncState(SyncState.Complete)
@@ -197,7 +209,7 @@ class FreshRSSSyncCoordinator(
       // Push local changes for this feed before pulling
       pushChangesForFeed(feedId)
 
-      val feed = withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId) }
+      val feed = withContext(dispatchersProvider.databaseRead) { feedRepository.feed(feedId) }
       if (feed?.remoteId != null) {
         syncArticles(streamId = feed.remoteId!!)
         if (!hasLastRefreshedAt) {
@@ -232,18 +244,18 @@ class FreshRSSSyncCoordinator(
   }
 
   private suspend fun purgeDeletedSources() {
-    val feedGroups = rssRepository.allFeedGroupsBlocking()
-    val feeds = rssRepository.allFeedsBlocking()
+    val feedGroups = feedGroupRepository.allFeedGroupsBlocking()
+    val feeds = feedRepository.allFeedsBlocking()
     val localSources = feeds + feedGroups
 
     val toDelete = localSources.filter { it.isDeleted }.toSet()
     if (toDelete.isNotEmpty()) {
-      rssRepository.deleteSources(toDelete)
+      sourceRepository.deleteSources(toDelete)
     }
   }
 
   private suspend fun pushFeedChanges(syncStartTime: Instant) {
-    val localFeeds = rssRepository.allFeedsBlocking()
+    val localFeeds = feedRepository.allFeedsBlocking()
     val lastSyncedAt = refreshPolicy.fetchLastSyncedAt() ?: Instant.DISTANT_PAST
 
     // Early return if no feeds have been updated since last sync
@@ -280,7 +292,7 @@ class FreshRSSSyncCoordinator(
             throw e
           } catch (e: Exception) {
             Logger.e(e) { "Failed to add feed to FreshRSS: ${feed.link}" }
-            rssRepository.updateFeedSyncError(
+            feedRepository.updateFeedSyncError(
               feed.id,
               e.message?.takeIf { it.isNotBlank() } ?: e.toString(),
             )
@@ -288,10 +300,10 @@ class FreshRSSSyncCoordinator(
           }
 
         if (response != null) {
-          rssRepository.updateFeedRemoteId(response.streamId, feed.id, syncStartTime)
-          rssRepository.updateFeedSyncError(feed.id, null)
+          syncRepository.updateFeedRemoteId(response.streamId, feed.id, syncStartTime)
+          feedRepository.updateFeedSyncError(feed.id, null)
         } else {
-          rssRepository.updateFeedSyncError(feed.id, "The server could not subscribe to this feed")
+          feedRepository.updateFeedSyncError(feed.id, "The server could not subscribe to this feed")
         }
       }
 
@@ -304,13 +316,13 @@ class FreshRSSSyncCoordinator(
       }
       .forEach { feed ->
         freshRssSource.editFeedName(feed.remoteId!!, feed.name)
-        rssRepository.updateFeedLastUpdatedAt(feed.id, syncStartTime)
+        feedRepository.updateFeedLastUpdatedAt(feed.id, syncStartTime)
       }
   }
 
   private suspend fun pushGroupChanges(syncStartTime: Instant) {
-    val localGroups = rssRepository.allFeedGroupsBlocking()
-    val localFeeds = rssRepository.allFeedsBlocking()
+    val localGroups = feedGroupRepository.allFeedGroupsBlocking()
+    val localFeeds = feedRepository.allFeedsBlocking()
     val lastSyncedAt = refreshPolicy.fetchLastSyncedAt() ?: Instant.DISTANT_PAST
 
     // Early return if no groups have been updated since last sync
@@ -340,14 +352,14 @@ class FreshRSSSyncCoordinator(
         // If it's a new group, we might need to create it (though adding a feed is enough)
         if (group.remoteId == null && isGroupUpdated) {
           freshRssSource.addTag(group.name)
-          rssRepository.updateFeedGroupRemoteId(remoteTagId, group.id, syncStartTime)
+          feedGroupRepository.updateFeedGroupRemoteId(remoteTagId, group.id, syncStartTime)
         } else if (group.remoteId != null && isGroupUpdated) {
           // Check for rename
           val remoteTagName = group.remoteId!!.replace("user/-/label/", "")
           if (remoteTagName != group.name) {
             freshRssSource.editTag(group.remoteId!!, group.name)
             remoteTagId = "user/-/label/${group.name}"
-            rssRepository.updateFeedGroupRemoteId(remoteTagId, group.id, syncStartTime)
+            feedGroupRepository.updateFeedGroupRemoteId(remoteTagId, group.id, syncStartTime)
           }
         }
 
@@ -385,8 +397,8 @@ class FreshRSSSyncCoordinator(
 
   private suspend fun syncSubscriptions(syncStartTime: Instant): List<String> {
     val subscriptions = freshRssSource.subscriptions().subscriptions
-    val localFeeds = rssRepository.allFeedsBlocking()
-    val localGroups = rssRepository.allFeedGroupsBlocking()
+    val localFeeds = feedRepository.allFeedsBlocking()
+    val localGroups = feedGroupRepository.allFeedGroupsBlocking()
     val newRemoteStreamIds = mutableListOf<String>()
 
     // 1. Handle remote deletions
@@ -400,7 +412,7 @@ class FreshRSSSyncCoordinator(
           localFeed.remoteId !in remoteIds &&
           localFeed.link !in remoteUrls
       ) {
-        rssRepository.removeFeed(localFeed.id)
+        feedRepository.removeFeed(localFeed.id)
       }
     }
 
@@ -411,7 +423,7 @@ class FreshRSSSyncCoordinator(
       if (
         !localGroup.isDeleted && localGroup.remoteId != null && localGroup.remoteId !in remoteTagIds
       ) {
-        rssRepository.markSourcesAsDeleted(setOf(localGroup))
+        sourceRepository.markSourcesAsDeleted(setOf(localGroup))
       }
     }
 
@@ -439,7 +451,7 @@ class FreshRSSSyncCoordinator(
               localFeed.homepageLink != subscription.htmlUrl ||
               localFeed.icon != resolvedIcon
           ) {
-            rssRepository.upsertFeeds(
+            syncRepository.upsertFeeds(
               listOf(
                 localFeed.copy(
                   name = subscription.title,
@@ -454,7 +466,7 @@ class FreshRSSSyncCoordinator(
           }
           localFeed.id
         } else {
-          rssRepository
+          feedRepository
             .upsertFeedWithPosts(
               feedPayload =
                 FeedPayload(
@@ -472,7 +484,7 @@ class FreshRSSSyncCoordinator(
             )
             .also {
               newRemoteStreamIds.add(subscription.id)
-              rssRepository.updateFeedRemoteId(subscription.id, it, syncStartTime)
+              syncRepository.updateFeedRemoteId(subscription.id, it, syncStartTime)
             }
         }
 
@@ -485,7 +497,7 @@ class FreshRSSSyncCoordinator(
           val groupId =
             if (localGroup != null) {
               if (localGroup.remoteId != category.id || localGroup.name != tagName) {
-                rssRepository.upsertGroup(
+                feedGroupRepository.upsertGroup(
                   id = localGroup.id,
                   name = tagName,
                   pinnedAt = localGroup.pinnedAt,
@@ -496,7 +508,7 @@ class FreshRSSSyncCoordinator(
               }
               localGroup.id
             } else {
-              rssRepository.upsertGroup(
+              feedGroupRepository.upsertGroup(
                 id = nameBasedUuidOf(tagName).toString(),
                 name = tagName,
                 pinnedAt = null,
@@ -504,14 +516,14 @@ class FreshRSSSyncCoordinator(
                 isDeleted = false,
                 remoteId = category.id,
               )
-              rssRepository.feedGroupByRemoteId(category.id)!!.id
+              feedGroupRepository.feedGroupByRemoteId(category.id)!!.id
             }
 
           // Remove feed from all groups except the target group
           val groupsContainingFeed =
             localGroups.filter { it.feedIds.contains(feedId) && it.id != groupId }
           if (groupsContainingFeed.isNotEmpty()) {
-            rssRepository.removeFeedIdsFromGroups(
+            feedGroupRepository.removeFeedIdsFromGroups(
               groupIds = groupsContainingFeed.map { it.id }.toSet(),
               feedIds = listOf(feedId),
             )
@@ -521,7 +533,7 @@ class FreshRSSSyncCoordinator(
           val isFeedInGroup =
             localGroups.find { it.id == groupId }?.feedIds?.contains(feedId) ?: false
           if (!isFeedInGroup) {
-            rssRepository.addFeedIdsToGroups(setOf(groupId), listOf(feedId))
+            feedGroupRepository.addFeedIdsToGroups(setOf(groupId), listOf(feedId))
           }
         }
       }
@@ -562,11 +574,11 @@ class FreshRSSSyncCoordinator(
       val feedRemoteIds = items.map { it.origin.streamId }.toSet()
 
       val existingPostsByRemoteId =
-        rssRepository.postsByRemoteIds(remoteIds).associateBy { it.remoteId }
-      val existingPostsByLink = rssRepository.postsByLinks(urls).associateBy { it.link }
+        syncRepository.postsByRemoteIds(remoteIds).associateBy { it.remoteId }
+      val existingPostsByLink = postRepository.postsByLinks(urls).associateBy { it.link }
       val existingFeeds =
         withContext(dispatchersProvider.databaseRead) {
-            rssRepository.feedsByRemoteIds(feedRemoteIds)
+            syncRepository.feedsByRemoteIds(feedRemoteIds)
           }
           .associateBy { it.remoteId }
 
@@ -586,7 +598,7 @@ class FreshRSSSyncCoordinator(
 
         if (localPost != null) {
           if (localPost.remoteId != remoteId) {
-            rssRepository.updatePostRemoteId(remoteId, localPost.id)
+            syncRepository.updatePostRemoteId(remoteId, localPost.id)
           }
         } else {
           val feedRemoteId = item.origin.streamId
@@ -657,7 +669,7 @@ class FreshRSSSyncCoordinator(
 
       postsToUpsertByFeed.forEach { (feedId, posts) ->
         val feed = existingFeeds.values.find { it.id == feedId }!!
-        rssRepository.upsertFeedWithPosts(
+        feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = feed.name,
@@ -690,7 +702,7 @@ class FreshRSSSyncCoordinator(
     var localPosts: List<Post> = emptyList()
     do {
       localPosts =
-        rssRepository.postsWithRemoteIdPaged(
+        syncRepository.postsWithRemoteIdPaged(
           limit = LOCAL_POSTS_PAGE_SIZE.toLong(),
           offset = offset,
         )
@@ -724,20 +736,21 @@ class FreshRSSSyncCoordinator(
       }
 
       if (toMarkRead.isNotEmpty()) {
-        rssRepository.updatePostReadStatus(toMarkRead, read = true, recordHistory = !isInitialSync)
+        postRepository.updatePostReadStatus(toMarkRead, read = true, recordHistory = !isInitialSync)
       }
       if (toMarkUnread.isNotEmpty()) {
-        rssRepository.updatePostReadStatus(
+        postRepository.updatePostReadStatus(
           toMarkUnread,
           read = false,
           recordHistory = !isInitialSync,
         )
       }
-      if (toBookmark.isNotEmpty()) rssRepository.updateBookmarkStatus(toBookmark, bookmarked = true)
+      if (toBookmark.isNotEmpty())
+        bookmarkRepository.updateBookmarkStatus(toBookmark, bookmarked = true)
       if (toUnbookmark.isNotEmpty())
-        rssRepository.updateBookmarkStatus(toUnbookmark, bookmarked = false)
+        bookmarkRepository.updateBookmarkStatus(toUnbookmark, bookmarked = false)
       if (toUpdateSyncedAt.isNotEmpty())
-        rssRepository.updatePostSyncedAt(toUpdateSyncedAt, Clock.System.now())
+        syncRepository.updatePostSyncedAt(toUpdateSyncedAt, Clock.System.now())
 
       offset += localPosts.size
     } while (localPosts.size >= LOCAL_POSTS_PAGE_SIZE)
@@ -747,13 +760,13 @@ class FreshRSSSyncCoordinator(
     while (true) {
       val dirtyPosts =
         if (feedId != null) {
-          rssRepository.postsWithLocalChangesForFeedPaged(
+          syncRepository.postsWithLocalChangesForFeedPaged(
             feedId = feedId,
             limit = LOCAL_POSTS_PAGE_SIZE.toLong(),
             offset = 0,
           )
         } else {
-          rssRepository.postsWithLocalChangesPaged(
+          syncRepository.postsWithLocalChangesPaged(
             limit = LOCAL_POSTS_PAGE_SIZE.toLong(),
             offset = 0,
           )
@@ -793,7 +806,7 @@ class FreshRSSSyncCoordinator(
       toBookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> freshRssSource.addBookmarks(ids) }
       toUnbookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> freshRssSource.removeBookmarks(ids) }
 
-      rssRepository.updatePostsSyncedAtIfUnchanged(dirtyPosts)
+      syncRepository.updatePostsSyncedAtIfUnchanged(dirtyPosts)
     }
   }
 

@@ -24,8 +24,10 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +42,9 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class BookmarksViewModel(
-  private val rssRepository: RssRepository,
+  private val bookmarkRepository: BookmarkRepository,
+  private val feedRepository: FeedRepository,
+  private val postRepository: PostRepository,
   private val observableActiveReaderPost: ObservableActiveReaderPost,
 ) : ViewModel() {
 
@@ -76,7 +80,7 @@ class BookmarksViewModel(
 
   private fun updatePostReadStatus(postId: String, updatedReadStatus: Boolean) {
     viewModelScope.launch {
-      rssRepository.updatePostReadStatus(read = updatedReadStatus, id = postId)
+      postRepository.updatePostReadStatus(read = updatedReadStatus, id = postId)
     }
   }
 
@@ -85,10 +89,10 @@ class BookmarksViewModel(
       exitingPostIdsFlow.update { it + post.id }
     }
     viewModelScope.launch {
-      if (rssRepository.hasFeed(post.sourceId) && rssRepository.hasPost(post.id)) {
-        rssRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
+      if (feedRepository.hasFeed(post.sourceId) && postRepository.hasPost(post.id)) {
+        bookmarkRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
       } else {
-        rssRepository.deleteBookmark(id = post.id)
+        bookmarkRepository.deleteBookmark(id = post.id)
       }
     }
   }
@@ -97,7 +101,7 @@ class BookmarksViewModel(
     val bookmarks =
       channelFlow {
           val factory = InvalidatingPagingSourceFactory {
-            rssRepository.bookmarks(sessionPostIds = exitingPostIdsFlow.value.toList())
+            bookmarkRepository.bookmarks(sessionPostIds = exitingPostIdsFlow.value.toList())
           }
           val invalidationJob = launch { pagingInvalidations.collect { factory.invalidate() } }
           try {

@@ -26,7 +26,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.app.Modals
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionEvent.OnCreateGroup
 import dev.sasikanth.rss.reader.groupselection.GroupSelectionEvent.OnToggleGroupSelection
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +40,7 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class GroupSelectionViewModel(
   @Assisted savedStateHandle: SavedStateHandle,
-  private val rssRepository: RssRepository,
+  private val feedGroupRepository: FeedGroupRepository,
 ) : ViewModel() {
 
   private val selectedGroupIds =
@@ -60,7 +60,7 @@ class GroupSelectionViewModel(
 
   private fun observeGroups() {
     val groups =
-      Pager(config = PagingConfig(pageSize = 20)) { rssRepository.allGroups() }
+      Pager(config = PagingConfig(pageSize = 20)) { feedGroupRepository.allGroups() }
         .flow
         .cachedIn(viewModelScope)
 
@@ -76,7 +76,7 @@ class GroupSelectionViewModel(
 
   private fun onCreateGroup(name: String) {
     viewModelScope.launch {
-      val groupId = rssRepository.createGroup(name)
+      val groupId = feedGroupRepository.createGroup(name)
       _state.update { it.copy(selectedGroups = setOf(groupId)) }
     }
   }

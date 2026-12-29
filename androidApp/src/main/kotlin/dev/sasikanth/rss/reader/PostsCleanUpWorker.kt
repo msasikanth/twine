@@ -24,7 +24,8 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
 import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.logging.CrashReporter
 import dev.sasikanth.rss.reader.utils.calculateInstantBeforePeriod
@@ -34,7 +35,8 @@ import kotlin.coroutines.cancellation.CancellationException
 class PostsCleanUpWorker(
   context: Context,
   workerParameters: WorkerParameters,
-  private val rssRepository: RssRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
+  private val feedRepository: FeedRepository,
   private val settingsRepository: SettingsRepository,
   private val audioDownloadManager: AudioDownloadManager,
 ) : CoroutineWorker(context, workerParameters) {
@@ -56,10 +58,12 @@ class PostsCleanUpWorker(
     try {
       val postsDeletionPeriod = settingsRepository.postsDeletionPeriodImmediate()
       val feedsDeletedFrom =
-        rssRepository.deleteReadPosts(before = postsDeletionPeriod.calculateInstantBeforePeriod())
+        databaseMaintenanceRepository.deleteReadPosts(
+          before = postsDeletionPeriod.calculateInstantBeforePeriod()
+        )
 
       if (feedsDeletedFrom.isNotEmpty()) {
-        rssRepository.updateFeedsLastCleanUpAt(feedsDeletedFrom)
+        feedRepository.updateFeedsLastCleanUpAt(feedsDeletedFrom)
         audioDownloadManager.pruneOrphanFiles()
       }
       return Result.success()

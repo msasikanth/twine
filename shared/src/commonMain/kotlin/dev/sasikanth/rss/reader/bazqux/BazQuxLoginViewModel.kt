@@ -24,7 +24,7 @@ import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.network.freshrss.FreshRssSource
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.coroutines.cancellation.CancellationException
@@ -40,7 +40,7 @@ import me.tatarka.inject.annotations.Inject
 class BazQuxLoginViewModel(
   private val freshRssSource: FreshRssSource,
   private val userRepository: UserRepository,
-  private val rssRepository: RssRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val refreshPolicy: RefreshPolicy,
   private val dispatchersProvider: DispatchersProvider,
 ) : ViewModel() {
@@ -111,7 +111,7 @@ class BazQuxLoginViewModel(
       try {
         Logger.d { "BazQux login: starting data clear and user save" }
         userRepository.deleteUser()
-        rssRepository.deleteAllLocalData()
+        databaseMaintenanceRepository.deleteAllLocalData()
         refreshPolicy.clear()
 
         userRepository.saveUser(

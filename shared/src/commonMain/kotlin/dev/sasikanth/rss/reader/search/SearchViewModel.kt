@@ -39,9 +39,11 @@ import dev.sasikanth.rss.reader.core.model.local.SearchFilters
 import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SavedSearchRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toPersistentSet
@@ -72,7 +74,9 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class SearchViewModel(
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
+  private val sourceRepository: SourceRepository,
+  private val bookmarkRepository: BookmarkRepository,
   private val savedSearchRepository: SavedSearchRepository,
   private val observableActiveReaderPost: ObservableActiveReaderPost,
 ) : ViewModel() {
@@ -85,7 +89,7 @@ class SearchViewModel(
   private val pagingInvalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
 
   val sources by lazy {
-    Pager(config = PagingConfig(pageSize = 20)) { rssRepository.sources() }
+    Pager(config = PagingConfig(pageSize = 20)) { sourceRepository.sources() }
       .flow
       .cachedIn(viewModelScope)
   }
@@ -114,7 +118,7 @@ class SearchViewModel(
         } else {
           channelFlow {
             val factory = InvalidatingPagingSourceFactory {
-              rssRepository.search(
+              postRepository.search(
                 searchQuery = search.query,
                 sortOrder = search.sortOrder,
                 sourceIds = search.sourceIds,
@@ -226,7 +230,7 @@ class SearchViewModel(
               sourceIds
                 .map { sourceId ->
                   async {
-                    val source = rssRepository.source(sourceId).firstOrNull()
+                    val source = sourceRepository.source(sourceId).firstOrNull()
                     val name =
                       when (source) {
                         is Feed -> source.name
@@ -342,7 +346,7 @@ class SearchViewModel(
           if (currentSource != null && sourceIds.isEmpty()) {
             emptyList()
           } else {
-            rssRepository.searchAuthors(
+            postRepository.searchAuthors(
               query = query,
               searchQuery = currentSearchQuery,
               sourceIds = sourceIds,
@@ -370,7 +374,7 @@ class SearchViewModel(
       exitingPostIdsFlow.update { it - postId }
     }
     viewModelScope.launch {
-      rssRepository.updatePostReadStatus(read = updatedReadStatus, id = postId)
+      postRepository.updatePostReadStatus(read = updatedReadStatus, id = postId)
     }
   }
 
@@ -381,7 +385,7 @@ class SearchViewModel(
       exitingPostIdsFlow.update { it + post.id }
     }
     viewModelScope.launch {
-      rssRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
+      bookmarkRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
     }
   }
 
@@ -406,7 +410,7 @@ class SearchViewModel(
   private fun applySavedSearch(savedSearch: SavedSearch) {
     viewModelScope.launch {
       val resolvedSource =
-        savedSearch.sourceId?.let { sourceId -> rssRepository.source(sourceId).firstOrNull() }
+        savedSearch.sourceId?.let { sourceId -> sourceRepository.source(sourceId).firstOrNull() }
       val isSourceMissing = savedSearch.sourceId != null && resolvedSource == null
       val hasFallbackSearch = savedSearch.query.isNotBlank() || savedSearch.filters.hasActiveFilters
       val isMissingSourceOnly = isSourceMissing && !hasFallbackSearch

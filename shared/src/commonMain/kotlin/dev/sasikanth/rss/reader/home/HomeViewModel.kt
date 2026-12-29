@@ -32,12 +32,14 @@ import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.ObservableSelectedPost
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.home.ui.HomeFeedQueryKey
@@ -76,7 +78,9 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class HomeViewModel(
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val postRepository: PostRepository,
+  private val bookmarkRepository: BookmarkRepository,
   private val observableActiveSource: ObservableActiveSource,
   private val refreshPolicy: RefreshPolicy,
   private val settingsRepository: SettingsRepository,
@@ -173,7 +177,7 @@ class HomeViewModel(
       flushInterval = SCROLL_MARK_READ_FLUSH_INTERVAL,
       markAsReadOnProvider = { settingsRepository.markAsReadOn.first() },
       markPostsAsRead = { postIds ->
-        rssRepository.markPostsAsReadOnScroll(
+        postRepository.markPostsAsReadOnScroll(
           postIds = postIds,
           pinInUnreadSession = settingsRepository.postsType.first() == PostsType.UNREAD,
         )
@@ -187,7 +191,7 @@ class HomeViewModel(
   private val postReadCoordinator =
     HomePostReadCoordinator(
       scope = viewModelScope,
-      rssRepository = rssRepository,
+      postRepository = postRepository,
       syncCoordinator = syncCoordinator,
       observableActiveReaderPost = observableActiveReaderPost,
       scrollReadPostsBuffer = scrollReadPostsBuffer,
@@ -198,7 +202,7 @@ class HomeViewModel(
 
   private val postPositionResolver =
     HomePostPositionResolver(
-      rssRepository = rssRepository,
+      postRepository = postRepository,
       observableActiveReaderPost = observableActiveReaderPost,
       stateProvider = { state.value },
       effectiveFeaturedPostsProvider = ::effectiveFeaturedPosts,
@@ -445,7 +449,7 @@ class HomeViewModel(
       .onEach { syncState -> state.update { it.copy(syncState = syncState) } }
       .launchIn(viewModelScope)
 
-    rssRepository
+    feedRepository
       .hasFeeds()
       .distinctUntilChanged()
       .onEach { hasFeeds -> state.update { it.copy(hasFeeds = hasFeeds) } }
@@ -554,7 +558,7 @@ class HomeViewModel(
       scrollReadPostsBuffer.flush()
       scrollReadPostsBuffer.syncVisiblePosts(emptyMap())
       postReadCoordinator.clearAllExits()
-      rssRepository.clearUnreadSessionPosts()
+      postRepository.clearUnreadSessionPosts()
       state.update { it.copy(unreadSinceLastSync = null) }
       refreshPolicy.updateLastRefreshedAt()
       _effects.send(HomeEffect.RequestInAppRating)
@@ -575,14 +579,14 @@ class HomeViewModel(
 
   private fun postSourceClicked(feedId: String) {
     viewModelScope.launch {
-      val feed = rssRepository.feedBlocking(feedId)
+      val feed = feedRepository.feedWithUnreadCountBlocking(feedId)
       observableActiveSource.changeActiveSource(feed)
     }
   }
 
   private fun onPostBookmarkClicked(post: ResolvedPost) {
     viewModelScope.launch {
-      rssRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
+      bookmarkRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
     }
   }
 
@@ -602,7 +606,7 @@ class HomeViewModel(
       scrollReadPostsBuffer.flush()
       scrollReadPostsBuffer.syncVisiblePosts(emptyMap())
       postReadCoordinator.clearAllExits()
-      rssRepository.clearUnreadSessionPosts()
+      postRepository.clearUnreadSessionPosts()
       if (state.value.unreadSinceLastSync?.hasNewArticles == true) {
         state.update { it.copy(unreadSinceLastSync = null) }
         refreshPolicy.updateLastRefreshedAt()
