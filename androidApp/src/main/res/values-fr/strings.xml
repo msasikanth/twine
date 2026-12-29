@@ -33,12 +33,12 @@
     <string name="month_nov">Nov.</string>
     <string name="month_dec">Déc.</string>
     <plurals name="notification_new_articles_title">
-        <item quantity="one">Vous avez un article non lu aujourd'hui</item>
-        <item quantity="other">Vous avez %1$d articles non lus aujourd'hui</item>
+        <item quantity="one">Vous avez un article non lu aujourd\'hui</item>
+        <item quantity="other">Vous avez %1$d articles non lus aujourd\'hui</item>
     </plurals>
     <plurals name="notification_new_articles_per_feed_title">
         <item quantity="one">%1$s : 1 nouvel article</item>
         <item quantity="other">%1$s : %2$d nouveaux articles</item>
     </plurals>
-    <string name="notification_new_articles_content">Voyez ce qu'il y a de nouveau dans vos flux.</string>
+    <string name="notification_new_articles_content">Voyez ce qu\'il y a de nouveau dans vos flux.</string>
 </resources>
