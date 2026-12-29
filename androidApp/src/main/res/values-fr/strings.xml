@@ -15,4 +15,30 @@
   ~ limitations under the License.
   ~
   -->
-<resources></resources>
+<resources>
+    <string name="unit_seconds">&lt;1m</string>
+    <string name="unit_minutes">%1$dm</string>
+    <string name="unit_hours">%1$dh</string>
+    <string name="unit_days">%1$dj</string>
+    <string name="month_jan">Janv.</string>
+    <string name="month_feb">Fév.</string>
+    <string name="month_mar">Mars</string>
+    <string name="month_apr">Avr.</string>
+    <string name="month_may">Mai</string>
+    <string name="month_jun">Juin</string>
+    <string name="month_jul">Juill.</string>
+    <string name="month_aug">Août</string>
+    <string name="month_sep">Sept.</string>
+    <string name="month_oct">Oct.</string>
+    <string name="month_nov">Nov.</string>
+    <string name="month_dec">Déc.</string>
+    <plurals name="notification_new_articles_title">
+        <item quantity="one">Vous avez un article non lu aujourd'hui</item>
+        <item quantity="other">Vous avez %1$d articles non lus aujourd'hui</item>
+    </plurals>
+    <plurals name="notification_new_articles_per_feed_title">
+        <item quantity="one">%1$s : 1 nouvel article</item>
+        <item quantity="other">%1$s : %2$d nouveaux articles</item>
+    </plurals>
+    <string name="notification_new_articles_content">Voyez ce qu'il y a de nouveau dans vos flux.</string>
+</resources>
