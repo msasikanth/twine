@@ -109,6 +109,9 @@ compose.desktop {
       packageVersion = appPackageVersion
       modules("java.sql")
       modules("jdk.unsupported")
+      if (System.getProperty("os.name").contains("Linux", ignoreCase = true)) {
+        modules("jdk.security.auth")
+      }
 
       buildTypes.release.proguard { configurationFiles.from(project.file("proguard-rules.pro")) }
 
