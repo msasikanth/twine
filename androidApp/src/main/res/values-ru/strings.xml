@@ -15,4 +15,34 @@
   ~ limitations under the License.
   ~
   -->
-<resources></resources>
+<resources>
+    <string name="unit_seconds">&lt;1м</string>
+    <string name="unit_minutes">%1$dм</string>
+    <string name="unit_hours">%1$dч</string>
+    <string name="unit_days">%1$dд</string>
+    <string name="month_jan">Янв.</string>
+    <string name="month_feb">Февр.</string>
+    <string name="month_mar">Март</string>
+    <string name="month_apr">Апр.</string>
+    <string name="month_may">Май</string>
+    <string name="month_jun">Июнь</string>
+    <string name="month_jul">Июль</string>
+    <string name="month_aug">Авг.</string>
+    <string name="month_sep">Сент.</string>
+    <string name="month_oct">Окт.</string>
+    <string name="month_nov">Нояб.</string>
+    <string name="month_dec">Дек.</string>
+    <plurals name="notification_new_articles_title">
+        <item quantity="one">У вас сегодня есть %1$d непрочитанная статья</item>
+        <item quantity="few">У вас сегодня есть %1$d непрочитанные статьи</item>
+        <item quantity="many">У вас сегодня есть %1$d непрочитанных статей</item>
+        <item quantity="other">У вас сегодня есть %1$d непрочитанных статей</item>
+    </plurals>
+    <plurals name="notification_new_articles_per_feed_title">
+        <item quantity="one">%1$s: 1 новая статья</item>
+        <item quantity="few">%1$s: %2$d новые статьи</item>
+        <item quantity="many">%1$s: %2$d новых статей</item>
+        <item quantity="other">%1$s: %2$d новых статей</item>
+    </plurals>
+    <string name="notification_new_articles_content">Посмотрите, что нового в ваших фидах.</string>
+</resources>
