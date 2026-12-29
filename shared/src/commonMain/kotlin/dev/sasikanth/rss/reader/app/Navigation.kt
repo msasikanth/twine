@@ -25,7 +25,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -90,9 +89,6 @@ import kotlinx.coroutines.flow.onEach
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 internal fun EntryProviderScope<NavKey>.mainScreen(
   navigator: AppNavigator,
-  useDarkTheme: Boolean,
-  toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
-  toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
   homeViewModel: () -> HomeViewModel,
   feedsViewModel: () -> FeedsViewModel,
   searchViewModel: () -> SearchViewModel,
@@ -198,11 +194,6 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
           feedsViewModel.dispatch(FeedsEvent.MarkOpenGroupSelectionDone)
         }
         .launchIn(this)
-    }
-
-    SideEffect(useDarkTheme, toggleLightStatusBar, toggleLightNavBar) {
-      toggleLightStatusBar(!useDarkTheme)
-      toggleLightNavBar(!useDarkTheme)
     }
 
     CompositionLocalProvider(
@@ -448,8 +439,6 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
   readerPageViewModel: (ResolvedPost) -> ReaderPageViewModel,
   navigator: AppNavigator,
   openCurrentlyPlaying: () -> Unit,
-  toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
-  toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
   modifier: Modifier = Modifier,
   isReaderPaneExpanded: MutableState<Boolean>,
   readerPaneSizeClass: State<WindowSizeClass>,
@@ -539,8 +528,6 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
               )
             )
           },
-          toggleLightStatusBar = toggleLightStatusBar,
-          toggleLightNavBar = toggleLightNavBar,
           modifier = modifier,
           navIcon =
             resolveReaderNavIcon(

@@ -20,10 +20,7 @@ package dev.sasikanth.rss.reader.data.sync
 import app.cash.sqldelight.db.SqlDriver
 import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
-import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
-import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.PostContentQueries
-import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsEvaluator
@@ -50,23 +47,13 @@ import me.tatarka.inject.annotations.Inject
 class SearchIndexBackfillCoordinator(
   private val postContentQueries: PostContentQueries,
   private val postSearchFTSQueries: PostSearchFTSQueries,
-  private val blockedWordsQueries: BlockedWordsQueries,
-  private val postQueries: PostQueries,
-  private val feedGroupFeedQueries: FeedGroupFeedQueries,
+  private val blockedWordsEvaluator: BlockedWordsEvaluator,
   private val widgetUpdater: WidgetUpdater,
   private val transactionRunner: TransactionRunner,
   private val sqlDriver: SqlDriver,
   private val readingTimeCalculator: ReadingTimeCalculator,
   private val dispatchersProvider: DispatchersProvider,
 ) {
-
-  private val blockedWordsEvaluator =
-    BlockedWordsEvaluator(
-      blockedWordsQueries = blockedWordsQueries,
-      postQueries = postQueries,
-      postSearchFTSQueries = postSearchFTSQueries,
-      feedGroupFeedQueries = feedGroupFeedQueries,
-    )
 
   private val scope = CoroutineScope(SupervisorJob() + dispatchersProvider.io)
   private val mutex = Mutex()

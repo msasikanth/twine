@@ -398,7 +398,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%@: %lld новая статья"
+                  "value" : "%@: 1 новая статья"
                 }
               },
               "other" : {
@@ -667,10 +667,46 @@
     "widget_premium" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Widget erfordert Twine Pro. Zum Upgraden tippen."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This widget requires Twine Pro. Tap to upgrade."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce widget nécessite Twine Pro. Touchez pour passer à Pro."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस विजेट के लिए Twine Pro आवश्यक है। अपग्रेड करने के लिए टैप करें।"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для этого виджета требуется Twine Pro. Нажмите, чтобы оформить подписку."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu araç takımı Twine Pro gerektirir. Yükseltmek için dokunun."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此小组件需要 Twine Pro。轻点即可升级。"
           }
         }
       }
@@ -724,10 +760,46 @@
     },
     "widget_unread_recent_large_desc" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erfordert Twine Pro · Zeigt eine Liste der neuesten ungelesenen Beiträge"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Requires Twine Pro · Shows a list of recent unread articles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessite Twine Pro · Affiche une liste des articles non lus récents"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twine Pro आवश्यक · हाल ही के अपठित लेखों की सूची दिखाता है"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется Twine Pro · Показывает список последних непрочитанных статей"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twine Pro gerektirir · Okunmamış son yazıların listesini gösterir"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 Twine Pro · 以列表形式展示近期未读文章"
           }
         }
       }
@@ -780,10 +852,46 @@
     },
     "widget_unread_recent_medium_desc" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erfordert Twine Pro · Zeigt die neuesten ungelesenen Beiträge mit mehr Details"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Requires Twine Pro · Shows recent unread articles with more details"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessite Twine Pro · Affiche les articles non lus récents avec plus de détails"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twine Pro आवश्यक · अधिक विवरण के साथ हाल ही के अपठित लेख दिखाता है"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется Twine Pro · Показывает последние непрочитанные статьи с дополнительной информацией"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twine Pro gerektirir · Okunmamış son yazıları daha fazla ayrıntıyla gösterir"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 Twine Pro · 展示近期未读文章及更多详情"
           }
         }
       }

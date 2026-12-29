@@ -21,26 +21,45 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -48,11 +67,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.LocalFloatingPaneBottomBarPadding
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
+import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
+import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.feeds.FeedsState
 import dev.sasikanth.rss.reader.feeds.ui.pinned.FloatingBottomBarPill
 import dev.sasikanth.rss.reader.feeds.ui.pinned.PinnedSourcesBottomBarContent
 import dev.sasikanth.rss.reader.feeds.ui.pinned.PinnedSourcesBottomBarScrollBehavior
+import dev.sasikanth.rss.reader.feeds.ui.pinned.rememberPinnedSourcesBottomBarScrollBehavior
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.ui.CompactNowPlayingSlot
 import dev.sasikanth.rss.reader.media.ui.HomeExpandedPlayerPanel
@@ -77,6 +100,90 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun HomeBottomOverlay(
+  overlayState: HomeBottomOverlayState,
+  snackbarHostState: SnackbarHostState,
+  bottomBarScrollState: PinnedSourcesBottomBarScrollBehavior,
+  feedsStateFlow: StateFlow<FeedsState>,
+  playbackState: StateFlow<PlaybackState>,
+  seekConfig: MediaSeekConfig,
+  playbackActions: MediaPlaybackActions,
+  actions: HomeBottomOverlayActions,
+  modifier: Modifier = Modifier,
+) {
+  val isPlayerPanelExpanded = overlayState.playerPanelMode != HomePlayerPanelMode.Collapsed
+  val bottomOverlayModifier =
+    remember(
+      overlayState.canShowBottomBar,
+      overlayState.collapsedBottomBarHeight,
+      bottomBarScrollState,
+      overlayState.floatingBottomBarExtraPadding,
+    ) {
+      Modifier.navigationBarsPadding()
+        .padding(
+          bottom =
+            overlayState.collapsedBottomBarHeight + overlayState.floatingBottomBarExtraPadding
+        )
+        .graphicsLayer {
+          translationY =
+            if (overlayState.canShowBottomBar) {
+              bottomBarScrollState.state.heightOffset
+                .unaryMinus()
+                .coerceAtMost(PINNED_SOURCES_BOTTOM_BAR_HEIGHT.toPx())
+            } else {
+              0f
+            }
+        }
+    }
+
+  Box(modifier = modifier) {
+    NewArticlesScrollToTopButton(
+      unreadSinceLastSync = overlayState.unreadSinceLastSync,
+      canShowScrollToTop = overlayState.showScrollToTop,
+      suppress = { snackbarHostState.currentSnackbarData != null || isPlayerPanelExpanded },
+      modifier = bottomOverlayModifier,
+      onLoadNewArticlesClick = actions.onLoadNewArticlesClick,
+    ) {
+      actions.onScrollToTopClick()
+    }
+
+    HomeSnackbarHost(
+      hostState = snackbarHostState,
+      modifier =
+        bottomOverlayModifier.align(Alignment.BottomCenter).widthIn(max = BOTTOM_BAR_MAX_WIDTH),
+    )
+
+    if (isPlayerPanelExpanded) {
+      Box(
+        modifier =
+          Modifier.fillMaxSize().pointerInput(Unit) {
+            detectTapGestures { actions.onPanelModeChange(HomePlayerPanelMode.Collapsed) }
+          }
+      )
+    }
+
+    HomeBottomBar(
+      modifier = Modifier.align(Alignment.BottomCenter),
+      canShowBottomBar = overlayState.canShowBottomBar,
+      showNowPlaying = overlayState.showNowPlaying,
+      hasActiveTrack = overlayState.hasActiveTrack,
+      panelMode = overlayState.playerPanelMode,
+      onPanelModeChange = actions.onPanelModeChange,
+      overriddenDarkColorScheme = overlayState.overriddenDarkColorScheme,
+      feedsStateFlow = feedsStateFlow,
+      onSourceClick = actions.onSourceClick,
+      onHomeSelect = actions.onHomeSelect,
+      onPinnedSourceOrderChange = actions.onPinnedSourceOrderChange,
+      bottomBarScrollState = bottomBarScrollState,
+      playbackState = playbackState,
+      seekConfig = seekConfig,
+      playbackActions = playbackActions,
+    )
+  }
+}
 
 @Composable
 internal fun HomeBottomBar(
@@ -251,6 +358,115 @@ internal fun HomeBottomBar(
 }
 
 @Composable
+internal fun rememberHomeBottomBarScrollState(
+  canShowBottomBar: Boolean,
+  showNowPlayingTrack: Boolean,
+  isPlayerPanelExpanded: Boolean,
+  scrollResetVersion: Int,
+): PinnedSourcesBottomBarScrollBehavior {
+  val bottomBarScrollState =
+    rememberPinnedSourcesBottomBarScrollBehavior(
+      canScroll = { canShowBottomBar && !showNowPlayingTrack && !isPlayerPanelExpanded }
+    )
+
+  LaunchedEffect(canShowBottomBar) {
+    if (canShowBottomBar) {
+      bottomBarScrollState.state.heightOffset = 0f
+    }
+  }
+
+  LaunchedEffect(showNowPlayingTrack) {
+    if (showNowPlayingTrack && bottomBarScrollState.state.heightOffset != 0f) {
+      animate(initialValue = bottomBarScrollState.state.heightOffset, targetValue = 0f) { value, _
+        ->
+        bottomBarScrollState.state.heightOffset = value
+      }
+    }
+  }
+
+  LaunchedEffect(scrollResetVersion) { bottomBarScrollState.state.heightOffset = 0f }
+
+  return bottomBarScrollState
+}
+
+@Composable
+internal fun rememberRevealTopOfList(
+  bottomBarScrollState: PinnedSourcesBottomBarScrollBehavior,
+  postsListState: LazyListState,
+  featuredPostsPagerState: PagerState,
+  featuredPosts: ImmutableList<FeaturedPostItem>,
+  featuredPhaseOffset: Int,
+  runProgrammaticScroll: suspend (suspend () -> Unit) -> Unit,
+  onResetAnchorToTop: () -> Unit,
+  onCaptureAnchor: () -> Unit,
+): (Boolean) -> Unit {
+  val coroutineScope = rememberCoroutineScope()
+  val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
+  val currentFeaturedPhaseOffset by rememberUpdatedState(featuredPhaseOffset)
+  val currentRunProgrammaticScroll by rememberUpdatedState(runProgrammaticScroll)
+  val currentOnResetAnchorToTop by rememberUpdatedState(onResetAnchorToTop)
+  val currentOnCaptureAnchor by rememberUpdatedState(onCaptureAnchor)
+  return remember(coroutineScope, bottomBarScrollState, postsListState, featuredPostsPagerState) {
+    { resetToTopFirst: Boolean ->
+      if (resetToTopFirst) {
+        currentOnResetAnchorToTop()
+      }
+      coroutineScope.launch {
+        launch {
+          animate(initialValue = bottomBarScrollState.state.heightOffset, targetValue = 0f) {
+            value,
+            _ ->
+            bottomBarScrollState.state.heightOffset = value
+          }
+        }
+        currentRunProgrammaticScroll {
+          postsListState.animateScrollToItem(0)
+          if (resetToTopFirst && currentFeaturedPosts.isNotEmpty()) {
+            featuredPostsPagerState.scrollToPage(
+              nearestFeaturedVirtualPage(
+                currentVirtualPage = featuredPostsPagerState.currentPage,
+                targetActualIndex = 0,
+                actualCount = currentFeaturedPosts.size,
+                phaseOffset = currentFeaturedPhaseOffset,
+              )
+            )
+          }
+        }
+        currentOnCaptureAnchor()
+      }
+      Unit
+    }
+  }
+}
+
+@Composable
+private fun HomeSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+  SnackbarHost(hostState = hostState, modifier = modifier) { snackbarData ->
+    Snackbar(
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+      shape = MaterialTheme.shapes.large,
+      content = {
+        Text(text = snackbarData.visuals.message, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      },
+      action = {
+        snackbarData.visuals.actionLabel?.let { actionLabel ->
+          TextButton(
+            onClick = { snackbarData.performAction() },
+            colors =
+              ButtonDefaults.textButtonColors(contentColor = AppTheme.colorScheme.inversePrimary),
+            shape = MaterialTheme.shapes.medium,
+          ) {
+            Text(text = actionLabel, style = MaterialTheme.typography.labelLarge)
+          }
+        }
+      },
+      containerColor = AppTheme.colorScheme.inverseSurface,
+      contentColor = AppTheme.colorScheme.inverseOnSurface,
+    )
+  }
+}
+
+@Composable
 private fun RowScope.PinnedSourcesBottomBarHost(
   feedsStateFlow: StateFlow<FeedsState>,
   onSourceClick: (Source) -> Unit,
@@ -287,6 +503,29 @@ private fun RowScope.PinnedSourcesBottomBarHost(
     },
   )
 }
+
+@Immutable
+internal data class HomeBottomOverlayState(
+  val unreadSinceLastSync: UnreadSinceLastSync?,
+  val showScrollToTop: Boolean,
+  val canShowBottomBar: Boolean,
+  val showNowPlaying: Boolean,
+  val hasActiveTrack: Boolean,
+  val playerPanelMode: HomePlayerPanelMode,
+  val collapsedBottomBarHeight: Dp,
+  val floatingBottomBarExtraPadding: Dp,
+  val overriddenDarkColorScheme: AppColorScheme?,
+)
+
+@Immutable
+internal data class HomeBottomOverlayActions(
+  val onPanelModeChange: (HomePlayerPanelMode) -> Unit,
+  val onLoadNewArticlesClick: () -> Unit,
+  val onScrollToTopClick: () -> Unit,
+  val onSourceClick: (Source) -> Unit,
+  val onHomeSelect: () -> Unit,
+  val onPinnedSourceOrderChange: (List<Source>) -> Unit,
+)
 
 @Immutable
 private data class HomePinnedBarState(

@@ -63,7 +63,7 @@ class BackgroundFeedsRefreshRunnerTest {
     withTestEnv { env ->
       env.appComponent.settingsRepository.toggleNotifications(true)
       val feedId =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -85,7 +85,7 @@ class BackgroundFeedsRefreshRunnerTest {
       // Beyond 15-minute cooldown (using expired cooldown threshold = 0.minutes to verify flow)
       env.syncCoordinator.onPullBackground = {
         val nowMs = Clock.System.now().toEpochMilliseconds()
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -152,7 +152,7 @@ class BackgroundFeedsRefreshRunnerTest {
     withTestEnv { env ->
       env.appComponent.settingsRepository.toggleNotifications(true)
       val feedId =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -167,7 +167,7 @@ class BackgroundFeedsRefreshRunnerTest {
 
       env.syncCoordinator.onPullBackground = {
         val nowMs = Clock.System.now().toEpochMilliseconds()
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -210,7 +210,7 @@ class BackgroundFeedsRefreshRunnerTest {
     withTestEnv { env ->
       env.appComponent.settingsRepository.toggleNotifications(true)
       val feedId =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -229,7 +229,7 @@ class BackgroundFeedsRefreshRunnerTest {
 
       env.syncCoordinator.onPullBackground = {
         val nowMs = Clock.System.now().toEpochMilliseconds()
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -293,7 +293,7 @@ class BackgroundFeedsRefreshRunnerTest {
       env.appComponent.settingsRepository.toggleNotifications(true)
       env.appComponent.settingsRepository.toggleGroupByFeedNotifications(true)
       val feed1Id =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Feed One",
@@ -306,7 +306,7 @@ class BackgroundFeedsRefreshRunnerTest {
           enableNotifications = true,
         )
       val feed2Id =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Feed Two",
@@ -324,7 +324,7 @@ class BackgroundFeedsRefreshRunnerTest {
 
       env.syncCoordinator.onPullBackground = {
         val nowMs = Clock.System.now().toEpochMilliseconds()
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Feed One",
@@ -351,7 +351,7 @@ class BackgroundFeedsRefreshRunnerTest {
           feedId = feed1Id,
           updateFeed = false,
         )
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Feed Two",
@@ -408,7 +408,7 @@ class BackgroundFeedsRefreshRunnerTest {
       val notifier = RecordingNotifier()
       val newArticleNotifier =
         NewArticleNotifier(
-          rssRepository = appComponent.rssRepository,
+          postRepository = appComponent.postRepository,
           settingsRepository = appComponent.settingsRepository,
           refreshPolicy = appComponent.refreshPolicy,
           notifier = notifier,

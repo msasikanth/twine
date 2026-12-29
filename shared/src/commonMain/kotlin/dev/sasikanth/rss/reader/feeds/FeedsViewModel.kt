@@ -36,10 +36,14 @@ import dev.sasikanth.rss.reader.core.model.local.PostsType
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
+import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -80,7 +84,11 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class FeedsViewModel(
   private val dispatchersProvider: DispatchersProvider,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val feedGroupRepository: FeedGroupRepository,
+  private val sourceRepository: SourceRepository,
+  private val postRepository: PostRepository,
+  private val readingHistoryRepository: ReadingHistoryRepository,
   private val settingsRepository: SettingsRepository,
   private val observableActiveSource: ObservableActiveSource,
   private val refreshPolicy: RefreshPolicy,
@@ -208,10 +216,10 @@ class FeedsViewModel(
         when {
           isMovingFromGroup -> emptySet()
           sourceToAddToGroup != null -> {
-            rssRepository.groupIdsForFeed(sourceToAddToGroup.id).toSet()
+            feedGroupRepository.groupIdsForFeed(sourceToAddToGroup.id).toSet()
           }
           selectedSources.size == 1 -> {
-            rssRepository.groupIdsForFeed(selectedSources.first().id).toSet()
+            feedGroupRepository.groupIdsForFeed(selectedSources.first().id).toSet()
           }
           else -> {
             emptySet()
@@ -248,9 +256,10 @@ class FeedsViewModel(
   }
 
   private fun observeReadingProgress() {
-    combine(rssRepository.observeReadingProgress(), settingsRepository.dailyReadingGoal) {
-        summary,
-        dailyGoal ->
+    combine(
+        readingHistoryRepository.observeReadingProgress(),
+        settingsRepository.dailyReadingGoal,
+      ) { summary, dailyGoal ->
         summary.copy(dailyReadingGoal = dailyGoal)
       }
       .distinctUntilChanged()
@@ -261,7 +270,7 @@ class FeedsViewModel(
   private fun onPinnedSourcePositionChanged(newSourcesList: List<Source>) {
     viewModelScope.launch {
       _state.update { it.copy(pinnedSources = newSourcesList.toImmutableList()) }
-      rssRepository.updatedSourcePinnedPosition(_state.value.pinnedSources)
+      sourceRepository.updatedSourcePinnedPosition(_state.value.pinnedSources)
     }
   }
 
@@ -288,7 +297,7 @@ class FeedsViewModel(
       )
     }
     viewModelScope.launch {
-      rssRepository.markSourcesAsDeleted(sourcesToDelete)
+      sourceRepository.markSourcesAsDeleted(sourcesToDelete)
 
       if (sourcesToDelete.any { it.id == _state.value.activeSource?.id }) {
         observableActiveSource.clearSelection()
@@ -309,7 +318,7 @@ class FeedsViewModel(
         }
 
       if (singleSource != null && moveFromGroupId != null) {
-        rssRepository.removeFeedIdsFromGroups(
+        feedGroupRepository.removeFeedIdsFromGroups(
           groupIds = setOf(moveFromGroupId),
           feedIds = listOf(singleSource.id),
         )
@@ -317,7 +326,10 @@ class FeedsViewModel(
         removeFeedsFromGroupContext(currentState.selectedFeedGroupContext)
       }
 
-      rssRepository.addFeedIdsToGroups(groupIds = groupIds, feedIds = sourcesToAdd.map { it.id })
+      feedGroupRepository.addFeedIdsToGroups(
+        groupIds = groupIds,
+        feedIds = sourcesToAdd.map { it.id },
+      )
       syncCoordinator.triggerPushOnBackground()
       dispatch(FeedsEvent.CancelSourcesSelection)
     }
@@ -331,12 +343,12 @@ class FeedsViewModel(
       }
     }
     feedIdsByGroup.forEach { (groupId, feedIds) ->
-      rssRepository.removeFeedIdsFromGroups(groupIds = setOf(groupId), feedIds = feedIds)
+      feedGroupRepository.removeFeedIdsFromGroups(groupIds = setOf(groupId), feedIds = feedIds)
     }
   }
 
   private fun onCreateGroup(name: String) {
-    viewModelScope.launch { rssRepository.createGroup(name) }
+    viewModelScope.launch { feedGroupRepository.createGroup(name) }
   }
 
   private fun onSourceClicked(source: Source) {
@@ -395,7 +407,7 @@ class FeedsViewModel(
 
     viewModelScope.launch {
       try {
-        rssRepository.applySourcesTreeMutation(
+        sourceRepository.applySourcesTreeMutation(
           previousSortOrder = previousSortOrder,
           switchToCustomSort = mutation.switchToCustomSort,
           visibleRootBefore = mutation.visibleRootBefore,
@@ -419,7 +431,10 @@ class FeedsViewModel(
 
   private fun onUngroupFeedClicked(feedId: String, groupId: String) {
     viewModelScope.launch {
-      rssRepository.removeFeedIdsFromGroups(groupIds = setOf(groupId), feedIds = listOf(feedId))
+      feedGroupRepository.removeFeedIdsFromGroups(
+        groupIds = setOf(groupId),
+        feedIds = listOf(feedId),
+      )
       syncCoordinator.triggerPushOnBackground()
     }
   }
@@ -443,7 +458,7 @@ class FeedsViewModel(
       }
     viewModelScope
       .launch {
-        rssRepository.unpinSources(selectedSources)
+        sourceRepository.unpinSources(selectedSources)
         if (pinnedSnapshots.isNotEmpty()) {
           _effects.tryEmit(FeedsEffect.ShowUnpinUndoSnackbar(pinnedSnapshots))
         }
@@ -452,12 +467,12 @@ class FeedsViewModel(
   }
 
   private fun onUndoUnpinSources(sources: List<Source>) {
-    viewModelScope.launch { rssRepository.restorePinnedSources(sources) }
+    viewModelScope.launch { sourceRepository.restorePinnedSources(sources) }
   }
 
   private fun onPinSelectedSources() {
     viewModelScope
-      .launch { rssRepository.pinSources(_state.value.selectedSources) }
+      .launch { sourceRepository.pinSources(_state.value.selectedSources) }
       .invokeOnCompletion { dispatch(FeedsEvent.CancelSourcesSelection) }
   }
 
@@ -479,10 +494,10 @@ class FeedsViewModel(
 
       when (source) {
         is Feed -> {
-          rssRepository.markPostsInFeedAsRead(feedIds = listOf(source.id), postsAfter = postsAfter)
+          postRepository.markPostsInFeedAsRead(feedIds = listOf(source.id), postsAfter = postsAfter)
         }
         is FeedGroup -> {
-          rssRepository.markPostsInFeedAsRead(feedIds = source.feedIds, postsAfter = postsAfter)
+          postRepository.markPostsInFeedAsRead(feedIds = source.feedIds, postsAfter = postsAfter)
         }
       }
       syncCoordinator.triggerPushOnBackground()
@@ -537,7 +552,7 @@ class FeedsViewModel(
       _state.value.pinnedSources.find { it.id == source.id }
         ?: source.takeIf { it.pinnedAt != null }
     viewModelScope.launch {
-      rssRepository.toggleSourcePinStatus(source)
+      sourceRepository.toggleSourcePinStatus(source)
       if (pinnedSnapshot != null) {
         _effects.tryEmit(FeedsEffect.ShowUnpinUndoSnackbar(listOf(pinnedSnapshot)))
       }
@@ -545,11 +560,13 @@ class FeedsViewModel(
   }
 
   private fun onFeedNameUpdated(newFeedName: String, feedId: String) {
-    viewModelScope.launch { rssRepository.updateFeedName(newFeedName, feedId) }
+    viewModelScope.launch { feedRepository.updateFeedName(newFeedName, feedId) }
   }
 
   private fun onGroupNameUpdated(newGroupName: String, groupId: String) {
-    viewModelScope.launch { rssRepository.updateGroupName(groupId = groupId, name = newGroupName) }
+    viewModelScope.launch {
+      feedGroupRepository.updateGroupName(groupId = groupId, name = newGroupName)
+    }
   }
 
   private fun onNavigationDrawerConfigUpdated(config: NavigationDrawerConfig) {
@@ -560,7 +577,7 @@ class FeedsViewModel(
 
   private fun onDeleteFeed(feed: Feed) {
     viewModelScope.launch {
-      rssRepository.removeFeed(feed.id)
+      feedRepository.removeFeed(feed.id)
       if (_state.value.activeSource?.id == feed.id) {
         observableActiveSource.clearSelection()
       }
@@ -632,7 +649,7 @@ class FeedsViewModel(
           else -> {
             val postsAfter = PostsFilterUtils.postsThresholdTime(postsType, lastRefreshedAt)
 
-            rssRepository.source(
+            sourceRepository.source(
               id = activeSource.id,
               postsUpperBound = lastRefreshedAt.toInstant(TimeZone.currentSystemDefault()),
               postsAfter = postsAfter,
@@ -644,9 +661,9 @@ class FeedsViewModel(
       .launchIn(viewModelScope)
 
     combine(
-        rssRepository.numberOfFeeds(),
-        rssRepository.numberOfFeedGroups(),
-        rssRepository.issueFeedsCount(),
+        feedRepository.numberOfFeeds(),
+        feedGroupRepository.numberOfFeedGroups(),
+        feedRepository.issueFeedsCount(),
       ) { numberOfFeeds, numberOfFeedGroups, issueFeedsCount ->
         Triple(numberOfFeeds, numberOfFeedGroups, issueFeedsCount)
       }
@@ -667,7 +684,7 @@ class FeedsViewModel(
       }
       .flatMapLatest { (postsType, dateTime) ->
         val postsAfter = PostsFilterUtils.postsThresholdTime(postsType, dateTime)
-        rssRepository.numberOfFeedsWithUnreadPosts(
+        feedRepository.numberOfFeedsWithUnreadPosts(
           postsAfter = postsAfter,
           postsUpperBound = dateTime.toInstant(TimeZone.currentSystemDefault()),
         )
@@ -681,7 +698,7 @@ class FeedsViewModel(
       }
       .flatMapLatest { (postsType, dateTime) ->
         val postsAfter = PostsFilterUtils.postsThresholdTime(postsType, dateTime)
-        rssRepository.pinnedSources(
+        sourceRepository.pinnedSources(
           postsAfter = postsAfter,
           postsUpperBound = dateTime.toInstant(TimeZone.currentSystemDefault()),
         )
@@ -713,7 +730,7 @@ class FeedsViewModel(
           emptyFlow()
         } else {
           val postsAfter = PostsFilterUtils.postsThresholdTime(params.postsType, params.dateTime)
-          rssRepository.topLevelSources(
+          sourceRepository.topLevelSources(
             postsAfter = postsAfter,
             postsUpperBound = params.dateTime.toInstant(TimeZone.currentSystemDefault()),
             orderBy = params.feedsSortOrder,
@@ -759,7 +776,7 @@ class FeedsViewModel(
           flowOf(emptyMap())
         } else {
           val postsAfter = PostsFilterUtils.postsThresholdTime(params.postsType, params.dateTime)
-          rssRepository.feedsInGroups(
+          sourceRepository.feedsInGroups(
             groupIds = expandedGroupIds,
             postsAfter = postsAfter,
             postsUpperBound = params.dateTime.toInstant(TimeZone.currentSystemDefault()),
@@ -779,7 +796,7 @@ class FeedsViewModel(
 
   private fun feedsSearchResultsPager(transformedSearchQuery: String, postsAfter: Instant) =
     Pager(config = PagingConfig(pageSize = 20)) {
-        rssRepository.searchFeed(searchQuery = transformedSearchQuery, postsAfter = postsAfter)
+        feedRepository.searchFeed(searchQuery = transformedSearchQuery, postsAfter = postsAfter)
       }
       .flow
 

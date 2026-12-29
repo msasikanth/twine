@@ -26,7 +26,7 @@ import dev.sasikanth.rss.reader.data.opml.OpmlFeedGroup
 import dev.sasikanth.rss.reader.data.opml.OpmlManager
 import dev.sasikanth.rss.reader.data.opml.OpmlResult
 import dev.sasikanth.rss.reader.data.opml.OpmlSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -47,7 +47,7 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class OpmlImportViewModel(
   private val opmlManager: OpmlManager,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
   private val settingsRepository: SettingsRepository,
   private val syncCoordinator: SyncCoordinator,
   private val billingHandler: BillingHandler,
@@ -168,7 +168,7 @@ class OpmlImportViewModel(
   }
 
   private suspend fun remainingFreeFeeds(): Int {
-    val feedsCount = rssRepository.numberOfFeeds().first()
+    val feedsCount = feedRepository.numberOfFeeds().first()
     return (Constants.MAX_FREE_FEEDS - feedsCount).coerceAtLeast(0L).toInt()
   }
 }

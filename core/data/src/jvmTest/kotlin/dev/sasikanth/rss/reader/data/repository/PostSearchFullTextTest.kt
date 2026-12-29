@@ -71,7 +71,9 @@ class PostSearchFullTextTest {
 
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
-  private lateinit var repository: RssRepository
+  private lateinit var feedRepository: FeedRepository
+  private lateinit var postRepository: PostRepository
+  private lateinit var bookmarkRepository: BookmarkRepository
   private lateinit var postContentRepository: PostContentRepository
   private lateinit var backfillCoordinator: SearchIndexBackfillCoordinator
   private var widgetUpdates = 0
@@ -109,13 +111,17 @@ class PostSearchFullTextTest {
     val transactionRunner = TransactionRunner(database)
     val readingTimeCalculator = ReadingTimeCalculator(testDispatchersProvider)
     widgetUpdates = 0
+    val testRepositories =
+      TestRepositories(
+        driver = driver,
+        database = database,
+        dispatchersProvider = testDispatchersProvider,
+      )
     backfillCoordinator =
       SearchIndexBackfillCoordinator(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        postQueries = database.postQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        blockedWordsEvaluator = testRepositories.blockedWordsEvaluator,
         widgetUpdater = trackingWidgetUpdater,
         transactionRunner = transactionRunner,
         sqlDriver = driver,
@@ -126,16 +132,16 @@ class PostSearchFullTextTest {
       PostContentRepository(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        postQueries = database.postQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        blockedWordsEvaluator = testRepositories.blockedWordsEvaluator,
         widgetUpdater = trackingWidgetUpdater,
         transactionRunner = transactionRunner,
         searchIndexBackfillCoordinator = backfillCoordinator,
         dispatcherProvider = testDispatchersProvider,
         readingTimeCalculator = readingTimeCalculator,
       )
-    repository = createRepository(database, transactionRunner, readingTimeCalculator)
+    feedRepository = testRepositories.feedRepository
+    postRepository = testRepositories.postRepository
+    bookmarkRepository = testRepositories.bookmarkRepository
   }
 
   @Test
@@ -269,7 +275,7 @@ class PostSearchFullTextTest {
           ),
       )
 
-    repository.upsertFeedWithPosts(feedPayload = feedPayload, updateFeed = true)
+    feedRepository.upsertFeedWithPosts(feedPayload = feedPayload, updateFeed = true)
     val syncedPost = search("distributed").single()
     assertEquals(listOf(syncedPost.id), search("alice").map { it.id })
 
@@ -299,7 +305,7 @@ class PostSearchFullTextTest {
             )
           )
       )
-    repository.upsertFeedWithPosts(feedPayload = resyncPayload, updateFeed = true)
+    feedRepository.upsertFeedWithPosts(feedPayload = resyncPayload, updateFeed = true)
     assertEquals(listOf(syncedPost.id), search("quorum").map { it.id })
   }
 
@@ -526,14 +532,18 @@ class PostSearchFullTextTest {
     val migratedDb = createDatabase(migDriver)
     val tx = TransactionRunner(migratedDb)
     val calc = ReadingTimeCalculator(testDispatchersProvider)
-    val migratedRepo = createRepository(migratedDb, tx, calc)
+    val migratedTestRepositories =
+      TestRepositories(
+        driver = migDriver,
+        database = migratedDb,
+        dispatchersProvider = testDispatchersProvider,
+      )
+    val migratedPostRepository = migratedTestRepositories.postRepository
     val migratedBackfill =
       SearchIndexBackfillCoordinator(
         postContentQueries = migratedDb.postContentQueries,
         postSearchFTSQueries = migratedDb.postSearchFTSQueries,
-        blockedWordsQueries = migratedDb.blockedWordsQueries,
-        postQueries = migratedDb.postQueries,
-        feedGroupFeedQueries = migratedDb.feedGroupFeedQueries,
+        blockedWordsEvaluator = migratedTestRepositories.blockedWordsEvaluator,
         widgetUpdater = NoopWidgetUpdater,
         transactionRunner = tx,
         sqlDriver = migDriver,
@@ -543,7 +553,7 @@ class PostSearchFullTextTest {
 
     // Immediately after 72->73 migration, title metadata (including 2-char "AI") is searchable.
     val immediateHits =
-      (migratedRepo
+      (migratedPostRepository
           .search(searchQuery = "ai", sortOrder = SearchSortOrder.Relevance)
           .load(
             PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
@@ -561,7 +571,7 @@ class PostSearchFullTextTest {
     assertEquals(1, migratedBackfill.backfillAll(batchSize = 50L, interBatchDelayMs = 0L))
 
     val bodyHits =
-      (migratedRepo
+      (migratedPostRepository
           .search(searchQuery = "zeppelin", sortOrder = SearchSortOrder.Relevance)
           .load(
             PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
@@ -570,7 +580,7 @@ class PostSearchFullTextTest {
     assertEquals(listOf("legacy-post"), bodyHits.map { it.id })
 
     val authorHits =
-      (migratedRepo
+      (migratedPostRepository
           .search(searchQuery = "lovelace", sortOrder = SearchSortOrder.Relevance)
           .load(
             PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
@@ -620,8 +630,8 @@ class PostSearchFullTextTest {
       createdAt = now,
       authors = encodePostAuthors(listOf("Lisa Simpson")),
     )
-    repository.updatePostReadStatus(read = true, id = "podcast-week")
-    repository.updateBookmarkStatus(bookmarked = true, id = "podcast-week")
+    postRepository.updatePostReadStatus(read = true, id = "podcast-week")
+    bookmarkRepository.updateBookmarkStatus(bookmarked = true, id = "podcast-week")
 
     insertPost(
       id = "video-month",
@@ -808,15 +818,15 @@ class PostSearchFullTextTest {
     )
 
     // searchAuthors ranks by distinct post count and supports live filtering
-    val allAuthors = repository.searchAuthors()
+    val allAuthors = postRepository.searchAuthors()
     assertEquals(listOf("Ada Lovelace", "Li", "Lisa Simpson"), allAuthors.map { it.name })
     assertEquals(listOf(3L, 1L, 1L), allAuthors.map { it.postCount })
-    assertEquals(listOf("Lisa Simpson"), repository.searchAuthors("simps").map { it.name })
+    assertEquals(listOf("Lisa Simpson"), postRepository.searchAuthors("simps").map { it.name })
 
     // searchAuthors scopes counts to the active query and non-author filters, ignoring
     // filters.author
     val coroutinesAuthors =
-      repository.searchAuthors(searchQuery = "coroutines", now = now, timeZone = tz)
+      postRepository.searchAuthors(searchQuery = "coroutines", now = now, timeZone = tz)
     assertEquals(listOf("Ada Lovelace", "Li"), coroutinesAuthors.map { it.name })
     assertEquals(listOf(1L, 1L), coroutinesAuthors.map { it.postCount })
     for (author in coroutinesAuthors) {
@@ -831,7 +841,7 @@ class PostSearchFullTextTest {
     }
 
     val scopedAuthors =
-      repository.searchAuthors(
+      postRepository.searchAuthors(
         searchQuery = "kotlin",
         sourceIds = listOf("feed-1"),
         filters = SearchFilters(dateRange = SearchDateRange.Last30Days, author = "Lisa Simpson"),
@@ -843,13 +853,13 @@ class PostSearchFullTextTest {
 
     // Deleting a feed's posts cleans up postAuthor via BEFORE DELETE trigger
     driver.execute(null, "DELETE FROM post WHERE id = 'podcast-week'", 0)
-    assertEquals(listOf("Ada Lovelace", "Li"), repository.searchAuthors().map { it.name })
+    assertEquals(listOf("Ada Lovelace", "Li"), postRepository.searchAuthors().map { it.name })
 
     // Operator-only queries must return empty results for both search and searchAuthors
     assertTrue(search("AND OR NOT").isEmpty())
     assertTrue(search("\"\"\"\"").isEmpty())
-    assertTrue(repository.searchAuthors(searchQuery = "AND OR NOT").isEmpty())
-    assertTrue(repository.searchAuthors(searchQuery = "\"\"\"\"").isEmpty())
+    assertTrue(postRepository.searchAuthors(searchQuery = "AND OR NOT").isEmpty())
+    assertTrue(postRepository.searchAuthors(searchQuery = "\"\"\"\"").isEmpty())
   }
 
   @Test
@@ -1043,14 +1053,18 @@ class PostSearchFullTextTest {
     val migratedDb = createDatabase(migDriver)
     val tx = TransactionRunner(migratedDb)
     val calc = ReadingTimeCalculator(testDispatchersProvider)
-    val migratedRepo = createRepository(migratedDb, tx, calc)
+    val migratedTestRepositories =
+      TestRepositories(
+        driver = migDriver,
+        database = migratedDb,
+        dispatchersProvider = testDispatchersProvider,
+      )
+    val migratedPostRepository = migratedTestRepositories.postRepository
     val migratedBackfill =
       SearchIndexBackfillCoordinator(
         postContentQueries = migratedDb.postContentQueries,
         postSearchFTSQueries = migratedDb.postSearchFTSQueries,
-        blockedWordsQueries = migratedDb.blockedWordsQueries,
-        postQueries = migratedDb.postQueries,
-        feedGroupFeedQueries = migratedDb.feedGroupFeedQueries,
+        blockedWordsEvaluator = migratedTestRepositories.blockedWordsEvaluator,
         widgetUpdater = NoopWidgetUpdater,
         transactionRunner = tx,
         sqlDriver = migDriver,
@@ -1060,7 +1074,7 @@ class PostSearchFullTextTest {
 
     // Immediately after 74->75 migration, podcasts and YouTube videos are already classified.
     val immediatePodcasts =
-      (migratedRepo
+      (migratedPostRepository
           .search(
             searchQuery = "",
             sortOrder = SearchSortOrder.Newest,
@@ -1073,7 +1087,7 @@ class PostSearchFullTextTest {
     assertEquals(listOf("pod-1"), immediatePodcasts.map { it.id })
 
     val immediateVideos =
-      (migratedRepo
+      (migratedPostRepository
           .search(
             searchQuery = "",
             sortOrder = SearchSortOrder.Newest,
@@ -1089,7 +1103,7 @@ class PostSearchFullTextTest {
     assertEquals(3, migratedBackfill.backfillAll(batchSize = 50L, interBatchDelayMs = 0L))
 
     val postBackfillVideos =
-      (migratedRepo
+      (migratedPostRepository
           .search(
             searchQuery = "",
             sortOrder = SearchSortOrder.Newest,
@@ -1101,7 +1115,7 @@ class PostSearchFullTextTest {
         .data
     assertEquals(setOf("yt-1", "pt-1"), postBackfillVideos.map { it.id }.toSet())
 
-    val authors = migratedRepo.searchAuthors()
+    val authors = migratedPostRepository.searchAuthors()
     assertEquals(listOf("Host One", "Creator Two"), authors.map { it.name })
     assertEquals(listOf(2L, 1L), authors.map { it.postCount })
 
@@ -1117,7 +1131,7 @@ class PostSearchFullTextTest {
     now: Instant = Instant.fromEpochSeconds(1_700_000_000),
     timeZone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.UTC,
   ): List<ResolvedPost> {
-    return (repository
+    return (postRepository
         .search(
           searchQuery = query,
           sortOrder = sortOrder,
@@ -1181,70 +1195,6 @@ class PostSearchFullTextTest {
         ),
       postNoteAdapter =
         PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
-    )
-  }
-
-  private fun createRepository(
-    db: ReaderDatabase,
-    transactionRunner: TransactionRunner,
-    readingTimeCalculator: ReadingTimeCalculator,
-  ): RssRepository {
-    return RssRepository(
-      transactionRunner = transactionRunner,
-      sqlDriver = driver,
-      feedQueries = db.feedQueries,
-      postQueries = db.postQueries,
-      postContentQueries = db.postContentQueries,
-      postSearchFTSQueries = db.postSearchFTSQueries,
-      feedGroupQueries = db.feedGroupQueries,
-      feedGroupFeedQueries = db.feedGroupFeedQueries,
-      sourceQueries = db.sourceQueries,
-      blockedWordsQueries = db.blockedWordsQueries,
-      appConfigQueries = db.appConfigQueries,
-      readingHistoryQueries = db.readingHistoryQueries,
-      savedSearchQueries = db.savedSearchQueries,
-      postAnnotationQueries = database.postAnnotationQueries,
-      readingTimeCalculator = readingTimeCalculator,
-      widgetUpdater = NoopWidgetUpdater,
-      dispatchersProvider = testDispatchersProvider,
-      bookmarkRepository =
-        BookmarkRepository(
-          db.bookmarkQueries,
-          db.postQueries,
-          transactionRunner = transactionRunner,
-          widgetUpdater = NoopWidgetUpdater,
-          dispatchersProvider = testDispatchersProvider,
-        ),
-      readingHistoryRepository =
-        ReadingHistoryRepository(db.readingHistoryQueries, testDispatchersProvider),
-      feedGroupRepository =
-        FeedGroupRepository(
-          db.feedGroupQueries,
-          db.feedGroupFeedQueries,
-          transactionRunner,
-          NoopWidgetUpdater,
-          testDispatchersProvider,
-        ),
-      sourceRepository = SourceRepository(db.sourceQueries, testDispatchersProvider),
-      feedRepository =
-        FeedRepository(
-          db.feedQueries,
-          db.feedSearchFTSQueries,
-          transactionRunner,
-          testDispatchersProvider,
-        ),
-      postRepository = PostRepository(db.postQueries, testDispatchersProvider),
-      syncRepository =
-        SyncRepository(
-          feedQueries = db.feedQueries,
-          postQueries = db.postQueries,
-          blockedWordsQueries = db.blockedWordsQueries,
-          postSearchFTSQueries = db.postSearchFTSQueries,
-          feedGroupFeedQueries = db.feedGroupFeedQueries,
-          transactionRunner = transactionRunner,
-          widgetUpdater = NoopWidgetUpdater,
-          dispatchersProvider = testDispatchersProvider,
-        ),
     )
   }
 
@@ -1513,14 +1463,18 @@ class PostSearchFullTextTest {
     val migratedDb = createDatabase(migDriver)
     val tx = TransactionRunner(migratedDb)
     val calc = ReadingTimeCalculator(testDispatchersProvider)
-    val migratedRepo = createRepository(migratedDb, tx, calc)
+    val migratedTestRepositories =
+      TestRepositories(
+        driver = migDriver,
+        database = migratedDb,
+        dispatchersProvider = testDispatchersProvider,
+      )
+    val migratedPostRepository = migratedTestRepositories.postRepository
     val migratedBackfill =
       SearchIndexBackfillCoordinator(
         postContentQueries = migratedDb.postContentQueries,
         postSearchFTSQueries = migratedDb.postSearchFTSQueries,
-        blockedWordsQueries = migratedDb.blockedWordsQueries,
-        postQueries = migratedDb.postQueries,
-        feedGroupFeedQueries = migratedDb.feedGroupFeedQueries,
+        blockedWordsEvaluator = migratedTestRepositories.blockedWordsEvaluator,
         widgetUpdater = NoopWidgetUpdater,
         transactionRunner = tx,
         sqlDriver = migDriver,
@@ -1576,7 +1530,7 @@ class PostSearchFullTextTest {
     )
     migDriver.execute(null, "DELETE FROM post WHERE id = 'pending-1' AND sourceId = 'f2'", 0)
     val afterPartialDelete =
-      (migratedRepo
+      (migratedPostRepository
           .search(searchQuery = "stardust", sortOrder = SearchSortOrder.Relevance)
           .load(
             PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
@@ -1586,7 +1540,7 @@ class PostSearchFullTextTest {
 
     migDriver.execute(null, "DELETE FROM post WHERE id = 'pending-1' AND sourceId = 'f1'", 0)
     val afterFinalDelete =
-      (migratedRepo
+      (migratedPostRepository
           .search(searchQuery = "stardust", sortOrder = SearchSortOrder.Relevance)
           .load(
             PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
@@ -1706,12 +1660,12 @@ class PostSearchFullTextTest {
       updatedAt = now,
     )
 
-    val beforeFlags = repository.postOrNull("p-body-match")!!.flags
+    val beforeFlags = postRepository.postOrNull("p-body-match")!!.flags
     assertEquals(emptySet(), beforeFlags)
 
     backfillCoordinator.backfillAll(batchSize = 10L, interBatchDelayMs = 0L)
 
-    val afterFlags = repository.postOrNull("p-body-match")!!.flags
+    val afterFlags = postRepository.postOrNull("p-body-match")!!.flags
     assertEquals(setOf(dev.sasikanth.rss.reader.core.model.local.PostFlag.Hidden), afterFlags)
     assertEquals(1, widgetUpdates)
   }
@@ -1727,11 +1681,11 @@ class PostSearchFullTextTest {
       description = "Smooth transitions",
       postDate = now,
     )
-    repository.updateBookmarkStatus(bookmarked = false, id = "p-exit-1")
-    repository.updatePostReadStatus(read = false, id = "p-exit-1")
+    bookmarkRepository.updateBookmarkStatus(bookmarked = false, id = "p-exit-1")
+    postRepository.updatePostReadStatus(read = false, id = "p-exit-1")
 
     val bookmarkedWithoutPin =
-      (repository
+      (postRepository
           .search(
             searchQuery = "exit",
             sortOrder = SearchSortOrder.Relevance,
@@ -1745,7 +1699,7 @@ class PostSearchFullTextTest {
     assertTrue(bookmarkedWithoutPin.isEmpty())
 
     val bookmarkedWithPin =
-      (repository
+      (postRepository
           .search(
             searchQuery = "exit",
             sortOrder = SearchSortOrder.Relevance,
@@ -1759,7 +1713,7 @@ class PostSearchFullTextTest {
     assertEquals(listOf("p-exit-1"), bookmarkedWithPin.map { it.id })
 
     val readWithoutPin =
-      (repository
+      (postRepository
           .search(
             searchQuery = "exit",
             sortOrder = SearchSortOrder.Relevance,
@@ -1773,7 +1727,7 @@ class PostSearchFullTextTest {
     assertTrue(readWithoutPin.isEmpty())
 
     val readWithPin =
-      (repository
+      (postRepository
           .search(
             searchQuery = "exit",
             sortOrder = SearchSortOrder.Relevance,

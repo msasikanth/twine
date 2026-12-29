@@ -27,11 +27,13 @@ import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.billing.SubscriptionResult
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.DebugLogSeverity
 import dev.sasikanth.rss.reader.data.repository.DebugSettingsRepository
 import dev.sasikanth.rss.reader.data.repository.DebugSubscriptionOverride
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
@@ -61,7 +63,9 @@ class DebugSettingsViewModel(
   val appInfo: AppInfo,
   private val debugSettingsRepository: DebugSettingsRepository,
   private val settingsRepository: SettingsRepository,
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
+  private val feedRepository: FeedRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val postContentRepository: PostContentRepository,
   private val userRepository: UserRepository,
   private val billingHandler: BillingHandler,
@@ -237,7 +241,7 @@ class DebugSettingsViewModel(
   private fun clearSeedColorCache() {
     viewModelScope.launch {
       seedColorExtractor.clearCache()
-      rssRepository.clearSeedColors()
+      postRepository.clearSeedColors()
       _effects.emit(DebugSettingsEffect.ShowSnackbar("Seed color cache cleared"))
     }
   }
@@ -259,7 +263,7 @@ class DebugSettingsViewModel(
 
   private fun forceFullSync() {
     viewModelScope.launch {
-      rssRepository.resetFeedsRefreshMetadata()
+      feedRepository.resetFeedsRefreshMetadata()
       syncCoordinator.triggerPull(isManual = true)
       _effects.emit(DebugSettingsEffect.ShowSnackbar("Full sync triggered"))
     }
@@ -325,7 +329,7 @@ class DebugSettingsViewModel(
   }
 
   private suspend fun refreshDiagnosticsInternal() {
-    val stats = rssRepository.databaseStats()
+    val stats = databaseMaintenanceRepository.databaseStats()
     val lastRefreshedAt = refreshPolicy.fetchLastRefreshedAt()
     _state.update { it.copy(databaseStats = stats, lastRefreshedAt = lastRefreshedAt) }
   }

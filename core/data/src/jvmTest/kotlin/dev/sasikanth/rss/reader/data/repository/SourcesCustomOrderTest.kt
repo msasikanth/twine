@@ -17,27 +17,12 @@
 
 package dev.sasikanth.rss.reader.data.repository
 
-import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
-import dev.sasikanth.rss.reader.data.database.BlockedWord
-import dev.sasikanth.rss.reader.data.database.FeedGroup as DbFeedGroup
-import dev.sasikanth.rss.reader.data.database.Post
-import dev.sasikanth.rss.reader.data.database.PostContent
-import dev.sasikanth.rss.reader.data.database.PostHighlight
-import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
-import dev.sasikanth.rss.reader.data.database.ReadingHistory
-import dev.sasikanth.rss.reader.data.database.SavedSearch
-import dev.sasikanth.rss.reader.data.database.TransactionRunner
-import dev.sasikanth.rss.reader.data.database.User
-import dev.sasikanth.rss.reader.data.database.adapter.DateAdapter
-import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
 import dev.sasikanth.rss.reader.data.sync.FeedSyncEntity
 import dev.sasikanth.rss.reader.data.sync.GroupSyncEntity
-import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -54,12 +39,8 @@ import kotlinx.serialization.json.Json
 class SourcesCustomOrderTest {
 
   private lateinit var database: ReaderDatabase
-  private lateinit var repository: RssRepository
-  private val dateAdapter = DateAdapter
-  private val noopWidgetUpdater =
-    object : WidgetUpdater {
-      override fun updateUnreadWidget() {}
-    }
+  private lateinit var feedGroupRepository: FeedGroupRepository
+  private lateinit var sourceRepository: SourceRepository
   private val dispatchers =
     object : DispatchersProvider {
       override val main: CoroutineDispatcher = Dispatchers.Unconfined
@@ -73,109 +54,11 @@ class SourcesCustomOrderTest {
   fun setup() {
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     ReaderDatabase.Schema.create(driver)
-    database =
-      ReaderDatabase(
-        driver = driver,
-        postAdapter =
-          Post.Adapter(
-            postDateAdapter = dateAdapter,
-            createdAtAdapter = dateAdapter,
-            updatedAtAdapter = dateAdapter,
-            syncedAtAdapter = dateAdapter,
-            flagsAdapter = PostFlagsAdapter,
-            bookmarkUpdatedAtAdapter = dateAdapter,
-          ),
-        feedAdapter =
-          dev.sasikanth.rss.reader.data.database.Feed.Adapter(
-            createdAtAdapter = dateAdapter,
-            pinnedAtAdapter = dateAdapter,
-            lastCleanUpAtAdapter = dateAdapter,
-            lastUpdatedAtAdapter = dateAdapter,
-            lastFetchAttemptAtAdapter = dateAdapter,
-            lastSuccessfulFetchAtAdapter = dateAdapter,
-            retryAfterAdapter = dateAdapter,
-          ),
-        feedGroupAdapter =
-          DbFeedGroup.Adapter(
-            createdAtAdapter = dateAdapter,
-            updatedAtAdapter = dateAdapter,
-            pinnedAtAdapter = dateAdapter,
-          ),
-        postContentAdapter = PostContent.Adapter(createdAtAdapter = dateAdapter),
-        blockedWordAdapter = BlockedWord.Adapter(updatedAtAdapter = dateAdapter),
-        userAdapter = User.Adapter(serviceTypeAdapter = EnumColumnAdapter()),
-        readingHistoryAdapter =
-          ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
-        savedSearchAdapter =
-          SavedSearch.Adapter(
-            createdAtAdapter = dateAdapter,
-            updatedAtAdapter = dateAdapter,
-            lastUsedAtAdapter = dateAdapter,
-          ),
-        postHighlightAdapter =
-          PostHighlight.Adapter(
-            colorAdapter = EnumColumnAdapter(),
-            contentSourceAdapter = EnumColumnAdapter(),
-            createdAtAdapter = dateAdapter,
-            updatedAtAdapter = dateAdapter,
-          ),
-        postNoteAdapter =
-          PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
-      )
-    val tx = TransactionRunner(database)
-    repository =
-      RssRepository(
-        transactionRunner = tx,
-        sqlDriver = driver,
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        postContentQueries = database.postContentQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupQueries = database.feedGroupQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        sourceQueries = database.sourceQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        appConfigQueries = database.appConfigQueries,
-        readingHistoryQueries = database.readingHistoryQueries,
-        savedSearchQueries = database.savedSearchQueries,
-        postAnnotationQueries = database.postAnnotationQueries,
-        readingTimeCalculator = ReadingTimeCalculator(dispatchers),
-        widgetUpdater = noopWidgetUpdater,
-        dispatchersProvider = dispatchers,
-        bookmarkRepository =
-          BookmarkRepository(
-            database.bookmarkQueries,
-            database.postQueries,
-            tx,
-            noopWidgetUpdater,
-            dispatchers,
-          ),
-        readingHistoryRepository =
-          ReadingHistoryRepository(database.readingHistoryQueries, dispatchers),
-        feedGroupRepository =
-          FeedGroupRepository(
-            database.feedGroupQueries,
-            database.feedGroupFeedQueries,
-            tx,
-            noopWidgetUpdater,
-            dispatchers,
-          ),
-        sourceRepository = SourceRepository(database.sourceQueries, dispatchers),
-        feedRepository =
-          FeedRepository(database.feedQueries, database.feedSearchFTSQueries, tx, dispatchers),
-        postRepository = PostRepository(database.postQueries, dispatchers),
-        syncRepository =
-          SyncRepository(
-            database.feedQueries,
-            database.postQueries,
-            database.blockedWordsQueries,
-            database.postSearchFTSQueries,
-            database.feedGroupFeedQueries,
-            tx,
-            noopWidgetUpdater,
-            dispatchers,
-          ),
-      )
+    database = createTestDatabase(driver)
+    val testRepositories =
+      TestRepositories(driver = driver, database = database, dispatchersProvider = dispatchers)
+    feedGroupRepository = testRepositories.feedGroupRepository
+    sourceRepository = testRepositories.sourceRepository
   }
 
   private fun insertFeed(id: String, name: String, createdAtMs: Long, hasUnread: Boolean) {
@@ -222,10 +105,10 @@ class SourcesCustomOrderTest {
   @Test
   fun newFeedsAndGroupsInsertAtTopAndInterleaveInCustomOrder() = runTest {
     insertFeed("f1", "Alpha", createdAtMs = 1000L, hasUnread = true)
-    val g1 = repository.createGroup("Beta")
+    val g1 = feedGroupRepository.createGroup("Beta")
     insertFeed("f2", "Gamma", createdAtMs = 3000L, hasUnread = true)
 
-    val topLevel = repository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
+    val topLevel = sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
     assertEquals(listOf("f2", g1, "f1"), topLevel.map { it.id })
   }
 
@@ -237,11 +120,13 @@ class SourcesCustomOrderTest {
 
     // Alphabetical order: f3 (Alpha, pos 0), f2 (Bravo, pos 1, hidden), f1 (Charlie, pos 2)
     val visibleBefore =
-      repository.topLevelSources(orderBy = FeedsOrderBy.Alphabetical, unreadOnly = true).first()
+      sourceRepository
+        .topLevelSources(orderBy = FeedsOrderBy.Alphabetical, unreadOnly = true)
+        .first()
     assertEquals(listOf("f3", "f1"), visibleBefore.map { it.id })
 
     val visibleAfter = listOf(visibleBefore[1], visibleBefore[0])
-    repository.applySourcesTreeMutation(
+    sourceRepository.applySourcesTreeMutation(
       previousSortOrder = FeedsOrderBy.Alphabetical,
       switchToCustomSort = true,
       visibleRootBefore = visibleBefore,
@@ -252,18 +137,18 @@ class SourcesCustomOrderTest {
     )
 
     val allCustom =
-      repository.topLevelSources(orderBy = FeedsOrderBy.Custom, unreadOnly = false).first()
+      sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom, unreadOnly = false).first()
     assertEquals(listOf("f1", "f2", "f3"), allCustom.map { it.id })
   }
 
   @Test
   fun movingFeedOutOfGroupUpdatesLastUpdatedAtAndInsertsAtRoot() = runTest {
     insertFeed("f1", "Feed One", createdAtMs = 1000L, hasUnread = true)
-    val g1 = repository.createGroup("Group One")
-    repository.addFeedIdsToGroups(setOf(g1), listOf("f1"))
+    val g1 = feedGroupRepository.createGroup("Group One")
+    feedGroupRepository.addFeedIdsToGroups(setOf(g1), listOf("f1"))
 
     val oldUpdatedAt = database.feedQueries.feed("f1").executeAsOne().lastUpdatedAt
-    val groupBefore = repository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
+    val groupBefore = sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
     val f1 =
       Feed(
         id = "f1",
@@ -276,7 +161,7 @@ class SourcesCustomOrderTest {
         pinnedAt = null,
       )
 
-    repository.applySourcesTreeMutation(
+    sourceRepository.applySourcesTreeMutation(
       previousSortOrder = FeedsOrderBy.Custom,
       switchToCustomSort = true,
       visibleRootBefore = groupBefore,
@@ -286,7 +171,7 @@ class SourcesCustomOrderTest {
       groupMembershipChange = GroupMembershipMove(feedId = "f1", fromGroupId = g1, toGroupId = null),
     )
 
-    val afterRoot = repository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
+    val afterRoot = sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
     assertEquals(listOf(g1, "f1"), afterRoot.map { it.id })
     val newUpdatedAt = database.feedQueries.feed("f1").executeAsOne().lastUpdatedAt
     assertNotNull(newUpdatedAt)
@@ -331,14 +216,14 @@ class SourcesCustomOrderTest {
 
   @Test
   fun upsertGroupPreservesCustomPositionWhenPositionIsNullAndUpdatesWhenExplicit() = runTest {
-    val g1 = repository.createGroup("Tech")
+    val g1 = feedGroupRepository.createGroup("Tech")
     database.feedGroupQueries.updatePosition(
       position = 7.5,
       updatedAt = Instant.fromEpochMilliseconds(1000L),
       id = g1,
     )
 
-    repository.upsertGroup(
+    feedGroupRepository.upsertGroup(
       id = g1,
       name = "Tech Renamed",
       pinnedAt = null,
@@ -347,12 +232,12 @@ class SourcesCustomOrderTest {
       remoteId = "remote-1",
       position = null,
     )
-    val preserved = repository.feedGroupBlocking(g1)
+    val preserved = feedGroupRepository.feedGroupBlocking(g1)
     assertNotNull(preserved)
     assertEquals("Tech Renamed", preserved.name)
     assertEquals(7.5, preserved.position)
 
-    repository.upsertGroup(
+    feedGroupRepository.upsertGroup(
       id = g1,
       name = "Tech Renamed",
       pinnedAt = null,
@@ -361,7 +246,7 @@ class SourcesCustomOrderTest {
       remoteId = "remote-1",
       position = 42.0,
     )
-    val updated = repository.feedGroupBlocking(g1)
+    val updated = feedGroupRepository.feedGroupBlocking(g1)
     assertNotNull(updated)
     assertEquals(42.0, updated.position)
   }
@@ -369,10 +254,10 @@ class SourcesCustomOrderTest {
   @Test
   fun movingMultiGroupFeedBetweenGroupsPreservesOtherMembership() = runTest {
     insertFeed("f1", "Shared Feed", createdAtMs = 1000L, hasUnread = true)
-    val g1 = repository.createGroup("Group One")
-    val g2 = repository.createGroup("Group Two")
-    val g3 = repository.createGroup("Group Three")
-    repository.addFeedIdsToGroups(setOf(g1, g2), listOf("f1"))
+    val g1 = feedGroupRepository.createGroup("Group One")
+    val g2 = feedGroupRepository.createGroup("Group Two")
+    val g3 = feedGroupRepository.createGroup("Group Three")
+    feedGroupRepository.addFeedIdsToGroups(setOf(g1, g2), listOf("f1"))
 
     val f1 =
       Feed(
@@ -385,9 +270,9 @@ class SourcesCustomOrderTest {
         createdAt = Instant.fromEpochMilliseconds(1000L),
         pinnedAt = null,
       )
-    val rootBefore = repository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
+    val rootBefore = sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
 
-    repository.applySourcesTreeMutation(
+    sourceRepository.applySourcesTreeMutation(
       previousSortOrder = FeedsOrderBy.Custom,
       switchToCustomSort = false,
       visibleRootBefore = rootBefore,
@@ -410,9 +295,9 @@ class SourcesCustomOrderTest {
   fun movingMultiGroupFeedToRootWhileStillInAnotherGroupKeepsRootPositionUntouched() = runTest {
     insertFeed("f1", "Shared Feed", createdAtMs = 1000L, hasUnread = true)
     database.feedQueries.updatePositionOnly(position = 99.0, id = "f1")
-    val g1 = repository.createGroup("Group One")
-    val g2 = repository.createGroup("Group Two")
-    repository.addFeedIdsToGroups(setOf(g1, g2), listOf("f1"))
+    val g1 = feedGroupRepository.createGroup("Group One")
+    val g2 = feedGroupRepository.createGroup("Group Two")
+    feedGroupRepository.addFeedIdsToGroups(setOf(g1, g2), listOf("f1"))
 
     val f1 =
       Feed(
@@ -425,9 +310,9 @@ class SourcesCustomOrderTest {
         createdAt = Instant.fromEpochMilliseconds(1000L),
         pinnedAt = null,
       )
-    val rootBefore = repository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
+    val rootBefore = sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
 
-    repository.applySourcesTreeMutation(
+    sourceRepository.applySourcesTreeMutation(
       previousSortOrder = FeedsOrderBy.Custom,
       switchToCustomSort = false,
       visibleRootBefore = rootBefore,
@@ -485,21 +370,21 @@ class SourcesCustomOrderTest {
   fun ungroupingAndDeletingGroupAssignsDistinctTopLevelPositionsAndAllowsCustomReorder() = runTest {
     insertFeed("f1", "One", createdAtMs = 1000L, hasUnread = true)
     insertFeed("f2", "Two", createdAtMs = 2000L, hasUnread = true)
-    val g1 = repository.createGroup("Group One")
-    val g2 = repository.createGroup("Group Two")
-    repository.addFeedIdsToGroups(setOf(g1), listOf("f1"))
-    repository.addFeedIdsToGroups(setOf(g2), listOf("f2"))
+    val g1 = feedGroupRepository.createGroup("Group One")
+    val g2 = feedGroupRepository.createGroup("Group Two")
+    feedGroupRepository.addFeedIdsToGroups(setOf(g1), listOf("f1"))
+    feedGroupRepository.addFeedIdsToGroups(setOf(g2), listOf("f2"))
 
-    repository.removeFeedIdsFromGroups(setOf(g1), listOf("f1"))
-    val g2Model = repository.feedGroupBlocking(g2)!!
-    repository.markSourcesAsDeleted(setOf(g2Model))
+    feedGroupRepository.removeFeedIdsFromGroups(setOf(g1), listOf("f1"))
+    val g2Model = feedGroupRepository.feedGroupBlocking(g2)!!
+    sourceRepository.markSourcesAsDeleted(setOf(g2Model))
 
-    val beforeReorder = repository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
+    val beforeReorder = sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
     assertEquals(3, beforeReorder.map { it.position }.toSet().size)
     assertEquals(listOf("f2", "f1", g1), beforeReorder.map { it.id })
 
     val afterReorder = listOf(beforeReorder[2], beforeReorder[0], beforeReorder[1])
-    repository.applySourcesTreeMutation(
+    sourceRepository.applySourcesTreeMutation(
       previousSortOrder = FeedsOrderBy.Custom,
       switchToCustomSort = false,
       visibleRootBefore = beforeReorder,
@@ -509,7 +394,7 @@ class SourcesCustomOrderTest {
       groupMembershipChange = null,
     )
 
-    val persisted = repository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
+    val persisted = sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
     assertEquals(listOf(g1, "f2", "f1"), persisted.map { it.id })
   }
 
@@ -520,11 +405,12 @@ class SourcesCustomOrderTest {
     val oldUpdatedAtF1 = database.feedQueries.feed("f1").executeAsOne().lastUpdatedAt
     val oldUpdatedAtF2 = database.feedQueries.feed("f2").executeAsOne().lastUpdatedAt
 
-    val visibleBefore = repository.topLevelSources(orderBy = FeedsOrderBy.Alphabetical).first()
+    val visibleBefore =
+      sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Alphabetical).first()
     assertEquals(listOf("f2", "f1"), visibleBefore.map { it.id })
 
     val visibleAfter = listOf(visibleBefore[1], visibleBefore[0])
-    repository.applySourcesTreeMutation(
+    sourceRepository.applySourcesTreeMutation(
       previousSortOrder = FeedsOrderBy.Alphabetical,
       switchToCustomSort = true,
       visibleRootBefore = visibleBefore,
@@ -550,12 +436,14 @@ class SourcesCustomOrderTest {
     insertFeed("f3", "Delta", createdAtMs = 4000L, hasUnread = true)
 
     val visibleBeforeFirst =
-      repository.topLevelSources(orderBy = FeedsOrderBy.Alphabetical, unreadOnly = true).first()
+      sourceRepository
+        .topLevelSources(orderBy = FeedsOrderBy.Alphabetical, unreadOnly = true)
+        .first()
     assertEquals(listOf("f1", "f2", "f3"), visibleBeforeFirst.map { it.id })
 
     val optimisticAfterFirst =
       listOf(visibleBeforeFirst[1], visibleBeforeFirst[0], visibleBeforeFirst[2])
-    repository.applySourcesTreeMutation(
+    sourceRepository.applySourcesTreeMutation(
       previousSortOrder = FeedsOrderBy.Alphabetical,
       switchToCustomSort = true,
       visibleRootBefore = visibleBeforeFirst,
@@ -567,7 +455,7 @@ class SourcesCustomOrderTest {
 
     val optimisticAfterSecond =
       listOf(optimisticAfterFirst[0], optimisticAfterFirst[2], optimisticAfterFirst[1])
-    repository.applySourcesTreeMutation(
+    sourceRepository.applySourcesTreeMutation(
       previousSortOrder = FeedsOrderBy.Custom,
       switchToCustomSort = true,
       visibleRootBefore = optimisticAfterFirst,
@@ -578,7 +466,7 @@ class SourcesCustomOrderTest {
     )
 
     val allCustom =
-      repository.topLevelSources(orderBy = FeedsOrderBy.Custom, unreadOnly = false).first()
+      sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom, unreadOnly = false).first()
     assertEquals(listOf("f2", "f3", "fHidden", "f1"), allCustom.map { it.id })
   }
 
@@ -593,20 +481,22 @@ class SourcesCustomOrderTest {
 
     insertFeed("c1", "Child One", createdAtMs = 4000L, hasUnread = true)
     insertFeed("c2", "Child Two", createdAtMs = 5000L, hasUnread = true)
-    val g1 = repository.createGroup("Group One")
+    val g1 = feedGroupRepository.createGroup("Group One")
     database.feedGroupQueries.updatePositionOnly(position = 0.0, id = g1)
-    repository.replaceFeedsInGroup(g1, listOf("c1", "c2"))
+    feedGroupRepository.replaceFeedsInGroup(g1, listOf("c1", "c2"))
 
     val oldRoot1UpdatedAt = database.feedQueries.feed("root1").executeAsOne().lastUpdatedAt
     val oldRoot2UpdatedAt = database.feedQueries.feed("root2").executeAsOne().lastUpdatedAt
 
     val visibleRoot =
-      repository.topLevelSources(orderBy = FeedsOrderBy.Custom, unreadOnly = true).first()
+      sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom, unreadOnly = true).first()
     val groupFeedsBefore =
-      repository.feedsInGroups(groupIds = setOf(g1), orderBy = FeedsOrderBy.Custom).first()[g1]!!
+      sourceRepository
+        .feedsInGroups(groupIds = setOf(g1), orderBy = FeedsOrderBy.Custom)
+        .first()[g1]!!
     assertEquals(listOf("c1", "c2"), groupFeedsBefore.map { it.id })
 
-    repository.applySourcesTreeMutation(
+    sourceRepository.applySourcesTreeMutation(
       previousSortOrder = FeedsOrderBy.Custom,
       switchToCustomSort = true,
       visibleRootBefore = visibleRoot,
@@ -617,7 +507,9 @@ class SourcesCustomOrderTest {
     )
 
     val groupFeedsAfter =
-      repository.feedsInGroups(groupIds = setOf(g1), orderBy = FeedsOrderBy.Custom).first()[g1]!!
+      sourceRepository
+        .feedsInGroups(groupIds = setOf(g1), orderBy = FeedsOrderBy.Custom)
+        .first()[g1]!!
     assertEquals(listOf("c2", "c1"), groupFeedsAfter.map { it.id })
     assertEquals(0.0, database.feedQueries.feed("root1").executeAsOne().position)
     assertEquals(0.0, database.feedQueries.feed("rootHidden").executeAsOne().position)
@@ -632,20 +524,22 @@ class SourcesCustomOrderTest {
       insertFeed("f1", "One", createdAtMs = 1000L, hasUnread = true)
       insertFeed("f2", "Two", createdAtMs = 2000L, hasUnread = true)
       insertFeed("f3", "Three", createdAtMs = 3000L, hasUnread = true)
-      val g1 = repository.createGroup("Group One")
-      val g2 = repository.createGroup("Group Two")
-      repository.replaceFeedsInGroup(g1, listOf("f1", "f2", "f3"))
+      val g1 = feedGroupRepository.createGroup("Group One")
+      val g2 = feedGroupRepository.createGroup("Group Two")
+      feedGroupRepository.replaceFeedsInGroup(g1, listOf("f1", "f2", "f3"))
 
-      repository.addFeedIdsToGroups(groupIds = setOf(g1, g2), feedIds = listOf("f2"))
+      feedGroupRepository.addFeedIdsToGroups(groupIds = setOf(g1, g2), feedIds = listOf("f2"))
 
       val g1Feeds =
-        repository.feedsInGroups(groupIds = setOf(g1), orderBy = FeedsOrderBy.Custom).first()[g1]!!
+        sourceRepository
+          .feedsInGroups(groupIds = setOf(g1), orderBy = FeedsOrderBy.Custom)
+          .first()[g1]!!
       assertEquals(listOf("f1", "f2", "f3"), g1Feeds.map { it.id })
 
       val oldUpdatedAt = database.feedQueries.feed("f2").executeAsOne().lastUpdatedAt
-      repository.addFeedIdsToGroups(groupIds = emptySet(), feedIds = listOf("f2"))
+      feedGroupRepository.addFeedIdsToGroups(groupIds = emptySet(), feedIds = listOf("f2"))
 
-      val topLevel = repository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
+      val topLevel = sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first()
       assertEquals("f2", topLevel.first().id)
       assertEquals(topLevel.size, topLevel.map { it.position }.toSet().size)
       val newUpdatedAt = database.feedQueries.feed("f2").executeAsOne().lastUpdatedAt

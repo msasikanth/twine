@@ -20,17 +20,24 @@ package dev.sasikanth.rss.reader.data.repository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import me.tatarka.inject.annotations.Inject
 
 @Inject
 @AppScope
 class ObservableSelectedPost {
 
+  private val tokenCounter = MutableStateFlow(0L)
   private val _selectedPost = MutableStateFlow<SelectedPost?>(null)
   val selectedPost: StateFlow<SelectedPost?> = _selectedPost
 
-  fun updateSelectedPost(index: Int, postId: String?, scrollOffset: Int? = null) {
-    _selectedPost.value = SelectedPost(index, postId, scrollOffset)
+  fun updateSelectedPost(index: Int, postId: String?) {
+    if (postId == null) {
+      clear()
+      return
+    }
+    val nextToken = tokenCounter.getAndUpdate { it + 1L } + 1L
+    _selectedPost.value = SelectedPost(index = index, id = postId, token = nextToken)
   }
 
   fun clear() {
@@ -39,7 +46,8 @@ class ObservableSelectedPost {
 }
 
 /**
- * [index] is in home list order: featured pager pages first, then list posts. [scrollOffset] is the
- * anchor item's saved pixel offset; null when the selection came from the reader.
+ * Reader-to-Home post handoff event. [index] is in home list order: featured pager pages first,
+ * then list posts. [token] increases monotonically for every published handoff so consumers can
+ * handle each swipe exactly once.
  */
-data class SelectedPost(val index: Int, val id: String?, val scrollOffset: Int? = null)
+data class SelectedPost(val index: Int, val id: String?, val token: Long = 0L)

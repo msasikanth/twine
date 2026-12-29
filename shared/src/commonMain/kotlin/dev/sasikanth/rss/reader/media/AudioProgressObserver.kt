@@ -21,7 +21,6 @@ import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -56,7 +55,6 @@ internal constructor(
   constructor(
     audioPlayer: AudioPlayer,
     postRepository: PostRepository,
-    rssRepository: RssRepository,
     settingsRepository: SettingsRepository,
     audioDownloadManager: AudioDownloadManager,
     dispatchersProvider: DispatchersProvider,
@@ -74,7 +72,7 @@ internal constructor(
     markPostAsRead = { postId ->
       val post = postRepository.postOrNull(postId)
       if (post != null && !post.read) {
-        rssRepository.updatePostReadStatus(read = true, id = postId)
+        postRepository.updatePostReadStatus(read = true, id = postId)
       }
     },
     autoDeletePlayedDownloads = settingsRepository.autoDeletePlayedAudioDownloads,

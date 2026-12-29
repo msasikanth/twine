@@ -75,7 +75,7 @@ class AddFeedViewModelTest {
       assertTrue(addedFeed.enableNotifications)
       assertFalse(state.globalNotificationsEnabled && addedFeed.enableNotifications)
 
-      val storedFeed = env.appComponent.rssRepository.feedBlocking(addedFeed.id)
+      val storedFeed = env.appComponent.feedRepository.feedWithUnreadCountBlocking(addedFeed.id)
       assertTrue(storedFeed.enableNotifications)
       assertEquals(0, env.notifier.permissionRequests)
     }
@@ -101,7 +101,9 @@ class AddFeedViewModelTest {
 
       awaitUntil("addedFeed notifications toggled off") {
         viewModel.state.value.addedFeed?.enableNotifications == false &&
-          !env.appComponent.rssRepository.feedBlocking(initialAddedFeed.id).enableNotifications
+          !env.appComponent.feedRepository
+            .feedWithUnreadCountBlocking(initialAddedFeed.id)
+            .enableNotifications
       }
 
       assertTrue(env.appComponent.settingsRepository.enableNotifications.first())
@@ -113,7 +115,7 @@ class AddFeedViewModelTest {
   fun togglingNotificationsOnWithGlobalOffAndPermissionGrantedEnablesGlobalAndSelectedFeedOnly() =
     withTestEnvironment(permissionGranted = true) { env ->
       val existingFeedId =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Existing Feed",
@@ -141,15 +143,23 @@ class AddFeedViewModelTest {
       }
 
       assertEquals(1, env.notifier.permissionRequests)
-      assertFalse(env.appComponent.rssRepository.feedBlocking(existingFeedId).enableNotifications)
-      assertTrue(env.appComponent.rssRepository.feedBlocking(addedFeed.id).enableNotifications)
+      assertFalse(
+        env.appComponent.feedRepository
+          .feedWithUnreadCountBlocking(existingFeedId)
+          .enableNotifications
+      )
+      assertTrue(
+        env.appComponent.feedRepository
+          .feedWithUnreadCountBlocking(addedFeed.id)
+          .enableNotifications
+      )
     }
 
   @Test
   fun togglingNotificationsOnWithGlobalOffAndPermissionDeniedLeavesNotificationsOff() =
     withTestEnvironment(permissionGranted = false) { env ->
       val existingFeedId =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Existing Feed",
@@ -179,8 +189,16 @@ class AddFeedViewModelTest {
         state.globalNotificationsEnabled && assertNotNull(state.addedFeed).enableNotifications
       )
       assertFalse(env.appComponent.settingsRepository.enableNotifications.first())
-      assertTrue(env.appComponent.rssRepository.feedBlocking(existingFeedId).enableNotifications)
-      assertTrue(env.appComponent.rssRepository.feedBlocking(addedFeed.id).enableNotifications)
+      assertTrue(
+        env.appComponent.feedRepository
+          .feedWithUnreadCountBlocking(existingFeedId)
+          .enableNotifications
+      )
+      assertTrue(
+        env.appComponent.feedRepository
+          .feedWithUnreadCountBlocking(addedFeed.id)
+          .enableNotifications
+      )
     }
 
   private fun withTestEnvironment(
@@ -204,7 +222,8 @@ class AddFeedViewModelTest {
           notifier = notifier,
           createViewModel = {
             AddFeedViewModel(
-                rssRepository = appComponent.rssRepository,
+                feedRepository = appComponent.feedRepository,
+                feedGroupRepository = appComponent.feedGroupRepository,
                 feedFetcher = feedFetcher,
                 syncCoordinator = appComponent.syncCoordinator,
                 settingsRepository = appComponent.settingsRepository,

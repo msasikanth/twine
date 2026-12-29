@@ -26,9 +26,11 @@ import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetchResult
 import dev.sasikanth.rss.reader.core.network.fetcher.FeedFetcher
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.FeedSyncMetadataUpdate
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.sync.local.HostRateLimiter
 import dev.sasikanth.rss.reader.data.utils.Constants.BACKUP_FILE_EXTENSION
 import dev.sasikanth.rss.reader.data.utils.Constants.BACKUP_FILE_NAME
@@ -73,7 +75,9 @@ import me.tatarka.inject.annotations.Inject
 class OpmlManager(
   private val dispatchersProvider: DispatchersProvider,
   private val sourcesOpml: SourcesOpml,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val feedGroupRepository: FeedGroupRepository,
+  private val sourceRepository: SourceRepository,
   private val feedFetcher: FeedFetcher,
   private val settingsRepository: SettingsRepository,
   private val widgetUpdater: WidgetUpdater,
@@ -148,12 +152,12 @@ class OpmlManager(
             val (initialFeedLinks, initialGroupIds) =
               withContext(dispatchersProvider.databaseRead) {
                 val links =
-                  rssRepository
+                  feedRepository
                     .allFeedsBlocking()
                     .filterNot { it.isDeleted }
                     .map { it.link }
                     .toSet()
-                val groupIds = rssRepository.allFeedGroupsBlocking().map { it.id }.toSet()
+                val groupIds = feedGroupRepository.allFeedGroupsBlocking().map { it.id }.toSet()
                 links to groupIds
               }
             feedLinksBeforeImport = initialFeedLinks
@@ -200,8 +204,9 @@ class OpmlManager(
           .async(dispatchersProvider.io) {
             val (feeds, feedGroups) =
               withContext(dispatchersProvider.databaseRead) {
-                val activeFeeds = rssRepository.allFeedsBlocking().filterNot { it.isDeleted }
-                val activeGroups = rssRepository.allFeedGroupsBlocking().filterNot { it.isDeleted }
+                val activeFeeds = feedRepository.allFeedsBlocking().filterNot { it.isDeleted }
+                val activeGroups =
+                  feedGroupRepository.allFeedGroupsBlocking().filterNot { it.isDeleted }
                 activeFeeds to activeGroups
               }
             withContext(dispatchersProvider.default) {
@@ -286,16 +291,18 @@ class OpmlManager(
       val importedSources =
         withContext(dispatchersProvider.databaseRead) {
           val importedFeeds =
-            rssRepository.allFeedsBlocking().filterNot {
+            feedRepository.allFeedsBlocking().filterNot {
               it.isDeleted || feedLinksBeforeImport.contains(it.link)
             }
           val importedGroups =
-            rssRepository.allFeedGroupsBlocking().filterNot { groupIdsBeforeImport.contains(it.id) }
+            feedGroupRepository.allFeedGroupsBlocking().filterNot {
+              groupIdsBeforeImport.contains(it.id)
+            }
           (importedFeeds + importedGroups).toSet()
         }
 
       if (importedSources.isNotEmpty()) {
-        rssRepository.deleteSources(importedSources)
+        sourceRepository.deleteSources(importedSources)
       }
     }
 
@@ -345,10 +352,10 @@ class OpmlManager(
               totalFeedsCount = totalSourcesCount,
             )
             .filterNotNull()
-        val groupId = rssRepository.createGroup(source.title)
+        val groupId = feedGroupRepository.createGroup(source.title)
         topLevelByIndex[originalIndex] = SourceType.FeedGroup to groupId
         if (feedIds.isNotEmpty()) {
-          rssRepository.addFeedIdsToGroups(groupIds = setOf(groupId), feedIds = feedIds)
+          feedGroupRepository.addFeedIdsToGroups(groupIds = setOf(groupId), feedIds = feedIds)
           orderedGroupFeeds[groupId] = feedIds
         }
       }
@@ -356,7 +363,7 @@ class OpmlManager(
 
     val orderedTopLevel = topLevelByIndex.entries.sortedBy { it.key }.map { it.value }
     if (orderedTopLevel.isNotEmpty() || orderedGroupFeeds.isNotEmpty()) {
-      rssRepository.applyImportedSourcesOrder(
+      sourceRepository.applyImportedSourcesOrder(
         topLevelSources = orderedTopLevel,
         groupFeeds = orderedGroupFeeds,
       )
@@ -395,7 +402,7 @@ class OpmlManager(
     }
 
     if (deferredMetadataUpdates.isNotEmpty()) {
-      rssRepository.applyFeedsSyncMetadata(deferredMetadataUpdates)
+      feedRepository.applyFeedsSyncMetadata(deferredMetadataUpdates)
     }
 
     return acc.toList()
@@ -425,7 +432,7 @@ class OpmlManager(
             posts = emptyFlow(),
           )
         val stubFeedId =
-          rssRepository.upsertFeedWithPosts(
+          feedRepository.upsertFeedWithPosts(
             feedPayload = stubPayload,
             title = feed.title,
             showWebsiteFavIcon = !UrlUtils.prefersFeedProvidedIcon(feed.link),
@@ -447,7 +454,7 @@ class OpmlManager(
     }
 
     val feedId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload = feedFetcherResult.feedPayload,
         title = feed.title,
         showWebsiteFavIcon = !UrlUtils.prefersFeedProvidedIcon(feedFetcherResult.feedPayload.link),

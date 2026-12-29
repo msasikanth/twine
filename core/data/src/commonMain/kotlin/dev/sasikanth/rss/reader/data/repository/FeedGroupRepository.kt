@@ -24,7 +24,9 @@ import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedGroupQueries
+import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
+import dev.sasikanth.rss.reader.data.database.SourceQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.data.utils.mapToFeedShowFavIconSettings
@@ -43,7 +45,10 @@ import me.tatarka.inject.annotations.Inject
 class FeedGroupRepository(
   private val feedGroupQueries: FeedGroupQueries,
   private val feedGroupFeedQueries: FeedGroupFeedQueries,
+  private val feedQueries: FeedQueries,
+  private val sourceQueries: SourceQueries,
   private val transactionRunner: TransactionRunner,
+  private val blockedWordsEvaluator: BlockedWordsEvaluator,
   private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
 ) {
@@ -204,18 +209,128 @@ class FeedGroupRepository(
   }
 
   suspend fun replaceFeedsInGroup(groupId: String, feedIds: List<String>) {
+    val feedIdsSnapshot = feedIds.toList()
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
+        val previousFeedIds =
+          feedGroupFeedQueries
+            .feedIdsForGroups(groupIds = listOf(groupId))
+            .executeAsList()
+            .mapNotNull { it.feedId }
         feedGroupFeedQueries.removeAllFeedsFromGroup(groupId)
-        feedIds.forEachIndexed { index, feedId ->
+        feedIdsSnapshot.forEachIndexed { index, feedId ->
           feedGroupFeedQueries.upsertFeedInGroup(
             feedGroupId = groupId,
             feedId = feedId,
             position = index.toDouble(),
           )
         }
+        blockedWordsEvaluator.reconcileGroupMembershipChange(
+          affectedFeedIds = previousFeedIds + feedIdsSnapshot,
+          affectedGroupIds = listOf(groupId),
+        )
       }
     }
+    widgetUpdater.updateUnreadWidget()
+  }
+
+  suspend fun addFeedIdsToGroups(groupIds: Set<String>, feedIds: List<String>) {
+    val groupIdsSnapshot = groupIds.toList()
+    val targetGroupIdSet = groupIdsSnapshot.toSet()
+    val feedIdsSnapshot = feedIds.toList()
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        val now = Clock.System.now()
+        val affectedGroupIds = mutableSetOf<String>().apply { addAll(groupIdsSnapshot) }
+        var nextTopPosition =
+          if (targetGroupIdSet.isEmpty()) {
+            (sourceQueries.minTopLevelPosition().executeAsOneOrNull()?.MIN ?: 1.0) - 1.0
+          } else {
+            0.0
+          }
+        val previouslyActiveGroupedFeedIds = mutableSetOf<String>()
+
+        feedIdsSnapshot.forEach { feedId ->
+          if (
+            targetGroupIdSet.isEmpty() &&
+              feedGroupFeedQueries.activeGroupIdsForFeed(feedId).executeAsList().isNotEmpty()
+          ) {
+            previouslyActiveGroupedFeedIds.add(feedId)
+          }
+          val currentGroupIds =
+            feedGroupFeedQueries.groupIdsForFeed(feedId).executeAsList().mapNotNull {
+              it.feedGroupId
+            }
+
+          currentGroupIds.forEach { currentGroupId ->
+            if (currentGroupId !in targetGroupIdSet) {
+              feedGroupFeedQueries.removeFeedFromGroup(
+                feedId = feedId,
+                feedGroupId = currentGroupId,
+              )
+              feedGroupQueries.updateUpdatedAt(now, currentGroupId)
+              affectedGroupIds.add(currentGroupId)
+            }
+          }
+        }
+
+        groupIdsSnapshot.forEach { groupId ->
+          feedIdsSnapshot.forEach { feedId ->
+            feedGroupFeedQueries.addFeedToGroup(feedGroupId = groupId, feedId = feedId)
+          }
+          feedGroupQueries.updateUpdatedAt(now, groupId)
+        }
+
+        feedIdsSnapshot.forEach { feedId ->
+          if (
+            feedId in previouslyActiveGroupedFeedIds &&
+              feedGroupFeedQueries.activeGroupIdsForFeed(feedId).executeAsList().isEmpty()
+          ) {
+            feedQueries.updatePosition(position = nextTopPosition, lastUpdatedAt = now, id = feedId)
+            nextTopPosition -= 1.0
+          } else {
+            feedQueries.updateLastUpdatedAt(lastUpdatedAt = now, id = feedId)
+          }
+        }
+
+        blockedWordsEvaluator.reconcileGroupMembershipChange(
+          affectedFeedIds = feedIdsSnapshot,
+          affectedGroupIds = affectedGroupIds,
+        )
+      }
+    }
+    widgetUpdater.updateUnreadWidget()
+  }
+
+  suspend fun removeFeedIdsFromGroups(groupIds: Set<String>, feedIds: List<String>) {
+    val groupIdsSnapshot = groupIds.toList()
+    val feedIdsSnapshot = feedIds.toList()
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        val now = Clock.System.now()
+        var nextTopPosition =
+          (sourceQueries.minTopLevelPosition().executeAsOneOrNull()?.MIN ?: 1.0) - 1.0
+        groupIdsSnapshot.forEach { groupId ->
+          feedIdsSnapshot.forEach { feedId ->
+            feedGroupFeedQueries.removeFeedFromGroup(feedId = feedId, feedGroupId = groupId)
+          }
+          feedGroupQueries.updateUpdatedAt(now, groupId)
+        }
+        feedIdsSnapshot.forEach { feedId ->
+          if (feedGroupFeedQueries.activeGroupIdsForFeed(feedId).executeAsList().isEmpty()) {
+            feedQueries.updatePosition(position = nextTopPosition, lastUpdatedAt = now, id = feedId)
+            nextTopPosition -= 1.0
+          } else {
+            feedQueries.updateLastUpdatedAt(lastUpdatedAt = now, id = feedId)
+          }
+        }
+        blockedWordsEvaluator.reconcileGroupMembershipChange(
+          affectedFeedIds = feedIdsSnapshot,
+          affectedGroupIds = groupIdsSnapshot,
+        )
+      }
+    }
+    widgetUpdater.updateUnreadWidget()
   }
 
   suspend fun groupIdsForFeed(feedId: String): List<String> {

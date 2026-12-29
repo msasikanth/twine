@@ -17,7 +17,7 @@
 
 package dev.sasikanth.rss.reader.notifications
 
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.initializers.Initializer
@@ -38,7 +38,7 @@ import platform.Foundation.NSBundle
 @Inject
 @AppScope
 class IosUnreadBadgeInitializer(
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
   private val settingsRepository: SettingsRepository,
   dispatchersProvider: DispatchersProvider,
 ) : Initializer {
@@ -52,7 +52,7 @@ class IosUnreadBadgeInitializer(
     if (isObserving) return
     isObserving = true
 
-    combine(settingsRepository.enableNotifications, rssRepository.unreadPostsCount()) {
+    combine(settingsRepository.enableNotifications, postRepository.unreadPostsCount()) {
         enabled,
         count ->
         enabled to count
@@ -69,7 +69,7 @@ class IosUnreadBadgeInitializer(
   suspend fun refreshBadgeNow() {
     badgeMutex.withLock {
       val enabled = settingsRepository.enableNotifications.first()
-      val count = rssRepository.unreadPostsCount().first()
+      val count = postRepository.unreadPostsCount().first()
       IosUnreadBadgeUpdater.update(unreadCount = count, notificationsEnabled = enabled)
     }
   }

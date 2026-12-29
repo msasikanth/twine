@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.feeds.ui.common
 
+import androidx.compose.ui.graphics.Color
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
@@ -785,5 +786,273 @@ class SourcesTreeReorderTest {
         isDraggingFeed = true,
       )
     assertEquals("Group:g1", aboveCollapsingGroup)
+  }
+
+  @Test
+  fun canPinDraggedSourceAllowsUnpinnedFeedAndGroupEvenWhenOthersArePinned() {
+    val unpinnedFeed = feed("f1")
+    val pinnedFeed = feed("f2").copy(pinnedAt = now)
+    val unpinnedGroup = group("g1")
+    val pinnedGroup = group("g2").copy(pinnedAt = now)
+    val existingPinnedIds = setOf("existing", "f2")
+
+    assertTrue(
+      canPinDraggedSource(
+        canDropOnPinned = true,
+        draggedSource = unpinnedFeed,
+        pinnedSourceIds = existingPinnedIds,
+      )
+    )
+    assertTrue(
+      canPinDraggedSource(
+        canDropOnPinned = true,
+        draggedSource = unpinnedGroup,
+        pinnedSourceIds = existingPinnedIds,
+      )
+    )
+    assertFalse(
+      canPinDraggedSource(
+        canDropOnPinned = true,
+        draggedSource = pinnedFeed,
+        pinnedSourceIds = emptySet(),
+      )
+    )
+    assertFalse(
+      canPinDraggedSource(
+        canDropOnPinned = true,
+        draggedSource = pinnedGroup,
+        pinnedSourceIds = emptySet(),
+      )
+    )
+    assertFalse(
+      canPinDraggedSource(
+        canDropOnPinned = true,
+        draggedSource = unpinnedFeed,
+        pinnedSourceIds = setOf("f1"),
+      )
+    )
+    assertFalse(
+      canPinDraggedSource(
+        canDropOnPinned = false,
+        draggedSource = unpinnedFeed,
+        pinnedSourceIds = emptySet(),
+      )
+    )
+    assertFalse(
+      canPinDraggedSource(
+        canDropOnPinned = true,
+        draggedSource = null,
+        pinnedSourceIds = emptySet(),
+      )
+    )
+  }
+
+  @Test
+  fun isHoveringPinnedDropTargetChecksBoundsAndFlag() {
+    val visibleItems =
+      listOf(
+        VisibleSourceItem(key = PinnedSourcesRowKey, offset = 100f, size = 80f),
+        VisibleSourceItem(key = "Feed:f1", offset = 220f, size = 48f),
+      )
+
+    assertTrue(
+      isHoveringPinnedDropTarget(
+        visibleItems = visibleItems,
+        draggedCenterY = 140f,
+        canDropOnPinned = true,
+      )
+    )
+    assertFalse(
+      isHoveringPinnedDropTarget(
+        visibleItems = visibleItems,
+        draggedCenterY = 99f,
+        canDropOnPinned = true,
+      )
+    )
+    assertFalse(
+      isHoveringPinnedDropTarget(
+        visibleItems = visibleItems,
+        draggedCenterY = 181f,
+        canDropOnPinned = true,
+      )
+    )
+    assertFalse(
+      isHoveringPinnedDropTarget(
+        visibleItems = visibleItems,
+        draggedCenterY = 140f,
+        canDropOnPinned = false,
+      )
+    )
+    assertFalse(
+      isHoveringPinnedDropTarget(
+        visibleItems = listOf(VisibleSourceItem(key = "Feed:f1", offset = 220f, size = 48f)),
+        draggedCenterY = 140f,
+        canDropOnPinned = true,
+      )
+    )
+  }
+
+  @Test
+  fun resolveAutoScrollTopBoundaryKeyIncludesPinnedRowWhenEnabled() {
+    val f1 = feed("f1")
+    val slots = listOf(DrawerSourceSlot.RootFeed(f1))
+
+    assertEquals(
+      PinnedSourcesRowKey,
+      resolveAutoScrollTopBoundaryKey(slots = slots, canDropOnPinned = true),
+    )
+    assertEquals("Feed:f1", resolveAutoScrollTopBoundaryKey(slots = slots, canDropOnPinned = false))
+    assertNull(resolveAutoScrollTopBoundaryKey(slots = emptyList(), canDropOnPinned = false))
+  }
+
+  @Test
+  fun resolveContentViewportStartAccountsForTopContentPadding() {
+    assertEquals(
+      0f,
+      resolveContentViewportStart(viewportStartOffset = -144, beforeContentPadding = 144),
+    )
+    assertEquals(0f, resolveContentViewportStart(viewportStartOffset = 0, beforeContentPadding = 0))
+  }
+
+  @Test
+  fun isAboveSourcesReorderZoneGuardsOvershootAndSearchBarGap() {
+    val visibleItems =
+      listOf(
+        VisibleSourceItem(key = PinnedSourcesRowKey, offset = 100f, size = 80f),
+        VisibleSourceItem(key = FeedsSearchBarKey, offset = 180f, size = 64f),
+        VisibleSourceItem(key = "Feed:f1", offset = 244f, size = 48f),
+      )
+
+    assertTrue(
+      isAboveSourcesReorderZone(
+        visibleItems = visibleItems,
+        draggedCenterY = 99f,
+        suppressSearchBarZone = false,
+      )
+    )
+    assertFalse(
+      isAboveSourcesReorderZone(
+        visibleItems = visibleItems,
+        draggedCenterY = 200f,
+        suppressSearchBarZone = false,
+      )
+    )
+    assertTrue(
+      isAboveSourcesReorderZone(
+        visibleItems = visibleItems,
+        draggedCenterY = 200f,
+        suppressSearchBarZone = true,
+      )
+    )
+    assertFalse(
+      isAboveSourcesReorderZone(
+        visibleItems = visibleItems,
+        draggedCenterY = 250f,
+        suppressSearchBarZone = true,
+      )
+    )
+  }
+
+  @Test
+  fun isDraggedSlotExpectedVisibleDetectsRevertedOffscreenSlot() {
+    val slots = (0..10).map { DrawerSourceSlot.RootFeed(feed("f$it")) }
+
+    assertFalse(
+      isDraggedSlotExpectedVisible(
+        activeKey = "Feed:f10",
+        currentSlots = slots,
+        visibleItemKeys = setOf("Feed:f10", "Feed:f0", "Feed:f1", "Feed:f2"),
+      )
+    )
+    assertTrue(
+      isDraggedSlotExpectedVisible(
+        activeKey = "Feed:f3",
+        currentSlots = slots,
+        visibleItemKeys = setOf("Feed:f3", "Feed:f0", "Feed:f1", "Feed:f2"),
+      )
+    )
+    assertTrue(
+      isDraggedSlotExpectedVisible(
+        activeKey = "Feed:f0",
+        currentSlots = listOf(DrawerSourceSlot.RootFeed(feed("f0"))),
+        visibleItemKeys = setOf("Feed:f0"),
+      )
+    )
+  }
+
+  @Test
+  fun shouldShowDraggedSlotPlaceholderHidesWhileHoveringDropGroupTarget() {
+    assertTrue(
+      shouldShowDraggedSlotPlaceholder(isActivelyDragging = true, hoveredDropGroupId = null)
+    )
+    assertFalse(
+      shouldShowDraggedSlotPlaceholder(isActivelyDragging = true, hoveredDropGroupId = "g1")
+    )
+    assertFalse(
+      shouldShowDraggedSlotPlaceholder(isActivelyDragging = false, hoveredDropGroupId = null)
+    )
+  }
+
+  @Test
+  fun shouldShowPinnedSourcesRowRespectsPlaceholderAndCount() {
+    assertFalse(shouldShowPinnedSourcesRow(showEmptyPlaceholder = false, pinnedSourcesCount = 0))
+    assertTrue(shouldShowPinnedSourcesRow(showEmptyPlaceholder = true, pinnedSourcesCount = 0))
+    assertTrue(shouldShowPinnedSourcesRow(showEmptyPlaceholder = false, pinnedSourcesCount = 1))
+    assertTrue(shouldShowPinnedSourcesRow(showEmptyPlaceholder = true, pinnedSourcesCount = 2))
+  }
+
+  @Test
+  fun resolveDashedPlaceholderColorsAdaptsAcrossThemesAndHighlight() {
+    val onSurface = Color.White
+    val outline = Color.LightGray
+    val outlineVariant = Color.DarkGray
+
+    val lightColors =
+      resolveDashedPlaceholderColors(
+        settledOnSurface = onSurface,
+        outline = outline,
+        outlineVariant = outlineVariant,
+        isDark = false,
+        isAmoled = false,
+        isHighlighted = false,
+      )
+    assertEquals(onSurface.copy(alpha = 0.05f), lightColors.containerColor)
+    assertEquals(outlineVariant, lightColors.borderColor)
+
+    val darkColors =
+      resolveDashedPlaceholderColors(
+        settledOnSurface = onSurface,
+        outline = outline,
+        outlineVariant = outlineVariant,
+        isDark = true,
+        isAmoled = false,
+        isHighlighted = false,
+      )
+    assertEquals(Color.Black.copy(alpha = 0.28f), darkColors.containerColor)
+    assertEquals(outlineVariant, darkColors.borderColor)
+
+    val amoledColors =
+      resolveDashedPlaceholderColors(
+        settledOnSurface = onSurface,
+        outline = outline,
+        outlineVariant = outlineVariant,
+        isDark = true,
+        isAmoled = true,
+        isHighlighted = false,
+      )
+    assertEquals(onSurface.copy(alpha = 0.05f), amoledColors.containerColor)
+    assertEquals(outlineVariant, amoledColors.borderColor)
+
+    val highlightedColors =
+      resolveDashedPlaceholderColors(
+        settledOnSurface = onSurface,
+        outline = outline,
+        outlineVariant = outlineVariant,
+        isDark = true,
+        isAmoled = false,
+        isHighlighted = true,
+      )
+    assertEquals(onSurface.copy(alpha = 0.12f), highlightedColors.containerColor)
+    assertEquals(outline, highlightedColors.borderColor)
   }
 }

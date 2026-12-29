@@ -27,8 +27,6 @@ import dev.sasikanth.rss.reader.core.model.local.BlockedWord
 import dev.sasikanth.rss.reader.core.model.local.BlockedWordTarget
 import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
 import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
-import dev.sasikanth.rss.reader.data.database.PostQueries
-import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.sync.BlockedWordSyncEntity
 import dev.sasikanth.rss.reader.data.utils.decodeBlockedWordTargets
@@ -53,19 +51,11 @@ data class FeedContentFiltersSummary(val totalActiveCount: Int = 0, val scopedCo
 class BlockedWordsRepository(
   private val transactionRunner: TransactionRunner,
   private val blockedWordsQueries: BlockedWordsQueries,
-  private val postQueries: PostQueries,
-  private val postSearchFTSQueries: PostSearchFTSQueries,
   private val feedGroupFeedQueries: FeedGroupFeedQueries,
+  private val blockedWordsEvaluator: BlockedWordsEvaluator,
   private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
 ) {
-  private val evaluator =
-    BlockedWordsEvaluator(
-      blockedWordsQueries = blockedWordsQueries,
-      postQueries = postQueries,
-      postSearchFTSQueries = postSearchFTSQueries,
-      feedGroupFeedQueries = feedGroupFeedQueries,
-    )
 
   suspend fun addWord(word: String) {
     saveFilter(
@@ -104,7 +94,7 @@ class BlockedWordsRepository(
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
         val now = Clock.System.now()
-        val activeRules = evaluator.loadActiveRules()
+        val activeRules = blockedWordsEvaluator.loadActiveRules()
         val existingRule = if (id != null) activeRules.firstOrNull { it.id == id } else null
 
         val normalizedFeedIds: Set<String>
@@ -123,7 +113,7 @@ class BlockedWordsRepository(
                 id = id.toString(),
                 updatedAt = monotonicUpdatedAt(now, existingUpdatedAt),
               )
-              evaluator.reconcileAllPosts()
+              blockedWordsEvaluator.reconcileAllPosts()
               shouldUpdateWidget = true
             }
             return@invoke
@@ -208,7 +198,7 @@ class BlockedWordsRepository(
               duplicateRule?.updatedAt,
             ),
         )
-        evaluator.reconcileAllPosts()
+        blockedWordsEvaluator.reconcileAllPosts()
         shouldUpdateWidget = true
       }
     }
@@ -226,7 +216,7 @@ class BlockedWordsRepository(
           id = id.toString(),
           updatedAt = monotonicUpdatedAt(Clock.System.now(), existingUpdatedAt),
         )
-        evaluator.reconcileAllPosts()
+        blockedWordsEvaluator.reconcileAllPosts()
       }
     }
     widgetUpdater.updateUnreadWidget()
@@ -274,7 +264,7 @@ class BlockedWordsRepository(
 
   suspend fun reconcileBlockedWords() {
     withContext(dispatchersProvider.databaseWrite) {
-      transactionRunner.invoke { evaluator.reconcileAllPosts() }
+      transactionRunner.invoke { blockedWordsEvaluator.reconcileAllPosts() }
     }
     widgetUpdater.updateUnreadWidget()
   }
@@ -283,7 +273,9 @@ class BlockedWordsRepository(
     if (postIds.isEmpty()) return
     var didChangeVisibility = false
     withContext(dispatchersProvider.databaseWrite) {
-      transactionRunner.invoke { didChangeVisibility = evaluator.reconcilePostIds(postIds) }
+      transactionRunner.invoke {
+        didChangeVisibility = blockedWordsEvaluator.reconcilePostIds(postIds)
+      }
     }
     if (didChangeVisibility) {
       widgetUpdater.updateUnreadWidget()
@@ -298,7 +290,10 @@ class BlockedWordsRepository(
     withContext(dispatchersProvider.databaseWrite) {
       transactionRunner.invoke {
         val rulesBefore =
-          evaluator.loadActiveRules().map { it.copy(updatedAt = Instant.DISTANT_PAST) }.toSet()
+          blockedWordsEvaluator
+            .loadActiveRules()
+            .map { it.copy(updatedAt = Instant.DISTANT_PAST) }
+            .toSet()
         blockedWords.forEach { blockedWord ->
           val effectiveTargets = blockedWord.targets.ifEmpty { BlockedWordTarget.DEFAULT }
           val effectiveFeedIds = if (blockedWord.isGlobal) emptySet() else blockedWord.feedIds
@@ -315,11 +310,14 @@ class BlockedWordsRepository(
             groupIds = encodeScopeIds(effectiveGroupIds),
           )
         }
-        evaluator.pruneInactiveSources(now = Clock.System.now())
+        blockedWordsEvaluator.pruneInactiveSources(now = Clock.System.now())
         val rulesAfter =
-          evaluator.loadActiveRules().map { it.copy(updatedAt = Instant.DISTANT_PAST) }.toSet()
+          blockedWordsEvaluator
+            .loadActiveRules()
+            .map { it.copy(updatedAt = Instant.DISTANT_PAST) }
+            .toSet()
         if (forceReconcile || rulesBefore != rulesAfter) {
-          evaluator.reconcileAllPosts()
+          blockedWordsEvaluator.reconcileAllPosts()
           didReconcile = true
         }
       }

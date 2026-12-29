@@ -18,7 +18,7 @@
 package dev.sasikanth.rss.reader.data.sync.utils
 
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.notifications.Notifier
@@ -36,7 +36,7 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 @AppScope
 class NewArticleNotifier(
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
   private val settingsRepository: SettingsRepository,
   private val refreshPolicy: RefreshPolicy,
   private val notifier: Notifier,
@@ -93,7 +93,7 @@ class NewArticleNotifier(
 
     if (settingsRepository.groupByFeedNotifications.first()) {
       val unreadSinceLastSyncPerFeed =
-        rssRepository
+        postRepository
           .unreadSinceLastSyncPerFeed(
             sources = emptyList(),
             postsAfter = postsAfter,
@@ -138,7 +138,7 @@ class NewArticleNotifier(
       return false
     } else {
       val unreadSinceLastSync =
-        rssRepository
+        postRepository
           .unreadSinceLastSync(
             sources = emptyList(),
             postsAfter = postsAfter,

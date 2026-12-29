@@ -32,8 +32,10 @@ import dev.sasikanth.rss.reader.data.utils.decodeScopeIds
 import dev.sasikanth.rss.reader.data.utils.encodeBlockedWordTargets
 import dev.sasikanth.rss.reader.data.utils.encodeScopeIds
 import dev.sasikanth.rss.reader.data.utils.matchesBlockedWord
+import dev.sasikanth.rss.reader.di.scopes.AppScope
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
+import me.tatarka.inject.annotations.Inject
 
 internal fun monotonicUpdatedAt(now: Instant, vararg previous: Instant?): Instant {
   val maxPrevious = previous.filterNotNull().maxOrNull() ?: return now
@@ -41,7 +43,9 @@ internal fun monotonicUpdatedAt(now: Instant, vararg previous: Instant?): Instan
   return if (now > candidate) now else candidate
 }
 
-internal class BlockedWordsEvaluator(
+@Inject
+@AppScope
+class BlockedWordsEvaluator(
   private val blockedWordsQueries: BlockedWordsQueries,
   private val postQueries: PostQueries,
   private val postSearchFTSQueries: PostSearchFTSQueries,
@@ -62,7 +66,7 @@ internal class BlockedWordsEvaluator(
     val isCurrentlyHidden: Boolean,
   )
 
-  fun loadActiveRules(): List<BlockedWord> {
+  internal fun loadActiveRules(): List<BlockedWord> {
     return blockedWordsQueries
       .words(
         mapper = {
@@ -91,7 +95,7 @@ internal class BlockedWordsEvaluator(
       .executeAsList()
   }
 
-  fun loadActiveCompiledRules(): List<CompiledBlockedWord> {
+  internal fun loadActiveCompiledRules(): List<CompiledBlockedWord> {
     val activeRules = loadActiveRules()
     if (activeRules.isEmpty()) return emptyList()
 
@@ -112,7 +116,7 @@ internal class BlockedWordsEvaluator(
     return activeRules.mapNotNull { rule -> compileBlockedWord(rule, groupFeeds) }
   }
 
-  fun reconcileAllPosts(): Boolean {
+  internal fun reconcileAllPosts(): Boolean {
     val compiledRules = loadActiveCompiledRules()
     if (compiledRules.isEmpty()) {
       postQueries.unblockAllPosts()
@@ -137,14 +141,14 @@ internal class BlockedWordsEvaluator(
     return changed
   }
 
-  fun reconcileBackfilledPostIds(postIds: Collection<String>): Boolean {
+  internal fun reconcileBackfilledPostIds(postIds: Collection<String>): Boolean {
     if (postIds.isEmpty()) return false
     val compiledRules = loadActiveCompiledRules()
     if (compiledRules.none { it.checksBody || it.checksAuthor }) return false
     return reconcilePostIds(postIds = postIds, compiledRules = compiledRules)
   }
 
-  fun reconcilePostIds(
+  internal fun reconcilePostIds(
     postIds: Collection<String>,
     compiledRules: List<CompiledBlockedWord> = loadActiveCompiledRules(),
   ): Boolean {
@@ -226,7 +230,7 @@ internal class BlockedWordsEvaluator(
     return changed
   }
 
-  fun reconcileGroupMembershipChange(
+  internal fun reconcileGroupMembershipChange(
     affectedFeedIds: Collection<String>,
     affectedGroupIds: Collection<String>,
   ): Boolean {
@@ -247,7 +251,7 @@ internal class BlockedWordsEvaluator(
     return reconcilePostIds(postIds = postIds, compiledRules = compiledRules)
   }
 
-  fun collectPostIdsAffectedBySourceDeletion(
+  internal fun collectPostIdsAffectedBySourceDeletion(
     deletedFeedIds: Set<String>,
     deletedGroupIds: Set<String>,
   ): Set<String> {
@@ -287,7 +291,7 @@ internal class BlockedWordsEvaluator(
     return affectedPostIds
   }
 
-  fun pruneInactiveSources(now: Instant) {
+  internal fun pruneInactiveSources(now: Instant) {
     val activeFeedIds = feedGroupFeedQueries.activeFeedIds().executeAsList().toSet()
     val activeGroupIds = feedGroupFeedQueries.activeGroupIds().executeAsList().toSet()
 
@@ -317,7 +321,11 @@ internal class BlockedWordsEvaluator(
     }
   }
 
-  fun onSourcesDeleted(deletedFeedIds: Set<String>, deletedGroupIds: Set<String>, now: Instant) {
+  internal fun onSourcesDeleted(
+    deletedFeedIds: Set<String>,
+    deletedGroupIds: Set<String>,
+    now: Instant,
+  ) {
     if (deletedFeedIds.isEmpty() && deletedGroupIds.isEmpty()) return
 
     val activeRules = loadActiveRules()

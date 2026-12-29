@@ -16,12 +16,8 @@
  */
 package dev.sasikanth.rss.reader.data
 
-import app.cash.sqldelight.ColumnAdapter
-import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.db.QueryResult
-import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Feed as LocalFeed
 import dev.sasikanth.rss.reader.core.model.local.HighlightColor
 import dev.sasikanth.rss.reader.core.model.local.HighlightContentSource
@@ -29,32 +25,16 @@ import dev.sasikanth.rss.reader.core.model.local.Post as LocalPost
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
-import dev.sasikanth.rss.reader.data.database.BlockedWord
-import dev.sasikanth.rss.reader.data.database.Feed
-import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.PooledSqliteDriver
-import dev.sasikanth.rss.reader.data.database.Post
-import dev.sasikanth.rss.reader.data.database.PostContent
-import dev.sasikanth.rss.reader.data.database.PostHighlight
-import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
-import dev.sasikanth.rss.reader.data.database.ReadingHistory
-import dev.sasikanth.rss.reader.data.database.SavedSearch
-import dev.sasikanth.rss.reader.data.database.TransactionRunner
-import dev.sasikanth.rss.reader.data.database.User
-import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
-import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
-import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
-import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.repository.SyncRepository
+import dev.sasikanth.rss.reader.data.repository.TestRepositories
+import dev.sasikanth.rss.reader.data.repository.createTestDatabase
 import dev.sasikanth.rss.reader.data.sync.local.HostRateLimiter
 import dev.sasikanth.rss.reader.data.sync.local.LocalSyncCoordinator
 import dev.sasikanth.rss.reader.data.utils.PostIdentityResolver
-import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import java.io.File
@@ -83,7 +63,8 @@ class DataLayerHardeningTest {
 
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
-  private lateinit var repository: RssRepository
+  private lateinit var feedRepository: FeedRepository
+  private lateinit var postRepository: PostRepository
   private lateinit var syncRepository: SyncRepository
 
   private val testDispatcher = UnconfinedTestDispatcher()
@@ -96,139 +77,25 @@ class DataLayerHardeningTest {
       override val databaseWrite: CoroutineDispatcher = testDispatcher
     }
 
-  private val dateAdapter =
-    object : ColumnAdapter<Instant, Long> {
-      override fun decode(databaseValue: Long): Instant =
-        Instant.fromEpochMilliseconds(databaseValue)
-
-      override fun encode(value: Instant): Long = value.toEpochMilliseconds()
-    }
-
-  private val noopWidgetUpdater =
-    object : WidgetUpdater {
-      override fun updateUnreadWidget() = Unit
-    }
-
   @BeforeTest
   fun setup() {
     driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     ReaderDatabase.Schema.create(driver)
-    database = createReaderDatabase(driver)
-    syncRepository =
-      SyncRepository(
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        transactionRunner = TransactionRunner(database),
-        widgetUpdater = noopWidgetUpdater,
+    database = createTestDatabase(driver)
+    val testRepositories =
+      TestRepositories(
+        driver = driver,
+        database = database,
         dispatchersProvider = dispatchersProvider,
       )
-    repository =
-      RssRepository(
-        transactionRunner = TransactionRunner(database),
-        sqlDriver = driver,
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        postContentQueries = database.postContentQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupQueries = database.feedGroupQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        sourceQueries = database.sourceQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        appConfigQueries = database.appConfigQueries,
-        readingHistoryQueries = database.readingHistoryQueries,
-        savedSearchQueries = database.savedSearchQueries,
-        postAnnotationQueries = database.postAnnotationQueries,
-        readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
-        widgetUpdater = noopWidgetUpdater,
-        dispatchersProvider = dispatchersProvider,
-        bookmarkRepository =
-          BookmarkRepository(
-            database.bookmarkQueries,
-            database.postQueries,
-            transactionRunner = TransactionRunner(database),
-            widgetUpdater = noopWidgetUpdater,
-            dispatchersProvider = dispatchersProvider,
-          ),
-        readingHistoryRepository =
-          ReadingHistoryRepository(database.readingHistoryQueries, dispatchersProvider),
-        feedGroupRepository =
-          FeedGroupRepository(
-            database.feedGroupQueries,
-            database.feedGroupFeedQueries,
-            TransactionRunner(database),
-            noopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        sourceRepository = SourceRepository(database.sourceQueries, dispatchersProvider),
-        feedRepository =
-          FeedRepository(
-            database.feedQueries,
-            database.feedSearchFTSQueries,
-            TransactionRunner(database),
-            dispatchersProvider,
-          ),
-        postRepository = PostRepository(database.postQueries, dispatchersProvider),
-        syncRepository = syncRepository,
-      )
+    syncRepository = testRepositories.syncRepository
+    feedRepository = testRepositories.feedRepository
+    postRepository = testRepositories.postRepository
   }
 
   @AfterTest
   fun tearDown() {
     driver.close()
-  }
-
-  private fun createReaderDatabase(sqlDriver: SqlDriver): ReaderDatabase {
-    return ReaderDatabase(
-      driver = sqlDriver,
-      postAdapter =
-        Post.Adapter(
-          postDateAdapter = dateAdapter,
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-          syncedAtAdapter = dateAdapter,
-          flagsAdapter = PostFlagsAdapter,
-          bookmarkUpdatedAtAdapter = dateAdapter,
-        ),
-      feedAdapter =
-        Feed.Adapter(
-          createdAtAdapter = dateAdapter,
-          pinnedAtAdapter = dateAdapter,
-          lastCleanUpAtAdapter = dateAdapter,
-          lastUpdatedAtAdapter = dateAdapter,
-          lastFetchAttemptAtAdapter = dateAdapter,
-          lastSuccessfulFetchAtAdapter = dateAdapter,
-          retryAfterAdapter = dateAdapter,
-        ),
-      feedGroupAdapter =
-        FeedGroup.Adapter(
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-          pinnedAtAdapter = dateAdapter,
-        ),
-      postContentAdapter = PostContent.Adapter(createdAtAdapter = dateAdapter),
-      blockedWordAdapter = BlockedWord.Adapter(updatedAtAdapter = dateAdapter),
-      userAdapter = User.Adapter(serviceTypeAdapter = EnumColumnAdapter()),
-      readingHistoryAdapter =
-        ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
-      savedSearchAdapter =
-        SavedSearch.Adapter(
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-          lastUsedAtAdapter = dateAdapter,
-        ),
-      postHighlightAdapter =
-        PostHighlight.Adapter(
-          colorAdapter = EnumColumnAdapter(),
-          contentSourceAdapter = EnumColumnAdapter(),
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-        ),
-      postNoteAdapter =
-        PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
-    )
   }
 
   private fun insertFeed(
@@ -605,8 +472,8 @@ class DataLayerHardeningTest {
         )
       }
 
-      assertEquals(total, repository.postsByIds(ids.toSet()).size)
-      assertEquals(total, repository.postsByLinks(links.toSet()).size)
+      assertEquals(total, postRepository.postsByIds(ids.toSet()).size)
+      assertEquals(total, postRepository.postsByLinks(links.toSet()).size)
       assertEquals(total, syncRepository.postsByRemoteIds(remoteIds).size)
       assertEquals(1, syncRepository.feedsByRemoteIds(feedRemoteIds).size)
     }
@@ -733,7 +600,7 @@ class DataLayerHardeningTest {
             ),
         )
 
-      val feedId = repository.upsertFeedWithPosts(payload, updateWidgets = false)
+      val feedId = feedRepository.upsertFeedWithPosts(payload, updateWidgets = false)
       val postId = nameBasedUuidOf("https://example.com/long-plain").toString()
       val storedPost = database.postQueries.post(id = postId, sourceId = feedId).executeAsOne()
       val storedContent = database.postContentQueries.getByPostId(postId).executeAsOne()
@@ -742,7 +609,7 @@ class DataLayerHardeningTest {
       assertEquals(longPlainText, storedContent.feedContent)
 
       val firstUpdatedAt = storedPost.updatedAt
-      repository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         payload.copy(
           posts =
             flowOf(

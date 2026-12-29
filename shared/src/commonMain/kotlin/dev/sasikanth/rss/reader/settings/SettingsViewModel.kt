@@ -50,13 +50,15 @@ import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
 import dev.sasikanth.rss.reader.data.repository.BrowserType
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.DebugSettingsRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.repository.Period
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
@@ -85,7 +87,9 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class SettingsViewModel(
-  private val rssRepository: RssRepository,
+  private val sourceRepository: SourceRepository,
+  private val feedRepository: FeedRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   val appInfo: AppInfo,
   private val settingsRepository: SettingsRepository,
   private val debugSettingsRepository: DebugSettingsRepository,
@@ -108,7 +112,7 @@ class SettingsViewModel(
 
   val sources: Flow<PagingData<Source>> by lazy {
     Pager(config = PagingConfig(pageSize = 20)) {
-        rssRepository.sources(orderBy = FeedsOrderBy.Alphabetical)
+        sourceRepository.sources(orderBy = FeedsOrderBy.Alphabetical)
       }
       .flow
       .cachedIn(viewModelScope)
@@ -278,7 +282,7 @@ class SettingsViewModel(
       }
       .launchIn(viewModelScope)
 
-    rssRepository
+    feedRepository
       .hasFeeds()
       .onEach { hasFeeds -> _state.update { it.copy(hasFeeds = hasFeeds) } }
       .launchIn(viewModelScope)
@@ -324,7 +328,7 @@ class SettingsViewModel(
     settingsRepository.defaultSourceId
       .flatMapLatest { defaultSourceId ->
         if (defaultSourceId != null) {
-          rssRepository.source(id = defaultSourceId)
+          sourceRepository.source(id = defaultSourceId)
         } else {
           flowOf(null)
         }
@@ -467,7 +471,7 @@ class SettingsViewModel(
   private fun deleteAppData() {
     viewModelScope.launch {
       audioDownloadManager.clearAllDownloads()
-      rssRepository.deleteAllLocalData()
+      databaseMaintenanceRepository.deleteAllLocalData()
       userRepository.deleteUser()
       settingsRepository.clear()
       imageLoader.diskCache?.clear()
@@ -641,7 +645,7 @@ class SettingsViewModel(
   private fun toggleAlwaysFetchSourceArticle(value: Boolean) {
     viewModelScope.launch {
       settingsRepository.toggleAlwaysFetchSourceArticle(value)
-      rssRepository.updateAllFeedsAlwaysFetchSource(value)
+      feedRepository.updateAllFeedsAlwaysFetchSource(value)
     }
   }
 
@@ -693,7 +697,7 @@ class SettingsViewModel(
   }
 
   private suspend fun remainingFreeFeeds(): Int {
-    val feedsCount = rssRepository.numberOfFeeds().first()
+    val feedsCount = feedRepository.numberOfFeeds().first()
     return (Constants.MAX_FREE_FEEDS - feedsCount).coerceAtLeast(0L).toInt()
   }
 

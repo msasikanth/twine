@@ -18,7 +18,7 @@
 package dev.sasikanth.rss.reader.posts
 
 import androidx.compose.ui.graphics.toArgb
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.sync.PodcastCoverArtCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -38,7 +38,7 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 @AppScope
 class PostSyncProcessor(
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
   private val syncCoordinator: SyncCoordinator,
   private val seedColorExtractor: SeedColorExtractor,
   private val podcastCoverArtCoordinator: PodcastCoverArtCoordinator,
@@ -65,7 +65,7 @@ class PostSyncProcessor(
   private fun calculateSeedColors() {
     scope.launch {
       val posts =
-        rssRepository.postsWithImagesAndNoSeedColor(limit = Constants.NUMBER_OF_FEATURED_POSTS * 2)
+        postRepository.postsWithImagesAndNoSeedColor(limit = Constants.NUMBER_OF_FEATURED_POSTS * 2)
 
       val seedColorUpdates =
         posts
@@ -85,7 +85,7 @@ class PostSyncProcessor(
           .toMap()
 
       if (seedColorUpdates.isNotEmpty()) {
-        rssRepository.updateSeedColors(seedColorUpdates)
+        postRepository.updateSeedColors(seedColorUpdates)
       }
     }
   }

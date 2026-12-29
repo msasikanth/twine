@@ -47,23 +47,16 @@ import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
-import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.database.User as DbUser
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
-import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.NoopWidgetUpdater
-import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
-import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.repository.SyncRepository
+import dev.sasikanth.rss.reader.data.repository.TestRepositories
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.security.SecureStorage
-import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -220,7 +213,8 @@ class MinifluxSyncCoordinatorTest {
 
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
-  private lateinit var rssRepository: RssRepository
+  private lateinit var feedRepository: FeedRepository
+  private lateinit var syncRepository: SyncRepository
   private lateinit var settingsRepository: SettingsRepository
   private lateinit var refreshPolicy: RefreshPolicy
   private lateinit var dataStore: InMemoryPreferencesDataStore
@@ -298,65 +292,15 @@ class MinifluxSyncCoordinatorTest {
           PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
 
-    val readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider)
-    rssRepository =
-      RssRepository(
-        transactionRunner = TransactionRunner(database),
-        sqlDriver = driver,
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        postContentQueries = database.postContentQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupQueries = database.feedGroupQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        sourceQueries = database.sourceQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        appConfigQueries = database.appConfigQueries,
-        readingHistoryQueries = database.readingHistoryQueries,
-        savedSearchQueries = database.savedSearchQueries,
-        postAnnotationQueries = database.postAnnotationQueries,
-        readingTimeCalculator = readingTimeCalculator,
-        widgetUpdater = NoopWidgetUpdater,
+    val testRepositories =
+      TestRepositories(
+        driver = driver,
+        database = database,
         dispatchersProvider = dispatchersProvider,
-        bookmarkRepository =
-          BookmarkRepository(
-            database.bookmarkQueries,
-            database.postQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        readingHistoryRepository =
-          ReadingHistoryRepository(database.readingHistoryQueries, dispatchersProvider),
-        feedGroupRepository =
-          FeedGroupRepository(
-            database.feedGroupQueries,
-            database.feedGroupFeedQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        sourceRepository = SourceRepository(database.sourceQueries, dispatchersProvider),
-        feedRepository =
-          FeedRepository(
-            database.feedQueries,
-            database.feedSearchFTSQueries,
-            TransactionRunner(database),
-            dispatchersProvider,
-          ),
-        postRepository = PostRepository(database.postQueries, dispatchersProvider),
-        syncRepository =
-          SyncRepository(
-            feedQueries = database.feedQueries,
-            postQueries = database.postQueries,
-            blockedWordsQueries = database.blockedWordsQueries,
-            postSearchFTSQueries = database.postSearchFTSQueries,
-            feedGroupFeedQueries = database.feedGroupFeedQueries,
-            transactionRunner = TransactionRunner(database),
-            widgetUpdater = NoopWidgetUpdater,
-            dispatchersProvider = dispatchersProvider,
-          ),
       )
+    val readingTimeCalculator = testRepositories.readingTimeCalculator
+    feedRepository = testRepositories.feedRepository
+    syncRepository = testRepositories.syncRepository
 
     val appInfo =
       AppInfo(
@@ -427,7 +371,13 @@ class MinifluxSyncCoordinatorTest {
     coordinator =
       MinifluxSyncCoordinator(
         minifluxSource = minifluxSource,
-        rssRepository = rssRepository,
+        feedRepository = feedRepository,
+        feedGroupRepository = testRepositories.feedGroupRepository,
+        sourceRepository = testRepositories.sourceRepository,
+        postRepository = testRepositories.postRepository,
+        bookmarkRepository = testRepositories.bookmarkRepository,
+        syncRepository = syncRepository,
+        databaseMaintenanceRepository = testRepositories.databaseMaintenanceRepository,
         dispatchersProvider = dispatchersProvider,
         articleHtmlParser = ArticleHtmlParser(),
         refreshPolicy = refreshPolicy,
@@ -503,7 +453,7 @@ class MinifluxSyncCoordinatorTest {
     assertTrue(entryRequests[0].contains("limit=200"))
     assertTrue(entryRequests[1].contains("before_entry_id=51"))
 
-    val posts = rssRepository.postsWithRemoteIdPaged(limit = 500L, offset = 0L)
+    val posts = syncRepository.postsWithRemoteIdPaged(limit = 500L, offset = 0L)
     assertEquals(250, posts.size)
     assertEquals(posts.count { it.read }, (1..250).count { it % 3 == 0 })
     assertEquals(setOf("10", "240"), posts.filter { it.bookmarked }.map { it.remoteId }.toSet())
@@ -540,7 +490,7 @@ class MinifluxSyncCoordinatorTest {
 
     // Seed partial progress (entries 5..8 already stored locally, lastSyncedAt still null)
     val feedLocalId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         FeedPayload(
           name = "Feed One",
           icon = "",
@@ -550,7 +500,7 @@ class MinifluxSyncCoordinatorTest {
           posts = emptyFlow(),
         )
       )
-    rssRepository.updateFeedRemoteId("10", feedLocalId)
+    syncRepository.updateFeedRemoteId("10", feedLocalId)
     val now = Clock.System.now()
     for (id in 5..8) {
       database.postQueries.upsertFeedPost(
@@ -585,7 +535,7 @@ class MinifluxSyncCoordinatorTest {
       entryRequests.any { it.contains("before_entry_id=5") && it.contains("direction=desc") }
     )
 
-    val posts = rssRepository.postsWithRemoteIdPaged(limit = 50L, offset = 0L)
+    val posts = syncRepository.postsWithRemoteIdPaged(limit = 50L, offset = 0L)
     assertEquals((1..10).map { it.toString() }.toSet(), posts.map { it.remoteId }.toSet())
     assertTrue(posts.single { it.remoteId == "6" }.read)
     assertTrue(posts.single { it.remoteId == "7" }.bookmarked)
@@ -660,7 +610,7 @@ class MinifluxSyncCoordinatorTest {
     assertTrue(coordinator.pull(isManual = true))
 
     val postsByRemoteId =
-      rssRepository.postsWithRemoteIdPaged(limit = 50L, offset = 0L).associateBy { it.remoteId }
+      syncRepository.postsWithRemoteIdPaged(limit = 50L, offset = 0L).associateBy { it.remoteId }
     assertTrue(postsByRemoteId.getValue("1").read)
     assertTrue(postsByRemoteId.getValue("2").read)
     assertTrue(postsByRemoteId.getValue("3").read)
@@ -695,11 +645,11 @@ class MinifluxSyncCoordinatorTest {
 
     // Initial sync completes
     assertTrue(coordinator.pull())
-    assertTrue(rssRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
+    assertTrue(syncRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
 
     // Simulate upgrade from older version where lastFullStatusSyncAt is missing and local drifted
     dataStore.edit { it.remove(stringPreferencesKey("pref_last_full_status_sync_time")) }
-    val post = rssRepository.postsWithRemoteIdPaged(10L, 0L).single()
+    val post = syncRepository.postsWithRemoteIdPaged(10L, 0L).single()
     val past = Instant.fromEpochMilliseconds(1_700_000_000_000L)
     database.postQueries.updateReadStatusForPost(
       read = 0L,
@@ -707,12 +657,12 @@ class MinifluxSyncCoordinatorTest {
       id = post.id,
       sourceId = post.sourceId,
     )
-    rssRepository.updatePostSyncedAt(setOf(post.id), past)
+    syncRepository.updatePostSyncedAt(setOf(post.id), past)
 
     // First auto incremental sync heals drift because lastFullStatusSyncAt == null
     server.recordedRequests.clear()
     assertTrue(coordinator.pull(isManual = false))
-    assertTrue(rssRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
+    assertTrue(syncRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
     assertTrue(server.recordedRequests.any { it.second.contains("status=unread") })
 
     // Next auto sync uses changed_after instead of full status scan
@@ -725,7 +675,7 @@ class MinifluxSyncCoordinatorTest {
     server.entries[0] = server.entries[0].copy(status = "unread")
     server.recordedRequests.clear()
     assertTrue(coordinator.pull(isManual = true))
-    assertFalse(rssRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
+    assertFalse(syncRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
     assertTrue(server.recordedRequests.any { it.second.contains("status=unread") })
   }
 }

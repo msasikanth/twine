@@ -230,8 +230,6 @@ fun EntryProviderScope<NavKey>.paywallScreen(
 
 fun EntryProviderScope<NavKey>.imageViewerScreen(
   navigator: AppNavigator,
-  toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
-  toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   entry<Screen.ImageViewer>(
@@ -257,8 +255,6 @@ fun EntryProviderScope<NavKey>.imageViewerScreen(
       sourceCornerRadiusDp = imageViewerRoute.sourceCornerRadiusDp,
       sourceAspectRatio = imageViewerRoute.sourceAspectRatio,
       onBack = { navigator.goBack() },
-      toggleLightStatusBar = toggleLightStatusBar,
-      toggleLightNavBar = toggleLightNavBar,
     )
   }
 }

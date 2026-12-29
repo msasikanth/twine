@@ -44,7 +44,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,8 +126,6 @@ import twine.shared.generated.resources.imageViewerZoomOut
 internal fun ImageViewerScreen(
   imageUrl: String,
   onBack: () -> Unit,
-  toggleLightStatusBar: (Boolean) -> Unit,
-  toggleLightNavBar: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
   sharedElementKey: String = imageUrl,
   memoryCacheKey: String? = null,
@@ -144,11 +141,6 @@ internal fun ImageViewerScreen(
   var isDownloading by remember { mutableStateOf(false) }
 
   SuppressShortcuts()
-
-  SideEffect(Unit) {
-    toggleLightStatusBar(false)
-    toggleLightNavBar(false)
-  }
 
   ImageViewerContent(
     imageUrl = imageUrl,

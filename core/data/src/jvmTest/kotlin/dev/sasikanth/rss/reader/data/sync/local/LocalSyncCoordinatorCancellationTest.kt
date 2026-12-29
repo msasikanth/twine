@@ -49,18 +49,13 @@ import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.database.User as DbUser
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
-import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.NoopWidgetUpdater
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
 import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
-import dev.sasikanth.rss.reader.data.repository.SourceRepository
-import dev.sasikanth.rss.reader.data.repository.SyncRepository
+import dev.sasikanth.rss.reader.data.repository.TestRepositories
 import dev.sasikanth.rss.reader.data.sync.SearchIndexBackfillCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
@@ -95,7 +90,8 @@ class LocalSyncCoordinatorCancellationTest {
 
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
-  private lateinit var rssRepository: RssRepository
+  private lateinit var feedRepository: FeedRepository
+  private lateinit var postRepository: PostRepository
   private lateinit var coordinator: LocalSyncCoordinator
 
   private val dispatchersProvider =
@@ -169,64 +165,14 @@ class LocalSyncCoordinatorCancellationTest {
           PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
 
-    rssRepository =
-      RssRepository(
-        transactionRunner = TransactionRunner(database),
-        sqlDriver = driver,
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        postContentQueries = database.postContentQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupQueries = database.feedGroupQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        sourceQueries = database.sourceQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        appConfigQueries = database.appConfigQueries,
-        readingHistoryQueries = database.readingHistoryQueries,
-        savedSearchQueries = database.savedSearchQueries,
-        postAnnotationQueries = database.postAnnotationQueries,
-        readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
-        widgetUpdater = NoopWidgetUpdater,
+    val repos =
+      TestRepositories(
+        driver = driver,
+        database = database,
         dispatchersProvider = dispatchersProvider,
-        bookmarkRepository =
-          BookmarkRepository(
-            database.bookmarkQueries,
-            database.postQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        readingHistoryRepository =
-          ReadingHistoryRepository(database.readingHistoryQueries, dispatchersProvider),
-        feedGroupRepository =
-          FeedGroupRepository(
-            database.feedGroupQueries,
-            database.feedGroupFeedQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        sourceRepository = SourceRepository(database.sourceQueries, dispatchersProvider),
-        feedRepository =
-          FeedRepository(
-            database.feedQueries,
-            database.feedSearchFTSQueries,
-            TransactionRunner(database),
-            dispatchersProvider,
-          ),
-        postRepository = PostRepository(database.postQueries, dispatchersProvider),
-        syncRepository =
-          SyncRepository(
-            feedQueries = database.feedQueries,
-            postQueries = database.postQueries,
-            blockedWordsQueries = database.blockedWordsQueries,
-            postSearchFTSQueries = database.postSearchFTSQueries,
-            feedGroupFeedQueries = database.feedGroupFeedQueries,
-            transactionRunner = TransactionRunner(database),
-            widgetUpdater = NoopWidgetUpdater,
-            dispatchersProvider = dispatchersProvider,
-          ),
       )
+    feedRepository = repos.feedRepository
+    postRepository = repos.postRepository
 
     val httpClient =
       HttpClient(MockEngine) {
@@ -285,9 +231,7 @@ class LocalSyncCoordinatorCancellationTest {
       SearchIndexBackfillCoordinator(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        postQueries = database.postQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        blockedWordsEvaluator = repos.blockedWordsEvaluator,
         widgetUpdater = NoopWidgetUpdater,
         transactionRunner = TransactionRunner(database),
         sqlDriver = driver,
@@ -298,9 +242,7 @@ class LocalSyncCoordinatorCancellationTest {
       PostContentRepository(
         postContentQueries = database.postContentQueries,
         postSearchFTSQueries = database.postSearchFTSQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        postQueries = database.postQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
+        blockedWordsEvaluator = repos.blockedWordsEvaluator,
         widgetUpdater = NoopWidgetUpdater,
         transactionRunner = TransactionRunner(database),
         searchIndexBackfillCoordinator = searchIndexBackfill,
@@ -323,7 +265,8 @@ class LocalSyncCoordinatorCancellationTest {
     coordinator =
       LocalSyncCoordinator(
         feedFetcher = feedFetcher,
-        rssRepository = rssRepository,
+        feedRepository = feedRepository,
+        postRepository = postRepository,
         widgetUpdater = NoopWidgetUpdater,
         dispatchersProvider = dispatchersProvider,
         observableActiveSource = ObservableActiveSource(),
