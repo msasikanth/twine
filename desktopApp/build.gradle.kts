@@ -129,7 +129,7 @@ compose.desktop {
         // CFBundleShortVersionString, so it tracks the build counter, not the release.
         packageBuildVersion = appVersionCode
 
-        minimumSystemVersion = "12.0"
+        minimumSystemVersion = macMinimumSystemVersion
 
         if (isMacAppStoreBuild) {
           appStore = true
@@ -158,6 +158,36 @@ compose.desktop {
   }
 }
 
+// jpackage's built-in product-def.plist hardcodes minimum OS 10.11, which App Store Connect
+// rejects (ITMS-90264) when Info.plist declares a higher LSMinimumSystemVersion.
+val generateMacAppStoreProductDef =
+  tasks.register("generateMacAppStoreProductDef") {
+    val outputDir = layout.buildDirectory.dir("macAppStoreResources")
+    inputs.property("macMinimumSystemVersion", macMinimumSystemVersion)
+    outputs.dir(outputDir)
+    doLast {
+      val dir = outputDir.get().asFile
+      dir.mkdirs()
+      dir
+        .resolve("product-def.plist")
+        .writeText(
+          """
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>os</key>
+              <array>
+                  <string>$macMinimumSystemVersion</string>
+              </array>
+          </dict>
+          </plist>
+          """
+            .trimIndent() + "\n"
+        )
+    }
+  }
+
 // On macOS, unpackNativeLibraries extracts the signed FFmpeg/JavaCPP dylibs directly into
 // Contents/app/resources, so the macosx native classifier jars are redundant in packaged app
 // images and also contain unsigned ffmpeg/ffprobe executables and libavdevice. Keep them on
@@ -176,6 +206,14 @@ if (System.getProperty("os.name").contains("Mac")) {
     tasks.withType<AbstractJPackageTask>().configureEach {
       val originalFiles = files.from.toList()
       files.setFrom(project.files(originalFiles).filter { !it.isMacosPackagedNativeJar() })
+
+      if (isMacAppStoreBuild && targetFormat == TargetFormat.Pkg) {
+        dependsOn(generateMacAppStoreProductDef)
+        freeArgs.add("--resource-dir")
+        freeArgs.add(
+          generateMacAppStoreProductDef.map { "\"${it.outputs.files.singleFile.absolutePath}\"" }
+        )
+      }
     }
   }
 }
@@ -191,6 +229,9 @@ val hostTargetFormats: Array<TargetFormat>
       else -> arrayOf(TargetFormat.Deb)
     }
   }
+
+val macMinimumSystemVersion: String
+  get() = "15.0"
 
 val isMacAppStoreBuild: Boolean
   get() = providers.gradleProperty("twine.macAppStore").getOrElse("false").toBoolean()
