@@ -28,6 +28,7 @@ import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
+import dev.sasikanth.rss.reader.data.sync.ReadPostSyncEntity
 import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -134,6 +135,26 @@ class SyncRepository(
   suspend fun latestPostRemoteIdForFeed(feedId: String): String? {
     return withContext(dispatchersProvider.databaseRead) {
       postQueries.latestPostRemoteIdForFeed(feedId).executeAsOneOrNull()
+    }
+  }
+
+  suspend fun allReadPostsBlocking(): List<ReadPostSyncEntity> {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries
+        .allReadPostsBlocking { id, updatedAt ->
+          ReadPostSyncEntity(id, updatedAt.toEpochMilliseconds())
+        }
+        .executeAsList()
+    }
+  }
+
+  suspend fun recentReadPostsBlocking(limit: Long): List<ReadPostSyncEntity> {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries
+        .recentReadPostsBlocking(limit = limit) { id, updatedAt ->
+          ReadPostSyncEntity(id, updatedAt?.toEpochMilliseconds() ?: 0L)
+        }
+        .executeAsList()
     }
   }
 

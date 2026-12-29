@@ -511,6 +511,34 @@ class FeedRepository(
     }
   }
 
+  suspend fun updateFeedCoverArt(feedId: String, coverArtUrl: String) {
+    withContext(dispatchersProvider.databaseWrite) {
+      feedQueries.updateCoverArtUrl(coverArtUrl = coverArtUrl, id = feedId)
+    }
+  }
+
+  suspend fun audioFeedsMissingCoverArt(limit: Long = 10): List<Pair<String, String>> {
+    return withContext(dispatchersProvider.databaseRead) {
+      feedQueries
+        .audioFeedsMissingCoverArt(limit = limit) { id, link -> id to link }
+        .executeAsList()
+    }
+  }
+
+  suspend fun updateFeedsLastCleanUpAt(
+    feedIds: List<String>,
+    lastCleanUpAt: Instant = Clock.System.now(),
+  ) {
+    val feedIdsSnapshot = feedIds.toList()
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        feedIdsSnapshot.forEach { feedId ->
+          feedQueries.updateLastCleanUpAt(lastCleanUpAt = lastCleanUpAt, id = feedId)
+        }
+      }
+    }
+  }
+
   /**
    * Applies post-sync feed metadata (fetch error counters, last updated timestamp, refresh
    * interval) for a batch of feeds in a single transaction. Feed metadata writes invalidate every
