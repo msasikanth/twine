@@ -15,11 +15,4 @@
   ~ limitations under the License.
   ~
   -->
-
-<resources>
-    <string name="widget_no_posts">没有文章</string>
-    <plurals name="notification_new_articles_title">
-        <item quantity="other">您今天有 %1$d 篇未读文章</item>
-    </plurals>
-    <string name="notification_new_articles_content">看看您的订阅源中有什么新内容。</string>
-</resources>
+<resources></resources>
