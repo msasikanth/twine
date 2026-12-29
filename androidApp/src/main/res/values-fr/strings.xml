@@ -15,12 +15,4 @@
   ~ limitations under the License.
   ~
   -->
-
-<resources>
-    <string name="widget_no_posts">No posts</string>
-    <plurals name="notification_new_articles_title">
-        <item quantity="one">Vous avez un article non lu aujourd\'hui</item>
-        <item quantity="other">Vous avez %1$d articles non lus aujourd\'hui</item>
-    </plurals>
-    <string name="notification_new_articles_content">Voyez ce qu\'il y a de nouveau dans vos flux.</string>
-</resources>
+<resources></resources>
