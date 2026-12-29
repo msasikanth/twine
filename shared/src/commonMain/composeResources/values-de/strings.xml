@@ -172,10 +172,6 @@
   <string name="settingsShowFeaturedSectionTitle">Empfohlen Bereich anzeigen</string>
   <string name="settingsShowFeaturedSectionSubtitle">Zeigt ein Karussell mit den neuesten Beiträgen an</string>
   <string name="hidePostsFromHome">Auf der Startseite ausblenden</string>
-  <string name="blockedWords">Blockierte Wörter</string>
-  <string name="blockedWordsHint">Geben Sie ein Wort ein</string>
-  <string name="blockedWordsDesc">Beiträge können aufgrund ihres Textes auf dem Startbildschirm ausgeblendet werden. Wir empfehlen, häufige Wörter, die in vielen Beiträgen vorkommen, zu vermeiden, da dies dazu führen kann, dass keine Beiträge angezeigt werden oder die Leistung der App negativ beeinflusst wird. \n\nAusgeblendete Beiträge werden weiterhin in der Suche und in den Lesezeichen angezeigt.</string>
-  <string name="blockedWordsEmpty">Sie haben noch keine Wörter blockiert</string>
   <string name="readMore">Weiterlesen</string>
   <string name="readLess">Weniger lesen</string>
   <string name="markArticleAsRead">Beitrag als gelesen markieren</string>

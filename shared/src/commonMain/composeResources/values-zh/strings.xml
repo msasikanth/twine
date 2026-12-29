@@ -170,10 +170,6 @@
   <string name="settingsShowFeaturedSectionTitle">展示精选板块</string>
   <string name="settingsShowFeaturedSectionSubtitle">展示近期文章的轮播卡片</string>
   <string name="hidePostsFromHome">从「主页」隐藏</string>
-  <string name="blockedWords">关键字屏蔽</string>
-  <string name="blockedWordsHint">输入关键字</string>
-  <string name="blockedWordsDesc">可基于文本内容从主屏中隐藏文章。我们建议避免大多数文章内容中的常用词，否则会导致文章内容不可见甚至影响应用性能。\n\n被隐藏的文章仍会在搜索&amp;书签中显示。</string>
-  <string name="blockedWordsEmpty">你还没有设置任何屏蔽词</string>
   <string name="readMore">阅读更多</string>
   <string name="readLess">阅读摘要</string>
   <string name="markArticleAsRead">标记文章为已读</string>

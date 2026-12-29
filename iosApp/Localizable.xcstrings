@@ -398,7 +398,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%@: %lld новая статья"
+                  "value" : "%@: 1 новая статья"
                 }
               },
               "other" : {
