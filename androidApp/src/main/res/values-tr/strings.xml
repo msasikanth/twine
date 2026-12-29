@@ -15,4 +15,30 @@
   ~ limitations under the License.
   ~
   -->
-<resources></resources>
+<resources>
+    <string name="unit_seconds">&lt;1dk</string>
+    <string name="unit_minutes">%1$ddk</string>
+    <string name="unit_hours">%1$ds</string>
+    <string name="unit_days">%1$dg</string>
+    <string name="month_jan">Oca</string>
+    <string name="month_feb">Şub</string>
+    <string name="month_mar">Mar</string>
+    <string name="month_apr">Nis</string>
+    <string name="month_may">May</string>
+    <string name="month_jun">Haz</string>
+    <string name="month_jul">Tem</string>
+    <string name="month_aug">Ağu</string>
+    <string name="month_sep">Eyl</string>
+    <string name="month_oct">Eki</string>
+    <string name="month_nov">Kas</string>
+    <string name="month_dec">Ara</string>
+    <plurals name="notification_new_articles_title">
+        <item quantity="one">Bugün %1$d yeni makaleniz var</item>
+        <item quantity="other">Bugün %1$d yeni makaleniz var</item>
+    </plurals>
+    <plurals name="notification_new_articles_per_feed_title">
+        <item quantity="one">%1$s: 1 yeni yazı</item>
+        <item quantity="other">%1$s: %2$d yeni yazı</item>
+    </plurals>
+    <string name="notification_new_articles_content">Akışlarınızdaki yeniliklere göz atın.</string>
+</resources>
