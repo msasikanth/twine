@@ -38,7 +38,6 @@ import androidx.paging.compose.LazyPagingItems
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
-import dev.sasikanth.rss.reader.data.repository.PostKey
 import dev.sasikanth.rss.reader.home.HomeEvent
 import dev.sasikanth.rss.reader.home.HomeState
 import dev.sasikanth.rss.reader.resources.icons.platform
@@ -79,6 +78,23 @@ internal fun HomeScrollRestoreEffect(
   val currentRegisterResetToTop by rememberUpdatedState(bindings.registerResetToTop)
   val runProgrammaticScroll = bindings.runProgrammaticScroll
   val exitController = bindings.exitController
+
+  val actionDeps =
+    remember(postsListState, featuredPostsPagerState, runProgrammaticScroll) {
+      HomeScrollRestoreActionDeps(
+        postsListState = postsListState,
+        featuredPostsPagerState = featuredPostsPagerState,
+        featuredPostsProvider = { latestFeaturedPosts },
+        postsProvider = { latestPostsProvider() },
+        topOffsetPxProvider = { latestTopOffset },
+        featuredPhaseOffsetProvider = { currentFeaturedPhaseOffset },
+        isProgrammaticScrollProvider = { latestIsProgrammaticScroll() },
+        runProgrammaticScroll = runProgrammaticScroll,
+        resolveAnchorHomeIndex = { postId, fallback ->
+          currentResolveAnchorHomeIndex(postId, fallback)
+        },
+      )
+    }
 
   val currentQueryKey =
     HomeFeedQueryKey(
@@ -128,25 +144,15 @@ internal fun HomeScrollRestoreEffect(
     remember(postsListState, featuredPostsPagerState) {
       {
         val latestFeatured = latestFeaturedPosts
-        val layoutInfo = postsListState.layoutInfo
-        val visibleItems =
-          layoutInfo.visibleItemsInfo.map {
-            VisibleListItemInfo(index = it.index, key = it.key, offset = it.offset, size = it.size)
-          }
         val settledFeaturedPage =
-          if (latestFeatured.isNotEmpty()) {
-            featuredActualIndex(
-                featuredPostsPagerState.settledPage,
-                latestFeatured.size,
-                currentFeaturedPhaseOffset,
-              )
-              .coerceAtLeast(0)
-          } else {
-            0
-          }
+          resolveCurrentFeaturedActualPage(
+            featuredPostsCount = latestFeatured.size,
+            virtualPage = featuredPostsPagerState.settledPage,
+            phaseOffset = currentFeaturedPhaseOffset,
+          )
         val captured =
           captureHomeScrollAnchor(
-            visibleItems = visibleItems,
+            visibleItems = postsListState.visibleListItemInfos(),
             firstVisibleItemIndex = postsListState.firstVisibleItemIndex,
             firstVisibleItemScrollOffset = postsListState.firstVisibleItemScrollOffset,
             featuredPosts = latestFeatured,
@@ -182,199 +188,26 @@ internal fun HomeScrollRestoreEffect(
     }
   }
 
-  suspend fun scrollAndReanchorPost(
-    targetPostId: String,
-    fallbackHomeIndex: Int,
-    materializedOffsetFromTopBarPx: Int,
-    candidatePostIdsBelow: List<String>,
-  ) {
-    val latestFeatured = latestFeaturedPosts
-    val hasFeatured = latestFeatured.isNotEmpty()
-    val resolvedHomeIndex = currentResolveAnchorHomeIndex(targetPostId, fallbackHomeIndex)
-
-    if (hasFeatured && resolvedHomeIndex < latestFeatured.size && resolvedHomeIndex >= 0) {
-      runProgrammaticScroll {
-        postsListState.scrollToItem(0, 0)
-        featuredPostsPagerState.scrollToPage(
-          nearestFeaturedVirtualPage(
-            currentVirtualPage = featuredPostsPagerState.currentPage,
-            targetActualIndex = resolvedHomeIndex,
-            actualCount = latestFeatured.size,
-            phaseOffset = currentFeaturedPhaseOffset,
-          )
-        )
-      }
-      return
-    }
-
-    val totalCount = latestPostsProvider()?.itemCount ?: 0
-    if (totalCount == 0) {
-      runProgrammaticScroll { postsListState.scrollToItem(0, 0) }
-      return
-    }
-    val clampedListIndex = (resolvedHomeIndex - latestFeatured.size + 1).coerceIn(1, totalCount)
-    val (jumpIndex, jumpOffset) =
-      computeListScrollTarget(
-        targetListIndex = clampedListIndex,
-        topOffsetPx = latestTopOffset,
-        offsetFromTopBarPx = 0,
-        hasFeaturedPosts = hasFeatured,
-      )
-    runProgrammaticScroll { postsListState.scrollToItem(jumpIndex, jumpOffset) }
-
-    val itemIndex = (clampedListIndex - 1).coerceAtLeast(0)
-    val settled =
-      withTimeoutOrNull(PLACEHOLDER_REANCHOR_TIMEOUT_MS) {
-        snapshotFlow {
-            val userTookOver = postsListState.isScrollInProgress && !latestIsProgrammaticScroll()
-            if (userTookOver) return@snapshotFlow AnchorResolveOutcome.Aborted
-            val activePosts = latestPostsProvider() ?: return@snapshotFlow null
-            val snapshot = activePosts.itemSnapshotList
-            val foundIdx = snapshot.items.indexOfFirst { it.id == targetPostId }
-            if (foundIdx >= 0) {
-              return@snapshotFlow AnchorResolveOutcome.Found(
-                snapshot.placeholdersBefore + foundIdx + 1
-              )
-            }
-            if (activePosts.peek(itemIndex) != null) {
-              val survivor =
-                resolveSurvivorCandidateIndex(
-                  candidatePostIdsBelow = candidatePostIdsBelow,
-                  featuredPosts = latestFeaturedPosts,
-                  loadedItems = snapshot.items,
-                  placeholdersBefore = snapshot.placeholdersBefore,
-                )
-              return@snapshotFlow AnchorResolveOutcome.Vanished(survivor)
-            }
-            null
-          }
-          .filterNotNull()
-          .first()
-      }
-
-    when (settled) {
-      AnchorResolveOutcome.Aborted -> Unit
-      is AnchorResolveOutcome.Found -> {
-        val (targetIdx, targetOff) =
-          computeListScrollTarget(
-            targetListIndex = settled.listIndex,
-            topOffsetPx = latestTopOffset,
-            offsetFromTopBarPx = materializedOffsetFromTopBarPx,
-            hasFeaturedPosts = latestFeaturedPosts.isNotEmpty(),
-          )
-        runProgrammaticScroll { postsListState.scrollToItem(targetIdx, targetOff) }
-      }
-      is AnchorResolveOutcome.Vanished -> {
-        when (val survivor = settled.survivor) {
-          is AnchorScrollDestination.Featured -> {
-            runProgrammaticScroll {
-              postsListState.scrollToItem(0, 0)
-              featuredPostsPagerState.scrollToPage(
-                nearestFeaturedVirtualPage(
-                  currentVirtualPage = featuredPostsPagerState.currentPage,
-                  targetActualIndex = survivor.page,
-                  actualCount = latestFeaturedPosts.size,
-                  phaseOffset = currentFeaturedPhaseOffset,
-                )
-              )
-            }
-          }
-          is AnchorScrollDestination.ListItem -> {
-            val (targetIdx, targetOff) =
-              computeListScrollTarget(
-                targetListIndex = survivor.listIndex,
-                topOffsetPx = latestTopOffset,
-                offsetFromTopBarPx = 0,
-                hasFeaturedPosts = survivor.hasFeaturedPosts,
-              )
-            runProgrammaticScroll { postsListState.scrollToItem(targetIdx, targetOff) }
-          }
-          null -> Unit
-        }
-      }
-      null -> Unit
-    }
-  }
-
   LaunchedEffect(pendingAnchorScroll) {
     val request = pendingAnchorScroll ?: return@LaunchedEffect
     try {
       val destination =
         withTimeoutOrNull(MARK_ABOVE_ANCHOR_TIMEOUT_MS) {
           snapshotFlow {
-              val featured = latestFeaturedPosts
-              val featuredIdx =
-                featured.indexOfFirst {
-                  it.resolvedPost.id == request.anchor.id &&
-                    it.resolvedPost.sourceId == request.anchor.sourceId
-                }
-              if (featuredIdx >= 0) {
-                val hasMarkedBefore =
-                  (0 until featuredIdx).any { i ->
-                    val p = featured[i].resolvedPost
-                    PostKey(p.id, p.sourceId) in request.markedPosts
-                  }
-                if (!hasMarkedBefore) {
-                  return@snapshotFlow AnchorScrollDestination.Featured(featuredIdx)
-                }
-              }
-
-              val snapshot = latestPostsProvider()?.itemSnapshotList ?: return@snapshotFlow null
-              val itemIndex =
-                snapshot.items.indexOfFirst {
-                  it.id == request.anchor.id && it.sourceId == request.anchor.sourceId
-                }
-              if (itemIndex >= 0) {
-                val hasMarkedBeforeInList =
-                  snapshot.placeholdersBefore > 0 ||
-                    (0 until itemIndex).any { i ->
-                      val p = snapshot.items[i]
-                      PostKey(p.id, p.sourceId) in request.markedPosts
-                    }
-                val hasMarkedInFeatured =
-                  featured.any { f ->
-                    val p = f.resolvedPost
-                    PostKey(p.id, p.sourceId) in request.markedPosts
-                  }
-                if (!hasMarkedBeforeInList && !hasMarkedInFeatured) {
-                  return@snapshotFlow AnchorScrollDestination.ListItem(
-                    listIndex = snapshot.placeholdersBefore + itemIndex + 1,
-                    hasFeaturedPosts = featured.isNotEmpty(),
-                  )
-                }
-              }
-              null
+              val snapshot = latestPostsProvider()?.itemSnapshotList
+              resolveMarkAboveDestination(
+                request = request,
+                featuredPosts = latestFeaturedPosts,
+                snapshotItems = snapshot?.items,
+                placeholdersBefore = snapshot?.placeholdersBefore ?: 0,
+              )
             }
             .filterNotNull()
             .first()
         }
 
       if (destination != null) {
-        runProgrammaticScroll {
-          when (destination) {
-            is AnchorScrollDestination.Featured -> {
-              postsListState.scrollToItem(0)
-              featuredPostsPagerState.scrollToPage(
-                nearestFeaturedVirtualPage(
-                  currentVirtualPage = featuredPostsPagerState.currentPage,
-                  targetActualIndex = destination.page,
-                  actualCount = latestFeaturedPosts.size,
-                  phaseOffset = currentFeaturedPhaseOffset,
-                )
-              )
-            }
-            is AnchorScrollDestination.ListItem -> {
-              val (targetIdx, targetOff) =
-                computeListScrollTarget(
-                  targetListIndex = destination.listIndex,
-                  topOffsetPx = latestTopOffset,
-                  offsetFromTopBarPx = 0,
-                  hasFeaturedPosts = destination.hasFeaturedPosts,
-                )
-              postsListState.scrollToItem(targetIdx, targetOff)
-            }
-          }
-        }
+        scrollToAnchorDestination(destination, actionDeps)
         captureAndSaveAnchor()
       }
     } finally {
@@ -458,12 +291,7 @@ internal fun HomeScrollRestoreEffect(
     persistedQueryKey = latestQueryKey
     lastRestoredLayoutSignature = latestLayoutSignature
     canSaveAnchor = true
-    runProgrammaticScroll {
-      postsListState.scrollToItem(0, 0)
-      if (latestFeaturedPosts.isNotEmpty()) {
-        featuredPostsPagerState.scrollToPage(featuredInitialPage(latestFeaturedPosts.size))
-      }
-    }
+    scrollHomeToTop(deps = actionDeps, useInitialFeaturedPage = true)
   }
 
   LaunchedEffect(state.hasLoadedFeedQuery, currentLayoutSignature, featuredPostsLoaded) {
@@ -502,16 +330,11 @@ internal fun HomeScrollRestoreEffect(
 
     if (effectiveAnchor == HomeScrollAnchor.AtTop) {
       val currentFeaturedActual =
-        if (latestFeaturedPosts.isNotEmpty()) {
-          featuredActualIndex(
-              featuredPostsPagerState.currentPage,
-              latestFeaturedPosts.size,
-              currentFeaturedPhaseOffset,
-            )
-            .coerceAtLeast(0)
-        } else {
-          0
-        }
+        resolveCurrentFeaturedActualPage(
+          featuredPostsCount = latestFeaturedPosts.size,
+          virtualPage = featuredPostsPagerState.currentPage,
+          phaseOffset = currentFeaturedPhaseOffset,
+        )
       if (
         !isAnchorAlreadyApplied(
           anchor = HomeScrollAnchor.AtTop,
@@ -524,19 +347,7 @@ internal fun HomeScrollRestoreEffect(
           currentLayoutSignature = currentLayoutSignature,
         )
       ) {
-        runProgrammaticScroll {
-          postsListState.scrollToItem(0, 0)
-          if (latestFeaturedPosts.isNotEmpty()) {
-            featuredPostsPagerState.scrollToPage(
-              nearestFeaturedVirtualPage(
-                currentVirtualPage = featuredPostsPagerState.currentPage,
-                targetActualIndex = 0,
-                actualCount = latestFeaturedPosts.size,
-                phaseOffset = currentFeaturedPhaseOffset,
-              )
-            )
-          }
-        }
+        scrollHomeToTop(deps = actionDeps, useInitialFeaturedPage = false)
       }
       lastRestoredLayoutSignature = currentLayoutSignature
       canSaveAnchor = true
@@ -608,229 +419,38 @@ internal fun HomeScrollRestoreEffect(
     if (latestState.pendingReaderHandoff != null) return@LaunchedEffect
 
     val liveFeatured = latestFeaturedPosts
-    val hasFeatured = liveFeatured.isNotEmpty()
     val snapshotList = latestPostsProvider()?.itemSnapshotList
     val currentFeaturedActual =
-      if (hasFeatured) {
-        featuredActualIndex(
-            featuredPostsPagerState.currentPage,
-            liveFeatured.size,
-            currentFeaturedPhaseOffset,
-          )
-          .coerceAtLeast(0)
-      } else {
-        0
-      }
-    val visibleItemInfos =
-      postsListState.layoutInfo.visibleItemsInfo.map {
-        VisibleListItemInfo(index = it.index, key = it.key, offset = it.offset, size = it.size)
-      }
+      resolveCurrentFeaturedActualPage(
+        featuredPostsCount = liveFeatured.size,
+        virtualPage = featuredPostsPagerState.currentPage,
+        phaseOffset = currentFeaturedPhaseOffset,
+      )
+    val visibleItemInfos = postsListState.visibleListItemInfos()
 
     when (effectiveAnchor) {
       HomeScrollAnchor.AtTop -> Unit
       is HomeScrollAnchor.Featured -> {
-        val sameLayout = effectiveAnchor.layoutSignature == currentLayoutSignature
-        val featuredIdx = liveFeatured.indexOfFirst { it.resolvedPost.id == effectiveAnchor.postId }
-        val listIdx =
-          if (featuredIdx == -1) {
-            snapshotList?.let { snap ->
-              val idx = snap.items.indexOfFirst { it.id == effectiveAnchor.postId }
-              if (idx >= 0) snap.placeholdersBefore + idx + 1 else null
-            }
-          } else {
-            null
-          }
-        when {
-          featuredIdx >= 0 -> {
-            val alreadyApplied =
-              isAnchorAlreadyApplied(
-                anchor = effectiveAnchor,
-                firstVisibleItemIndex = postsListState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffset = postsListState.firstVisibleItemScrollOffset,
-                visibleItems = visibleItemInfos,
-                featuredPosts = liveFeatured,
-                currentFeaturedPage = currentFeaturedActual,
-                topOffsetPx = latestTopOffset,
-                currentLayoutSignature = currentLayoutSignature,
-              )
-            if (!alreadyApplied) {
-              runProgrammaticScroll {
-                val scrollOffset = if (sameLayout) effectiveAnchor.scrollOffsetPx else 0
-                postsListState.scrollToItem(0, scrollOffset)
-                featuredPostsPagerState.scrollToPage(
-                  nearestFeaturedVirtualPage(
-                    currentVirtualPage = featuredPostsPagerState.currentPage,
-                    targetActualIndex = featuredIdx,
-                    actualCount = liveFeatured.size,
-                    phaseOffset = currentFeaturedPhaseOffset,
-                  )
-                )
-              }
-            }
-          }
-          listIdx != null -> {
-            if (
-              effectiveAnchor.pageIndex == 0 &&
-                effectiveAnchor.scrollOffsetPx == 0 &&
-                listIdx == 1 &&
-                !hasFeatured
-            ) {
-              runProgrammaticScroll { postsListState.scrollToItem(0, 0) }
-            } else {
-              val (targetIdx, targetOff) =
-                computeListScrollTarget(
-                  targetListIndex = listIdx,
-                  topOffsetPx = latestTopOffset,
-                  offsetFromTopBarPx = 0,
-                  hasFeaturedPosts = hasFeatured,
-                )
-              runProgrammaticScroll { postsListState.scrollToItem(targetIdx, targetOff) }
-            }
-          }
-          else -> {
-            val survivor =
-              resolveSurvivorCandidateIndex(
-                candidatePostIdsBelow = effectiveAnchor.candidatePostIdsBelow,
-                featuredPosts = liveFeatured,
-                loadedItems = snapshotList?.items.orEmpty(),
-                placeholdersBefore = snapshotList?.placeholdersBefore ?: 0,
-              )
-            when (survivor) {
-              is AnchorScrollDestination.Featured -> {
-                runProgrammaticScroll {
-                  postsListState.scrollToItem(0, 0)
-                  featuredPostsPagerState.scrollToPage(
-                    nearestFeaturedVirtualPage(
-                      currentVirtualPage = featuredPostsPagerState.currentPage,
-                      targetActualIndex = survivor.page,
-                      actualCount = liveFeatured.size,
-                      phaseOffset = currentFeaturedPhaseOffset,
-                    )
-                  )
-                }
-              }
-              is AnchorScrollDestination.ListItem -> {
-                val (targetIdx, targetOff) =
-                  computeListScrollTarget(
-                    targetListIndex = survivor.listIndex,
-                    topOffsetPx = latestTopOffset,
-                    offsetFromTopBarPx = 0,
-                    hasFeaturedPosts = survivor.hasFeaturedPosts,
-                  )
-                runProgrammaticScroll { postsListState.scrollToItem(targetIdx, targetOff) }
-              }
-              null -> {
-                scrollAndReanchorPost(
-                  targetPostId = effectiveAnchor.postId,
-                  fallbackHomeIndex = effectiveAnchor.pageIndex,
-                  materializedOffsetFromTopBarPx = 0,
-                  candidatePostIdsBelow = effectiveAnchor.candidatePostIdsBelow,
-                )
-              }
-            }
-          }
-        }
+        restoreFeaturedAnchor(
+          anchor = effectiveAnchor,
+          liveFeatured = liveFeatured,
+          snapshotList = snapshotList,
+          visibleItemInfos = visibleItemInfos,
+          currentFeaturedActual = currentFeaturedActual,
+          currentLayoutSignature = currentLayoutSignature,
+          deps = actionDeps,
+        )
       }
       is HomeScrollAnchor.Post -> {
-        val sameLayout = effectiveAnchor.layoutSignature == currentLayoutSignature
-        val (featuredIdx, listIdx) =
-          withContext(Dispatchers.Default) {
-            val fIdx = liveFeatured.indexOfFirst { it.resolvedPost.id == effectiveAnchor.postId }
-            val lIdx =
-              if (fIdx == -1) {
-                snapshotList?.let { snap ->
-                  val idx = snap.items.indexOfFirst { it.id == effectiveAnchor.postId }
-                  if (idx >= 0) snap.placeholdersBefore + idx + 1 else null
-                }
-              } else {
-                null
-              }
-            fIdx to lIdx
-          }
-        when {
-          featuredIdx >= 0 -> {
-            runProgrammaticScroll {
-              postsListState.scrollToItem(0, 0)
-              featuredPostsPagerState.scrollToPage(
-                nearestFeaturedVirtualPage(
-                  currentVirtualPage = featuredPostsPagerState.currentPage,
-                  targetActualIndex = featuredIdx,
-                  actualCount = liveFeatured.size,
-                  phaseOffset = currentFeaturedPhaseOffset,
-                )
-              )
-            }
-          }
-          listIdx != null -> {
-            val targetOffsetFromTopBar = if (sameLayout) effectiveAnchor.offsetFromTopBarPx else 0
-            val alreadyApplied =
-              sameLayout &&
-                isAnchorAlreadyApplied(
-                  anchor = effectiveAnchor,
-                  firstVisibleItemIndex = postsListState.firstVisibleItemIndex,
-                  firstVisibleItemScrollOffset = postsListState.firstVisibleItemScrollOffset,
-                  visibleItems = visibleItemInfos,
-                  featuredPosts = liveFeatured,
-                  currentFeaturedPage = currentFeaturedActual,
-                  topOffsetPx = latestTopOffset,
-                  currentLayoutSignature = currentLayoutSignature,
-                  resolvedTargetListIndex = listIdx,
-                )
-            if (!alreadyApplied) {
-              val (targetIdx, targetOff) =
-                computeListScrollTarget(
-                  targetListIndex = listIdx,
-                  topOffsetPx = latestTopOffset,
-                  offsetFromTopBarPx = targetOffsetFromTopBar,
-                  hasFeaturedPosts = hasFeatured,
-                )
-              runProgrammaticScroll { postsListState.scrollToItem(targetIdx, targetOff) }
-            }
-          }
-          else -> {
-            val survivor =
-              resolveSurvivorCandidateIndex(
-                candidatePostIdsBelow = effectiveAnchor.candidatePostIdsBelow,
-                featuredPosts = liveFeatured,
-                loadedItems = snapshotList?.items.orEmpty(),
-                placeholdersBefore = snapshotList?.placeholdersBefore ?: 0,
-              )
-            when (survivor) {
-              is AnchorScrollDestination.Featured -> {
-                runProgrammaticScroll {
-                  postsListState.scrollToItem(0, 0)
-                  featuredPostsPagerState.scrollToPage(
-                    nearestFeaturedVirtualPage(
-                      currentVirtualPage = featuredPostsPagerState.currentPage,
-                      targetActualIndex = survivor.page,
-                      actualCount = liveFeatured.size,
-                      phaseOffset = currentFeaturedPhaseOffset,
-                    )
-                  )
-                }
-              }
-              is AnchorScrollDestination.ListItem -> {
-                val (targetIdx, targetOff) =
-                  computeListScrollTarget(
-                    targetListIndex = survivor.listIndex,
-                    topOffsetPx = latestTopOffset,
-                    offsetFromTopBarPx = 0,
-                    hasFeaturedPosts = survivor.hasFeaturedPosts,
-                  )
-                runProgrammaticScroll { postsListState.scrollToItem(targetIdx, targetOff) }
-              }
-              null -> {
-                scrollAndReanchorPost(
-                  targetPostId = effectiveAnchor.postId,
-                  fallbackHomeIndex = effectiveAnchor.fallbackHomeIndex,
-                  materializedOffsetFromTopBarPx =
-                    if (sameLayout) effectiveAnchor.offsetFromTopBarPx else 0,
-                  candidatePostIdsBelow = effectiveAnchor.candidatePostIdsBelow,
-                )
-              }
-            }
-          }
-        }
+        restorePostAnchor(
+          anchor = effectiveAnchor,
+          liveFeatured = liveFeatured,
+          snapshotList = snapshotList,
+          visibleItemInfos = visibleItemInfos,
+          currentFeaturedActual = currentFeaturedActual,
+          currentLayoutSignature = currentLayoutSignature,
+          deps = actionDeps,
+        )
       }
     }
 
@@ -855,15 +475,12 @@ internal fun HomeScrollRestoreEffect(
         exitController.isExiting(handoff.postId)
     if (isReturningExitingPost) {
       val currentActualPage =
-        if (latestFeaturedPosts.isNotEmpty()) {
-          featuredActualIndex(
-            featuredPostsPagerState.currentPage,
-            latestFeaturedPosts.size,
-            currentFeaturedPhaseOffset,
-          )
-        } else {
-          -1
-        }
+        resolveCurrentFeaturedActualPage(
+          featuredPostsCount = latestFeaturedPosts.size,
+          virtualPage = featuredPostsPagerState.currentPage,
+          phaseOffset = currentFeaturedPhaseOffset,
+          emptyFallback = -1,
+        )
       val isVisibleInFeatured =
         isExitingFeaturedPostVisible(
           postId = handoff.postId,
@@ -908,17 +525,12 @@ internal fun HomeScrollRestoreEffect(
     val snapshotList = activePosts?.itemSnapshotList
     val (featuredIdx, listIdx) =
       withContext(Dispatchers.Default) {
-        val fIdx = liveFeatured.indexOfFirst { it.resolvedPost.id == handoff.postId }
-        val lIdx =
-          if (fIdx == -1) {
-            snapshotList?.let { snap ->
-              val idx = snap.items.indexOfFirst { it.id == handoff.postId }
-              if (idx >= 0) snap.placeholdersBefore + idx + 1 else null
-            }
-          } else {
-            null
-          }
-        fIdx to lIdx
+        findPostInLoadedContent(
+          postId = handoff.postId,
+          featuredPosts = liveFeatured,
+          loadedItems = snapshotList?.items,
+          placeholdersBefore = snapshotList?.placeholdersBefore ?: 0,
+        )
       }
 
     val layoutInfo = postsListState.layoutInfo
@@ -929,10 +541,10 @@ internal fun HomeScrollRestoreEffect(
     when {
       featuredIdx >= 0 -> {
         val currentActualFeaturedPage =
-          featuredActualIndex(
-            featuredPostsPagerState.currentPage,
-            liveFeatured.size,
-            currentFeaturedPhaseOffset,
+          resolveCurrentFeaturedActualPage(
+            featuredPostsCount = liveFeatured.size,
+            virtualPage = featuredPostsPagerState.currentPage,
+            phaseOffset = currentFeaturedPhaseOffset,
           )
         if (
           !shouldSkipFeaturedPostRestoreScroll(
@@ -942,17 +554,14 @@ internal fun HomeScrollRestoreEffect(
             targetFeaturedIndex = featuredIdx,
           )
         ) {
-          runProgrammaticScroll {
-            postsListState.scrollToItem(0, 0)
-            featuredPostsPagerState.scrollToPage(
-              nearestFeaturedVirtualPage(
-                currentVirtualPage = featuredPostsPagerState.currentPage,
-                targetActualIndex = featuredIdx,
-                actualCount = liveFeatured.size,
-                phaseOffset = currentFeaturedPhaseOffset,
-              )
-            )
-          }
+          scrollToFeaturedPage(
+            postsListState = postsListState,
+            featuredPostsPagerState = featuredPostsPagerState,
+            targetActualIndex = featuredIdx,
+            actualCount = liveFeatured.size,
+            phaseOffset = currentFeaturedPhaseOffset,
+            runProgrammaticScroll = runProgrammaticScroll,
+          )
           didScroll = true
         }
       }
@@ -967,19 +576,20 @@ internal fun HomeScrollRestoreEffect(
             viewportBottom = viewportBottom,
           )
         ) {
-          val (targetIdx, targetOff) =
-            computeListScrollTarget(
-              targetListIndex = listIdx,
-              topOffsetPx = latestTopOffset,
-              offsetFromTopBarPx = 0,
-              hasFeaturedPosts = hasFeatured,
-            )
-          runProgrammaticScroll { postsListState.scrollToItem(targetIdx, targetOff) }
+          scrollToListTarget(
+            postsListState = postsListState,
+            targetListIndex = listIdx,
+            topOffsetPx = latestTopOffset,
+            offsetFromTopBarPx = 0,
+            hasFeaturedPosts = hasFeatured,
+            runProgrammaticScroll = runProgrammaticScroll,
+          )
           didScroll = true
         }
       }
       else -> {
         scrollAndReanchorPost(
+          deps = actionDeps,
           targetPostId = handoff.postId,
           fallbackHomeIndex = handoff.homeIndex,
           materializedOffsetFromTopBarPx = 0,
@@ -1041,24 +651,5 @@ internal data class HomeScrollRestoreBindings(
   val registerResetToTop: ((() -> Unit)?) -> Unit = {},
 )
 
-private sealed interface AnchorResolveOutcome {
-  data object Aborted : AnchorResolveOutcome
-
-  data class Found(val listIndex: Int) : AnchorResolveOutcome
-
-  data class Vanished(val survivor: AnchorScrollDestination?) : AnchorResolveOutcome
-}
-
-private fun sameLayoutSignatureMatches(
-  anchor: HomeScrollAnchor,
-  currentLayoutSignature: HomeLayoutSignature,
-): Boolean =
-  when (anchor) {
-    HomeScrollAnchor.AtTop -> true
-    is HomeScrollAnchor.Featured -> anchor.layoutSignature == currentLayoutSignature
-    is HomeScrollAnchor.Post -> anchor.layoutSignature == currentLayoutSignature
-  }
-
-private const val PLACEHOLDER_REANCHOR_TIMEOUT_MS = 1_500L
 private const val MARK_ABOVE_ANCHOR_TIMEOUT_MS = 1_000L
 private const val FEATURED_WAIT_TIMEOUT_MS = 500L

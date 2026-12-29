@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.home.ui
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.saveable.Saver
 import androidx.window.core.layout.WindowSizeClass
@@ -447,6 +448,99 @@ internal fun postMatchesActiveSource(post: ResolvedPost, activeSource: Source?):
     else -> true
   }
 }
+
+internal fun sameLayoutSignatureMatches(
+  anchor: HomeScrollAnchor,
+  currentLayoutSignature: HomeLayoutSignature,
+): Boolean =
+  when (anchor) {
+    HomeScrollAnchor.AtTop -> true
+    is HomeScrollAnchor.Featured -> anchor.layoutSignature == currentLayoutSignature
+    is HomeScrollAnchor.Post -> anchor.layoutSignature == currentLayoutSignature
+  }
+
+internal fun resolveMarkAboveDestination(
+  request: MarkAboveScrollTarget,
+  featuredPosts: List<FeaturedPostItem>,
+  snapshotItems: List<ResolvedPost>?,
+  placeholdersBefore: Int,
+): AnchorScrollDestination? {
+  val featuredIdx =
+    featuredPosts.indexOfFirst {
+      it.resolvedPost.id == request.anchor.id && it.resolvedPost.sourceId == request.anchor.sourceId
+    }
+  if (featuredIdx >= 0) {
+    val hasMarkedBefore =
+      (0 until featuredIdx).any { i ->
+        val p = featuredPosts[i].resolvedPost
+        PostKey(p.id, p.sourceId) in request.markedPosts
+      }
+    if (!hasMarkedBefore) {
+      return AnchorScrollDestination.Featured(featuredIdx)
+    }
+  }
+
+  if (snapshotItems == null) return null
+  val itemIndex =
+    snapshotItems.indexOfFirst {
+      it.id == request.anchor.id && it.sourceId == request.anchor.sourceId
+    }
+  if (itemIndex >= 0) {
+    val hasMarkedBeforeInList =
+      placeholdersBefore > 0 ||
+        (0 until itemIndex).any { i ->
+          val p = snapshotItems[i]
+          PostKey(p.id, p.sourceId) in request.markedPosts
+        }
+    val hasMarkedInFeatured =
+      featuredPosts.any { f ->
+        val p = f.resolvedPost
+        PostKey(p.id, p.sourceId) in request.markedPosts
+      }
+    if (!hasMarkedBeforeInList && !hasMarkedInFeatured) {
+      return AnchorScrollDestination.ListItem(
+        listIndex = placeholdersBefore + itemIndex + 1,
+        hasFeaturedPosts = featuredPosts.isNotEmpty(),
+      )
+    }
+  }
+  return null
+}
+
+internal fun findPostInLoadedContent(
+  postId: String,
+  featuredPosts: List<FeaturedPostItem>,
+  loadedItems: List<ResolvedPost>?,
+  placeholdersBefore: Int,
+): Pair<Int, Int?> {
+  val featuredIdx = featuredPosts.indexOfFirst { it.resolvedPost.id == postId }
+  val listIdx =
+    if (featuredIdx == -1 && loadedItems != null) {
+      val idx = loadedItems.indexOfFirst { it.id == postId }
+      if (idx >= 0) placeholdersBefore + idx + 1 else null
+    } else {
+      null
+    }
+  return featuredIdx to listIdx
+}
+
+internal fun resolveCurrentFeaturedActualPage(
+  featuredPostsCount: Int,
+  virtualPage: Int,
+  phaseOffset: Int,
+  emptyFallback: Int = 0,
+): Int {
+  return if (featuredPostsCount > 0) {
+    featuredActualIndex(virtualPage, featuredPostsCount, phaseOffset).coerceAtLeast(0)
+  } else {
+    emptyFallback
+  }
+}
+
+internal fun LazyListState.visibleListItemInfos(): List<VisibleListItemInfo> =
+  layoutInfo.visibleItemsInfo.map {
+    VisibleListItemInfo(index = it.index, key = it.key, offset = it.offset, size = it.size)
+  }
 
 private const val ANCHOR_KIND_AT_TOP = "top"
 private const val ANCHOR_KIND_FEATURED = "featured"
