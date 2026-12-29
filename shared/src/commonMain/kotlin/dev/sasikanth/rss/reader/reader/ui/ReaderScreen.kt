@@ -95,8 +95,6 @@ internal fun ReaderScreen(
   onBack: () -> Unit,
   openPaywall: () -> Unit,
   onImageClick: (ImageClickEvent) -> Unit,
-  toggleLightStatusBar: (Boolean) -> Unit,
-  toggleLightNavBar: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
   openCurrentlyPlaying: () -> Unit = {},
   onClose: () -> Unit = onBack,
@@ -198,13 +196,6 @@ internal fun ReaderScreen(
   SideEffect(posts.itemCount, posts.loadState.refresh) {
     if (posts.itemCount == 0 && posts.loadState.refresh is NotLoading) {
       onBack()
-    }
-  }
-
-  SideEffect(isDarkTheme, isFloatingPane) {
-    if (!isFloatingPane) {
-      toggleLightStatusBar(!isDarkTheme)
-      toggleLightNavBar(!isDarkTheme)
     }
   }
 

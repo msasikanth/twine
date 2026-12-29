@@ -89,9 +89,6 @@ internal fun createAppEntryProvider(
 
   mainScreen(
     navigator = bindings.navigator,
-    useDarkTheme = bindings.useDarkTheme,
-    toggleLightStatusBar = bindings.toggleLightStatusBar,
-    toggleLightNavBar = bindings.toggleLightNavBar,
     homeViewModel = viewModels.homeViewModel,
     feedsViewModel = viewModels.feedsViewModel,
     searchViewModel = viewModels.searchViewModel,
@@ -146,8 +143,6 @@ internal fun createAppEntryProvider(
     readerPageViewModel = viewModels.readerPageViewModel,
     navigator = bindings.navigator,
     openCurrentlyPlaying = bindings.openCurrentlyPlaying,
-    toggleLightStatusBar = bindings.toggleLightStatusBar,
-    toggleLightNavBar = bindings.toggleLightNavBar,
     modifier = bindings.screenModifier,
     isReaderPaneExpanded = bindings.isReaderPaneExpanded,
     readerPaneSizeClass = bindings.readerPaneSizeClassState,
@@ -205,12 +200,7 @@ internal fun createAppEntryProvider(
     navigator = bindings.navigator,
   )
 
-  imageViewerScreen(
-    modifier = Modifier.fillMaxSize(),
-    navigator = bindings.navigator,
-    toggleLightStatusBar = bindings.toggleLightStatusBar,
-    toggleLightNavBar = bindings.toggleLightNavBar,
-  )
+  imageViewerScreen(modifier = Modifier.fillMaxSize(), navigator = bindings.navigator)
 
   settingsAppearanceScreen(
     modifier = bindings.screenModifier,
@@ -368,9 +358,6 @@ internal class AppNavViewModels(
 internal class AppNavBindings(
   val navigator: AppNavigator,
   val screenModifier: Modifier,
-  val useDarkTheme: Boolean,
-  val toggleLightStatusBar: (isLightStatusBar: Boolean) -> Unit,
-  val toggleLightNavBar: (isLightNavBar: Boolean) -> Unit,
   val postNavigationHandlers: AppPostNavigationHandlers,
   val openCurrentlyPlaying: () -> Unit,
   val openChangelog: () -> Unit,

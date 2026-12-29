@@ -304,7 +304,18 @@ fun App(
       val foldablePaneHostState = remember { FoldablePaneHostState() }
       val screenModifier = remember { Modifier.fillMaxSize() }
 
+      val useLightSystemBars by
+        remember(backStack, useDarkTheme) {
+          derivedStateOf {
+            shouldUseLightSystemBars(useDarkTheme = useDarkTheme, backStack = backStack)
+          }
+        }
+
       SideEffect(useDarkTheme, onThemeChange) { onThemeChange(useDarkTheme) }
+      SideEffect(useLightSystemBars, toggleLightStatusBar, toggleLightNavBar) {
+        toggleLightStatusBar(useLightSystemBars)
+        toggleLightNavBar(useLightSystemBars)
+      }
 
       AppDeepLinkAndEventsEffect(
         navigator = navigator,
@@ -370,9 +381,6 @@ fun App(
           remember(
             navigator,
             screenModifier,
-            useDarkTheme,
-            toggleLightStatusBar,
-            toggleLightNavBar,
             postNavigationHandlers,
             openCurrentlyPlaying,
             openChangelog,
@@ -424,9 +432,6 @@ fun App(
                 AppNavBindings(
                   navigator = navigator,
                   screenModifier = screenModifier,
-                  useDarkTheme = useDarkTheme,
-                  toggleLightStatusBar = toggleLightStatusBar,
-                  toggleLightNavBar = toggleLightNavBar,
                   postNavigationHandlers = postNavigationHandlers,
                   openCurrentlyPlaying = openCurrentlyPlaying,
                   openChangelog = openChangelog,
@@ -655,6 +660,12 @@ fun App(
  * screen; use a local `rememberCoroutineScope()` or `viewModelScope` for those.
  */
 internal val LocalAppCoroutineScope = staticCompositionLocalOf<CoroutineScope?> { null }
+
+internal fun shouldUseLightSystemBars(useDarkTheme: Boolean, backStack: List<NavKey>): Boolean {
+  val isImageViewerActive =
+    backStack.lastOrNull { !it.isBottomSheetOverlay() } is Screen.ImageViewer
+  return !useDarkTheme && !isImageViewerActive
+}
 
 typealias App =
   @Composable
