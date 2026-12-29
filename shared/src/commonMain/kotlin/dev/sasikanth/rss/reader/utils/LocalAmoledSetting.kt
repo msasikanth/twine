@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.utils
 
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 
-val LocalAmoledSetting = staticCompositionLocalOf { false }
+val LocalAmoledSetting = compositionLocalOf { false }

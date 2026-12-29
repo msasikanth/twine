@@ -50,9 +50,16 @@ internal class MacOsKeychainStorage(
 
   private fun getInternal(key: String): String? {
     var status = tryGet(key, useDataProtectionKeychain)
-    if (status.first == ERR_SEC_MISSING_ENTITLEMENT && useDataProtectionKeychain) {
-      useDataProtectionKeychain = false
-      status = tryGet(key, false)
+    if (useDataProtectionKeychain) {
+      when (status.first) {
+        ERR_SEC_MISSING_ENTITLEMENT -> {
+          useDataProtectionKeychain = false
+          status = tryGet(key, false)
+        }
+        ERR_SEC_ITEM_NOT_FOUND -> {
+          status = tryGet(key, false)
+        }
+      }
     }
 
     return when (status.first) {
@@ -140,9 +147,19 @@ internal class MacOsKeychainStorage(
 
   private fun deleteInternal(key: String) {
     var status = tryDelete(key, useDataProtectionKeychain)
-    if (status == ERR_SEC_MISSING_ENTITLEMENT && useDataProtectionKeychain) {
-      useDataProtectionKeychain = false
-      status = tryDelete(key, false)
+    if (useDataProtectionKeychain) {
+      when (status) {
+        ERR_SEC_MISSING_ENTITLEMENT -> {
+          useDataProtectionKeychain = false
+          status = tryDelete(key, false)
+        }
+        ERR_SEC_ITEM_NOT_FOUND -> {
+          status = tryDelete(key, false)
+        }
+        ERR_SEC_SUCCESS -> {
+          tryDelete(key, false)
+        }
+      }
     }
 
     if (status != ERR_SEC_SUCCESS && status != ERR_SEC_ITEM_NOT_FOUND) {

@@ -44,6 +44,7 @@ class FeedFetchResultErrorClassificationTest {
         posts = emptyFlow(),
       )
     assertNull(FeedFetchResult.Success(payload).classifyError())
+    assertNull(FeedFetchResult.NotModified().classifyError())
   }
 
   @Test

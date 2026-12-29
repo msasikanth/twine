@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.TranslucentButton
@@ -38,11 +39,13 @@ import twine.shared.generated.resources.markArticleAsReadOnScroll
 @Composable
 internal fun MarkAsReadOnSettingItem(
   articleMarkAsReadOn: MarkAsReadOn,
-  onMarkAsReadOnChanged: (MarkAsReadOn) -> Unit,
+  onMarkAsReadOnChange: (MarkAsReadOn) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   var showDropdown by remember { mutableStateOf(false) }
 
   SettingItem(
+    modifier = modifier,
     title = stringResource(Res.string.markArticleAsRead),
     onClick = { showDropdown = !showDropdown },
     action = {
@@ -71,7 +74,7 @@ internal fun MarkAsReadOnSettingItem(
               text = label,
               selected = markAsReadOn == articleMarkAsReadOn,
               onClick = {
-                onMarkAsReadOnChanged(markAsReadOn)
+                onMarkAsReadOnChange(markAsReadOn)
                 showDropdown = false
               },
             )

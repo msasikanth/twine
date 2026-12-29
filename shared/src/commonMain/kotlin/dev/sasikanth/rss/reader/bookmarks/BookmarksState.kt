@@ -19,11 +19,16 @@ package dev.sasikanth.rss.reader.bookmarks
 import androidx.compose.runtime.Immutable
 import androidx.paging.PagingData
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 @Immutable
-data class BookmarksState(val bookmarks: Flow<PagingData<ResolvedPost>>) {
+data class BookmarksState(
+  val bookmarks: Flow<PagingData<ResolvedPost>>,
+  val exitingPostIds: ImmutableSet<String> = persistentSetOf(),
+) {
 
   companion object {
 

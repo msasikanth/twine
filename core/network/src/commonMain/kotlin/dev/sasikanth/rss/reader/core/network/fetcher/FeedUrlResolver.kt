@@ -20,6 +20,9 @@ package dev.sasikanth.rss.reader.core.network.fetcher
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.pluginOrNull
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
@@ -84,14 +87,14 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
 
   private val redirectFollowingHttpClient by lazy { httpClient.config { followRedirects = true } }
 
-  suspend fun resolve(input: String): String {
+  suspend fun resolve(input: String, requestTimeoutMillis: Long? = null): String {
     val url = input.trim()
     if (url.isBlank()) return input
 
     return resolveMastodonHandle(url)
       ?: resolveYouTubeChannel(url)
-      ?: resolveYouTubeHandle(url)
-      ?: resolveYouTubeVideo(url)
+      ?: resolveYouTubeHandle(url, requestTimeoutMillis)
+      ?: resolveYouTubeVideo(url, requestTimeoutMillis)
       ?: url
   }
 
@@ -108,12 +111,24 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
   }
 
   /** Handle URLs do not carry the channel id, so it has to be read off the channel page. */
-  private suspend fun resolveYouTubeHandle(url: String): String? {
+  private suspend fun resolveYouTubeHandle(url: String, requestTimeoutMillis: Long?): String? {
     val handle = youtubeHandleRegex.find(url)?.groupValues?.getOrNull(1) ?: return null
 
     val channelId =
       try {
-        val response = redirectFollowingHttpClient.get("https://www.youtube.com/$handle")
+        val response =
+          redirectFollowingHttpClient.get("https://www.youtube.com/$handle") {
+            if (
+              requestTimeoutMillis != null &&
+                redirectFollowingHttpClient.pluginOrNull(HttpTimeout) != null
+            ) {
+              timeout {
+                this.requestTimeoutMillis = requestTimeoutMillis
+                this.connectTimeoutMillis = requestTimeoutMillis
+                this.socketTimeoutMillis = requestTimeoutMillis
+              }
+            }
+          }
 
         if (response.status != HttpStatusCode.OK) return null
         extractChannelId(response.bodyAsText())
@@ -132,13 +147,23 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
     }
   }
 
-  private suspend fun resolveYouTubeVideo(url: String): String? {
+  private suspend fun resolveYouTubeVideo(url: String, requestTimeoutMillis: Long?): String? {
     if (UrlUtils.youTubeVideoId(url) == null) return null
 
     val authorUrl =
       try {
         val response =
           redirectFollowingHttpClient.get(YOUTUBE_OEMBED_URL) {
+            if (
+              requestTimeoutMillis != null &&
+                redirectFollowingHttpClient.pluginOrNull(HttpTimeout) != null
+            ) {
+              timeout {
+                this.requestTimeoutMillis = requestTimeoutMillis
+                this.connectTimeoutMillis = requestTimeoutMillis
+                this.socketTimeoutMillis = requestTimeoutMillis
+              }
+            }
             parameter("url", url)
             parameter("format", "json")
           }
@@ -154,7 +179,7 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
     val channelId = youtubeChannelIdRegex.find(authorUrl)?.groupValues?.getOrNull(1)
 
     return if (channelId != null) youTubeChannelFeed(channelId)
-    else resolveYouTubeHandle(authorUrl) ?: authorUrl
+    else resolveYouTubeHandle(authorUrl, requestTimeoutMillis) ?: authorUrl
   }
 
   /** UULF is the channel's long form uploads playlist, which leaves Shorts out of the feed. */

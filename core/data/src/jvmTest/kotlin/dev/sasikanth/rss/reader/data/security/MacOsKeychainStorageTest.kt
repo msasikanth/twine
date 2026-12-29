@@ -26,6 +26,8 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
@@ -113,6 +115,7 @@ class MacOsKeychainStorageTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -122,6 +125,7 @@ class MacOsKeychainStorageTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -140,6 +144,15 @@ class MacOsKeychainStorageTest {
             updatedAtAdapter = dateAdapter,
             lastUsedAtAdapter = dateAdapter,
           ),
+        postHighlightAdapter =
+          PostHighlight.Adapter(
+            colorAdapter = EnumColumnAdapter(),
+            contentSourceAdapter = EnumColumnAdapter(),
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+          ),
+        postNoteAdapter =
+          PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
 
     val storage =
@@ -171,7 +184,13 @@ class MacOsKeychainStorageTest {
       assertEquals("", rawRow.token)
       assertEquals("", rawRow.refreshToken)
 
-      val freshRepository = UserRepository(database.userQueries, storage, testDispatchersProvider)
+      val freshStorage =
+        MacOsKeychainStorage(
+          dispatchersProvider = testDispatchersProvider,
+          serviceName = TEST_SERVICE_NAME,
+        )
+      val freshRepository =
+        UserRepository(database.userQueries, freshStorage, testDispatchersProvider)
       val hydrated = freshRepository.currentUser()
       assertNotNull(hydrated)
       assertEquals("legacy-miniflux-api-key", hydrated.token)
@@ -179,6 +198,48 @@ class MacOsKeychainStorageTest {
     } finally {
       userRepository.deleteUser()
       driver.close()
+    }
+  }
+
+  @Test
+  fun readsAndDeletesAcrossFreshStorageInstancesOnMacOs() = runTest {
+    if (!System.getProperty("os.name").orEmpty().contains("Mac", ignoreCase = true)) {
+      return@runTest
+    }
+
+    val key = "test_keychain_restart_account"
+    val secret = "persisted-miniflux-api-key"
+    val writerStorage =
+      MacOsKeychainStorage(
+        dispatchersProvider = testDispatchersProvider,
+        serviceName = TEST_SERVICE_NAME,
+      )
+
+    try {
+      writerStorage.put(key, secret)
+
+      val readerStorage =
+        MacOsKeychainStorage(
+          dispatchersProvider = testDispatchersProvider,
+          serviceName = TEST_SERVICE_NAME,
+        )
+      assertEquals(secret, readerStorage.get(key))
+
+      val deleterStorage =
+        MacOsKeychainStorage(
+          dispatchersProvider = testDispatchersProvider,
+          serviceName = TEST_SERVICE_NAME,
+        )
+      deleterStorage.delete(key)
+
+      val verifyStorage =
+        MacOsKeychainStorage(
+          dispatchersProvider = testDispatchersProvider,
+          serviceName = TEST_SERVICE_NAME,
+        )
+      assertNull(verifyStorage.get(key))
+    } finally {
+      writerStorage.delete(key)
     }
   }
 

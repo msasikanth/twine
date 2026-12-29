@@ -19,6 +19,8 @@ package dev.sasikanth.rss.reader.reader
 
 import androidx.compose.runtime.Immutable
 import androidx.paging.PagingData
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.MarkdownExportFormat
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
@@ -52,6 +54,9 @@ data class ReaderState(
   val articleTtsVoices: List<ArticleTtsVoice> = emptyList(),
   val articleTtsModelDisplayName: String = "",
   val articleTtsEstimatedDownloadBytes: Long = 0L,
+  val lastUsedHighlightColor: HighlightColor = HighlightColor.Amber,
+  val markdownExportFormat: MarkdownExportFormat = MarkdownExportFormat.Obsidian,
+  val initialHighlightId: String? = null,
 ) {
 
   val isPanelExpanded: Boolean

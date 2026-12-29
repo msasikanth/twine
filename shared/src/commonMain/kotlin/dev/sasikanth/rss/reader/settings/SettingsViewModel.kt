@@ -27,6 +27,8 @@ import coil3.ImageLoader
 import dev.sasikanth.rss.reader.app.AppIcon
 import dev.sasikanth.rss.reader.app.AppIconManager
 import dev.sasikanth.rss.reader.app.AppInfo
+import dev.sasikanth.rss.reader.app.isAppIconBadgeSupported
+import dev.sasikanth.rss.reader.app.isBackgroundRunningSupported
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.components.LocalNetworkPermissionPrompt
 import dev.sasikanth.rss.reader.core.model.local.DrawerNavigationItem
@@ -48,15 +50,16 @@ import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
 import dev.sasikanth.rss.reader.data.repository.BrowserType
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.DebugSettingsRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.repository.Period
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
-import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.data.sync.CloudServiceProvider
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -84,7 +87,9 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class SettingsViewModel(
-  private val rssRepository: RssRepository,
+  private val sourceRepository: SourceRepository,
+  private val feedRepository: FeedRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   val appInfo: AppInfo,
   private val settingsRepository: SettingsRepository,
   private val debugSettingsRepository: DebugSettingsRepository,
@@ -107,7 +112,7 @@ class SettingsViewModel(
 
   val sources: Flow<PagingData<Source>> by lazy {
     Pager(config = PagingConfig(pageSize = 20)) {
-        rssRepository.sources(orderBy = FeedsOrderBy.Alphabetical)
+        sourceRepository.sources(orderBy = FeedsOrderBy.Alphabetical)
       }
       .flow
       .cachedIn(viewModelScope)
@@ -118,6 +123,8 @@ class SettingsViewModel(
       SettingsState.default(appInfo)
         .copy(
           canChangeAppIcon = appIconManager.isSupported,
+          canCloseToTray = isBackgroundRunningSupported,
+          canShowUnreadBadge = isAppIconBadgeSupported,
           isArticleTtsSupported = articleTtsManager.isSupported,
           articleTtsModelState = articleTtsManager.modelState.value,
           articleTtsModelDisplayName = articleTtsManager.modelDisplayName,
@@ -275,7 +282,7 @@ class SettingsViewModel(
       }
       .launchIn(viewModelScope)
 
-    rssRepository
+    feedRepository
       .hasFeeds()
       .onEach { hasFeeds -> _state.update { it.copy(hasFeeds = hasFeeds) } }
       .launchIn(viewModelScope)
@@ -298,6 +305,14 @@ class SettingsViewModel(
       .onEach { enabled -> _state.update { it.copy(syncOnAppLaunch = enabled) } }
       .launchIn(viewModelScope)
 
+    settingsRepository.closeToTray
+      .onEach { enabled -> _state.update { it.copy(closeToTray = enabled) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.showUnreadBadge
+      .onEach { enabled -> _state.update { it.copy(showUnreadBadge = enabled) } }
+      .launchIn(viewModelScope)
+
     settingsRepository.navigationDrawerConfig
       .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
       .launchIn(viewModelScope)
@@ -313,7 +328,7 @@ class SettingsViewModel(
     settingsRepository.defaultSourceId
       .flatMapLatest { defaultSourceId ->
         if (defaultSourceId != null) {
-          rssRepository.source(id = defaultSourceId)
+          sourceRepository.source(id = defaultSourceId)
         } else {
           flowOf(null)
         }
@@ -337,6 +352,8 @@ class SettingsViewModel(
       is SettingsEvent.ToggleAlwaysFetchSourceArticle -> toggleAlwaysFetchSourceArticle(event.value)
       is SettingsEvent.ToggleAutoSync -> toggleAutoSync(event.value)
       is SettingsEvent.ToggleSyncOnAppLaunch -> toggleSyncOnAppLaunch(event.value)
+      is SettingsEvent.ToggleCloseToTray -> toggleCloseToTray(event.value)
+      is SettingsEvent.ToggleShowUnreadBadge -> toggleShowUnreadBadge(event.value)
       is SettingsEvent.ToggleShowFeaturedSection -> toggleShowFeaturedSection(event.value)
       is SettingsEvent.ToggleShowPinnedSources -> toggleShowPinnedSources(event.value)
       SettingsEvent.ImportOpmlClicked -> importOpmlClicked()
@@ -454,7 +471,7 @@ class SettingsViewModel(
   private fun deleteAppData() {
     viewModelScope.launch {
       audioDownloadManager.clearAllDownloads()
-      rssRepository.deleteAllLocalData()
+      databaseMaintenanceRepository.deleteAllLocalData()
       userRepository.deleteUser()
       settingsRepository.clear()
       imageLoader.diskCache?.clear()
@@ -511,7 +528,7 @@ class SettingsViewModel(
   }
 
   private fun triggerSync() {
-    syncCoordinator.triggerPull()
+    syncCoordinator.triggerPull(isManual = true)
   }
 
   private fun signOutClicked() {
@@ -593,6 +610,14 @@ class SettingsViewModel(
     viewModelScope.launch { settingsRepository.toggleSyncOnAppLaunch(value) }
   }
 
+  private fun toggleCloseToTray(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleCloseToTray(value) }
+  }
+
+  private fun toggleShowUnreadBadge(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleShowUnreadBadge(value) }
+  }
+
   private fun onAppThemeModeChanged(appThemeMode: AppThemeMode) {
     viewModelScope.launch { settingsRepository.updateAppTheme(appThemeMode) }
   }
@@ -602,13 +627,7 @@ class SettingsViewModel(
   }
 
   private fun onAppFontChanged(appFont: AppFont) {
-    viewModelScope.launch {
-      if (appFont.isPremium && !billingHandler.isSubscribed()) {
-        _state.update { it.copy(openPaywall = true) }
-      } else {
-        settingsRepository.updateAppFont(appFont)
-      }
-    }
+    viewModelScope.launch { settingsRepository.updateAppFont(appFont) }
   }
 
   private fun onAppFontScaleChanged(scaleFactor: Float) {
@@ -626,7 +645,7 @@ class SettingsViewModel(
   private fun toggleAlwaysFetchSourceArticle(value: Boolean) {
     viewModelScope.launch {
       settingsRepository.toggleAlwaysFetchSourceArticle(value)
-      rssRepository.updateAllFeedsAlwaysFetchSource(value)
+      feedRepository.updateAllFeedsAlwaysFetchSource(value)
     }
   }
 
@@ -678,7 +697,7 @@ class SettingsViewModel(
   }
 
   private suspend fun remainingFreeFeeds(): Int {
-    val feedsCount = rssRepository.numberOfFeeds().first()
+    val feedsCount = feedRepository.numberOfFeeds().first()
     return (Constants.MAX_FREE_FEEDS - feedsCount).coerceAtLeast(0L).toInt()
   }
 

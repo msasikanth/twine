@@ -17,7 +17,6 @@
   -->
 
 <resources>
-    <string name="widget_required_premium">微件仅面向高级版用户。请在应用内订阅。</string>
     <string name="widget_no_posts">没有文章</string>
     <plurals name="notification_new_articles_title">
         <item quantity="other">您今天有 %1$d 篇未读文章</item>

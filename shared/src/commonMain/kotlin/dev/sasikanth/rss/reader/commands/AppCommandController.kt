@@ -29,6 +29,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+@Composable
+fun CommandHandler(enabled: Boolean = true, onCommand: (AppCommand) -> Boolean) {
+  val controller = LocalAppCommandController.current ?: return
+  val currentOnCommand by rememberUpdatedState(onCommand)
+
+  DisposableEffect(controller, enabled) {
+    val handler: (AppCommand) -> Boolean = { command ->
+      if (enabled) currentOnCommand(command) else false
+    }
+    controller.register(handler)
+    onDispose { controller.unregister(handler) }
+  }
+}
+
 @Stable
 class AppCommandController(
   private val clockMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }
@@ -76,17 +90,3 @@ class AppCommandController(
 }
 
 val LocalAppCommandController = staticCompositionLocalOf<AppCommandController?> { null }
-
-@Composable
-fun CommandHandler(enabled: Boolean = true, onCommand: (AppCommand) -> Boolean) {
-  val controller = LocalAppCommandController.current ?: return
-  val currentOnCommand by rememberUpdatedState(onCommand)
-
-  DisposableEffect(controller, enabled) {
-    val handler: (AppCommand) -> Boolean = { command ->
-      if (enabled) currentOnCommand(command) else false
-    }
-    controller.register(handler)
-    onDispose { controller.unregister(handler) }
-  }
-}

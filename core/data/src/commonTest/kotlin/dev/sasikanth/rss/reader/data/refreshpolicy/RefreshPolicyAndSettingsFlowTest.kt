@@ -35,6 +35,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -325,5 +326,49 @@ class RefreshPolicyAndSettingsFlowTest {
     assertEquals(listOf(false, true, false), emissions)
 
     job.cancel()
+  }
+
+  @Test
+  fun hasExpiredRespectsCustomDurationWithoutChangingDefault() = runTest {
+    val clock = MutableClock(Instant.parse("2026-12-25T10:00:00Z"))
+    val dataStore = InMemoryPreferencesDataStore()
+    val refreshPolicy = RefreshPolicy(dataStore = dataStore, clock = clock)
+
+    assertTrue(refreshPolicy.hasExpired(15.minutes))
+    assertTrue(refreshPolicy.hasExpired())
+
+    refreshPolicy.updateLastSyncedAt()
+
+    clock.advanceBy(10.minutes)
+    assertFalse(refreshPolicy.hasExpired(15.minutes))
+    assertFalse(refreshPolicy.hasExpired())
+
+    clock.advanceBy(6.minutes)
+    assertTrue(refreshPolicy.hasExpired(15.minutes))
+    assertFalse(refreshPolicy.hasExpired())
+
+    clock.advanceBy(45.minutes)
+    assertTrue(refreshPolicy.hasExpired(15.minutes))
+    assertTrue(refreshPolicy.hasExpired())
+  }
+
+  @Test
+  fun lastNotifiedAtIsPersistedAndCleared() = runTest {
+    val clock = MutableClock(Instant.parse("2026-12-25T10:00:00Z"))
+    val dataStore = InMemoryPreferencesDataStore()
+    val refreshPolicy = RefreshPolicy(dataStore = dataStore, clock = clock)
+
+    assertNull(refreshPolicy.fetchLastNotifiedAt())
+
+    val explicitTime = Instant.parse("2026-12-25T10:05:00Z")
+    refreshPolicy.updateLastNotifiedAt(explicitTime)
+    assertEquals(explicitTime, refreshPolicy.fetchLastNotifiedAt())
+
+    clock.advanceBy(10.minutes)
+    refreshPolicy.updateLastNotifiedAt()
+    assertEquals(clock.now(), refreshPolicy.fetchLastNotifiedAt())
+
+    refreshPolicy.clear()
+    assertNull(refreshPolicy.fetchLastNotifiedAt())
   }
 }

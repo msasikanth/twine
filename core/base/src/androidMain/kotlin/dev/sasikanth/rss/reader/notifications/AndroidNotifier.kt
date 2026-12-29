@@ -57,6 +57,7 @@ class AndroidNotifier(private val context: Context) : Notifier {
     notificationId: Int,
     groupId: String?,
     isSummary: Boolean,
+    playSound: Boolean,
   ) {
     val intent =
       context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {

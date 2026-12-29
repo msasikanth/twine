@@ -20,15 +20,21 @@ import androidx.paging.PagingSource
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthClassifier
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthItem
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
+import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedSearchFTSQueries
+import dev.sasikanth.rss.reader.data.database.PostContentQueries
+import dev.sasikanth.rss.reader.data.database.PostQueries
+import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
+import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
@@ -44,12 +50,90 @@ import me.tatarka.inject.annotations.Inject
 class FeedRepository(
   private val feedQueries: FeedQueries,
   private val feedSearchFTSQueries: FeedSearchFTSQueries,
+  private val postQueries: PostQueries,
+  private val postContentQueries: PostContentQueries,
+  private val postSearchFTSQueries: PostSearchFTSQueries,
   private val transactionRunner: TransactionRunner,
+  private val readingTimeCalculator: ReadingTimeCalculator,
+  private val blockedWordsEvaluator: BlockedWordsEvaluator,
+  private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
 ) {
+  private val feedPostIngestionStore =
+    FeedPostIngestionStore(
+      transactionRunner = transactionRunner,
+      feedQueries = feedQueries,
+      postQueries = postQueries,
+      postContentQueries = postContentQueries,
+      postSearchFTSQueries = postSearchFTSQueries,
+      readingTimeCalculator = readingTimeCalculator,
+      blockedWordsEvaluator = blockedWordsEvaluator,
+      widgetUpdater = widgetUpdater,
+      dispatchersProvider = dispatchersProvider,
+    )
 
-  fun feed(feedId: String): Feed? {
-    return feedQueries.feed(feedId, mapper = ::mapToFeed).executeAsOneOrNull()
+  suspend fun upsertFeedWithPosts(
+    feedPayload: FeedPayload,
+    feedId: String? = null,
+    title: String? = null,
+    feedLastCleanUpAt: Instant? = null,
+    alwaysFetchSourceArticle: Boolean = false,
+    showWebsiteFavIcon: Boolean = true,
+    enableNotifications: Boolean = true,
+    updateFeed: Boolean = true,
+    updateWidgets: Boolean = true,
+    fetchedAt: Instant? = Clock.System.now(),
+  ): String =
+    feedPostIngestionStore.upsertFeedWithPosts(
+      feedPayload = feedPayload,
+      feedId = feedId,
+      title = title,
+      feedLastCleanUpAt = feedLastCleanUpAt,
+      alwaysFetchSourceArticle = alwaysFetchSourceArticle,
+      showWebsiteFavIcon = showWebsiteFavIcon,
+      enableNotifications = enableNotifications,
+      updateFeed = updateFeed,
+      updateWidgets = updateWidgets,
+      fetchedAt = fetchedAt,
+    )
+
+  suspend fun removeFeed(feedId: String) {
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        val now = Clock.System.now()
+        val affectedPostIds =
+          blockedWordsEvaluator.collectPostIdsAffectedBySourceDeletion(
+            deletedFeedIds = setOf(feedId),
+            deletedGroupIds = emptySet(),
+          )
+        feedQueries.markAsDeleted(id = feedId, lastUpdatedAt = now)
+        postQueries.deletePostsForFeed(feedId)
+        blockedWordsEvaluator.onSourcesDeleted(
+          deletedFeedIds = setOf(feedId),
+          deletedGroupIds = emptySet(),
+          now = now,
+        )
+        blockedWordsEvaluator.reconcilePostIds(affectedPostIds)
+      }
+    }
+    widgetUpdater.updateUnreadWidget()
+  }
+
+  suspend fun updateFeedHideFromAllFeeds(feedId: String, newValue: Boolean) {
+    withContext(dispatchersProvider.databaseWrite) {
+      feedQueries.updateHideFromAllFeeds(
+        hideFromAllFeeds = newValue,
+        lastUpdatedAt = Clock.System.now(),
+        id = feedId,
+      )
+    }
+    widgetUpdater.updateUnreadWidget()
+  }
+
+  suspend fun feed(feedId: String): Feed? {
+    return withContext(dispatchersProvider.databaseRead) {
+      feedQueries.feed(feedId, mapper = ::mapToFeed).executeAsOneOrNull()
+    }
   }
 
   suspend fun feedByLink(link: String): Feed? {
@@ -360,6 +444,10 @@ class FeedRepository(
     lastFetchErrorType: String?,
     lastFetchErrorMessage: String?,
     isPaused: Boolean,
+    etag: String?,
+    lastModified: String?,
+    retryAfter: Instant?,
+    position: Double,
   ): Feed {
     return Feed(
       id = id,
@@ -375,6 +463,7 @@ class FeedRepository(
       refreshInterval = Duration.parse(refreshInterval),
       alwaysFetchSourceArticle = alwaysFetchSourceArticle,
       pinnedPosition = pinnedPosition,
+      position = position,
       showFeedFavIcon = showFeedFavIcon,
       hideFromAllFeeds = hideFromAllFeeds,
       enableNotifications = enableNotifications,
@@ -388,6 +477,9 @@ class FeedRepository(
       lastFetchErrorType = FeedFetchErrorType.fromCode(lastFetchErrorType),
       lastFetchErrorMessage = lastFetchErrorMessage,
       isPaused = isPaused,
+      etag = etag,
+      lastModified = lastModified,
+      retryAfter = retryAfter,
     )
   }
 
@@ -417,6 +509,7 @@ class FeedRepository(
     lastFetchErrorType: String?,
     lastFetchErrorMessage: String?,
     isPaused: Boolean,
+    position: Double,
   ): Feed {
     return Feed(
       id = id,
@@ -430,6 +523,7 @@ class FeedRepository(
       lastCleanUpAt = lastCleanUpAt,
       alwaysFetchSourceArticle = alwaysFetchSourceArticle,
       pinnedPosition = pinnedPosition,
+      position = position,
       numberOfUnreadPosts = numberOfUnreadPosts,
       showFeedFavIcon = showFeedFavIcon,
       hideFromAllFeeds = hideFromAllFeeds,
@@ -499,6 +593,34 @@ class FeedRepository(
     }
   }
 
+  suspend fun updateFeedCoverArt(feedId: String, coverArtUrl: String) {
+    withContext(dispatchersProvider.databaseWrite) {
+      feedQueries.updateCoverArtUrl(coverArtUrl = coverArtUrl, id = feedId)
+    }
+  }
+
+  suspend fun audioFeedsMissingCoverArt(limit: Long = 10): List<Pair<String, String>> {
+    return withContext(dispatchersProvider.databaseRead) {
+      feedQueries
+        .audioFeedsMissingCoverArt(limit = limit) { id, link -> id to link }
+        .executeAsList()
+    }
+  }
+
+  suspend fun updateFeedsLastCleanUpAt(
+    feedIds: List<String>,
+    lastCleanUpAt: Instant = Clock.System.now(),
+  ) {
+    val feedIdsSnapshot = feedIds.toList()
+    withContext(dispatchersProvider.databaseWrite) {
+      transactionRunner.invoke {
+        feedIdsSnapshot.forEach { feedId ->
+          feedQueries.updateLastCleanUpAt(lastCleanUpAt = lastCleanUpAt, id = feedId)
+        }
+      }
+    }
+  }
+
   /**
    * Applies post-sync feed metadata (fetch error counters, last updated timestamp, refresh
    * interval) for a batch of feeds in a single transaction. Feed metadata writes invalidate every
@@ -535,6 +657,26 @@ class FeedRepository(
 
           update.coverArtUrl?.let {
             feedQueries.updateCoverArtUrl(coverArtUrl = it, id = update.feedId)
+          }
+
+          if (update.updateHttpCacheHeaders) {
+            feedQueries.updateHttpCacheHeaders(
+              etag = update.etag,
+              lastModified = update.lastModified,
+              id = update.feedId,
+            )
+          }
+
+          if (update.updateRetryAfter) {
+            feedQueries.updateFeedRetryAfter(retryAfter = update.retryAfter, id = update.feedId)
+          }
+
+          if (update.markPaused) {
+            feedQueries.updateFeedPaused(
+              isPaused = true,
+              lastUpdatedAt = update.fetchAttemptedAt,
+              id = update.feedId,
+            )
           }
         }
       }
@@ -574,6 +716,12 @@ data class FeedSyncMetadataUpdate(
   val lastUpdatedAt: Instant? = null,
   val refreshInterval: Duration? = null,
   val coverArtUrl: String? = null,
+  val updateHttpCacheHeaders: Boolean = false,
+  val etag: String? = null,
+  val lastModified: String? = null,
+  val updateRetryAfter: Boolean = false,
+  val retryAfter: Instant? = null,
+  val markPaused: Boolean = false,
 )
 
 data class RemoteFeedHealthUpdate(

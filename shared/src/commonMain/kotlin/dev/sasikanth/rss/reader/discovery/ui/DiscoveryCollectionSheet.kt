@@ -22,11 +22,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -69,7 +71,10 @@ import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.SubHeader
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.DiscoveryFeed
 import dev.sasikanth.rss.reader.discovery.DiscoveryState
 import dev.sasikanth.rss.reader.discovery.ResolvedDiscoveryCollection
@@ -102,9 +107,6 @@ import twine.shared.generated.resources.discoveryFreeSlotsRemaining
 import twine.shared.generated.resources.discoveryUnlockPro
 import twine.shared.generated.resources.discoveryUnlockUnlimited
 
-private val CollectionCardShape = SmoothRoundedCornerShape(24.dp)
-private val CollectionIconShape = SmoothRoundedCornerShape(25)
-
 @Composable
 internal fun DiscoveryCollectionsShelf(
   collections: ImmutableList<ResolvedDiscoveryCollection>,
@@ -119,7 +121,8 @@ internal fun DiscoveryCollectionsShelf(
     val horizontalEdgePadding =
       ((maxWidth - Constants.MAX_CONTENT_WIDTH) / 2f).coerceAtLeast(0.dp) + 24.dp
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Column(modifier = Modifier.fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
       SubHeader(
         text = stringResource(Res.string.discoveryCollectionsTitle),
         modifier =
@@ -148,126 +151,13 @@ internal fun DiscoveryCollectionsShelf(
 
       HorizontalScrollbar(
         listState = listState,
+        hoverState = scrollbarHoverState,
         modifier =
           Modifier.fillMaxWidth()
             .padding(start = horizontalEdgePadding, top = 8.dp, end = horizontalEdgePadding),
       )
     }
   }
-}
-
-@Composable
-private fun DiscoveryCollectionCard(
-  collection: ResolvedDiscoveryCollection,
-  addedCount: Int,
-  isFullyAdded: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
-
-  Column(
-    modifier =
-      modifier
-        .width(248.dp)
-        .clip(CollectionCardShape)
-        .background(colorScheme.surfaceContainerLow, CollectionCardShape)
-        .border(1.dp, colorScheme.outlineVariant, CollectionCardShape)
-        .clickable(onClick = onClick)
-        .padding(18.dp)
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy((-10).dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        val previewFeeds = remember(collection.feeds) { collection.feeds.take(4) }
-        previewFeeds.forEachIndexed { index, feed ->
-          FeedIcon(
-            icon = feed.icon,
-            homepageLink = feed.homepageLink,
-            showFeedFavIcon = !feed.useFeedIcon,
-            contentDescription = null,
-            modifier =
-              Modifier.zIndex((previewFeeds.size - index).toFloat())
-                .requiredSize(36.dp)
-                .drawCollectionIconHalo(colorScheme.surfaceContainerLow)
-                .border(1.dp, colorScheme.outlineVariant, CollectionIconShape),
-          )
-        }
-      }
-
-      if (isFullyAdded) {
-        Icon(
-          imageVector = TwineIcons.Check,
-          contentDescription = null,
-          tint = colorScheme.primary,
-          modifier = Modifier.requiredSize(18.dp),
-        )
-      }
-    }
-
-    Spacer(Modifier.height(14.dp))
-
-    Text(
-      text = collection.name,
-      style = MaterialTheme.typography.titleMedium,
-      fontWeight = FontWeight.SemiBold,
-      color = colorScheme.onSurface,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
-
-    Spacer(Modifier.height(4.dp))
-
-    Text(
-      text = collection.description,
-      style = MaterialTheme.typography.bodySmall,
-      color = colorScheme.onSurfaceVariant,
-      maxLines = 2,
-      minLines = 2,
-      overflow = TextOverflow.Ellipsis,
-    )
-
-    Spacer(Modifier.height(12.dp))
-
-    val metadataLabel =
-      when {
-        isFullyAdded -> stringResource(Res.string.discoveryAdded)
-        addedCount > 0 ->
-          stringResource(
-            Res.string.discoveryCollectionAddedProgress,
-            addedCount,
-            collection.feeds.size,
-          )
-        else ->
-          pluralStringResource(
-            Res.plurals.discoveryCollectionFeedCount,
-            collection.feeds.size,
-            collection.feeds.size,
-          )
-      }
-
-    Text(
-      text = metadataLabel,
-      style = MaterialTheme.typography.labelMedium,
-      fontWeight = FontWeight.Medium,
-      color = if (isFullyAdded) colorScheme.primary else colorScheme.onSurfaceVariant,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
-  }
-}
-
-private fun Modifier.drawCollectionIconHalo(haloColor: Color): Modifier = drawWithCache {
-  val spread = 2.dp.toPx()
-  val haloPath =
-    buildSmoothRectPath(size = size, radiusPx = size.minDimension * 0.25f, inset = -spread)
-  onDrawBehind { drawPath(path = haloPath, color = haloColor) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -400,47 +290,61 @@ internal fun DiscoveryCollectionPreviewSheetBody(
 
     HorizontalDivider(color = colorScheme.outlineVariant)
 
-    LazyColumn(
-      state = listState,
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(
       modifier =
-        Modifier.fillMaxWidth()
-          .weight(1f, fill = false)
-          .edgeToEdgeBottomFade(
-            scrollableState = listState,
-            includeNavigationBarInset = false,
-            fadeColor = colorScheme.surfaceContainerLow,
-          ),
-      contentPadding = PaddingValues(vertical = 8.dp),
+        Modifier.fillMaxWidth().weight(1f, fill = false).trackScrollbarHover(scrollbarHoverState)
     ) {
-      items(
-        items = collection.feeds,
-        key = { feed -> feed.link },
-        contentType = { "CollectionFeedItem" },
-      ) { feed ->
-        val key = normalizeFeedLink(feed.link)
-        val isAdded = state.isFeedAdded(feed)
-        val isInProgress = state.isFeedInProgress(feed)
-        val isSelected = !isAdded && key in selectedLinks
-        val canSelectMore = selectedLinks.size < selectionLimit
-        val isLimitDisabled = !isAdded && !isSelected && !canSelectMore
+      LazyColumn(
+        state = listState,
+        modifier =
+          Modifier.fillMaxWidth()
+            .edgeToEdgeBottomFade(
+              scrollableState = listState,
+              includeNavigationBarInset = false,
+              fadeColor = colorScheme.surfaceContainerLow,
+            ),
+        contentPadding = PaddingValues(vertical = 8.dp),
+      ) {
+        items(
+          items = collection.feeds,
+          key = { feed -> feed.link },
+          contentType = { "CollectionFeedItem" },
+        ) { feed ->
+          val key = normalizeFeedLink(feed.link)
+          val isAdded = state.isFeedAdded(feed)
+          val isInProgress = state.isFeedInProgress(feed)
+          val isSelected = !isAdded && key in selectedLinks
+          val canSelectMore = selectedLinks.size < selectionLimit
+          val isLimitDisabled = !isAdded && !isSelected && !canSelectMore
 
-        CollectionFeedItem(
-          feed = feed,
-          isAdded = isAdded,
-          isSelected = isSelected,
-          isInProgress = isInProgress,
-          isLimitDisabled = isLimitDisabled,
-          toggleEnabled = !isAdded && !state.isAddingCollection && (isSelected || canSelectMore),
-          onToggle = {
-            selectedLinks =
-              when {
-                key in selectedLinks -> selectedLinks - key
-                selectedLinks.size < selectionLimit -> selectedLinks + key
-                else -> selectedLinks
-              }
-          },
-        )
+          CollectionFeedItem(
+            feed = feed,
+            isAdded = isAdded,
+            isSelected = isSelected,
+            isInProgress = isInProgress,
+            isLimitDisabled = isLimitDisabled,
+            toggleEnabled = !isAdded && !state.isAddingCollection && (isSelected || canSelectMore),
+            onToggle = {
+              selectedLinks =
+                when {
+                  key in selectedLinks -> selectedLinks - key
+                  selectedLinks.size < selectionLimit -> selectedLinks + key
+                  else -> selectedLinks
+                }
+            },
+          )
+        }
       }
+
+      VerticalScrollbar(
+        listState = listState,
+        hoverState = scrollbarHoverState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+      )
     }
 
     HorizontalDivider(color = colorScheme.outlineVariant)
@@ -503,6 +407,113 @@ internal fun DiscoveryCollectionPreviewSheetBody(
         )
       }
     }
+  }
+}
+
+@Composable
+private fun DiscoveryCollectionCard(
+  collection: ResolvedDiscoveryCollection,
+  addedCount: Int,
+  isFullyAdded: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+
+  Column(
+    modifier =
+      modifier
+        .width(248.dp)
+        .clip(CollectionCardShape)
+        .background(colorScheme.surfaceContainerLow, CollectionCardShape)
+        .border(1.dp, colorScheme.outlineVariant, CollectionCardShape)
+        .clickable(onClick = onClick)
+        .padding(18.dp)
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy((-10).dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        val previewFeeds = remember(collection.feeds) { collection.feeds.take(4) }
+        previewFeeds.forEachIndexed { index, feed ->
+          FeedIcon(
+            icon = feed.icon,
+            homepageLink = feed.homepageLink,
+            showFeedFavIcon = !feed.useFeedIcon,
+            contentDescription = null,
+            modifier =
+              Modifier.zIndex((previewFeeds.size - index).toFloat())
+                .requiredSize(36.dp)
+                .drawCollectionIconHalo(colorScheme.surfaceContainerLow)
+                .border(1.dp, colorScheme.outlineVariant, CollectionIconShape),
+          )
+        }
+      }
+
+      if (isFullyAdded) {
+        Icon(
+          imageVector = TwineIcons.Check,
+          contentDescription = null,
+          tint = colorScheme.primary,
+          modifier = Modifier.requiredSize(18.dp),
+        )
+      }
+    }
+
+    Spacer(Modifier.height(14.dp))
+
+    Text(
+      text = collection.name,
+      style = MaterialTheme.typography.titleMedium,
+      fontWeight = FontWeight.SemiBold,
+      color = colorScheme.onSurface,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+
+    Spacer(Modifier.height(4.dp))
+
+    Text(
+      text = collection.description,
+      style = MaterialTheme.typography.bodySmall,
+      color = colorScheme.onSurfaceVariant,
+      maxLines = 2,
+      minLines = 2,
+      overflow = TextOverflow.Ellipsis,
+    )
+
+    Spacer(Modifier.height(12.dp))
+
+    val metadataLabel =
+      when {
+        isFullyAdded -> stringResource(Res.string.discoveryAdded)
+        addedCount > 0 ->
+          stringResource(
+            Res.string.discoveryCollectionAddedProgress,
+            addedCount,
+            collection.feeds.size,
+          )
+        else ->
+          pluralStringResource(
+            Res.plurals.discoveryCollectionFeedCount,
+            collection.feeds.size,
+            collection.feeds.size,
+          )
+      }
+
+    Text(
+      text = metadataLabel,
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.Medium,
+      color = if (isFullyAdded) colorScheme.primary else colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
@@ -594,66 +605,6 @@ private fun CollectionFeedItem(
   }
 }
 
-@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
-@Composable
-private fun DiscoveryCollectionSheetPreview() {
-  AppTheme(useDarkTheme = true) {
-    val feeds =
-      persistentListOf(
-        DiscoveryFeed(
-          name = "The Verge",
-          link = "https://www.theverge.com/rss/index.xml",
-          description = "Technology, science, art, and culture.",
-          homepageLink = "https://www.theverge.com",
-          icon = "",
-          useFeedIcon = false,
-        ),
-        DiscoveryFeed(
-          name = "Ars Technica",
-          link = "https://arstechnica.com/feed/",
-          description = "Serving the technologist since 1998.",
-          homepageLink = "https://arstechnica.com",
-          icon = "",
-          useFeedIcon = false,
-        ),
-        DiscoveryFeed(
-          name = "404 Media",
-          link = "https://www.404media.co/rss/",
-          description = "Independent journalism on technology.",
-          homepageLink = "https://www.404media.co",
-          icon = "",
-          useFeedIcon = false,
-        ),
-      )
-    val collection =
-      ResolvedDiscoveryCollection(
-        id = "tech-pulse",
-        name = "Tech Pulse",
-        description = "Daily coverage of gadgets, platforms, and tech culture",
-        feeds = feeds,
-      )
-    DiscoveryCollectionPreviewSheetBody(
-      collection = collection,
-      state = DiscoveryState.DEFAULT.copy(addedFeedCount = 18),
-      onAddFeeds = {},
-      onUpgradeClick = {},
-      modifier = Modifier.background(AppTheme.colorScheme.surfaceContainerLow),
-    )
-  }
-}
-
-@Preview(locale = "en", device = "spec:width=412dp,height=280dp,dpi=420")
-@Composable
-private fun DiscoveryCollectionsShelfLightPreview() {
-  AppTheme(useDarkTheme = false) { DiscoveryCollectionsShelfPreviewContent() }
-}
-
-@Preview(locale = "en", device = "spec:width=412dp,height=280dp,dpi=420")
-@Composable
-private fun DiscoveryCollectionsShelfDarkPreview() {
-  AppTheme(useDarkTheme = true) { DiscoveryCollectionsShelfPreviewContent() }
-}
-
 @Composable
 private fun DiscoveryCollectionsShelfPreviewContent() {
   val sampleFeeds =
@@ -714,4 +665,74 @@ private fun DiscoveryCollectionsShelfPreviewContent() {
     onCollectionClick = {},
     modifier = Modifier.background(AppTheme.colorScheme.backdrop).padding(bottom = 16.dp),
   )
+}
+
+private fun Modifier.drawCollectionIconHalo(haloColor: Color): Modifier = drawWithCache {
+  val spread = 2.dp.toPx()
+  val haloPath =
+    buildSmoothRectPath(size = size, radiusPx = size.minDimension * 0.25f, inset = -spread)
+  onDrawBehind { drawPath(path = haloPath, color = haloColor) }
+}
+
+private val CollectionCardShape = SmoothRoundedCornerShape(24.dp)
+private val CollectionIconShape = SmoothRoundedCornerShape(25)
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun DiscoveryCollectionSheetPreview() {
+  AppTheme(useDarkTheme = true) {
+    val feeds =
+      persistentListOf(
+        DiscoveryFeed(
+          name = "The Verge",
+          link = "https://www.theverge.com/rss/index.xml",
+          description = "Technology, science, art, and culture.",
+          homepageLink = "https://www.theverge.com",
+          icon = "",
+          useFeedIcon = false,
+        ),
+        DiscoveryFeed(
+          name = "Ars Technica",
+          link = "https://arstechnica.com/feed/",
+          description = "Serving the technologist since 1998.",
+          homepageLink = "https://arstechnica.com",
+          icon = "",
+          useFeedIcon = false,
+        ),
+        DiscoveryFeed(
+          name = "404 Media",
+          link = "https://www.404media.co/rss/",
+          description = "Independent journalism on technology.",
+          homepageLink = "https://www.404media.co",
+          icon = "",
+          useFeedIcon = false,
+        ),
+      )
+    val collection =
+      ResolvedDiscoveryCollection(
+        id = "tech-pulse",
+        name = "Tech Pulse",
+        description = "Daily coverage of gadgets, platforms, and tech culture",
+        feeds = feeds,
+      )
+    DiscoveryCollectionPreviewSheetBody(
+      collection = collection,
+      state = DiscoveryState.DEFAULT.copy(addedFeedCount = 18),
+      onAddFeeds = {},
+      onUpgradeClick = {},
+      modifier = Modifier.background(AppTheme.colorScheme.surfaceContainerLow),
+    )
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=280dp,dpi=420")
+@Composable
+private fun DiscoveryCollectionsShelfLightPreview() {
+  AppTheme(useDarkTheme = false) { DiscoveryCollectionsShelfPreviewContent() }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=280dp,dpi=420")
+@Composable
+private fun DiscoveryCollectionsShelfDarkPreview() {
+  AppTheme(useDarkTheme = true) { DiscoveryCollectionsShelfPreviewContent() }
 }

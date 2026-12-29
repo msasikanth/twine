@@ -28,6 +28,8 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
@@ -121,6 +123,7 @@ class AudioDownloadManagerTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -130,6 +133,7 @@ class AudioDownloadManagerTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -148,6 +152,15 @@ class AudioDownloadManagerTest {
             updatedAtAdapter = dateAdapter,
             lastUsedAtAdapter = dateAdapter,
           ),
+        postHighlightAdapter =
+          PostHighlight.Adapter(
+            colorAdapter = EnumColumnAdapter(),
+            contentSourceAdapter = EnumColumnAdapter(),
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+          ),
+        postNoteAdapter =
+          PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
     repository =
       AudioDownloadRepository(
@@ -172,15 +185,20 @@ class AudioDownloadManagerTest {
     followRedirects: Boolean = true,
     scope: CoroutineScope = managerScope,
     dispatchers: DispatchersProvider = testDispatchers,
+    downloadRepository: AudioDownloadRepository = repository,
     handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
   ): AudioDownloadManager {
     httpClient =
-      HttpClient(MockEngine { request -> handler(request) }) {
+      HttpClient(MockEngine) {
         this.followRedirects = followRedirects
+        engine {
+          dispatcher = dispatchers.io
+          addHandler { request -> handler(request) }
+        }
       }
     return AudioDownloadManager(
       audioDownloadHttpClient = AudioDownloadHttpClient(httpClient),
-      audioDownloadRepository = repository,
+      audioDownloadRepository = downloadRepository,
       audioDownloadStorage = storage,
       dispatchersProvider = dispatchers,
       clock = fixedClock,
@@ -394,8 +412,18 @@ class AudioDownloadManagerTest {
         override val databaseRead: CoroutineDispatcher = dispatcher
         override val databaseWrite: CoroutineDispatcher = dispatcher
       }
+    val scopedRepository =
+      AudioDownloadRepository(
+        audioDownloadQueries = database.audioDownloadQueries,
+        audioDownloadStorage = storage,
+        dispatchersProvider = dispatchers,
+      )
     val manager =
-      createManager(scope = scopedManagerScope, dispatchers = dispatchers) { _ ->
+      createManager(
+        scope = scopedManagerScope,
+        dispatchers = dispatchers,
+        downloadRepository = scopedRepository,
+      ) { _ ->
         started.complete(Unit)
         respond(
           content = channel,
@@ -411,15 +439,17 @@ class AudioDownloadManagerTest {
     try {
       manager.download("post-cancel", "https://example.com/slow.mp3", fixedNow)
       testScheduler.runCurrent()
-      channel.writeFully(ByteArray(128) { 2 })
-      testScheduler.runCurrent()
       assertTrue(started.isCompleted)
 
-      manager.cancelDownload("post-cancel")
+      channel.writeFully(ByteArray(128) { 2 })
       testScheduler.runCurrent()
+      assertTrue(storage.exists(manager.tempFileNameFor("post-cancel")))
+      assertEquals(128L, scopedRepository.getByPostId("post-cancel")?.downloadedBytes)
+
+      manager.cancelDownload("post-cancel")
       testScheduler.advanceUntilIdle()
 
-      assertNull(repository.getByPostId("post-cancel"))
+      assertNull(scopedRepository.getByPostId("post-cancel"))
       assertFalse(storage.exists(manager.tempFileNameFor("post-cancel")))
     } finally {
       channel.close()

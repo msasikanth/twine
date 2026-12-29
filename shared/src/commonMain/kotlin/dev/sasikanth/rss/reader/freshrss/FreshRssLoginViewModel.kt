@@ -28,7 +28,7 @@ import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermission
 import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermissionResult
 import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.freshrss.FreshRSSSyncCoordinator
@@ -47,7 +47,7 @@ import me.tatarka.inject.annotations.Inject
 class FreshRssLoginViewModel(
   private val freshRssSource: FreshRssSource,
   private val userRepository: UserRepository,
-  private val rssRepository: RssRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val settingsRepository: SettingsRepository,
   private val syncCoordinator: FreshRSSSyncCoordinator,
   private val refreshPolicy: RefreshPolicy,
@@ -164,7 +164,7 @@ class FreshRssLoginViewModel(
       try {
         Logger.d { "FreshRSS login: starting data clear and user save" }
         userRepository.deleteUser()
-        rssRepository.deleteAllLocalData()
+        databaseMaintenanceRepository.deleteAllLocalData()
         refreshPolicy.clear()
 
         userRepository.saveUser(
@@ -181,6 +181,8 @@ class FreshRssLoginViewModel(
         Logger.d { "FreshRSS login: user saved, finishing login" }
         verifiedUserInfo = null
         _state.update { it.copy(password = "", isLoading = false, loginSuccess = true) }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Logger.e(e) { "FreshRSS login: failed to clear data and save user" }
         _state.update {

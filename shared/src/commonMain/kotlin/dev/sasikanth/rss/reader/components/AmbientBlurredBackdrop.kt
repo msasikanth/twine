@@ -44,12 +44,6 @@ import dev.sasikanth.rss.reader.util.canBlurImage
 import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import kotlin.math.roundToInt
 
-private const val BLUR_DOWNSCALE_FACTOR = 8f
-private val AMBIENT_BLUR_RADIUS = 70.dp
-internal val AmbientBlurImageSize = Size(Dimension.Undefined, height = 100)
-private val LightAmbientLuminosityColor = Color(0xFFC6C6C6)
-private val DarkAmbientLuminosityColor = Color(0xFF5E5E5E)
-
 @Composable
 internal fun rememberAmbientBlurEffect(): BlurEffect? {
   val density = LocalDensity.current
@@ -174,32 +168,39 @@ internal fun AmbientTonalFallbackBackdrop(
   Spacer(
     modifier =
       modifier.drawWithCache {
-        val primaryGlow =
-          colorScheme.primaryContainer.copy(alpha = if (isDarkTheme) 0.55f else 0.45f)
-        val secondaryGlow =
-          colorScheme.inversePrimary.copy(alpha = if (isDarkTheme) 0.18f else 0.22f)
+        val primaryAlpha = if (isDarkTheme) 0.55f else 0.45f
+        val secondaryAlpha = if (isDarkTheme) 0.18f else 0.22f
         val radialRadius =
           minOf(size.height * 0.71f, maxOf(size.width, size.height) * 0.85f).coerceAtLeast(1f)
-        val radialBrush =
-          Brush.radialGradient(
-            0f to primaryGlow,
-            0.55f to secondaryGlow,
-            1f to Color.Transparent,
-            center = Offset(size.width * 0.5f, size.height * 0.25f),
-            radius = radialRadius,
-          )
+        val radialCenter = Offset(size.width * 0.5f, size.height * 0.25f)
         val fadeEndY = (size.height * 0.96f).coerceAtLeast(1f)
-        val verticalGlow =
-          smoothVerticalFade(
-            color = primaryGlow.copy(alpha = primaryGlow.alpha * 0.45f),
-            startY = 0f,
-            endY = fadeEndY,
-          )
+        val verticalMask = smoothVerticalFade(color = Color.White, startY = 0f, endY = fadeEndY)
+        var lastPrimary = Color.Unspecified
+        var lastInverse = Color.Unspecified
+        var cachedRadialBrush: Brush? = null
+        var cachedVerticalFilter: ColorFilter? = null
         onDrawBehind {
           val alpha = alphaProvider().coerceIn(0f, 1f)
           if (alpha <= 0.001f) return@onDrawBehind
-          drawRect(brush = radialBrush, alpha = alpha)
-          drawRect(brush = verticalGlow, alpha = alpha)
+          val primary = colorScheme.primaryContainer
+          val inverse = colorScheme.inversePrimary
+          if (primary != lastPrimary || inverse != lastInverse) {
+            lastPrimary = primary
+            lastInverse = inverse
+            cachedRadialBrush =
+              Brush.radialGradient(
+                0f to primary.copy(alpha = primaryAlpha),
+                0.55f to inverse.copy(alpha = secondaryAlpha),
+                1f to Color.Transparent,
+                center = radialCenter,
+                radius = radialRadius,
+              )
+            cachedVerticalFilter = ColorFilter.tint(primary)
+          }
+          cachedRadialBrush?.let { drawRect(brush = it, alpha = alpha) }
+          cachedVerticalFilter?.let {
+            drawRect(brush = verticalMask, alpha = alpha * primaryAlpha * 0.45f, colorFilter = it)
+          }
         }
       }
   )
@@ -225,3 +226,9 @@ internal fun resolveAmbientBackdropLayerAlphas(
   val fallbackAlpha = clampedMax * (1f - clampedLayer)
   return blurredAlpha to fallbackAlpha
 }
+
+private const val BLUR_DOWNSCALE_FACTOR = 8f
+private val AMBIENT_BLUR_RADIUS = 70.dp
+internal val AmbientBlurImageSize = Size(Dimension.Undefined, height = 100)
+private val LightAmbientLuminosityColor = Color(0xFFC6C6C6)
+private val DarkAmbientLuminosityColor = Color(0xFF5E5E5E)

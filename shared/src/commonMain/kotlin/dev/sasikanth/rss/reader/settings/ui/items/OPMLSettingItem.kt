@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -59,6 +60,9 @@ import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.data.opml.OpmlFeed
 import dev.sasikanth.rss.reader.data.opml.OpmlResult
 import dev.sasikanth.rss.reader.resources.icons.Check
@@ -87,12 +91,13 @@ import twine.shared.generated.resources.settingsOpmlUnlockUnlimited
 @Composable
 internal fun OPMLSettingItem(
   opmlResult: OpmlResult?,
-  onImportClicked: () -> Unit,
-  onExportClicked: () -> Unit,
-  onCancelClicked: () -> Unit,
+  onImportClick: () -> Unit,
+  onExportClick: () -> Unit,
+  onCancelClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   Row(
-    modifier = Modifier.padding(vertical = 16.dp).padding(start = 16.dp, end = 24.dp),
+    modifier = modifier.padding(vertical = 16.dp).padding(start = 16.dp, end = 24.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
@@ -126,7 +131,7 @@ internal fun OPMLSettingItem(
 
           InverseButton(
             text = stringResource(Res.string.settingsOpmlCancel),
-            onClick = onCancelClicked,
+            onClick = onCancelClick,
           )
         }
       }
@@ -138,12 +143,12 @@ internal fun OPMLSettingItem(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           TranslucentButton(
             text = stringResource(Res.string.settingsOpmlImport),
-            onClick = onImportClicked,
+            onClick = onImportClick,
           )
 
           TranslucentButton(
             text = stringResource(Res.string.settingsOpmlExport),
-            onClick = onExportClicked,
+            onClick = onExportClick,
           )
         }
       }
@@ -159,8 +164,9 @@ internal fun OPMLSettingItem(
 internal fun OpmlFeedSelectionSheet(
   feeds: List<OpmlFeed>,
   selectionLimit: Int,
-  onFeedsSelected: (List<OpmlFeed>) -> Unit,
+  onFeedsSelect: (List<OpmlFeed>) -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
   onUpgradeClick: (() -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -168,6 +174,7 @@ internal fun OpmlFeedSelectionSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
   ) {
@@ -232,34 +239,48 @@ internal fun OpmlFeedSelectionSheet(
 
       HorizontalDivider(color = colorScheme.outlineVariant)
 
-      LazyColumn(
-        state = listState,
+      val scrollbarHoverState = rememberScrollbarHoverState()
+      Box(
         modifier =
-          Modifier.fillMaxWidth()
-            .weight(1f, fill = false)
-            .edgeToEdgeBottomFade(
-              scrollableState = listState,
-              includeNavigationBarInset = false,
-              fadeColor = colorScheme.surfaceContainerLow,
-            ),
-        contentPadding = PaddingValues(vertical = 8.dp),
+          Modifier.fillMaxWidth().weight(1f, fill = false).trackScrollbarHover(scrollbarHoverState)
       ) {
-        items(items = feeds, contentType = { "OpmlFeedItem" }) { feed ->
-          OpmlFeedItem(
-            feed = feed,
-            isSelectedProvider = { selectedFeeds.contains(feed) },
-            canSelectMoreProvider = { selectedFeeds.size < selectionLimit },
-            onClick = {
-              val selection = selectedFeeds
-              selectedFeeds =
-                when {
-                  selection.contains(feed) -> selection - feed
-                  selection.size < selectionLimit -> selection + feed
-                  else -> selection
-                }
-            },
-          )
+        LazyColumn(
+          state = listState,
+          modifier =
+            Modifier.fillMaxWidth()
+              .edgeToEdgeBottomFade(
+                scrollableState = listState,
+                includeNavigationBarInset = false,
+                fadeColor = colorScheme.surfaceContainerLow,
+              ),
+          contentPadding = PaddingValues(vertical = 8.dp),
+        ) {
+          items(items = feeds, contentType = { "OpmlFeedItem" }) { feed ->
+            OpmlFeedItem(
+              feed = feed,
+              isSelectedProvider = { selectedFeeds.contains(feed) },
+              canSelectMoreProvider = { selectedFeeds.size < selectionLimit },
+              onClick = {
+                val selection = selectedFeeds
+                selectedFeeds =
+                  when {
+                    selection.contains(feed) -> selection - feed
+                    selection.size < selectionLimit -> selection + feed
+                    else -> selection
+                  }
+              },
+            )
+          }
         }
+
+        VerticalScrollbar(
+          listState = listState,
+          hoverState = scrollbarHoverState,
+          modifier =
+            Modifier.align(Alignment.CenterEnd)
+              .fillMaxHeight()
+              .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+        )
       }
 
       HorizontalDivider(color = colorScheme.outlineVariant)
@@ -277,7 +298,7 @@ internal fun OpmlFeedSelectionSheet(
           modifier = Modifier.weight(1f),
           text = stringResource(Res.string.settingsOpmlImport),
           enabled = selectedFeeds.isNotEmpty(),
-          onClick = { onFeedsSelected(selectedFeeds.toList()) },
+          onClick = { onFeedsSelect(selectedFeeds.toList()) },
         )
       }
     }

@@ -285,6 +285,7 @@ object UrlUtils {
     url: String?,
     user: String? = null,
     password: String? = null,
+    baseScheme: String? = null,
   ): String? {
     if (host.isNullOrBlank()) return null
 
@@ -298,8 +299,14 @@ object UrlUtils {
       }
 
     if (!user.isNullOrEmpty() && !password.isNullOrEmpty()) {
-      urlBuilder.user = user
-      urlBuilder.password = password
+      val sameHost = urlBuilder.host.equals(host, ignoreCase = true)
+      val isSchemeDowngrade =
+        baseScheme.equals("https", ignoreCase = true) &&
+          urlBuilder.protocol.name.equals("http", ignoreCase = true)
+      if (sameHost && !isSchemeDowngrade) {
+        urlBuilder.user = user
+        urlBuilder.password = password
+      }
     }
 
     return urlBuilder.buildString()

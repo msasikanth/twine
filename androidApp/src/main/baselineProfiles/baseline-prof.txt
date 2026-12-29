@@ -52,7 +52,11 @@ HSPLdev/sasikanth/rss/reader/data/repository/PostContentRepository**->**(**)**
 HSPLdev/sasikanth/rss/reader/data/repository/FeedRepository**->**(**)**
 HSPLdev/sasikanth/rss/reader/data/repository/FeedGroupRepository**->**(**)**
 HSPLdev/sasikanth/rss/reader/data/repository/SourceRepository**->**(**)**
-HSPLdev/sasikanth/rss/reader/data/repository/RssRepository**->**(**)**
+HSPLdev/sasikanth/rss/reader/data/repository/PostReadStateStore**->**(**)**
+HSPLdev/sasikanth/rss/reader/data/repository/BlockedWordsEvaluator**->**(**)**
+HSPLdev/sasikanth/rss/reader/data/repository/FeedPostIngestionStore**->**(**)**
+HSPLdev/sasikanth/rss/reader/data/repository/SyncRepository**->**(**)**
+HSPLdev/sasikanth/rss/reader/data/repository/DatabaseMaintenanceRepository**->**(**)**
 HSPLdev/sasikanth/rss/reader/data/repository/SettingsRepository**->**(**)**
 HSPLdev/sasikanth/rss/reader/data/repository/BookmarkRepository**->**(**)**
 HSPLdev/sasikanth/rss/reader/data/repository/ObservableActiveSource**->**(**)**

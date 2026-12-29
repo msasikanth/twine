@@ -26,6 +26,7 @@ import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.dateStringToEpochMillis
 import dev.sasikanth.rss.reader.util.decodeHTMLString
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
@@ -112,10 +113,15 @@ class JsonFeedParser(
                 )
                 .ifEmpty { feedAuthors }
 
+            val postLink = jsonFeedPost.url?.trim().orEmpty()
+            val cleanGuid = jsonFeedPost.id.trim().ifBlank { null }
+            if (postLink.isBlank() && cleanGuid == null) {
+              return@forEach
+            }
             emit(
               PostPayload(
                 title = jsonFeedPost.title.orEmpty(),
-                link = jsonFeedPost.url.orEmpty(),
+                link = postLink,
                 description = description,
                 rawContent = rawContent,
                 fullContent = null,
@@ -124,7 +130,7 @@ class JsonFeedParser(
                     ?: jsonFeedPost.bannerImage?.ifBlank { null }
                     ?: imageAttachment
                     ?: image
-                    ?: UrlUtils.youTubeThumbnail(jsonFeedPost.url),
+                    ?: jsonFeedPost.url?.let { UrlUtils.youTubeThumbnail(it) },
                 audioUrl = audioUrl,
                 audioDuration = audioDuration,
                 date = postPublishedAt ?: Clock.System.now().toEpochMilliseconds(),
@@ -132,6 +138,7 @@ class JsonFeedParser(
                 isDateParsedCorrectly = postPublishedAt != null,
                 chaptersUrl = chaptersUrl,
                 authors = itemAuthors,
+                guid = cleanGuid,
               )
             )
           }
@@ -154,6 +161,8 @@ class JsonFeedParser(
 
         return@withContext feedPayload
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(throwable = e) { "Failed to parse the feed" }
       throw IllegalStateException(e.stackTraceToString())

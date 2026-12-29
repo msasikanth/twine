@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.data.repository
 
 enum class FeedsOrderBy(val value: String) {
+  Custom("custom"),
   Latest("latest"),
   Oldest("oldest"),
   Alphabetical("alphabetical"),

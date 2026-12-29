@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.markdown
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -29,18 +30,27 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.CollectionInfo
@@ -49,6 +59,7 @@ import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +79,10 @@ import com.mikepenz.markdown.compose.LocalMarkdownInlineContent
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.compose.elements.MarkdownDivider
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
+import dev.sasikanth.rss.reader.reader.find.ReaderFindLeafMatch
+import dev.sasikanth.rss.reader.reader.page.ui.markdownNodeKey
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.findChildOfType
@@ -75,22 +90,13 @@ import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 
-private val MinTableCellWidth = 72.dp
-private const val MinColumnChars = 8f
-private const val MaxColumnChars = 28f
-private val CompactTableCellWidth = 120.dp
-private val CompactTableCellPadding = 8.dp
-private val DefaultTableHorizontalPadding = 48.dp
-
-internal val LocalReaderContentWidth = compositionLocalOf<() -> Dp> { { Dp.Unspecified } }
-
 /**
  * The renderer's own table draws fixed width cells on a single ellipsized line and ignores the
  * column alignment. Article tables need all three: cells that wrap, columns that share the reader's
  * width when they fit in it, and the alignment the author set.
  */
 @Composable
-fun ReaderMarkdownTable(model: MarkdownComponentModel) {
+fun ReaderMarkdownTable(model: MarkdownComponentModel, modifier: Modifier = Modifier) {
   val columnCount =
     remember(model.node) {
       model.node.findChildOfType(GFMElementTypes.HEADER)?.children?.count {
@@ -129,7 +135,8 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
 
   Box(
     modifier =
-      Modifier.background(backgroundColor, tableShape)
+      modifier
+        .background(backgroundColor, tableShape)
         .widthIn(max = dimens.tableMaxWidth)
         .semantics {
           collectionInfo = CollectionInfo(rowCount = rowsCount, columnCount = columnCount)
@@ -142,8 +149,26 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
         Modifier.fillMaxWidth()
       }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-      Column(modifier = columnModifier) {
+    val scrollbarHoverState = if (scrollState != null) rememberScrollbarHoverState() else null
+    var horizontalViewportWidthPx by remember { mutableIntStateOf(0) }
+    var tableContentCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .onSizeChanged { horizontalViewportWidthPx = it.width }
+          .then(
+            if (scrollbarHoverState != null) Modifier.trackScrollbarHover(scrollbarHoverState)
+            else Modifier
+          )
+    ) {
+      Column(
+        modifier =
+          columnModifier.onGloballyPositioned { coords ->
+            if (coords.isAttached) {
+              tableContentCoordinates = coords
+            }
+          }
+      ) {
         var rowIndex = 1
         model.node.children.forEach { child ->
           when (child.type) {
@@ -158,6 +183,9 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
                 weights = weights,
                 rowIndex = 0,
                 annotatorSettings = annotatorSettings,
+                horizontalScrollState = scrollState,
+                horizontalViewportWidthPx = horizontalViewportWidthPx,
+                tableContentCoordinatesProvider = { tableContentCoordinates },
               )
             GFMElementTypes.ROW -> {
               ReaderTableRow(
@@ -170,6 +198,9 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
                 weights = weights,
                 rowIndex = rowIndex,
                 annotatorSettings = annotatorSettings,
+                horizontalScrollState = scrollState,
+                horizontalViewportWidthPx = horizontalViewportWidthPx,
+                tableContentCoordinatesProvider = { tableContentCoordinates },
               )
               rowIndex++
             }
@@ -181,6 +212,7 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
       if (scrollState != null) {
         HorizontalScrollbar(
           scrollState = scrollState,
+          hoverState = scrollbarHoverState,
           modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         )
       }
@@ -199,6 +231,9 @@ private fun ReaderTableRow(
   weights: List<Float>,
   rowIndex: Int,
   annotatorSettings: AnnotatorSettings,
+  horizontalScrollState: ScrollState?,
+  horizontalViewportWidthPx: Int,
+  tableContentCoordinatesProvider: () -> LayoutCoordinates?,
 ) {
   val isHeader = rowIndex == 0
   val cellStyle =
@@ -231,6 +266,9 @@ private fun ReaderTableRow(
           cell = cell,
           style = cellStyle,
           annotatorSettings = annotatorSettings,
+          horizontalScrollState = horizontalScrollState,
+          horizontalViewportWidthPx = horizontalViewportWidthPx,
+          tableContentCoordinatesProvider = tableContentCoordinatesProvider,
         )
       }
     }
@@ -243,6 +281,9 @@ private fun SafeMarkdownTableCellText(
   cell: ASTNode,
   style: TextStyle,
   annotatorSettings: AnnotatorSettings,
+  horizontalScrollState: ScrollState?,
+  horizontalViewportWidthPx: Int,
+  tableContentCoordinatesProvider: () -> LayoutCoordinates?,
 ) {
   val text =
     remember(content, cell, style, annotatorSettings) {
@@ -270,15 +311,21 @@ private fun SafeMarkdownTableCellText(
     }
   val userInlineContent = LocalMarkdownInlineContent.current.inlineContent
   val imageNodes = remember(cell) { collectImageNodes(cell) }
+  val findPresentation = LocalReaderFindPresentation.current
+  val cellKey = remember(cell) { cell.markdownNodeKey() }
+  val cellFindMatches = findPresentation?.matchesForLeaf(cellKey).orEmpty()
 
   if (imageNodes.isEmpty()) {
-    BasicText(
+    TableCellBasicText(
       text = text,
       style = style,
-      maxLines = Int.MAX_VALUE,
-      overflow = TextOverflow.Clip,
       inlineContent = userInlineContent,
-      color = colorProducer,
+      colorProducer = colorProducer,
+      findMatches = cellFindMatches,
+      findPresentation = findPresentation,
+      horizontalScrollState = horizontalScrollState,
+      horizontalViewportWidthPx = horizontalViewportWidthPx,
+      tableContentCoordinatesProvider = tableContentCoordinatesProvider,
     )
     return
   }
@@ -310,7 +357,7 @@ private fun SafeMarkdownTableCellText(
       }
     }
 
-  BasicText(
+  TableCellBasicText(
     text = text,
     modifier =
       Modifier.onPlaced { coords ->
@@ -325,9 +372,136 @@ private fun SafeMarkdownTableCellText(
         }
       },
     style = style,
+    inlineContent = resolvedInlineContent,
+    colorProducer = colorProducer,
+    findMatches = cellFindMatches,
+    findPresentation = findPresentation,
+    horizontalScrollState = horizontalScrollState,
+    horizontalViewportWidthPx = horizontalViewportWidthPx,
+    tableContentCoordinatesProvider = tableContentCoordinatesProvider,
+  )
+}
+
+@Composable
+private fun TableCellBasicText(
+  text: androidx.compose.ui.text.AnnotatedString,
+  style: TextStyle,
+  inlineContent: Map<String, androidx.compose.foundation.text.InlineTextContent>,
+  colorProducer: ColorProducer,
+  findMatches: List<ReaderFindLeafMatch>,
+  findPresentation: ReaderFindPresentation?,
+  horizontalScrollState: ScrollState?,
+  horizontalViewportWidthPx: Int,
+  tableContentCoordinatesProvider: () -> LayoutCoordinates?,
+  modifier: Modifier = Modifier,
+) {
+  if (findPresentation == null || findMatches.isEmpty()) {
+    val selectionTracker = rememberSelectionBoundsTracker(text.text)
+    BasicText(
+      text = text,
+      modifier = modifier.then(selectionTracker.modifier),
+      style = style,
+      maxLines = Int.MAX_VALUE,
+      overflow = TextOverflow.Clip,
+      inlineContent = inlineContent,
+      onTextLayout = selectionTracker.onTextLayout,
+      color = colorProducer,
+    )
+    return
+  }
+
+  val activeMatch = findMatches.firstOrNull { it.matchIndex == findPresentation.activeMatchIndex }
+  val activeMatchIndex = activeMatch?.matchIndex
+  var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+  var rootTopPx by remember(activeMatchIndex) { mutableStateOf<Float?>(null) }
+  var tableLeftOffsetPx by remember(activeMatchIndex) { mutableFloatStateOf(0f) }
+  var lineTopPx by remember(activeMatchIndex, activeMatch?.range) { mutableStateOf<Float?>(null) }
+  var lineBottomPx by
+    remember(activeMatchIndex, activeMatch?.range) { mutableStateOf<Float?>(null) }
+  var leftPx by remember(activeMatchIndex, activeMatch?.range) { mutableFloatStateOf(0f) }
+  var rightPx by remember(activeMatchIndex, activeMatch?.range) { mutableFloatStateOf(0f) }
+
+  LaunchedEffect(
+    activeMatchIndex,
+    findPresentation.onActiveMatchBoundsMeasured,
+    rootTopPx,
+    tableLeftOffsetPx,
+    lineTopPx,
+    lineBottomPx,
+    leftPx,
+    rightPx,
+    horizontalViewportWidthPx,
+  ) {
+    val matchIdx = activeMatchIndex ?: return@LaunchedEffect
+    val rTop = rootTopPx ?: return@LaunchedEffect
+    val top = lineTopPx ?: return@LaunchedEffect
+    val bottom = lineBottomPx ?: return@LaunchedEffect
+    findPresentation.onActiveMatchBoundsMeasured(
+      ActiveFindMatchBounds(
+        matchIndex = matchIdx,
+        topInRootPx = rTop + top,
+        bottomInRootPx = rTop + bottom,
+        horizontalScrollState = horizontalScrollState,
+        leftInScrollContentPx = tableLeftOffsetPx + leftPx,
+        rightInScrollContentPx = tableLeftOffsetPx + rightPx,
+        horizontalViewportWidthPx = horizontalViewportWidthPx,
+      )
+    )
+  }
+
+  val selectionTracker = rememberSelectionBoundsTracker(text.text)
+  BasicText(
+    text = text,
+    modifier =
+      modifier
+        .then(selectionTracker.modifier)
+        .drawWithCache {
+          val layout = textLayoutResult
+          val findGeometries =
+            if (layout != null) {
+              buildFindHighlightGeometries(layoutResult = layout, matches = findMatches)
+            } else {
+              emptyList()
+            }
+          onDrawBehind {
+            if (findGeometries.isNotEmpty()) {
+              drawCachedFindHighlights(
+                geometries = findGeometries,
+                activeMatchIndex = findPresentation.activeMatchIndex,
+                passiveColor = findPresentation.passiveHighlightColor,
+                activeColor = findPresentation.activeHighlightColor,
+              )
+            }
+          }
+        }
+        .onGloballyPositioned { coords ->
+          if (activeMatchIndex != null && coords.isAttached) {
+            rootTopPx = coords.localToRoot(Offset.Zero).y
+            val tableCoords = tableContentCoordinatesProvider()
+            if (tableCoords != null && tableCoords.isAttached) {
+              tableLeftOffsetPx = tableCoords.localPositionOf(coords, Offset.Zero).x
+            }
+          }
+        },
+    style = style,
     maxLines = Int.MAX_VALUE,
     overflow = TextOverflow.Clip,
-    inlineContent = resolvedInlineContent,
+    inlineContent = inlineContent,
+    onTextLayout = { result ->
+      textLayoutResult = result
+      selectionTracker.onTextLayout?.invoke(result)
+      if (activeMatch != null && text.isNotEmpty() && !activeMatch.range.isEmpty()) {
+        val lastIdx = text.length - 1
+        val startOffset = activeMatch.range.first.coerceIn(0, lastIdx)
+        val endOffset = activeMatch.range.last.coerceIn(startOffset, lastIdx)
+        lineTopPx = result.getLineTop(result.getLineForOffset(startOffset))
+        lineBottomPx = result.getLineBottom(result.getLineForOffset(endOffset))
+        result.findHorizontalRangeBounds(activeMatch.range)?.let { (left, right) ->
+          leftPx = left
+          rightPx = right
+        }
+      }
+    },
     color = colorProducer,
   )
 }
@@ -378,4 +552,11 @@ private fun columnWeights(model: MarkdownComponentModel, columnCount: Int): List
   return if (total <= 0f) List(columnCount) { 1f } else clamped.map { columnCount * it / total }
 }
 
+private val MinTableCellWidth = 72.dp
+private const val MinColumnChars = 8f
+private const val MaxColumnChars = 28f
+private val CompactTableCellWidth = 120.dp
+private val CompactTableCellPadding = 8.dp
+private val DefaultTableHorizontalPadding = 48.dp
+internal val LocalReaderContentWidth = compositionLocalOf<() -> Dp> { { Dp.Unspecified } }
 private val LinkTargetRegex = Regex("""\]\([^)]*\)""")

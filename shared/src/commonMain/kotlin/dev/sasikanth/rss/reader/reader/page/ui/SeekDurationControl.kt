@@ -19,7 +19,9 @@ package dev.sasikanth.rss.reader.reader.page.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -31,7 +33,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -94,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.resources.icons.Forward10
 import dev.sasikanth.rss.reader.resources.icons.Forward15
@@ -109,10 +111,13 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.ui.twineSoftPressIndication
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
+import dev.sasikanth.rss.reader.utils.onPointerContextMenu
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -121,105 +126,6 @@ import twine.shared.generated.resources.playback_speed
 import twine.shared.generated.resources.seek_backward
 import twine.shared.generated.resources.seek_duration_seconds
 import twine.shared.generated.resources.seek_forward
-
-internal enum class SeekDirection {
-  Backward,
-  Forward,
-}
-
-internal val PlaybackSpeedOptions: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
-
-private val SeekPickerSegmentWidth = 56.dp
-private val SpeedPickerSegmentWidth = 62.dp
-private val PickerPadding = 8.dp
-private val PickerHeight = 56.dp
-private val PickerAnchorGap = 12.dp
-private val PickerEdgeMargin = 16.dp
-private val DragStepWidth = 44.dp
-private val ShadowHorizontalBleed = 32.dp
-private val ShadowTopBleed = 24.dp
-private val ShadowBottomBleed = 40.dp
-
-internal fun AudioSeekDuration.iconFor(direction: SeekDirection): ImageVector =
-  when (direction) {
-    SeekDirection.Backward ->
-      when (this) {
-        AudioSeekDuration.Five -> TwineIcons.Replay5
-        AudioSeekDuration.Ten -> TwineIcons.Replay10
-        AudioSeekDuration.Fifteen -> TwineIcons.Replay15
-        AudioSeekDuration.Twenty -> TwineIcons.Replay20
-        AudioSeekDuration.Thirty -> TwineIcons.Replay30
-      }
-    SeekDirection.Forward ->
-      when (this) {
-        AudioSeekDuration.Five -> TwineIcons.Forward5
-        AudioSeekDuration.Ten -> TwineIcons.Forward10
-        AudioSeekDuration.Fifteen -> TwineIcons.Forward15
-        AudioSeekDuration.Twenty -> TwineIcons.Forward20
-        AudioSeekDuration.Thirty -> TwineIcons.Forward30
-      }
-  }
-
-internal fun <T> resolveOptionForDrag(
-  startIndex: Int,
-  deltaX: Float,
-  stepPx: Float,
-  isRtl: Boolean,
-  options: List<T>,
-  fallback: T,
-): T {
-  if (options.isEmpty()) return fallback
-  val safeStep = stepPx.coerceAtLeast(1f)
-  val signedDelta = if (isRtl) -deltaX else deltaX
-  val stepDelta = (signedDelta / safeStep).roundToInt()
-  val targetIndex = (startIndex + stepDelta).coerceIn(0, options.lastIndex)
-  return options[targetIndex]
-}
-
-internal fun <T> resolveOptionForTrackPosition(
-  x: Float,
-  trackWidth: Float,
-  isRtl: Boolean,
-  options: List<T>,
-  fallback: T,
-): T {
-  if (options.isEmpty()) return fallback
-  if (trackWidth <= 0f) return options.first()
-  val normalized = (x / trackWidth).coerceIn(0f, 0.9999f)
-  val adjusted = if (isRtl) 1f - normalized else normalized
-  val index = (adjusted * options.size).toInt().coerceIn(0, options.lastIndex)
-  return options[index]
-}
-
-internal fun resolveSeekDurationForDrag(
-  startIndex: Int,
-  deltaX: Float,
-  stepPx: Float,
-  isRtl: Boolean,
-  options: List<AudioSeekDuration> = AudioSeekDuration.entries,
-): AudioSeekDuration =
-  resolveOptionForDrag(
-    startIndex = startIndex,
-    deltaX = deltaX,
-    stepPx = stepPx,
-    isRtl = isRtl,
-    options = options,
-    fallback = AudioSeekDuration.Default,
-  )
-
-internal fun resolveSeekDurationForTrackPosition(
-  x: Float,
-  trackWidth: Float,
-  isRtl: Boolean,
-  options: List<AudioSeekDuration> = AudioSeekDuration.entries,
-): AudioSeekDuration =
-  resolveOptionForTrackPosition(
-    x = x,
-    trackWidth = trackWidth,
-    isRtl = isRtl,
-    options = options,
-    fallback = AudioSeekDuration.Default,
-  )
 
 @Composable
 internal fun SeekDurationButton(
@@ -259,7 +165,7 @@ internal fun SeekDurationButton(
     segmentWidth = SeekPickerSegmentWidth,
     indication = indication,
     onTap = onSeek,
-    onOptionSelected = onDurationChange,
+    onOptionSelect = onDurationChange,
     modifier = modifier.requiredSize(MediaTransportButtonContainerSize),
   ) { displayedDuration ->
     if (displayedDuration != previousDuration) {
@@ -313,7 +219,13 @@ internal fun PlaybackSpeedButton(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  val tintProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
+  val isActive = abs(playbackSpeed - 1f) > 0.01f
+  val contentColorState =
+    animateColorAsState(
+      targetValue = if (isActive) colorScheme.primary else colorScheme.onSurfaceVariant,
+      animationSpec = floatingQuickSpring(),
+    )
+  val tintProducer = remember(contentColorState) { ColorProducer { contentColorState.value } }
   val indication =
     remember(tintProducer) { twineSoftPressIndication(bounded = true, color = tintProducer) }
   val currentSpeed by rememberUpdatedState(playbackSpeed)
@@ -328,7 +240,7 @@ internal fun PlaybackSpeedButton(
     segmentWidth = SpeedPickerSegmentWidth,
     indication = indication,
     onTap = { onPlaybackSpeedChange(nextPlaybackSpeed(currentSpeed)) },
-    onOptionSelected = onPlaybackSpeedChange,
+    onOptionSelect = onPlaybackSpeedChange,
     modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 40.dp).clip(CircleShape),
   ) { displayedSpeed ->
     Box(
@@ -339,16 +251,29 @@ internal fun PlaybackSpeedButton(
         targetState = displayedSpeed,
         contentAlignment = Alignment.Center,
         transitionSpec = {
-          (fadeIn() + scaleIn() + slideInVertically()).togetherWith(
-            fadeOut() + scaleOut() + slideOutVertically { it / 2 }
-          )
+          (fadeIn(animationSpec = FloatingEnterEffectSpec) +
+              scaleIn(initialScale = 0.85f, animationSpec = floatingQuickSpring()) +
+              slideInVertically(
+                animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
+              ) {
+                -it / 3
+              })
+            .togetherWith(
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                scaleOut(targetScale = 0.85f, animationSpec = floatingQuickSpring()) +
+                slideOutVertically(
+                  animationSpec = floatingQuickSpring(IntOffset.VisibilityThreshold)
+                ) {
+                  it / 3
+                }
+            )
         },
         label = "PlaybackSpeedLabel",
       ) { targetSpeed ->
         Text(
           text = stringResource(Res.string.playback_speed, targetSpeed),
           style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-          color = colorScheme.onSurfaceVariant,
+          color = { contentColorState.value },
           maxLines = 1,
         )
       }
@@ -365,7 +290,7 @@ private fun <T> LongPressOptionPickerButton(
   segmentWidth: Dp,
   indication: Indication,
   onTap: () -> Unit,
-  onOptionSelected: (T) -> Unit,
+  onOptionSelect: (T) -> Unit,
   modifier: Modifier = Modifier,
   content: @Composable (displayedOption: T) -> Unit,
 ) {
@@ -376,7 +301,7 @@ private fun <T> LongPressOptionPickerButton(
 
   val currentOption by rememberUpdatedState(selectedOption)
   val currentOnTap by rememberUpdatedState(onTap)
-  val currentOnOptionSelected by rememberUpdatedState(onOptionSelected)
+  val currentOnOptionSelected by rememberUpdatedState(onOptionSelect)
 
   var isPopupOpen by remember { mutableStateOf(false) }
   var isPopupMounted by remember { mutableStateOf(false) }
@@ -393,172 +318,175 @@ private fun <T> LongPressOptionPickerButton(
   val interactionSource = remember { MutableInteractionSource() }
   val dragStepPx = with(density) { DragStepWidth.toPx() }
 
-  Box(
-    modifier =
-      modifier
-        .indication(interactionSource = interactionSource, indication = indication)
-        .semantics {
-          role = Role.Button
-          contentDescription = actionLabel
-          onClick {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            currentOnTap()
-            true
-          }
-          onLongClick {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            highlightedOption = currentOption
-            isHoldingGesture = false
-            isPopupOpen = true
-            true
-          }
-        }
-        .pointerInput(options, isRtl, dragStepPx) {
-          awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (currentEvent.buttons.isSecondaryPressed) {
-              down.consume()
+  ActionTooltip(label = actionLabel, enabled = !isPopupOpen) {
+    Box(
+      modifier =
+        modifier
+          .indication(interactionSource = interactionSource, indication = indication)
+          .semantics {
+            role = Role.Button
+            contentDescription = actionLabel
+            onClick {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              currentOnTap()
+              true
+            }
+            onLongClick {
               haptic.performHapticFeedback(HapticFeedbackType.LongPress)
               highlightedOption = currentOption
               isHoldingGesture = false
               isPopupOpen = true
-              return@awaitEachGesture
+              true
             }
-
-            val press = PressInteraction.Press(down.position)
-            interactionSource.tryEmit(press)
-
-            val touchSlop = viewConfiguration.touchSlop
-            var lastPosition = down.position
-            var longPressTriggered = false
-            var movedBeforeLongPress = false
-
-            try {
-              withTimeout(viewConfiguration.longPressTimeoutMillis) {
-                while (true) {
-                  val event = awaitPointerEvent()
-                  val change = event.changes.firstOrNull { it.id == down.id }
-                  if (change == null) {
-                    interactionSource.tryEmit(PressInteraction.Cancel(press))
-                    return@withTimeout
-                  }
-                  if (!change.pressed) {
-                    change.consume()
-                    interactionSource.tryEmit(PressInteraction.Release(press))
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    currentOnTap()
-                    return@withTimeout
-                  }
-                  lastPosition = change.position
-                  if ((change.position - down.position).getDistance() > touchSlop) {
-                    movedBeforeLongPress = true
-                    interactionSource.tryEmit(PressInteraction.Cancel(press))
-                    return@withTimeout
-                  }
-                }
-              }
-            } catch (_: PointerEventTimeoutCancellationException) {
-              longPressTriggered = true
-            }
-
-            if (!longPressTriggered || movedBeforeLongPress) {
-              return@awaitEachGesture
-            }
-
-            interactionSource.tryEmit(PressInteraction.Release(press))
+          }
+          .onPointerContextMenu {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-
-            val startOption = currentOption
-            val startIndex = options.indexOf(startOption).coerceAtLeast(0)
-            val anchorX = lastPosition.x
-            var hasDraggedBeyondSlop = false
-
-            highlightedOption = startOption
-            isHoldingGesture = true
+            highlightedOption = currentOption
+            isHoldingGesture = false
             isPopupOpen = true
-
-            while (true) {
-              val event = awaitPointerEvent()
-              val change = event.changes.firstOrNull { it.id == down.id }
-              if (change == null) {
-                isHoldingGesture = false
-                isPopupOpen = false
-                break
+          }
+          .pointerInput(options, isRtl, dragStepPx) {
+            awaitEachGesture {
+              val down = awaitFirstDown(requireUnconsumed = true)
+              if (currentEvent.buttons.isSecondaryPressed) {
+                return@awaitEachGesture
               }
-              if (!change.pressed) {
-                change.consume()
-                isHoldingGesture = false
-                if (hasDraggedBeyondSlop) {
-                  val committed = highlightedOption
-                  if (committed != currentOption) {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    currentOnOptionSelected(committed)
+
+              val press = PressInteraction.Press(down.position)
+              interactionSource.tryEmit(press)
+
+              val touchSlop = viewConfiguration.touchSlop
+              var lastPosition = down.position
+              var longPressTriggered = false
+              var movedBeforeLongPress = false
+
+              try {
+                withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                  while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null) {
+                      interactionSource.tryEmit(PressInteraction.Cancel(press))
+                      return@withTimeout
+                    }
+                    if (!change.pressed) {
+                      change.consume()
+                      interactionSource.tryEmit(PressInteraction.Release(press))
+                      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      currentOnTap()
+                      return@withTimeout
+                    }
+                    lastPosition = change.position
+                    if ((change.position - down.position).getDistance() > touchSlop) {
+                      movedBeforeLongPress = true
+                      interactionSource.tryEmit(PressInteraction.Cancel(press))
+                      return@withTimeout
+                    }
                   }
-                  isPopupOpen = false
                 }
-                break
+              } catch (_: PointerEventTimeoutCancellationException) {
+                longPressTriggered = true
               }
 
-              change.consume()
-              val deltaX = change.position.x - anchorX
-              if (!hasDraggedBeyondSlop && abs(deltaX) > touchSlop) {
-                hasDraggedBeyondSlop = true
+              if (!longPressTriggered || movedBeforeLongPress) {
+                return@awaitEachGesture
               }
 
-              if (hasDraggedBeyondSlop) {
-                val nextOption =
-                  resolveOptionForDrag(
-                    startIndex = startIndex,
-                    deltaX = deltaX,
-                    stepPx = dragStepPx,
-                    isRtl = isRtl,
-                    options = options,
-                    fallback = startOption,
-                  )
-                if (nextOption != highlightedOption) {
-                  highlightedOption = nextOption
-                  haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+              interactionSource.tryEmit(PressInteraction.Release(press))
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+              val startOption = currentOption
+              val startIndex = options.indexOf(startOption).coerceAtLeast(0)
+              val anchorX = lastPosition.x
+              var hasDraggedBeyondSlop = false
+
+              highlightedOption = startOption
+              isHoldingGesture = true
+              isPopupOpen = true
+
+              while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null) {
+                  isHoldingGesture = false
+                  isPopupOpen = false
+                  break
+                }
+                if (!change.pressed) {
+                  change.consume()
+                  isHoldingGesture = false
+                  if (hasDraggedBeyondSlop) {
+                    val committed = highlightedOption
+                    if (committed != currentOption) {
+                      haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                      currentOnOptionSelected(committed)
+                    }
+                    isPopupOpen = false
+                  }
+                  break
+                }
+
+                change.consume()
+                val deltaX = change.position.x - anchorX
+                if (!hasDraggedBeyondSlop && abs(deltaX) > touchSlop) {
+                  hasDraggedBeyondSlop = true
+                }
+
+                if (hasDraggedBeyondSlop) {
+                  val nextOption =
+                    resolveOptionForDrag(
+                      startIndex = startIndex,
+                      deltaX = deltaX,
+                      stepPx = dragStepPx,
+                      isRtl = isRtl,
+                      options = options,
+                      fallback = startOption,
+                    )
+                  if (nextOption != highlightedOption) {
+                    highlightedOption = nextOption
+                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                  }
                 }
               }
             }
-          }
-        },
-    contentAlignment = Alignment.Center,
-  ) {
-    content(displayedOption)
+          },
+      contentAlignment = Alignment.Center,
+    ) {
+      content(displayedOption)
 
-    if (isPopupMounted || isPopupOpen) {
-      InlineOptionPickerPopup(
-        options = options,
-        optionLabel = optionLabel,
-        segmentWidth = segmentWidth,
-        visible = isPopupOpen,
-        isHoldingGesture = isHoldingGesture,
-        highlightedOption = highlightedOption,
-        onHighlightedOptionChange = { next ->
-          if (next != highlightedOption) {
-            highlightedOption = next
-            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-          }
-        },
-        onOptionSelected = { selected ->
-          highlightedOption = selected
-          if (selected != currentOption) {
-            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            currentOnOptionSelected(selected)
-          }
-          isPopupOpen = false
-        },
-        onDismissRequest = {
-          isHoldingGesture = false
-          isPopupOpen = false
-        },
-        onExitFinished = {
-          if (!isPopupOpen) {
-            isPopupMounted = false
-          }
-        },
-      )
+      if (isPopupMounted || isPopupOpen) {
+        InlineOptionPickerPopup(
+          options = options,
+          optionLabel = optionLabel,
+          segmentWidth = segmentWidth,
+          visible = isPopupOpen,
+          isHoldingGesture = isHoldingGesture,
+          highlightedOption = highlightedOption,
+          onHighlightedOptionChange = { next ->
+            if (next != highlightedOption) {
+              highlightedOption = next
+              haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            }
+          },
+          onOptionSelect = { selected ->
+            highlightedOption = selected
+            if (selected != currentOption) {
+              haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+              currentOnOptionSelected(selected)
+            }
+            isPopupOpen = false
+          },
+          onDismissRequest = {
+            isHoldingGesture = false
+            isPopupOpen = false
+          },
+          onExitFinish = {
+            if (!isPopupOpen) {
+              isPopupMounted = false
+            }
+          },
+        )
+      }
     }
   }
 }
@@ -572,9 +500,9 @@ private fun <T> InlineOptionPickerPopup(
   isHoldingGesture: Boolean,
   highlightedOption: T,
   onHighlightedOptionChange: (T) -> Unit,
-  onOptionSelected: (T) -> Unit,
+  onOptionSelect: (T) -> Unit,
   onDismissRequest: () -> Unit,
-  onExitFinished: () -> Unit,
+  onExitFinish: () -> Unit,
 ) {
   val density = LocalDensity.current
   SuppressShortcuts(enabled = visible && !isHoldingGesture)
@@ -584,7 +512,8 @@ private fun <T> InlineOptionPickerPopup(
   val isDarkTheme = AppTheme.isDark
 
   val currentOnHighlightedChange by rememberUpdatedState(onHighlightedOptionChange)
-  val currentOnOptionSelected by rememberUpdatedState(onOptionSelected)
+  val currentOnOptionSelected by rememberUpdatedState(onOptionSelect)
+  val currentOnExitFinished by rememberUpdatedState(onExitFinish)
 
   val selectedIndex = options.indexOf(highlightedOption).coerceAtLeast(0)
 
@@ -594,7 +523,7 @@ private fun <T> InlineOptionPickerPopup(
       appearance.animateTo(targetValue = 1f, animationSpec = floatingQuickSpring())
     } else {
       appearance.animateTo(targetValue = 0f, animationSpec = FloatingExitEffectSpec)
-      onExitFinished()
+      currentOnExitFinished()
     }
   }
 
@@ -692,9 +621,18 @@ private fun <T> InlineOptionPickerPopup(
               isDarkTheme = isDarkTheme,
               alphaProvider = { if (isDarkTheme) 0.65f else 0.45f },
             )
+            .floatingBorderOuterShadow(
+              shape = CircleShape,
+              isDarkTheme = isDarkTheme,
+              colorProvider = { pillBorderColor },
+            )
             .clip(CircleShape)
             .background(color = pillContainerColor, shape = CircleShape)
-            .border(width = 1.dp, color = pillBorderColor, shape = CircleShape)
+            .floatingBorderInnerShadow(
+              shape = CircleShape,
+              isDarkTheme = isDarkTheme,
+              colorProvider = { pillBorderColor },
+            )
             .padding(PickerPadding)
       ) {
         Row(
@@ -795,6 +733,92 @@ private fun <T> InlineOptionPickerPopup(
   }
 }
 
+internal enum class SeekDirection {
+  Backward,
+  Forward,
+}
+
+internal fun AudioSeekDuration.iconFor(direction: SeekDirection): ImageVector =
+  when (direction) {
+    SeekDirection.Backward ->
+      when (this) {
+        AudioSeekDuration.Five -> TwineIcons.Replay5
+        AudioSeekDuration.Ten -> TwineIcons.Replay10
+        AudioSeekDuration.Fifteen -> TwineIcons.Replay15
+        AudioSeekDuration.Twenty -> TwineIcons.Replay20
+        AudioSeekDuration.Thirty -> TwineIcons.Replay30
+      }
+    SeekDirection.Forward ->
+      when (this) {
+        AudioSeekDuration.Five -> TwineIcons.Forward5
+        AudioSeekDuration.Ten -> TwineIcons.Forward10
+        AudioSeekDuration.Fifteen -> TwineIcons.Forward15
+        AudioSeekDuration.Twenty -> TwineIcons.Forward20
+        AudioSeekDuration.Thirty -> TwineIcons.Forward30
+      }
+  }
+
+internal fun <T> resolveOptionForDrag(
+  startIndex: Int,
+  deltaX: Float,
+  stepPx: Float,
+  isRtl: Boolean,
+  options: List<T>,
+  fallback: T,
+): T {
+  if (options.isEmpty()) return fallback
+  val safeStep = stepPx.coerceAtLeast(1f)
+  val signedDelta = if (isRtl) -deltaX else deltaX
+  val stepDelta = (signedDelta / safeStep).roundToInt()
+  val targetIndex = (startIndex + stepDelta).coerceIn(0, options.lastIndex)
+  return options[targetIndex]
+}
+
+internal fun <T> resolveOptionForTrackPosition(
+  x: Float,
+  trackWidth: Float,
+  isRtl: Boolean,
+  options: List<T>,
+  fallback: T,
+): T {
+  if (options.isEmpty()) return fallback
+  if (trackWidth <= 0f) return options.first()
+  val normalized = (x / trackWidth).coerceIn(0f, 0.9999f)
+  val adjusted = if (isRtl) 1f - normalized else normalized
+  val index = (adjusted * options.size).toInt().coerceIn(0, options.lastIndex)
+  return options[index]
+}
+
+internal fun resolveSeekDurationForDrag(
+  startIndex: Int,
+  deltaX: Float,
+  stepPx: Float,
+  isRtl: Boolean,
+  options: List<AudioSeekDuration> = AudioSeekDuration.entries,
+): AudioSeekDuration =
+  resolveOptionForDrag(
+    startIndex = startIndex,
+    deltaX = deltaX,
+    stepPx = stepPx,
+    isRtl = isRtl,
+    options = options,
+    fallback = AudioSeekDuration.Default,
+  )
+
+internal fun resolveSeekDurationForTrackPosition(
+  x: Float,
+  trackWidth: Float,
+  isRtl: Boolean,
+  options: List<AudioSeekDuration> = AudioSeekDuration.entries,
+): AudioSeekDuration =
+  resolveOptionForTrackPosition(
+    x = x,
+    trackWidth = trackWidth,
+    isRtl = isRtl,
+    options = options,
+    fallback = AudioSeekDuration.Default,
+  )
+
 private class InlineOptionPopupPositionProvider(
   private val gapPx: Int,
   private val edgeMarginPx: Int,
@@ -842,3 +866,15 @@ private class InlineOptionPopupPositionProvider(
     return IntOffset(x = popupX, y = pillY - shadowTopBleedPx)
   }
 }
+
+internal val PlaybackSpeedOptions: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
+private val SeekPickerSegmentWidth = 56.dp
+private val SpeedPickerSegmentWidth = 62.dp
+private val PickerPadding = 8.dp
+private val PickerHeight = 56.dp
+private val PickerAnchorGap = 12.dp
+private val PickerEdgeMargin = 16.dp
+private val DragStepWidth = 44.dp
+private val ShadowHorizontalBleed = 32.dp
+private val ShadowTopBleed = 24.dp
+private val ShadowBottomBleed = 40.dp

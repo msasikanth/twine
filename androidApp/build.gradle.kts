@@ -45,6 +45,8 @@ android {
   val isFoss =
     project.findProperty("twine.isFoss")?.toString()?.toBoolean()
       ?: gradle.startParameter.taskNames.any { it.contains("Foss", ignoreCase = true) }
+  val includeTtsFeature =
+    !isFoss || gradle.startParameter.taskNames.any { it.contains("feature:tts", ignoreCase = true) }
 
   compileSdk {
     version =
@@ -82,14 +84,17 @@ android {
 
   flavorDimensions += "version"
   productFlavors {
-    create("full") { dimension = "version" }
+    create("full") {
+      dimension = "version"
+      isDefault = true
+    }
     create("foss") {
       dimension = "version"
       versionNameSuffix = "-FOSS"
     }
   }
 
-  if (!isFoss) {
+  if (includeTtsFeature) {
     dynamicFeatures += setOf(":feature:tts")
   } else {
     splits {
@@ -138,7 +143,16 @@ android {
   }
 
   packaging {
-    resources { excludes.add("/META-INF/{AL2.0,LGPL2.1}") }
+    resources {
+      excludes.addAll(
+        listOf(
+          "/META-INF/{AL2.0,LGPL2.1}",
+          "/META-INF/androidx/**/LICENSE.txt",
+          "/META-INF/*.version",
+          "/org/apache/commons/codec/language/bm/**",
+        )
+      )
+    }
     if (isFoss) {
       jniLibs {
         keepDebugSymbols.add("**/*.so")
@@ -166,6 +180,12 @@ bugsnag {
 }
 
 dependencies {
+  constraints {
+    implementation("androidx.fragment:fragment:1.5.4") {
+      because("play-services-basement pulls fragment 1.1.0, which fails ActivityResult lint")
+    }
+  }
+
   debugImplementation(libs.compose.ui.tooling)
   debugImplementation(libs.leakcanary)
 
@@ -176,7 +196,9 @@ dependencies {
   implementation(libs.androidx.work)
   coreLibraryDesugaring(libs.desugarJdk)
   implementation(libs.kotlinx.datetime)
-  "fullImplementation"(libs.bugsnag)
+  "fullImplementation"(libs.bugsnag) {
+    exclude(group = "com.bugsnag", module = "bugsnag-plugin-android-ndk")
+  }
   "fullImplementation"(libs.purchases.core)
   "fullImplementation"(libs.googlePlayFeatureDelivery)
   "fossImplementation"(libs.sherpa.onnx.android) { artifact { type = "aar" } }

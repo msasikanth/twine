@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.InvalidatingPagingSourceFactory
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -35,21 +36,27 @@ import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.SearchFilters
+import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
 import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
 import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SavedSearchRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -67,15 +74,22 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class SearchViewModel(
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
+  private val sourceRepository: SourceRepository,
+  private val bookmarkRepository: BookmarkRepository,
   private val savedSearchRepository: SavedSearchRepository,
   private val observableActiveReaderPost: ObservableActiveReaderPost,
 ) : ViewModel() {
 
   val activeReaderPostId: StateFlow<String?> = observableActiveReaderPost.activePostId
+  val pendingReaderExitPostIds: StateFlow<Set<String>> =
+    observableActiveReaderPost.pendingExitPostIds
+
+  private val exitingPostIdsFlow = MutableStateFlow<Set<String>>(emptySet())
+  private val pagingInvalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
 
   val sources by lazy {
-    Pager(config = PagingConfig(pageSize = 20)) { rssRepository.sources() }
+    Pager(config = PagingConfig(pageSize = 20)) { sourceRepository.sources() }
       .flow
       .cachedIn(viewModelScope)
   }
@@ -102,15 +116,27 @@ class SearchViewModel(
         if (search == null || (search.hasSourceFilter && search.sourceIds.isEmpty())) {
           flowOf(PagingData.empty())
         } else {
-          Pager(config = PagingConfig(pageSize = 20)) {
-              rssRepository.search(
+          channelFlow {
+            val factory = InvalidatingPagingSourceFactory {
+              postRepository.search(
                 searchQuery = search.query,
                 sortOrder = search.sortOrder,
                 sourceIds = search.sourceIds,
                 filters = search.filters,
+                sessionPostIds =
+                  (observableActiveReaderPost.allPinnedPostIds() + exitingPostIdsFlow.value)
+                    .toList(),
               )
             }
-            .flow
+            val invalidationJob = launch { pagingInvalidations.collect { factory.invalidate() } }
+            try {
+              Pager(config = PagingConfig(pageSize = 20), pagingSourceFactory = factory)
+                .flow
+                .collect { send(it) }
+            } finally {
+              invalidationJob.cancel()
+            }
+          }
         }
       }
       .cachedIn(viewModelScope)
@@ -120,6 +146,10 @@ class SearchViewModel(
     get() = _state
 
   init {
+    exitingPostIdsFlow
+      .onEach { ids -> _state.update { it.copy(exitingPostIds = ids.toPersistentSet()) } }
+      .launchIn(viewModelScope)
+
     val searchQueryFlow =
       snapshotFlow { searchQueryState.text.toString() }
         .map { it.trim() }
@@ -200,7 +230,7 @@ class SearchViewModel(
               sourceIds
                 .map { sourceId ->
                   async {
-                    val source = rssRepository.source(sourceId).firstOrNull()
+                    val source = sourceRepository.source(sourceId).firstOrNull()
                     val name =
                       when (source) {
                         is Feed -> source.name
@@ -287,6 +317,9 @@ class SearchViewModel(
           it.copy(missingSavedSourceWarning = false, missingSavedSourceFallbackToAll = false)
         }
       }
+      is SearchEvent.FinishPostExits -> finishPostExits(event.postIds)
+      is SearchEvent.StartReaderPostExits ->
+        startReaderPostExits(event.visiblePostIds, event.allPendingPostIds)
     }
   }
 
@@ -313,7 +346,7 @@ class SearchViewModel(
           if (currentSource != null && sourceIds.isEmpty()) {
             emptyList()
           } else {
-            rssRepository.searchAuthors(
+            postRepository.searchAuthors(
               query = query,
               searchQuery = currentSearchQuery,
               sourceIds = sourceIds,
@@ -325,21 +358,59 @@ class SearchViewModel(
   }
 
   private fun updatePostReadStatus(postId: String, updatedReadStatus: Boolean) {
+    val readStatusFilter = activeSearch.value?.filters?.readStatus ?: filters.readStatus
+    val shouldExit =
+      (updatedReadStatus && readStatusFilter == SearchReadStatus.Unread) ||
+        (!updatedReadStatus && readStatusFilter == SearchReadStatus.Read)
+    if (shouldExit) {
+      observableActiveReaderPost.unpinPosts(setOf(postId))
+      exitingPostIdsFlow.update { it + postId }
+    } else {
+      if (!updatedReadStatus) {
+        observableActiveReaderPost.removeOpenedPosts(setOf(postId))
+      } else {
+        observableActiveReaderPost.consumePendingExitPostIds(setOf(postId))
+      }
+      exitingPostIdsFlow.update { it - postId }
+    }
     viewModelScope.launch {
-      rssRepository.updatePostReadStatus(read = updatedReadStatus, id = postId)
+      postRepository.updatePostReadStatus(read = updatedReadStatus, id = postId)
     }
   }
 
   private fun onPostBookmarkClick(post: ResolvedPost) {
-    viewModelScope.launch {
-      rssRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
+    val onlyBookmarked = activeSearch.value?.filters?.onlyBookmarked ?: filters.onlyBookmarked
+    if (post.bookmarked && onlyBookmarked) {
+      observableActiveReaderPost.unpinPosts(setOf(post.id))
+      exitingPostIdsFlow.update { it + post.id }
     }
+    viewModelScope.launch {
+      bookmarkRepository.updateBookmarkStatus(bookmarked = !post.bookmarked, id = post.id)
+    }
+  }
+
+  private fun startReaderPostExits(visiblePostIds: Set<String>, allPendingPostIds: Set<String>) {
+    if (allPendingPostIds.isEmpty()) return
+    if (visiblePostIds.isNotEmpty()) {
+      exitingPostIdsFlow.update { it + visiblePostIds }
+    }
+    observableActiveReaderPost.consumePendingExitPostIds(allPendingPostIds)
+    if ((allPendingPostIds - visiblePostIds).isNotEmpty()) {
+      pagingInvalidations.tryEmit(Unit)
+    }
+  }
+
+  private fun finishPostExits(postIds: Set<String>) {
+    if (postIds.isEmpty()) return
+    exitingPostIdsFlow.update { it - postIds }
+    observableActiveReaderPost.consumePendingExitPostIds(postIds)
+    pagingInvalidations.tryEmit(Unit)
   }
 
   private fun applySavedSearch(savedSearch: SavedSearch) {
     viewModelScope.launch {
       val resolvedSource =
-        savedSearch.sourceId?.let { sourceId -> rssRepository.source(sourceId).firstOrNull() }
+        savedSearch.sourceId?.let { sourceId -> sourceRepository.source(sourceId).firstOrNull() }
       val isSourceMissing = savedSearch.sourceId != null && resolvedSource == null
       val hasFallbackSearch = savedSearch.query.isNotBlank() || savedSearch.filters.hasActiveFilters
       val isMissingSourceOnly = isSourceMissing && !hasFallbackSearch
@@ -410,6 +481,7 @@ class SearchViewModel(
   }
 
   private fun clearSearchResults() {
+    exitingPostIdsFlow.value = emptySet()
     activeSearch.value = null
     _state.update {
       it.copy(searchInProgress = false, activeSearch = null, activeSavedSearchId = null)
@@ -431,6 +503,9 @@ class SearchViewModel(
         filters = filters,
         hasSourceFilter = hasSourceFilter,
       )
+    if (activeSearch.value != nextSearch) {
+      exitingPostIdsFlow.value = emptySet()
+    }
     activeSearch.value = nextSearch
     _state.update { it.copy(searchInProgress = false, activeSearch = nextSearch) }
   }

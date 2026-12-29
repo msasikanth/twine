@@ -262,28 +262,33 @@ fun FilledIconButton(
   val indication =
     remember(colorScheme) { twineSoftPressIndication(color = { colorScheme.secondary }) }
 
-  Box(
-    modifier =
-      Modifier.semantics { role = Role.Button }
-        .requiredSize(size.containerSize)
-        .graphicsLayer { this.blendMode = blendMode }
-        .clip(MaterialTheme.shapes.extraLarge)
-        .background(containerColor)
-        .clickable(
-          interactionSource = interactionSource,
-          indication = indication,
-          enabled = enabled,
-          onClick = onClick,
-        )
-        .then(modifier),
-    contentAlignment = Alignment.Center,
+  ActionTooltip(
+    label = contentDescription.orEmpty(),
+    modifier = modifier,
+    enabled = !contentDescription.isNullOrBlank(),
   ) {
-    Icon(
-      modifier = Modifier.requiredSize(size.iconSize),
-      imageVector = icon,
-      contentDescription = contentDescription,
-      tint = iconTint,
-    )
+    Box(
+      modifier =
+        Modifier.semantics { role = Role.Button }
+          .requiredSize(size.containerSize)
+          .graphicsLayer { this.blendMode = blendMode }
+          .clip(MaterialTheme.shapes.extraLarge)
+          .background(containerColor)
+          .clickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = enabled,
+            onClick = onClick,
+          ),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        modifier = Modifier.requiredSize(size.iconSize),
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = iconTint,
+      )
+    }
   }
 }
 
@@ -312,25 +317,30 @@ fun IconButton(
       )
     }
 
-  Box(
-    modifier =
-      Modifier.semantics { role = Role.Button }
-        .requiredSize(size.containerSize)
-        .clickable(
-          interactionSource = interactionSource,
-          indication = indication,
-          enabled = enabled,
-          onClick = onClick,
-        )
-        .then(modifier),
-    contentAlignment = Alignment.Center,
+  ActionTooltip(
+    label = contentDescription.orEmpty(),
+    modifier = modifier,
+    enabled = !contentDescription.isNullOrBlank(),
   ) {
-    DrawPhaseIcon(
-      modifier = Modifier.requiredSize(size.iconSize),
-      imageVector = icon,
-      contentDescription = contentDescription,
-      colorProvider = { tintProducer() },
-    )
+    Box(
+      modifier =
+        Modifier.semantics { role = Role.Button }
+          .requiredSize(size.containerSize)
+          .clickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = enabled,
+            onClick = onClick,
+          ),
+      contentAlignment = Alignment.Center,
+    ) {
+      DrawPhaseIcon(
+        modifier = Modifier.requiredSize(size.iconSize),
+        imageVector = icon,
+        contentDescription = contentDescription,
+        colorProvider = { tintProducer() },
+      )
+    }
   }
 }
 
@@ -373,58 +383,61 @@ fun CircularIconButton(
       )
     }
 
-  Box(
-    modifier =
-      modifier
-        .requiredSize(40.dp)
-        .clip(CircleShape)
-        .clickable(
-          enabled = enabled,
-          indication = indication,
-          interactionSource = interactionSource,
-        ) {
-          onClick()
-        }
-        .drawBehind {
-          drawCircle(
-            backgroundColorProvider?.invoke()
-              ?: backgroundColor
-              ?: translucentStyle.default.background
-          )
-        }
-        .then(
-          if (borderColor == null || borderColor == Color.Transparent) {
-            Modifier
-          } else {
-            Modifier.border(width = 1.dp, color = borderColor, shape = CircleShape)
+  ActionTooltip(label = label, modifier = modifier) {
+    Box(
+      modifier =
+        Modifier.requiredSize(40.dp)
+          .clip(CircleShape)
+          .clickable(
+            enabled = enabled,
+            indication = indication,
+            interactionSource = interactionSource,
+          ) {
+            onClick()
           }
-        )
-        .semantics {
-          contentDescription = label
-          role = Role.Button
-        }
-        .graphicsLayer { alpha = alphaState.floatValue },
-    contentAlignment = Alignment.Center,
-  ) {
-    AnimatedContent(
-      targetState = icon,
-      contentAlignment = Alignment.Center,
-      transitionSpec = {
-        (fadeIn(animationSpec = FloatingEnterEffectSpec) +
-            scaleIn(animationSpec = floatingQuickSpring()))
-          .togetherWith(
-            fadeOut(animationSpec = FloatingExitEffectSpec) +
-              scaleOut(animationSpec = floatingQuickSpring())
+          .drawBehind {
+            drawCircle(
+              backgroundColorProvider?.invoke()
+                ?: backgroundColor
+                ?: translucentStyle.default.background
+            )
+          }
+          .then(
+            if (borderColor == null || borderColor == Color.Transparent) {
+              Modifier
+            } else {
+              Modifier.border(width = 1.dp, color = borderColor, shape = CircleShape)
+            }
           )
-      },
-      label = "CircularIconButtonIcon",
-    ) { targetIcon ->
-      DrawPhaseIcon(
-        modifier = Modifier.requiredSize(20.dp),
-        imageVector = targetIcon,
-        contentDescription = null,
-        colorProvider = { contentColorProvider?.invoke() ?: contentColor ?: colorScheme.onSurface },
-      )
+          .semantics {
+            contentDescription = label
+            role = Role.Button
+          }
+          .graphicsLayer { alpha = alphaState.floatValue },
+      contentAlignment = Alignment.Center,
+    ) {
+      AnimatedContent(
+        targetState = icon,
+        contentAlignment = Alignment.Center,
+        transitionSpec = {
+          (fadeIn(animationSpec = FloatingEnterEffectSpec) +
+              scaleIn(animationSpec = floatingQuickSpring()))
+            .togetherWith(
+              fadeOut(animationSpec = FloatingExitEffectSpec) +
+                scaleOut(animationSpec = floatingQuickSpring())
+            )
+        },
+        label = "CircularIconButtonIcon",
+      ) { targetIcon ->
+        DrawPhaseIcon(
+          modifier = Modifier.requiredSize(20.dp),
+          imageVector = targetIcon,
+          contentDescription = null,
+          colorProvider = {
+            contentColorProvider?.invoke() ?: contentColor ?: colorScheme.onSurface
+          },
+        )
+      }
     }
   }
 }

@@ -17,9 +17,11 @@
 
 package dev.sasikanth.rss.reader.ui
 
+import androidx.compose.ui.graphics.Color
 import dev.sasikanth.rss.reader.app.Screen
 import dev.sasikanth.rss.reader.app.matchesNavContentKey
 import dev.sasikanth.rss.reader.app.matchesNavContentKeyPrefix
+import dev.sasikanth.rss.reader.reader.ui.ReaderAmbientBackdropSpec
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -173,5 +175,130 @@ class AppAmbientBackdropTest {
       weight = 0f,
     )
     assertFloatEquals(0f, controller.readerRootWeight)
+  }
+
+  @Test
+  fun splitPaneDynamicColorTarget_retainsSeedAndGuardsOwnerDisposal() {
+    val controller = AppAmbientBackdropController()
+    val red = Color(0xFFB71C1C)
+    val blue = Color(0xFF0D47A1)
+    val ownerA = Any()
+    val ownerB = Any()
+
+    assertEquals(
+      DynamicColorTarget.KeepCurrent,
+      controller.resolveDynamicColorTarget(preferReaderOnly = true),
+    )
+
+    controller.registerReaderOwner(ownerA)
+    controller.updateReaderSeedTransition(fromSeedColor = red, toSeedColor = red, progress = 0f)
+    assertEquals(
+      DynamicColorTarget.Animated(red),
+      controller.resolveDynamicColorTarget(preferReaderOnly = true),
+    )
+
+    // Out-of-order disposal of ownerA after ownerB registers must not clobber active reader state.
+    controller.registerReaderOwner(ownerB)
+    controller.clearReaderSource(ownerToken = ownerA)
+    assertTrue(controller.isReaderActive)
+    assertEquals(
+      DynamicColorTarget.Animated(red),
+      controller.resolveDynamicColorTarget(preferReaderOnly = true),
+    )
+
+    // Active swipe interpolates continuously.
+    controller.updateReaderSeedTransition(fromSeedColor = red, toSeedColor = blue, progress = 0.5f)
+    assertEquals(
+      DynamicColorTarget.Continuous(red, blue, 0.5f),
+      controller.resolveDynamicColorTarget(preferReaderOnly = true),
+    )
+
+    // Settling directly from an active swipe avoids a redundant 350ms post-swipe animation.
+    controller.updateReaderSeedTransition(fromSeedColor = null, toSeedColor = null, progress = 0f)
+    assertEquals(
+      DynamicColorTarget.Continuous(null, null, 0f),
+      controller.resolveDynamicColorTarget(preferReaderOnly = true),
+    )
+
+    // Subsequent discrete article change animates smoothly.
+    controller.updateReaderSeedTransition(fromSeedColor = blue, toSeedColor = blue, progress = 0f)
+    assertEquals(
+      DynamicColorTarget.Animated(blue),
+      controller.resolveDynamicColorTarget(preferReaderOnly = true),
+    )
+
+    // Switching to a new reader owner mid-swipe resets swiping so the new click animates.
+    val ownerC = Any()
+    controller.updateReaderSeedTransition(fromSeedColor = red, toSeedColor = blue, progress = 0.5f)
+    controller.registerReaderOwner(ownerC)
+    assertFalse(controller.isReaderSwiping)
+    controller.updateReaderSeedTransition(fromSeedColor = red, toSeedColor = red, progress = 0f)
+    assertEquals(
+      DynamicColorTarget.Animated(red),
+      controller.resolveDynamicColorTarget(preferReaderOnly = true),
+    )
+
+    // Closing reader keeps the last viewed article's theme.
+    controller.clearReaderSource(ownerToken = ownerC)
+    assertFalse(controller.isReaderActive)
+    assertEquals(
+      DynamicColorTarget.Animated(red),
+      controller.resolveDynamicColorTarget(preferReaderOnly = true),
+    )
+
+    controller.resetReaderSeed()
+    assertEquals(
+      DynamicColorTarget.KeepCurrent,
+      controller.resolveDynamicColorTarget(preferReaderOnly = true),
+    )
+  }
+
+  @Test
+  fun singlePaneDynamicColorTarget_tracksHomeAndReaderAppropriately() {
+    val controller = AppAmbientBackdropController()
+    val homeSeed = Color(0xFF1B5E20)
+    val readerSeed = Color(0xFF0D47A1)
+    val spec =
+      ReaderAmbientBackdropSpec(
+        imageUrl = "https://example.com/a.jpg",
+        maxAlpha = 0.75f,
+        allowTonalFallback = false,
+      )
+    val entry = AmbientSourceEntry(page = 0, postId = "p1", spec = spec)
+
+    controller.updateRootEntryWeight("Main()", isMain = true, isReader = false, weight = 1f)
+    controller.updateHomeSource(listOf(entry), { 0f }, { 1f })
+    controller.updateHomeSeedTransition(homeSeed, homeSeed, 0f)
+    assertEquals(
+      DynamicColorTarget.Continuous(homeSeed, homeSeed, 0f),
+      controller.resolveDynamicColorTarget(preferReaderOnly = false),
+    )
+
+    // Navigate into Reader.
+    controller.updateRootEntryWeight("Reader(p1)", isMain = false, isReader = true, weight = 1f)
+    controller.updateReaderSource(listOf(entry), { 0f }, emptyMap(), ownerToken = Any())
+    controller.updateReaderSeedTransition(readerSeed, readerSeed, 0f)
+    assertEquals(
+      DynamicColorTarget.Animated(readerSeed),
+      controller.resolveDynamicColorTarget(preferReaderOnly = false),
+    )
+
+    // Return to Home with featured posts → follows Home seed.
+    controller.updateRootEntryWeight("Reader(p1)", isMain = false, isReader = true, weight = 0f)
+    assertEquals(
+      DynamicColorTarget.Continuous(homeSeed, homeSeed, 0f),
+      controller.resolveDynamicColorTarget(preferReaderOnly = false),
+    )
+
+    // Single-pane without featured posts keeps last Reader seed.
+    controller.clearHomeSource()
+    controller.updateRootEntryWeight("Reader(p2)", isMain = false, isReader = true, weight = 1f)
+    controller.updateReaderSeedTransition(readerSeed, readerSeed, 0f)
+    controller.clearReaderSource()
+    controller.updateRootEntryWeight("Reader(p2)", isMain = false, isReader = true, weight = 0f)
+    assertEquals(
+      DynamicColorTarget.Animated(readerSeed),
+      controller.resolveDynamicColorTarget(preferReaderOnly = false),
+    )
   }
 }

@@ -18,8 +18,21 @@
 -dontwarn nl.adaptivity.xmlutil.**
 -dontwarn org.slf4j.impl.**
 -dontwarn org.bytedeco.**
+-dontwarn org.apache.commons.compress.**
+-dontwarn org.objectweb.asm.**
+-dontwarn org.tukaani.xz.**
+-dontwarn org.brotli.dec.**
+-dontwarn com.github.luben.zstd.**
 
 # Keep everything for now to ensure functionality while we fix packaging
--keep class ** { *; }
--keep interface ** { *; }
--keep enum ** { *; }
+-keep class !org.apache.commons.compress.**,** { *; }
+-keep interface !org.apache.commons.compress.**,** { *; }
+-keep enum !org.apache.commons.compress.**,** { *; }
+-keep class org.apache.commons.compress.archivers.tar.** { *; }
+-keep class org.apache.commons.compress.compressors.bzip2.** { *; }
+
+-keep class dev.sasikanth.rss.reader.notifications.MacOsUserNotificationCenter** { *; }
+-keep interface dev.sasikanth.rss.reader.notifications.MacOsUserNotificationCenter$* { *; }
+-keep class * extends com.sun.jna.Structure { *; }
+-keep interface * extends com.sun.jna.Callback { *; }
+-keep interface * extends com.sun.jna.Library { *; }

@@ -26,10 +26,33 @@ interface SyncCoordinator {
   suspend fun pull(): Boolean
 
   /**
+   * Syncs feeds and posts from the remote source and updates the local database.
+   *
+   * @param isManual Whether the sync was explicitly initiated by the user.
+   */
+  suspend fun pull(isManual: Boolean): Boolean = pull()
+
+  /**
+   * Syncs feeds and posts using a lightweight background profile suited for constrained platform
+   * execution windows (such as iOS `BGAppRefreshTask`).
+   */
+  suspend fun pullBackground(): Boolean = pull(isManual = false)
+
+  /**
    * Triggers a sync from the remote source and updates the local database. This is a non-suspending
    * call and the sync will happen in the background.
    */
   fun triggerPull() {}
+
+  /**
+   * Triggers a sync from the remote source and updates the local database. This is a non-suspending
+   * call and the sync will happen in the background.
+   *
+   * @param isManual Whether the sync was explicitly initiated by the user.
+   */
+  fun triggerPull(isManual: Boolean) {
+    triggerPull()
+  }
 
   /**
    * Fetches the latest posts for a list of specific feeds from the remote source and updates the
@@ -68,10 +91,18 @@ interface SyncCoordinator {
   suspend fun push(): Boolean
 
   /**
+   * Pushes local changes during lightweight background transition windows (such as iOS
+   * `didEnterBackground`), skipping heavy file-based cloud snapshot syncs.
+   */
+  suspend fun pushOnBackground(): Boolean = false
+
+  /**
    * Triggers a push of local changes to the remote source. This is a non-suspending call and the
    * push will happen in the background.
    */
   fun triggerPush() {}
+
+  fun triggerPushOnBackground() {}
 
   /**
    * Triggers a push for accounts that keep feeds on a server, so a feed the server refuses is

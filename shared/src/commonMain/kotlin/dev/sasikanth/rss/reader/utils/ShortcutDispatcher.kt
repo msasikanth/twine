@@ -28,6 +28,43 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.navigationevent.NavigationEventInput
 
+/**
+ * Registers [onKeyEvent] with the window's [ShortcutDispatcher] for as long as this composable is
+ * in the composition. No-ops on platforms that do not provide a dispatcher.
+ */
+@Composable
+fun ShortcutHandler(
+  enabled: Boolean = true,
+  scope: ShortcutScope = ShortcutScope.Screen,
+  onKeyEvent: (KeyEvent) -> Boolean,
+) {
+  val dispatcher = LocalShortcutDispatcher.current ?: return
+  val currentEnabled by rememberUpdatedState(enabled)
+  val currentOnKeyEvent by rememberUpdatedState(onKeyEvent)
+
+  DisposableEffect(dispatcher, scope) {
+    val unregister =
+      dispatcher.register(scope = scope) { event ->
+        if (currentEnabled) currentOnKeyEvent(event) else false
+      }
+    onDispose(unregister)
+  }
+}
+
+@Composable
+fun SuppressShortcuts(enabled: Boolean = true) {
+  val dispatcher = LocalShortcutDispatcher.current ?: return
+
+  DisposableEffect(dispatcher, enabled) {
+    if (!enabled) {
+      onDispose {}
+    } else {
+      val release = dispatcher.acquireModalOverlay()
+      onDispose(release)
+    }
+  }
+}
+
 enum class ShortcutScope {
   Global,
   Screen,
@@ -109,45 +146,6 @@ class ShortcutDispatcher {
   }
 }
 
-val LocalShortcutDispatcher = staticCompositionLocalOf<ShortcutDispatcher?> { null }
-
-/**
- * Registers [onKeyEvent] with the window's [ShortcutDispatcher] for as long as this composable is
- * in the composition. No-ops on platforms that do not provide a dispatcher.
- */
-@Composable
-fun ShortcutHandler(
-  enabled: Boolean = true,
-  scope: ShortcutScope = ShortcutScope.Screen,
-  onKeyEvent: (KeyEvent) -> Boolean,
-) {
-  val dispatcher = LocalShortcutDispatcher.current ?: return
-  val currentEnabled by rememberUpdatedState(enabled)
-  val currentOnKeyEvent by rememberUpdatedState(onKeyEvent)
-
-  DisposableEffect(dispatcher, scope) {
-    val unregister =
-      dispatcher.register(scope = scope) { event ->
-        if (currentEnabled) currentOnKeyEvent(event) else false
-      }
-    onDispose(unregister)
-  }
-}
-
-@Composable
-fun SuppressShortcuts(enabled: Boolean = true) {
-  val dispatcher = LocalShortcutDispatcher.current ?: return
-
-  DisposableEffect(dispatcher, enabled) {
-    if (!enabled) {
-      onDispose {}
-    } else {
-      val release = dispatcher.acquireModalOverlay()
-      onDispose(release)
-    }
-  }
-}
-
 internal class EscapeKeyNavigationEventInput : NavigationEventInput() {
 
   fun dispatchBackIfEnabled(): Boolean {
@@ -156,3 +154,5 @@ internal class EscapeKeyNavigationEventInput : NavigationEventInput() {
     return true
   }
 }
+
+val LocalShortcutDispatcher = staticCompositionLocalOf<ShortcutDispatcher?> { null }

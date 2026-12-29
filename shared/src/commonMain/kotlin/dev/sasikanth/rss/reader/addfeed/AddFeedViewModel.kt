@@ -33,7 +33,8 @@ import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissi
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.FeedAddResult
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.exceptions.XmlParsingError
@@ -58,7 +59,8 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class AddFeedViewModel(
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val feedGroupRepository: FeedGroupRepository,
   private val feedFetcher: FeedFetcher,
   private val syncCoordinator: SyncCoordinator,
   private val settingsRepository: SettingsRepository,
@@ -79,7 +81,7 @@ class AddFeedViewModel(
 
   init {
     val groupsFlow =
-      Pager(config = PagingConfig(pageSize = 20)) { rssRepository.allGroups() }
+      Pager(config = PagingConfig(pageSize = 20)) { feedGroupRepository.allGroups() }
         .flow
         .cachedIn(viewModelScope)
     _state.update { it.copy(groups = groupsFlow) }
@@ -90,7 +92,7 @@ class AddFeedViewModel(
           if (groupIds.isEmpty()) {
             flowOf(emptyList())
           } else {
-            rssRepository.groupsByIdsFlow(groupIds)
+            feedGroupRepository.groupsByIdsFlow(groupIds)
           }
         }
         .collect { groups -> _state.update { it.copy(selectedFeedGroups = groups.toSet()) } }
@@ -139,13 +141,13 @@ class AddFeedViewModel(
   private fun showFavIconToggled(value: Boolean) {
     val addedFeed = _state.value.addedFeed ?: return
     _state.update { it.copy(addedFeed = addedFeed.copy(showFeedFavIcon = value)) }
-    viewModelScope.launch { rssRepository.updateFeedShowFavIcon(addedFeed.id, value) }
+    viewModelScope.launch { feedRepository.updateFeedShowFavIcon(addedFeed.id, value) }
   }
 
   private fun alwaysFetchSourceArticleToggled(value: Boolean) {
     val addedFeed = _state.value.addedFeed ?: return
     _state.update { it.copy(addedFeed = addedFeed.copy(alwaysFetchSourceArticle = value)) }
-    viewModelScope.launch { rssRepository.updateFeedAlwaysFetchSource(addedFeed.id, value) }
+    viewModelScope.launch { feedRepository.updateFeedAlwaysFetchSource(addedFeed.id, value) }
   }
 
   private fun notificationsToggled(value: Boolean) {
@@ -154,8 +156,8 @@ class AddFeedViewModel(
       if (value && !_state.value.globalNotificationsEnabled) {
         val granted = notifier.requestPermission()
         if (granted) {
-          rssRepository.disableNotificationsForFeeds()
-          rssRepository.updateFeedEnableNotifications(addedFeed.id, true)
+          feedRepository.disableNotificationsForFeeds()
+          feedRepository.updateFeedEnableNotifications(addedFeed.id, true)
           settingsRepository.toggleNotifications(true)
           _state.update {
             it.copy(
@@ -166,7 +168,7 @@ class AddFeedViewModel(
         }
       } else {
         _state.update { it.copy(addedFeed = it.addedFeed?.copy(enableNotifications = value)) }
-        rssRepository.updateFeedEnableNotifications(addedFeed.id, value)
+        feedRepository.updateFeedEnableNotifications(addedFeed.id, value)
       }
     }
   }
@@ -175,7 +177,7 @@ class AddFeedViewModel(
     val addedFeed = _state.value.addedFeed ?: return
     viewModelScope.launch {
       if (addedFeed.name.isNotBlank()) {
-        rssRepository.updateFeedName(newFeedName = addedFeed.name, feedId = addedFeed.id)
+        feedRepository.updateFeedName(newFeedName = addedFeed.name, feedId = addedFeed.id)
       }
       syncCoordinator.triggerFeedPush()
       _state.update { it.copy(goBack = true) }
@@ -188,14 +190,17 @@ class AddFeedViewModel(
       selectedGroupIds.value = emptySet()
 
       if (feedId != null) {
-        rssRepository.removeFeedIdsFromGroups(groupIds = setOf(group.id), feedIds = listOf(feedId))
+        feedGroupRepository.removeFeedIdsFromGroups(
+          groupIds = setOf(group.id),
+          feedIds = listOf(feedId),
+        )
       }
     }
   }
 
   private fun onCreateGroup(name: String) {
     viewModelScope.launch {
-      val groupId = rssRepository.createGroup(name)
+      val groupId = feedGroupRepository.createGroup(name)
       val feedId = _state.value.addedFeed?.id
       val previousGroupIds = selectedGroupIds.value
       val nextGroupIds = setOf(groupId)
@@ -204,12 +209,12 @@ class AddFeedViewModel(
       if (feedId != null) {
         val removedGroupIds = previousGroupIds - nextGroupIds
         if (removedGroupIds.isNotEmpty()) {
-          rssRepository.removeFeedIdsFromGroups(
+          feedGroupRepository.removeFeedIdsFromGroups(
             groupIds = removedGroupIds,
             feedIds = listOf(feedId),
           )
         }
-        rssRepository.addFeedIdsToGroups(groupIds = nextGroupIds, feedIds = listOf(feedId))
+        feedGroupRepository.addFeedIdsToGroups(groupIds = nextGroupIds, feedIds = listOf(feedId))
       }
     }
   }
@@ -223,13 +228,13 @@ class AddFeedViewModel(
       if (feedId != null) {
         val removedGroupIds = previousGroupIds - groupIds
         if (removedGroupIds.isNotEmpty()) {
-          rssRepository.removeFeedIdsFromGroups(
+          feedGroupRepository.removeFeedIdsFromGroups(
             groupIds = removedGroupIds,
             feedIds = listOf(feedId),
           )
         }
 
-        rssRepository.addFeedIdsToGroups(groupIds = groupIds, feedIds = listOf(feedId))
+        feedGroupRepository.addFeedIdsToGroups(groupIds = groupIds, feedIds = listOf(feedId))
       }
     }
   }
@@ -255,6 +260,7 @@ class AddFeedViewModel(
           is FeedFetchResult.TooManyRedirects -> {
             _state.update { it.copy(error = AddFeedErrorType.TooManyRedirects) }
           }
+          is FeedFetchResult.NotModified -> Unit
           is FeedFetchResult.Success -> {
             val feedPayload = feedFetchResult.feedPayload
             try {
@@ -262,7 +268,7 @@ class AddFeedViewModel(
               val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
               val globalNotificationsEnabled = settingsRepository.enableNotifications.first()
               val feedId =
-                rssRepository.upsertFeedWithPosts(
+                feedRepository.upsertFeedWithPosts(
                   feedPayload = feedPayload,
                   title = title,
                   showWebsiteFavIcon = showWebsiteFavIcon,
@@ -286,6 +292,7 @@ class AddFeedViewModel(
               }
               _effects.emit(AddFeedEffect.RequestInAppRating)
             } catch (e: Exception) {
+              if (e is CancellationException) throw e
               handleDatabaseErrors(FeedAddResult.DatabaseError(e), feedLink)
             }
           }

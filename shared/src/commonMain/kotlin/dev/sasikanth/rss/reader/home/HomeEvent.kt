@@ -24,6 +24,7 @@ import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.PostKey
+import dev.sasikanth.rss.reader.home.ui.HomeScrollAnchor
 
 sealed interface HomeEvent {
 
@@ -45,9 +46,23 @@ sealed interface HomeEvent {
 
   data class MarkPostsAsReadByIds(val postIds: Set<String>) : HomeEvent
 
-  data class MarkPostsAboveAsRead(val post: ResolvedPost) : HomeEvent
+  data class MarkPostsAboveAsRead(
+    val post: ResolvedPost,
+    val visiblePostIdsAbove: List<String> = emptyList(),
+    val hasOffscreenPostsAbove: Boolean = true,
+  ) : HomeEvent
 
-  data class MarkPostsBelowAsRead(val post: ResolvedPost) : HomeEvent
+  data class MarkPostsBelowAsRead(
+    val post: ResolvedPost,
+    val visiblePostIdsBelow: List<String> = emptyList(),
+  ) : HomeEvent
+
+  data class FinishPostExits(val postIds: Set<String>) : HomeEvent
+
+  data class StartReaderPostExits(
+    val visiblePostIds: Set<String>,
+    val allPendingPostIds: Set<String>,
+  ) : HomeEvent
 
   data class UndoMarkPostsAsRead(val posts: Set<PostKey>) : HomeEvent
 
@@ -63,22 +78,17 @@ sealed interface HomeEvent {
 
   data class ChangeHomeViewMode(val homeViewMode: HomeViewMode) : HomeEvent
 
-  data class UpdateVisibleItemIndex(val index: Int, val postId: String? = null) : HomeEvent
+  data class SaveScrollAnchor(val anchor: HomeScrollAnchor) : HomeEvent
 
-  data object OnScreenStarted : HomeEvent
+  data class RestorePersistedScrollAnchor(val anchor: HomeScrollAnchor) : HomeEvent
 
-  data class OnScreenStopped(
-    val firstVisibleItemIndex: Int,
-    val firstVisibleItemKey: String?,
-    val firstVisibleItemOffset: Int,
-    val settledPage: Int,
-  ) : HomeEvent
+  data class ConsumeReaderHandoff(val token: Long) : HomeEvent
+
+  data object OnScreenStopped : HomeEvent
 
   data class UpdateFeaturedSectionVisibility(val visible: Boolean) : HomeEvent
 
   data object LoadNewArticlesClick : HomeEvent
-
-  data class UpdatePrevActiveSource(val source: Source?) : HomeEvent
 
   data class OnPostClicked(val post: ResolvedPost) : HomeEvent
 

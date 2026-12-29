@@ -39,11 +39,59 @@ WHERE post.id IN :postIds AND feed.isDeleted = 0;
 totalReadPostsCount:
 SELECT COUNT(*) FROM readingHistory;
 
+readingStatisticsInvalidation:
+SELECT 1
+FROM readingHistory
+LEFT JOIN feed ON readingHistory.feedId = feed.id
+LIMIT 1;
+
 firstReadingDate:
 SELECT MIN(readAt) AS firstReadingDate FROM readingHistory;
 
 allReadTimestamps:
 SELECT readAt FROM readingHistory ORDER BY readAt ASC;
+
+distinctReadLocalDatesAsc:
+SELECT DISTINCT strftime('%Y-%m-%d', readAt / 1000, 'unixepoch', 'localtime') AS readDate
+FROM readingHistory
+ORDER BY readDate ASC;
+
+readTodayCount:
+SELECT COUNT(*)
+FROM readingHistory
+WHERE strftime('%Y-%m-%d', readAt / 1000, 'unixepoch', 'localtime') = strftime('%Y-%m-%d', 'now', 'localtime');
+
+dailyReadCountsAll:
+SELECT
+  strftime('%Y-%m-%d', readAt / 1000, 'unixepoch', 'localtime') AS readDate,
+  COUNT(*) AS readCount
+FROM readingHistory
+GROUP BY readDate
+ORDER BY readDate DESC;
+
+dailyReadCountsInRange:
+SELECT
+  strftime('%Y-%m-%d', readAt / 1000, 'unixepoch', 'localtime') AS readDate,
+  COUNT(*) AS readCount
+FROM readingHistory
+WHERE readAt >= :startDate
+GROUP BY readDate
+ORDER BY readDate DESC;
+
+hourlyReadCountsAll:
+SELECT
+  CAST(strftime('%H', readAt / 1000, 'unixepoch', 'localtime') AS INTEGER) AS readHour,
+  COUNT(*) AS readCount
+FROM readingHistory
+GROUP BY readHour;
+
+hourlyReadCountsInRange:
+SELECT
+  CAST(strftime('%H', readAt / 1000, 'unixepoch', 'localtime') AS INTEGER) AS readHour,
+  COUNT(*) AS readCount
+FROM readingHistory
+WHERE readAt >= :startDate
+GROUP BY readHour;
 
 syncFeedMetadata:
 UPDATE readingHistory

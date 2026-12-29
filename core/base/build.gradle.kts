@@ -69,7 +69,9 @@ kotlin {
         api(libs.androidx.core)
         if (!isFoss) {
           implementation(libs.crashkios.bugsnag)
-          implementation(libs.bugsnag)
+          implementation(libs.bugsnag.get().toString()) {
+            exclude(group = "com.bugsnag", module = "bugsnag-plugin-android-ndk")
+          }
         }
       }
     }
@@ -78,6 +80,8 @@ kotlin {
       implementation(libs.crashkios.bugsnag)
       implementation(libs.ksoup)
     }
+
+    jvmMain.dependencies { implementation(libs.jna) }
   }
 
   compilerOptions {

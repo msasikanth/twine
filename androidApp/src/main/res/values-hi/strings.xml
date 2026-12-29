@@ -17,7 +17,6 @@
   -->
 
 <resources>
-    <string name="widget_required_premium">Widgets are only available for premium users. Please subscribe in the app.</string>
     <string name="widget_no_posts">No posts</string>
     <plurals name="notification_new_articles_title">
         <item quantity="one">आपके पास आज %1$d अपठित लेख है</item>

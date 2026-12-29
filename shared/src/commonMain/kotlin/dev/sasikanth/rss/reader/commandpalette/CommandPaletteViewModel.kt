@@ -25,10 +25,11 @@ import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.Source
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SavedSearchRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -56,7 +57,8 @@ data class CommandPaletteDataState(
 @Stable
 @Inject
 class CommandPaletteViewModel(
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val sourceRepository: SourceRepository,
   private val savedSearchRepository: SavedSearchRepository,
   private val observableActiveSource: ObservableActiveSource,
 ) : ViewModel() {
@@ -70,8 +72,8 @@ class CommandPaletteViewModel(
           flowOf(CommandPaletteDataState.Empty)
         } else {
           combine(
-            rssRepository.allFeeds(),
-            rssRepository.feedGroups(orderBy = FeedsOrderBy.Alphabetical),
+            feedRepository.allFeeds(),
+            sourceRepository.feedGroups(orderBy = FeedsOrderBy.Alphabetical),
             savedSearchRepository.savedSearches(),
           ) { feeds, groups, savedSearches ->
             CommandPaletteDataState(

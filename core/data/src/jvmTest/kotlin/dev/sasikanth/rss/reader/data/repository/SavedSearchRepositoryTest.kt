@@ -17,6 +17,7 @@
 package dev.sasikanth.rss.reader.data.repository
 
 import app.cash.sqldelight.ColumnAdapter
+import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.sasikanth.rss.reader.core.model.local.SearchContentType
 import dev.sasikanth.rss.reader.core.model.local.SearchDateRange
@@ -28,6 +29,8 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
@@ -95,6 +98,7 @@ class SavedSearchRepositoryTest {
           updatedAtAdapter = dateAdapter,
           syncedAtAdapter = dateAdapter,
           flagsAdapter = PostFlagsAdapter,
+          bookmarkUpdatedAtAdapter = dateAdapter,
         ),
       feedAdapter =
         Feed.Adapter(
@@ -104,6 +108,7 @@ class SavedSearchRepositoryTest {
           lastUpdatedAtAdapter = dateAdapter,
           lastFetchAttemptAtAdapter = dateAdapter,
           lastSuccessfulFetchAtAdapter = dateAdapter,
+          retryAfterAdapter = dateAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(
@@ -122,6 +127,15 @@ class SavedSearchRepositoryTest {
           updatedAtAdapter = dateAdapter,
           lastUsedAtAdapter = dateAdapter,
         ),
+      postHighlightAdapter =
+        PostHighlight.Adapter(
+          colorAdapter = EnumColumnAdapter(),
+          contentSourceAdapter = EnumColumnAdapter(),
+          createdAtAdapter = dateAdapter,
+          updatedAtAdapter = dateAdapter,
+        ),
+      postNoteAdapter =
+        PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
     )
   }
 

@@ -25,34 +25,139 @@ import kotlin.test.assertTrue
 class AndroidAppIconManagerTest {
 
   @Test
-  fun enablesTargetAliasBeforeDisablingAllOtherAliases() {
+  fun enablesTargetAliasBeforeDisablingOnlyCurrentlyEnabledAliases() {
+    val enabledAliases = setOf("dev.sasikanth.rss.reader.MainActivityDarkJade")
     val calls = mutableListOf<Pair<String, Boolean>>()
 
     val applied =
-      applyAppIconAliases(AppIcon.WovenParchment) { alias, enabled -> calls += alias to enabled }
+      applyAppIconAliases(
+        target = AppIcon.WovenParchment,
+        isAliasEnabled = { it in enabledAliases },
+      ) { alias, enabled ->
+        calls += alias to enabled
+      }
 
     assertTrue(applied)
-    assertEquals("dev.sasikanth.rss.reader.MainActivityWovenParchment" to true, calls.first())
-
-    val expectedDisabledAliases =
-      (AppIcon.entries.map { "dev.sasikanth.rss.reader.MainActivity${it.name}" } +
-          LegacyAppIcon.entries.map { "dev.sasikanth.rss.reader.MainActivity${it.name}" })
-        .filter { it != "dev.sasikanth.rss.reader.MainActivityWovenParchment" }
-
-    assertEquals(expectedDisabledAliases.map { it to false }, calls.drop(1))
-    assertTrue(
-      calls.drop(1).none { (alias, _) ->
-        alias == "dev.sasikanth.rss.reader.MainActivityWovenParchment"
-      }
+    assertEquals(
+      listOf(
+        "dev.sasikanth.rss.reader.MainActivityWovenParchment" to true,
+        "dev.sasikanth.rss.reader.MainActivityDarkJade" to false,
+      ),
+      calls,
     )
   }
 
   @Test
+  fun skipsAllWritesWhenTargetAliasIsAlreadySoleEnabledAlias() {
+    val enabledAliases = setOf("dev.sasikanth.rss.reader.MainActivityAmber")
+    val calls = mutableListOf<Pair<String, Boolean>>()
+
+    assertTrue(isAppIconActive(AppIcon.Amber) { it in enabledAliases })
+
+    val applied =
+      applyAppIconAliases(target = AppIcon.Amber, isAliasEnabled = { it in enabledAliases }) {
+        alias,
+        enabled ->
+        calls += alias to enabled
+      }
+
+    assertTrue(applied)
+    assertTrue(calls.isEmpty())
+  }
+
+  @Test
+  fun treatsManifestDefaultDarkJadeAsActiveForDefaultIcon() {
+    val enabledAliases = setOf(MANIFEST_DEFAULT_ENABLED_ALIAS)
+    val calls = mutableListOf<Pair<String, Boolean>>()
+
+    assertTrue(isAppIconActive(AppIcon.Default) { it in enabledAliases })
+
+    val applied =
+      applyAppIconAliases(target = AppIcon.Default, isAliasEnabled = { it in enabledAliases }) {
+        alias,
+        enabled ->
+        calls += alias to enabled
+      }
+
+    assertTrue(applied)
+    assertTrue(calls.isEmpty())
+  }
+
+  @Test
+  fun enablesDefaultAliasWhenSwitchingBackFromAnotherIcon() {
+    val enabledAliases = setOf("dev.sasikanth.rss.reader.MainActivityAmber")
+    val calls = mutableListOf<Pair<String, Boolean>>()
+
+    assertFalse(isAppIconActive(AppIcon.Default) { it in enabledAliases })
+
+    val applied =
+      applyAppIconAliases(target = AppIcon.Default, isAliasEnabled = { it in enabledAliases }) {
+        alias,
+        enabled ->
+        calls += alias to enabled
+      }
+
+    assertTrue(applied)
+    assertEquals(
+      listOf(
+        "dev.sasikanth.rss.reader.MainActivityDefault" to true,
+        "dev.sasikanth.rss.reader.MainActivityAmber" to false,
+      ),
+      calls,
+    )
+  }
+
+  @Test
+  fun reconcilesWhenMultipleAliasesAreEnabled() {
+    val enabledAliases =
+      setOf(MANIFEST_DEFAULT_ENABLED_ALIAS, "dev.sasikanth.rss.reader.MainActivityAmber")
+    val calls = mutableListOf<Pair<String, Boolean>>()
+
+    assertFalse(isAppIconActive(AppIcon.Default) { it in enabledAliases })
+
+    val applied =
+      applyAppIconAliases(target = AppIcon.Default, isAliasEnabled = { it in enabledAliases }) {
+        alias,
+        enabled ->
+        calls += alias to enabled
+      }
+
+    assertTrue(applied)
+    assertEquals("dev.sasikanth.rss.reader.MainActivityDefault" to true, calls.first())
+    assertEquals(
+      setOf(
+        MANIFEST_DEFAULT_ENABLED_ALIAS to false,
+        "dev.sasikanth.rss.reader.MainActivityAmber" to false,
+      ),
+      calls.drop(1).toSet(),
+    )
+  }
+
+  @Test
+  fun reconcilesWhenNoAliasesAreEnabled() {
+    val calls = mutableListOf<Pair<String, Boolean>>()
+
+    assertFalse(isAppIconActive(AppIcon.Default) { false })
+
+    val applied =
+      applyAppIconAliases(target = AppIcon.Default, isAliasEnabled = { false }) { alias, enabled ->
+        calls += alias to enabled
+      }
+
+    assertTrue(applied)
+    assertEquals(listOf("dev.sasikanth.rss.reader.MainActivityDefault" to true), calls)
+  }
+
+  @Test
   fun abortsWithoutDisablingOtherAliasesWhenEnablingTargetFails() {
+    val enabledAliases = setOf("dev.sasikanth.rss.reader.MainActivityDarkJade")
     val calls = mutableListOf<Pair<String, Boolean>>()
 
     val applied =
-      applyAppIconAliases(AppIcon.WovenParchment) { alias, enabled ->
+      applyAppIconAliases(
+        target = AppIcon.WovenParchment,
+        isAliasEnabled = { it in enabledAliases },
+      ) { alias, enabled ->
         calls += alias to enabled
         if (enabled) error("Unable to enable target alias")
       }
@@ -62,11 +167,19 @@ class AndroidAppIconManagerTest {
   }
 
   @Test
-  fun continuesDisablingRemainingAliasesIfOneDisableThrows() {
+  fun continuesDisablingRemainingEnabledAliasesIfOneDisableThrows() {
+    val enabledAliases =
+      setOf(
+        "dev.sasikanth.rss.reader.MainActivitySolarized",
+        "dev.sasikanth.rss.reader.MainActivityDarkJade",
+        "dev.sasikanth.rss.reader.MainActivityClassic",
+      )
     val disabledAliases = mutableListOf<String>()
 
     val applied =
-      applyAppIconAliases(AppIcon.Default) { alias, enabled ->
+      applyAppIconAliases(target = AppIcon.Default, isAliasEnabled = { it in enabledAliases }) {
+        alias,
+        enabled ->
         if (!enabled) {
           if (alias == "dev.sasikanth.rss.reader.MainActivitySolarized") {
             error("Simulated component failure")

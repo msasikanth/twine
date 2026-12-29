@@ -55,11 +55,12 @@ WITH ranked_feeds AS (
       WHEN f.showFeedFavIcon = 1 THEN 'true'
       ELSE 'false'
     END AS showFeedFavIconStr,
-    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.rowid) AS rn
+    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.position ASC, gf.rowid ASC) AS rn
   FROM feedGroupFeed gf
   JOIN feedGroup fg_pinned ON gf.feedGroupId = fg_pinned.id
   JOIN feed f ON gf.feedId = f.id
   WHERE fg_pinned.isDeleted = 0 AND fg_pinned.pinnedAt IS NOT NULL AND f.isDeleted = 0
+  ORDER BY gf.feedGroupId, gf.position ASC, gf.rowid ASC
 ),
 feed_group_metadata AS (
   SELECT
@@ -92,7 +93,10 @@ SELECT
   pinnedPosition,
   showFeedFavIcon,
   remoteId,
-  syncError
+  syncError,
+  consecutiveFetchErrors,
+  isPaused,
+  position
 FROM (
   SELECT
     'feed' AS type,
@@ -114,7 +118,10 @@ FROM (
     f.pinnedPosition,
     f.showFeedFavIcon,
     f.remoteId,
-    f.syncError
+    f.syncError,
+    f.consecutiveFetchErrors,
+    f.isPaused,
+    f.position
   FROM feed f
   LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
   WHERE f.isDeleted = 0 AND f.pinnedAt IS NOT NULL
@@ -142,7 +149,10 @@ FROM (
     fg.pinnedPosition,
     NULL AS showFeedFavIcon,
     NULL AS remoteId,
-    NULL AS syncError
+    NULL AS syncError,
+    0 AS consecutiveFetchErrors,
+    0 AS isPaused,
+    fg.position
   FROM feedGroup fg
   LEFT JOIN feedGroupFeed gf ON fg.id = gf.feedGroupId
   LEFT JOIN feed f ON gf.feedId = f.id AND f.isDeleted = 0
@@ -165,10 +175,11 @@ WITH ranked_feeds AS (
       WHEN f.showFeedFavIcon = 1 THEN 'true'
       ELSE 'false'
     END AS showFeedFavIconStr,
-    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.rowid) AS rn
+    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.position ASC, gf.rowid ASC) AS rn
   FROM feedGroupFeed gf
   JOIN feed f ON gf.feedId = f.id
   WHERE f.isDeleted = 0
+  ORDER BY gf.feedGroupId, gf.position ASC, gf.rowid ASC
 ),
 feed_group_metadata AS (
   SELECT
@@ -201,7 +212,10 @@ SELECT
   pinnedPosition,
   showFeedFavIcon,
   remoteId,
-  syncError
+  syncError,
+  consecutiveFetchErrors,
+  isPaused,
+  position
 FROM (
   SELECT
     'feed' AS type,
@@ -223,7 +237,10 @@ FROM (
     f.pinnedPosition,
     f.showFeedFavIcon,
     f.remoteId,
-    f.syncError
+    f.syncError,
+    f.consecutiveFetchErrors,
+    f.isPaused,
+    f.position
   FROM feed f
   LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
   WHERE f.isDeleted = 0
@@ -260,7 +277,10 @@ FROM (
     fg.pinnedPosition,
     NULL AS showFeedFavIcon,
     NULL AS remoteId,
-    NULL AS syncError
+    NULL AS syncError,
+    0 AS consecutiveFetchErrors,
+    0 AS isPaused,
+    fg.position
   FROM feedGroup fg
   LEFT JOIN feedGroupFeed gf ON fg.id = gf.feedGroupId
   LEFT JOIN feed f ON gf.feedId = f.id AND f.isDeleted = 0
@@ -270,13 +290,177 @@ FROM (
   GROUP BY fg.id
 )
 WHERE :unreadOnly = 0 OR numberOfUnreadPosts > 0
-ORDER BY type DESC,
+ORDER BY
+  CASE WHEN :orderBy != 'custom' THEN type END DESC,
+  CASE WHEN :orderBy = 'custom' THEN position END ASC,
   CASE WHEN :orderBy = 'latest' THEN createdAt END DESC,
   CASE WHEN :orderBy = 'oldest' THEN createdAt END ASC,
   CASE WHEN :orderBy = 'alphabetical' THEN name END ASC,
   CASE WHEN :orderBy = 'pinned' THEN pinnedAt END DESC,
   createdAt DESC
 LIMIT :limit OFFSET :offset;
+
+topLevelSources:
+WITH ranked_feeds AS (
+  SELECT
+    gf.feedGroupId,
+    gf.feedId,
+    f.homepageLink,
+    f.icon,
+    CASE
+      WHEN f.showFeedFavIcon IS NULL THEN 'null'
+      WHEN f.showFeedFavIcon = 1 THEN 'true'
+      ELSE 'false'
+    END AS showFeedFavIconStr,
+    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.position ASC, gf.rowid ASC) AS rn
+  FROM feedGroupFeed gf
+  JOIN feed f ON gf.feedId = f.id
+  WHERE f.isDeleted = 0
+  ORDER BY gf.feedGroupId, gf.position ASC, gf.rowid ASC
+),
+feed_group_metadata AS (
+  SELECT
+    feedGroupId,
+    GROUP_CONCAT(feedId, '::') AS feedIds,
+    COALESCE(GROUP_CONCAT(CASE WHEN rn <= 4 THEN homepageLink END, '::'), '') AS feedHomepageLinks,
+    COALESCE(GROUP_CONCAT(CASE WHEN rn <= 4 THEN icon END, '::'), '') AS feedIcons,
+    COALESCE(GROUP_CONCAT(CASE WHEN rn <= 4 THEN showFeedFavIconStr END, '::'), '') AS feedShowFavIconSettings
+  FROM ranked_feeds
+  GROUP BY feedGroupId
+)
+SELECT
+  type,
+  id,
+  name,
+  icon,
+  description,
+  link,
+  homepageLink,
+  createdAt,
+  pinnedAt,
+  lastCleanUpAt,
+  numberOfUnreadPosts,
+  feedIds,
+  feedHomepageLinks,
+  feedIcons,
+  feedShowFavIconSettings,
+  updatedAt,
+  pinnedPosition,
+  showFeedFavIcon,
+  remoteId,
+  syncError,
+  consecutiveFetchErrors,
+  isPaused,
+  position
+FROM (
+  SELECT
+    'feed' AS type,
+    f.id,
+    f.name,
+    f.icon,
+    f.description,
+    f.link,
+    f.homepageLink,
+    f.lastCleanUpAt,
+    COUNT(p.id) AS numberOfUnreadPosts,
+    NULL AS feedIds,
+    NULL AS feedHomepageLinks,
+    NULL AS feedIcons,
+    NULL AS feedShowFavIconSettings,
+    f.createdAt,
+    f.pinnedAt,
+    NULL AS updatedAt,
+    f.pinnedPosition,
+    f.showFeedFavIcon,
+    f.remoteId,
+    f.syncError,
+    f.consecutiveFetchErrors,
+    f.isPaused,
+    f.position
+  FROM feed f
+  LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
+  WHERE f.isDeleted = 0
+    AND NOT EXISTS (
+      SELECT 1 FROM feedGroupFeed gf
+      JOIN feedGroup fg ON gf.feedGroupId = fg.id
+      WHERE gf.feedId = f.id
+        AND fg.isDeleted = 0
+    )
+  GROUP BY f.id
+
+  UNION ALL
+
+  SELECT
+    'group' AS type,
+    fg.id,
+    fg.name,
+    NULL AS icon,
+    NULL AS description,
+    NULL AS link,
+    NULL AS homepageLink,
+    NULL AS lastCleanUpAt,
+    COUNT(p.id) AS numberOfUnreadPosts,
+    fgm.feedIds,
+    fgm.feedHomepageLinks,
+    fgm.feedIcons,
+    fgm.feedShowFavIconSettings,
+    fg.createdAt,
+    fg.pinnedAt,
+    fg.updatedAt,
+    fg.pinnedPosition,
+    NULL AS showFeedFavIcon,
+    NULL AS remoteId,
+    NULL AS syncError,
+    0 AS consecutiveFetchErrors,
+    0 AS isPaused,
+    fg.position
+  FROM feedGroup fg
+  LEFT JOIN feedGroupFeed gf ON fg.id = gf.feedGroupId
+  LEFT JOIN feed f ON gf.feedId = f.id AND f.isDeleted = 0
+  LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
+  LEFT JOIN feed_group_metadata fgm ON fg.id = fgm.feedGroupId
+  WHERE fg.isDeleted = 0
+  GROUP BY fg.id
+)
+WHERE :unreadOnly = 0 OR numberOfUnreadPosts > 0
+ORDER BY
+  CASE WHEN :orderBy = 'custom' THEN position END ASC,
+  CASE WHEN :orderBy = 'latest' THEN createdAt END DESC,
+  CASE WHEN :orderBy = 'oldest' THEN createdAt END ASC,
+  CASE WHEN :orderBy = 'alphabetical' THEN LOWER(name) END ASC,
+  CASE WHEN :orderBy = 'pinned' THEN pinnedAt END DESC,
+  createdAt DESC,
+  id ASC;
+
+minTopLevelPosition:
+SELECT MIN(position) FROM (
+  SELECT f.position AS position
+  FROM feed f
+  WHERE f.isDeleted = 0
+    AND NOT EXISTS (
+      SELECT 1 FROM feedGroupFeed gf
+      JOIN feedGroup fg ON gf.feedGroupId = fg.id
+      WHERE gf.feedId = f.id AND fg.isDeleted = 0
+    )
+  UNION ALL
+  SELECT fg.position AS position
+  FROM feedGroup fg
+  WHERE fg.isDeleted = 0
+);
+
+topLevelPositions:
+SELECT 'feed' AS type, f.id AS id, f.position AS position
+FROM feed f
+WHERE f.isDeleted = 0
+  AND NOT EXISTS (
+    SELECT 1 FROM feedGroupFeed gf
+    JOIN feedGroup fg ON gf.feedGroupId = fg.id
+    WHERE gf.feedId = f.id AND fg.isDeleted = 0
+  )
+UNION ALL
+SELECT 'group' AS type, fg.id AS id, fg.position AS position
+FROM feedGroup fg
+WHERE fg.isDeleted = 0;
 
 source:
 WITH ranked_feeds AS (
@@ -290,10 +474,11 @@ WITH ranked_feeds AS (
       WHEN f.showFeedFavIcon = 1 THEN 'true'
       ELSE 'false'
     END AS showFeedFavIconStr,
-    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.rowid) AS rn
+    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.position ASC, gf.rowid ASC) AS rn
   FROM feedGroupFeed gf
   JOIN feed f ON gf.feedId = f.id
   WHERE gf.feedGroupId = :id AND f.isDeleted = 0
+  ORDER BY gf.feedGroupId, gf.position ASC, gf.rowid ASC
 ),
 feed_group_metadata AS (
   SELECT
@@ -326,7 +511,10 @@ SELECT
   pinnedPosition,
   showFeedFavIcon,
   remoteId,
-  syncError
+  syncError,
+  consecutiveFetchErrors,
+  isPaused,
+  position
 FROM (
   SELECT
     'feed' AS type,
@@ -348,7 +536,10 @@ FROM (
     f.pinnedPosition,
     f.showFeedFavIcon,
     f.remoteId,
-    f.syncError
+    f.syncError,
+    f.consecutiveFetchErrors,
+    f.isPaused,
+    f.position
   FROM feed f
   LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
   WHERE f.id = :id AND f.isDeleted = 0
@@ -376,7 +567,10 @@ FROM (
     fg.pinnedPosition,
     NULL AS showFeedFavIcon,
     NULL AS remoteId,
-    NULL AS syncError
+    NULL AS syncError,
+    0 AS consecutiveFetchErrors,
+    0 AS isPaused,
+    fg.position
   FROM feedGroup fg
   LEFT JOIN feedGroupFeed gf ON fg.id = gf.feedGroupId
   LEFT JOIN feed f ON gf.feedId = f.id AND f.isDeleted = 0
@@ -398,10 +592,11 @@ WITH ranked_feeds AS (
       WHEN f.showFeedFavIcon = 1 THEN 'true'
       ELSE 'false'
     END AS showFeedFavIconStr,
-    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.rowid) AS rn
+    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.position ASC, gf.rowid ASC) AS rn
   FROM feedGroupFeed gf
   JOIN feed f ON gf.feedId = f.id
   WHERE f.isDeleted = 0
+  ORDER BY gf.feedGroupId, gf.position ASC, gf.rowid ASC
 ),
 feed_group_metadata AS (
   SELECT
@@ -424,7 +619,8 @@ SELECT
   fgm.feedIcons,
   fgm.feedShowFavIconSettings,
   fg.updatedAt,
-  fg.pinnedPosition
+  fg.pinnedPosition,
+  fg.position
 FROM feedGroup fg
 LEFT JOIN feedGroupFeed gf ON fg.id = gf.feedGroupId
 LEFT JOIN feed f ON gf.feedId = f.id AND f.isDeleted = 0
@@ -434,6 +630,7 @@ WHERE fg.isDeleted = 0
 GROUP BY fg.id
 HAVING :unreadOnly = 0 OR COUNT(p.id) > 0
 ORDER BY
+  CASE WHEN :orderBy = 'custom' THEN fg.position END ASC,
   CASE WHEN :orderBy = 'latest' THEN fg.createdAt END DESC,
   CASE WHEN :orderBy = 'oldest' THEN fg.createdAt END ASC,
   CASE WHEN :orderBy = 'alphabetical' THEN fg.name END ASC,
@@ -481,7 +678,8 @@ SELECT
   f.remoteId,
   f.syncError,
   f.consecutiveFetchErrors,
-  f.isPaused
+  f.isPaused,
+  f.position
 FROM feed f
 LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
 WHERE f.isDeleted = 0
@@ -497,6 +695,7 @@ WHERE f.isDeleted = 0
 GROUP BY f.id
 HAVING :unreadOnly = 0 OR COUNT(p.id) > 0
 ORDER BY
+  CASE WHEN :orderBy = 'custom' THEN f.position END ASC,
   CASE WHEN :orderBy = 'latest' THEN f.createdAt END DESC,
   CASE WHEN :orderBy = 'oldest' THEN f.createdAt END ASC,
   CASE WHEN :orderBy = 'alphabetical' THEN f.name END ASC,
@@ -522,7 +721,8 @@ SELECT
   f.remoteId,
   f.syncError,
   f.consecutiveFetchErrors,
-  f.isPaused
+  f.isPaused,
+  gf.position AS position
 FROM feedGroupFeed gf
 JOIN feedGroup fg ON gf.feedGroupId = fg.id AND fg.isDeleted = 0
 JOIN feed f ON gf.feedId = f.id AND f.isDeleted = 0
@@ -532,8 +732,145 @@ GROUP BY fg.id, f.id
 HAVING :unreadOnly = 0 OR COUNT(p.id) > 0
 ORDER BY
   fg.id ASC,
+  CASE WHEN :orderBy = 'custom' THEN gf.position END ASC,
   CASE WHEN :orderBy = 'latest' THEN f.createdAt END DESC,
   CASE WHEN :orderBy = 'oldest' THEN f.createdAt END ASC,
-  CASE WHEN :orderBy = 'alphabetical' THEN f.name END ASC,
+  CASE WHEN :orderBy = 'alphabetical' THEN LOWER(f.name) END ASC,
   CASE WHEN :orderBy = 'pinned' THEN f.pinnedAt END DESC,
-  f.createdAt DESC;
+  f.createdAt DESC,
+  f.id ASC;
+
+activeSourceNames:
+SELECT id, name FROM feed WHERE isDeleted = 0
+UNION ALL
+SELECT id, name FROM feedGroup WHERE isDeleted = 0;
+
+searchSourcesCount:
+WITH feeds AS (
+  SELECT COUNT(*) AS count FROM feed f
+  WHERE f.isDeleted = 0
+    AND (:searchQuery = '' OR LOWER(f.name) LIKE '%' || LOWER(:searchQuery) || '%' ESCAPE '\')
+),
+feedGroups AS (
+  SELECT COUNT(*) AS count FROM feedGroup fg
+  WHERE fg.isDeleted = 0
+    AND (:searchQuery = '' OR LOWER(fg.name) LIKE '%' || LOWER(:searchQuery) || '%' ESCAPE '\')
+)
+SELECT feeds.count + feedGroups.count
+FROM feeds, feedGroups;
+
+searchSources:
+WITH ranked_feeds AS (
+  SELECT
+    gf.feedGroupId,
+    gf.feedId,
+    f.homepageLink,
+    f.icon,
+    CASE
+      WHEN f.showFeedFavIcon IS NULL THEN 'null'
+      WHEN f.showFeedFavIcon = 1 THEN 'true'
+      ELSE 'false'
+    END AS showFeedFavIconStr,
+    ROW_NUMBER() OVER (PARTITION BY gf.feedGroupId ORDER BY gf.position ASC, gf.rowid ASC) AS rn
+  FROM feedGroupFeed gf
+  JOIN feed f ON gf.feedId = f.id
+  WHERE f.isDeleted = 0
+  ORDER BY gf.feedGroupId, gf.position ASC, gf.rowid ASC
+),
+feed_group_metadata AS (
+  SELECT
+    feedGroupId,
+    GROUP_CONCAT(feedId, '::') AS feedIds,
+    COALESCE(GROUP_CONCAT(CASE WHEN rn <= 4 THEN homepageLink END, '::'), '') AS feedHomepageLinks,
+    COALESCE(GROUP_CONCAT(CASE WHEN rn <= 4 THEN icon END, '::'), '') AS feedIcons,
+    COALESCE(GROUP_CONCAT(CASE WHEN rn <= 4 THEN showFeedFavIconStr END, '::'), '') AS feedShowFavIconSettings
+  FROM ranked_feeds
+  GROUP BY feedGroupId
+)
+
+SELECT
+  type,
+  id,
+  name,
+  icon,
+  description,
+  link,
+  homepageLink,
+  createdAt,
+  pinnedAt,
+  lastCleanUpAt,
+  numberOfUnreadPosts,
+  feedIds,
+  feedHomepageLinks,
+  feedIcons,
+  feedShowFavIconSettings,
+  updatedAt,
+  pinnedPosition,
+  showFeedFavIcon,
+  remoteId,
+  syncError,
+  consecutiveFetchErrors,
+  isPaused,
+  position
+FROM (
+  SELECT
+    'feed' AS type,
+    f.id,
+    f.name,
+    f.icon,
+    f.description,
+    f.link,
+    f.homepageLink,
+    f.lastCleanUpAt,
+    0 AS numberOfUnreadPosts,
+    NULL AS feedIds,
+    NULL AS feedHomepageLinks,
+    NULL AS feedIcons,
+    NULL AS feedShowFavIconSettings,
+    f.createdAt,
+    f.pinnedAt,
+    NULL AS updatedAt,
+    f.pinnedPosition,
+    f.showFeedFavIcon,
+    f.remoteId,
+    f.syncError,
+    f.consecutiveFetchErrors,
+    f.isPaused,
+    f.position
+  FROM feed f
+  WHERE f.isDeleted = 0
+    AND (:searchQuery = '' OR LOWER(f.name) LIKE '%' || LOWER(:searchQuery) || '%' ESCAPE '\')
+
+  UNION ALL
+
+  SELECT
+    'group' AS type,
+    fg.id,
+    fg.name,
+    NULL AS icon,
+    NULL AS description,
+    NULL AS link,
+    NULL AS homepageLink,
+    NULL AS lastCleanUpAt,
+    0 AS numberOfUnreadPosts,
+    fgm.feedIds,
+    fgm.feedHomepageLinks,
+    fgm.feedIcons,
+    fgm.feedShowFavIconSettings,
+    fg.createdAt,
+    fg.pinnedAt,
+    fg.updatedAt,
+    fg.pinnedPosition,
+    NULL AS showFeedFavIcon,
+    NULL AS remoteId,
+    NULL AS syncError,
+    0 AS consecutiveFetchErrors,
+    0 AS isPaused,
+    fg.position
+  FROM feedGroup fg
+  LEFT JOIN feed_group_metadata fgm ON fg.id = fgm.feedGroupId
+  WHERE fg.isDeleted = 0
+    AND (:searchQuery = '' OR LOWER(fg.name) LIKE '%' || LOWER(:searchQuery) || '%' ESCAPE '\')
+)
+ORDER BY type DESC, name COLLATE NOCASE ASC, createdAt DESC
+LIMIT :limit OFFSET :offset;

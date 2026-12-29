@@ -1,3 +1,4 @@
+-dontwarn java.time.zone.ZoneRulesProvider
 -dontwarn kotlinx.serialization.KSerializer
 -dontwarn kotlinx.serialization.Serializable
 -dontwarn org.bouncycastle.jsse.BCSSLParameters

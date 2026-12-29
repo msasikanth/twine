@@ -28,9 +28,15 @@ import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.AppCommandController
 import dev.sasikanth.rss.reader.commands.CommandSource
 import dev.sasikanth.rss.reader.commands.rememberAppMenuBarStrings
+import dev.sasikanth.rss.reader.utils.usesMetaAsPrimaryShortcutModifier
 
 @Composable
-internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandController) {
+internal fun FrameWindowScope.TwineMenuBar(
+  commandController: AppCommandController,
+  isMacOs: Boolean,
+  onCloseWindow: () -> Unit,
+  onQuit: () -> Unit,
+) {
   val menuState by commandController.menuState.collectAsState()
   val strings = rememberAppMenuBarStrings()
   val isMain = menuState.isInMain
@@ -44,66 +50,81 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
       Item(
         text = strings.commandPalette,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.K, meta = true),
+        shortcut = primaryKeyShortcut(Key.K),
         onClick = { dispatch(AppCommand.OpenCommandPalette) },
       )
       Separator()
       Item(
         text = strings.addFeed,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.N, meta = true),
+        shortcut = primaryKeyShortcut(Key.N),
         onClick = { dispatch(AppCommand.AddFeed) },
       )
       Item(
         text = strings.refreshFeeds,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.R, meta = true),
+        shortcut = primaryKeyShortcut(Key.R),
         onClick = { dispatch(AppCommand.RefreshFeeds) },
       )
       Separator()
       Item(
         text = strings.settings,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.Comma, meta = true),
+        shortcut = primaryKeyShortcut(Key.Comma),
         onClick = { dispatch(AppCommand.GoSettings) },
       )
+      Separator()
+      if (isMacOs) {
+        Item(
+          text = strings.closeWindow,
+          shortcut = primaryKeyShortcut(Key.W),
+          onClick = onCloseWindow,
+        )
+      } else {
+        Item(text = strings.quit, shortcut = primaryKeyShortcut(Key.Q), onClick = onQuit)
+      }
     }
 
     Menu(text = strings.goMenu) {
       Item(
         text = strings.home,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.One, meta = true),
+        shortcut = primaryKeyShortcut(Key.One),
         onClick = { dispatch(AppCommand.GoHome) },
       )
       Item(
         text = strings.search,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.F, meta = true),
+        shortcut = primaryShiftKeyShortcut(Key.F),
         onClick = { dispatch(AppCommand.GoSearch) },
       )
       Item(
         text = strings.discovery,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.Two, meta = true),
+        shortcut = primaryKeyShortcut(Key.Two),
         onClick = { dispatch(AppCommand.GoDiscovery) },
       )
       Item(
         text = strings.bookmarks,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.Three, meta = true),
+        shortcut = primaryKeyShortcut(Key.Three),
         onClick = { dispatch(AppCommand.GoBookmarks) },
+      )
+      Item(
+        text = strings.highlights,
+        enabled = isMain,
+        onClick = { dispatch(AppCommand.GoHighlights) },
       )
       Item(
         text = strings.downloads,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.Four, meta = true),
+        shortcut = primaryKeyShortcut(Key.Four),
         onClick = { dispatch(AppCommand.GoDownloads) },
       )
       Item(
         text = strings.insights,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.Five, meta = true),
+        shortcut = primaryKeyShortcut(Key.Five),
         onClick = { dispatch(AppCommand.GoInsights) },
       )
       Separator()
@@ -123,7 +144,7 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
       Item(
         text = if (menuState.isSideNavigationExpanded) strings.hideSidebar else strings.showSidebar,
         enabled = isMain && menuState.isSideNavigationAvailable,
-        shortcut = KeyShortcut(Key.Backslash, meta = true),
+        shortcut = primaryKeyShortcut(Key.Backslash),
         onClick = { dispatch(AppCommand.ToggleSidebar) },
       )
       Item(
@@ -165,6 +186,18 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
         enabled = menuState.isReaderOpen,
         onClick = { dispatch(AppCommand.ReaderToggleSettings) },
       )
+      Item(
+        text = strings.toggleFullArticle,
+        enabled = menuState.isReaderOpen,
+        onClick = { dispatch(AppCommand.ReaderToggleFullArticle) },
+      )
+      Separator()
+      Item(
+        text = strings.findInArticle,
+        enabled = menuState.isReaderOpen,
+        shortcut = primaryKeyShortcut(Key.F),
+        onClick = { dispatch(AppCommand.ReaderFindInArticle) },
+      )
     }
 
     Menu(text = strings.playbackMenu) {
@@ -200,9 +233,24 @@ internal fun FrameWindowScope.TwineMenuBar(commandController: AppCommandControll
       Item(
         text = strings.keyboardShortcuts,
         enabled = isMain,
-        shortcut = KeyShortcut(Key.Slash, meta = true),
+        shortcut = primaryKeyShortcut(Key.Slash),
         onClick = { dispatch(AppCommand.ShowKeyboardShortcuts) },
       )
     }
   }
 }
+
+private fun primaryKeyShortcut(key: Key): KeyShortcut =
+  KeyShortcut(
+    key,
+    meta = usesMetaAsPrimaryShortcutModifier,
+    ctrl = !usesMetaAsPrimaryShortcutModifier,
+  )
+
+private fun primaryShiftKeyShortcut(key: Key): KeyShortcut =
+  KeyShortcut(
+    key,
+    meta = usesMetaAsPrimaryShortcutModifier,
+    ctrl = !usesMetaAsPrimaryShortcutModifier,
+    shift = true,
+  )

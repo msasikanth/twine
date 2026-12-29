@@ -73,6 +73,7 @@ internal fun DailyReadingGoalSheet(
   onSaveGoal: (Int) -> Unit,
   onClearGoal: () -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   var draftGoal by
@@ -80,6 +81,7 @@ internal fun DailyReadingGoalSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
   ) {

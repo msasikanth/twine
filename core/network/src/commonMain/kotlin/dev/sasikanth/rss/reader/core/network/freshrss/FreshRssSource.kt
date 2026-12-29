@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.core.model.remote.freshrss.UserInfoPayload
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.resources.get
@@ -66,6 +67,12 @@ class FreshRssSource(
   private val defaultHttpClient by lazy {
     appHttpClient.config {
       followRedirects = true
+
+      install(HttpTimeout) {
+        requestTimeoutMillis = 60_000
+        socketTimeoutMillis = 60_000
+        connectTimeoutMillis = 15_000
+      }
 
       install(ContentNegotiation) {
         val json = Json { ignoreUnknownKeys = true }
@@ -353,14 +360,28 @@ class FreshRssSource(
 
   private suspend fun fetchIds(state: String, excludeState: String? = null): List<String> =
     withContext(dispatchersProvider.io) {
-      authenticatedHttpClient()
-        .get(Reader.ItemIds(state = state, excludeState = excludeState))
-        .body<ItemIds>()
-        .itemRefs
-        .map { (id) ->
-          return@map toIdString(id)
-        }
+      val collected = mutableListOf<String>()
+      var continuation: String? = null
+      var page = 0
+      do {
+        val payload =
+          authenticatedHttpClient()
+            .get(
+              Reader.ItemIds(
+                state = state,
+                excludeState = excludeState,
+                continuation = continuation?.takeIf { it.isNotBlank() },
+              )
+            )
+            .body<ItemIds>()
+        payload.itemRefs.forEach { (id) -> collected.add(toIdString(id)) }
+        continuation = payload.continuation?.takeIf { it.isNotBlank() }
+        page++
+      } while (continuation != null && payload.itemRefs.isNotEmpty() && page < MAX_ITEM_ID_PAGES)
+      collected
     }
+
+  private val MAX_ITEM_ID_PAGES = 50
 
   suspend fun authenticatedHttpClient(): HttpClient {
     return httpClientMutex.withLock {

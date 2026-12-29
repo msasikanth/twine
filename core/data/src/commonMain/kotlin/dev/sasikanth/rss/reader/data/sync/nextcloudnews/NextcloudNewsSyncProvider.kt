@@ -18,7 +18,7 @@
 package dev.sasikanth.rss.reader.data.sync.nextcloudnews
 
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
 import dev.sasikanth.rss.reader.di.scopes.AppScope
@@ -30,7 +30,7 @@ import me.tatarka.inject.annotations.Inject
 @AppScope
 class NextcloudNewsSyncProvider(
   private val userRepository: UserRepository,
-  private val rssRepository: RssRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
 ) : APIServiceProvider {
 
   override val cloudService: ServiceType = ServiceType.NEXTCLOUD_NEWS
@@ -50,6 +50,6 @@ class NextcloudNewsSyncProvider(
 
   override suspend fun signOut() {
     userRepository.deleteUser()
-    rssRepository.deleteAllLocalData()
+    databaseMaintenanceRepository.deleteAllLocalData()
   }
 }

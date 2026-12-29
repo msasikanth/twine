@@ -93,7 +93,10 @@ class NextcloudNewsAppEndToEndTest {
     try {
       val appComponent = ApplicationComponent::class.create()
       val desktopComponent = DesktopComponent::class.create(appComponent)
-      val rssRepository = appComponent.rssRepository
+      val feedRepository = appComponent.feedRepository
+      val feedGroupRepository = appComponent.feedGroupRepository
+      val postRepository = appComponent.postRepository
+      val syncRepository = appComponent.syncRepository
       val settingsRepository = appComponent.settingsRepository
       val syncCoordinator = appComponent.syncCoordinator
       val userRepository = desktopComponent.userRepository
@@ -121,7 +124,7 @@ class NextcloudNewsAppEndToEndTest {
       effectsJob.cancel()
 
       // 2. Login ViewModel rejects bad password, clears stale local data, and persists credentials
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         FeedPayload(
           name = "Stale Local Feed",
           icon = "",
@@ -131,7 +134,7 @@ class NextcloudNewsAppEndToEndTest {
           posts = emptyFlow(),
         )
       )
-      assertEquals(1, rssRepository.allFeedsBlocking().size)
+      assertEquals(1, feedRepository.allFeedsBlocking().size)
 
       val loginVm = registerVm("login", desktopComponent.nextcloudNewsLoginViewModel())
       loginVm.onEvent(NextcloudNewsLoginEvent.OnUrlChanged(baseUrl))
@@ -152,7 +155,7 @@ class NextcloudNewsAppEndToEndTest {
       loginVm.onEvent(NextcloudNewsLoginEvent.OnConfirmClearDataClicked)
       awaitUntil("login success") { loginVm.state.value.loginSuccess }
       assertEquals("", loginVm.state.value.password)
-      assertTrue(rssRepository.allFeedsBlocking().isEmpty())
+      assertTrue(feedRepository.allFeedsBlocking().isEmpty())
 
       val savedUser = userRepository.currentUser()
       assertNotNull(savedUser)
@@ -181,11 +184,11 @@ class NextcloudNewsAppEndToEndTest {
           settingsVm.state.value.lastSyncedAt != null
       }
 
-      val groupsAfterSync = rssRepository.allFeedGroupsBlocking().filter { !it.isDeleted }
+      val groupsAfterSync = feedGroupRepository.allFeedGroupsBlocking().filter { !it.isDeleted }
       val techGroup = groupsAfterSync.firstOrNull { it.name == "Tech" }
       assertNotNull(techGroup)
 
-      val feedsAfterSync = rssRepository.allFeedsBlocking().filter { !it.isDeleted }
+      val feedsAfterSync = feedRepository.allFeedsBlocking().filter { !it.isDeleted }
       val feed1Local = feedsAfterSync.firstOrNull { it.link == feed1Url }
       val feed2Local = feedsAfterSync.firstOrNull { it.link == feed2Url }
       assertNotNull(feed1Local)
@@ -194,7 +197,7 @@ class NextcloudNewsAppEndToEndTest {
       assertEquals(remoteFeed2.id.toString(), feed2Local.remoteId)
       assertEquals(listOf(feed1Local.id), techGroup.feedIds)
 
-      val syncedPosts = rssRepository.postsWithRemoteIdPaged(limit = 500L, offset = 0L)
+      val syncedPosts = syncRepository.postsWithRemoteIdPaged(limit = 500L, offset = 0L)
       val article1 = syncedPosts.firstOrNull { it.title == "Nextcloud E2E Article 1" }
       val article2 = syncedPosts.firstOrNull { it.title == "Nextcloud E2E Article 2" }
       val podcastPost = syncedPosts.firstOrNull { it.title == "Podcast Episode 1" }
@@ -207,14 +210,14 @@ class NextcloudNewsAppEndToEndTest {
       delay(25)
       homeVm.dispatch(HomeEvent.UpdatePostReadStatus(article1.id, updatedReadStatus = true))
       awaitUntil("article1 marked read locally") {
-        rssRepository.postOrNull(article1.id)?.read == true
+        postRepository.postOrNull(article1.id)?.read == true
       }
 
-      val resolvedArticle1 = rssRepository.resolvedPostById(article1.id)
+      val resolvedArticle1 = postRepository.resolvedPostById(article1.id)
       assertNotNull(resolvedArticle1)
       homeVm.dispatch(HomeEvent.OnPostBookmarkClick(resolvedArticle1))
       awaitUntil("article1 bookmarked locally") {
-        rssRepository.postOrNull(article1.id)?.bookmarked == true
+        postRepository.postOrNull(article1.id)?.bookmarked == true
       }
 
       delay(25)
@@ -235,7 +238,7 @@ class NextcloudNewsAppEndToEndTest {
       homeVm.dispatch(HomeEvent.OnSwipeToRefresh)
       awaitUntil("article2 remote read and starred pulled via Home swipe refresh") {
         syncCoordinator.syncState.value !is SyncState.InProgress &&
-          rssRepository.postOrNull(article2.id)?.let { it.read && it.bookmarked } == true
+          postRepository.postOrNull(article2.id)?.let { it.read && it.bookmarked } == true
       }
 
       // 5. AddFeedViewModel fetches live feed3 URL, creates group, pushes custom title & group
@@ -246,7 +249,7 @@ class NextcloudNewsAppEndToEndTest {
       )
       awaitUntil("feed3 added locally via FeedFetcher") {
         addFeedVm.state.value.addedFeed != null &&
-          rssRepository.allFeedsBlocking().any { it.link == feed3Url }
+          feedRepository.allFeedsBlocking().any { it.link == feed3Url }
       }
       assertNull(addFeedVm.state.value.error)
 
@@ -269,11 +272,11 @@ class NextcloudNewsAppEndToEndTest {
       }
 
       assertTrue(syncCoordinator.pull())
-      val feed3AfterPull = rssRepository.allFeedsBlocking().first { it.link == feed3Url }
+      val feed3AfterPull = feedRepository.allFeedsBlocking().first { it.link == feed3Url }
       assertEquals("My Custom Science", feed3AfterPull.name)
       assertNotNull(feed3AfterPull.remoteId)
       val sciencePosts =
-        rssRepository.postsWithRemoteIdPaged(limit = 500L, offset = 0L).filter {
+        syncRepository.postsWithRemoteIdPaged(limit = 500L, offset = 0L).filter {
           it.title == "Science Discovery 1"
         }
       assertEquals(1, sciencePosts.size)
@@ -296,7 +299,7 @@ class NextcloudNewsAppEndToEndTest {
       delay(25)
       feed2Vm.dispatch(FeedEvent.OnFeedNameChanged("Podcast Renamed", feed2Local.id))
       awaitUntil("feed2 renamed locally") {
-        rssRepository.feed(feed2Local.id)?.name == "Podcast Renamed"
+        feedRepository.feed(feed2Local.id)?.name == "Podcast Renamed"
       }
 
       delay(25)
@@ -320,7 +323,7 @@ class NextcloudNewsAppEndToEndTest {
       feedHealthVm.dispatch(FeedHealthEvent.RetryFeed(feed1Local.id))
       awaitUntil("new feed1 article fetched via FeedHealth RetryFeed") {
         feed1Local.id !in feedHealthVm.state.value.retryingFeedIds &&
-          rssRepository.postsWithRemoteIdPaged(limit = 500L, offset = 0L).any {
+          syncRepository.postsWithRemoteIdPaged(limit = 500L, offset = 0L).any {
             it.title == "Nextcloud E2E Article 3"
           }
       }
@@ -339,7 +342,7 @@ class NextcloudNewsAppEndToEndTest {
         !settingsVm.state.value.hasCloudServiceSignedIn &&
           settingsVm.state.value.signedInService == null &&
           userRepository.currentUser() == null &&
-          rssRepository.allFeedsBlocking().isEmpty()
+          feedRepository.allFeedsBlocking().isEmpty()
       }
     } finally {
       viewModelStore.clear()

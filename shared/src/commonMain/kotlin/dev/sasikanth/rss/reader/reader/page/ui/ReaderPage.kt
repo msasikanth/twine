@@ -19,115 +19,67 @@ package dev.sasikanth.rss.reader.reader.page.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.text.selection.LocalTextSelectionColors
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
-import androidx.compose.foundation.text.selection.TextSelectionColors
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorProducer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mikepenz.markdown.compose.LocalImageTransformer
-import com.mikepenz.markdown.compose.LocalMarkdownAnimations
-import com.mikepenz.markdown.compose.LocalMarkdownAnnotator
-import com.mikepenz.markdown.compose.LocalMarkdownColors
-import com.mikepenz.markdown.compose.LocalMarkdownComponents
-import com.mikepenz.markdown.compose.LocalMarkdownDimens
-import com.mikepenz.markdown.compose.LocalMarkdownPadding
-import com.mikepenz.markdown.compose.LocalMarkdownTypography
-import com.mikepenz.markdown.compose.LocalReferenceLinkHandler
-import com.mikepenz.markdown.compose.MarkdownElement
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.compose.components.markdownComponents
-import com.mikepenz.markdown.m3.markdownColor
-import com.mikepenz.markdown.m3.markdownTypography
-import com.mikepenz.markdown.model.DefaultMarkdownAnimation
-import com.mikepenz.markdown.model.ReferenceLinkHandlerImpl
 import com.mikepenz.markdown.model.State
-import com.mikepenz.markdown.model.markdownAnnotator
-import com.mikepenz.markdown.model.markdownDimens
-import com.mikepenz.markdown.model.markdownPadding
-import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
-import dev.sasikanth.rss.reader.app.foldablePaneSurfaceColor
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.PostHighlight
+import dev.sasikanth.rss.reader.core.model.local.PostNote
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
-import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
-import dev.sasikanth.rss.reader.markdown.ActiveSpeechHighlight
-import dev.sasikanth.rss.reader.markdown.CoilMarkdownTransformer
-import dev.sasikanth.rss.reader.markdown.LocalActiveSpeechHighlight
-import dev.sasikanth.rss.reader.markdown.LocalMarkdownAnnotatorSettings
-import dev.sasikanth.rss.reader.markdown.LocalMarkdownTextColorProducer
-import dev.sasikanth.rss.reader.markdown.LocalOnVideoClick
-import dev.sasikanth.rss.reader.markdown.LocalReaderContentWidth
-import dev.sasikanth.rss.reader.markdown.MarkdownVideo
-import dev.sasikanth.rss.reader.markdown.rememberAnnotatorSettings
+import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
+import dev.sasikanth.rss.reader.markdown.ReaderHighlightsPresentation
 import dev.sasikanth.rss.reader.media.PlaybackState
-import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
-import dev.sasikanth.rss.reader.media.tts.ArticleTtsVoice
+import dev.sasikanth.rss.reader.media.ui.MediaPlaybackActions
+import dev.sasikanth.rss.reader.media.ui.MediaSeekConfig
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
+import dev.sasikanth.rss.reader.reader.find.ReaderFindMatch
+import dev.sasikanth.rss.reader.reader.find.ReaderFindTarget
+import dev.sasikanth.rss.reader.reader.highlights.ReaderAnnotatableDocument
+import dev.sasikanth.rss.reader.reader.highlights.ReaderHighlightMatcher
+import dev.sasikanth.rss.reader.reader.highlights.ReaderResolvedHighlights
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
-import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
-import dev.sasikanth.rss.reader.reader.ui.LocalOnImageClick
-import dev.sasikanth.rss.reader.reader.ui.LocalReaderChromeController
 import dev.sasikanth.rss.reader.reader.ui.LocalReaderIsCurrentPageProvider
-import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
-import dev.sasikanth.rss.reader.reader.ui.readerChromeNestedScroll
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
-import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
-import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.truncateForDisplay
 import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import org.intellij.markdown.MarkdownElementTypes
-import org.intellij.markdown.ast.ASTNode
-
-private const val TOP_SCRIM_OPAQUE_THRESHOLD = 200f
-internal val ReaderHorizontalPadding = 48.dp
-internal val ReaderPostMetadataConfig =
-  PostMetadataConfig(
-    showUnreadIndicator = false,
-    showToggleReadUnreadOption = true,
-    enablePostSource = false,
-  )
-private val NoOpAnimateTextSize: Modifier.() -> Modifier = { this }
-private val ReaderMarkdownAnimations = DefaultMarkdownAnimation(NoOpAnimateTextSize)
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.readerPostByline
 
 @Composable
 internal fun ReaderPage(
@@ -141,41 +93,17 @@ internal fun ReaderPage(
   isDarkTheme: Boolean,
   themeVariant: ThemeVariant,
   fromScreen: ReaderScreenArgs.FromScreen,
-  onBookmarkClick: () -> Unit,
-  onMarkAsUnread: () -> Unit,
-  onTogglePostRead: () -> Unit,
-  onImageClick: (ImageClickEvent) -> Unit,
-  onWatchVideo: (String) -> Unit,
-  onOpenWebsite: () -> Unit,
-  onPauseAudio: () -> Unit,
-  onResumeAudio: () -> Unit,
-  onSeekAudio: (Long) -> Unit,
-  onSeekForward: () -> Unit,
-  onSeekBackward: () -> Unit,
-  seekForwardDuration: AudioSeekDuration,
-  seekBackwardDuration: AudioSeekDuration,
-  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
-  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
-  onPlaybackSpeedChange: (Float) -> Unit,
-  onOpenSleepTimer: () -> Unit,
-  onHeroVisibilityChanged: (Boolean) -> Unit,
+  postActions: ReaderPagePostActions,
+  hostCallbacks: ReaderPageHostCallbacks,
+  seekConfig: MediaSeekConfig,
+  playbackActions: MediaPlaybackActions,
   modifier: Modifier = Modifier,
   contentPaddingValues: PaddingValues = PaddingValues(),
   sharedElementScope: PostSharedElementScope? = null,
-  onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
-  onScrollStateChanged: (LazyListState?) -> Unit = {},
-  onResolvedCoverArtUrlChanged: (String?) -> Unit = {},
-  onVideoClick: (MarkdownVideo) -> Unit = {},
-  isArticleTtsSupported: Boolean = false,
-  articleTtsModelState: ArticleTtsModelState = ArticleTtsModelState.Unsupported,
-  articleTtsVoiceId: Int = 0,
-  articleTtsVoices: List<ArticleTtsVoice> = emptyList(),
-  articleTtsEstimatedDownloadBytes: Long = 0L,
-  onListenArticleClick: () -> Unit = {},
-  onStopAudio: () -> Unit = {},
-  onDownloadArticleTtsModel: () -> Unit = {},
-  onCancelArticleTtsModelDownload: () -> Unit = {},
-  onArticleTtsVoiceChange: (Int) -> Unit = {},
+  ttsState: ArticleTtsState = ArticleTtsState(),
+  ttsActions: ArticleTtsActions = ArticleTtsActions(),
+  searchAndHighlightState: ReaderSearchAndHighlightState = ReaderSearchAndHighlightState(),
+  highlightActions: ReaderHighlightActions = ReaderHighlightActions(),
 ) {
   val markdownContentState by pageViewModel.contentState.collectAsStateWithLifecycle()
   val contentParsingProgress by pageViewModel.parsingProgress.collectAsStateWithLifecycle()
@@ -184,6 +112,77 @@ internal fun ReaderPage(
   val authors by pageViewModel.authors.collectAsStateWithLifecycle()
   val speechSegments by pageViewModel.speechSegments.collectAsStateWithLifecycle()
   val speechSourceContent by pageViewModel.speechSourceContent.collectAsStateWithLifecycle()
+  val highlights by pageViewModel.highlights.collectAsStateWithLifecycle()
+  val postNote by pageViewModel.postNote.collectAsStateWithLifecycle()
+  val shouldBlockImage = LocalBlockImage.current
+
+  val findPresentation = searchAndHighlightState.findPresentation
+  val highlightScrollRequest = searchAndHighlightState.highlightScrollRequest
+  val lastUsedHighlightColor = searchAndHighlightState.lastUsedHighlightColor
+
+  var latestFindBounds by remember(readerPost.id) { mutableStateOf<ActiveFindMatchBounds?>(null) }
+  var latestJumpHighlightBounds by
+    remember(readerPost.id) { mutableStateOf<Triple<String, Float, Float>?>(null) }
+  var firstVisibleLazyIndexProvider by remember(readerPost.id) { mutableStateOf<() -> Int>({ 0 }) }
+  LaunchedEffect(findPresentation == null) {
+    if (findPresentation == null) {
+      latestFindBounds = null
+    }
+  }
+  LaunchedEffect(highlightScrollRequest == null) {
+    if (highlightScrollRequest == null) {
+      latestJumpHighlightBounds = null
+    }
+  }
+
+  val annotatableDocument by
+    produceState(
+      initialValue = ReaderAnnotatableDocument.Empty,
+      markdownContentState,
+      shouldBlockImage,
+    ) {
+      val successState = markdownContentState as? State.Success
+      value =
+        if (successState == null) {
+          ReaderAnnotatableDocument.Empty
+        } else {
+          withContext(Dispatchers.Default) {
+            ReaderAnnotatableDocument.build(
+              markdownNode = successState.node,
+              markdownContent = successState.content,
+              blockImages = shouldBlockImage,
+            )
+          }
+        }
+    }
+
+  val resolvedHighlights by
+    produceState(initialValue = ReaderResolvedHighlights.Empty, annotatableDocument, highlights) {
+      value =
+        if (highlights.isEmpty()) {
+          ReaderResolvedHighlights.Empty
+        } else {
+          withContext(Dispatchers.Default) {
+            ReaderHighlightMatcher.resolveHighlights(annotatableDocument, highlights)
+          }
+        }
+    }
+
+  val pageFindPresentation =
+    remember(findPresentation, readerPost.id) {
+      findPresentation?.copy(onActiveMatchBoundsMeasured = { bounds -> latestFindBounds = bounds })
+    }
+  val displayTitle =
+    remember(readerPost.title, readerPost.description) {
+      readerPost.title.ifBlank { readerPost.description }.truncateForDisplay()
+    }
+  val formattedAuthors = remember(authors) { authors.joinToString(", ") }
+  val bylineText =
+    if (authors.isNotEmpty()) {
+      stringResource(Res.string.readerPostByline, formattedAuthors)
+    } else {
+      null
+    }
 
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
@@ -199,25 +198,245 @@ internal fun ReaderPage(
       }
     }
 
+  val resolvedPostActions =
+    remember(postActions, onCommentsClick) { postActions.copy(onCommentsClick = onCommentsClick) }
+
+  val currentOnHeroVisibilityChanged by rememberUpdatedState(hostCallbacks.onHeroVisibilityChange)
+  val currentOnResolvedCoverArtUrlChanged by
+    rememberUpdatedState(hostCallbacks.onResolvedCoverArtUrlChange)
+  val currentOnAnnotationsContextUpdated by
+    rememberUpdatedState(hostCallbacks.onAnnotationsContextUpdate)
+
   LaunchedEffect(contentType, readerPost.id) {
     if (contentType is ReaderContentType.Video) {
-      onHeroVisibilityChanged(true)
+      currentOnHeroVisibilityChanged(true)
     }
   }
 
   LaunchedEffect(contentType, readerPost.id, resolvedCoverArtUrl) {
     if (contentType is ReaderContentType.Podcast) {
-      onResolvedCoverArtUrlChanged(resolvedCoverArtUrl)
+      currentOnResolvedCoverArtUrlChanged(resolvedCoverArtUrl)
     }
   }
 
   val isCurrentPageProvider = remember(pagerState, page) { { pagerState.currentPage == page } }
+  val isCurrentPage = pagerState.currentPage == page
+  val isPageSelectionActive = isCurrentPage && !pagerState.isScrollInProgress
+  val selectionState = remember(readerPost.id) { SelectionState() }
+  var activeHighlightPill by
+    remember(readerPost.id) { mutableStateOf<ActiveHighlightPillState?>(null) }
+  val currentHighlights by rememberUpdatedState(highlights)
+  val currentDocument by rememberUpdatedState(annotatableDocument)
+  val currentLastUsedColor by rememberUpdatedState(lastUsedHighlightColor)
+  val currentOnHighlightClick by rememberUpdatedState(highlightActions.onHighlightClick)
+  val currentOnHighlightCreated by rememberUpdatedState(highlightActions.onHighlightCreate)
+  val currentOnColorChange by rememberUpdatedState(highlightActions.onLastUsedColorChange)
+
+  LaunchedEffect(isPageSelectionActive) {
+    if (!isPageSelectionActive) {
+      activeHighlightPill = null
+      if (selectionState.selectedTexts.isNotEmpty()) {
+        selectionState.clear()
+      }
+    }
+  }
+
+  LaunchedEffect(selectionState.selectedTexts) {
+    if (selectionState.selectedTexts.isNotEmpty()) {
+      activeHighlightPill = null
+    }
+  }
+
+  NavigationBackHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled = activeHighlightPill != null,
+  ) {
+    activeHighlightPill = null
+  }
+
+  val createHighlightForPill: (HighlightColor, Rect, () -> Unit) -> Unit =
+    remember(readerPost.id, pageViewModel, selectionState, coroutineScope) {
+      { color, anchorBounds, onSelectionClosed ->
+        val selected = selectionState.selectedTexts
+        val payload =
+          if (selected.isEmpty()) {
+            null
+          } else {
+            ReaderHighlightMatcher.extractSelectionPayload(
+              document = currentDocument,
+              selectedTexts = selected,
+              existingHighlights = currentHighlights,
+              preferredBlockIndex = firstVisibleLazyIndexProvider(),
+            )
+          }
+        if (payload == null) {
+          onSelectionClosed()
+        } else {
+          currentOnColorChange(color)
+          coroutineScope.launch {
+            val saved =
+              pageViewModel.saveHighlight(
+                exactText = payload.exactText,
+                markdownQuote = payload.markdownQuote,
+                prefix = payload.prefix,
+                suffix = payload.suffix,
+                positionRatio = payload.positionRatio,
+                color = color,
+                overlappingIdsToMerge = payload.overlappingHighlightIds,
+              )
+            activeHighlightPill =
+              ActiveHighlightPillState(highlight = saved, selectionBoundsInAnchor = anchorBounds)
+            selectionState.clear()
+            onSelectionClosed()
+          }
+        }
+      }
+    }
+
+  val createHighlightFromSelection: (HighlightColor, Boolean) -> Boolean =
+    remember(readerPost.id, pageViewModel, selectionState, coroutineScope) {
+      { color, openNote ->
+        val selected = selectionState.selectedTexts
+        val payload =
+          if (selected.isEmpty()) {
+            null
+          } else {
+            ReaderHighlightMatcher.extractSelectionPayload(
+              document = currentDocument,
+              selectedTexts = selected,
+              existingHighlights = currentHighlights,
+              preferredBlockIndex = firstVisibleLazyIndexProvider(),
+            )
+          }
+        if (payload == null) {
+          false
+        } else {
+          currentOnColorChange(color)
+          selectionState.clear()
+          coroutineScope.launch {
+            val saved =
+              pageViewModel.saveHighlight(
+                exactText = payload.exactText,
+                markdownQuote = payload.markdownQuote,
+                prefix = payload.prefix,
+                suffix = payload.suffix,
+                positionRatio = payload.positionRatio,
+                color = color,
+                overlappingIdsToMerge = payload.overlappingHighlightIds,
+              )
+            currentOnHighlightCreated(saved, openNote)
+          }
+          true
+        }
+      }
+    }
+
+  LaunchedEffect(
+    readerPost.id,
+    highlights,
+    postNote,
+    resolvedHighlights,
+    createHighlightFromSelection,
+    selectionState,
+  ) {
+    currentOnAnnotationsContextUpdated(
+      ReaderPageAnnotationsContext(
+        postId = readerPost.id,
+        highlights = highlights,
+        postNote = postNote,
+        unmatchedHighlightIds = resolvedHighlights.unmatchedIds,
+        resolvedTargetsById = resolvedHighlights.resolvedTargetsById,
+        triggerHighlightFromSelection = createHighlightFromSelection,
+        hasActiveSelection = { selectionState.selectedTexts.isNotEmpty() },
+      )
+    )
+  }
+
+  val highlightsPresentation =
+    remember(
+      resolvedHighlights.spansByLeafKey,
+      isDarkTheme,
+      highlightScrollRequest?.highlightId,
+      selectionState,
+      readerPost.id,
+    ) {
+      ReaderHighlightsPresentation(
+        spansByLeafKey = resolvedHighlights.spansByLeafKey,
+        isDarkTheme = isDarkTheme,
+        activeJumpHighlightId = highlightScrollRequest?.highlightId,
+        hasActiveSelection = { selectionState.selectedTexts.isNotEmpty() },
+        onHighlightClick = { highlightId, rect ->
+          val target = currentHighlights.firstOrNull { it.id == highlightId }
+          if (target != null) {
+            currentOnHighlightClick(target, rect)
+          }
+        },
+        onJumpHighlightBoundsMeasured = { id, top, bottom ->
+          latestJumpHighlightBounds = Triple(id, top, bottom)
+        },
+      )
+    }
+
+  val pageSearchAndHighlightState =
+    remember(searchAndHighlightState, latestFindBounds, latestJumpHighlightBounds) {
+      searchAndHighlightState.copy(
+        latestFindBounds = latestFindBounds,
+        latestJumpHighlightBounds = latestJumpHighlightBounds,
+      )
+    }
 
   ProvideReaderMarkdownLocals(
     markdownComponents = markdownComponents,
-    onImageClick = onImageClick,
-    onVideoClick = onVideoClick,
+    onImageClick = postActions.onImageClick,
+    onVideoClick = postActions.onVideoClick,
+    findPresentation = pageFindPresentation,
+    highlightsPresentation = highlightsPresentation,
+    selectionState = selectionState,
+    isDarkTheme = isDarkTheme,
+    lastUsedHighlightColor = lastUsedHighlightColor,
+    onHighlightSelection = { color, openNote ->
+      createHighlightFromSelection(color, openNote)
+      Unit
+    },
+    activeHighlightPill = activeHighlightPill,
+    onHighlightSelectionForPill = createHighlightForPill,
+    onActiveHighlightColorChange = { newColor ->
+      activeHighlightPill?.let { active ->
+        pageViewModel.updateHighlightColor(active.highlight.id, newColor)
+        activeHighlightPill = active.copy(highlight = active.highlight.copy(color = newColor))
+        currentOnColorChange(newColor)
+      }
+    },
+    onActiveHighlightAddNote = { highlight ->
+      activeHighlightPill = null
+      currentOnHighlightCreated(highlight, true)
+    },
+    onActiveHighlightDelete = { id ->
+      pageViewModel.deleteHighlight(id)
+      activeHighlightPill = null
+    },
+    onDismissActiveHighlightPill = { activeHighlightPill = null },
+    onSelectionFeedback = highlightActions.onSelectionFeedback,
+    isSelectionToolbarVisible = isPageSelectionActive,
   ) { updateContentWidth ->
+    val pageHostCallbacks =
+      remember(hostCallbacks, updateContentWidth) {
+        hostCallbacks.copy(
+          onContentWidthChange = updateContentWidth,
+          onFindContextUpdate = { ctx ->
+            firstVisibleLazyIndexProvider = ctx.firstVisibleLazyIndexProvider
+            hostCallbacks.onFindContextUpdate(ctx)
+          },
+        )
+      }
+    val podcastPlaybackActions =
+      remember(playbackActions, pageViewModel) {
+        playbackActions.copy(
+          onPlay = pageViewModel::playAudio,
+          onPlayAt = pageViewModel::playAudioAt,
+        )
+      }
+
     CompositionLocalProvider(LocalReaderIsCurrentPageProvider provides isCurrentPageProvider) {
       Box(modifier = modifier.clipToBounds()) {
         when (contentType) {
@@ -235,41 +454,20 @@ internal fun ReaderPage(
               themeVariant = themeVariant,
               fromScreen = fromScreen,
               contentPaddingValues = contentPaddingValues,
-              onBookmarkClick = onBookmarkClick,
-              onCommentsClick = onCommentsClick,
-              onMarkAsUnread = onMarkAsUnread,
-              onOpenWebsite = onOpenWebsite,
-              onImageClick = onImageClick,
-              onContentWidthChanged = updateContentWidth,
+              postActions = resolvedPostActions,
+              hostCallbacks = pageHostCallbacks,
               authors = authors,
               sharedElementScope = sharedElementScope,
-              onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
-              onScrollStateChanged = onScrollStateChanged,
               playbackStateFlow = playbackStateFlow,
-              isArticleTtsSupported = isArticleTtsSupported,
-              articleTtsModelState = articleTtsModelState,
-              articleTtsVoiceId = articleTtsVoiceId,
-              articleTtsVoices = articleTtsVoices,
-              articleTtsEstimatedDownloadBytes = articleTtsEstimatedDownloadBytes,
-              seekForwardDuration = seekForwardDuration,
-              seekBackwardDuration = seekBackwardDuration,
-              onListenArticleClick = onListenArticleClick,
-              onPauseAudio = onPauseAudio,
-              onResumeAudio = onResumeAudio,
-              onStopAudio = onStopAudio,
-              onSeekAudio = onSeekAudio,
-              onSeekForward = onSeekForward,
-              onSeekBackward = onSeekBackward,
-              onSeekForwardDurationChange = onSeekForwardDurationChange,
-              onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-              onPlaybackSpeedChange = onPlaybackSpeedChange,
-              onOpenSleepTimer = onOpenSleepTimer,
-              onDownloadArticleTtsModel = onDownloadArticleTtsModel,
-              onCancelArticleTtsModelDownload = onCancelArticleTtsModelDownload,
-              onArticleTtsVoiceChange = onArticleTtsVoiceChange,
-              onHeroVisibilityChanged = onHeroVisibilityChanged,
+              ttsState = ttsState,
+              ttsActions = ttsActions,
+              seekConfig = seekConfig,
+              playbackActions = playbackActions,
+              searchAndHighlightState = pageSearchAndHighlightState,
               speechSegments = speechSegments,
               speechSourceContent = speechSourceContent,
+              displayTitle = displayTitle,
+              bylineText = bylineText,
             )
           }
           is ReaderContentType.Podcast -> {
@@ -286,31 +484,16 @@ internal fun ReaderPage(
               audioPlayerInstallationHint = pageViewModel.audioPlayer.installationHint,
               fromScreen = fromScreen,
               contentPaddingValues = contentPaddingValues,
-              onBookmarkClick = onBookmarkClick,
-              onCommentsClick = onCommentsClick,
-              onTogglePostRead = onTogglePostRead,
-              onImageClick = onImageClick,
-              onPlayClick = pageViewModel::playAudio,
-              onPlayAtClick = pageViewModel::playAudioAt,
+              postActions = resolvedPostActions,
+              hostCallbacks = pageHostCallbacks,
+              seekConfig = seekConfig,
+              playbackActions = podcastPlaybackActions,
               onChapterClick = pageViewModel::playChapter,
-              onPauseClick = onPauseAudio,
-              onResumeClick = onResumeAudio,
-              onSeek = onSeekAudio,
-              onSeekForward = onSeekForward,
-              onSeekBackward = onSeekBackward,
-              seekForwardDuration = seekForwardDuration,
-              seekBackwardDuration = seekBackwardDuration,
-              onSeekForwardDurationChange = onSeekForwardDurationChange,
-              onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-              onPlaybackSpeedChange = onPlaybackSpeedChange,
-              onOpenSleepTimer = onOpenSleepTimer,
-              onOpenWebsite = onOpenWebsite,
-              onHeroVisibilityChanged = onHeroVisibilityChanged,
-              onContentWidthChanged = updateContentWidth,
               authors = authors,
               sharedElementScope = sharedElementScope,
-              onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
-              onScrollStateChanged = onScrollStateChanged,
+              displayTitle = displayTitle,
+              bylineText = bylineText,
+              searchAndHighlightState = pageSearchAndHighlightState,
             )
           }
           is ReaderContentType.Video -> {
@@ -321,17 +504,17 @@ internal fun ReaderPage(
               markdownContentState = markdownContentState,
               contentParsingProgress = contentParsingProgress,
               markdownComponents = markdownComponents,
+              isDarkTheme = isDarkTheme,
+              themeVariant = themeVariant,
               fromScreen = fromScreen,
               contentPaddingValues = contentPaddingValues,
-              onWatchVideo = onWatchVideo,
-              onBookmarkClick = onBookmarkClick,
-              onCommentsClick = onCommentsClick,
-              onMarkAsUnread = onMarkAsUnread,
-              onContentWidthChanged = updateContentWidth,
+              postActions = resolvedPostActions,
+              hostCallbacks = pageHostCallbacks,
               authors = authors,
               sharedElementScope = sharedElementScope,
-              onBackdropVisibilityProviderChanged = onBackdropVisibilityProviderChanged,
-              onScrollStateChanged = onScrollStateChanged,
+              displayTitle = displayTitle,
+              bylineText = bylineText,
+              searchAndHighlightState = pageSearchAndHighlightState,
             )
           }
         }
@@ -340,272 +523,43 @@ internal fun ReaderPage(
   }
 }
 
-@Composable
-internal fun ProvideReaderMarkdownLocals(
-  markdownComponents: MarkdownComponents,
-  onImageClick: (ImageClickEvent) -> Unit,
-  onVideoClick: (MarkdownVideo) -> Unit = {},
-  content: @Composable (updateContentWidth: (Dp) -> Unit) -> Unit,
-) {
-  val shouldBlockImage = LocalBlockImage.current
-  val colorScheme = AppTheme.colorScheme
-  val settledPrimary = colorScheme.settledPrimary
-  val settledOnSurface = colorScheme.settledOnSurface
-  val settledOutlineVariant = colorScheme.settledOutlineVariant
+internal val ReaderHorizontalPadding = 48.dp
+internal val ReaderPostMetadataConfig =
+  PostMetadataConfig(
+    showUnreadIndicator = false,
+    showToggleReadUnreadOption = true,
+    enablePostSource = false,
+  )
 
-  val textSelectionColors =
-    remember(settledPrimary) {
-      TextSelectionColors(
-        handleColor = settledPrimary,
-        backgroundColor = settledPrimary.copy(alpha = 0.4f),
-      )
-    }
-  val referenceLinkHandler = remember { ReferenceLinkHandlerImpl() }
-  val padding = markdownPadding(block = 12.dp)
-  val dimens = markdownDimens(tableCellWidth = 140.dp, tableCellPadding = 12.dp)
-  val annotator =
-    remember(shouldBlockImage) {
-      markdownAnnotator(
-        annotate = { _, node -> node.type == MarkdownElementTypes.IMAGE && shouldBlockImage }
-      )
-    }
-  val colors =
-    markdownColor(
-      text = settledOnSurface,
-      codeBackground = settledOnSurface.copy(alpha = 0.1f),
-      dividerColor = settledOutlineVariant,
-      tableBackground = settledOnSurface.copy(alpha = 0.02f),
-    )
-  val materialTypography = MaterialTheme.typography
-  val textLinkStyles =
-    remember(materialTypography.bodyLarge, settledPrimary) {
-      TextLinkStyles(
-        materialTypography.bodyLarge
-          .copy(
-            fontWeight = FontWeight.Bold,
-            textDecoration = TextDecoration.Underline,
-            color = settledPrimary,
-          )
-          .toSpanStyle()
-      )
-    }
-  val typography =
-    markdownTypography(
-      h1 = materialTypography.displaySmall,
-      h2 = materialTypography.headlineLarge,
-      h3 = materialTypography.headlineMedium,
-      h4 = materialTypography.headlineSmall,
-      h5 = materialTypography.titleLarge,
-      h6 = materialTypography.titleMedium,
-      textLink = textLinkStyles,
-    )
-  val codeSpanStyle =
-    remember(typography.inlineCode, colors.inlineCodeBackground) {
-      typography.inlineCode.copy(background = colors.inlineCodeBackground).toSpanStyle()
-    }
-  val highlightSpanStyle =
-    remember(colors.highlightText, colors.highlightBackground) {
-      SpanStyle(color = colors.highlightText, background = colors.highlightBackground)
-    }
-  val annotatorSettings =
-    rememberAnnotatorSettings(
-      linkTextSpanStyle = typography.textLink,
-      codeSpanStyle = codeSpanStyle,
-      annotator = annotator,
-      referenceLinkHandler = referenceLinkHandler,
-      highlightSpanStyle = highlightSpanStyle,
-    )
-  val markdownTextColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurface } }
-  val readerContentWidth = remember { mutableStateOf(Dp.Unspecified) }
-  val readerContentWidthProvider = remember(readerContentWidth) { { readerContentWidth.value } }
-  val updateContentWidth =
-    remember(readerContentWidth) {
-      { widthDp: Dp ->
-        if (readerContentWidth.value != widthDp) {
-          readerContentWidth.value = widthDp
-        }
-      }
-    }
+@Immutable internal data class ReaderFindScrollRequest(val token: Long, val match: ReaderFindMatch)
 
-  val selectionState = remember { SelectionState() }
-  CompositionLocalProvider(LocalTextSelectionColors provides textSelectionColors) {
-    SelectionContainer(state = selectionState) {
-      CompositionLocalProvider(
-        LocalOnImageClick provides onImageClick,
-        LocalOnVideoClick provides onVideoClick,
-        LocalMarkdownComponents provides markdownComponents,
-        LocalReferenceLinkHandler provides referenceLinkHandler,
-        LocalMarkdownPadding provides padding,
-        LocalMarkdownDimens provides dimens,
-        LocalImageTransformer provides CoilMarkdownTransformer,
-        LocalMarkdownAnnotator provides annotator,
-        LocalMarkdownAnimations provides ReaderMarkdownAnimations,
-        LocalMarkdownColors provides colors,
-        LocalMarkdownTypography provides typography,
-        LocalMarkdownAnnotatorSettings provides annotatorSettings,
-        LocalMarkdownTextColorProducer provides markdownTextColorProducer,
-        LocalReaderContentWidth provides readerContentWidthProvider,
-      ) {
-        content(updateContentWidth)
-      }
-    }
-  }
-}
+@Immutable
+internal data class ReaderHighlightScrollRequest(
+  val token: Long,
+  val highlightId: String,
+  val target: ReaderFindTarget.MarkdownBlock,
+)
 
-@Composable
-internal fun Modifier.readerContentWidthAndScrims(
-  listState: LazyListState,
-  topPadding: Dp,
-  onContentWidthChanged: (Dp) -> Unit,
-  horizontalPadding: Dp = ReaderHorizontalPadding,
-  backdropVisibilityProvider: (() -> Float)? = null,
-): Modifier {
-  val density = LocalDensity.current
-  val isFloatingPane = LocalIsFloatingPane.current
-  val chromeController = LocalReaderChromeController.current
-  val isCurrentPageProvider = LocalReaderIsCurrentPageProvider.current
-  val chromeVisibilityProvider = chromeController?.visibilityProvider
-  val statusBarTopPx = if (isFloatingPane) 0f else WindowInsets.statusBars.getTop(density).toFloat()
-  val topScrimSolidPx = with(density) { topPadding.toPx() }
-  val topScrimFadePx = with(density) { 56.dp.toPx() }
-  val hiddenTopFadePx = if (statusBarTopPx > 0f) with(density) { 24.dp.toPx() } else 0f
-  val bottomScrimHeightPx = with(density) { 80.dp.toPx() }
-  val topFadeSolidPxProvider =
-    remember(statusBarTopPx, topScrimSolidPx, chromeVisibilityProvider) {
-      if (chromeVisibilityProvider == null) {
-        null
-      } else {
-        {
-          val v = chromeVisibilityProvider().coerceIn(0f, 1f)
-          statusBarTopPx + (topScrimSolidPx - statusBarTopPx) * v
-        }
-      }
-    }
-  val topFadeDistancePxProvider =
-    remember(hiddenTopFadePx, topScrimFadePx, chromeVisibilityProvider) {
-      if (chromeVisibilityProvider == null) {
-        null
-      } else {
-        {
-          val v = chromeVisibilityProvider().coerceIn(0f, 1f)
-          hiddenTopFadePx + (topScrimFadePx - hiddenTopFadePx) * v
-        }
-      }
-    }
-  val topScrimAlphaProvider =
-    remember(listState) {
-      {
-        if (listState.firstVisibleItemIndex == 0) {
-          (listState.firstVisibleItemScrollOffset / TOP_SCRIM_OPAQUE_THRESHOLD).coerceIn(0f, 1f)
-        } else {
-          1f
-        }
-      }
-    }
-  val bottomScrimAlphaProvider =
-    remember(listState) { { if (listState.canScrollForward) 1f else 0f } }
+@Immutable
+internal data class ReaderPageAnnotationsContext(
+  val postId: String,
+  val highlights: List<PostHighlight>,
+  val postNote: PostNote?,
+  val unmatchedHighlightIds: Set<String>,
+  val resolvedTargetsById: Map<String, ReaderFindTarget.MarkdownBlock>,
+  val triggerHighlightFromSelection: (color: HighlightColor, openNote: Boolean) -> Boolean,
+  val hasActiveSelection: () -> Boolean,
+)
 
-  val isDarkTheme = AppTheme.isDark
-  val useAmoled = LocalAmoledSetting.current
-  val colorScheme = AppTheme.colorScheme
-  val fadeColorProvider =
-    remember(isFloatingPane, colorScheme, isDarkTheme, useAmoled) {
-      {
-        if (isFloatingPane) {
-          foldablePaneSurfaceColor(
-            colorScheme = colorScheme,
-            isDarkTheme = isDarkTheme,
-            useAmoled = useAmoled,
-          )
-        } else {
-          colorScheme.backdrop
-        }
-      }
-    }
-  val backdropFadeDistancePx = with(density) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
-  val useAlphaCutoutTopProvider =
-    remember(backdropVisibilityProvider, listState, backdropFadeDistancePx) {
-      if (backdropVisibilityProvider != null) {
-        { backdropVisibilityProvider() > 0.001f }
-      } else {
-        {
-          listState.firstVisibleItemIndex == 0 &&
-            listState.firstVisibleItemScrollOffset < backdropFadeDistancePx
-        }
-      }
-    }
-
-  return this.readerChromeNestedScroll(
-      listState = listState,
-      chromeScrollState = chromeController?.scrollState,
-      isCurrentPageProvider = isCurrentPageProvider,
-    )
-    .onSizeChanged { intSize ->
-      val widthDp = with(density) { (intSize.width.toDp() - horizontalPadding).coerceAtLeast(0.dp) }
-      onContentWidthChanged(widthDp)
-    }
-    .verticalAlphaEdgeFade(
-      topFadeSolidPx = topScrimSolidPx,
-      topFadeDistancePx = topScrimFadePx,
-      topFadeSolidPxProvider = topFadeSolidPxProvider,
-      topFadeDistancePxProvider = topFadeDistancePxProvider,
-      topAlphaProvider = topScrimAlphaProvider,
-      bottomFadeHeightPx = bottomScrimHeightPx,
-      bottomAlphaProvider = bottomScrimAlphaProvider,
-      fadeColor = Color.Unspecified,
-      fadeColorProvider = fadeColorProvider,
-      useAlphaCutoutTopProvider = useAlphaCutoutTopProvider,
-    )
-}
-
-internal fun LazyListScope.readerMarkdownItems(
-  postId: String,
-  markdownContentState: State.Success,
-  markdownComponents: MarkdownComponents,
-  horizontalPadding: Dp = 24.dp,
-  itemModifier: Modifier = Modifier,
-  activeSpeechBlockKey: String? = null,
-  activeSpeechHighlight: ActiveSpeechHighlight? = null,
-) {
-  items(
-    items = markdownContentState.node.children,
-    key = { it.markdownNodeKey() },
-    contentType = { it.type.name },
-  ) { node ->
-    val nodeKey = node.markdownNodeKey()
-    val itemHighlight = if (nodeKey == activeSpeechBlockKey) activeSpeechHighlight else null
-    CompositionLocalProvider(
-      LocalImageSharedElementScopeKey provides "$postId:$nodeKey",
-      LocalActiveSpeechHighlight provides itemHighlight,
-    ) {
-      Box(modifier = Modifier.padding(horizontal = horizontalPadding).then(itemModifier)) {
-        MarkdownElement(
-          node = node,
-          components = markdownComponents,
-          content = markdownContentState.content,
-          includeSpacer = true,
-        )
-      }
-    }
-  }
-}
-
-@Composable
-internal fun ReaderProgressIndicator(modifier: Modifier = Modifier) {
-  Box(
-    modifier = modifier.fillMaxWidth().padding(vertical = 16.dp),
-    contentAlignment = Alignment.Center,
-  ) {
-    LinearProgressIndicator(
-      trackColor = AppTheme.colorScheme.surfaceContainerLow,
-      color = AppTheme.colorScheme.primary,
-    )
-  }
-}
-
-internal fun ASTNode.markdownNodeKey(): String {
-  return "${type.name}:$startOffset:$endOffset"
-}
+@Immutable
+internal data class ReaderPageFindContext(
+  val postId: String,
+  val displayTitle: String,
+  val bylineText: String?,
+  val markdownContentState: State,
+  val firstVisibleLazyIndexProvider: () -> Int,
+  val resolveLazyIndex: (ReaderFindTarget) -> Int,
+)
 
 internal fun nextPlaybackSpeed(currentSpeed: Float): Float {
   val currentIndex = PlaybackSpeedOptions.indexOf(currentSpeed)
@@ -652,12 +606,8 @@ private fun ReaderPagePreview() {
         themeVariant = ThemeVariant.Dynamic,
         fromScreen = ReaderScreenArgs.FromScreen.Home,
         contentPaddingValues = PaddingValues(),
-        onBookmarkClick = {},
-        onCommentsClick = {},
-        onMarkAsUnread = {},
-        onOpenWebsite = {},
-        onImageClick = {},
-        onContentWidthChanged = updateWidth,
+        postActions = ReaderPagePostActions(),
+        hostCallbacks = ReaderPageHostCallbacks(onContentWidthChange = updateWidth),
       )
     }
   }

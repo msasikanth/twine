@@ -61,6 +61,7 @@ class MinifluxApi {
     val limit: Int? = null,
     val offset: Int? = null,
     val after: Long? = null,
+    @SerialName("changed_after") val changedAfter: Long? = null,
     @SerialName("before_entry_id") val beforeEntryId: Long? = null,
     @SerialName("after_entry_id") val afterEntryId: Long? = null,
     val starred: String? = null,

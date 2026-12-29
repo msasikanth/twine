@@ -18,8 +18,10 @@ package dev.sasikanth.rss.reader.feeds
 
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.sasikanth.rss.reader.core.model.local.Feed
+import dev.sasikanth.rss.reader.core.model.local.NavigationDrawerConfig
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
+import dev.sasikanth.rss.reader.data.repository.GroupMembershipMove
 
 sealed interface FeedsEvent {
 
@@ -49,6 +51,8 @@ sealed interface FeedsEvent {
 
   data class OnToggleGroupExpanded(val groupId: String) : FeedsEvent
 
+  data class OnSetGroupExpanded(val groupId: String, val expanded: Boolean) : FeedsEvent
+
   data class OnUngroupFeedClicked(val feedId: String, val groupId: String) : FeedsEvent
 
   data object UngroupSelectedFeeds : FeedsEvent
@@ -57,7 +61,9 @@ sealed interface FeedsEvent {
 
   data class OnHideFeedsWithoutUnreadPostsChanged(val hide: Boolean) : FeedsEvent
 
-  data class OnHideGroupedFeedsChanged(val hide: Boolean) : FeedsEvent
+  data class OnSourcesTreeUpdated(val mutation: SourcesTreeMutation) : FeedsEvent
+
+  data class OnNavigationDrawerConfigUpdated(val config: NavigationDrawerConfig) : FeedsEvent
 
   data object TogglePinnedSection : FeedsEvent
 
@@ -93,3 +99,12 @@ sealed interface FeedsEvent {
 
   data object MarkOpenGroupSelectionDone : FeedsEvent
 }
+
+data class SourcesTreeMutation(
+  val switchToCustomSort: Boolean,
+  val visibleRootBefore: List<Source>,
+  val visibleRootAfter: List<Source>,
+  val affectedGroupFeedsBefore: Map<String, List<Feed>>,
+  val affectedGroupFeedsAfter: Map<String, List<Feed>>,
+  val groupMembershipChange: GroupMembershipMove?,
+)

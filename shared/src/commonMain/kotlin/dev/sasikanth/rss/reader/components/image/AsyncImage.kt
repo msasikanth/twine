@@ -35,35 +35,6 @@ import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
-// Shared across all image requests so the parallelism limit is global instead of
-// allocating a new limited dispatcher per request.
-private val imageDecoderDispatcher = Dispatchers.IO.limitedParallelism(4)
-private val DefaultAsyncImageSize = Size(Dimension.Undefined, 500)
-private val DisableAnimationCacheExtras = mapOf("disable_animation" to "true")
-
-internal fun asyncImageMemoryCacheKey(url: String, size: Size): String =
-  "$url#${size.width}x${size.height}"
-
-internal fun resolveCachedImageMemoryKey(
-  context: PlatformContext,
-  candidateKeys: List<String>,
-): MemoryCache.Key? {
-  val memoryCache = SingletonImageLoader.get(context).memoryCache ?: return null
-  return candidateKeys.distinct().firstNotNullOfOrNull { key ->
-    val directKey = MemoryCache.Key(key)
-    if (memoryCache[directKey] != null) {
-      directKey
-    } else {
-      val extraKey = MemoryCache.Key(key, DisableAnimationCacheExtras)
-      if (memoryCache[extraKey] != null) {
-        extraKey
-      } else {
-        memoryCache.keys.firstOrNull { it.key == key }
-      }
-    }
-  }
-}
-
 @Composable
 internal fun AsyncImage(
   url: String,
@@ -122,3 +93,32 @@ internal fun AsyncImage(
     )
   }
 }
+
+internal fun asyncImageMemoryCacheKey(url: String, size: Size): String =
+  "$url#${size.width}x${size.height}"
+
+internal fun resolveCachedImageMemoryKey(
+  context: PlatformContext,
+  candidateKeys: List<String>,
+): MemoryCache.Key? {
+  val memoryCache = SingletonImageLoader.get(context).memoryCache ?: return null
+  return candidateKeys.distinct().firstNotNullOfOrNull { key ->
+    val directKey = MemoryCache.Key(key)
+    if (memoryCache[directKey] != null) {
+      directKey
+    } else {
+      val extraKey = MemoryCache.Key(key, DisableAnimationCacheExtras)
+      if (memoryCache[extraKey] != null) {
+        extraKey
+      } else {
+        memoryCache.keys.firstOrNull { it.key == key }
+      }
+    }
+  }
+}
+
+// Shared across all image requests so the parallelism limit is global instead of
+// allocating a new limited dispatcher per request.
+private val imageDecoderDispatcher = Dispatchers.IO.limitedParallelism(4)
+private val DefaultAsyncImageSize = Size(Dimension.Undefined, 500)
+private val DisableAnimationCacheExtras = mapOf("disable_animation" to "true")

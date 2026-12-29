@@ -52,6 +52,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,7 +61,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -79,7 +79,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.feeds.FeedsViewModel
 import dev.sasikanth.rss.reader.main.ui.MainDestination
-import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppColorScheme
@@ -87,99 +86,11 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.DRAWER_PIXEL_VISIBILITY_THRESHOLD
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.floatingPaneDropShadow
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
-
-internal val LocalIsFloatingPane = staticCompositionLocalOf { false }
-internal val LocalFloatingPaneBottomBarPadding = staticCompositionLocalOf { 16.dp }
-
-internal val FoldablePaneOuterHorizontalPadding = 8.dp
-internal val FoldablePaneOuterTopPadding = 4.dp
-internal val FoldablePaneOuterBottomPadding = 8.dp
-internal val FoldableApplePaneOuterBottomPadding = 20.dp
-internal val FoldablePaneCenterGutter = 16.dp
-internal val FoldableDrawerWidth = 340.dp
-internal val FoldableDrawerGap = 12.dp
-internal val InlineNavRailWidth = 80.dp
-internal val InlineNavRailContentGap = 4.dp
-internal val FoldablePaneCornerRadius = 24.dp
-internal val FoldablePaneShape = SmoothRoundedCornerShape(FoldablePaneCornerRadius)
-
-internal val floatingPaneOuterTopPadding: Dp
-  get() = if (platform is Platform.Desktop) 8.dp else FoldablePaneOuterTopPadding
-
-internal val floatingPaneOuterBottomPadding: Dp
-  get() =
-    if (platform is Platform.Apple) {
-      FoldableApplePaneOuterBottomPadding
-    } else {
-      FoldablePaneOuterBottomPadding
-    }
-
-internal fun foldableTwoPaneStartPadding(): PaddingValues =
-  PaddingValues(
-    start = FoldablePaneOuterHorizontalPadding,
-    top = floatingPaneOuterTopPadding,
-    bottom = floatingPaneOuterBottomPadding,
-  )
-
-internal fun foldableTwoPaneEndPadding(): PaddingValues =
-  PaddingValues(
-    end = FoldablePaneOuterHorizontalPadding,
-    top = floatingPaneOuterTopPadding,
-    bottom = floatingPaneOuterBottomPadding,
-  )
-
-internal fun foldableSinglePanePadding(): PaddingValues =
-  PaddingValues(
-    start = FoldablePaneOuterHorizontalPadding,
-    end = FoldablePaneOuterHorizontalPadding,
-    top = floatingPaneOuterTopPadding,
-    bottom = floatingPaneOuterBottomPadding,
-  )
-
-internal fun inlineNavigationPaneWidth(
-  isSideNavigationExpanded: Boolean,
-  hasFloatingPane: Boolean = true,
-): Dp =
-  when {
-    !isSideNavigationExpanded -> InlineNavRailWidth
-    hasFloatingPane ->
-      FoldablePaneOuterHorizontalPadding +
-        FoldableDrawerWidth +
-        (FoldableDrawerGap - InlineNavRailContentGap)
-    else -> FoldableDrawerWidth
-  }
-
-internal fun inlineNavExpandedDrawerPanePadding(): PaddingValues =
-  PaddingValues(
-    start = FoldablePaneOuterHorizontalPadding,
-    end = FoldableDrawerGap - InlineNavRailContentGap,
-    top = floatingPaneOuterTopPadding,
-    bottom = floatingPaneOuterBottomPadding,
-  )
-
-internal fun inlineNavContentPanePadding(isTwoPane: Boolean): PaddingValues =
-  PaddingValues(
-    start = InlineNavRailContentGap,
-    end = if (isTwoPane) 0.dp else FoldablePaneOuterHorizontalPadding,
-    top = floatingPaneOuterTopPadding,
-    bottom = floatingPaneOuterBottomPadding,
-  )
-
-internal fun calculateFloatingPaneBottomBarPadding(
-  isApplePlatform: Boolean,
-  rawBottomSystemInset: Dp,
-  outerBottomPadding: Dp,
-  minBottomBarPadding: Dp = 16.dp,
-): Dp =
-  if (isApplePlatform) {
-    (rawBottomSystemInset - outerBottomPadding).coerceAtLeast(minBottomBarPadding)
-  } else {
-    minBottomBarPadding
-  }
 
 @Composable
 internal fun floatingPaneOuterSystemInsets(insetSides: WindowInsetsSides): WindowInsets {
@@ -189,86 +100,6 @@ internal fun floatingPaneOuterSystemInsets(insetSides: WindowInsetsSides): Windo
     sideInsets.exclude(allSystemInsets.only(WindowInsetsSides.Bottom))
   } else {
     sideInsets
-  }
-}
-
-internal enum class PaneContentAvailability {
-  Loading,
-  HasPosts,
-  Empty,
-}
-
-@Stable
-internal class FoldablePaneHostState {
-  var selectedDestination by mutableStateOf(MainDestination.Home)
-  var isDrawerOpen by mutableStateOf(false)
-  var homePostsAvailability by mutableStateOf(PaneContentAvailability.Loading)
-  var bookmarksAvailability by mutableStateOf(PaneContentAvailability.Loading)
-  var downloadsAvailability by mutableStateOf(PaneContentAvailability.Loading)
-  var feedsViewModel by mutableStateOf<FeedsViewModel?>(null)
-  var onDestinationSelected: ((MainDestination) -> Unit)? by mutableStateOf(null)
-  var isAutoSelectedReader by mutableStateOf(false)
-  var isAutoSelectedSettingsDetail by mutableStateOf(false)
-  var promoteAutoSelectedReaderTick by mutableIntStateOf(0)
-  var lastAutoSelectedKey: String? = null
-}
-
-internal enum class ReaderNavIcon {
-  None,
-  Back,
-  Close,
-}
-
-internal fun resolveReaderNavIcon(
-  isSplitCapableWindow: Boolean,
-  twoPaneActive: Boolean,
-  isReaderPaneExpanded: Boolean,
-  fromScreen: FromScreen,
-  hasSettingsDetailParent: Boolean = false,
-): ReaderNavIcon =
-  when {
-    !isSplitCapableWindow -> ReaderNavIcon.Back
-    hasSettingsDetailParent -> ReaderNavIcon.Back
-    fromScreen is FromScreen.Search -> ReaderNavIcon.Close
-    twoPaneActive || isReaderPaneExpanded -> ReaderNavIcon.None
-    else -> ReaderNavIcon.Close
-  }
-
-internal fun shouldForceSinglePaneOnFoldable(
-  selectedDestination: MainDestination,
-  homePostsAvailability: PaneContentAvailability,
-  bookmarksAvailability: PaneContentAvailability,
-  hasSearchReaderOnBackStack: Boolean,
-  showReaderView: Boolean,
-  downloadsAvailability: PaneContentAvailability = PaneContentAvailability.Loading,
-): Boolean {
-  return when (selectedDestination) {
-    MainDestination.Settings -> false
-    MainDestination.Discovery,
-    MainDestination.Insights -> true
-    MainDestination.Home ->
-      !showReaderView || homePostsAvailability == PaneContentAvailability.Empty
-    MainDestination.Bookmarks ->
-      !showReaderView || bookmarksAvailability == PaneContentAvailability.Empty
-    MainDestination.Downloads ->
-      !showReaderView || downloadsAvailability == PaneContentAvailability.Empty
-    MainDestination.Search -> !showReaderView || !hasSearchReaderOnBackStack
-  }
-}
-
-internal fun foldableCanvasColor(colorScheme: AppColorScheme, isDarkTheme: Boolean): Color {
-  return if (isDarkTheme) Color.Black else colorScheme.surfaceContainerHigh
-}
-
-internal fun foldablePaneSurfaceColor(
-  colorScheme: AppColorScheme,
-  isDarkTheme: Boolean,
-  useAmoled: Boolean,
-): Color {
-  return when {
-    isDarkTheme && useAmoled -> Color.Black
-    isDarkTheme -> colorScheme.surfaceContainerLow
-    else -> colorScheme.surface
   }
 }
 
@@ -282,24 +113,32 @@ internal fun FloatingPaneContainer(
   content: @Composable () -> Unit,
 ) {
   var innerBottomBarPadding = 16.dp
-  var edgeFadeSurfaceColor = LocalEdgeFadeSurfaceColor.current
+  var edgeFadeSurfaceColorProvider = LocalEdgeFadeSurfaceColor.current
   val containerModifier =
     if (enabled) {
       val colorScheme = AppTheme.colorScheme
       val isDarkTheme = AppTheme.isDark
       val useAmoled = LocalAmoledSetting.current
-      val containerColor =
-        backgroundColor
-          ?: foldablePaneSurfaceColor(
-            colorScheme = colorScheme,
-            isDarkTheme = isDarkTheme,
-            useAmoled = useAmoled,
-          )
-      if (containerColor != Color.Transparent) {
-        edgeFadeSurfaceColor = containerColor
+      val containerColorProvider: (() -> Color)? =
+        if (backgroundColor == Color.Transparent) {
+          null
+        } else {
+          remember(backgroundColor, colorScheme, isDarkTheme, useAmoled) {
+            {
+              backgroundColor
+                ?: foldablePaneSurfaceColor(
+                  colorScheme = colorScheme,
+                  isDarkTheme = isDarkTheme,
+                  useAmoled = useAmoled,
+                )
+            }
+          }
+        }
+      if (containerColorProvider != null) {
+        edgeFadeSurfaceColorProvider = containerColorProvider
       }
-      val borderColor =
-        if (isDarkTheme && useAmoled) colorScheme.outlineVariant.copy(alpha = 0.45f) else null
+      val hasAmoledBorder = isDarkTheme && useAmoled
+      val shadowAlphaProvider = remember(hasAmoledBorder) { { if (hasAmoledBorder) 0f else 1f } }
       val allSystemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
       val appliedInsets = floatingPaneOuterSystemInsets(insetSides)
       val rawBottomInset = with(LocalDensity.current) { allSystemInsets.getBottom(this).toDp() }
@@ -314,19 +153,25 @@ internal fun FloatingPaneContainer(
         .windowInsetsPadding(appliedInsets)
         .consumeWindowInsets(allSystemInsets)
         .padding(outerPadding)
+        .floatingPaneDropShadow(
+          shape = FoldablePaneShape,
+          isDarkTheme = isDarkTheme,
+          alphaProvider = shadowAlphaProvider,
+        )
         .clip(FoldablePaneShape)
         .drawWithCache {
           val outline = FoldablePaneShape.createOutline(size, layoutDirection, this)
           val strokeWidthPx = 1.dp.toPx()
           onDrawWithContent {
+            val containerColor = containerColorProvider?.invoke() ?: Color.Transparent
             if (containerColor != Color.Transparent) {
               drawOutline(outline = outline, color = containerColor)
             }
             drawContent()
-            if (borderColor != null) {
+            if (hasAmoledBorder) {
               drawOutline(
                 outline = outline,
-                color = borderColor,
+                color = colorScheme.outlineVariant.copy(alpha = 0.45f),
                 style = Stroke(width = strokeWidthPx),
               )
             }
@@ -340,113 +185,12 @@ internal fun FloatingPaneContainer(
     CompositionLocalProvider(
       LocalIsFloatingPane provides enabled,
       LocalFloatingPaneBottomBarPadding provides innerBottomBarPadding,
-      LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColor,
+      LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColorProvider,
     ) {
       content()
     }
   }
 }
-
-internal fun resolveFoldableDrawerFlingTarget(
-  currentOffset: Float,
-  shiftPx: Float,
-  velocity: Float,
-  velocityThresholdPx: Float,
-  isCurrentlyOpen: Boolean,
-  openThresholdFraction: Float = 0.35f,
-  closeThresholdFraction: Float = 0.35f,
-): Boolean {
-  if (shiftPx <= 0f) return false
-  if (velocity >= velocityThresholdPx) return true
-  if (velocity <= -velocityThresholdPx) return false
-  return if (!isCurrentlyOpen) {
-    currentOffset >= shiftPx * openThresholdFraction
-  } else {
-    currentOffset > shiftPx * (1f - closeThresholdFraction)
-  }
-}
-
-internal fun resolveInlineNavigationSwipeTarget(
-  isCurrentlyExpanded: Boolean,
-  directionalDragPx: Float,
-  directionalVelocityPxPerSec: Float,
-  distanceThresholdPx: Float,
-  velocityThresholdPx: Float,
-): Boolean {
-  return if (!isCurrentlyExpanded) {
-    directionalDragPx >= distanceThresholdPx || directionalVelocityPxPerSec >= velocityThresholdPx
-  } else {
-    !(directionalDragPx <= -distanceThresholdPx ||
-      directionalVelocityPxPerSec <= -velocityThresholdPx)
-  }
-}
-
-internal fun Modifier.inlineNavigationSwipeGesture(
-  enabled: Boolean,
-  isExpanded: Boolean,
-  isRtl: Boolean,
-  distanceThresholdPx: Float,
-  velocityThresholdPx: Float,
-  onExpandedChange: (Boolean) -> Unit,
-): Modifier {
-  if (!enabled) return this
-  return pointerInput(
-    isExpanded,
-    isRtl,
-    distanceThresholdPx,
-    velocityThresholdPx,
-    onExpandedChange,
-  ) {
-    awaitEachGesture {
-      val down = awaitFirstDown(requireUnconsumed = false)
-      var directionalOverSlop = 0f
-      val dragStart =
-        awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-          val directionalOver = if (isRtl) -over else over
-          val isActionableDirection =
-            (!isExpanded && directionalOver > 0f) || (isExpanded && directionalOver < 0f)
-          if (isActionableDirection) {
-            directionalOverSlop = directionalOver
-            change.consume()
-          }
-        } ?: return@awaitEachGesture
-
-      val isActionableDirection =
-        (!isExpanded && directionalOverSlop > 0f) || (isExpanded && directionalOverSlop < 0f)
-      if (!isActionableDirection) return@awaitEachGesture
-
-      val velocityTracker = VelocityTracker()
-      velocityTracker.addPosition(dragStart.uptimeMillis, dragStart.position)
-      var totalDirectionalDrag = directionalOverSlop
-
-      val completed =
-        horizontalDrag(dragStart.id) { change ->
-          val deltaX = change.positionChange().x
-          totalDirectionalDrag += if (isRtl) -deltaX else deltaX
-          velocityTracker.addPosition(change.uptimeMillis, change.position)
-          change.consume()
-        }
-
-      if (completed) {
-        val rawVelocityX = velocityTracker.calculateVelocity().x
-        val directionalVelocity = if (isRtl) -rawVelocityX else rawVelocityX
-        val target =
-          resolveInlineNavigationSwipeTarget(
-            isCurrentlyExpanded = isExpanded,
-            directionalDragPx = totalDirectionalDrag,
-            directionalVelocityPxPerSec = directionalVelocity,
-            distanceThresholdPx = distanceThresholdPx,
-            velocityThresholdPx = velocityThresholdPx,
-          )
-        if (target != isExpanded) {
-          onExpandedChange(target)
-        }
-      }
-    }
-  }
-}
-
-private class ActiveFlingTargetRef(var value: DrawerValue? = null)
 
 @Composable
 internal fun FoldableDrawerDeckLayout(
@@ -591,7 +335,7 @@ internal fun FoldableDrawerDeckLayout(
           state = anchoredState,
           reverseDirection = isRtl,
           orientation = Orientation.Horizontal,
-          enabled = enabled && gesturesEnabled,
+          enabled = enabled && gesturesEnabled && platform !is Platform.Desktop,
           flingBehavior = flingBehavior,
         )
   ) {
@@ -601,12 +345,14 @@ internal fun FoldableDrawerDeckLayout(
         Box(modifier = Modifier.fillMaxSize()) { content() }
 
         if (isDrawerVisible) {
-          FloatingPaneContainer(
-            enabled = true,
-            outerPadding = foldableTwoPaneStartPadding(),
-            insetSides = WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
+          Box(
+            modifier =
+              Modifier.windowInsetsPadding(floatingPaneOuterSystemInsets(WindowInsetsSides.Start))
+                .padding(start = FoldablePaneOuterHorizontalPadding)
+                .width(FoldableDrawerWidth)
+                .fillMaxHeight()
           ) {
-            Box(modifier = Modifier.width(FoldableDrawerWidth).fillMaxHeight()) { drawerContent() }
+            drawerContent()
           }
         }
       },
@@ -649,3 +395,243 @@ internal fun FoldableDrawerDeckLayout(
     }
   }
 }
+
+internal fun foldableTwoPaneStartPadding(): PaddingValues =
+  PaddingValues(
+    start = FoldablePaneOuterHorizontalPadding,
+    top = floatingPaneOuterTopPadding,
+    bottom = floatingPaneOuterBottomPadding,
+  )
+
+internal fun foldableTwoPaneEndPadding(): PaddingValues =
+  PaddingValues(
+    end = FoldablePaneOuterHorizontalPadding,
+    top = floatingPaneOuterTopPadding,
+    bottom = floatingPaneOuterBottomPadding,
+  )
+
+internal fun foldableSinglePanePadding(): PaddingValues =
+  PaddingValues(
+    start = FoldablePaneOuterHorizontalPadding,
+    end = FoldablePaneOuterHorizontalPadding,
+    top = floatingPaneOuterTopPadding,
+    bottom = floatingPaneOuterBottomPadding,
+  )
+
+internal fun inlineNavigationPaneWidth(
+  isSideNavigationExpanded: Boolean,
+  hasFloatingPane: Boolean = true,
+): Dp =
+  when {
+    !isSideNavigationExpanded -> InlineNavRailWidth
+    hasFloatingPane ->
+      FoldablePaneOuterHorizontalPadding +
+        FoldableDrawerWidth +
+        (FoldableDrawerGap - InlineNavRailContentGap)
+    else -> FoldableDrawerWidth
+  }
+
+internal fun inlineNavContentPanePadding(isTwoPane: Boolean): PaddingValues =
+  PaddingValues(
+    start = InlineNavRailContentGap,
+    end = if (isTwoPane) 0.dp else FoldablePaneOuterHorizontalPadding,
+    top = floatingPaneOuterTopPadding,
+    bottom = floatingPaneOuterBottomPadding,
+  )
+
+internal fun calculateFloatingPaneBottomBarPadding(
+  isApplePlatform: Boolean,
+  rawBottomSystemInset: Dp,
+  outerBottomPadding: Dp,
+  minBottomBarPadding: Dp = 16.dp,
+): Dp =
+  if (isApplePlatform) {
+    (rawBottomSystemInset - outerBottomPadding).coerceAtLeast(minBottomBarPadding)
+  } else {
+    minBottomBarPadding
+  }
+
+@Stable
+internal class FoldablePaneHostState {
+  var selectedDestination by mutableStateOf(MainDestination.Home)
+  var isDrawerOpen by mutableStateOf(false)
+  var feedsViewModel by mutableStateOf<FeedsViewModel?>(null)
+  var onDestinationSelected: ((MainDestination) -> Unit)? by mutableStateOf(null)
+  var isAutoSelectedReader by mutableStateOf(false)
+  var isAutoSelectedSettingsDetail by mutableStateOf(false)
+  var promoteAutoSelectedReaderTick by mutableIntStateOf(0)
+}
+
+internal enum class ReaderNavIcon {
+  Back,
+  Close,
+}
+
+internal fun resolveReaderNavIcon(
+  isSplitCapableWindow: Boolean,
+  hasSettingsDetailParent: Boolean = false,
+): ReaderNavIcon =
+  when {
+    !isSplitCapableWindow -> ReaderNavIcon.Back
+    hasSettingsDetailParent -> ReaderNavIcon.Back
+    else -> ReaderNavIcon.Close
+  }
+
+internal fun shouldForceSinglePaneOnFoldable(
+  selectedDestination: MainDestination,
+  showReaderView: Boolean,
+  hasSettingsDetailOnBackStack: Boolean = false,
+  hasUnreadWidgetReaderOnBackStack: Boolean = false,
+): Boolean {
+  if (hasSettingsDetailOnBackStack || hasUnreadWidgetReaderOnBackStack) return false
+  return when (selectedDestination) {
+    MainDestination.Settings,
+    MainDestination.Highlights -> false
+    MainDestination.Discovery,
+    MainDestination.Insights -> true
+    MainDestination.Home,
+    MainDestination.Bookmarks,
+    MainDestination.Downloads,
+    MainDestination.Search -> !showReaderView
+  }
+}
+
+internal fun foldableCanvasColor(colorScheme: AppColorScheme, isDarkTheme: Boolean): Color {
+  return if (isDarkTheme) colorScheme.backdrop else colorScheme.surfaceContainerHigh
+}
+
+internal fun foldablePaneSurfaceColor(
+  colorScheme: AppColorScheme,
+  isDarkTheme: Boolean,
+  useAmoled: Boolean,
+): Color {
+  return when {
+    isDarkTheme && useAmoled -> Color.Black
+    isDarkTheme -> colorScheme.surfaceContainerLow
+    else -> colorScheme.surface
+  }
+}
+
+internal fun resolveFoldableDrawerFlingTarget(
+  currentOffset: Float,
+  shiftPx: Float,
+  velocity: Float,
+  velocityThresholdPx: Float,
+  isCurrentlyOpen: Boolean,
+  openThresholdFraction: Float = 0.35f,
+  closeThresholdFraction: Float = 0.35f,
+): Boolean {
+  if (shiftPx <= 0f) return false
+  if (velocity >= velocityThresholdPx) return true
+  if (velocity <= -velocityThresholdPx) return false
+  return if (!isCurrentlyOpen) {
+    currentOffset >= shiftPx * openThresholdFraction
+  } else {
+    currentOffset > shiftPx * (1f - closeThresholdFraction)
+  }
+}
+
+internal fun resolveInlineNavigationSwipeTarget(
+  isCurrentlyExpanded: Boolean,
+  directionalDragPx: Float,
+  directionalVelocityPxPerSec: Float,
+  distanceThresholdPx: Float,
+  velocityThresholdPx: Float,
+): Boolean {
+  return if (!isCurrentlyExpanded) {
+    directionalDragPx >= distanceThresholdPx || directionalVelocityPxPerSec >= velocityThresholdPx
+  } else {
+    !(directionalDragPx <= -distanceThresholdPx ||
+      directionalVelocityPxPerSec <= -velocityThresholdPx)
+  }
+}
+
+internal fun Modifier.inlineNavigationSwipeGesture(
+  enabled: Boolean,
+  isExpanded: Boolean,
+  isRtl: Boolean,
+  distanceThresholdPx: Float,
+  velocityThresholdPx: Float,
+  onExpandedChange: (Boolean) -> Unit,
+): Modifier {
+  if (!enabled) return this
+  return pointerInput(
+    isExpanded,
+    isRtl,
+    distanceThresholdPx,
+    velocityThresholdPx,
+    onExpandedChange,
+  ) {
+    awaitEachGesture {
+      val down = awaitFirstDown(requireUnconsumed = false)
+      var directionalOverSlop = 0f
+      val dragStart =
+        awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+          val directionalOver = if (isRtl) -over else over
+          val isActionableDirection =
+            (!isExpanded && directionalOver > 0f) || (isExpanded && directionalOver < 0f)
+          if (isActionableDirection) {
+            directionalOverSlop = directionalOver
+            change.consume()
+          }
+        } ?: return@awaitEachGesture
+
+      val isActionableDirection =
+        (!isExpanded && directionalOverSlop > 0f) || (isExpanded && directionalOverSlop < 0f)
+      if (!isActionableDirection) return@awaitEachGesture
+
+      val velocityTracker = VelocityTracker()
+      velocityTracker.addPosition(dragStart.uptimeMillis, dragStart.position)
+      var totalDirectionalDrag = directionalOverSlop
+
+      val completed =
+        horizontalDrag(dragStart.id) { change ->
+          val deltaX = change.positionChange().x
+          totalDirectionalDrag += if (isRtl) -deltaX else deltaX
+          velocityTracker.addPosition(change.uptimeMillis, change.position)
+          change.consume()
+        }
+
+      if (completed) {
+        val rawVelocityX = velocityTracker.calculateVelocity().x
+        val directionalVelocity = if (isRtl) -rawVelocityX else rawVelocityX
+        val target =
+          resolveInlineNavigationSwipeTarget(
+            isCurrentlyExpanded = isExpanded,
+            directionalDragPx = totalDirectionalDrag,
+            directionalVelocityPxPerSec = directionalVelocity,
+            distanceThresholdPx = distanceThresholdPx,
+            velocityThresholdPx = velocityThresholdPx,
+          )
+        if (target != isExpanded) {
+          onExpandedChange(target)
+        }
+      }
+    }
+  }
+}
+
+private class ActiveFlingTargetRef(var value: DrawerValue? = null)
+
+internal val LocalIsFloatingPane = compositionLocalOf { false }
+internal val LocalFloatingPaneBottomBarPadding = compositionLocalOf { 16.dp }
+internal val FoldablePaneOuterHorizontalPadding = 8.dp
+internal val FoldablePaneOuterTopPadding = 4.dp
+internal val FoldablePaneOuterBottomPadding = 8.dp
+internal val FoldableApplePaneOuterBottomPadding = 20.dp
+internal val FoldablePaneCenterGutter = 16.dp
+internal val FoldableDrawerWidth = 340.dp
+internal val FoldableDrawerGap = 12.dp
+internal val InlineNavRailWidth = 80.dp
+internal val InlineNavRailContentGap = 4.dp
+internal val FoldablePaneCornerRadius = 24.dp
+internal val FoldablePaneShape = SmoothRoundedCornerShape(FoldablePaneCornerRadius)
+internal val floatingPaneOuterTopPadding: Dp
+  get() = if (platform is Platform.Desktop) 8.dp else FoldablePaneOuterTopPadding
+internal val floatingPaneOuterBottomPadding: Dp
+  get() =
+    if (platform is Platform.Apple) {
+      FoldableApplePaneOuterBottomPadding
+    } else {
+      FoldablePaneOuterBottomPadding
+    }

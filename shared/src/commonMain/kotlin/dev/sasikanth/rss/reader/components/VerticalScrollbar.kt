@@ -17,7 +17,9 @@
 
 package dev.sasikanth.rss.reader.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -27,14 +29,28 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal val DesktopScrollbarContentEndPadding: Dp
-  get() = if (platform is Platform.Desktop) 6.dp else 0.dp
-
 @Composable
 internal expect fun VerticalScrollbar(
   listState: LazyListState,
   modifier: Modifier = Modifier,
   reverseLayout: Boolean = false,
+  hoverState: ScrollbarHoverState? = null,
+)
+
+@Composable
+internal expect fun VerticalScrollbar(
+  scrollState: ScrollState,
+  modifier: Modifier = Modifier,
+  reverseLayout: Boolean = false,
+  hoverState: ScrollbarHoverState? = null,
+)
+
+@Composable
+internal expect fun VerticalScrollbar(
+  gridState: LazyGridState,
+  modifier: Modifier = Modifier,
+  reverseLayout: Boolean = false,
+  hoverState: ScrollbarHoverState? = null,
 )
 
 internal data class ScrollbarItemInfo(val index: Int, val key: Any?, val offset: Int, val size: Int)
@@ -268,3 +284,6 @@ internal class LazyListHeightCache {
     return 1.0
   }
 }
+
+internal val DesktopScrollbarContentEndPadding: Dp
+  get() = if (platform is Platform.Desktop) 6.dp else 0.dp

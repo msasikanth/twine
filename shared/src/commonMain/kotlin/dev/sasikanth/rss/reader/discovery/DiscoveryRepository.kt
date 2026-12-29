@@ -26,6 +26,7 @@ import dev.sasikanth.rss.reader.utils.currentMoment
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -131,6 +132,8 @@ class DiscoveryRepository(
       val decoded = decode(content)
       updateCache(content, Instant.currentMoment())
       decoded
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Failed to fetch $resourcePath from remote, falling back to cache or local" }
       val (_, cache) = cacheFlow.first()
@@ -142,11 +145,14 @@ class DiscoveryRepository(
         }
       }
 
-      runCatching {
-          val bytes = Res.readBytes(resourcePath)
-          decode(bytes.decodeToString())
-        }
-        .getOrElse { emptyFallback() }
+      try {
+        val bytes = Res.readBytes(resourcePath)
+        decode(bytes.decodeToString())
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        emptyFallback()
+      }
     }
   }
 }

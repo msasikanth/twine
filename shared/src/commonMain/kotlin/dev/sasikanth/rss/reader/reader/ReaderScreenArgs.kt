@@ -28,6 +28,7 @@ data class ReaderScreenArgs(
   val postId: String,
   val fromScreen: FromScreen,
   val isAutoSelected: Boolean = false,
+  val initialHighlightId: String? = null,
 ) {
 
   @Serializable
@@ -54,6 +55,8 @@ data class ReaderScreenArgs(
     }
 
     @Serializable data object Bookmarks : FromScreen
+
+    @Serializable data object Highlights : FromScreen
 
     @Serializable data object Downloads : FromScreen
 

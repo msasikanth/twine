@@ -13,11 +13,15 @@ package dev.sasikanth.rss.reader
 import android.app.Application
 import co.touchlab.crashkios.bugsnag.enableBugsnag
 import com.bugsnag.android.Bugsnag
+import com.bugsnag.android.Configuration
+import kotlin.coroutines.cancellation.CancellationException
 
 object BugsnagInitializer {
   fun start(application: Application) {
     if (!BuildConfig.DEBUG && !BuildConfig.ENABLE_DEBUG_SETTINGS) {
-      Bugsnag.start(application)
+      val config = Configuration.load(application)
+      config.addOnError { event -> event.originalError !is CancellationException }
+      Bugsnag.start(application, config)
       enableBugsnag()
     }
   }

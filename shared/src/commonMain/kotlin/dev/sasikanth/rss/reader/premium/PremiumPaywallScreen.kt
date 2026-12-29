@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,8 +72,11 @@ import dev.sasikanth.rss.reader.billing.PackageType
 import dev.sasikanth.rss.reader.billing.TwinePackage
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.shaders.HalftoneBackdrop
 import dev.sasikanth.rss.reader.components.shaders.HalftoneConfig
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.FormatLineSpacing
 import dev.sasikanth.rss.reader.resources.icons.LayoutSimple
@@ -133,7 +137,8 @@ fun PremiumPaywallScreen(
   val bottomFadeHeightPx = remember(density) { with(density) { 40.dp.toPx() } }
 
   Column(modifier = modifier.fillMaxSize()) {
-    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    val scrollbarHoverState = rememberScrollbarHoverState()
+    Box(modifier = Modifier.weight(1f).fillMaxWidth().trackScrollbarHover(scrollbarHoverState)) {
       Box(
         modifier =
           Modifier.fillMaxSize()
@@ -260,6 +265,16 @@ fun PremiumPaywallScreen(
           onClick = onRestore,
         )
       }
+
+      VerticalScrollbar(
+        scrollState = scrollState,
+        hoverState = scrollbarHoverState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .padding(top = 56.dp, bottom = 8.dp, end = 4.dp),
+      )
     }
 
     // Bottom Sticky Section

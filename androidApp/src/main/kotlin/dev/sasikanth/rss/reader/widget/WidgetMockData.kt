@@ -19,45 +19,59 @@ package dev.sasikanth.rss.reader.widget
 
 import dev.sasikanth.rss.reader.core.model.local.WidgetPost
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
 object WidgetMockData {
 
-  val posts =
+  const val MOCK_COVER_IMAGE_KEY = "mock://cover"
+
+  fun posts(now: Instant = Clock.System.now()): ImmutableList<WidgetPost> =
     persistentListOf(
       WidgetPost(
-        id = "1",
+        id = "mock-1",
         title = "Phones are going to get weird next week",
-        description =
-          "Expect rotating camera rings, robot arms, and magnetic modules at MWC 2026...",
-        image =
-          "https://platform.theverge.com/wp-content/uploads/sites/2/2026/02/honor-robot-phone.jpg",
-        postedOn = Clock.System.now(),
+        description = "Expect rotating camera rings, robot arms, and magnetic modules at MWC 2026.",
+        image = MOCK_COVER_IMAGE_KEY,
+        postedOn = now - 15.minutes,
         feedName = "The Verge",
-        feedIcon = "https://theverge.com/icon.png",
+        feedIcon = null,
         readingTimeEstimate = 2,
       ),
       WidgetPost(
-        id = "2",
+        id = "mock-2",
         title = "Android 16: Everything we know so far",
         description =
-          "From improved multitasking to new privacy features, here is what to expect from the next major Android release.",
-        image = null,
-        postedOn = Clock.System.now(),
+          "From improved multitasking to new privacy features, here is what to expect next.",
+        image = MOCK_COVER_IMAGE_KEY,
+        postedOn = now - 1.hours,
         feedName = "Android Police",
         feedIcon = null,
         readingTimeEstimate = 5,
       ),
       WidgetPost(
-        id = "3",
+        id = "mock-3",
         title = "The future of Kotlin Multiplatform",
-        description =
-          "Kotlin Multiplatform is evolving rapidly. Let's look at the latest updates and what they mean for developers.",
-        image = null,
-        postedOn = Clock.System.now(),
+        description = "Kotlin Multiplatform is evolving rapidly. Let's look at the latest updates.",
+        image = MOCK_COVER_IMAGE_KEY,
+        postedOn = now - 3.hours,
         feedName = "JetBrains Blog",
         feedIcon = null,
         readingTimeEstimate = 8,
+      ),
+      WidgetPost(
+        id = "mock-4",
+        title = "Designing calm reading interfaces",
+        description =
+          "A closer look at typography, whitespace, and subtle motion for long-form reading.",
+        image = MOCK_COVER_IMAGE_KEY,
+        postedOn = now - 6.hours,
+        feedName = "Twine Blog",
+        feedIcon = null,
+        readingTimeEstimate = 4,
       ),
     )
 }

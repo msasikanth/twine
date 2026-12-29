@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.text.selection.DisableSelection
@@ -41,8 +40,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -51,7 +52,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikepenz.markdown.compose.components.MarkdownComponents
@@ -59,16 +59,16 @@ import com.mikepenz.markdown.model.State
 import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
-import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
+import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
 import dev.sasikanth.rss.reader.markdown.ActiveSpeechHighlight
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.tts.ArticleSpeechSegment
 import dev.sasikanth.rss.reader.media.tts.ArticleSpeechTarget
-import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
-import dev.sasikanth.rss.reader.media.tts.ArticleTtsVoice
+import dev.sasikanth.rss.reader.media.ui.MediaPlaybackActions
+import dev.sasikanth.rss.reader.media.ui.MediaSeekConfig
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
+import dev.sasikanth.rss.reader.reader.find.ReaderFindTarget
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
-import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
@@ -86,23 +86,6 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.noReaderContent
 import twine.shared.generated.resources.openWebsite
 
-private const val ARTICLE_SPEECH_CONTROLS_KEY = "article-speech-controls"
-private const val AUTO_SCROLL_DURATION_MS = 350
-
-@Immutable
-private data class ActiveArticleSpeechUiState(
-  val isActive: Boolean = false,
-  val isPlaying: Boolean = false,
-  val segmentIndex: Int? = null,
-)
-
-@Immutable
-private data class MeasuredHighlightBounds(
-  val segmentIndex: Int,
-  val topInRootPx: Float,
-  val bottomInRootPx: Float,
-)
-
 @Composable
 internal fun ArticleReaderPage(
   readerPost: ResolvedPost,
@@ -116,47 +99,32 @@ internal fun ArticleReaderPage(
   themeVariant: ThemeVariant,
   fromScreen: ReaderScreenArgs.FromScreen,
   contentPaddingValues: PaddingValues,
-  onBookmarkClick: () -> Unit,
-  onCommentsClick: () -> Unit,
-  onMarkAsUnread: () -> Unit,
-  onOpenWebsite: () -> Unit,
-  onImageClick: (ImageClickEvent) -> Unit,
-  onContentWidthChanged: (Dp) -> Unit,
+  postActions: ReaderPagePostActions,
+  hostCallbacks: ReaderPageHostCallbacks,
   modifier: Modifier = Modifier,
   authors: List<String> = emptyList(),
   sharedElementScope: PostSharedElementScope? = null,
-  onBackdropVisibilityProviderChanged: ((() -> Float)?) -> Unit = {},
-  onScrollStateChanged: (LazyListState?) -> Unit = {},
   playbackStateFlow: StateFlow<PlaybackState>? = null,
-  isArticleTtsSupported: Boolean = false,
-  articleTtsModelState: ArticleTtsModelState = ArticleTtsModelState.Unsupported,
-  articleTtsVoiceId: Int = 0,
-  articleTtsVoices: List<ArticleTtsVoice> = emptyList(),
-  articleTtsEstimatedDownloadBytes: Long = 0L,
-  seekForwardDuration: AudioSeekDuration = AudioSeekDuration.Default,
-  seekBackwardDuration: AudioSeekDuration = AudioSeekDuration.Default,
-  onListenArticleClick: () -> Unit = {},
-  onPauseAudio: () -> Unit = {},
-  onResumeAudio: () -> Unit = {},
-  onStopAudio: () -> Unit = {},
-  onSeekAudio: (Long) -> Unit = {},
-  onSeekForward: () -> Unit = {},
-  onSeekBackward: () -> Unit = {},
-  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit = {},
-  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit = {},
-  onPlaybackSpeedChange: (Float) -> Unit = {},
-  onOpenSleepTimer: () -> Unit = {},
-  onDownloadArticleTtsModel: () -> Unit = {},
-  onCancelArticleTtsModelDownload: () -> Unit = {},
-  onArticleTtsVoiceChange: (Int) -> Unit = {},
-  onHeroVisibilityChanged: (Boolean) -> Unit = {},
+  ttsState: ArticleTtsState = ArticleTtsState(),
+  ttsActions: ArticleTtsActions = ArticleTtsActions(),
+  seekConfig: MediaSeekConfig = MediaSeekConfig(),
+  playbackActions: MediaPlaybackActions = MediaPlaybackActions(),
+  searchAndHighlightState: ReaderSearchAndHighlightState = ReaderSearchAndHighlightState(),
   speechSegments: List<ArticleSpeechSegment> = emptyList(),
   speechSourceContent: String? = null,
+  displayTitle: String = readerPost.title,
+  bylineText: String? = null,
 ) {
+  val currentOnScrollStateChanged by rememberUpdatedState(hostCallbacks.onScrollStateChange)
+  val currentOnBackdropVisibilityProviderChanged by
+    rememberUpdatedState(hostCallbacks.onBackdropVisibilityProviderChange)
+  val currentOnFindContextUpdated by rememberUpdatedState(hostCallbacks.onFindContextUpdate)
+  val currentOnHeroVisibilityChanged by rememberUpdatedState(hostCallbacks.onHeroVisibilityChange)
+
   val listState = rememberLazyListState()
   DisposableEffect(readerPost.id, listState) {
-    onScrollStateChanged(listState)
-    onDispose { onScrollStateChanged(null) }
+    currentOnScrollStateChanged(listState)
+    onDispose { currentOnScrollStateChanged(null) }
   }
   val density = LocalDensity.current
   val fadeDistancePx = with(density) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
@@ -171,8 +139,8 @@ internal fun ArticleReaderPage(
       }
     }
   DisposableEffect(readerPost.id, backdropVisibilityProvider) {
-    onBackdropVisibilityProviderChanged(backdropVisibilityProvider)
-    onDispose { onBackdropVisibilityProviderChanged(null) }
+    currentOnBackdropVisibilityProviderChanged(backdropVisibilityProvider)
+    onDispose { currentOnBackdropVisibilityProviderChanged(null) }
   }
 
   val topPadding = contentPaddingValues.calculateTopPadding()
@@ -233,9 +201,15 @@ internal fun ArticleReaderPage(
       speechSegments.getOrNull(segmentIndex)
     }
 
+  val isFindOpen = searchAndHighlightState.isFindOpen
+  val findScrollRequest = searchAndHighlightState.findScrollRequest
+  val latestFindBounds = searchAndHighlightState.latestFindBounds
+  val highlightScrollRequest = searchAndHighlightState.highlightScrollRequest
+  val latestJumpHighlightBounds = searchAndHighlightState.latestJumpHighlightBounds
+
   val headerItemsCount =
     1 +
-      (if (isArticleTtsSupported && playbackStateFlow != null) 1 else 0) +
+      (if (ttsState.isSupported && playbackStateFlow != null) 1 else 0) +
       (if (contentParsingProgress == ReaderProcessingProgress.Loading) 1 else 0)
 
   val targetLazyIndex: Int? =
@@ -247,7 +221,7 @@ internal fun ArticleReaderPage(
     }
 
   val sentenceHighlightColor =
-    AppTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.14f else 0.10f)
+    AppTheme.colorScheme.settledPrimary.copy(alpha = if (isDarkTheme) 0.14f else 0.10f)
 
   var listRootTopPx by remember(readerPost.id) { mutableStateOf<Float?>(null) }
   var measuredHighlightBounds by
@@ -377,18 +351,158 @@ internal fun ArticleReaderPage(
       }
   }
 
+  var isFindScrolling by remember(readerPost.id) { mutableStateOf(false) }
+  var lastRefinedFindToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+  var isHighlightScrolling by remember(readerPost.id) { mutableStateOf(false) }
+  var lastRefinedHighlightToken by remember(readerPost.id) { mutableLongStateOf(-1L) }
+
+  val resolveFindLazyIndex =
+    remember(headerItemsCount) {
+      { target: ReaderFindTarget ->
+        when (target) {
+          ReaderFindTarget.HeaderTitle,
+          ReaderFindTarget.HeaderByline -> 0
+          is ReaderFindTarget.MarkdownBlock -> headerItemsCount + target.blockIndex
+        }
+      }
+    }
+
+  LaunchedEffect(
+    readerPost.id,
+    displayTitle,
+    bylineText,
+    markdownContentState,
+    listState,
+    resolveFindLazyIndex,
+  ) {
+    currentOnFindContextUpdated(
+      ReaderPageFindContext(
+        postId = readerPost.id,
+        displayTitle = displayTitle,
+        bylineText = bylineText,
+        markdownContentState = markdownContentState,
+        firstVisibleLazyIndexProvider = { listState.firstVisibleItemIndex },
+        resolveLazyIndex = resolveFindLazyIndex,
+      )
+    )
+  }
+
+  LaunchedEffect(findScrollRequest?.token) {
+    val request = findScrollRequest ?: return@LaunchedEffect
+    isAutoFollowEnabled = false
+    val targetIndex = resolveFindLazyIndex(request.match.target)
+    val isAlreadyVisible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+    if (!isAlreadyVisible) {
+      val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
+      val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+      val idealTopPx =
+        (topPaddingPx + (usableHeightPx * 0.3f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+      isFindScrolling = true
+      isProgrammaticScroll = true
+      try {
+        listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+      } finally {
+        isProgrammaticScroll = false
+        isFindScrolling = false
+      }
+    }
+  }
+
+  LaunchedEffect(findScrollRequest?.token, latestFindBounds, listRootTopPx, isFindScrolling) {
+    val request = findScrollRequest ?: return@LaunchedEffect
+    if (isFindScrolling || request.token == lastRefinedFindToken) return@LaunchedEffect
+    val bounds = latestFindBounds ?: return@LaunchedEffect
+    if (bounds.matchIndex != request.match.matchIndex) return@LaunchedEffect
+    val rootTop = listRootTopPx ?: return@LaunchedEffect
+    lastRefinedFindToken = request.token
+    isProgrammaticScroll = true
+    try {
+      refineScrollToActiveMatch(
+        listState = listState,
+        listRootTopPx = rootTop,
+        bounds = bounds,
+        topPaddingPx = topPaddingPx,
+        bottomPaddingPx = bottomPaddingPx,
+        safeTopMarginPx = safeTopMarginPx,
+        safeBottomMarginPx = safeBottomMarginPx,
+        scrollTolerancePx = scrollTolerancePx,
+      )
+    } finally {
+      isProgrammaticScroll = false
+    }
+  }
+
+  LaunchedEffect(highlightScrollRequest?.token) {
+    val request = highlightScrollRequest ?: return@LaunchedEffect
+    isAutoFollowEnabled = false
+    val targetIndex = resolveFindLazyIndex(request.target)
+    if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+      val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
+      val usableHeightPx = (viewportHeightPx - topPaddingPx - bottomPaddingPx).coerceAtLeast(0f)
+      val idealTopPx =
+        (topPaddingPx + (usableHeightPx * 0.25f).coerceAtLeast(safeTopMarginPx)).roundToInt()
+      isHighlightScrolling = true
+      isProgrammaticScroll = true
+      try {
+        listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+      } finally {
+        isProgrammaticScroll = false
+        isHighlightScrolling = false
+      }
+    }
+  }
+
+  LaunchedEffect(
+    highlightScrollRequest?.token,
+    latestJumpHighlightBounds,
+    listRootTopPx,
+    isHighlightScrolling,
+  ) {
+    val request = highlightScrollRequest ?: return@LaunchedEffect
+    if (isHighlightScrolling || request.token == lastRefinedHighlightToken) return@LaunchedEffect
+    val (id, topInRoot, bottomInRoot) = latestJumpHighlightBounds ?: return@LaunchedEffect
+    if (id != request.highlightId) return@LaunchedEffect
+    val rootTop = listRootTopPx ?: return@LaunchedEffect
+    lastRefinedHighlightToken = request.token
+    isProgrammaticScroll = true
+    try {
+      refineScrollToActiveMatch(
+        listState = listState,
+        listRootTopPx = rootTop,
+        bounds =
+          ActiveFindMatchBounds(
+            matchIndex = 0,
+            topInRootPx = topInRoot,
+            bottomInRootPx = bottomInRoot,
+          ),
+        topPaddingPx = topPaddingPx,
+        bottomPaddingPx = bottomPaddingPx,
+        safeTopMarginPx = safeTopMarginPx,
+        safeBottomMarginPx = safeBottomMarginPx,
+        scrollTolerancePx = scrollTolerancePx,
+      )
+    } finally {
+      isProgrammaticScroll = false
+    }
+  }
+
   LaunchedEffect(
     speechUiState.isActive,
     speechUiState.isPlaying,
     isCurrentPage,
     isAutoFollowEnabled,
+    isFindOpen,
     activeSegment?.index,
     measuredHighlightBounds,
     targetLazyIndex,
     listRootTopPx,
   ) {
     if (
-      !speechUiState.isActive || !speechUiState.isPlaying || !isCurrentPage || !isAutoFollowEnabled
+      !speechUiState.isActive ||
+        !speechUiState.isPlaying ||
+        !isCurrentPage ||
+        !isAutoFollowEnabled ||
+        isFindOpen
     ) {
       return@LaunchedEffect
     }
@@ -447,7 +561,7 @@ internal fun ArticleReaderPage(
     }
   }
 
-  if (isArticleTtsSupported && playbackStateFlow != null) {
+  if (ttsState.isSupported && playbackStateFlow != null) {
     val topPaddingRoundPx = with(density) { topPadding.roundToPx() }
     val isSpeechControlsVisible by
       remember(listState, topPaddingRoundPx) {
@@ -459,10 +573,30 @@ internal fun ArticleReaderPage(
           controlsItem != null && (controlsItem.offset + controlsItem.size) > topPaddingRoundPx
         }
       }
-    LaunchedEffect(isSpeechControlsVisible) { onHeroVisibilityChanged(isSpeechControlsVisible) }
+    LaunchedEffect(isSpeechControlsVisible) {
+      currentOnHeroVisibilityChanged(isSpeechControlsVisible)
+    }
   } else {
-    LaunchedEffect(readerPost.id) { onHeroVisibilityChanged(true) }
+    LaunchedEffect(readerPost.id) { currentOnHeroVisibilityChanged(true) }
   }
+
+  val articlePlaybackActions =
+    remember(playbackActions, readerPost.id) {
+      playbackActions.copy(
+        onSeek = { position ->
+          seekSignal++
+          playbackActions.onSeek(position)
+        },
+        onSeekForward = {
+          seekSignal++
+          playbackActions.onSeekForward()
+        },
+        onSeekBackward = {
+          seekSignal++
+          playbackActions.onSeekBackward()
+        },
+      )
+    }
 
   LazyColumn(
     modifier =
@@ -476,7 +610,7 @@ internal fun ArticleReaderPage(
         .readerContentWidthAndScrims(
           listState = listState,
           topPadding = topPadding,
-          onContentWidthChanged = onContentWidthChanged,
+          onContentWidthChanged = hostCallbacks.onContentWidthChange,
           backdropVisibilityProvider = backdropVisibilityProvider,
         ),
     state = listState,
@@ -485,7 +619,7 @@ internal fun ArticleReaderPage(
   ) {
     item(key = "reader-header", contentType = "reader-header") {
       PostHeader(
-        modifier = Modifier.padding(bottom = if (isArticleTtsSupported) 16.dp else 36.dp),
+        modifier = Modifier.padding(bottom = if (ttsState.isSupported) 16.dp else 36.dp),
         readerPost = readerPost,
         showFullArticle = showFullArticle,
         page = page,
@@ -493,53 +627,28 @@ internal fun ArticleReaderPage(
         darkTheme = isDarkTheme,
         themeVariant = themeVariant,
         fromScreen = fromScreen,
-        onBookmarkClick = onBookmarkClick,
-        onCommentsClick = onCommentsClick,
-        onMarkAsUnread = onMarkAsUnread,
-        onImageClick = onImageClick,
+        onBookmarkClick = postActions.onBookmarkClick,
+        onCommentsClick = postActions.onCommentsClick,
+        onMarkAsUnread = postActions.onMarkAsUnread,
+        onImageClick = postActions.onImageClick,
         authors = authors,
         sharedElementScope = sharedElementScope,
         isTitleSpeechHighlighted = activeSegment?.target is ArticleSpeechTarget.Title,
         speechHighlightColor = sentenceHighlightColor,
-        onTitleHighlightBoundsMeasured = onTitleHighlightBoundsMeasured,
+        onTitleHighlightBoundsMeasure = onTitleHighlightBoundsMeasured,
       )
     }
 
-    if (isArticleTtsSupported && playbackStateFlow != null) {
+    if (ttsState.isSupported && playbackStateFlow != null) {
       item(key = ARTICLE_SPEECH_CONTROLS_KEY, contentType = ARTICLE_SPEECH_CONTROLS_KEY) {
         DisableSelection {
           ArticleSpeechControlsBlock(
             readerPostId = readerPost.id,
             playbackStateFlow = playbackStateFlow,
-            modelState = articleTtsModelState,
-            voiceId = articleTtsVoiceId,
-            voices = articleTtsVoices,
-            estimatedDownloadBytes = articleTtsEstimatedDownloadBytes,
-            seekForwardDuration = seekForwardDuration,
-            seekBackwardDuration = seekBackwardDuration,
-            onListenClick = onListenArticleClick,
-            onResumeClick = onResumeAudio,
-            onPauseClick = onPauseAudio,
-            onStopClick = onStopAudio,
-            onSeek = { position ->
-              seekSignal++
-              onSeekAudio(position)
-            },
-            onSeekForward = {
-              seekSignal++
-              onSeekForward()
-            },
-            onSeekBackward = {
-              seekSignal++
-              onSeekBackward()
-            },
-            onSeekForwardDurationChange = onSeekForwardDurationChange,
-            onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-            onPlaybackSpeedChange = onPlaybackSpeedChange,
-            onSleepTimerClick = onOpenSleepTimer,
-            onDownloadClick = onDownloadArticleTtsModel,
-            onCancelDownloadClick = onCancelArticleTtsModelDownload,
-            onVoiceChange = onArticleTtsVoiceChange,
+            ttsState = ttsState,
+            ttsActions = ttsActions,
+            seekConfig = seekConfig,
+            playbackActions = articlePlaybackActions,
             modifier =
               Modifier.padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp)
@@ -589,7 +698,7 @@ internal fun ArticleReaderPage(
                   TranslucentButton(
                     text = stringResource(Res.string.openWebsite),
                     leadingIcon = TwineIcons.OpenBrowser,
-                    onClick = onOpenWebsite,
+                    onClick = postActions.onOpenWebsite,
                   )
                 }
               }
@@ -600,3 +709,20 @@ internal fun ArticleReaderPage(
     }
   }
 }
+
+@Immutable
+private data class ActiveArticleSpeechUiState(
+  val isActive: Boolean = false,
+  val isPlaying: Boolean = false,
+  val segmentIndex: Int? = null,
+)
+
+@Immutable
+private data class MeasuredHighlightBounds(
+  val segmentIndex: Int,
+  val topInRootPx: Float,
+  val bottomInRootPx: Float,
+)
+
+private const val ARTICLE_SPEECH_CONTROLS_KEY = "article-speech-controls"
+private const val AUTO_SCROLL_DURATION_MS = 350

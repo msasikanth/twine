@@ -24,8 +24,16 @@ import androidx.compose.ui.Modifier
 
 /** Desktop-only horizontal scrollbar that emits nothing while [listState] can't scroll. */
 @Composable
-internal expect fun HorizontalScrollbar(listState: LazyListState, modifier: Modifier = Modifier)
+internal expect fun HorizontalScrollbar(
+  listState: LazyListState,
+  modifier: Modifier = Modifier,
+  hoverState: ScrollbarHoverState? = null,
+)
 
 /** Desktop-only horizontal scrollbar that emits nothing while [scrollState] can't scroll. */
 @Composable
-internal expect fun HorizontalScrollbar(scrollState: ScrollState, modifier: Modifier = Modifier)
+internal expect fun HorizontalScrollbar(
+  scrollState: ScrollState,
+  modifier: Modifier = Modifier,
+  hoverState: ScrollbarHoverState? = null,
+)

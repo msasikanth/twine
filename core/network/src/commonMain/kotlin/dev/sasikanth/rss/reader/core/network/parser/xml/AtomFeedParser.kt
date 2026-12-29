@@ -36,6 +36,7 @@ import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_DC_CREATOR
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_GOOGLEPLAY_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ICON
+import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ID
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_DURATION
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_ITUNES_IMAGE
 import dev.sasikanth.rss.reader.core.network.parser.xml.XmlFeedParser.Companion.TAG_LINK
@@ -59,6 +60,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.asSource
+import kotlin.coroutines.cancellation.CancellationException
 import me.tatarka.inject.annotations.Inject
 import org.kobjects.ktxml.api.EventType
 import org.kobjects.ktxml.api.XmlPullParser
@@ -74,7 +76,14 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
     private const val ATTR_CONTENT = "content"
   }
 
-  override suspend fun parse(feedUrl: String, parser: XmlPullParser): FeedPayload {
+  override suspend fun parse(feedUrl: String, parser: XmlPullParser): FeedPayload =
+    parse(feedUrl = feedUrl, parser = parser, fetchYouTubeChannelImage = true)
+
+  suspend fun parse(
+    feedUrl: String,
+    parser: XmlPullParser,
+    fetchYouTubeChannelImage: Boolean,
+  ): FeedPayload {
     parser.require(EventType.START_TAG, parser.namespace, TAG_ATOM_FEED)
 
     var title: String? = null
@@ -171,7 +180,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
 
     val parsedCoverArt = itunesImage ?: podcastImages ?: googlePlayImage ?: logoUrl
     val (iconUrl, coverArtUrl) =
-      if (UrlUtils.isYouTubeLink(feedUrl) && !link.isNullOrBlank()) {
+      if (fetchYouTubeChannelImage && UrlUtils.isYouTubeLink(feedUrl) && !link.isNullOrBlank()) {
         val youtubeImage = youtubeChannelImage(link)
         (youtubeImage ?: parsedCoverArt ?: smallIconUrl) to (youtubeImage ?: parsedCoverArt)
       } else {
@@ -203,6 +212,8 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
       val response = youTubeIconHttpClient.get(urlString = link)
       val document = Ksoup.parseSource(response.bodyAsChannel().asSource(), baseUri = link)
       document.selectFirst(SELECTOR_OG_IMAGE)?.attr(ATTR_CONTENT)?.ifBlank { null }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       null
     }
@@ -217,6 +228,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
 
     var title: String? = null
     var link: String? = null
+    var id: String? = null
     var rawContentHtml: String? = null
     var rawSummaryHtml: String? = null
     var mediaGroupDescription: String? = null
@@ -242,6 +254,13 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
       when (tagName) {
         TAG_TITLE -> {
           title = parser.nextText()
+        }
+        TAG_ID -> {
+          if (id.isNullOrBlank()) {
+            id = parser.nextText()
+          } else {
+            parser.skipSubTree()
+          }
         }
         TAG_LINK -> {
           val rel = parser.getAttributeValue(parser.namespace, ATTR_REL)
@@ -388,6 +407,7 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
       chaptersUrl = chaptersUrl,
       chapters = chapters,
       authors = resolvedAuthors,
+      guid = id,
     )
   }
 

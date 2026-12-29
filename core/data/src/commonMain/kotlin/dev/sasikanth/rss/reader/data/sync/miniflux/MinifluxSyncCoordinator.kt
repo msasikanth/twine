@@ -19,39 +19,30 @@ package dev.sasikanth.rss.reader.data.sync.miniflux
 
 import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
-import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
-import dev.sasikanth.rss.reader.core.model.local.Post
-import dev.sasikanth.rss.reader.core.model.local.normalizePostAuthors
-import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
-import dev.sasikanth.rss.reader.core.model.remote.PostPayload
-import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxCategory
-import dev.sasikanth.rss.reader.core.model.remote.miniflux.MinifluxFeed
 import dev.sasikanth.rss.reader.core.network.FullArticleFetcher
-import dev.sasikanth.rss.reader.core.network.FullArticleUnavailableException
 import dev.sasikanth.rss.reader.core.network.miniflux.MinifluxSource
 import dev.sasikanth.rss.reader.core.network.parser.common.ArticleHtmlParser
-import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.RemoteFeedHealthUpdate
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
+import dev.sasikanth.rss.reader.data.repository.SyncRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
-import dev.sasikanth.rss.reader.util.dateStringToEpochMillis
-import dev.sasikanth.rss.reader.util.decodeHTMLString
-import dev.sasikanth.rss.reader.util.nameBasedUuidOf
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -61,7 +52,13 @@ import me.tatarka.inject.annotations.Inject
 @AppScope
 class MinifluxSyncCoordinator(
   private val minifluxSource: MinifluxSource,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val feedGroupRepository: FeedGroupRepository,
+  private val sourceRepository: SourceRepository,
+  private val postRepository: PostRepository,
+  private val bookmarkRepository: BookmarkRepository,
+  private val syncRepository: SyncRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val dispatchersProvider: DispatchersProvider,
   private val articleHtmlParser: ArticleHtmlParser,
   private val refreshPolicy: RefreshPolicy,
@@ -72,18 +69,50 @@ class MinifluxSyncCoordinator(
 ) : SyncCoordinator {
 
   companion object {
-    private const val DEFAULT_CATEGORY_TITLE = "All"
-    private const val ARTICLE_PAGE_SIZE = 500
-    private const val LOCAL_POSTS_PAGE_SIZE = 1000
-    private const val STATUS_BATCH_SIZE = 500
+    private const val CHANGED_AFTER_OVERLAP_SECONDS = 3600L
+    private val FULL_STATUS_SYNC_INTERVAL = 24.hours
   }
+
+  private val subscriptionSyncer =
+    MinifluxSubscriptionSyncer(
+      minifluxSource = minifluxSource,
+      feedRepository = feedRepository,
+      feedGroupRepository = feedGroupRepository,
+      sourceRepository = sourceRepository,
+      syncRepository = syncRepository,
+      refreshPolicy = refreshPolicy,
+      settingsRepository = settingsRepository,
+    )
+
+  private val entrySyncer =
+    MinifluxEntrySyncer(
+      minifluxSource = minifluxSource,
+      feedRepository = feedRepository,
+      postRepository = postRepository,
+      bookmarkRepository = bookmarkRepository,
+      syncRepository = syncRepository,
+      dispatchersProvider = dispatchersProvider,
+      articleHtmlParser = articleHtmlParser,
+      settingsRepository = settingsRepository,
+      fullArticleFetcher = fullArticleFetcher,
+    )
 
   private val syncMutex = Mutex()
   private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
   override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-  override suspend fun pull(): Boolean {
-    return withContext(dispatchersProvider.io) { syncMutex.withLock { pullInternal() } }
+  override suspend fun pull(): Boolean = pull(isManual = false)
+
+  override suspend fun pull(isManual: Boolean): Boolean {
+    return withContext(dispatchersProvider.io) {
+      syncMutex.withLock { pullInternal(isManual = isManual) }
+    }
+  }
+
+  override suspend fun pullBackground(): Boolean {
+    return withContext(dispatchersProvider.io) {
+      syncMutex.withLock { pullInternal(allowFullContentDownload = false, isManual = false) }
+    }
   }
 
   override suspend fun pull(feedIds: List<String>): Boolean {
@@ -109,6 +138,8 @@ class MinifluxSyncCoordinator(
         try {
           pushChanges()
           true
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "Miniflux push failed" }
           false
@@ -117,7 +148,10 @@ class MinifluxSyncCoordinator(
     }
   }
 
-  private suspend fun pullInternal(): Boolean {
+  private suspend fun pullInternal(
+    allowFullContentDownload: Boolean = true,
+    isManual: Boolean = false,
+  ): Boolean {
     return try {
       val syncStartTime = Clock.System.now()
       val lastSyncedAt = refreshPolicy.fetchLastSyncedAt()
@@ -129,38 +163,98 @@ class MinifluxSyncCoordinator(
       pushChanges(syncStartTime)
 
       // 2. Sync Subscriptions
-      val newRemoteFeedIds = syncSubscriptions(syncStartTime)
+      val newRemoteFeedIds = subscriptionSyncer.syncSubscriptions(syncStartTime)
       updateSyncState(SyncState.InProgress(0.3f))
 
       // 3. Sync Articles
+      var resumedInitialSync = false
       if (isInitialSync) {
-        val allFeeds = rssRepository.allFeedsBlocking()
-        allFeeds.forEachIndexed { index, feed ->
-          if (feed.remoteId != null) {
-            syncArticles(feedId = feed.remoteId!!.toLong())
-          }
-          updateSyncState(SyncState.InProgress(0.3f + (0.4f * (index + 1) / allFeeds.size)))
+        val existingLatestId = syncRepository.latestPostRemoteId()?.toLongOrNull()
+        val existingEarliestId = syncRepository.earliestPostRemoteId()?.toLongOrNull()
+        resumedInitialSync = existingLatestId != null
+        if (existingLatestId != null) {
+          entrySyncer.syncArticles(
+            afterEntryId = existingLatestId,
+            allowFullContentDownload = false,
+            applyRemoteStatuses = true,
+            isInitialSync = true,
+          )
         }
+        entrySyncer.syncArticles(
+          beforeEntryId = existingEarliestId,
+          allowFullContentDownload = false,
+          applyRemoteStatuses = true,
+          isInitialSync = true,
+          onProgress = { fetched, total ->
+            if (total > 0) {
+              val fraction = (fetched.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+              updateSyncState(SyncState.InProgress(0.3f + (0.65f * fraction)))
+            }
+          },
+        )
       } else {
-        newRemoteFeedIds.forEach { remoteFeedId -> syncArticles(feedId = remoteFeedId) }
+        newRemoteFeedIds.forEach { remoteFeedId ->
+          entrySyncer.syncArticles(
+            feedId = remoteFeedId,
+            allowFullContentDownload = false,
+            applyRemoteStatuses = true,
+            isInitialSync = false,
+          )
+        }
         val after = lastSyncedAt.minus(24.hours).epochSeconds
-        syncArticles(after = after)
+        entrySyncer.syncArticles(
+          after = after,
+          allowFullContentDownload = allowFullContentDownload,
+          applyRemoteStatuses = true,
+          isInitialSync = false,
+        )
       }
 
-      // Always update lastSyncedAt after a successful sync.
-      refreshPolicy.updateLastSyncedAt()
-
-      // After finishing feeds, categories and articles, we continue syncing statuses and bookmarks.
-      syncArticles(starred = true)
-      syncStatuses(isInitialSync = isInitialSync)
-
-      if (!hasLastRefreshedAt || isInitialSync) {
+      if (isInitialSync) {
+        if (resumedInitialSync) {
+          entrySyncer.syncStatuses(isInitialSync = true)
+        }
+        refreshPolicy.updateLastSyncedAt()
+        refreshPolicy.updateLastFullStatusSyncAt(syncStartTime)
         refreshPolicy.updateLastRefreshedAt()
+        databaseMaintenanceRepository.optimizeDatabase()
+      } else {
+        val lastFullStatusSyncAt = refreshPolicy.fetchLastFullStatusSyncAt()
+        val shouldRunFullStatusSync =
+          isManual ||
+            lastFullStatusSyncAt == null ||
+            (syncStartTime - lastFullStatusSyncAt) >= FULL_STATUS_SYNC_INTERVAL
+
+        if (shouldRunFullStatusSync) {
+          entrySyncer.syncArticles(
+            starred = true,
+            allowFullContentDownload = false,
+            applyRemoteStatuses = true,
+            isInitialSync = false,
+          )
+          entrySyncer.syncStatuses(isInitialSync = false)
+          refreshPolicy.updateLastFullStatusSyncAt(syncStartTime)
+        } else {
+          entrySyncer.syncChangedEntryStatuses(
+            changedAfter =
+              (lastSyncedAt.epochSeconds - CHANGED_AFTER_OVERLAP_SECONDS).coerceAtLeast(0L),
+            allowFullContentDownload = allowFullContentDownload,
+          )
+        }
+
+        refreshPolicy.updateLastSyncedAt()
+
+        if (!hasLastRefreshedAt) {
+          refreshPolicy.updateLastRefreshedAt()
+        }
       }
 
       updateSyncState(SyncState.Complete)
       widgetUpdater.updateUnreadWidget()
       true
+    } catch (e: CancellationException) {
+      updateSyncState(SyncState.Idle)
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Miniflux pull failed: $e" }
       updateSyncState(SyncState.Error(e))
@@ -176,16 +270,23 @@ class MinifluxSyncCoordinator(
       // Push local changes for this feed before pulling
       pushChangesForFeed(feedId)
 
-      val feed = withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId) }
+      val feed = withContext(dispatchersProvider.databaseRead) { feedRepository.feed(feedId) }
       if (feed?.remoteId != null) {
         val remoteFeedId = feed.remoteId!!.toLong()
-        runCatching { minifluxSource.refreshFeed(remoteFeedId) }
-          .onFailure { Logger.w(it) { "Miniflux server refresh reported error for feed: $feedId" } }
-        runCatching { minifluxSource.feed(remoteFeedId) }
-          .onSuccess { remoteFeed ->
-            rssRepository.applyRemoteFeedsHealth(listOf(remoteFeed.toHealthUpdate(feed.id)))
-          }
-        syncArticles(feedId = remoteFeedId)
+        try {
+          minifluxSource.refreshFeed(remoteFeedId)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Logger.w(e) { "Miniflux server refresh reported error for feed: $feedId" }
+        }
+        try {
+          val remoteFeed = minifluxSource.feed(remoteFeedId)
+          feedRepository.applyRemoteFeedsHealth(listOf(remoteFeed.toHealthUpdate(feed.id)))
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {}
+        entrySyncer.syncArticles(feedId = remoteFeedId)
         if (!hasLastRefreshedAt) {
           refreshPolicy.updateLastRefreshedAt()
         }
@@ -196,6 +297,9 @@ class MinifluxSyncCoordinator(
       }
 
       true
+    } catch (e: CancellationException) {
+      updateSyncState(SyncState.Idle)
+      throw e
     } catch (e: Exception) {
       Logger.e(e) { "Miniflux pull failed for feed: $feedId" }
       updateSyncState(SyncState.Error(e))
@@ -204,693 +308,17 @@ class MinifluxSyncCoordinator(
   }
 
   private suspend fun pushChanges(syncStartTime: Instant = Clock.System.now()) {
-    pushStatusChanges()
-    pushFeedChanges(syncStartTime)
-    pushCategoryChanges(syncStartTime)
-    purgeDeletedSources()
+    entrySyncer.pushStatusChanges()
+    subscriptionSyncer.pushFeedChanges(syncStartTime)
+    subscriptionSyncer.pushCategoryChanges(syncStartTime)
+    subscriptionSyncer.purgeDeletedSources()
   }
 
   private suspend fun pushChangesForFeed(feedId: String) {
-    pushStatusChanges(feedId)
-  }
-
-  private suspend fun purgeDeletedSources() {
-    val feedGroups = rssRepository.allFeedGroupsBlocking()
-    val feeds = rssRepository.allFeedsBlocking()
-    val localSources = feeds + feedGroups
-
-    val toDelete = localSources.filter { it.isDeleted }.toSet()
-    if (toDelete.isNotEmpty()) {
-      rssRepository.deleteSources(toDelete)
-    }
-  }
-
-  private suspend fun pushFeedChanges(syncStartTime: Instant) {
-    val localFeeds = rssRepository.allFeedsBlocking()
-    val lastSyncedAt = refreshPolicy.fetchLastSyncedAt() ?: Instant.DISTANT_PAST
-
-    // Early return if no feeds have been updated since last sync. Feeds the server previously
-    // refused are retried as well, since their timestamps are already older than the last sync.
-    val hasFeedsToPush =
-      localFeeds.any {
-        (it.lastUpdatedAt ?: Instant.DISTANT_PAST) > lastSyncedAt ||
-          (it.remoteId == null && !it.isDeleted && it.syncError != null)
-      }
-    if (!hasFeedsToPush) return
-
-    // 1. Handle deleted feeds
-    localFeeds
-      .filter {
-        it.isDeleted &&
-          it.remoteId != null &&
-          (it.lastUpdatedAt ?: Instant.DISTANT_PAST) > lastSyncedAt
-      }
-      .forEach { feed -> minifluxSource.deleteFeed(feed.remoteId!!.toLong()) }
-
-    // 2. Handle new feeds
-    val newFeeds =
-      localFeeds.filter {
-        !it.isDeleted &&
-          it.remoteId == null &&
-          ((it.lastUpdatedAt ?: Instant.DISTANT_PAST) > lastSyncedAt || it.syncError != null)
-      }
-    if (newFeeds.isNotEmpty()) {
-      val categories = minifluxSource.categories()
-      val defaultCategory = findOrCreateDefaultCategory(categories, syncStartTime)
-      newFeeds.forEach { feed ->
-        try {
-          val remoteFeed = minifluxSource.addFeed(feed.link, defaultCategory.id)
-          rssRepository.updateFeedRemoteId(remoteFeed.id.toString(), feed.id, syncStartTime)
-          rssRepository.updateFeedSyncError(feed.id, null)
-        } catch (e: Exception) {
-          // Miniflux fetches the feed itself when subscribing, so a feed it can't reach
-          // (Cloudflare challenges, etc.) stays local instead of failing the whole sync.
-          Logger.e(e) { "Failed to add feed to Miniflux: ${feed.link}" }
-          rssRepository.updateFeedSyncError(
-            feed.id,
-            e.message?.takeIf { it.isNotBlank() } ?: e.toString(),
-          )
-        }
-      }
-    }
-
-    // 3. Handle renamed, URL-edited, or paused feeds
-    val updatedFeeds =
-      localFeeds.filter {
-        !it.isDeleted &&
-          it.remoteId != null &&
-          (it.lastUpdatedAt ?: Instant.DISTANT_PAST) > lastSyncedAt
-      }
-    if (updatedFeeds.isNotEmpty()) {
-      val remoteFeeds = minifluxSource.feeds()
-      updatedFeeds.forEach { feed ->
-        val remoteFeed = remoteFeeds.find { it.id == feed.remoteId!!.toLong() }
-        if (
-          remoteFeed != null &&
-            (remoteFeed.title != feed.name ||
-              remoteFeed.feedUrl != feed.link ||
-              remoteFeed.disabled != feed.isPaused)
-        ) {
-          minifluxSource.updateFeed(
-            feedId = remoteFeed.id,
-            title = feed.name,
-            categoryId = remoteFeed.category.id,
-            feedUrl = feed.link,
-            disabled = feed.isPaused,
-          )
-          rssRepository.updateFeedLastUpdatedAt(feed.id, syncStartTime)
-        }
-      }
-    }
-  }
-
-  private suspend fun pushCategoryChanges(syncStartTime: Instant) {
-    val localGroups = rssRepository.allFeedGroupsBlocking()
-    val localFeeds = rssRepository.allFeedsBlocking()
-    val lastSyncedAt = refreshPolicy.fetchLastSyncedAt() ?: Instant.DISTANT_PAST
-
-    // Early return if no groups have been updated since last sync
-    val hasUpdatedGroups = localGroups.any { it.updatedAt > lastSyncedAt }
-    if (!hasUpdatedGroups) return
-
-    val subscriptions = minifluxSource.feeds()
-    val categories = minifluxSource.categories()
-    val defaultCategory = findOrCreateDefaultCategory(categories, syncStartTime)
-    val defaultCategoryLocalId =
-      rssRepository.feedGroupByRemoteId(defaultCategory.id.toString())!!.id
-
-    // 1. Handle deleted groups
-    localGroups
-      .filter { it.isDeleted && it.updatedAt > lastSyncedAt }
-      .forEach { group ->
-        if (group.remoteId != null) {
-          val remoteCategoryId = group.remoteId!!.toLong()
-          val feedsInCategory = subscriptions.filter { it.category.id == remoteCategoryId }
-          if (feedsInCategory.isNotEmpty() && defaultCategory.id != remoteCategoryId) {
-            feedsInCategory.forEach { feed ->
-              minifluxSource.updateFeed(feed.id, feed.title, defaultCategory.id)
-              rssRepository.addFeedIdsToGroups(setOf(defaultCategoryLocalId), group.feedIds)
-            }
-          }
-          minifluxSource.deleteCategory(remoteCategoryId)
-        }
-      }
-
-    // 2. Handle new/updated groups
-    val localFeedToCategoryMap = mutableMapOf<String, Long>()
-    localGroups
-      .filter { !it.isDeleted }
-      .forEach { group ->
-        var remoteCategoryId = group.remoteId
-
-        // If it's a new group, we might need to create it (though adding a feed is enough)
-        if (group.remoteId == null && group.updatedAt > lastSyncedAt) {
-          val remoteCategory = minifluxSource.addCategory(group.name)
-          remoteCategoryId = remoteCategory.id.toString()
-          rssRepository.updateFeedGroupRemoteId(remoteCategoryId, group.id, syncStartTime)
-        } else if (group.remoteId != null && group.updatedAt > lastSyncedAt) {
-          minifluxSource.updateCategory(group.remoteId!!.toLong(), group.name)
-          rssRepository.updateFeedGroupUpdatedAt(group.id, syncStartTime)
-        }
-
-        // Build complete feed-to-category map for all non-deleted groups
-        if (remoteCategoryId != null) {
-          val remoteCategoryIdLong = remoteCategoryId.toLong()
-          group.feedIds.forEach { feedId -> localFeedToCategoryMap[feedId] = remoteCategoryIdLong }
-        }
-      }
-
-    // 3. Sync feeds categories for feeds that have been updated
-    val remoteFeedsMap = subscriptions.associateBy { it.id }
-    localFeeds
-      .filter {
-        !it.isDeleted &&
-          it.remoteId != null &&
-          (it.lastUpdatedAt ?: Instant.DISTANT_PAST) > lastSyncedAt
-      }
-      .forEach { localFeed ->
-        val remoteFeedId = localFeed.remoteId!!.toLong()
-        val remoteFeed = remoteFeedsMap[remoteFeedId]
-        if (remoteFeed != null) {
-          val targetCategoryId = localFeedToCategoryMap[localFeed.id] ?: defaultCategory.id
-          if (remoteFeed.category.id != targetCategoryId) {
-            minifluxSource.updateFeed(remoteFeedId, localFeed.name, targetCategoryId)
-            rssRepository.updateFeedLastUpdatedAt(localFeed.id, syncStartTime)
-
-            // If feed was removed from all groups, add it to the default category locally
-            if (localFeedToCategoryMap[localFeed.id] == null) {
-              rssRepository.addFeedIdsToGroups(setOf(defaultCategoryLocalId), listOf(localFeed.id))
-            }
-          }
-        }
-      }
-  }
-
-  private suspend fun syncSubscriptions(syncStartTime: Instant): List<Long> {
-    val remoteFeeds = minifluxSource.feeds()
-    val localFeeds = rssRepository.allFeedsBlocking()
-    val localGroups = rssRepository.allFeedGroupsBlocking()
-    val newRemoteFeedIds = mutableListOf<Long>()
-
-    // 1. Handle remote deletions
-    val remoteIds = remoteFeeds.map { it.id.toString() }.toSet()
-    val remoteUrls = remoteFeeds.map { it.feedUrl }.toSet()
-
-    localFeeds.forEach { localFeed ->
-      if (
-        !localFeed.isDeleted &&
-          localFeed.remoteId != null &&
-          localFeed.remoteId !in remoteIds &&
-          localFeed.link !in remoteUrls
-      ) {
-        rssRepository.removeFeed(localFeed.id)
-      }
-    }
-
-    // 2. Handle remote group deletions
-    val remoteCategories = minifluxSource.categories()
-    val remoteCategoryIds = remoteCategories.map { it.id.toString() }.toSet()
-
-    localGroups.forEach { localGroup ->
-      if (
-        !localGroup.isDeleted &&
-          localGroup.remoteId != null &&
-          localGroup.remoteId !in remoteCategoryIds
-      ) {
-        rssRepository.markSourcesAsDeleted(setOf(localGroup))
-      }
-    }
-
-    // 3. Handle new/updated subscriptions from remote
-    val localFeedsByLink = localFeeds.associateBy { it.link }
-    val localFeedsByRemoteId =
-      localFeeds.filter { it.remoteId != null }.associateBy { it.remoteId!! }
-    val localGroupsByRemoteId =
-      localGroups.filter { it.remoteId != null }.associateBy { it.remoteId!! }
-    val localGroupsByName = localGroups.associateBy { it.name }
-
-    val alwaysFetchSourceArticle = settingsRepository.alwaysFetchSourceArticle.first()
-    val remoteHealthUpdates = mutableListOf<RemoteFeedHealthUpdate>()
-
-    remoteFeeds.forEach { remoteFeed ->
-      val localFeed =
-        localFeedsByRemoteId[remoteFeed.id.toString()] ?: localFeedsByLink[remoteFeed.feedUrl]
-
-      // Locally resolved icons (YouTube channel avatars, etc.) are better than the server's
-      // favicon lookup, so only fall back to the remote icon when we don't have one.
-      val iconDataUri =
-        if (localFeed?.icon.isNullOrBlank() && !remoteFeed.icon?.externalIconId.isNullOrBlank()) {
-          val iconResponse = minifluxSource.feedIcon(remoteFeed.id)
-          if (iconResponse != null) {
-            "data:${iconResponse.data}"
-          } else {
-            null
-          }
-        } else {
-          null
-        }
-
-      val feedId =
-        if (localFeed != null) {
-          val resolvedIcon = iconDataUri ?: localFeed.icon
-          if (
-            localFeed.remoteId != remoteFeed.id.toString() ||
-              localFeed.name != remoteFeed.title ||
-              localFeed.link != remoteFeed.feedUrl ||
-              localFeed.homepageLink != remoteFeed.siteUrl ||
-              localFeed.icon != resolvedIcon ||
-              localFeed.isPaused != remoteFeed.disabled
-          ) {
-            rssRepository.upsertFeeds(
-              listOf(
-                localFeed.copy(
-                  name = remoteFeed.title,
-                  link = remoteFeed.feedUrl,
-                  homepageLink = remoteFeed.siteUrl,
-                  remoteId = remoteFeed.id.toString(),
-                  lastUpdatedAt = syncStartTime,
-                  isDeleted = false,
-                  icon = resolvedIcon,
-                  isPaused = remoteFeed.disabled,
-                )
-              )
-            )
-          }
-
-          if (localFeed.remoteId != remoteFeed.id.toString()) {
-            rssRepository.updateFeedRemoteId(remoteFeed.id.toString(), localFeed.id, syncStartTime)
-          }
-
-          localFeed.id
-        } else {
-          rssRepository
-            .upsertFeedWithPosts(
-              feedPayload =
-                FeedPayload(
-                  name = remoteFeed.title,
-                  icon = iconDataUri ?: "",
-                  description = "",
-                  homepageLink = remoteFeed.siteUrl,
-                  link = remoteFeed.feedUrl,
-                  posts = emptyFlow(),
-                ),
-              alwaysFetchSourceArticle = alwaysFetchSourceArticle,
-              updateFeed = true,
-              updateWidgets = false,
-              fetchedAt = null,
-            )
-            .also {
-              newRemoteFeedIds.add(remoteFeed.id)
-              rssRepository.updateFeedRemoteId(remoteFeed.id.toString(), it, syncStartTime)
-            }
-        }
-
-      remoteHealthUpdates.add(remoteFeed.toHealthUpdate(feedId))
-
-      // Sync category
-      val category = remoteFeed.category
-
-      val localGroup =
-        localGroupsByRemoteId[category.id.toString()] ?: localGroupsByName[category.title]
-
-      val groupId =
-        if (localGroup != null) {
-          if (localGroup.remoteId != category.id.toString() || localGroup.name != category.title) {
-            rssRepository.upsertGroup(
-              id = localGroup.id,
-              name = category.title,
-              pinnedAt = localGroup.pinnedAt,
-              updatedAt = syncStartTime,
-              isDeleted = false,
-              remoteId = category.id.toString(),
-            )
-          }
-          localGroup.id
-        } else {
-          rssRepository.upsertGroup(
-            id = nameBasedUuidOf(category.title).toString(),
-            name = category.title,
-            pinnedAt = null,
-            updatedAt = syncStartTime,
-            isDeleted = false,
-            remoteId = category.id.toString(),
-          )
-          // Since we just upserted, we can't rely on localGroupsByRemoteId map
-          rssRepository.feedGroupByRemoteId(category.id.toString())!!.id
-        }
-
-      // Remove feed from all groups except the target group
-      val groupsContainingFeed =
-        localGroups.filter { it.feedIds.contains(feedId) && it.id != groupId }
-      if (groupsContainingFeed.isNotEmpty()) {
-        rssRepository.removeFeedIdsFromGroups(
-          groupIds = groupsContainingFeed.map { it.id }.toSet(),
-          feedIds = listOf(feedId),
-        )
-      }
-
-      // Add feed to the correct group
-      // We can't easily use the pre-fetched localGroups for feedIds check if it changed in this
-      // loop,
-      // but we can check if it's already in the target group.
-      val isFeedInGroup = localGroups.find { it.id == groupId }?.feedIds?.contains(feedId) ?: false
-      if (!isFeedInGroup) {
-        rssRepository.addFeedIdsToGroups(setOf(groupId), listOf(feedId))
-      }
-    }
-
-    rssRepository.applyRemoteFeedsHealth(remoteHealthUpdates)
-    purgeDeletedSources()
-
-    return newRemoteFeedIds
-  }
-
-  private suspend fun syncArticles(
-    feedId: Long? = null,
-    after: Long? = null,
-    afterEntryId: Long? = null,
-    starred: Boolean? = null,
-  ): Boolean {
-    var hasNewArticlesOverall = false
-    val limit = ARTICLE_PAGE_SIZE
-    val downloadFullContent = settingsRepository.downloadFullContent.first()
-
-    var currentAfterEntryId = afterEntryId
-    if (currentAfterEntryId == null && starred != true && feedId != null) {
-      val feed = rssRepository.allFeedsBlocking().find { it.remoteId == feedId.toString() }
-      if (feed != null) {
-        currentAfterEntryId = rssRepository.latestPostRemoteIdForFeed(feed.id)?.toLongOrNull()
-      }
-    }
-
-    // If we have a reliable ID-based boundary, we can ignore the timestamp filter
-    // to avoid missing articles that might have been added with an older timestamp.
-    val effectiveAfter = if (currentAfterEntryId != null) null else after
-
-    var currentOffset = 0
-    var totalEntries = 0
-    do {
-      val entriesPayload =
-        minifluxSource.entries(
-          status = null,
-          limit = limit,
-          offset = currentOffset,
-          after = effectiveAfter,
-          afterEntryId = currentAfterEntryId,
-          starred = starred,
-          feedId = feedId,
-        )
-      val entries = entriesPayload.entries
-      totalEntries = entriesPayload.total
-      if (entries.isEmpty()) break
-
-      val remoteIds = entries.map { it.id.toString() }.toSet()
-      val urls = entries.map { it.url }.toSet()
-      val feedRemoteIds = entries.map { it.feedId.toString() }.toSet()
-
-      val existingPostsByRemoteId =
-        rssRepository.postsByRemoteIds(remoteIds).associateBy { it.remoteId }
-      val existingPostsByLink = rssRepository.postsByLinks(urls).associateBy { it.link }
-      val existingFeeds =
-        withContext(dispatchersProvider.databaseRead) {
-            rssRepository.feedsByRemoteIds(feedRemoteIds)
-          }
-          .associateBy { it.remoteId }
-
-      val postsToUpsertByFeed = mutableMapOf<String, MutableList<PostPayload>>()
-
-      entries.forEach { entry ->
-        val remoteId = entry.id.toString()
-        val localPost = existingPostsByRemoteId[remoteId] ?: existingPostsByLink[entry.url]
-
-        if (localPost != null) {
-          if (localPost.remoteId != remoteId) {
-            rssRepository.updatePostRemoteId(remoteId, localPost.id)
-          }
-        } else {
-          val feed = existingFeeds[entry.feedId.toString()]
-          if (feed != null) {
-            val (htmlContent, postPubDateInMillis) =
-              withContext(dispatchersProvider.default) {
-                articleHtmlParser.parse(entry.content) to
-                  entry.publishedAt.dateStringToEpochMillis()
-              }
-            val audioUrl =
-              entry.enclosures
-                .firstOrNull { it.mimeType.startsWith("audio/", ignoreCase = true) }
-                ?.url ?: htmlContent?.audioUrl
-            val enclosureImage =
-              entry.enclosures
-                .firstOrNull { it.mimeType.startsWith("image/", ignoreCase = true) }
-                ?.url
-            val isVideoPost = UrlUtils.videoProviderName(entry.url) != null
-            val fullContentResult =
-              if (
-                downloadFullContent &&
-                  entry.url.isNotBlank() &&
-                  audioUrl.isNullOrBlank() &&
-                  !isVideoPost
-              ) {
-                fullArticleFetcher.fetch(entry.url, remoteId)
-              } else {
-                null
-              }
-            val postPayload =
-              PostPayload(
-                title = entry.title,
-                link = entry.url,
-                description = htmlContent?.textContent ?: "",
-                rawContent = htmlContent?.cleanedHtml ?: entry.content,
-                imageUrl =
-                  enclosureImage
-                    ?: UrlUtils.upgradeYouTubeThumbnail(htmlContent?.heroImage)
-                    ?: UrlUtils.youTubeThumbnail(entry.url),
-                audioUrl = audioUrl,
-                date = postPubDateInMillis ?: Clock.System.now().toEpochMilliseconds(),
-                commentsLink = entry.commentsUrl,
-                fullContent = fullContentResult?.getOrNull(),
-                fullContentUnavailable =
-                  fullContentResult?.exceptionOrNull() is FullArticleUnavailableException,
-                isDateParsedCorrectly = postPubDateInMillis != null,
-                remoteId = remoteId,
-                authors = normalizePostAuthors(listOf(entry.author?.decodeHTMLString())),
-              )
-
-            postsToUpsertByFeed.getOrPut(feed.id) { mutableListOf() }.add(postPayload)
-            hasNewArticlesOverall = true
-          }
-        }
-      }
-
-      postsToUpsertByFeed.forEach { (feedId, posts) ->
-        val feed = existingFeeds.values.find { it.id == feedId }!!
-        rssRepository.upsertFeedWithPosts(
-          feedPayload =
-            FeedPayload(
-              name = feed.name,
-              icon = feed.icon,
-              description = feed.description,
-              homepageLink = feed.homepageLink,
-              link = feed.link,
-              posts = flowOf(*posts.toTypedArray()),
-              coverArtUrl = feed.coverArtUrl,
-            ),
-          feedId = feed.id,
-          updateFeed = false,
-          updateWidgets = false,
-        )
-      }
-
-      currentOffset += entries.size
-    } while (currentOffset < totalEntries)
-
-    return hasNewArticlesOverall
-  }
-
-  private suspend fun fetchStarredEntryIds(): Set<String> {
-    val bookmarkIds = mutableSetOf<String>()
-    var currentOffset = 0
-    val limit = 1000
-    do {
-      val entries =
-        minifluxSource
-          .entries(starred = true, status = null, limit = limit, offset = currentOffset)
-          .entries
-      bookmarkIds.addAll(entries.map { it.id.toString() })
-      currentOffset += entries.size
-    } while (entries.size >= limit)
-    return bookmarkIds
-  }
-
-  private suspend fun syncStatuses(isInitialSync: Boolean = false) {
-    // Paginate through unread entries to get IDs
-    val unreadIds = mutableSetOf<String>()
-    var currentOffset = 0
-    val limit = 1000
-    do {
-      val entries =
-        minifluxSource.entries(status = "unread", limit = limit, offset = currentOffset).entries
-      unreadIds.addAll(entries.map { it.id.toString() })
-      currentOffset += entries.size
-    } while (entries.size >= limit)
-
-    // Fetch starred entries to get bookmark IDs
-    val bookmarkIds = fetchStarredEntryIds()
-
-    var localOffset = 0L
-    var localPosts: List<Post> = emptyList()
-    do {
-      localPosts =
-        rssRepository.postsWithRemoteIdPaged(
-          limit = LOCAL_POSTS_PAGE_SIZE.toLong(),
-          offset = localOffset,
-        )
-
-      val toMarkRead = mutableSetOf<String>()
-      val toMarkUnread = mutableSetOf<String>()
-      val toBookmark = mutableSetOf<String>()
-      val toUnbookmark = mutableSetOf<String>()
-      val toUpdateSyncedAt = mutableSetOf<String>()
-
-      localPosts.forEach { post ->
-        val remoteRead = post.remoteId !in unreadIds
-        val remoteBookmarked = post.remoteId in bookmarkIds
-
-        if (post.syncedAt >= post.updatedAt) {
-          var changed = false
-          if (post.read != remoteRead) {
-            if (remoteRead) toMarkRead.add(post.id) else toMarkUnread.add(post.id)
-            changed = true
-          }
-          if (post.bookmarked != remoteBookmarked) {
-            if (remoteBookmarked) toBookmark.add(post.id) else toUnbookmark.add(post.id)
-            changed = true
-          }
-
-          if (changed) {
-            toUpdateSyncedAt.add(post.id)
-          }
-        }
-      }
-
-      if (toMarkRead.isNotEmpty()) {
-        rssRepository.updatePostReadStatus(toMarkRead, read = true, recordHistory = !isInitialSync)
-      }
-      if (toMarkUnread.isNotEmpty()) {
-        rssRepository.updatePostReadStatus(
-          toMarkUnread,
-          read = false,
-          recordHistory = !isInitialSync,
-        )
-      }
-      if (toBookmark.isNotEmpty()) rssRepository.updateBookmarkStatus(toBookmark, bookmarked = true)
-      if (toUnbookmark.isNotEmpty())
-        rssRepository.updateBookmarkStatus(toUnbookmark, bookmarked = false)
-      if (toUpdateSyncedAt.isNotEmpty())
-        rssRepository.updatePostSyncedAt(toUpdateSyncedAt, Clock.System.now())
-
-      localOffset += localPosts.size
-    } while (localPosts.size >= LOCAL_POSTS_PAGE_SIZE)
-  }
-
-  private suspend fun pushStatusChanges(feedId: String? = null) {
-    // Fetch remote bookmark state to avoid accidentally toggling bookmarks
-    // for posts that are dirty due to read status changes only
-    val remoteBookmarkIds = fetchStarredEntryIds()
-
-    while (true) {
-      val dirtyPosts =
-        if (feedId != null) {
-          rssRepository.postsWithLocalChangesForFeedPaged(
-            feedId = feedId,
-            limit = LOCAL_POSTS_PAGE_SIZE.toLong(),
-            offset = 0,
-          )
-        } else {
-          rssRepository.postsWithLocalChangesPaged(
-            limit = LOCAL_POSTS_PAGE_SIZE.toLong(),
-            offset = 0,
-          )
-        }
-
-      if (dirtyPosts.isEmpty()) return
-
-      val toMarkRead = mutableListOf<Long>()
-      val toMarkUnread = mutableListOf<Long>()
-      val toBookmark = mutableListOf<Long>()
-      val toUnbookmark = mutableListOf<Long>()
-
-      dirtyPosts.forEach { post ->
-        val remoteId = post.remoteId?.toLongOrNull() ?: return@forEach
-
-        if (post.read) {
-          toMarkRead.add(remoteId)
-        } else {
-          toMarkUnread.add(remoteId)
-        }
-
-        // Only push bookmark changes for posts where local state differs from remote state
-        if (post.bookmarked && post.remoteId !in remoteBookmarkIds) {
-          toBookmark.add(remoteId)
-        } else if (!post.bookmarked && post.remoteId in remoteBookmarkIds) {
-          toUnbookmark.add(remoteId)
-        }
-      }
-
-      toMarkRead.chunked(STATUS_BATCH_SIZE).forEach { ids -> minifluxSource.markEntriesAsRead(ids) }
-      toMarkUnread.chunked(STATUS_BATCH_SIZE).forEach { ids ->
-        minifluxSource.markEntriesAsUnread(ids)
-      }
-      toBookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> minifluxSource.addBookmarks(ids) }
-      toUnbookmark.chunked(STATUS_BATCH_SIZE).forEach { ids -> minifluxSource.removeBookmarks(ids) }
-
-      rssRepository.updatePostSyncedAt(dirtyPosts)
-    }
+    entrySyncer.pushStatusChanges(feedId)
   }
 
   private fun updateSyncState(newState: SyncState) {
     _syncState.value = newState
-  }
-
-  private suspend fun findOrCreateDefaultCategory(
-    categories: List<MinifluxCategory>,
-    syncStartTime: Instant,
-  ): MinifluxCategory {
-    val category =
-      categories.find { it.title.equals(DEFAULT_CATEGORY_TITLE, ignoreCase = true) }
-        ?: minifluxSource.addCategory(DEFAULT_CATEGORY_TITLE)
-
-    rssRepository.upsertGroup(
-      id = nameBasedUuidOf(category.title).toString(),
-      name = category.title,
-      pinnedAt = null,
-      updatedAt = syncStartTime,
-      isDeleted = false,
-      remoteId = category.id.toString(),
-    )
-
-    return category
-  }
-
-  private fun MinifluxFeed.toHealthUpdate(feedId: String): RemoteFeedHealthUpdate {
-    val errorCount = parsingErrorCount.toLong().coerceAtLeast(0L)
-    val errorMessage = parsingErrorMessage.trim().takeIf { it.isNotBlank() }
-    val errorType =
-      if (errorCount > 0L || errorMessage != null) {
-        FeedFetchErrorType.SERVER_PARSING_ERROR
-      } else {
-        null
-      }
-    val parsedCheckedAt =
-      checkedAt?.dateStringToEpochMillis()?.takeIf { it > 0L }?.let(Instant::fromEpochMilliseconds)
-
-    return RemoteFeedHealthUpdate(
-      feedId = feedId,
-      consecutiveFetchErrors = errorCount,
-      checkedAt = parsedCheckedAt,
-      errorType = errorType,
-      errorMessage = errorMessage,
-      isPaused = disabled,
-    )
   }
 }

@@ -1,0 +1,25 @@
+ALTER TABLE blockedWord ADD COLUMN targets TEXT NOT NULL DEFAULT 'Title,Body';
+ALTER TABLE blockedWord ADD COLUMN matchWholeWord INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE blockedWord ADD COLUMN isGlobal INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE blockedWord ADD COLUMN feedIds TEXT NOT NULL DEFAULT '';
+ALTER TABLE blockedWord ADD COLUMN groupIds TEXT NOT NULL DEFAULT '';
+
+DROP TRIGGER IF EXISTS sync_hidden_flag_on_update;
+DROP TRIGGER IF EXISTS inherit_flags_on_insert;
+
+CREATE TRIGGER inherit_flags_on_insert
+AFTER INSERT ON post
+FOR EACH ROW
+BEGIN
+  UPDATE post
+  SET flags = (
+    SELECT (flags & ~4) | new.flags FROM post
+    WHERE id = new.id AND sourceId != new.sourceId
+    LIMIT 1
+  )
+  WHERE id = new.id AND sourceId = new.sourceId
+  AND EXISTS (
+    SELECT 1 FROM post
+    WHERE id = new.id AND sourceId != new.sourceId
+  );
+END;

@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.FeedReadCount
 import dev.sasikanth.rss.reader.core.model.local.HourlyReadingActivity
 import dev.sasikanth.rss.reader.core.model.local.ReadingStatistics
@@ -76,8 +78,6 @@ import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.moreMenuOptions
 import twine.shared.generated.resources.statisticsNoData
 import twine.shared.generated.resources.statisticsNoDataForPeriod
-
-private val StatisticsMaxContentWidth = 920.dp
 
 @Composable
 internal fun StatisticsScreen(
@@ -153,7 +153,8 @@ private fun StatisticsContent(
             modifier = Modifier.restrictContentWidth().padding(padding).padding(horizontal = 24.dp)
           )
         } else {
-          Box(modifier = Modifier.fillMaxSize()) {
+          val scrollbarHoverState = rememberScrollbarHoverState()
+          Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
             LazyColumn(
               state = listState,
               modifier =
@@ -267,6 +268,7 @@ private fun StatisticsContent(
 
             VerticalScrollbar(
               listState = listState,
+              hoverState = scrollbarHoverState,
               modifier =
                 Modifier.align(Alignment.CenterEnd)
                   .fillMaxHeight()
@@ -308,18 +310,6 @@ private fun EmptyStatisticsState(modifier: Modifier = Modifier) {
       )
     }
   }
-}
-
-@Preview(locale = "en")
-@Composable
-private fun StatisticsPreview() {
-  AppTheme(useDarkTheme = false) { StatisticsPreviewContent() }
-}
-
-@Preview(locale = "en")
-@Composable
-private fun StatisticsDarkPreview() {
-  AppTheme(useDarkTheme = true) { StatisticsPreviewContent() }
 }
 
 @Composable
@@ -424,4 +414,18 @@ private fun StatisticsPreviewContent() {
       goBack = {},
     )
   }
+}
+
+private val StatisticsMaxContentWidth = 920.dp
+
+@Preview(locale = "en")
+@Composable
+private fun StatisticsPreview() {
+  AppTheme(useDarkTheme = false) { StatisticsPreviewContent() }
+}
+
+@Preview(locale = "en")
+@Composable
+private fun StatisticsDarkPreview() {
+  AppTheme(useDarkTheme = true) { StatisticsPreviewContent() }
 }

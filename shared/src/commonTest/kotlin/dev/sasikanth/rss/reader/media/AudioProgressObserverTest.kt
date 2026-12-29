@@ -21,12 +21,8 @@ import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -34,9 +30,7 @@ import kotlinx.coroutines.test.runTest
 class AudioProgressObserverTest {
 
   @Test
-  fun periodicallySavesProgressEveryTenSecondsWhilePlaying() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+  fun periodicallySavesProgressEverySixtySecondsWhenDeltaReachesThirtySeconds() = runTest {
     val fakePlayer = FakeAudioPlayer()
     val saved = mutableListOf<SavedProgress>()
     val observer =
@@ -45,7 +39,7 @@ class AudioProgressObserverTest {
         saveAudioProgress = { postId, progress, duration ->
           saved += SavedProgress(postId, progress, duration)
         },
-        scope = scope,
+        scope = backgroundScope,
       )
 
     observer.observe()
@@ -56,43 +50,53 @@ class AudioProgressObserverTest {
       PlaybackState(
         isPlaying = true,
         currentPosition = 5_000L,
-        duration = 60_000L,
+        duration = 120_000L,
         playingPostId = "post-1",
       )
     )
     runCurrent()
     assertTrue(saved.isEmpty())
 
-    advanceTimeBy(9_999L)
+    advanceTimeBy(59_999L)
     runCurrent()
     assertTrue(saved.isEmpty())
 
     advanceTimeBy(1L)
     runCurrent()
-    assertEquals(listOf(SavedProgress("post-1", 5_000L, 60_000L)), saved)
+    assertEquals(listOf(SavedProgress("post-1", 5_000L, 120_000L)), saved)
 
+    // Periodic delta < 30s should not write to DB
     fakePlayer.emit(
       PlaybackState(
         isPlaying = true,
-        currentPosition = 15_000L,
-        duration = 60_000L,
+        currentPosition = 20_000L,
+        duration = 120_000L,
         playingPostId = "post-1",
       )
     )
-    advanceTimeBy(10_000L)
+    advanceTimeBy(60_000L)
+    runCurrent()
+    assertEquals(listOf(SavedProgress("post-1", 5_000L, 120_000L)), saved)
+
+    // Periodic delta >= 30s writes to DB
+    fakePlayer.emit(
+      PlaybackState(
+        isPlaying = true,
+        currentPosition = 35_000L,
+        duration = 120_000L,
+        playingPostId = "post-1",
+      )
+    )
+    advanceTimeBy(60_000L)
     runCurrent()
     assertEquals(
-      listOf(SavedProgress("post-1", 5_000L, 60_000L), SavedProgress("post-1", 15_000L, 60_000L)),
+      listOf(SavedProgress("post-1", 5_000L, 120_000L), SavedProgress("post-1", 35_000L, 120_000L)),
       saved,
     )
-
-    scope.cancel()
   }
 
   @Test
   fun immediatelySavesOnPauseAndStopsPeriodicSaves() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     val saved = mutableListOf<SavedProgress>()
     val observer =
@@ -101,7 +105,7 @@ class AudioProgressObserverTest {
         saveAudioProgress = { postId, progress, duration ->
           saved += SavedProgress(postId, progress, duration)
         },
-        scope = scope,
+        scope = backgroundScope,
       )
 
     observer.observe()
@@ -126,17 +130,13 @@ class AudioProgressObserverTest {
     runCurrent()
     assertEquals(listOf(SavedProgress("post-1", 14_000L, 90_000L)), saved)
 
-    advanceTimeBy(30_000L)
+    advanceTimeBy(120_000L)
     runCurrent()
     assertEquals(1, saved.size)
-
-    scope.cancel()
   }
 
   @Test
   fun immediatelySavesPreviousTrackFinalPositionOnStopWithoutDuplicating() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     val saved = mutableListOf<SavedProgress>()
     val observer =
@@ -145,7 +145,7 @@ class AudioProgressObserverTest {
         saveAudioProgress = { postId, progress, duration ->
           saved += SavedProgress(postId, progress, duration)
         },
-        scope = scope,
+        scope = backgroundScope,
       )
 
     observer.observe()
@@ -162,14 +162,10 @@ class AudioProgressObserverTest {
     fakePlayer.emit(PlaybackState.Idle)
     runCurrent()
     assertEquals(listOf(SavedProgress("post-1", 42_000L, 120_000L)), saved)
-
-    scope.cancel()
   }
 
   @Test
   fun immediatelySavesPreviousPostWhenSwitchingToAnotherPost() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     val saved = mutableListOf<SavedProgress>()
     val observer =
@@ -178,7 +174,7 @@ class AudioProgressObserverTest {
         saveAudioProgress = { postId, progress, duration ->
           saved += SavedProgress(postId, progress, duration)
         },
-        scope = scope,
+        scope = backgroundScope,
       )
 
     observer.observe()
@@ -192,7 +188,7 @@ class AudioProgressObserverTest {
     )
     runCurrent()
 
-    advanceTimeBy(9_000L)
+    advanceTimeBy(59_000L)
     runCurrent()
     assertTrue(saved.isEmpty())
 
@@ -212,20 +208,16 @@ class AudioProgressObserverTest {
     runCurrent()
     assertEquals(1, saved.size)
 
-    advanceTimeBy(9_000L)
+    advanceTimeBy(59_000L)
     runCurrent()
     assertEquals(
       listOf(SavedProgress("post-1", 25_000L, 100_000L), SavedProgress("post-2", 3_000L, 80_000L)),
       saved,
     )
-
-    scope.cancel()
   }
 
   @Test
   fun skipsUnplayedZeroDurationBufferingStubAndContinuesAfterSaveError() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     var shouldThrow = true
     val saved = mutableListOf<SavedProgress>()
@@ -238,7 +230,7 @@ class AudioProgressObserverTest {
           }
           saved += SavedProgress(postId, progress, duration)
         },
-        scope = scope,
+        scope = backgroundScope,
       )
 
     observer.observe()
@@ -266,7 +258,7 @@ class AudioProgressObserverTest {
     runCurrent()
     assertTrue(saved.isEmpty())
 
-    advanceTimeBy(10_000L)
+    advanceTimeBy(60_000L)
     runCurrent()
     assertTrue(saved.isEmpty())
 
@@ -281,21 +273,17 @@ class AudioProgressObserverTest {
     )
     runCurrent()
     assertEquals(listOf(SavedProgress("post-1", 14_000L, 60_000L)), saved)
-
-    scope.cancel()
   }
 
   @Test
   fun marksPostAsReadOnceWhenPlaybackReachesThreshold() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     val markedRead = mutableListOf<String>()
     val observer =
       AudioProgressObserver(
         audioPlayer = fakePlayer,
         saveAudioProgress = { _, _, _ -> },
-        scope = scope,
+        scope = backgroundScope,
         audioMarkAsReadThreshold = MutableStateFlow(AudioMarkAsReadThreshold.Fifty),
         markPostAsRead = { postId -> markedRead += postId },
       )
@@ -343,21 +331,17 @@ class AudioProgressObserverTest {
     )
     runCurrent()
     assertEquals(listOf("post-1"), markedRead)
-
-    scope.cancel()
   }
 
   @Test
   fun doesNotMarkZeroDurationBufferingStubAndResetsTrackingOnPostSwitch() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     val markedRead = mutableListOf<String>()
     val observer =
       AudioProgressObserver(
         audioPlayer = fakePlayer,
         saveAudioProgress = { _, _, _ -> },
-        scope = scope,
+        scope = backgroundScope,
         audioMarkAsReadThreshold = MutableStateFlow(AudioMarkAsReadThreshold.Fifty),
         markPostAsRead = { postId -> markedRead += postId },
       )
@@ -407,14 +391,10 @@ class AudioProgressObserverTest {
     )
     runCurrent()
     assertEquals(listOf("post-1", "post-2"), markedRead)
-
-    scope.cancel()
   }
 
   @Test
   fun loweringThresholdMarksActivePostReadWithoutSpuriousSaveOrTimerReset() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     val thresholdFlow = MutableStateFlow(AudioMarkAsReadThreshold.SeventyFive)
     val saved = mutableListOf<SavedProgress>()
@@ -425,7 +405,7 @@ class AudioProgressObserverTest {
         saveAudioProgress = { postId, progress, duration ->
           saved += SavedProgress(postId, progress, duration)
         },
-        scope = scope,
+        scope = backgroundScope,
         audioMarkAsReadThreshold = thresholdFlow,
         markPostAsRead = { postId -> markedRead += postId },
       )
@@ -442,24 +422,20 @@ class AudioProgressObserverTest {
     runCurrent()
     assertTrue(markedRead.isEmpty())
 
-    advanceTimeBy(5_000L)
+    advanceTimeBy(30_000L)
     runCurrent()
     thresholdFlow.value = AudioMarkAsReadThreshold.Fifty
     runCurrent()
     assertEquals(listOf("post-1"), markedRead)
     assertTrue(saved.isEmpty())
 
-    advanceTimeBy(5_000L)
+    advanceTimeBy(30_000L)
     runCurrent()
     assertEquals(listOf(SavedProgress("post-1", 60_000L, 100_000L)), saved)
-
-    scope.cancel()
   }
 
   @Test
   fun continuesObservingAndSavingAfterMarkPostAsReadError() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     var shouldThrow = true
     val saved = mutableListOf<SavedProgress>()
@@ -470,7 +446,7 @@ class AudioProgressObserverTest {
         saveAudioProgress = { postId, progress, duration ->
           saved += SavedProgress(postId, progress, duration)
         },
-        scope = scope,
+        scope = backgroundScope,
         audioMarkAsReadThreshold = MutableStateFlow(AudioMarkAsReadThreshold.Fifty),
         markPostAsRead = { postId ->
           if (shouldThrow) {
@@ -513,21 +489,17 @@ class AudioProgressObserverTest {
     )
     runCurrent()
     assertEquals(listOf("post-2"), markedRead)
-
-    scope.cancel()
   }
 
   @Test
   fun autoDeletesCompletedDownloadOnSwitchWhenEnabled() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     val deleted = mutableListOf<String>()
     val observer =
       AudioProgressObserver(
         audioPlayer = fakePlayer,
         saveAudioProgress = { _, _, _ -> },
-        scope = scope,
+        scope = backgroundScope,
         autoDeletePlayedDownloads = MutableStateFlow(true),
         deleteDownloadedAudio = { postId -> deleted += postId },
       )
@@ -567,14 +539,10 @@ class AudioProgressObserverTest {
     )
     runCurrent()
     assertEquals(listOf("post-ratio", "post-near-end"), deleted)
-
-    scope.cancel()
   }
 
   @Test
   fun doesNotAutoDeleteMidEpisodeOrWhenDisabled() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     val autoDelete = MutableStateFlow(true)
     val deleted = mutableListOf<String>()
@@ -582,7 +550,7 @@ class AudioProgressObserverTest {
       AudioProgressObserver(
         audioPlayer = fakePlayer,
         saveAudioProgress = { _, _, _ -> },
-        scope = scope,
+        scope = backgroundScope,
         autoDeletePlayedDownloads = autoDelete,
         deleteDownloadedAudio = { postId -> deleted += postId },
       )
@@ -615,14 +583,10 @@ class AudioProgressObserverTest {
     fakePlayer.emit(PlaybackState.Idle)
     runCurrent()
     assertTrue(deleted.isEmpty())
-
-    scope.cancel()
   }
 
   @Test
   fun ignoresSpeechPlaybackForProgressAndAutoDelete() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val fakePlayer = FakeAudioPlayer()
     val saved = mutableListOf<SavedProgress>()
     val markedRead = mutableListOf<String>()
@@ -633,7 +597,7 @@ class AudioProgressObserverTest {
         saveAudioProgress = { postId, progress, duration ->
           saved += SavedProgress(postId, progress, duration)
         },
-        scope = scope,
+        scope = backgroundScope,
         markPostAsRead = { postId -> markedRead += postId },
         autoDeletePlayedDownloads = MutableStateFlow(true),
         deleteDownloadedAudio = { postId -> deleted += postId },
@@ -651,7 +615,7 @@ class AudioProgressObserverTest {
       )
     )
     runCurrent()
-    advanceTimeBy(15_000L)
+    advanceTimeBy(65_000L)
     runCurrent()
     fakePlayer.emit(PlaybackState.Idle)
     runCurrent()
@@ -659,8 +623,6 @@ class AudioProgressObserverTest {
     assertTrue(saved.isEmpty())
     assertTrue(markedRead.isEmpty())
     assertTrue(deleted.isEmpty())
-
-    scope.cancel()
   }
 
   private data class SavedProgress(val postId: String, val progress: Long, val duration: Long)

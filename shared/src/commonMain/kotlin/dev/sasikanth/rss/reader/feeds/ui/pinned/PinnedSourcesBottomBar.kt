@@ -37,13 +37,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +56,8 @@ import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingBottomBarSharedTransition
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingSurfaceDropShadow
 import dev.sasikanth.rss.reader.utils.BOTTOM_BAR_MAX_WIDTH
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
@@ -64,8 +65,6 @@ import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlinx.collections.immutable.ImmutableList
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-
-internal val FloatingBottomBarShape = SmoothRoundedCornerShape(36.dp)
 
 @Composable
 internal fun FloatingBottomBarPill(
@@ -106,6 +105,13 @@ internal fun FloatingBottomBarPill(
             isDarkTheme = isDarkTheme,
             alphaProvider = sharedTransition.shadowAlphaProvider,
           )
+          .floatingBorderOuterShadow(
+            shape = shape,
+            isDarkTheme = isDarkTheme,
+            colorProvider = {
+              colorScheme.bottomSheetBorder.copy(alpha = sharedTransition.surfaceAlphaProvider())
+            },
+          )
           .clip(shape)
           .pointerInput(Unit) {}
           .then(
@@ -128,24 +134,19 @@ internal fun FloatingBottomBarPill(
               Modifier
             }
           )
-          .drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val borderStroke = Stroke(width = 1.dp.toPx())
-            onDrawWithContent {
-              val surfaceAlpha = sharedTransition.surfaceAlphaProvider()
-              if (surfaceAlpha > 0.001f) {
-                drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
-              }
-              drawContent()
-              if (surfaceAlpha > 0.001f) {
-                drawOutline(
-                  outline = outline,
-                  color = colorScheme.bottomSheetBorder.copy(alpha = surfaceAlpha),
-                  style = borderStroke,
-                )
-              }
+          .drawBehind {
+            val surfaceAlpha = sharedTransition.surfaceAlphaProvider()
+            if (surfaceAlpha > 0.001f) {
+              drawRect(colorScheme.bottomSheet.copy(alpha = surfaceAlpha))
             }
           }
+          .floatingBorderInnerShadow(
+            shape = shape,
+            isDarkTheme = isDarkTheme,
+            colorProvider = {
+              colorScheme.bottomSheetBorder.copy(alpha = sharedTransition.surfaceAlphaProvider())
+            },
+          )
           .fillMaxWidth()
           .then(if (height != null) Modifier.height(height) else Modifier)
     ) {
@@ -167,8 +168,8 @@ internal fun PinnedSourcesBottomBar(
   activeSource: Source?,
   canShowUnreadPostsCount: Boolean,
   onSourceClick: (Source) -> Unit,
-  onHomeSelected: () -> Unit,
-  onPinnedSourceOrderChanged: (List<Source>) -> Unit,
+  onHomeSelect: () -> Unit,
+  onPinnedSourceOrderChange: (List<Source>) -> Unit,
   modifier: Modifier = Modifier,
   sharedTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
   isDarkTheme: Boolean = false,
@@ -186,8 +187,8 @@ internal fun PinnedSourcesBottomBar(
       activeSource = activeSource,
       canShowUnreadPostsCount = canShowUnreadPostsCount,
       onSourceClick = onSourceClick,
-      onHomeSelected = onHomeSelected,
-      onPinnedSourceOrderChanged = onPinnedSourceOrderChanged,
+      onHomeSelect = onHomeSelect,
+      onPinnedSourceOrderChange = onPinnedSourceOrderChange,
       nowPlayingChip = nowPlayingChip,
     )
   }
@@ -200,8 +201,9 @@ internal fun RowScope.PinnedSourcesBottomBarContent(
   activeSource: Source?,
   canShowUnreadPostsCount: Boolean,
   onSourceClick: (Source) -> Unit,
-  onHomeSelected: () -> Unit,
-  onPinnedSourceOrderChanged: (List<Source>) -> Unit,
+  onHomeSelect: () -> Unit,
+  onPinnedSourceOrderChange: (List<Source>) -> Unit,
+  modifier: Modifier = Modifier,
   nowPlayingChip: (@Composable RowScope.() -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
@@ -212,7 +214,7 @@ internal fun RowScope.PinnedSourcesBottomBarContent(
     rememberReorderableLazyListState(
       lazyListState = lazyListState,
       onMove = { from, to ->
-        onPinnedSourceOrderChanged(
+        onPinnedSourceOrderChange(
           pinnedSources.toMutableList().apply { add(to.index, removeAt(from.index)) }
         )
       },
@@ -234,7 +236,7 @@ internal fun RowScope.PinnedSourcesBottomBarContent(
   LazyRow(
     state = lazyListState,
     modifier =
-      Modifier.weight(1f).fillMaxHeight().scrollOnMouseWheel(lazyListState).drawWithCache {
+      modifier.weight(1f).fillMaxHeight().scrollOnMouseWheel(lazyListState).drawWithCache {
         val fadeWidth = BOTTOM_BAR_FADE_WIDTH.toPx()
         val fadeSize = size.copy(width = fadeWidth)
         val startMask =
@@ -294,7 +296,7 @@ internal fun RowScope.PinnedSourcesBottomBarContent(
           source = source,
           activeSource = activeSource,
           canShowUnreadPostsCount = canShowUnreadPostsCount,
-          onHomeSelected = onHomeSelected,
+          onHomeSelect = onHomeSelect,
           onSourceClick = onSourceClick,
           isDragging = isDragging,
           modifier =
@@ -312,7 +314,7 @@ private fun SourceItem(
   source: Source,
   activeSource: Source?,
   canShowUnreadPostsCount: Boolean,
-  onHomeSelected: () -> Unit,
+  onHomeSelect: () -> Unit,
   onSourceClick: (Source) -> Unit,
   isDragging: Boolean,
   modifier: Modifier = Modifier,
@@ -328,7 +330,7 @@ private fun SourceItem(
         modifier = modifier,
         onClick = {
           if (activeSource?.id == source.id) {
-            onHomeSelected()
+            onHomeSelect()
           } else {
             onSourceClick(source)
           }
@@ -349,7 +351,7 @@ private fun SourceItem(
         modifier = modifier,
         onClick = {
           if (activeSource?.id == source.id) {
-            onHomeSelected()
+            onHomeSelect()
           } else {
             onSourceClick(source)
           }
@@ -359,11 +361,6 @@ private fun SourceItem(
   }
 }
 
-private val BOTTOM_BAR_FADE_WIDTH = 40.dp
-private val FadeAlphas = floatArrayOf(1f, 0.94f, 0.78f, 0.5f, 0.22f, 0.06f, 0f)
-private val StartFadeStops = fadeStops(reversed = false)
-private val EndFadeStops = fadeStops(reversed = true)
-
 private fun fadeStops(reversed: Boolean): Array<Pair<Float, Color>> {
   return Array(FadeAlphas.size) { index ->
     val position = index / (FadeAlphas.size - 1).toFloat()
@@ -371,3 +368,9 @@ private fun fadeStops(reversed: Boolean): Array<Pair<Float, Color>> {
     position to Color.White.copy(alpha = alpha)
   }
 }
+
+internal val FloatingBottomBarShape = SmoothRoundedCornerShape(36.dp)
+private val BOTTOM_BAR_FADE_WIDTH = 40.dp
+private val FadeAlphas = floatArrayOf(1f, 0.94f, 0.78f, 0.5f, 0.22f, 0.06f, 0f)
+private val StartFadeStops = fadeStops(reversed = false)
+private val EndFadeStops = fadeStops(reversed = true)

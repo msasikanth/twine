@@ -49,10 +49,6 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 
-private val FeedIconShape = SmoothRoundedCornerShape(25)
-private val DefaultFavIconSize = Size(DEFAULT_FAVICON_SIZE_PX, DEFAULT_FAVICON_SIZE_PX)
-private val PlaceholderMaxIconSize = 24.dp
-
 @Composable
 internal fun FeedIcon(
   icon: String,
@@ -160,3 +156,7 @@ private class TintedCenteredPainter(
     }
   }
 }
+
+private val FeedIconShape = SmoothRoundedCornerShape(25)
+private val DefaultFavIconSize = Size(DEFAULT_FAVICON_SIZE_PX, DEFAULT_FAVICON_SIZE_PX)
+private val PlaceholderMaxIconSize = 24.dp

@@ -25,19 +25,22 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import dev.sasikanth.rss.reader.billing.BillingHandler
+import dev.sasikanth.rss.reader.core.model.local.HighlightColor
+import dev.sasikanth.rss.reader.core.model.local.MarkdownExportFormat
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
+import dev.sasikanth.rss.reader.data.export.MarkdownAnnotationsExporter
+import dev.sasikanth.rss.reader.data.repository.AnnotationsRepository
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AudioDownloadRepository
 import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
 import dev.sasikanth.rss.reader.data.repository.ObservableSelectedPost
 import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
-import dev.sasikanth.rss.reader.data.repository.isPremium
 import dev.sasikanth.rss.reader.media.AudioPlayer as MediaAudioPlayer
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.SleepTimerOption
@@ -46,6 +49,7 @@ import dev.sasikanth.rss.reader.posts.AllPostsPager
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.AudioPlayer
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Bookmarks
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Downloads
+import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Highlights
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Home
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.Search
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen.UnreadWidget
@@ -72,8 +76,8 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class ReaderViewModel(
   dispatchersProvider: DispatchersProvider,
-  private val rssRepository: RssRepository,
   private val postRepository: PostRepository,
+  private val bookmarkRepository: BookmarkRepository,
   private val audioPlayer: MediaAudioPlayer,
   private val articleTtsManager: ArticleTtsManager,
   private val widgetDataRepository: WidgetDataRepository,
@@ -85,6 +89,8 @@ class ReaderViewModel(
   private val observableActiveReaderPost: ObservableActiveReaderPost,
   private val observableActiveSource: ObservableActiveSource,
   private val readerSessionRegistry: ReaderSessionRegistry,
+  private val annotationsRepository: AnnotationsRepository,
+  val markdownAnnotationsExporter: MarkdownAnnotationsExporter,
   @Assisted private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -128,6 +134,7 @@ class ReaderViewModel(
         articleTtsVoices = articleTtsManager.availableVoices,
         articleTtsModelDisplayName = articleTtsManager.modelDisplayName,
         articleTtsEstimatedDownloadBytes = articleTtsManager.estimatedDownloadSizeBytes,
+        initialHighlightId = readerScreenArgs.initialHighlightId,
       )
   private val _state = MutableStateFlow(defaultReaderState)
   val state: StateFlow<ReaderState>
@@ -234,7 +241,19 @@ class ReaderViewModel(
       ReaderEvent.DownloadArticleTtsModel -> articleTtsManager.downloadModel()
       ReaderEvent.CancelArticleTtsModelDownload -> articleTtsManager.cancelDownload()
       is ReaderEvent.UpdateArticleTtsVoice -> updateArticleTtsVoice(event.voiceId)
+      is ReaderEvent.UpdateLastUsedHighlightColor -> updateLastUsedHighlightColor(event.color)
+      is ReaderEvent.UpdateMarkdownExportFormat -> updateMarkdownExportFormat(event.format)
     }
+  }
+
+  private fun updateLastUsedHighlightColor(color: HighlightColor) {
+    _state.update { it.copy(lastUsedHighlightColor = color) }
+    viewModelScope.launch { settingsRepository.updateLastUsedHighlightColor(color) }
+  }
+
+  private fun updateMarkdownExportFormat(format: MarkdownExportFormat) {
+    _state.update { it.copy(markdownExportFormat = format) }
+    viewModelScope.launch { settingsRepository.updateMarkdownExportFormat(format) }
   }
 
   private fun updateArticleTtsVoice(voiceId: Int) {
@@ -255,13 +274,13 @@ class ReaderViewModel(
 
   private fun togglePostReadStatus(postId: String, currentReadStatus: Boolean) {
     coroutineScope.launch {
-      rssRepository.updatePostReadStatus(read = !currentReadStatus, id = postId)
+      postRepository.updatePostReadStatus(read = !currentReadStatus, id = postId)
     }
   }
 
   private fun onMarkAsUnreadAndExit(postId: String) {
     sessionCoordinator.onMarkAsUnread(postId) {
-      rssRepository.updatePostReadStatus(read = false, id = postId)
+      postRepository.updatePostReadStatus(read = false, id = postId)
       _exitScreen.emit(true)
     }
   }
@@ -277,13 +296,7 @@ class ReaderViewModel(
   }
 
   private fun updateReaderFont(font: AppFont?) {
-    viewModelScope.launch {
-      if (font != null && font.isPremium && !billingHandler.isSubscribed()) {
-        _state.update { it.copy(openPaywall = true) }
-      } else {
-        settingsRepository.updateReaderFont(font)
-      }
-    }
+    viewModelScope.launch { settingsRepository.updateReaderFont(font) }
   }
 
   private fun updateThemeVariant(themeVariant: ThemeVariant) {
@@ -327,7 +340,7 @@ class ReaderViewModel(
       postId = post.id,
       postIndex = postIndex,
       shouldMarkReadImmediately = !post.read && post.audioUrl.isNullOrBlank(),
-      markPostRead = { rssRepository.updatePostReadStatus(read = true, id = post.id) },
+      markPostRead = { postRepository.updatePostReadStatus(read = true, id = post.id) },
     )
   }
 
@@ -339,7 +352,7 @@ class ReaderViewModel(
       posts.asSequence().filter { it.audioUrl.isNullOrBlank() }.map { it.id }.toSet()
 
     if (postsToMarkAsRead.isNotEmpty()) {
-      rssRepository.updatePostReadStatus(postIds = postsToMarkAsRead, read = true)
+      postRepository.updatePostReadStatus(postIds = postsToMarkAsRead, read = true)
     }
   }
 
@@ -366,7 +379,7 @@ class ReaderViewModel(
               val sessionPostIds = (_openedPostItems.value + readerScreenArgs.postId).toList()
               when (readerScreenArgs.fromScreen) {
                 is Search -> {
-                  rssRepository.search(
+                  postRepository.search(
                     searchQuery = readerScreenArgs.fromScreen.searchQuery,
                     sortOrder = readerScreenArgs.fromScreen.sortOrder,
                     sourceIds = readerScreenArgs.fromScreen.sourceIds,
@@ -375,7 +388,10 @@ class ReaderViewModel(
                   )
                 }
                 Bookmarks -> {
-                  rssRepository.bookmarks()
+                  bookmarkRepository.bookmarks()
+                }
+                Highlights -> {
+                  annotationsRepository.annotatedPostsPagingSource()
                 }
                 Downloads -> {
                   audioDownloadRepository.downloadedPostsForReader(sessionPostIds = sessionPostIds)
@@ -448,12 +464,22 @@ class ReaderViewModel(
           _state.update { it.copy(articleTtsModelState = modelState, articleTtsVoiceId = voiceId) }
         }
         .launchIn(viewModelScope)
+
+      combine(settingsRepository.lastUsedHighlightColor, settingsRepository.markdownExportFormat) {
+          color,
+          format ->
+          color to format
+        }
+        .onEach { (color, format) ->
+          _state.update { it.copy(lastUsedHighlightColor = color, markdownExportFormat = format) }
+        }
+        .launchIn(viewModelScope)
     }
   }
 
   private fun togglePostBookmark(postId: String, currentBookmarkStatus: Boolean) {
     coroutineScope.launch {
-      rssRepository.updateBookmarkStatus(bookmarked = !currentBookmarkStatus, id = postId)
+      bookmarkRepository.updateBookmarkStatus(bookmarked = !currentBookmarkStatus, id = postId)
     }
   }
 
@@ -485,6 +511,7 @@ internal class ReaderPostSessionCoordinator(
   private var activePostIndex = initialPostIndex
   private var activePostId = initialPostId
   private var lastPublishedPostId: String? = null
+  private var hasSwipedFromInitialPost = false
 
   private val markedUnreadPostIds = mutableSetOf<String>()
   private var isExiting = false
@@ -522,6 +549,10 @@ internal class ReaderPostSessionCoordinator(
   ) {
     if (shouldIgnorePageChange(postId)) return
 
+    if (postId != initialPostId) {
+      hasSwipedFromInitialPost = true
+    }
+
     if (!hasUserInteractedWithInitialPost && postId != initialPostId) {
       hasUserInteractedWithInitialPost = true
       deferredInitialPostMarkRead = null
@@ -544,7 +575,12 @@ internal class ReaderPostSessionCoordinator(
       sessionScope.launch {
         initialTransitionGate.await()
         if (shouldIgnorePageChange(postId)) return@launch
-        if (canPublishSelectedPost() && ownsActiveReaderPost() && lastPublishedPostId != postId) {
+        if (
+          hasSwipedFromInitialPost &&
+            canPublishSelectedPost() &&
+            ownsActiveReaderPost() &&
+            lastPublishedPostId != postId
+        ) {
           observableSelectedPost.updateSelectedPost(postIndex, postId)
           lastPublishedPostId = postId
         }
@@ -577,10 +613,6 @@ internal class ReaderPostSessionCoordinator(
       sessionScope.launch {
         initialTransitionGate.await()
         if (shouldIgnorePageChange(postId)) return@launch
-        if (canPublishSelectedPost() && ownsActiveReaderPost() && lastPublishedPostId != postId) {
-          observableSelectedPost.updateSelectedPost(activePostIndex, postId)
-          lastPublishedPostId = postId
-        }
         if (postId in _openedPostItems.value) {
           pendingMarkRead?.invoke()
         }
@@ -592,6 +624,7 @@ internal class ReaderPostSessionCoordinator(
     markedUnreadPostIds.add(postId)
     pageSettleJob?.cancel()
     _openedPostItems.update { it - postId }
+    observableActiveReaderPost.removeOpenedPosts(setOf(postId))
     exitScope.launch { markUnreadAndExit() }
   }
 
@@ -601,14 +634,25 @@ internal class ReaderPostSessionCoordinator(
     isExiting = true
     pageSettleJob?.cancel()
 
+    val unpinnedIds = observableActiveReaderPost.unpinnedPostIds.value
+    val openedIds = _openedPostItems.value - markedUnreadPostIds
     if (ownsActivePost) {
-      observableActiveReaderPost.clearIfActive(observableActiveReaderPost.activePostId.value)
-      if (canPublishSelectedPost()) {
+      observableActiveReaderPost.clearIfActive(
+        postId = observableActiveReaderPost.activePostId.value,
+        exitedReadPostIds = openedIds - unpinnedIds,
+      )
+      if (
+        hasSwipedFromInitialPost &&
+          canPublishSelectedPost() &&
+          activePostId !in unpinnedIds &&
+          activePostId.isNotBlank() &&
+          lastPublishedPostId != activePostId
+      ) {
         observableSelectedPost.updateSelectedPost(index = activePostIndex, postId = activePostId)
+        lastPublishedPostId = activePostId
       }
     }
 
-    val openedIds = _openedPostItems.value - markedUnreadPostIds
     if (openedIds.isNotEmpty()) {
       exitScope.launch { markOpenedPostsAsRead(openedIds) }
     }

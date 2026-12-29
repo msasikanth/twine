@@ -66,53 +66,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private const val DOCK_MODE_IDLE = 0
-private const val DOCK_MODE_DRAGGING = 1
-private const val DOCK_MODE_SNAPPING = 2
-
-private val OverlayBackgroundColor = Color(0xCC121212)
-private val OverlayBorderColor = Color.White.copy(alpha = 0.16f)
-private val FpsGoodColor = Color(0xFF4CAF50)
-private val FpsWarningColor = Color(0xFFFFB300)
-private val FpsPoorColor = Color(0xFFEF5350)
-private val OverlayMultiLineShape = RoundedCornerShape(12.dp)
-private val FpsReadoutMinWidth = 128.dp
-private val FpsTextStyle =
-  TextStyle(
-    color = Color.White,
-    fontSize = 11.sp,
-    fontWeight = FontWeight.SemiBold,
-    fontFamily = FontFamily.Monospace,
-    fontFeatureSettings = "tnum",
-  )
-private val WindowSizeTextStyle =
-  TextStyle(
-    color = Color.White.copy(alpha = 0.85f),
-    fontSize = 10.sp,
-    fontFamily = FontFamily.Monospace,
-    fontFeatureSettings = "tnum",
-  )
-
-private class OverlayDockState {
-  var containerWidth: Int = 0
-  var containerHeight: Int = 0
-  var pillWidth: Int = 0
-  var pillHeight: Int = 0
-  var isDockedRight: Boolean = true
-  var hasMovedY: Boolean = false
-  var snapJob: Job? = null
-  val mode = mutableIntStateOf(DOCK_MODE_IDLE)
-  val dragOffsetX = mutableFloatStateOf(0f)
-  val dragOffsetY = mutableFloatStateOf(0f)
-  val snapOffsetX = Animatable(0f)
-}
-
-@Immutable
-private data class FpsDisplayState(
-  val text: String = "-- FPS",
-  val status: FpsStatus = FpsStatus.Good,
-)
-
 @Composable
 internal fun DebugPerformanceOverlay(
   showFps: Boolean,
@@ -327,3 +280,49 @@ private fun WindowSizeReadout() {
     maxLines = 1,
   )
 }
+
+private class OverlayDockState {
+  var containerWidth: Int = 0
+  var containerHeight: Int = 0
+  var pillWidth: Int = 0
+  var pillHeight: Int = 0
+  var isDockedRight: Boolean = true
+  var hasMovedY: Boolean = false
+  var snapJob: Job? = null
+  val mode = mutableIntStateOf(DOCK_MODE_IDLE)
+  val dragOffsetX = mutableFloatStateOf(0f)
+  val dragOffsetY = mutableFloatStateOf(0f)
+  val snapOffsetX = Animatable(0f)
+}
+
+@Immutable
+private data class FpsDisplayState(
+  val text: String = "-- FPS",
+  val status: FpsStatus = FpsStatus.Good,
+)
+
+private const val DOCK_MODE_IDLE = 0
+private const val DOCK_MODE_DRAGGING = 1
+private const val DOCK_MODE_SNAPPING = 2
+private val OverlayBackgroundColor = Color(0xCC121212)
+private val OverlayBorderColor = Color.White.copy(alpha = 0.16f)
+private val FpsGoodColor = Color(0xFF4CAF50)
+private val FpsWarningColor = Color(0xFFFFB300)
+private val FpsPoorColor = Color(0xFFEF5350)
+private val OverlayMultiLineShape = RoundedCornerShape(12.dp)
+private val FpsReadoutMinWidth = 128.dp
+private val FpsTextStyle =
+  TextStyle(
+    color = Color.White,
+    fontSize = 11.sp,
+    fontWeight = FontWeight.SemiBold,
+    fontFamily = FontFamily.Monospace,
+    fontFeatureSettings = "tnum",
+  )
+private val WindowSizeTextStyle =
+  TextStyle(
+    color = Color.White.copy(alpha = 0.85f),
+    fontSize = 10.sp,
+    fontFamily = FontFamily.Monospace,
+    fontFeatureSettings = "tnum",
+  )

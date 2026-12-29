@@ -23,15 +23,20 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
+import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.logging.CrashReporter
 import java.time.Duration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 class CloudSyncWorker(
   context: Context,
   workerParameters: WorkerParameters,
   private val syncCoordinator: SyncCoordinator,
+  private val settingsRepository: SettingsRepository,
+  private val userRepository: UserRepository,
 ) : CoroutineWorker(context, workerParameters) {
 
   companion object Companion {
@@ -53,6 +58,15 @@ class CloudSyncWorker(
 
   override suspend fun doWork(): Result {
     return try {
+      val autoSyncEnabled = settingsRepository.enableAutoSync.first()
+      if (!autoSyncEnabled) {
+        return Result.success()
+      }
+      val user = userRepository.currentUser()
+      val hasCloudAccount = user != null && user.token.isNotBlank()
+      if (!hasCloudAccount) {
+        return Result.success()
+      }
       syncCoordinator.push()
       Result.success()
     } catch (e: CancellationException) {

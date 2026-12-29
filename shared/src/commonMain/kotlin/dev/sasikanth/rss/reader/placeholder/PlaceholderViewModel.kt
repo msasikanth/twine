@@ -21,9 +21,10 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,7 +38,8 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class PlaceholderViewModel(
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val sourceRepository: SourceRepository,
   private val settingsRepository: SettingsRepository,
   private val observableActiveSource: ObservableActiveSource,
   private val refreshPolicy: RefreshPolicy,
@@ -79,7 +81,7 @@ class PlaceholderViewModel(
     val postsAfter = PostsFilterUtils.postsThresholdTime(postsType, lastRefreshedAt)
 
     val source =
-      rssRepository
+      sourceRepository
         .source(
           id = defaultSourceId,
           postsAfter = postsAfter,
@@ -95,7 +97,7 @@ class PlaceholderViewModel(
   }
 
   private suspend fun numberOfFeeds(): Long? {
-    return rssRepository.numberOfFeeds().firstOrNull()
+    return feedRepository.numberOfFeeds().firstOrNull()
   }
 
   fun markNavigateToHomeAsDone() {

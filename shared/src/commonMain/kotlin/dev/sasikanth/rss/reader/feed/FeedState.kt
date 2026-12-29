@@ -42,6 +42,8 @@ data class FeedState(
   val isUpdatingUrl: Boolean = false,
   val urlUpdateError: FeedUrlUpdateError? = null,
   val urlUpdatedEventId: Int = 0,
+  val activeContentFiltersCount: Int = 0,
+  val scopedContentFiltersCount: Int = 0,
 ) {
 
   val canEditFeedUrl: Boolean

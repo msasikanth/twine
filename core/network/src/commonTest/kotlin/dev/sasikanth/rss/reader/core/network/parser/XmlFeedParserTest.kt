@@ -718,6 +718,7 @@ class XmlFeedParserTest {
                 isDateParsedCorrectly = true,
                 audioUrl = null,
                 authors = listOf("Google Developers"),
+                guid = "yt:video:2QpWq3iQdC4",
               )
             )
             .asFlow(),
@@ -757,6 +758,7 @@ class XmlFeedParserTest {
                 isDateParsedCorrectly = true,
                 audioUrl = null,
                 authors = listOf("Google Developers"),
+                guid = "yt:video:2QpWq3iQdC4",
               )
             )
             .asFlow(),

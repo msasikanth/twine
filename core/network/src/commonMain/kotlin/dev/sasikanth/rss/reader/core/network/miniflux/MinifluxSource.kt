@@ -31,6 +31,7 @@ import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissi
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.resources.delete
@@ -70,6 +71,12 @@ class MinifluxSource(
   private val defaultHttpClient by lazy {
     appHttpClient.config {
       followRedirects = true
+
+      install(HttpTimeout) {
+        requestTimeoutMillis = 60_000
+        socketTimeoutMillis = 60_000
+        connectTimeoutMillis = 15_000
+      }
 
       install(ContentNegotiation) {
         json(
@@ -149,6 +156,8 @@ class MinifluxSource(
         } else {
           null
         }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Logger.e(e) { "Failed to fetch icon for feed: $feedId" }
         null
@@ -161,10 +170,13 @@ class MinifluxSource(
     limit: Int? = null,
     offset: Int? = null,
     after: Long? = null,
+    changedAfter: Long? = null,
     beforeEntryId: Long? = null,
     afterEntryId: Long? = null,
     starred: Boolean? = null,
     feedId: Long? = null,
+    order: String = "published_at",
+    direction: String = "desc",
   ): MinifluxEntriesPayload {
     return withContext(dispatchersProvider.io) {
       if (feedId == null) {
@@ -175,11 +187,12 @@ class MinifluxSource(
               limit = limit,
               offset = offset,
               after = after,
+              changedAfter = changedAfter,
               beforeEntryId = beforeEntryId,
               afterEntryId = afterEntryId,
               starred = starred?.toString(),
-              order = "published_at",
-              direction = "desc",
+              order = order,
+              direction = direction,
             )
           )
           .body<MinifluxEntriesPayload>()
@@ -195,8 +208,8 @@ class MinifluxSource(
               beforeEntryId = beforeEntryId,
               afterEntryId = afterEntryId,
               starred = starred?.toString(),
-              order = "published_at",
-              direction = "desc",
+              order = order,
+              direction = direction,
             )
           )
           .body<MinifluxEntriesPayload>()
@@ -308,6 +321,8 @@ class MinifluxSource(
       ids.forEach { entryId ->
         try {
           authenticatedHttpClient().put(MinifluxApi.ToggleEntryBookmark(entryId = entryId))
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "Failed to add bookmark for entry: $entryId" }
           throw e
@@ -321,6 +336,8 @@ class MinifluxSource(
       ids.forEach { entryId ->
         try {
           authenticatedHttpClient().put(MinifluxApi.ToggleEntryBookmark(entryId = entryId))
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           Logger.e(e) { "Failed to remove bookmark for entry: $entryId" }
           throw e

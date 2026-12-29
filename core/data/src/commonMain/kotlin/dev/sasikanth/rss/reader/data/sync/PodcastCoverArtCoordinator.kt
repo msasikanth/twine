@@ -18,7 +18,7 @@
 package dev.sasikanth.rss.reader.data.sync
 
 import dev.sasikanth.rss.reader.core.network.fetcher.PodcastArtworkEnricher
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
@@ -39,18 +39,18 @@ import me.tatarka.inject.annotations.Inject
 @AppScope
 class PodcastCoverArtCoordinator(
   private val podcastArtworkEnricher: PodcastArtworkEnricher,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
   private val dispatchersProvider: DispatchersProvider,
 ) {
 
   internal constructor(
     podcastArtworkEnricher: PodcastArtworkEnricher,
-    rssRepository: RssRepository,
+    feedRepository: FeedRepository,
     dispatchersProvider: DispatchersProvider,
     clock: Clock,
   ) : this(
     podcastArtworkEnricher = podcastArtworkEnricher,
-    rssRepository = rssRepository,
+    feedRepository = feedRepository,
     dispatchersProvider = dispatchersProvider,
   ) {
     this.clock = clock
@@ -93,7 +93,7 @@ class PodcastCoverArtCoordinator(
     val activeDeferred = leaderDeferred!!
     return try {
       val existingCoverArt =
-        withContext(dispatchersProvider.databaseRead) { rssRepository.feed(feedId)?.coverArtUrl }
+        withContext(dispatchersProvider.databaseRead) { feedRepository.feed(feedId)?.coverArtUrl }
       if (!existingCoverArt.isNullOrBlank()) {
         activeDeferred.complete(existingCoverArt)
         return existingCoverArt
@@ -101,7 +101,7 @@ class PodcastCoverArtCoordinator(
 
       val fetchedCoverArt = podcastArtworkEnricher.fetchCoverArtUrl(feedLink)
       if (!fetchedCoverArt.isNullOrBlank()) {
-        rssRepository.updateFeedCoverArt(feedId = feedId, coverArtUrl = fetchedCoverArt)
+        feedRepository.updateFeedCoverArt(feedId = feedId, coverArtUrl = fetchedCoverArt)
         stateMutex.withLock { failedAttempts.remove(feedId) }
         activeDeferred.complete(fetchedCoverArt)
         fetchedCoverArt
@@ -131,7 +131,7 @@ class PodcastCoverArtCoordinator(
   suspend fun enrichAudioFeedsMissingCoverArt(limit: Int = 10) {
     if (limit <= 0) return
 
-    val feedsMissingArt = rssRepository.audioFeedsMissingCoverArt(limit = limit.toLong())
+    val feedsMissingArt = feedRepository.audioFeedsMissingCoverArt(limit = limit.toLong())
     if (feedsMissingArt.isEmpty()) return
 
     coroutineScope {

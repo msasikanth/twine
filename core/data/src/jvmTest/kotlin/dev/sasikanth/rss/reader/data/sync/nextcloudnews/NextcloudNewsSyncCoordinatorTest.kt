@@ -44,10 +44,11 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
-import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.database.User as DbUser
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
@@ -56,13 +57,11 @@ import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.NoopWidgetUpdater
 import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.repository.SyncRepository
+import dev.sasikanth.rss.reader.data.repository.TestRepositories
 import dev.sasikanth.rss.reader.data.sync.SyncState
-import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -82,6 +81,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -123,9 +123,18 @@ class NextcloudNewsSyncCoordinatorTest {
     val recordedActions = mutableListOf<String>()
     val updatedItemsRequests = mutableListOf<Long>()
     val feedItemRequests = mutableListOf<Triple<Long, Long, Boolean>>()
+    val allItemRequests = mutableListOf<Triple<Int, Long, Boolean>>()
+    val starredItemRequests = mutableListOf<Long>()
+    val unreadItemRequests = mutableListOf<Long>()
+    val externalArticleRequests = mutableListOf<String>()
     var currentTimestampSeconds = 1_700_000_000L
 
     fun handle(method: HttpMethod, url: String, body: String?): Pair<HttpStatusCode, String> {
+      if (!url.startsWith("https://cloud.example.com")) {
+        externalArticleRequests += url
+        return HttpStatusCode.OK to
+          "<html><body><article><p>Fetched full article for $url</p></article></body></html>"
+      }
       val path = url.substringBefore('?')
       val queryParams =
         url
@@ -293,6 +302,12 @@ class NextcloudNewsSyncCoordinatorTest {
           val oldestFirst = queryParams["oldestFirst"]?.toBooleanStrictOrNull() ?: false
           if (type == NextcloudNewsSource.LIST_TYPE_FEED) {
             feedItemRequests += Triple(id, offset, oldestFirst)
+          } else if (type == NextcloudNewsSource.LIST_TYPE_ALL) {
+            allItemRequests += Triple(batchSize, offset, oldestFirst)
+          } else if (type == NextcloudNewsSource.LIST_TYPE_STARRED) {
+            starredItemRequests += offset
+          } else if (type == NextcloudNewsSource.LIST_TYPE_UNREAD) {
+            unreadItemRequests += offset
           }
           val activeFeedIds = feeds.map { it.id }.toSet()
           var filtered = items.filter { it.feedId in activeFeedIds }
@@ -389,8 +404,15 @@ class NextcloudNewsSyncCoordinatorTest {
 
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
-  private lateinit var rssRepository: RssRepository
+  private lateinit var feedRepository: FeedRepository
+  private lateinit var feedGroupRepository: FeedGroupRepository
+  private lateinit var sourceRepository: SourceRepository
+  private lateinit var postRepository: PostRepository
+  private lateinit var bookmarkRepository: BookmarkRepository
+  private lateinit var syncRepository: SyncRepository
+  private lateinit var settingsRepository: SettingsRepository
   private lateinit var refreshPolicy: RefreshPolicy
+  private lateinit var dataStore: InMemoryPreferencesDataStore
   private lateinit var server: FakeNextcloudNewsServer
   private lateinit var coordinator: NextcloudNewsSyncCoordinator
 
@@ -425,6 +447,7 @@ class NextcloudNewsSyncCoordinatorTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -434,6 +457,7 @@ class NextcloudNewsSyncCoordinatorTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -452,62 +476,30 @@ class NextcloudNewsSyncCoordinatorTest {
             updatedAtAdapter = dateAdapter,
             lastUsedAtAdapter = dateAdapter,
           ),
+        postHighlightAdapter =
+          PostHighlight.Adapter(
+            colorAdapter = EnumColumnAdapter(),
+            contentSourceAdapter = EnumColumnAdapter(),
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+          ),
+        postNoteAdapter =
+          PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
 
-    val readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider)
-    rssRepository =
-      RssRepository(
-        transactionRunner = TransactionRunner(database),
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        postContentQueries = database.postContentQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupQueries = database.feedGroupQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        appConfigQueries = database.appConfigQueries,
-        readingHistoryQueries = database.readingHistoryQueries,
-        savedSearchQueries = database.savedSearchQueries,
-        readingTimeCalculator = readingTimeCalculator,
-        widgetUpdater = NoopWidgetUpdater,
+    val testRepositories =
+      TestRepositories(
+        driver = driver,
+        database = database,
         dispatchersProvider = dispatchersProvider,
-        bookmarkRepository =
-          BookmarkRepository(
-            database.bookmarkQueries,
-            database.postQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        readingHistoryRepository =
-          ReadingHistoryRepository(database.readingHistoryQueries, dispatchersProvider),
-        feedGroupRepository =
-          FeedGroupRepository(
-            database.feedGroupQueries,
-            database.feedGroupFeedQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        sourceRepository = SourceRepository(database.sourceQueries, dispatchersProvider),
-        feedRepository =
-          FeedRepository(
-            database.feedQueries,
-            database.feedSearchFTSQueries,
-            TransactionRunner(database),
-            dispatchersProvider,
-          ),
-        postRepository = PostRepository(database.postQueries, dispatchersProvider),
-        syncRepository =
-          SyncRepository(
-            feedQueries = database.feedQueries,
-            postQueries = database.postQueries,
-            blockedWordsQueries = database.blockedWordsQueries,
-            transactionRunner = TransactionRunner(database),
-            widgetUpdater = NoopWidgetUpdater,
-            dispatchersProvider = dispatchersProvider,
-          ),
       )
+    val readingTimeCalculator = testRepositories.readingTimeCalculator
+    feedRepository = testRepositories.feedRepository
+    feedGroupRepository = testRepositories.feedGroupRepository
+    sourceRepository = testRepositories.sourceRepository
+    postRepository = testRepositories.postRepository
+    bookmarkRepository = testRepositories.bookmarkRepository
+    syncRepository = testRepositories.syncRepository
 
     val appInfo =
       AppInfo(
@@ -519,8 +511,8 @@ class NextcloudNewsSyncCoordinatorTest {
         cachePath = { "" },
         platform = AppPlatform.Desktop,
       )
-    val dataStore = InMemoryPreferencesDataStore()
-    val settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
+    dataStore = InMemoryPreferencesDataStore()
+    settingsRepository = SettingsRepository(dataStore = dataStore, appInfo = appInfo)
     refreshPolicy = RefreshPolicy(dataStore = dataStore)
 
     server = FakeNextcloudNewsServer()
@@ -572,7 +564,13 @@ class NextcloudNewsSyncCoordinatorTest {
     coordinator =
       NextcloudNewsSyncCoordinator(
         nextcloudNewsSource = nextcloudNewsSource,
-        rssRepository = rssRepository,
+        feedRepository = feedRepository,
+        feedGroupRepository = feedGroupRepository,
+        sourceRepository = sourceRepository,
+        postRepository = postRepository,
+        bookmarkRepository = bookmarkRepository,
+        syncRepository = syncRepository,
+        databaseMaintenanceRepository = testRepositories.databaseMaintenanceRepository,
         dispatchersProvider = dispatchersProvider,
         articleHtmlParser = ArticleHtmlParser(),
         refreshPolicy = refreshPolicy,
@@ -614,7 +612,8 @@ class NextcloudNewsSyncCoordinatorTest {
         lastUpdateError = "HTTP 502 Bad Gateway",
       )
 
-    // 510 items in feed 1 to exercise descending multi-page pagination (batchSize = 500)
+    // 510 items in feed 1 to exercise descending multi-page pagination (batchSize = 200)
+    settingsRepository.toggleDownloadFullContent(true)
     for (i in 1..510) {
       server.items +=
         NextcloudNewsItem(
@@ -666,11 +665,18 @@ class NextcloudNewsSyncCoordinatorTest {
       )
 
     val success = coordinator.pull()
+    assertTrue(success)
+    assertTrue(server.feedItemRequests.isEmpty())
+    assertTrue(server.starredItemRequests.isEmpty())
+    assertTrue(server.unreadItemRequests.isEmpty())
+    assertEquals(emptyList(), server.externalArticleRequests)
+    assertEquals(3, server.allItemRequests.size)
+    assertTrue(server.allItemRequests.all { it.first == 200 && !it.third })
 
     assertTrue(success)
     assertEquals(SyncState.Complete, coordinator.syncState.value)
 
-    val localGroups = rssRepository.allFeedGroupsBlocking()
+    val localGroups = feedGroupRepository.allFeedGroupsBlocking()
     assertEquals(2, localGroups.size)
     val techGroup = localGroups.first { it.name == "Tech" }
     val emptyGroup = localGroups.first { it.name == "Empty Folder" }
@@ -678,7 +684,7 @@ class NextcloudNewsSyncCoordinatorTest {
     assertEquals("11", emptyGroup.remoteId)
     assertTrue(emptyGroup.feedIds.isEmpty())
 
-    val localFeeds = rssRepository.allFeedsBlocking()
+    val localFeeds = feedRepository.allFeedsBlocking()
     assertEquals(2, localFeeds.size)
     val feed1 = localFeeds.first { it.remoteId == "1" }
     val feed2 = localFeeds.first { it.remoteId == "2" }
@@ -686,13 +692,13 @@ class NextcloudNewsSyncCoordinatorTest {
     assertEquals("https://tech.example.com/icon.png", feed1.icon)
     assertEquals("", feed2.homepageLink)
 
-    val healthItems = rssRepository.feedsWithHealthMetrics().first()
+    val healthItems = feedRepository.feedsWithHealthMetrics().first()
     val feed2Health = healthItems.first { it.id == feed2.id }
     assertEquals(4L, feed2Health.consecutiveFetchErrors)
     assertEquals("HTTP 502 Bad Gateway", feed2Health.lastFetchErrorMessage)
     assertEquals(FeedHealthStatus.Issues, feed2Health.status)
 
-    val posts = rssRepository.postsWithRemoteIdPaged(limit = 1000L, offset = 0L)
+    val posts = syncRepository.postsWithRemoteIdPaged(limit = 1000L, offset = 0L)
     assertEquals(512, posts.size)
 
     val post510 = posts.first { it.remoteId == "510" }
@@ -803,19 +809,19 @@ class NextcloudNewsSyncCoordinatorTest {
     assertEquals(1, server.updatedItemsRequests.size)
     assertTrue(server.updatedItemsRequests.single() < 10_000_000_000L)
 
-    val feeds = rssRepository.allFeedsBlocking()
+    val feeds = feedRepository.allFeedsBlocking()
     assertEquals(setOf("1", "3"), feeds.map { it.remoteId }.toSet())
     val feedA = feeds.first { it.remoteId == "1" }
     assertEquals("Feed A Renamed", feedA.name)
 
-    val groups = rssRepository.allFeedGroupsBlocking().filter { !it.isDeleted }
+    val groups = feedGroupRepository.allFeedGroupsBlocking().filter { !it.isDeleted }
     assertEquals(listOf("Science"), groups.map { it.name })
     assertEquals(
       setOf(feedA.id, feeds.first { it.remoteId == "3" }.id),
       groups.single().feedIds.toSet(),
     )
 
-    val posts = rssRepository.postsWithRemoteIdPaged(limit = 100L, offset = 0L)
+    val posts = syncRepository.postsWithRemoteIdPaged(limit = 100L, offset = 0L)
     assertEquals(setOf("1", "2", "3"), posts.map { it.remoteId }.toSet())
     val post1 = posts.first { it.remoteId == "1" }
     assertTrue(post1.read)
@@ -864,13 +870,13 @@ class NextcloudNewsSyncCoordinatorTest {
     Thread.sleep(5)
 
     // 1. Push read/unread and bookmark/unbookmark status changes
-    val posts = rssRepository.postsWithRemoteIdPaged(limit = 100L, offset = 0L)
+    val posts = syncRepository.postsWithRemoteIdPaged(limit = 100L, offset = 0L)
     val post50 = posts.first { it.remoteId == "50" }
     val post51 = posts.first { it.remoteId == "51" }
-    rssRepository.updatePostReadStatus(setOf(post50.id), read = true, recordHistory = true)
-    rssRepository.updateBookmarkStatus(setOf(post50.id), bookmarked = true)
-    rssRepository.updatePostReadStatus(setOf(post51.id), read = false, recordHistory = false)
-    rssRepository.updateBookmarkStatus(setOf(post51.id), bookmarked = false)
+    postRepository.updatePostReadStatus(setOf(post50.id), read = true, recordHistory = true)
+    bookmarkRepository.updateBookmarkStatus(setOf(post50.id), bookmarked = true)
+    postRepository.updatePostReadStatus(setOf(post51.id), read = false, recordHistory = false)
+    bookmarkRepository.updateBookmarkStatus(setOf(post51.id), bookmarked = false)
 
     assertTrue(coordinator.push())
     assertFalse(server.items.first { it.id == 50L }.unread)
@@ -885,7 +891,7 @@ class NextcloudNewsSyncCoordinatorTest {
     // root first!)
     server.failingFeedUrls += "https://broken.example.com/rss"
     val addedOkFeedId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         FeedPayload(
           name = "Feed Three",
           icon = "",
@@ -896,7 +902,7 @@ class NextcloudNewsSyncCoordinatorTest {
         )
       )
     val brokenFeedId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         FeedPayload(
           name = "Broken Feed",
           icon = "",
@@ -907,15 +913,15 @@ class NextcloudNewsSyncCoordinatorTest {
         )
       )
 
-    val feedOne = rssRepository.allFeedsBlocking().first { it.remoteId == "1" }
-    val feedTwo = rssRepository.allFeedsBlocking().first { it.remoteId == "2" }
-    rssRepository.updateFeedName(newFeedName = "Feed One Custom", feedId = feedOne.id)
+    val feedOne = feedRepository.allFeedsBlocking().first { it.remoteId == "1" }
+    val feedTwo = feedRepository.allFeedsBlocking().first { it.remoteId == "2" }
+    feedRepository.updateFeedName(newFeedName = "Feed One Custom", feedId = feedOne.id)
 
-    val newGroupId = rssRepository.createGroup("Local Created")
-    rssRepository.addFeedIdsToGroups(setOf(newGroupId), listOf(feedTwo.id))
+    val newGroupId = feedGroupRepository.createGroup("Local Created")
+    feedGroupRepository.addFeedIdsToGroups(setOf(newGroupId), listOf(feedTwo.id))
 
-    val initialGroup = rssRepository.allFeedGroupsBlocking().first { it.remoteId == "10" }
-    rssRepository.markSourcesAsDeleted(setOf(initialGroup))
+    val initialGroup = feedGroupRepository.allFeedGroupsBlocking().first { it.remoteId == "10" }
+    sourceRepository.markSourcesAsDeleted(setOf(initialGroup))
 
     server.recordedActions.clear()
     assertTrue(coordinator.pull())
@@ -938,7 +944,7 @@ class NextcloudNewsSyncCoordinatorTest {
       server.feeds.first { it.url == "https://three.example.com/rss" }.title,
     )
 
-    val updatedFeeds = rssRepository.allFeedsBlocking()
+    val updatedFeeds = feedRepository.allFeedsBlocking()
     assertNotNull(updatedFeeds.first { it.id == addedOkFeedId }.remoteId)
     val localBroken = updatedFeeds.first { it.id == brokenFeedId }
     assertNull(localBroken.remoteId)
@@ -947,11 +953,12 @@ class NextcloudNewsSyncCoordinatorTest {
     Thread.sleep(5)
 
     // 3. Remove Feed Two from Local Created, rename Local Created, and delete Feed Three locally
-    val refreshedGroup = rssRepository.allFeedGroupsBlocking().first { it.name == "Local Created" }
-    rssRepository.removeFeedIdsFromGroups(setOf(refreshedGroup.id), listOf(feedTwo.id))
-    rssRepository.updateGroupName(refreshedGroup.id, "Local Renamed")
+    val refreshedGroup =
+      feedGroupRepository.allFeedGroupsBlocking().first { it.name == "Local Created" }
+    feedGroupRepository.removeFeedIdsFromGroups(setOf(refreshedGroup.id), listOf(feedTwo.id))
+    feedGroupRepository.updateGroupName(refreshedGroup.id, "Local Renamed")
     val feedThree = updatedFeeds.first { it.id == addedOkFeedId }
-    rssRepository.markSourcesAsDeleted(setOf(feedThree))
+    sourceRepository.markSourcesAsDeleted(setOf(feedThree))
 
     assertTrue(coordinator.pull())
 
@@ -990,12 +997,12 @@ class NextcloudNewsSyncCoordinatorTest {
     assertTrue(coordinator.pull())
     Thread.sleep(5)
 
-    val feed1 = rssRepository.allFeedsBlocking().single()
-    val post10 = rssRepository.postsWithRemoteIdPaged(100L, 0L).first { it.remoteId == "10" }
+    val feed1 = feedRepository.allFeedsBlocking().single()
+    val post10 = syncRepository.postsWithRemoteIdPaged(100L, 0L).first { it.remoteId == "10" }
 
     // Local status change + remote new item + remote error count update + remote status update on
     // clean item 9
-    rssRepository.updatePostReadStatus(setOf(post10.id), read = true, recordHistory = true)
+    postRepository.updatePostReadStatus(setOf(post10.id), read = true, recordHistory = true)
     val recentEpoch = kotlin.time.Clock.System.now().epochSeconds
     server.feeds[0] = server.feeds[0].copy(updateErrorCount = 2, lastUpdateError = "Timeout")
     val item9Idx = server.items.indexOfFirst { it.id == 9L }
@@ -1019,13 +1026,13 @@ class NextcloudNewsSyncCoordinatorTest {
     assertTrue(Triple(1L, 10L, true) in server.feedItemRequests)
     assertFalse(server.items.first { it.id == 10L }.unread)
 
-    val posts = rssRepository.postsWithRemoteIdPaged(100L, 0L)
+    val posts = syncRepository.postsWithRemoteIdPaged(100L, 0L)
     assertEquals(setOf("9", "10", "11"), posts.map { it.remoteId }.toSet())
     val syncedPost9 = posts.first { it.remoteId == "9" }
     assertTrue(syncedPost9.bookmarked)
     assertTrue(syncedPost9.read)
 
-    val health = rssRepository.feedsWithHealthMetrics().first().single()
+    val health = feedRepository.feedsWithHealthMetrics().first().single()
     assertEquals(2L, health.consecutiveFetchErrors)
     assertEquals("Timeout", health.lastFetchErrorMessage)
 
@@ -1034,7 +1041,7 @@ class NextcloudNewsSyncCoordinatorTest {
     server.feeds +=
       NextcloudNewsFeed(id = 2L, url = "https://two.example.com/rss", title = "Feed Two")
     val unsyncedLocalId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         FeedPayload(
           name = "Unsynced",
           icon = "",
@@ -1045,7 +1052,214 @@ class NextcloudNewsSyncCoordinatorTest {
         )
       )
     assertTrue(coordinator.pull(unsyncedLocalId))
-    assertNotNull(rssRepository.allFeedsBlocking().find { it.remoteId == "2" })
-    assertNotNull(rssRepository.allFeedsBlocking().find { it.id == unsyncedLocalId }?.remoteId)
+    assertNotNull(feedRepository.allFeedsBlocking().find { it.remoteId == "2" })
+    assertNotNull(feedRepository.allFeedsBlocking().find { it.id == unsyncedLocalId }?.remoteId)
+  }
+
+  @Test
+  fun incrementalSyncHealsDriftOnMissingFullStatusSyncAndManualPull() = runTest {
+    server.folders += NextcloudNewsFolder(id = 1L, name = "Tech")
+    server.feeds +=
+      NextcloudNewsFeed(
+        id = 1L,
+        url = "https://tech.example.com/rss",
+        title = "Tech",
+        folderId = 1L,
+      )
+    server.items +=
+      NextcloudNewsItem(
+        id = 1L,
+        guid = "g1",
+        url = "https://tech.example.com/1",
+        title = "One",
+        pubDate = 1_700_000_000L,
+        feedId = 1L,
+        unread = false,
+        starred = false,
+        lastModified = 1_700_000_000L,
+      )
+
+    assertTrue(coordinator.pull())
+    assertTrue(syncRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
+
+    // Simulate drift + missing lastFullStatusSyncAt after upgrade
+    dataStore.updateData { prefs ->
+      prefs.toMutablePreferences().apply {
+        remove(
+          androidx.datastore.preferences.core.stringPreferencesKey(
+            "pref_last_full_status_sync_time"
+          )
+        )
+      }
+    }
+    val post = syncRepository.postsWithRemoteIdPaged(10L, 0L).single()
+    val past = Instant.fromEpochMilliseconds(1_600_000_000_000L)
+    database.postQueries.updateReadStatusForPost(
+      read = 0L,
+      updatedAt = past,
+      id = post.id,
+      sourceId = post.sourceId,
+    )
+    syncRepository.updatePostSyncedAt(setOf(post.id), past)
+
+    server.unreadItemRequests.clear()
+    assertTrue(coordinator.pull(isManual = false))
+    assertTrue(syncRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
+    assertTrue(server.unreadItemRequests.isNotEmpty())
+
+    // Subsequent auto sync skips full status scan
+    server.unreadItemRequests.clear()
+    assertTrue(coordinator.pull(isManual = false))
+    assertTrue(server.unreadItemRequests.isEmpty())
+
+    // Manual pull triggers full status scan and heals server change
+    server.items[0] = server.items[0].copy(unread = true, lastModified = 1_600_000_000L)
+    server.unreadItemRequests.clear()
+    assertTrue(coordinator.pull(isManual = true))
+    assertFalse(syncRepository.postsWithRemoteIdPaged(10L, 0L).single().read)
+    assertTrue(server.unreadItemRequests.isNotEmpty())
+  }
+
+  @Test
+  fun resumedInitialSyncReconcilesSeededItemStatusesWithoutReadingHistory() = runTest {
+    server.folders += NextcloudNewsFolder(id = 1L, name = "Tech")
+    server.feeds +=
+      NextcloudNewsFeed(
+        id = 1L,
+        url = "https://tech.example.com/rss",
+        title = "Tech",
+        folderId = 1L,
+      )
+    for (id in 1..10) {
+      server.items +=
+        NextcloudNewsItem(
+          id = id.toLong(),
+          guid = "g$id",
+          url = "https://tech.example.com/$id",
+          title = "Item $id",
+          pubDate = 1_700_000_000L,
+          feedId = 1L,
+          unread = id != 6,
+          starred = id == 7,
+          lastModified = 1_700_000_000L,
+        )
+    }
+
+    // Seed partial progress (items 5..8 already stored locally, lastSyncedAt still null)
+    val feedLocalId =
+      feedRepository.upsertFeedWithPosts(
+        FeedPayload(
+          name = "Tech",
+          icon = "",
+          description = "",
+          homepageLink = "https://tech.example.com",
+          link = "https://tech.example.com/rss",
+          posts = emptyFlow(),
+        )
+      )
+    syncRepository.updateFeedRemoteId("1", feedLocalId)
+    val now = Clock.System.now()
+    for (id in 5..8) {
+      database.postQueries.upsertFeedPost(
+        id = "seed-$id",
+        sourceId = feedLocalId,
+        title = "Item $id",
+        description = "Body $id",
+        imageUrl = null,
+        audioUrl = null,
+        audioDuration = 0L,
+        postDate = now,
+        createdAt = now,
+        updatedAt = now,
+        syncedAt = now,
+        link = "https://tech.example.com/$id",
+        commentsLink = null,
+        flags = emptySet(),
+        isDateParsedCorrectly = 1L,
+        remoteId = id.toString(),
+        contentType = 0L,
+      )
+    }
+
+    assertTrue(coordinator.pull())
+
+    val postsByRemoteId =
+      syncRepository.postsWithRemoteIdPaged(limit = 50L, offset = 0L).associateBy { it.remoteId }
+    assertEquals((1..10).map { it.toString() }.toSet(), postsByRemoteId.keys)
+    assertTrue(postsByRemoteId.getValue("6").read)
+    assertTrue(postsByRemoteId.getValue("7").bookmarked)
+    assertEquals(0L, database.readingHistoryQueries.totalReadPostsCount().executeAsOne())
+  }
+
+  @Test
+  fun incrementalSyncNewFeedAndStarredBackfillDoNotPolluteReadingHistory() = runTest {
+    server.folders += NextcloudNewsFolder(id = 1L, name = "Tech")
+    server.feeds +=
+      NextcloudNewsFeed(
+        id = 1L,
+        url = "https://one.example.com/rss",
+        title = "Feed One",
+        folderId = 1L,
+      )
+    server.items +=
+      NextcloudNewsItem(
+        id = 1L,
+        guid = "g1",
+        url = "https://one.example.com/1",
+        title = "Existing Unread",
+        pubDate = 1_700_000_000L,
+        feedId = 1L,
+        unread = true,
+        starred = false,
+        lastModified = 1_700_000_000L,
+      )
+
+    assertTrue(coordinator.pull())
+    assertEquals(0L, database.readingHistoryQueries.totalReadPostsCount().executeAsOne())
+
+    // Add a new remote feed with already-read historical item, an old starred read item,
+    // and mark existing local unread item 1 as read remotely.
+    server.feeds +=
+      NextcloudNewsFeed(
+        id = 2L,
+        url = "https://two.example.com/rss",
+        title = "Feed Two",
+        folderId = 1L,
+      )
+    server.items[0] = server.items[0].copy(unread = false, lastModified = 1_600_000_000L)
+    server.items +=
+      NextcloudNewsItem(
+        id = 2L,
+        guid = "g2",
+        url = "https://two.example.com/2",
+        title = "Historical Read",
+        pubDate = 1_600_000_000L,
+        feedId = 2L,
+        unread = false,
+        starred = false,
+        lastModified = 1_600_000_000L,
+      )
+    server.items +=
+      NextcloudNewsItem(
+        id = 3L,
+        guid = "g3",
+        url = "https://one.example.com/3",
+        title = "Old Starred Read",
+        pubDate = 1_500_000_000L,
+        feedId = 1L,
+        unread = false,
+        starred = true,
+        lastModified = 1_500_000_000L,
+      )
+
+    assertTrue(coordinator.pull(isManual = true))
+
+    val postsByRemoteId =
+      syncRepository.postsWithRemoteIdPaged(limit = 50L, offset = 0L).associateBy { it.remoteId }
+    assertTrue(postsByRemoteId.getValue("1").read)
+    assertTrue(postsByRemoteId.getValue("2").read)
+    assertTrue(postsByRemoteId.getValue("3").read)
+    assertTrue(postsByRemoteId.getValue("3").bookmarked)
+    assertEquals(1L, database.readingHistoryQueries.totalReadPostsCount().executeAsOne())
   }
 }

@@ -35,7 +35,10 @@ actual class LoggingInitializer actual constructor(private val appInfo: AppInfo)
       if (appInfo.isDebugBuild) {
         listOf(platformLogWriter(NoTagFormatter))
       } else {
-        listOf(platformLogWriter(NoTagFormatter), BugsnagLogWriter(minSeverity = Severity.Warn))
+        listOf(
+          platformLogWriter(NoTagFormatter),
+          CancellationFilteringLogWriter(BugsnagLogWriter(minSeverity = Severity.Warn)),
+        )
       }
 
     Logger.setLogWriters(loggers)

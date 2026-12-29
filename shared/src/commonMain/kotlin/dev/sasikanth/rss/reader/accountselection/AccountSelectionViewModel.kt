@@ -22,7 +22,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
@@ -43,7 +42,6 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class AccountSelectionViewModel(
-  private val rssRepository: RssRepository,
   private val settingsRepository: SettingsRepository,
   private val userRepository: UserRepository,
   private val syncCoordinator: SyncCoordinator,

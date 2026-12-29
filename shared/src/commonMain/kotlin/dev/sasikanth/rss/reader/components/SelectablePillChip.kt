@@ -46,8 +46,6 @@ import androidx.compose.ui.unit.offset
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 
-private val SelectablePillShape = RoundedCornerShape(50)
-
 @Composable
 internal fun SelectablePillChip(
   selected: Boolean,
@@ -143,3 +141,5 @@ internal fun SelectablePillChip(
     }
   }
 }
+
+private val SelectablePillShape = RoundedCornerShape(50)

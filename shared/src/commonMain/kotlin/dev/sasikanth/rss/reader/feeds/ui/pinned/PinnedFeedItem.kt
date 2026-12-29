@@ -34,8 +34,6 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 
-private val PinnedFeedIconShape = SmoothRoundedCornerShape(25)
-
 @Composable
 internal fun PinnedFeedItem(
   badgeCount: Long,
@@ -88,3 +86,5 @@ internal fun PinnedFeedItem(
     }
   }
 }
+
+private val PinnedFeedIconShape = SmoothRoundedCornerShape(25)

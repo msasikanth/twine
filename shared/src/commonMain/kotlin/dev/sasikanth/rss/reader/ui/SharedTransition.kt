@@ -79,7 +79,7 @@ internal val LocalNavAnimatedContentScopeOrNull =
 internal val LocalImageSharedElementScopeKey = compositionLocalOf<String?> { null }
 
 internal val LocalPostSharedAnimatedVisibilityScope =
-  staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+  compositionLocalOf<AnimatedVisibilityScope?> { null }
 
 internal val LocalPostSharedTransitionState =
   staticCompositionLocalOf<PostSharedTransitionState?> { null }
@@ -101,6 +101,7 @@ internal fun ReaderScreenArgs.FromScreen.toSharedElementScope(): PostSharedEleme
   when (this) {
     ReaderScreenArgs.FromScreen.Home -> PostSharedElementScope.Home
     ReaderScreenArgs.FromScreen.Bookmarks -> PostSharedElementScope.Bookmarks
+    ReaderScreenArgs.FromScreen.Highlights -> null
     ReaderScreenArgs.FromScreen.Downloads -> PostSharedElementScope.Downloads
     is ReaderScreenArgs.FromScreen.Search -> PostSharedElementScope.Search
     ReaderScreenArgs.FromScreen.UnreadWidget,

@@ -34,6 +34,7 @@ data class FeedGroup(
   override val pinnedAt: Instant?,
   override val sourceType: SourceType = SourceType.FeedGroup,
   override val pinnedPosition: Double = 0.0,
+  override val position: Double = 0.0,
   override val isDeleted: Boolean = false,
   val remoteId: String? = null,
 ) : Source

@@ -26,9 +26,11 @@ import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.Query
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.cash.sqldelight.paging3.QueryPagingSource
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
+import dev.sasikanth.rss.reader.data.repository.BlockedWordsEvaluator
 import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.sync.SearchIndexBackfillCoordinator
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
@@ -102,6 +104,7 @@ class AndroidPagingAndSearchDeviceTest {
           updatedAtAdapter = dateAdapter,
           syncedAtAdapter = dateAdapter,
           flagsAdapter = PostFlagsAdapter,
+          bookmarkUpdatedAtAdapter = dateAdapter,
         ),
       feedAdapter =
         Feed.Adapter(
@@ -111,6 +114,7 @@ class AndroidPagingAndSearchDeviceTest {
           lastUpdatedAtAdapter = dateAdapter,
           lastFetchAttemptAtAdapter = dateAdapter,
           lastSuccessfulFetchAtAdapter = dateAdapter,
+          retryAfterAdapter = dateAdapter,
         ),
       feedGroupAdapter =
         FeedGroup.Adapter(
@@ -129,6 +133,15 @@ class AndroidPagingAndSearchDeviceTest {
           updatedAtAdapter = dateAdapter,
           lastUsedAtAdapter = dateAdapter,
         ),
+      postHighlightAdapter =
+        PostHighlight.Adapter(
+          colorAdapter = EnumColumnAdapter(),
+          contentSourceAdapter = EnumColumnAdapter(),
+          createdAtAdapter = dateAdapter,
+          updatedAtAdapter = dateAdapter,
+        ),
+      postNoteAdapter =
+        PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
     )
   }
 
@@ -216,10 +229,22 @@ class AndroidPagingAndSearchDeviceTest {
       postQuery.addListener(postListener)
       contentQuery.addListener(contentListener)
 
+      val blockedWordsEvaluator =
+        BlockedWordsEvaluator(
+          blockedWordsQueries = db.blockedWordsQueries,
+          postQueries = db.postQueries,
+          postSearchFTSQueries = db.postSearchFTSQueries,
+          feedGroupFeedQueries = db.feedGroupFeedQueries,
+        )
       val coordinator =
         SearchIndexBackfillCoordinator(
           postContentQueries = db.postContentQueries,
           postSearchFTSQueries = db.postSearchFTSQueries,
+          blockedWordsEvaluator = blockedWordsEvaluator,
+          widgetUpdater =
+            object : WidgetUpdater {
+              override fun updateUnreadWidget() = Unit
+            },
           transactionRunner = TransactionRunner(db),
           sqlDriver = driver,
           readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
@@ -273,7 +298,18 @@ class AndroidPagingAndSearchDeviceTest {
       //    BEFORE (SQLDelight QueryPagingSource using transacter) vs AFTER
       // (ReadOnlyQueryPagingSource)
       val groupFeedIds = (0 until 10).map { "feed-$it" }
-      val postRepository = PostRepository(db.postQueries, dispatchersProvider)
+      val postRepository =
+        PostRepository(
+          postQueries = db.postQueries,
+          postSearchFTSQueries = db.postSearchFTSQueries,
+          readingHistoryQueries = db.readingHistoryQueries,
+          transactionRunner = TransactionRunner(db),
+          widgetUpdater =
+            object : WidgetUpdater {
+              override fun updateUnreadWidget() = Unit
+            },
+          dispatchersProvider = dispatchersProvider,
+        )
 
       fun measureLoadDuringWriteHold(
         label: String,

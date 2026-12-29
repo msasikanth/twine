@@ -17,7 +17,6 @@
 
 package dev.sasikanth.rss.reader.commandpalette.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -59,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,10 +89,13 @@ import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.SavedSearch
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.feeds.ui.FeedGroupIconGrid
 import dev.sasikanth.rss.reader.resources.icons.Add
+import dev.sasikanth.rss.reader.resources.icons.ArticleShortcut
 import dev.sasikanth.rss.reader.resources.icons.Bookmark
 import dev.sasikanth.rss.reader.resources.icons.Changelog
 import dev.sasikanth.rss.reader.resources.icons.CheckCircle
@@ -106,6 +109,7 @@ import dev.sasikanth.rss.reader.resources.icons.LightAndDarkMode
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.MonitorHeart
 import dev.sasikanth.rss.reader.resources.icons.Newsstand
+import dev.sasikanth.rss.reader.resources.icons.Notes
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Play
@@ -117,13 +121,17 @@ import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
+import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
+import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
+import dev.sasikanth.rss.reader.utils.formatPrimaryShiftShortcut
 import dev.sasikanth.rss.reader.utils.formatPrimaryShortcut
 import dev.sasikanth.rss.reader.utils.matchesPrimaryShortcut
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.blockedWords
 import twine.shared.generated.resources.bookmarks
+import twine.shared.generated.resources.cdLoadFullArticle
 import twine.shared.generated.resources.commandCycleTheme
 import twine.shared.generated.resources.commandHideSidebar
 import twine.shared.generated.resources.commandPaletteClear
@@ -141,6 +149,7 @@ import twine.shared.generated.resources.commandToggleReadStatus
 import twine.shared.generated.resources.discoveryTitle
 import twine.shared.generated.resources.downloads
 import twine.shared.generated.resources.feedHealthTitle
+import twine.shared.generated.resources.highlightsTitle
 import twine.shared.generated.resources.insights
 import twine.shared.generated.resources.keyboardShortcutsAddFeed
 import twine.shared.generated.resources.keyboardShortcutsOpenInBrowser
@@ -151,22 +160,19 @@ import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.pause
 import twine.shared.generated.resources.play
 import twine.shared.generated.resources.postsSearchHint
+import twine.shared.generated.resources.readerFindInArticle
 import twine.shared.generated.resources.readerOpenCurrentEpisode
 import twine.shared.generated.resources.readerSettings
 import twine.shared.generated.resources.screenHome
 import twine.shared.generated.resources.settings
 
-private val PaletteShape = SmoothRoundedCornerShape(20.dp)
-private val PaletteRowShape = SmoothRoundedCornerShape(12.dp)
-private val ShortcutChipShape = RoundedCornerShape(6.dp)
-
 @Composable
 internal fun CommandPaletteDialog(
   dataState: CommandPaletteDataState,
   menuState: AppMenuState,
-  onCommandSelected: (AppCommand) -> Unit,
-  onSourceSelected: (Source) -> Unit,
-  onSavedSearchSelected: (SavedSearch) -> Unit,
+  onCommandSelect: (AppCommand) -> Unit,
+  onSourceSelect: (Source) -> Unit,
+  onSavedSearchSelect: (SavedSearch) -> Unit,
   onDismiss: () -> Unit,
   onToggleCommandPalette: () -> Unit = onDismiss,
 ) {
@@ -228,11 +234,11 @@ internal fun CommandPaletteDialog(
 
   val executeEntry: (CommandPaletteEntry) -> Unit = { entry ->
     when (entry) {
-      is CommandPaletteEntry.Destination -> onCommandSelected(entry.command)
-      is CommandPaletteEntry.Action -> onCommandSelected(entry.command)
-      is CommandPaletteEntry.SavedSearchEntry -> onSavedSearchSelected(entry.savedSearch)
-      is CommandPaletteEntry.FeedGroupEntry -> onSourceSelected(entry.group)
-      is CommandPaletteEntry.FeedEntry -> onSourceSelected(entry.feed)
+      is CommandPaletteEntry.Destination -> onCommandSelect(entry.command)
+      is CommandPaletteEntry.Action -> onCommandSelect(entry.command)
+      is CommandPaletteEntry.SavedSearchEntry -> onSavedSearchSelect(entry.savedSearch)
+      is CommandPaletteEntry.FeedGroupEntry -> onSourceSelect(entry.group)
+      is CommandPaletteEntry.FeedEntry -> onSourceSelect(entry.feed)
     }
   }
 
@@ -292,12 +298,19 @@ internal fun CommandPaletteDialog(
           },
       contentAlignment = Alignment.TopCenter,
     ) {
+      val outlineColor = colorScheme.outlineVariant
+      val isDark = AppTheme.isDark
       Surface(
         modifier =
           Modifier.padding(top = 72.dp, bottom = 24.dp, start = 16.dp, end = 16.dp)
             .widthIn(max = 580.dp)
             .fillMaxWidth()
             .heightIn(max = 520.dp)
+            .floatingBorderOuterShadow(
+              shape = PaletteShape,
+              isDarkTheme = isDark,
+              colorProvider = { outlineColor },
+            )
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
@@ -308,9 +321,16 @@ internal fun CommandPaletteDialog(
         contentColor = colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 16.dp,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
       ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .floatingBorderInnerShadow(
+                shape = PaletteShape,
+                isDarkTheme = isDark,
+                colorProvider = { outlineColor },
+              )
+        ) {
           Row(
             modifier =
               Modifier.fillMaxWidth()
@@ -385,7 +405,13 @@ internal fun CommandPaletteDialog(
               )
             }
           } else {
-            Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            val scrollbarHoverState = rememberScrollbarHoverState()
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .weight(1f, fill = false)
+                  .trackScrollbarHover(scrollbarHoverState)
+            ) {
               LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxWidth(),
@@ -427,6 +453,7 @@ internal fun CommandPaletteDialog(
 
               VerticalScrollbar(
                 listState = listState,
+                hoverState = scrollbarHoverState,
                 modifier =
                   Modifier.align(Alignment.CenterEnd)
                     .fillMaxHeight()
@@ -450,10 +477,11 @@ private fun CommandPaletteRow(
   val colorScheme = AppTheme.colorScheme
   val interactionSource = remember { MutableInteractionSource() }
   val isHovered by interactionSource.collectIsHoveredAsState()
+  val currentOnHover by rememberUpdatedState(onHover)
 
   LaunchedEffect(isHovered) {
     if (isHovered) {
-      onHover()
+      currentOnHover()
     }
   }
 
@@ -575,6 +603,7 @@ private fun rememberStaticCommandPaletteEntries(
   val searchLabel = stringResource(Res.string.postsSearchHint)
   val discoveryLabel = stringResource(Res.string.discoveryTitle)
   val bookmarksLabel = stringResource(Res.string.bookmarks)
+  val highlightsLabel = stringResource(Res.string.highlightsTitle)
   val downloadsLabel = stringResource(Res.string.downloads)
   val insightsLabel = stringResource(Res.string.insights)
   val settingsLabel = stringResource(Res.string.settings)
@@ -599,6 +628,8 @@ private fun rememberStaticCommandPaletteEntries(
   val toggleReadLabel = stringResource(Res.string.commandToggleReadStatus)
   val openInBrowserLabel = stringResource(Res.string.keyboardShortcutsOpenInBrowser)
   val readerSettingsLabel = stringResource(Res.string.readerSettings)
+  val toggleFullArticleLabel = stringResource(Res.string.cdLoadFullArticle)
+  val findInArticleLabel = stringResource(Res.string.readerFindInArticle)
 
   return remember(
     menuState.isSideNavigationAvailable,
@@ -611,6 +642,7 @@ private fun rememberStaticCommandPaletteEntries(
     searchLabel,
     discoveryLabel,
     bookmarksLabel,
+    highlightsLabel,
     downloadsLabel,
     insightsLabel,
     settingsLabel,
@@ -630,6 +662,8 @@ private fun rememberStaticCommandPaletteEntries(
     toggleReadLabel,
     openInBrowserLabel,
     readerSettingsLabel,
+    toggleFullArticleLabel,
+    findInArticleLabel,
   ) {
     buildList {
       add(
@@ -647,7 +681,7 @@ private fun rememberStaticCommandPaletteEntries(
           icon = TwineIcons.Search,
           title = searchLabel,
           keywords = listOf("find", "articles"),
-          shortcutLabel = formatPrimaryShortcut("F"),
+          shortcutLabel = formatPrimaryShiftShortcut("F"),
         )
       )
       add(
@@ -666,6 +700,14 @@ private fun rememberStaticCommandPaletteEntries(
           title = bookmarksLabel,
           keywords = listOf("saved", "starred", "favorites"),
           shortcutLabel = formatPrimaryShortcut("3"),
+        )
+      )
+      add(
+        CommandPaletteEntry.Destination(
+          command = AppCommand.GoHighlights,
+          icon = TwineIcons.Notes,
+          title = highlightsLabel,
+          keywords = listOf("notes", "annotations", "quotes", "export"),
         )
       )
       add(
@@ -786,6 +828,24 @@ private fun rememberStaticCommandPaletteEntries(
             shortcutLabel = "S",
           )
         )
+        add(
+          CommandPaletteEntry.Action(
+            command = AppCommand.ReaderToggleFullArticle,
+            icon = TwineIcons.ArticleShortcut,
+            title = toggleFullArticleLabel,
+            keywords = listOf("full", "article", "reader", "content", "fetch"),
+            shortcutLabel = "F",
+          )
+        )
+        add(
+          CommandPaletteEntry.Action(
+            command = AppCommand.ReaderFindInArticle,
+            icon = TwineIcons.Search,
+            title = findInArticleLabel,
+            keywords = listOf("find", "search", "article", "page"),
+            shortcutLabel = formatPrimaryShortcut("F"),
+          )
+        )
       }
       if (menuState.hasActiveAudio) {
         add(
@@ -843,3 +903,7 @@ private fun rememberStaticCommandPaletteEntries(
     }
   }
 }
+
+private val PaletteShape = SmoothRoundedCornerShape(20.dp)
+private val PaletteRowShape = SmoothRoundedCornerShape(12.dp)
+private val ShortcutChipShape = RoundedCornerShape(6.dp)

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.ShapeDefaults
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
@@ -400,5 +401,43 @@ class SmoothRoundedCornerShapeTest {
     radius = 80.dp
     val clamped = assertIs<Outline.Rounded>(shape.createOutline(size, LayoutDirection.Ltr, density))
     assertEquals(30f, clamped.roundRect.topLeftCornerRadius.x, 1e-3f)
+  }
+
+  @Test
+  fun buildSmoothRectPolygonWithRectRoundsOnlyRequestedCorners() {
+    val rect = Rect(left = 10f, top = 20f, right = 130f, bottom = 52f)
+
+    val startRounded =
+      buildSmoothRectPolygon(rect = rect, topLeftRadiusPx = 12f, bottomLeftRadiusPx = 12f)
+    val startBounds = startRounded.calculateBounds()
+    assertEquals(rect.left, startBounds[0], 0.5f)
+    assertEquals(rect.top, startBounds[1], 0.5f)
+    assertEquals(rect.right, startBounds[2], 0.5f)
+    assertEquals(rect.bottom, startBounds[3], 0.5f)
+    assertTrue(startRounded.minDistanceToContour(rect.left, rect.top) > 2f)
+    assertTrue(startRounded.minDistanceToContour(rect.left, rect.bottom) > 2f)
+    assertTrue(startRounded.minDistanceToContour(rect.right, rect.top) < 0.1f)
+    assertTrue(startRounded.minDistanceToContour(rect.right, rect.bottom) < 0.1f)
+
+    val endRounded =
+      buildSmoothRectPolygon(rect = rect, topRightRadiusPx = 12f, bottomRightRadiusPx = 12f)
+    assertTrue(endRounded.minDistanceToContour(rect.left, rect.top) < 0.1f)
+    assertTrue(endRounded.minDistanceToContour(rect.left, rect.bottom) < 0.1f)
+    assertTrue(endRounded.minDistanceToContour(rect.right, rect.top) > 2f)
+    assertTrue(endRounded.minDistanceToContour(rect.right, rect.bottom) > 2f)
+
+    val clamped =
+      buildSmoothRectPolygon(
+        rect = Rect(left = 0f, top = 0f, right = 20f, bottom = 16f),
+        topLeftRadiusPx = 40f,
+        topRightRadiusPx = 40f,
+        bottomRightRadiusPx = 40f,
+        bottomLeftRadiusPx = 40f,
+      )
+    val clampedBounds = clamped.calculateBounds()
+    assertTrue(clampedBounds[0] >= -0.5f)
+    assertTrue(clampedBounds[1] >= -0.5f)
+    assertTrue(clampedBounds[2] <= 20.5f)
+    assertTrue(clampedBounds[3] <= 16.5f)
   }
 }

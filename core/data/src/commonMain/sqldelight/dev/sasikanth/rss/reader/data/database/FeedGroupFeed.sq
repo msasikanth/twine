@@ -1,18 +1,47 @@
 CREATE TABLE feedGroupFeed (
     feedGroupId TEXT,
     feedId TEXT,
+    position REAL NOT NULL DEFAULT 0.0,
     PRIMARY KEY (feedGroupId, feedId),
     FOREIGN KEY (feedGroupId) REFERENCES feedGroup(id) ON DELETE CASCADE,
     FOREIGN KEY (feedId) REFERENCES feed(id) ON DELETE CASCADE
 );
 
-CREATE INDEX feed_group_feed_feedGroupId_index ON feedGroupFeed(feedGroupId);
 CREATE INDEX feed_group_feed_feedId_index ON feedGroupFeed(feedId);
-CREATE INDEX feed_group_feed_feedGroupId_feedId_index ON feedGroupFeed(feedGroupId, feedId);
+CREATE INDEX feed_group_feed_position_index ON feedGroupFeed(feedGroupId, position);
 
 addFeedToGroup:
-INSERT OR REPLACE INTO feedGroupFeed(feedGroupId, feedId)
-VALUES (?, ?);
+INSERT INTO feedGroupFeed(feedGroupId, feedId, position)
+VALUES (
+  :feedGroupId,
+  :feedId,
+  COALESCE(
+    (
+      SELECT MIN(gf.position)
+      FROM feedGroupFeed gf
+      INNER JOIN feed f ON f.id = gf.feedId
+      WHERE gf.feedGroupId = :feedGroupId AND f.isDeleted = 0
+    ),
+    1.0
+  ) - 1.0
+)
+ON CONFLICT(feedGroupId, feedId) DO NOTHING;
+
+upsertFeedInGroup:
+INSERT OR REPLACE INTO feedGroupFeed(feedGroupId, feedId, position)
+VALUES (:feedGroupId, :feedId, :position);
+
+updateFeedPositionInGroup:
+UPDATE feedGroupFeed
+SET position = :position
+WHERE feedGroupId = :feedGroupId AND feedId = :feedId;
+
+feedsInGroupOrdered:
+SELECT gf.feedId, gf.position
+FROM feedGroupFeed gf
+INNER JOIN feed f ON f.id = gf.feedId
+WHERE gf.feedGroupId = :feedGroupId AND f.isDeleted = 0
+ORDER BY gf.position ASC, gf.rowid ASC;
 
 removeFeedFromGroup:
 DELETE FROM feedGroupFeed WHERE feedId = :feedId AND feedGroupId = :feedGroupId;
@@ -28,3 +57,27 @@ DELETE FROM feedGroupFeed;
 
 groupIdsForFeed:
 SELECT feedGroupId FROM feedGroupFeed WHERE feedId = :feedId;
+
+allActiveGroupFeeds:
+SELECT fgf.feedGroupId, fgf.feedId
+FROM feedGroupFeed fgf
+INNER JOIN feedGroup fg ON fg.id = fgf.feedGroupId
+INNER JOIN feed f ON f.id = fgf.feedId
+WHERE fg.isDeleted = 0 AND f.isDeleted = 0;
+
+activeGroupIdsForFeed:
+SELECT fgf.feedGroupId
+FROM feedGroupFeed fgf
+INNER JOIN feedGroup fg ON fg.id = fgf.feedGroupId
+WHERE fgf.feedId = :feedId AND fg.isDeleted = 0;
+
+activeFeedIds:
+SELECT id FROM feed WHERE isDeleted = 0;
+
+activeGroupIds:
+SELECT id FROM feedGroup WHERE isDeleted = 0;
+
+feedIdsForGroups:
+SELECT DISTINCT feedId
+FROM feedGroupFeed
+WHERE feedGroupId IN :groupIds;

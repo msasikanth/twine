@@ -23,6 +23,7 @@ import androidx.lifecycle.viewModelScope
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.billing.SubscriptionResult
 import dev.sasikanth.rss.reader.billing.TwinePackage
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,7 +34,10 @@ import me.tatarka.inject.annotations.Inject
 
 @Stable
 @Inject
-class PremiumPaywallViewModel(private val billingHandler: BillingHandler) : ViewModel() {
+class PremiumPaywallViewModel(
+  private val billingHandler: BillingHandler,
+  private val widgetUpdater: WidgetUpdater,
+) : ViewModel() {
 
   private val _hasPremium = MutableStateFlow(false)
   val hasPremium =
@@ -72,6 +76,7 @@ class PremiumPaywallViewModel(private val billingHandler: BillingHandler) : View
       val result = billingHandler.purchasePackage(packageId)
       if (result is SubscriptionResult.Subscribed) {
         _hasPremium.value = true
+        widgetUpdater.updateUnreadWidget()
       }
       _inProgress.value = false
     }
@@ -83,6 +88,7 @@ class PremiumPaywallViewModel(private val billingHandler: BillingHandler) : View
       val result = billingHandler.restorePurchases()
       if (result is SubscriptionResult.Subscribed) {
         _hasPremium.value = true
+        widgetUpdater.updateUnreadWidget()
       }
       _inProgress.value = false
     }

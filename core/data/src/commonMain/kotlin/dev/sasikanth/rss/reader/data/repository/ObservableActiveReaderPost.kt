@@ -41,19 +41,76 @@ class ObservableActiveReaderPost {
   private val _openedPostIds = MutableStateFlow<Set<String>>(emptySet())
   val openedPostIds: StateFlow<Set<String>> = _openedPostIds
 
+  private val _pendingExitPostIds = MutableStateFlow<Set<String>>(emptySet())
+  val pendingExitPostIds: StateFlow<Set<String>> = _pendingExitPostIds
+
+  private val _unpinnedPostIds = MutableStateFlow<Set<String>>(emptySet())
+  val unpinnedPostIds: StateFlow<Set<String>> = _unpinnedPostIds
+
   fun updateActivePost(postId: String?) {
     _activePostId.value = postId
+    if (postId == null) {
+      _unpinnedPostIds.value = emptySet()
+    }
   }
 
   fun addOpenedPost(postId: String) {
     _openedPostIds.update { it + postId }
+    _pendingExitPostIds.update { if (postId in it) it - postId else it }
+    _unpinnedPostIds.update { if (postId in it) it - postId else it }
+  }
+
+  fun removeOpenedPosts(postIds: Set<String>) {
+    if (postIds.isNotEmpty()) {
+      _openedPostIds.update { it - postIds }
+      _pendingExitPostIds.update { it - postIds }
+      _unpinnedPostIds.update { it - postIds }
+    }
+  }
+
+  fun unpinPosts(postIds: Set<String>) {
+    if (postIds.isNotEmpty()) {
+      _openedPostIds.update { it - postIds }
+      _pendingExitPostIds.update { it - postIds }
+      if (_activePostId.value != null) {
+        _unpinnedPostIds.update { it + postIds }
+      }
+    }
+  }
+
+  fun unpinAllOpenedPosts() {
+    val toUnpin = _openedPostIds.value + setOfNotNull(_activePostId.value)
+    _openedPostIds.value = emptySet()
+    _pendingExitPostIds.value = emptySet()
+    if (_activePostId.value != null && toUnpin.isNotEmpty()) {
+      _unpinnedPostIds.update { it + toUnpin }
+    }
+  }
+
+  fun allPinnedPostIds(): Set<String> = _openedPostIds.value + _pendingExitPostIds.value
+
+  fun consumePendingExitPostIds(postIds: Set<String>) {
+    if (postIds.isNotEmpty()) {
+      _pendingExitPostIds.update { it - postIds }
+    }
+  }
+
+  fun clearPendingExitPostIds() {
+    _pendingExitPostIds.value = emptySet()
   }
 
   // A replaced reader can be cleared after its replacement has already published, so only
   // the owner may clear - otherwise the replacement's opened posts would be wiped too.
-  fun clearIfActive(postId: String?) {
+  fun clearIfActive(postId: String?, exitedReadPostIds: Set<String> = emptySet()) {
     if (_activePostId.compareAndSet(postId, null)) {
+      val previouslyOpened = _openedPostIds.value
+      val unpinned = _unpinnedPostIds.value
       _openedPostIds.value = emptySet()
+      _unpinnedPostIds.value = emptySet()
+      val pendingExits = (previouslyOpened + exitedReadPostIds) - unpinned
+      if (pendingExits.isNotEmpty()) {
+        _pendingExitPostIds.update { it + pendingExits }
+      }
     }
   }
 }

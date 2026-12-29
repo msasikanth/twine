@@ -38,6 +38,7 @@ data class Post(
   val audioProgress: Long = 0L,
   val audioDuration: Long = 0L,
   val contentType: Long = 0L,
+  val bookmarkUpdatedAt: Instant? = null,
 ) {
   val bookmarked: Boolean
     get() = PostFlag.Bookmarked in flags

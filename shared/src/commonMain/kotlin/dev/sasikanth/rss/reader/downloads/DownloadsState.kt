@@ -25,8 +25,10 @@ import dev.sasikanth.rss.reader.core.model.local.AudioDownloadsSummary
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -36,6 +38,7 @@ data class DownloadsState(
   val downloadedPosts: Flow<PagingData<ResolvedPost>>,
   val downloadsByPostId: ImmutableMap<String, AudioDownload>,
   val summary: AudioDownloadsSummary,
+  val exitingPostIds: ImmutableSet<String> = persistentSetOf(),
 ) {
   companion object {
     val DEFAULT =

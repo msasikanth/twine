@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
@@ -77,8 +78,6 @@ import twine.shared.generated.resources.minifluxServerUrl
 import twine.shared.generated.resources.minifluxUrlPlaceholder
 import twine.shared.generated.resources.minifluxUsername
 
-val MINIFLUX_LOGIN_SUCCESS_KEY = NavResultKey<Boolean>("dev.sasikanth.twine.MINIFLUX_LOGIN_SUCCESS")
-
 @Composable
 fun MinifluxLoginScreen(
   viewModel: MinifluxLoginViewModel,
@@ -87,10 +86,11 @@ fun MinifluxLoginScreen(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val currentOnLoginSuccess by rememberUpdatedState(onLoginSuccess)
 
   LaunchedEffect(state.loginSuccess) {
     if (state.loginSuccess) {
-      onLoginSuccess()
+      currentOnLoginSuccess()
     }
   }
 
@@ -195,7 +195,7 @@ private fun MinifluxLoginContent(
             identifier = MinifluxAuthMethod.Password,
           ),
         ),
-      onItemSelected = { item ->
+      onItemSelect = { item ->
         val authMethod = item.identifier as? MinifluxAuthMethod ?: return@ToggleableButtonGroup
         onEvent(MinifluxLoginEvent.OnAuthMethodChanged(authMethod))
       },
@@ -280,6 +280,8 @@ private fun MinifluxLoginContent(
     }
   }
 }
+
+val MINIFLUX_LOGIN_SUCCESS_KEY = NavResultKey<Boolean>("dev.sasikanth.twine.MINIFLUX_LOGIN_SUCCESS")
 
 @Preview(locale = "en")
 @Composable

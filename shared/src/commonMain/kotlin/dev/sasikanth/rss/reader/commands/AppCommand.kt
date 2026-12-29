@@ -32,6 +32,8 @@ sealed interface AppCommand {
 
   data object GoBookmarks : AppCommand
 
+  data object GoHighlights : AppCommand
+
   data object GoDownloads : AppCommand
 
   data object GoInsights : AppCommand
@@ -58,6 +60,8 @@ sealed interface AppCommand {
 
   data object OpenCurrentlyPlaying : AppCommand
 
+  data class OpenUnreadPost(val postIndex: Int, val postId: String) : AppCommand
+
   data object StopAudio : AppCommand
 
   data object ReaderNextPost : AppCommand
@@ -71,6 +75,10 @@ sealed interface AppCommand {
   data object ReaderOpenInBrowser : AppCommand
 
   data object ReaderToggleSettings : AppCommand
+
+  data object ReaderToggleFullArticle : AppCommand
+
+  data object ReaderFindInArticle : AppCommand
 }
 
 enum class CommandSource {
@@ -84,6 +92,7 @@ enum class AppMenuDestination {
   Search,
   Discovery,
   Bookmarks,
+  Highlights,
   Downloads,
   Insights,
   Settings,

@@ -73,7 +73,10 @@ class BookmarkRepository(
   }
 
   suspend fun deleteBookmark(id: String) {
-    withContext(dispatchersProvider.databaseWrite) { bookmarkQueries.deleteBookmark(id) }
+    withContext(dispatchersProvider.databaseWrite) {
+      bookmarkQueries.deleteBookmark(updatedAt = Clock.System.now(), id = id)
+    }
+    widgetUpdater.updateUnreadWidget()
   }
 
   suspend fun allBookmarkIdsBlocking(): List<String> {
@@ -84,16 +87,29 @@ class BookmarkRepository(
 
   suspend fun bookmarksCount(): Long {
     return withContext(dispatchersProvider.databaseRead) {
-      bookmarkQueries.countBookmarks().executeAsOne()
+      bookmarkQueries
+        .countBookmarks(hasSessionPostIds = 0L, sessionPostIds = emptyList())
+        .executeAsOne()
     }
   }
 
-  fun bookmarks(): PagingSource<Int, ResolvedPost> {
+  fun bookmarks(sessionPostIds: List<String> = emptyList()): PagingSource<Int, ResolvedPost> {
+    val hasSessionPostIds = if (sessionPostIds.isNotEmpty()) 1L else 0L
     return ReadOnlyQueryPagingSource(
-      countQuery = bookmarkQueries.countBookmarks(),
+      countQuery =
+        bookmarkQueries.countBookmarks(
+          hasSessionPostIds = hasSessionPostIds,
+          sessionPostIds = sessionPostIds,
+        ),
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
-        bookmarkQueries.bookmarks(limit, offset, mapper = ::mapToResolvedPost)
+        bookmarkQueries.bookmarks(
+          hasSessionPostIds = hasSessionPostIds,
+          sessionPostIds = sessionPostIds,
+          limit = limit,
+          offset = offset,
+          mapper = ::mapToResolvedPost,
+        )
       },
     )
   }

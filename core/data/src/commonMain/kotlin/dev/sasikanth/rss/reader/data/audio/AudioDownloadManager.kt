@@ -221,6 +221,7 @@ internal constructor(
 
         val job =
           scope.launch {
+            val currentJob = coroutineContext[Job]
             try {
               downloadSemaphore.withPermit {
                 executeDownload(
@@ -237,7 +238,7 @@ internal constructor(
             } finally {
               withContext(NonCancellable) {
                 jobsMutex.withLock {
-                  if (activeJobs[postId] === coroutineContext[Job]) {
+                  if (activeJobs[postId] === currentJob) {
                     activeJobs.remove(postId)
                   }
                 }
@@ -296,6 +297,7 @@ internal constructor(
         var writtenBytes = 0L
         var lastMemoryEmitMs = 0L
         var lastDbEmitMs = 0L
+        var lastDbPercent = -1
 
         inMemoryProgress.update { it + (postId to (0L to expectedLength.coerceAtLeast(0L))) }
 
@@ -316,8 +318,15 @@ internal constructor(
                 val total = expectedLength.coerceAtLeast(0L)
                 inMemoryProgress.update { it + (postId to (writtenBytes to total)) }
               }
-              if (nowMs - lastDbEmitMs >= DB_PROGRESS_INTERVAL_MS) {
+              val currentPercent =
+                if (expectedLength > 0L) ((writtenBytes * 100L) / expectedLength).toInt() else -1
+              val crossedPercentThreshold =
+                expectedLength <= 0L ||
+                  lastDbPercent < 0 ||
+                  (currentPercent - lastDbPercent) >= DB_PROGRESS_PERCENT_STEP
+              if (nowMs - lastDbEmitMs >= DB_PROGRESS_INTERVAL_MS && crossedPercentThreshold) {
                 lastDbEmitMs = nowMs
+                lastDbPercent = currentPercent
                 audioDownloadRepository.updateProgress(
                   postId = postId,
                   downloadedBytes = writtenBytes,
@@ -378,6 +387,7 @@ internal constructor(
     scope.launch {
       val job = jobsMutex.withLock { activeJobs.remove(postId) }
       job?.cancel()
+      job?.join()
       inMemoryProgress.update { it - postId }
       withContext(dispatchersProvider.io) { audioDownloadStorage.delete(tempFileNameFor(postId)) }
       audioDownloadRepository.deleteByPostId(postId)
@@ -466,7 +476,8 @@ internal constructor(
     private const val MAX_CONCURRENT_DOWNLOADS = 2
     private const val DOWNLOAD_BUFFER_BYTES = 32 * 1024
     private const val MEMORY_PROGRESS_INTERVAL_MS = 250L
-    private const val DB_PROGRESS_INTERVAL_MS = 1_000L
+    private const val DB_PROGRESS_INTERVAL_MS = 5_000L
+    private const val DB_PROGRESS_PERCENT_STEP = 10
 
     private val SUPPORTED_EXTENSIONS =
       setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "mp4", "webm")

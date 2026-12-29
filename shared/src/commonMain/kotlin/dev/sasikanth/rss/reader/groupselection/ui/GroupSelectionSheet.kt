@@ -95,18 +95,11 @@ import twine.shared.generated.resources.createGroup
 import twine.shared.generated.resources.groupAddNew
 import twine.shared.generated.resources.groupNameHint
 
-val SELECTED_GROUPS_KEY = NavResultKey<Set<String>>("dev.sasikanth.twine.SELECTED_GROUPS")
-
-private enum class GroupSelectionStep {
-  SelectGroups,
-  CreateGroup,
-}
-
 @Composable
 fun GroupSelectionSheet(
   viewModel: GroupSelectionViewModel,
   dismiss: () -> Unit,
-  onGroupsSelected: (Set<String>) -> Unit,
+  onGroupsSelect: (Set<String>) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   AppTheme(useDarkTheme = true) {
@@ -155,7 +148,7 @@ fun GroupSelectionSheet(
               },
               onCreateGroupClick = { step = GroupSelectionStep.CreateGroup },
               onCancel = dismiss,
-              onConfirm = { onGroupsSelected(state.selectedGroups) },
+              onConfirm = { onGroupsSelect(state.selectedGroups) },
             )
           }
           GroupSelectionStep.CreateGroup -> {
@@ -230,7 +223,7 @@ internal fun GroupSelectionStepContent(
             canShowUnreadPostsCount = false,
             isInMultiSelectMode = true,
             selected = selectedGroupIds.contains(group.id),
-            onFeedGroupSelected = { onToggleGroup(group) },
+            onFeedGroupSelect = { onToggleGroup(group) },
             onFeedGroupClick = {
               // no-op
             },
@@ -322,3 +315,10 @@ internal fun CreateGroupStepContent(
     }
   }
 }
+
+private enum class GroupSelectionStep {
+  SelectGroups,
+  CreateGroup,
+}
+
+val SELECTED_GROUPS_KEY = NavResultKey<Set<String>>("dev.sasikanth.twine.SELECTED_GROUPS")

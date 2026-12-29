@@ -29,14 +29,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.nestedScrollModifierNode
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 
-internal val READER_CHROME_HIDE_SCROLL_THRESHOLD = 48.dp
-internal val READER_CHROME_SHOW_SCROLL_THRESHOLD = 24.dp
-internal val READER_CHROME_TOP_REVEAL_THRESHOLD = 48.dp
+@Composable
+internal fun rememberReaderChromeScrollState(): ReaderChromeScrollState {
+  val density = LocalDensity.current
+  val hideThresholdPx = with(density) { READER_CHROME_HIDE_SCROLL_THRESHOLD.toPx() }
+  val showThresholdPx = with(density) { READER_CHROME_SHOW_SCROLL_THRESHOLD.toPx() }
+  return remember(hideThresholdPx, showThresholdPx) {
+    ReaderChromeScrollState(hideThresholdPx = hideThresholdPx, showThresholdPx = showThresholdPx)
+  }
+}
 
 @Stable
 internal class ReaderChromeScrollState(
@@ -95,62 +106,91 @@ internal class ReaderChromeController(
   val visibilityProvider: () -> Float,
 )
 
-internal val LocalReaderChromeController = compositionLocalOf<ReaderChromeController?> { null }
-internal val LocalReaderIsCurrentPageProvider = compositionLocalOf<() -> Boolean> { { true } }
-
-@Composable
-internal fun rememberReaderChromeScrollState(): ReaderChromeScrollState {
-  val density = LocalDensity.current
-  val hideThresholdPx = with(density) { READER_CHROME_HIDE_SCROLL_THRESHOLD.toPx() }
-  val showThresholdPx = with(density) { READER_CHROME_SHOW_SCROLL_THRESHOLD.toPx() }
-  return remember(hideThresholdPx, showThresholdPx) {
-    ReaderChromeScrollState(hideThresholdPx = hideThresholdPx, showThresholdPx = showThresholdPx)
-  }
-}
-
-@Composable
 internal fun Modifier.readerChromeNestedScroll(
   listState: LazyListState,
   chromeScrollState: ReaderChromeScrollState?,
   isCurrentPageProvider: () -> Boolean,
 ): Modifier {
   if (chromeScrollState == null) return this
+  return this.then(
+    ReaderChromeNestedScrollElement(
+      listState = listState,
+      chromeScrollState = chromeScrollState,
+      isCurrentPageProvider = isCurrentPageProvider,
+    )
+  )
+}
 
-  val density = LocalDensity.current
-  val topRevealThresholdPx = with(density) { READER_CHROME_TOP_REVEAL_THRESHOLD.toPx() }
-  val connection =
-    remember(listState, chromeScrollState, isCurrentPageProvider, topRevealThresholdPx) {
-      object : NestedScrollConnection {
-        private fun isNearTop(): Boolean =
-          listState.firstVisibleItemIndex == 0 &&
-            listState.firstVisibleItemScrollOffset <= topRevealThresholdPx
+private data class ReaderChromeNestedScrollElement(
+  val listState: LazyListState,
+  val chromeScrollState: ReaderChromeScrollState,
+  val isCurrentPageProvider: () -> Boolean,
+) : ModifierNodeElement<ReaderChromeNestedScrollNode>() {
+  override fun create(): ReaderChromeNestedScrollNode =
+    ReaderChromeNestedScrollNode(
+      listState = listState,
+      chromeScrollState = chromeScrollState,
+      isCurrentPageProvider = isCurrentPageProvider,
+    )
 
-        private fun isAtBottom(): Boolean =
-          !listState.canScrollForward && listState.canScrollBackward
+  override fun update(node: ReaderChromeNestedScrollNode) {
+    node.listState = listState
+    node.chromeScrollState = chromeScrollState
+    node.isCurrentPageProvider = isCurrentPageProvider
+  }
 
-        override fun onPostScroll(
-          consumed: Offset,
-          available: Offset,
-          source: NestedScrollSource,
-        ): Offset {
-          if (isCurrentPageProvider()) {
-            chromeScrollState.onScrollDelta(
-              consumedY = consumed.y,
-              isNearTop = isNearTop(),
-              isAtBottom = isAtBottom(),
-            )
-          }
-          return Offset.Zero
+  override fun InspectorInfo.inspectableProperties() {
+    name = "readerChromeNestedScroll"
+  }
+}
+
+private class ReaderChromeNestedScrollNode(
+  var listState: LazyListState,
+  var chromeScrollState: ReaderChromeScrollState,
+  var isCurrentPageProvider: () -> Boolean,
+) : DelegatingNode(), CompositionLocalConsumerModifierNode {
+
+  private fun topRevealThresholdPx(): Float =
+    with(currentValueOf(LocalDensity)) { READER_CHROME_TOP_REVEAL_THRESHOLD.toPx() }
+
+  private fun isNearTop(): Boolean =
+    listState.firstVisibleItemIndex == 0 &&
+      listState.firstVisibleItemScrollOffset <= topRevealThresholdPx()
+
+  private fun isAtBottom(): Boolean = !listState.canScrollForward && listState.canScrollBackward
+
+  private val connection =
+    object : NestedScrollConnection {
+      override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+      ): Offset {
+        if (isCurrentPageProvider()) {
+          chromeScrollState.onScrollDelta(
+            consumedY = consumed.y,
+            isNearTop = isNearTop(),
+            isAtBottom = isAtBottom(),
+          )
         }
+        return Offset.Zero
+      }
 
-        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-          if (isCurrentPageProvider()) {
-            chromeScrollState.onScrollSettled(isNearTop = isNearTop(), isAtBottom = isAtBottom())
-          }
-          return Velocity.Zero
+      override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        if (isCurrentPageProvider()) {
+          chromeScrollState.onScrollSettled(isNearTop = isNearTop(), isAtBottom = isAtBottom())
         }
+        return Velocity.Zero
       }
     }
 
-  return this.nestedScroll(connection)
+  init {
+    delegate(nestedScrollModifierNode(connection = connection, dispatcher = null))
+  }
 }
+
+internal val READER_CHROME_HIDE_SCROLL_THRESHOLD = 48.dp
+internal val READER_CHROME_SHOW_SCROLL_THRESHOLD = 24.dp
+internal val READER_CHROME_TOP_REVEAL_THRESHOLD = 48.dp
+internal val LocalReaderChromeController = compositionLocalOf<ReaderChromeController?> { null }
+internal val LocalReaderIsCurrentPageProvider = compositionLocalOf<() -> Boolean> { { true } }

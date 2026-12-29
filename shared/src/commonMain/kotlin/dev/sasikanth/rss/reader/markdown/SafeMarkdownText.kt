@@ -1,73 +1,61 @@
 /*
- * Copyright 2025 Twine Contributors
+ * Copyright 2026 Sasikanth Miriyampalli
  *
- * This file is based on multiplatform-markdown-renderer's MarkdownText implementation.
- * The local copy guards LayoutCoordinates access during lazy/pager deactivation on iOS.
+ * Licensed under the GPL, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.gnu.org/licenses/gpl-3.0.en.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
  */
 
 package dev.sasikanth.rss.reader.markdown
 
-import androidx.collection.LruCache
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.TextUnitType
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
-import androidx.compose.ui.unit.toSize
 import com.mikepenz.markdown.annotator.AnnotatorSettings
 import com.mikepenz.markdown.annotator.DefaultAnnotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
@@ -77,149 +65,25 @@ import com.mikepenz.markdown.compose.LocalMarkdownAnimations
 import com.mikepenz.markdown.compose.LocalMarkdownAnnotator
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.LocalMarkdownComponents
-import com.mikepenz.markdown.compose.LocalMarkdownDimens
 import com.mikepenz.markdown.compose.LocalMarkdownExtendedSpans
 import com.mikepenz.markdown.compose.LocalMarkdownInlineContent
-import com.mikepenz.markdown.compose.LocalMarkdownPadding
 import com.mikepenz.markdown.compose.LocalMarkdownTypography
 import com.mikepenz.markdown.compose.LocalReferenceLinkHandler
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
-import com.mikepenz.markdown.compose.elements.MarkdownCodeBackground
-import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
-import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.mikepenz.markdown.compose.extendedspans.ExtendedSpans
 import com.mikepenz.markdown.compose.extendedspans.drawBehind
-import com.mikepenz.markdown.model.ImageTransformer
-import com.mikepenz.markdown.model.ImageWidth
 import com.mikepenz.markdown.model.MarkdownAnnotator
-import com.mikepenz.markdown.model.MarkdownAnnotatorConfig
 import com.mikepenz.markdown.model.ReferenceLinkHandler
-import com.mikepenz.markdown.utils.MARKDOWN_TAG_IMAGE_URL
 import com.mikepenz.markdown.utils.codeSpanStyle
-import com.mikepenz.markdown.utils.getUnescapedTextInNode
-import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.media.tts.SpeechTextHighlightMatcher
+import dev.sasikanth.rss.reader.reader.find.ReaderFindLeafMatch
+import dev.sasikanth.rss.reader.reader.highlights.ReaderLeafHighlightSpan
+import dev.sasikanth.rss.reader.reader.page.ui.markdownNodeKey
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
-import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
-import dev.snipme.highlights.Highlights
-import dev.snipme.highlights.model.BoldHighlight
-import dev.snipme.highlights.model.ColorHighlight
-import dev.snipme.highlights.model.SyntaxLanguage
-import dev.snipme.highlights.model.SyntaxThemes
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.intellij.markdown.IElementType
-import org.intellij.markdown.MarkdownElementTypes
-import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.findChildOfType
-import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
-
-@Immutable
-internal data class ActiveSpeechHighlight(
-  val segmentIndex: Int,
-  val leafStartOffset: Int,
-  val leafEndOffset: Int,
-  val leafSegments: List<String>,
-  val activeSegmentIndexInLeaf: Int,
-  val highlightColor: Color,
-  val onHighlightBoundsMeasured:
-    (segmentIndex: Int, topInRootPx: Float, bottomInRootPx: Float) -> Unit,
-)
-
-internal val LocalMarkdownAnnotatorSettings = compositionLocalOf<AnnotatorSettings?> { null }
-internal val LocalMarkdownTextColorProducer = compositionLocalOf<ColorProducer?> { null }
-internal val LocalActiveSpeechHighlight = compositionLocalOf<ActiveSpeechHighlight?> { null }
-
-private val SpeechSentenceHorizontalPad = 3.dp
-private val SpeechHighlightVerticalInset = 1.dp
-private val SpeechHighlightCornerRadius = 6.dp
-
-internal fun DrawScope.drawRoundedSpeechHighlight(
-  layoutResult: TextLayoutResult,
-  range: IntRange,
-  color: Color,
-) {
-  val cornerRadiusPx = SpeechHighlightCornerRadius.toPx()
-  drawRoundedRangeHighlight(
-    layoutResult = layoutResult,
-    range = range,
-    color = color,
-    horizontalPadPx = SpeechSentenceHorizontalPad.toPx(),
-    verticalInsetPx = SpeechHighlightVerticalInset.toPx(),
-    cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
-  )
-}
-
-private fun DrawScope.drawRoundedRangeHighlight(
-  layoutResult: TextLayoutResult,
-  range: IntRange,
-  color: Color,
-  horizontalPadPx: Float,
-  verticalInsetPx: Float,
-  cornerRadius: CornerRadius,
-) {
-  val textLength = layoutResult.layoutInput.text.length
-  if (textLength == 0 || range.isEmpty()) return
-
-  val safeStart = range.first.coerceIn(0, textLength - 1)
-  val safeEnd = range.last.coerceIn(safeStart, textLength - 1)
-  val startLine = layoutResult.getLineForOffset(safeStart)
-  val endLine = layoutResult.getLineForOffset(safeEnd)
-
-  for (line in startLine..endLine) {
-    val lineStart = layoutResult.getLineStart(line)
-    val lineEndExclusive = layoutResult.getLineEnd(line, visibleEnd = true)
-    val segStart = maxOf(safeStart, lineStart)
-    val segEnd = minOf(safeEnd, lineEndExclusive - 1)
-    if (segEnd < segStart) continue
-
-    val rawLeft: Float
-    val rawRight: Float
-    if (segStart == lineStart && segEnd == lineEndExclusive - 1) {
-      rawLeft = layoutResult.getLineLeft(line)
-      rawRight = layoutResult.getLineRight(line)
-    } else {
-      val startBox = layoutResult.getBoundingBox(segStart)
-      val endBox = layoutResult.getBoundingBox(segEnd)
-      rawLeft = minOf(startBox.left, endBox.left)
-      rawRight = maxOf(startBox.right, endBox.right)
-    }
-
-    val left = rawLeft - horizontalPadPx
-    val right = rawRight + horizontalPadPx
-    val rawTop = layoutResult.getLineTop(line)
-    val rawBottom = layoutResult.getLineBottom(line)
-    val inset = verticalInsetPx.coerceAtMost(((rawBottom - rawTop) * 0.2f).coerceAtLeast(0f))
-    val top = rawTop + inset
-    val bottom = rawBottom - inset
-
-    if (right > left && bottom > top) {
-      drawRoundRect(
-        color = color,
-        topLeft = Offset(left, top),
-        size = Size(right - left, bottom - top),
-        cornerRadius = cornerRadius,
-      )
-    }
-  }
-}
-
-internal const val MAX_CODE_CHUNK_LINES = 25
-internal const val MAX_CODE_CHUNK_CHARS = 1_500
-internal const val MAX_CODE_LINE_LENGTH = 500
-internal const val MAX_TEXT_SEGMENT_LENGTH = 2_500
-
-private data class HighlightedCodeCacheKey(
-  val code: String,
-  val language: String?,
-  val isDarkTheme: Boolean,
-)
-
-private val HighlightedCodeCache = LruCache<HighlightedCodeCacheKey, AnnotatedString>(maxSize = 32)
-private val AtomLightSyntaxTheme = SyntaxThemes.atom(darkMode = false)
-private val AtomDarkSyntaxTheme = SyntaxThemes.atom(darkMode = true)
 
 @Composable
 internal fun rememberAnnotatorSettings(
@@ -332,9 +196,9 @@ fun SafeMarkdownText(
 fun SafeMarkdownText(
   content: AnnotatedString,
   node: ASTNode,
+  onTextLayout: ((TextLayoutResult, Color?) -> Unit)?,
   modifier: Modifier = Modifier,
   style: TextStyle = LocalMarkdownTypography.current.text,
-  onTextLayout: ((TextLayoutResult, Color?) -> Unit)?,
   sourceContent: String? = null,
   extendedSpans: ExtendedSpans? = null,
 ) {
@@ -374,6 +238,10 @@ fun SafeMarkdownText(
   val activeSegmentIndex = if (highlightRange != null) speechHighlight?.segmentIndex else null
   val onHighlightBoundsMeasured =
     if (highlightRange != null) speechHighlight?.onHighlightBoundsMeasured else null
+  val findPresentation = LocalReaderFindPresentation.current
+  val leafFindMatches = findPresentation?.matchesForLeaf(node.markdownNodeKey()).orEmpty()
+  val highlightsPresentation = LocalReaderHighlightsPresentation.current
+  val leafUserHighlights = highlightsPresentation?.spansForLeaf(node.markdownNodeKey()).orEmpty()
 
   if (imageNodes.isEmpty()) {
     val hasLinks = remember(content) { content.getLinkAnnotations(0, content.length).isNotEmpty() }
@@ -389,8 +257,12 @@ fun SafeMarkdownText(
           hasLinks = true,
           highlightRange = highlightRange,
           speechSegmentIndex = activeSegmentIndex,
-          onHighlightBoundsMeasured = onHighlightBoundsMeasured,
+          onHighlightBoundsMeasure = onHighlightBoundsMeasured,
           highlightColor = highlightColor,
+          findMatches = leafFindMatches,
+          findPresentation = findPresentation,
+          userHighlights = leafUserHighlights,
+          highlightsPresentation = highlightsPresentation,
         )
       }
     } else {
@@ -404,28 +276,35 @@ fun SafeMarkdownText(
         hasLinks = false,
         highlightRange = highlightRange,
         speechSegmentIndex = activeSegmentIndex,
-        onHighlightBoundsMeasured = onHighlightBoundsMeasured,
+        onHighlightBoundsMeasure = onHighlightBoundsMeasured,
         highlightColor = highlightColor,
+        findMatches = leafFindMatches,
+        findPresentation = findPresentation,
+        userHighlights = leafUserHighlights,
+        highlightsPresentation = highlightsPresentation,
       )
     }
-    return
+  } else {
+    SafeMarkdownTextWithInlineImages(
+      content = content,
+      node = node,
+      imageNodes = imageNodes,
+      userInlineContent = inlineContent,
+      modifier = modifier,
+      style = style,
+      onTextLayout = onTextLayout,
+      sourceContent = sourceContent,
+      extendedSpans = extendedSpans,
+      highlightRange = highlightRange,
+      speechSegmentIndex = activeSegmentIndex,
+      onHighlightBoundsMeasure = onHighlightBoundsMeasured,
+      highlightColor = highlightColor,
+      findMatches = leafFindMatches,
+      findPresentation = findPresentation,
+      userHighlights = leafUserHighlights,
+      highlightsPresentation = highlightsPresentation,
+    )
   }
-
-  SafeMarkdownTextWithInlineImages(
-    content = content,
-    node = node,
-    imageNodes = imageNodes,
-    userInlineContent = inlineContent,
-    modifier = modifier,
-    style = style,
-    onTextLayout = onTextLayout,
-    sourceContent = sourceContent,
-    extendedSpans = extendedSpans,
-    highlightRange = highlightRange,
-    speechSegmentIndex = activeSegmentIndex,
-    onHighlightBoundsMeasured = onHighlightBoundsMeasured,
-    highlightColor = highlightColor,
-  )
 }
 
 @Composable
@@ -434,15 +313,19 @@ private fun SafeMarkdownTextWithInlineImages(
   node: ASTNode,
   imageNodes: List<ASTNode>,
   userInlineContent: Map<String, InlineTextContent>,
-  modifier: Modifier,
   style: TextStyle,
   onTextLayout: ((TextLayoutResult, Color?) -> Unit)?,
   sourceContent: String?,
   extendedSpans: ExtendedSpans?,
+  modifier: Modifier = Modifier,
   highlightRange: IntRange? = null,
   speechSegmentIndex: Int? = null,
-  onHighlightBoundsMeasured: ((Int, Float, Float) -> Unit)? = null,
+  onHighlightBoundsMeasure: ((Int, Float, Float) -> Unit)? = null,
   highlightColor: Color = Color.Unspecified,
+  findMatches: List<ReaderFindLeafMatch> = emptyList(),
+  findPresentation: ReaderFindPresentation? = null,
+  userHighlights: List<ReaderLeafHighlightSpan> = emptyList(),
+  highlightsPresentation: ReaderHighlightsPresentation? = null,
 ) {
   val transformer = LocalImageTransformer.current
   val inlineImageWidth = LocalImageWidth.current
@@ -520,8 +403,12 @@ private fun SafeMarkdownTextWithInlineImages(
           hasLinks = true,
           highlightRange = highlightRange,
           speechSegmentIndex = speechSegmentIndex,
-          onHighlightBoundsMeasured = onHighlightBoundsMeasured,
+          onHighlightBoundsMeasure = onHighlightBoundsMeasure,
           highlightColor = highlightColor,
+          findMatches = findMatches,
+          findPresentation = findPresentation,
+          userHighlights = userHighlights,
+          highlightsPresentation = highlightsPresentation,
         )
       }
     } else {
@@ -535,8 +422,12 @@ private fun SafeMarkdownTextWithInlineImages(
         hasLinks = false,
         highlightRange = highlightRange,
         speechSegmentIndex = speechSegmentIndex,
-        onHighlightBoundsMeasured = onHighlightBoundsMeasured,
+        onHighlightBoundsMeasure = onHighlightBoundsMeasure,
         highlightColor = highlightColor,
+        findMatches = findMatches,
+        findPresentation = findPresentation,
+        userHighlights = userHighlights,
+        highlightsPresentation = highlightsPresentation,
       )
     }
   } else {
@@ -555,6 +446,9 @@ private fun SafeMarkdownTextWithInlineImages(
           val sliceEnd = range.start
           val segment = content.subSequence(sliceStart, sliceEnd)
           val segmentHighlightRange = clipRangeToSlice(highlightRange, sliceStart, sliceEnd)
+          val segmentFindMatches = clipFindMatchesToSlice(findMatches, sliceStart, sliceEnd)
+          val segmentUserHighlights =
+            clipUserHighlightsToSlice(userHighlights, sliceStart, sliceEnd)
           SafeMarkdownTextSegment(
             segment = segment,
             modifier = Modifier,
@@ -565,9 +459,13 @@ private fun SafeMarkdownTextWithInlineImages(
             hasLinks = null,
             highlightRange = segmentHighlightRange,
             speechSegmentIndex = if (segmentHighlightRange != null) speechSegmentIndex else null,
-            onHighlightBoundsMeasured =
-              if (segmentHighlightRange != null) onHighlightBoundsMeasured else null,
+            onHighlightBoundsMeasure =
+              if (segmentHighlightRange != null) onHighlightBoundsMeasure else null,
             highlightColor = highlightColor,
+            findMatches = segmentFindMatches,
+            findPresentation = findPresentation,
+            userHighlights = segmentUserHighlights,
+            highlightsPresentation = highlightsPresentation,
           )
         }
         CompositionLocalProvider(
@@ -587,6 +485,8 @@ private fun SafeMarkdownTextWithInlineImages(
         val sliceEnd = content.length
         val segment = content.subSequence(sliceStart, sliceEnd)
         val segmentHighlightRange = clipRangeToSlice(highlightRange, sliceStart, sliceEnd)
+        val segmentFindMatches = clipFindMatchesToSlice(findMatches, sliceStart, sliceEnd)
+        val segmentUserHighlights = clipUserHighlightsToSlice(userHighlights, sliceStart, sliceEnd)
         SafeMarkdownTextSegment(
           segment = segment,
           modifier = Modifier,
@@ -597,9 +497,13 @@ private fun SafeMarkdownTextWithInlineImages(
           hasLinks = null,
           highlightRange = segmentHighlightRange,
           speechSegmentIndex = if (segmentHighlightRange != null) speechSegmentIndex else null,
-          onHighlightBoundsMeasured =
-            if (segmentHighlightRange != null) onHighlightBoundsMeasured else null,
+          onHighlightBoundsMeasure =
+            if (segmentHighlightRange != null) onHighlightBoundsMeasure else null,
           highlightColor = highlightColor,
+          findMatches = segmentFindMatches,
+          findPresentation = findPresentation,
+          userHighlights = segmentUserHighlights,
+          highlightsPresentation = highlightsPresentation,
         )
       }
     }
@@ -609,16 +513,20 @@ private fun SafeMarkdownTextWithInlineImages(
 @Composable
 private fun SafeMarkdownTextSegment(
   segment: AnnotatedString,
-  modifier: Modifier,
   style: TextStyle,
   inlineContent: Map<String, InlineTextContent>,
   extendedSpans: ExtendedSpans?,
   onTextLayout: ((TextLayoutResult, Color?) -> Unit)?,
   hasLinks: Boolean?,
+  modifier: Modifier = Modifier,
   highlightRange: IntRange? = null,
   speechSegmentIndex: Int? = null,
-  onHighlightBoundsMeasured: ((Int, Float, Float) -> Unit)? = null,
+  onHighlightBoundsMeasure: ((Int, Float, Float) -> Unit)? = null,
   highlightColor: Color = Color.Unspecified,
+  findMatches: List<ReaderFindLeafMatch> = emptyList(),
+  findPresentation: ReaderFindPresentation? = null,
+  userHighlights: List<ReaderLeafHighlightSpan> = emptyList(),
+  highlightsPresentation: ReaderHighlightsPresentation? = null,
 ) {
   val animations = LocalMarkdownAnimations.current
   val textColorProducer = LocalMarkdownTextColorProducer.current
@@ -648,8 +556,10 @@ private fun SafeMarkdownTextSegment(
       segmentDrawModifier
     }
 
-  val shouldMeasureHighlight =
-    highlightRange != null && speechSegmentIndex != null && onHighlightBoundsMeasured != null
+  val shouldMeasureSpeechHighlight =
+    highlightRange != null && speechSegmentIndex != null && onHighlightBoundsMeasure != null
+  val hasFindMatches = findPresentation != null && findMatches.isNotEmpty()
+  val hasUserHighlights = highlightsPresentation != null && userHighlights.isNotEmpty()
 
   if (
     extendedSpans == null &&
@@ -671,15 +581,34 @@ private fun SafeMarkdownTextSegment(
               Modifier
             }
           val chunkHighlightRange =
-            if (shouldMeasureHighlight) {
+            if (shouldMeasureSpeechHighlight) {
               clipRangeToSlice(highlightRange, range.first, range.last + 1)
             } else {
               null
             }
+          val chunkFindMatches =
+            if (hasFindMatches) {
+              clipFindMatchesToSlice(findMatches, range.first, range.last + 1)
+            } else {
+              emptyList()
+            }
+          val chunkUserHighlights =
+            if (hasUserHighlights) {
+              clipUserHighlightsToSlice(
+                spans = userHighlights,
+                sliceStart = range.first,
+                sliceEndExclusive = range.last + 1,
+                preserveInternalEdges = true,
+              )
+            } else {
+              emptyList()
+            }
           if (
-            chunkHighlightRange != null &&
+            (chunkHighlightRange != null &&
               speechSegmentIndex != null &&
-              onHighlightBoundsMeasured != null
+              onHighlightBoundsMeasure != null) ||
+              (findPresentation != null && chunkFindMatches.isNotEmpty()) ||
+              (highlightsPresentation != null && chunkUserHighlights.isNotEmpty())
           ) {
             MeasuredHighlightBasicText(
               text = chunk,
@@ -688,16 +617,23 @@ private fun SafeMarkdownTextSegment(
               inlineContent = emptyMap(),
               colorProducer = colorProducer,
               highlightRange = chunkHighlightRange,
-              speechSegmentIndex = speechSegmentIndex,
+              speechSegmentIndex = if (chunkHighlightRange != null) speechSegmentIndex else null,
               onTextLayout = null,
-              onHighlightBoundsMeasured = onHighlightBoundsMeasured,
+              onHighlightBoundsMeasure =
+                if (chunkHighlightRange != null) onHighlightBoundsMeasure else null,
               highlightColor = highlightColor,
+              findMatches = chunkFindMatches,
+              findPresentation = findPresentation,
+              userHighlights = chunkUserHighlights,
+              highlightsPresentation = highlightsPresentation,
             )
           } else {
+            val selectionTracker = rememberSelectionBoundsTracker(chunk.text)
             BasicText(
               text = chunk,
-              modifier = animations.animateTextSize(chunkModifier),
+              modifier = animations.animateTextSize(chunkModifier).then(selectionTracker.modifier),
               style = style,
+              onTextLayout = selectionTracker.onTextLayout,
               color = colorProducer,
             )
           }
@@ -717,7 +653,7 @@ private fun SafeMarkdownTextSegment(
       null
     }
 
-  if (shouldMeasureHighlight) {
+  if (shouldMeasureSpeechHighlight || hasFindMatches || hasUserHighlights) {
     MeasuredHighlightBasicText(
       text = extended,
       modifier = animations.animateTextSize(finalModifier),
@@ -727,16 +663,21 @@ private fun SafeMarkdownTextSegment(
       highlightRange = highlightRange,
       speechSegmentIndex = speechSegmentIndex,
       onTextLayout = textLayoutCallback,
-      onHighlightBoundsMeasured = onHighlightBoundsMeasured,
+      onHighlightBoundsMeasure = onHighlightBoundsMeasure,
       highlightColor = highlightColor,
+      findMatches = findMatches,
+      findPresentation = findPresentation,
+      userHighlights = userHighlights,
+      highlightsPresentation = highlightsPresentation,
     )
   } else {
+    val selectionTracker = rememberSelectionBoundsTracker(extended.text, textLayoutCallback)
     BasicText(
       text = extended,
-      modifier = animations.animateTextSize(finalModifier),
+      modifier = animations.animateTextSize(finalModifier).then(selectionTracker.modifier),
       style = style,
       inlineContent = inlineContent,
-      onTextLayout = textLayoutCallback,
+      onTextLayout = selectionTracker.onTextLayout,
       color = colorProducer,
     )
   }
@@ -745,43 +686,193 @@ private fun SafeMarkdownTextSegment(
 @Composable
 private fun MeasuredHighlightBasicText(
   text: AnnotatedString,
-  modifier: Modifier,
   style: TextStyle,
   inlineContent: Map<String, InlineTextContent>,
   colorProducer: ColorProducer,
-  highlightRange: IntRange,
-  speechSegmentIndex: Int,
+  highlightRange: IntRange?,
+  speechSegmentIndex: Int?,
   onTextLayout: ((TextLayoutResult) -> Unit)?,
-  onHighlightBoundsMeasured: (Int, Float, Float) -> Unit,
+  onHighlightBoundsMeasure: ((Int, Float, Float) -> Unit)?,
+  modifier: Modifier = Modifier,
   highlightColor: Color = Color.Unspecified,
+  findMatches: List<ReaderFindLeafMatch> = emptyList(),
+  findPresentation: ReaderFindPresentation? = null,
+  userHighlights: List<ReaderLeafHighlightSpan> = emptyList(),
+  highlightsPresentation: ReaderHighlightsPresentation? = null,
 ) {
   var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+  var layoutCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
   var textRootTopPx by remember(speechSegmentIndex) { mutableStateOf<Float?>(null) }
   var lineTopPx by remember(speechSegmentIndex, highlightRange) { mutableStateOf<Float?>(null) }
   var lineBottomPx by remember(speechSegmentIndex, highlightRange) { mutableStateOf<Float?>(null) }
 
-  LaunchedEffect(speechSegmentIndex, textRootTopPx, lineTopPx, lineBottomPx) {
+  val activeFindMatch =
+    if (findPresentation != null) {
+      findMatches.firstOrNull { it.matchIndex == findPresentation.activeMatchIndex }
+    } else {
+      null
+    }
+  val activeFindMatchIndex = activeFindMatch?.matchIndex
+  var findRootTopPx by remember(activeFindMatchIndex) { mutableStateOf<Float?>(null) }
+  var findLineTopPx by
+    remember(activeFindMatchIndex, activeFindMatch?.range) { mutableStateOf<Float?>(null) }
+  var findLineBottomPx by
+    remember(activeFindMatchIndex, activeFindMatch?.range) { mutableStateOf<Float?>(null) }
+
+  val activeJumpSpan =
+    if (highlightsPresentation?.activeJumpHighlightId != null) {
+      userHighlights.firstOrNull {
+        it.highlightId == highlightsPresentation.activeJumpHighlightId && it.isFirstLeaf
+      }
+    } else {
+      null
+    }
+  val activeJumpHighlightId = activeJumpSpan?.highlightId
+  var jumpRootTopPx by remember(activeJumpHighlightId) { mutableStateOf<Float?>(null) }
+  var jumpLineTopPx by
+    remember(activeJumpHighlightId, activeJumpSpan?.range) { mutableStateOf<Float?>(null) }
+  var jumpLineBottomPx by
+    remember(activeJumpHighlightId, activeJumpSpan?.range) { mutableStateOf<Float?>(null) }
+
+  LaunchedEffect(
+    speechSegmentIndex,
+    onHighlightBoundsMeasure,
+    textRootTopPx,
+    lineTopPx,
+    lineBottomPx,
+  ) {
+    val segIndex = speechSegmentIndex ?: return@LaunchedEffect
+    val callback = onHighlightBoundsMeasure ?: return@LaunchedEffect
     val rootTop = textRootTopPx ?: return@LaunchedEffect
     val top = lineTopPx ?: return@LaunchedEffect
     val bottom = lineBottomPx ?: return@LaunchedEffect
-    onHighlightBoundsMeasured(speechSegmentIndex, rootTop + top, rootTop + bottom)
+    callback(segIndex, rootTop + top, rootTop + bottom)
   }
 
+  LaunchedEffect(
+    activeFindMatchIndex,
+    findPresentation?.onActiveMatchBoundsMeasured,
+    findRootTopPx,
+    findLineTopPx,
+    findLineBottomPx,
+  ) {
+    val matchIdx = activeFindMatchIndex ?: return@LaunchedEffect
+    val callback = findPresentation?.onActiveMatchBoundsMeasured ?: return@LaunchedEffect
+    val rootTop = findRootTopPx ?: return@LaunchedEffect
+    val top = findLineTopPx ?: return@LaunchedEffect
+    val bottom = findLineBottomPx ?: return@LaunchedEffect
+    callback(
+      ActiveFindMatchBounds(
+        matchIndex = matchIdx,
+        topInRootPx = rootTop + top,
+        bottomInRootPx = rootTop + bottom,
+      )
+    )
+  }
+
+  LaunchedEffect(
+    activeJumpHighlightId,
+    highlightsPresentation?.onJumpHighlightBoundsMeasured,
+    jumpRootTopPx,
+    jumpLineTopPx,
+    jumpLineBottomPx,
+  ) {
+    val jumpId = activeJumpHighlightId ?: return@LaunchedEffect
+    val callback = highlightsPresentation?.onJumpHighlightBoundsMeasured ?: return@LaunchedEffect
+    val rootTop = jumpRootTopPx ?: return@LaunchedEffect
+    val top = jumpLineTopPx ?: return@LaunchedEffect
+    val bottom = jumpLineBottomPx ?: return@LaunchedEffect
+    callback(jumpId, rootTop + top, rootTop + bottom)
+  }
+
+  val selectionTracker = rememberSelectionBoundsTracker(text.text, onTextLayout)
   BasicText(
     text = text,
     modifier =
-      Modifier.drawBehind {
-          val layout = textLayoutResult ?: return@drawBehind
-          drawRoundedSpeechHighlight(
-            layoutResult = layout,
-            range = highlightRange,
-            color = highlightColor,
-          )
+      Modifier.drawWithCache {
+          val layout = textLayoutResult
+          val userGeometries =
+            if (layout != null && highlightsPresentation != null && userHighlights.isNotEmpty()) {
+              buildUserHighlightGeometries(layoutResult = layout, spans = userHighlights)
+            } else {
+              emptyList()
+            }
+          val speechSegments =
+            if (layout != null && highlightRange != null && highlightColor.isSpecified) {
+              buildSpeechHighlightSegments(layoutResult = layout, range = highlightRange)
+            } else {
+              emptyList()
+            }
+          val findGeometries =
+            if (layout != null && findPresentation != null && findMatches.isNotEmpty()) {
+              buildFindHighlightGeometries(layoutResult = layout, matches = findMatches)
+            } else {
+              emptyList()
+            }
+          onDrawBehind {
+            if (highlightsPresentation != null && userGeometries.isNotEmpty()) {
+              drawCachedUserHighlights(
+                geometries = userGeometries,
+                isDarkTheme = highlightsPresentation.isDarkTheme,
+              )
+            }
+            if (speechSegments.isNotEmpty() && highlightColor.isSpecified) {
+              drawSmoothHighlightSegments(segments = speechSegments, color = highlightColor)
+            }
+            if (findPresentation != null && findGeometries.isNotEmpty()) {
+              drawCachedFindHighlights(
+                geometries = findGeometries,
+                activeMatchIndex = findPresentation.activeMatchIndex,
+                passiveColor = findPresentation.passiveHighlightColor,
+                activeColor = findPresentation.activeHighlightColor,
+              )
+            }
+          }
+        }
+        .pointerInput(text, userHighlights, highlightsPresentation) {
+          val presentation = highlightsPresentation ?: return@pointerInput
+          if (userHighlights.isEmpty()) return@pointerInput
+          detectTapGestures { tapOffset ->
+            if (presentation.hasActiveSelection()) return@detectTapGestures
+            val layout = textLayoutResult ?: return@detectTapGestures
+            if (text.isEmpty()) return@detectTapGestures
+            val charOffset = layout.getOffsetForPosition(tapOffset)
+            if (text.getLinkAnnotations(charOffset, charOffset).isNotEmpty()) {
+              return@detectTapGestures
+            }
+            val hitSpan =
+              userHighlights.firstOrNull { charOffset in it.range } ?: return@detectTapGestures
+            val coords = layoutCoords?.takeIf { it.isAttached } ?: return@detectTapGestures
+            val safeStart = hitSpan.range.first.coerceIn(0, text.length - 1)
+            val safeEnd = hitSpan.range.last.coerceIn(safeStart, text.length - 1)
+            val startBox = layout.getBoundingBox(safeStart)
+            val endBox = layout.getBoundingBox(safeEnd)
+            val originInRoot = coords.localToRoot(Offset.Zero)
+            val rect =
+              Rect(
+                left = originInRoot.x + minOf(startBox.left, endBox.left),
+                top = originInRoot.y + minOf(startBox.top, endBox.top),
+                right = originInRoot.x + maxOf(startBox.right, endBox.right),
+                bottom = originInRoot.y + maxOf(startBox.bottom, endBox.bottom),
+              )
+            presentation.onHighlightClick(hitSpan.highlightId, rect)
+          }
         }
         .then(modifier)
+        .then(selectionTracker.modifier)
         .onGloballyPositioned { coords ->
+          layoutCoords = coords
           if (coords.isAttached) {
-            textRootTopPx = coords.localToRoot(Offset.Zero).y
+            val rootY = coords.localToRoot(Offset.Zero).y
+            if (speechSegmentIndex != null) {
+              textRootTopPx = rootY
+            }
+            if (activeFindMatchIndex != null) {
+              findRootTopPx = rootY
+            }
+            if (activeJumpHighlightId != null) {
+              jumpRootTopPx = rootY
+            }
           }
         },
     style = style,
@@ -790,561 +881,33 @@ private fun MeasuredHighlightBasicText(
       textLayoutResult = result
       if (text.isNotEmpty()) {
         val lastIdx = text.length - 1
-        val startOffset = highlightRange.first.coerceIn(0, lastIdx)
-        val endOffset = highlightRange.last.coerceIn(startOffset, lastIdx)
-        val startLine = result.getLineForOffset(startOffset)
-        val endLine = result.getLineForOffset(endOffset)
-        lineTopPx = result.getLineTop(startLine)
-        lineBottomPx = result.getLineBottom(endLine)
+        if (highlightRange != null && !highlightRange.isEmpty()) {
+          val startOffset = highlightRange.first.coerceIn(0, lastIdx)
+          val endOffset = highlightRange.last.coerceIn(startOffset, lastIdx)
+          val startLine = result.getLineForOffset(startOffset)
+          val endLine = result.getLineForOffset(endOffset)
+          lineTopPx = result.getLineTop(startLine)
+          lineBottomPx = result.getLineBottom(endLine)
+        }
+        if (activeFindMatch != null && !activeFindMatch.range.isEmpty()) {
+          val startOffset = activeFindMatch.range.first.coerceIn(0, lastIdx)
+          val endOffset = activeFindMatch.range.last.coerceIn(startOffset, lastIdx)
+          val startLine = result.getLineForOffset(startOffset)
+          val endLine = result.getLineForOffset(endOffset)
+          findLineTopPx = result.getLineTop(startLine)
+          findLineBottomPx = result.getLineBottom(endLine)
+        }
+        if (activeJumpSpan != null && !activeJumpSpan.range.isEmpty()) {
+          val startOffset = activeJumpSpan.range.first.coerceIn(0, lastIdx)
+          val endOffset = activeJumpSpan.range.last.coerceIn(startOffset, lastIdx)
+          val startLine = result.getLineForOffset(startOffset)
+          val endLine = result.getLineForOffset(endOffset)
+          jumpLineTopPx = result.getLineTop(startLine)
+          jumpLineBottomPx = result.getLineBottom(endLine)
+        }
       }
-      onTextLayout?.invoke(result)
+      selectionTracker.onTextLayout?.invoke(result)
     },
     color = colorProducer,
   )
 }
-
-private fun clipRangeToSlice(range: IntRange?, sliceStart: Int, sliceEndExclusive: Int): IntRange? {
-  if (range == null || sliceEndExclusive <= sliceStart) return null
-  val clippedStart = maxOf(range.first, sliceStart)
-  val clippedEnd = minOf(range.last, sliceEndExclusive - 1)
-  if (clippedStart > clippedEnd) return null
-  return (clippedStart - sliceStart)..(clippedEnd - sliceStart)
-}
-
-@Composable
-internal fun SafeMarkdownHighlightedCodeFence(
-  content: String,
-  node: ASTNode,
-  isDarkTheme: Boolean,
-  showHeader: Boolean = true,
-  style: TextStyle = LocalMarkdownTypography.current.code,
-) {
-  MarkdownCodeFence(content, node, style) { code, language, codeStyle ->
-    val video = remember(language, code) { parseMarkdownVideo(language, code) }
-    if (video != null) {
-      val onVideoClick = LocalOnVideoClick.current
-      ReaderMarkdownVideoCard(video = video, onVideoClick = onVideoClick)
-    } else {
-      SafeMarkdownHighlightedCode(
-        code = code,
-        language = language,
-        style = codeStyle,
-        isDarkTheme = isDarkTheme,
-        showHeader = showHeader,
-      )
-    }
-  }
-}
-
-@Composable
-internal fun SafeMarkdownHighlightedCodeBlock(
-  content: String,
-  node: ASTNode,
-  isDarkTheme: Boolean,
-  showHeader: Boolean = true,
-  style: TextStyle = LocalMarkdownTypography.current.code,
-) {
-  MarkdownCodeBlock(content, node, style) { code, language, codeStyle ->
-    SafeMarkdownHighlightedCode(
-      code = code,
-      language = language,
-      style = codeStyle,
-      isDarkTheme = isDarkTheme,
-      showHeader = showHeader,
-    )
-  }
-}
-
-@Composable
-private fun SafeMarkdownHighlightedCode(
-  code: String,
-  language: String?,
-  style: TextStyle,
-  isDarkTheme: Boolean,
-  showHeader: Boolean,
-) {
-  val backgroundCodeColor = LocalMarkdownColors.current.codeBackground
-  val codeBackgroundCornerSize = LocalMarkdownDimens.current.codeBackgroundCornerSize
-  val codeBlockPadding = LocalMarkdownPadding.current.codeBlock
-  val textColorProducer = LocalMarkdownTextColorProducer.current
-  val fallbackColor = LocalMarkdownColors.current.text
-  val colorProducer =
-    remember(style, textColorProducer, fallbackColor) {
-      ColorProducer {
-        when {
-          style.color.isSpecified -> style.color
-          textColorProducer != null -> textColorProducer()
-          else -> fallbackColor
-        }
-      }
-    }
-
-  val cacheKey =
-    remember(code, language, isDarkTheme) {
-      HighlightedCodeCacheKey(code = code, language = language, isDarkTheme = isDarkTheme)
-    }
-  val cachedHighlights = remember(cacheKey) { HighlightedCodeCache[cacheKey] }
-  val codeHighlights: AnnotatedString =
-    if (cachedHighlights != null) {
-      cachedHighlights
-    } else {
-      val produced by
-        produceState(initialValue = AnnotatedString(text = code), key1 = cacheKey) {
-          val highlighted =
-            withContext(Dispatchers.Default) {
-              buildHighlightedAnnotatedString(
-                code = code,
-                language = language,
-                isDarkTheme = isDarkTheme,
-              )
-            }
-          HighlightedCodeCache.put(cacheKey, highlighted)
-          value = highlighted
-        }
-      produced
-    }
-
-  val codeChunks = remember(codeHighlights) { chunkCodeAnnotatedString(codeHighlights) }
-  val codeShape =
-    remember(codeBackgroundCornerSize) { SmoothRoundedCornerShape(codeBackgroundCornerSize) }
-  val scrollState = rememberScrollState()
-  MarkdownCodeBackground(
-    color = backgroundCodeColor,
-    shape = codeShape,
-    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-    showHeader = showHeader,
-    language = language,
-    code = code,
-  ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-      if (codeChunks.size == 1) {
-        BasicText(
-          text = codeChunks[0],
-          style = style,
-          color = colorProducer,
-          modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState).padding(codeBlockPadding),
-        )
-      } else {
-        Column(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState).padding(codeBlockPadding)
-        ) {
-          codeChunks.forEach { chunk ->
-            BasicText(text = chunk, style = style, color = colorProducer)
-          }
-        }
-      }
-
-      HorizontalScrollbar(
-        scrollState = scrollState,
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
-      )
-    }
-  }
-}
-
-internal fun chunkCodeAnnotatedString(
-  annotated: AnnotatedString,
-  maxLinesPerChunk: Int = MAX_CODE_CHUNK_LINES,
-  maxCharsPerChunk: Int = MAX_CODE_CHUNK_CHARS,
-  maxLineLength: Int = MAX_CODE_LINE_LENGTH,
-): List<AnnotatedString> {
-  if (annotated.isEmpty()) return listOf(annotated)
-
-  val text = annotated.text
-  val chunks = mutableListOf<AnnotatedString>()
-  var lineStart = 0
-  var chunkStart = 0
-  var chunkLineCount = 0
-
-  while (lineStart < text.length) {
-    val nextNewline = text.indexOf('\n', startIndex = lineStart)
-    val lineEnd = if (nextNewline == -1) text.length else nextNewline
-    val lineLength = lineEnd - lineStart
-
-    if (
-      chunkLineCount > 0 &&
-        (chunkLineCount >= maxLinesPerChunk || lineEnd - chunkStart > maxCharsPerChunk)
-    ) {
-      chunks += annotated.subSequence(chunkStart, lineStart - 1)
-      chunkStart = lineStart
-      chunkLineCount = 0
-    }
-
-    if (lineLength > maxLineLength) {
-      if (chunkLineCount > 0) {
-        chunks += annotated.subSequence(chunkStart, lineStart - 1)
-        chunkLineCount = 0
-      }
-
-      var sliceStart = lineStart
-      while (sliceStart < lineEnd) {
-        var sliceEnd = minOf(sliceStart + maxLineLength, lineEnd)
-        if (sliceEnd < lineEnd && text[sliceEnd - 1].isHighSurrogate()) {
-          sliceEnd--
-        }
-        if (sliceEnd <= sliceStart) {
-          sliceEnd = minOf(sliceStart + 1, lineEnd)
-        }
-        chunks += annotated.subSequence(sliceStart, sliceEnd)
-        sliceStart = sliceEnd
-      }
-
-      chunkStart = if (nextNewline == -1) text.length else nextNewline + 1
-    } else {
-      chunkLineCount++
-    }
-
-    lineStart = if (nextNewline == -1) text.length else nextNewline + 1
-  }
-
-  if (chunkLineCount > 0) {
-    if (chunks.isEmpty() && chunkStart == 0) {
-      return listOf(annotated)
-    }
-    chunks += annotated.subSequence(chunkStart, text.length)
-  }
-
-  return chunks.ifEmpty { listOf(annotated) }
-}
-
-internal fun chunkMarkdownAnnotatedString(
-  annotated: AnnotatedString,
-  maxCharsPerChunk: Int = MAX_TEXT_SEGMENT_LENGTH,
-): List<AnnotatedString> {
-  if (annotated.length <= maxCharsPerChunk) return listOf(annotated)
-  return chunkMarkdownRanges(annotated, maxCharsPerChunk).map { range ->
-    annotated.subSequence(range.first, range.last + 1)
-  }
-}
-
-private fun chunkMarkdownRanges(
-  annotated: AnnotatedString,
-  maxCharsPerChunk: Int = MAX_TEXT_SEGMENT_LENGTH,
-): List<IntRange> {
-  if (annotated.isEmpty()) return emptyList()
-  if (annotated.length <= maxCharsPerChunk) return listOf(0..(annotated.length - 1))
-
-  val text = annotated.text
-  val linkRanges = annotated.getLinkAnnotations(0, annotated.length)
-  val ranges = mutableListOf<IntRange>()
-  var start = 0
-
-  while (start < text.length) {
-    if (text.length - start <= maxCharsPerChunk) {
-      ranges += start..(text.length - 1)
-      break
-    }
-
-    val minSplit = start + maxCharsPerChunk / 2
-    val maxSplit = start + maxCharsPerChunk
-    var split = -1
-
-    for (idx in maxSplit - 1 downTo minSplit) {
-      if (text[idx] == '\n') {
-        split = idx
-        break
-      }
-    }
-
-    if (split == -1) {
-      for (idx in maxSplit - 1 downTo minSplit) {
-        val ch = text[idx]
-        if (ch.isWhitespace() && idx > start) {
-          val prev = text[idx - 1]
-          if (prev == '.' || prev == '!' || prev == '?') {
-            split = idx
-            break
-          }
-        }
-      }
-    }
-
-    if (split == -1) {
-      for (idx in maxSplit - 1 downTo minSplit) {
-        if (text[idx].isWhitespace()) {
-          split = idx
-          break
-        }
-      }
-    }
-
-    if (split == -1) {
-      split = maxSplit
-      if (split > start && text[split - 1].isHighSurrogate()) {
-        split--
-      }
-    }
-
-    val crossingLink = linkRanges.firstOrNull { it.start < split && split < it.end }
-    if (crossingLink != null) {
-      split = if (crossingLink.start > start) crossingLink.start else crossingLink.end
-    }
-
-    if (split <= start) {
-      split = minOf(start + maxCharsPerChunk, text.length)
-      if (split - 1 > start && text[split - 1].isHighSurrogate()) {
-        split--
-      }
-    }
-
-    val isSeparatorWhitespace =
-      split < text.length &&
-        text[split].isWhitespace() &&
-        linkRanges.none { it.start <= split && split < it.end }
-
-    if (split > start) {
-      ranges += start..(split - 1)
-    }
-
-    start = if (isSeparatorWhitespace) split + 1 else split
-  }
-
-  return ranges.ifEmpty { listOf(0..(annotated.length - 1)) }
-}
-
-private fun buildHighlightedAnnotatedString(
-  code: String,
-  language: String?,
-  isDarkTheme: Boolean,
-): AnnotatedString {
-  val syntaxTheme = if (isDarkTheme) AtomDarkSyntaxTheme else AtomLightSyntaxTheme
-  val syntaxLanguage = language?.let { SyntaxLanguage.getByName(it) }
-  val builder = Highlights.Builder().theme(syntaxTheme).code(code)
-  if (syntaxLanguage != null) {
-    builder.language(syntaxLanguage)
-  }
-  val codeHighlights = builder.build().getHighlights()
-  return buildAnnotatedString {
-    append(code)
-    codeHighlights.forEach {
-      val spanStyle =
-        when (it) {
-          is ColorHighlight -> SpanStyle(color = Color(it.rgb).copy(alpha = 1f))
-          is BoldHighlight -> SpanStyle(fontWeight = FontWeight.Bold)
-        }
-      addStyle(style = spanStyle, start = it.location.start, end = it.location.end)
-    }
-  }
-}
-
-@Composable
-fun SafeMarkdownParagraph(
-  content: String,
-  node: ASTNode,
-  modifier: Modifier = Modifier,
-  style: TextStyle = LocalMarkdownTypography.current.paragraph,
-  annotatorSettings: AnnotatorSettings =
-    LocalMarkdownAnnotatorSettings.current ?: rememberAnnotatorSettings(),
-) {
-  val styledText =
-    remember(content, node, style, annotatorSettings) {
-      buildAnnotatedString {
-        pushStyle(style.toSpanStyle())
-        buildMarkdownAnnotatedString(
-          content = content,
-          node = node,
-          annotatorSettings = annotatorSettings,
-        )
-        pop()
-      }
-    }
-
-  SafeMarkdownText(
-    content = styledText,
-    node = node,
-    modifier = modifier,
-    style = style,
-    sourceContent = content,
-  )
-}
-
-@Composable
-fun SafeMarkdownHeader(
-  content: String,
-  node: ASTNode,
-  style: TextStyle,
-  contentChildType: IElementType = MarkdownTokenTypes.ATX_CONTENT,
-) =
-  SafeMarkdownText(
-    modifier = Modifier.semantics { heading() },
-    content = content,
-    node = node,
-    style = style,
-    contentChildType = contentChildType,
-  )
-
-@Composable
-fun SafeMarkdownCheckBox(
-  content: String,
-  node: ASTNode,
-  style: TextStyle,
-  checkedIndicator: @Composable (Boolean, Modifier) -> Unit = { checked, modifier ->
-    SafeMarkdownText(
-      content = "[${if (checked) "x" else " "}] ",
-      node = node,
-      modifier = modifier,
-      style = style.copy(fontFamily = FontFamily.Monospace),
-    )
-  },
-) {
-  val checked = remember(node, content) { node.getTextInNode(content).contains("[x]") }
-  Row { checkedIndicator(checked, Modifier.padding(end = 4.dp)) }
-}
-
-fun ASTNode.safeUnescapedTextInNode(content: String): String {
-  return getUnescapedTextInNode(content)
-}
-
-private fun MutableState<Size>.updateFromParent(coordinates: LayoutCoordinates) {
-  if (!coordinates.isAttached) return
-  coordinates.parentLayoutCoordinates?.also { parentCoordinates ->
-    if (parentCoordinates.isAttached) {
-      val nextSize = parentCoordinates.size.toSize()
-      if (value != nextSize) {
-        value = nextSize
-      }
-    }
-  }
-}
-
-internal fun collectImageNodes(root: ASTNode): List<ASTNode> {
-  val list = mutableListOf<ASTNode>()
-
-  fun visit(node: ASTNode) {
-    if (node.type == MarkdownElementTypes.IMAGE) list += node
-    node.children.forEach { visit(it) }
-  }
-
-  visit(root)
-  return list
-}
-
-internal data class BlockImageRange(
-  val url: String,
-  val start: Int,
-  val end: Int,
-  val imageNode: ASTNode?,
-)
-
-@Composable
-private fun BlockFallbackImage(url: String) {
-  LocalImageTransformer.current.transform(url)?.let { imageData ->
-    Image(
-      painter = imageData.painter,
-      contentDescription = imageData.contentDescription,
-      modifier = imageData.modifier,
-      alignment = imageData.alignment,
-      contentScale = imageData.contentScale,
-      alpha = imageData.alpha,
-      colorFilter = imageData.colorFilter,
-    )
-  }
-}
-
-internal fun buildImageInlineContent(
-  content: AnnotatedString,
-  node: ASTNode,
-  transformer: ImageTransformer,
-  density: Density,
-  containerSize: Size,
-  inlineImageWidth: ImageWidth,
-  imageSizeByLink: Map<String, Size>,
-  defaultImageSize: Size = Size.Unspecified,
-  lineHeightPx: Float = 0f,
-  inlineImageAsBlock: Boolean = true,
-  imageNodes: List<ASTNode> = emptyList(),
-  onBlockImage: ((BlockImageRange) -> Unit)? = null,
-  imageSizeChanged: ((link: String, Size) -> Unit)? = null,
-): Map<String, InlineTextContent> {
-  val annotations =
-    content
-      .getStringAnnotations(0, content.length)
-      .filter { it.item.startsWith("${MARKDOWN_TAG_IMAGE_URL}_") }
-      .sortedBy { it.start }
-
-  fun shouldPromote(url: String): Boolean {
-    val imageSize = imageSizeByLink[url] ?: defaultImageSize
-    return inlineImageAsBlock &&
-      lineHeightPx > 0f &&
-      !imageSize.isUnspecified &&
-      imageSize.height > lineHeightPx * MarkdownAnnotatorConfig.BLOCK_FALLBACK_LINE_MULTIPLIER
-  }
-
-  annotations.forEachIndexed { index, annotation ->
-    val url = annotation.item.removePrefix("${MARKDOWN_TAG_IMAGE_URL}_")
-    if (shouldPromote(url)) {
-      onBlockImage?.invoke(
-        BlockImageRange(
-          url = url,
-          start = annotation.start,
-          end = annotation.end,
-          imageNode = imageNodes.getOrNull(index),
-        )
-      )
-    }
-  }
-
-  return annotations
-    .groupBy { it.item }
-    .mapNotNull { (tag, _) ->
-      val url = tag.removePrefix("${MARKDOWN_TAG_IMAGE_URL}_")
-      if (shouldPromote(url)) return@mapNotNull null
-
-      val imageSize = imageSizeByLink[url] ?: defaultImageSize
-      val config =
-        transformer.placeholderConfig(
-          url,
-          density,
-          containerSize,
-          inlineImageWidth,
-          imageSize,
-          imageSizeChanged,
-        )
-
-      tag to
-        InlineTextContent(
-          Placeholder(
-            width = with(density) { config.size.width.dp.toSp() },
-            height = with(density) { config.size.height.dp.toSp() },
-            placeholderVerticalAlign = config.verticalAlign,
-          )
-        ) { link ->
-          MarkdownInlineImageWithSize(
-            link = link,
-            transformer = transformer,
-            onSizeDetected = { detectedSize -> imageSizeChanged?.invoke(url, detectedSize) },
-          )
-        }
-    }
-    .toMap()
-}
-
-@Composable
-private fun MarkdownInlineImageWithSize(
-  link: String,
-  transformer: ImageTransformer,
-  onSizeDetected: (Size) -> Unit,
-) {
-  val imageData = transformer.transform(link) ?: return
-  val intrinsicSize = transformer.intrinsicSize(imageData.painter)
-  if (intrinsicSize != Size.Unspecified) {
-    SideEffect(intrinsicSize) { onSizeDetected(intrinsicSize) }
-  }
-
-  Image(
-    painter = imageData.painter,
-    contentDescription = imageData.contentDescription,
-    modifier = Modifier.fillMaxSize().then(imageData.modifier),
-    alignment = imageData.alignment,
-    contentScale = imageData.contentScale,
-    alpha = imageData.alpha,
-    colorFilter = imageData.colorFilter,
-  )
-}
-
-private fun Density.toPxOrZero(unit: TextUnit, relativeToPx: Float = 0f): Float =
-  when (unit.type) {
-    TextUnitType.Sp -> unit.toPx()
-    TextUnitType.Em -> unit.value * relativeToPx
-    else -> 0f
-  }

@@ -18,10 +18,12 @@
 package dev.sasikanth.rss.reader.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -33,15 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.data.repository.AppFont
-import dev.sasikanth.rss.reader.data.repository.isPremium
-import dev.sasikanth.rss.reader.resources.icons.StarShine
-import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.displayName
 import dev.sasikanth.rss.reader.ui.toPreviewFontFamily
@@ -51,13 +48,10 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.readerFontMatchApp
 
-private val loadedPreviewFonts = mutableSetOf(AppFont.System)
-
 @Composable
 internal fun TypefacePickerRow(
   selectedFont: AppFont?,
-  isSubscribed: Boolean,
-  onFontSelected: (AppFont?) -> Unit,
+  onFontSelect: (AppFont?) -> Unit,
   modifier: Modifier = Modifier,
   includeMatchApp: Boolean = false,
   matchAppFont: AppFont = LocalAppFont.current,
@@ -98,62 +92,69 @@ internal fun TypefacePickerRow(
     }
   }
 
-  LazyRow(
-    state = typefaceListState,
-    modifier = modifier.fillMaxWidth().scrollOnMouseWheel(typefaceListState),
-    contentPadding = contentPadding,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
+  val layoutDirection = LocalLayoutDirection.current
+  val startPadding = contentPadding.calculateStartPadding(layoutDirection)
+  val endPadding = contentPadding.calculateEndPadding(layoutDirection)
+  val topPadding = contentPadding.calculateTopPadding()
+  val bottomPadding = contentPadding.calculateBottomPadding()
+
+  val scrollbarHoverState = rememberScrollbarHoverState()
+  Column(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .padding(top = topPadding, bottom = bottomPadding)
+        .trackScrollbarHover(scrollbarHoverState)
   ) {
-    if (includeMatchApp) {
-      item(key = "match-app", contentType = "reader-font") {
+    LazyRow(
+      state = typefaceListState,
+      modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(typefaceListState),
+      contentPadding = PaddingValues(start = startPadding, end = endPadding),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (includeMatchApp) {
+        item(key = "match-app", contentType = "reader-font") {
+          SelectablePillChip(
+            selected = selectedFont == null,
+            label = stringResource(Res.string.readerFontMatchApp),
+            fontFamily = matchAppFont.toPreviewFontFamily(),
+            onClick = remember(onFontSelect) { { onFontSelect(null) } },
+          )
+        }
+      }
+
+      itemsIndexed(
+        items = AppFont.entries,
+        key = { _, font -> font.name },
+        contentType = { _, _ -> "reader-font" },
+      ) { index, font ->
+        val shouldUsePreviewFont =
+          font == AppFont.System ||
+            font == selectedFont ||
+            font in loadedPreviewFonts ||
+            index < revealedCount
+        val fontFamily =
+          if (shouldUsePreviewFont) {
+            font.toPreviewFontFamily()
+          } else {
+            FontFamily.Default
+          }
         SelectablePillChip(
-          selected = selectedFont == null,
-          label = stringResource(Res.string.readerFontMatchApp),
-          fontFamily = matchAppFont.toPreviewFontFamily(),
-          onClick = remember(onFontSelected) { { onFontSelected(null) } },
+          selected = font == selectedFont,
+          label = font.displayName(),
+          fontFamily = fontFamily,
+          onClick = remember(font, onFontSelect) { { onFontSelect(font) } },
         )
       }
     }
 
-    itemsIndexed(
-      items = AppFont.entries,
-      key = { _, font -> font.name },
-      contentType = { _, _ -> "reader-font" },
-    ) { index, font ->
-      val shouldUsePreviewFont =
-        font == AppFont.System ||
-          font == selectedFont ||
-          font in loadedPreviewFonts ||
-          index < revealedCount
-      val fontFamily =
-        if (shouldUsePreviewFont) {
-          font.toPreviewFontFamily()
-        } else {
-          FontFamily.Default
-        }
-      SelectablePillChip(
-        selected = font == selectedFont,
-        label = font.displayName(),
-        fontFamily = fontFamily,
-        onClick = remember(font, onFontSelected) { { onFontSelected(font) } },
-        trailingContent =
-          if (font.isPremium && !isSubscribed) {
-            { contentColorProducer ->
-              val starPainter = rememberVectorPainter(TwineIcons.StarShine)
-              Spacer(
-                modifier =
-                  Modifier.requiredSize(16.dp).drawBehind {
-                    with(starPainter) {
-                      draw(size = size, colorFilter = ColorFilter.tint(contentColorProducer()))
-                    }
-                  }
-              )
-            }
-          } else {
-            null
-          },
-      )
-    }
+    HorizontalScrollbar(
+      listState = typefaceListState,
+      hoverState = scrollbarHoverState,
+      modifier = Modifier.fillMaxWidth().padding(start = startPadding, top = 8.dp, end = endPadding),
+    )
   }
 }
+
+private val loadedPreviewFonts = mutableSetOf(AppFont.System)

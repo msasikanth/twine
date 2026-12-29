@@ -43,23 +43,17 @@ import dev.sasikanth.rss.reader.data.database.Feed
 import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.Post
 import dev.sasikanth.rss.reader.data.database.PostContent
+import dev.sasikanth.rss.reader.data.database.PostHighlight
+import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
-import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.database.User
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
-import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
-import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
-import dev.sasikanth.rss.reader.data.repository.FeedRepository
+import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.NoopWidgetUpdater
-import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
-import dev.sasikanth.rss.reader.data.repository.SourceRepository
-import dev.sasikanth.rss.reader.data.repository.SyncRepository
-import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
+import dev.sasikanth.rss.reader.data.repository.TestRepositories
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -82,6 +76,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -159,6 +154,7 @@ class OpmlManagerTest {
             updatedAtAdapter = dateAdapter,
             syncedAtAdapter = dateAdapter,
             flagsAdapter = PostFlagsAdapter,
+            bookmarkUpdatedAtAdapter = dateAdapter,
           ),
         feedAdapter =
           Feed.Adapter(
@@ -168,6 +164,7 @@ class OpmlManagerTest {
             lastUpdatedAtAdapter = dateAdapter,
             lastFetchAttemptAtAdapter = dateAdapter,
             lastSuccessfulFetchAtAdapter = dateAdapter,
+            retryAfterAdapter = dateAdapter,
           ),
         feedGroupAdapter =
           FeedGroup.Adapter(
@@ -186,6 +183,15 @@ class OpmlManagerTest {
             updatedAtAdapter = dateAdapter,
             lastUsedAtAdapter = dateAdapter,
           ),
+        postHighlightAdapter =
+          PostHighlight.Adapter(
+            colorAdapter = EnumColumnAdapter(),
+            contentSourceAdapter = EnumColumnAdapter(),
+            createdAtAdapter = dateAdapter,
+            updatedAtAdapter = dateAdapter,
+          ),
+        postNoteAdapter =
+          PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
   }
 
@@ -209,60 +215,12 @@ class OpmlManagerTest {
   private fun createOpmlManager(
     dispatchersProvider: DispatchersProvider,
     handler: suspend (url: String) -> Pair<HttpStatusCode, String>,
-  ): Pair<OpmlManager, RssRepository> {
-    val readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider)
-    val rssRepository =
-      RssRepository(
-        transactionRunner = TransactionRunner(database),
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        postContentQueries = database.postContentQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupQueries = database.feedGroupQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        appConfigQueries = database.appConfigQueries,
-        readingHistoryQueries = database.readingHistoryQueries,
-        savedSearchQueries = database.savedSearchQueries,
-        readingTimeCalculator = readingTimeCalculator,
-        widgetUpdater = NoopWidgetUpdater,
+  ): Pair<OpmlManager, TestRepositories> {
+    val repos =
+      TestRepositories(
+        driver = driver,
+        database = database,
         dispatchersProvider = dispatchersProvider,
-        bookmarkRepository =
-          BookmarkRepository(
-            database.bookmarkQueries,
-            database.postQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        readingHistoryRepository =
-          ReadingHistoryRepository(database.readingHistoryQueries, dispatchersProvider),
-        feedGroupRepository =
-          FeedGroupRepository(
-            database.feedGroupQueries,
-            database.feedGroupFeedQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        sourceRepository = SourceRepository(database.sourceQueries, dispatchersProvider),
-        feedRepository =
-          FeedRepository(
-            database.feedQueries,
-            database.feedSearchFTSQueries,
-            TransactionRunner(database),
-            dispatchersProvider,
-          ),
-        postRepository = PostRepository(database.postQueries, dispatchersProvider),
-        syncRepository =
-          SyncRepository(
-            feedQueries = database.feedQueries,
-            postQueries = database.postQueries,
-            blockedWordsQueries = database.blockedWordsQueries,
-            transactionRunner = TransactionRunner(database),
-            widgetUpdater = NoopWidgetUpdater,
-            dispatchersProvider = dispatchersProvider,
-          ),
       )
 
     val articleHtmlParser = ArticleHtmlParser()
@@ -320,13 +278,15 @@ class OpmlManagerTest {
       OpmlManager(
         dispatchersProvider = dispatchersProvider,
         sourcesOpml = SourcesOpml(),
-        rssRepository = rssRepository,
+        feedRepository = repos.feedRepository,
+        feedGroupRepository = repos.feedGroupRepository,
+        sourceRepository = repos.sourceRepository,
         feedFetcher = feedFetcher,
         settingsRepository = settingsRepository,
         widgetUpdater = NoopWidgetUpdater,
       )
 
-    return opmlManager to rssRepository
+    return opmlManager to repos
   }
 
   @Test
@@ -346,7 +306,7 @@ class OpmlManagerTest {
       """
         .trimIndent()
 
-    val (opmlManager, rssRepository) =
+    val (opmlManager, repos) =
       createOpmlManager(createDispatchers(testScheduler)) { url ->
         if (url == validFeedUrl) {
           HttpStatusCode.OK to rssXml
@@ -364,7 +324,7 @@ class OpmlManagerTest {
 
     assertEquals(OpmlResult.Idle, opmlManager.result.replayCache.lastOrNull())
 
-    val importedFeeds = rssRepository.allFeedsBlocking()
+    val importedFeeds = repos.feedRepository.allFeedsBlocking()
     assertEquals(1, importedFeeds.size)
     assertEquals(validFeedUrl, importedFeeds.first().link)
 
@@ -417,7 +377,7 @@ class OpmlManagerTest {
       """
         .trimIndent()
 
-    val (opmlManager, rssRepository) =
+    val (opmlManager, repos) =
       createOpmlManager(createDispatchers(testScheduler)) { _ -> HttpStatusCode.OK to rssXml }
 
     opmlManager.import(
@@ -427,8 +387,66 @@ class OpmlManagerTest {
       )
     )
 
-    val feedsByLink = rssRepository.allFeedsBlocking().associateBy { it.link }
+    val feedsByLink = repos.feedRepository.allFeedsBlocking().associateBy { it.link }
     assertTrue(feedsByLink.getValue(regularFeedUrl).showFeedFavIcon)
     assertFalse(feedsByLink.getValue(mastodonFeedUrl).showFeedFavIcon)
+  }
+
+  @Test
+  fun importFetchesTopLevelFeedsConcurrentlyWhilePreservingInterleavedOrder() = runTest {
+    val firstFeedUrl = "https://first.example.com/feed.xml"
+    val brokenFeedUrl = "https://broken.example.com/feed.xml"
+    val groupFeedUrl = "https://group.example.com/feed.xml"
+    val secondFeedUrl = "https://second.example.com/feed.xml"
+    val firstStarted = CompletableDeferred<Unit>()
+    val secondStarted = CompletableDeferred<Unit>()
+
+    fun rssFor(title: String) =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0">
+        <channel>
+          <title>$title</title>
+          <link>https://example.com</link>
+          <description>Description</description>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val (opmlManager, repos) =
+      createOpmlManager(createDispatchers(testScheduler)) { url ->
+        when (url) {
+          firstFeedUrl -> {
+            firstStarted.complete(Unit)
+            secondStarted.await()
+            HttpStatusCode.OK to rssFor("First")
+          }
+          secondFeedUrl -> {
+            secondStarted.complete(Unit)
+            firstStarted.await()
+            HttpStatusCode.OK to rssFor("Second")
+          }
+          brokenFeedUrl -> HttpStatusCode.NotFound to ""
+          groupFeedUrl -> HttpStatusCode.OK to rssFor("Grouped")
+          else -> HttpStatusCode.NotFound to ""
+        }
+      }
+
+    opmlManager.import(
+      listOf(
+        OpmlFeed(title = "First", link = firstFeedUrl),
+        OpmlFeed(title = "Broken", link = brokenFeedUrl),
+        OpmlFeedGroup(
+          title = "News",
+          feeds = listOf(OpmlFeed(title = "Grouped", link = groupFeedUrl)),
+        ),
+        OpmlFeed(title = "Second", link = secondFeedUrl),
+      )
+    )
+
+    val topLevelNames =
+      repos.sourceRepository.topLevelSources(orderBy = FeedsOrderBy.Custom).first().map { it.name }
+    assertEquals(listOf("First", "News", "Second"), topLevelNames)
   }
 }

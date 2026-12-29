@@ -23,7 +23,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 @Composable
-internal actual fun HorizontalScrollbar(listState: LazyListState, modifier: Modifier) = Unit
+internal actual fun HorizontalScrollbar(
+  listState: LazyListState,
+  modifier: Modifier,
+  hoverState: ScrollbarHoverState?,
+) = Unit
 
 @Composable
-internal actual fun HorizontalScrollbar(scrollState: ScrollState, modifier: Modifier) = Unit
+internal actual fun HorizontalScrollbar(
+  scrollState: ScrollState,
+  modifier: Modifier,
+  hoverState: ScrollbarHoverState?,
+) = Unit

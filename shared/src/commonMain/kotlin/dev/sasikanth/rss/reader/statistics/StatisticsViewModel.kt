@@ -21,7 +21,7 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sasikanth.rss.reader.core.model.local.StatisticsPeriod
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -38,7 +38,7 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class StatisticsViewModel(
-  private val rssRepository: RssRepository,
+  private val readingHistoryRepository: ReadingHistoryRepository,
   private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
@@ -67,7 +67,9 @@ class StatisticsViewModel(
     observeJob =
       combine(
           selectedPeriod,
-          selectedPeriod.flatMapLatest { period -> rssRepository.getReadingStatistics(period) },
+          selectedPeriod.flatMapLatest { period ->
+            readingHistoryRepository.getReadingStatistics(period)
+          },
           settingsRepository.dailyReadingGoal,
         ) { period, statistics, dailyReadingGoal ->
           StatisticsState(

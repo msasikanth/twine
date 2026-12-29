@@ -24,9 +24,10 @@ import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
 import dev.sasikanth.rss.reader.core.network.freshrss.FreshRssSource
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,7 +40,7 @@ import me.tatarka.inject.annotations.Inject
 class BazQuxLoginViewModel(
   private val freshRssSource: FreshRssSource,
   private val userRepository: UserRepository,
-  private val rssRepository: RssRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val refreshPolicy: RefreshPolicy,
   private val dispatchersProvider: DispatchersProvider,
 ) : ViewModel() {
@@ -93,6 +94,8 @@ class BazQuxLoginViewModel(
         } else {
           _state.update { it.copy(isLoading = false, error = BazQuxLoginError.LoginFailed) }
         }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         _state.update {
           it.copy(isLoading = false, error = BazQuxLoginError.Unknown(e.message ?: ""))
@@ -108,7 +111,7 @@ class BazQuxLoginViewModel(
       try {
         Logger.d { "BazQux login: starting data clear and user save" }
         userRepository.deleteUser()
-        rssRepository.deleteAllLocalData()
+        databaseMaintenanceRepository.deleteAllLocalData()
         refreshPolicy.clear()
 
         userRepository.saveUser(
@@ -125,6 +128,8 @@ class BazQuxLoginViewModel(
         Logger.d { "BazQux login: user saved, finishing login" }
         verifiedUserInfo = null
         _state.update { it.copy(password = "", isLoading = false, loginSuccess = true) }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Logger.e(e) { "BazQux login: failed to clear data and save user" }
         _state.update {

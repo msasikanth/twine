@@ -62,9 +62,258 @@ import dev.sasikanth.rss.reader.utils.disableAnimation
 import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import kotlin.math.floor
 
-internal val READER_BACKDROP_SCROLL_FADE_DISTANCE = 260.dp
-private const val READER_MEDIA_DARK_MAX_ALPHA = 0.65f
-private const val READER_MEDIA_LIGHT_MAX_ALPHA = 0.65f
+@Composable
+internal fun ReaderAmbientBackdrop(
+  posts: LazyPagingItems<ResolvedPost>,
+  pagerState: PagerState,
+  isDarkTheme: Boolean,
+  enrichedPodcastArtworkUrls: Map<String, String>,
+  scrollVisibilityProviders: Map<String, () -> Float>,
+  modifier: Modifier = Modifier,
+  initialPost: ResolvedPost? = null,
+  initialPostPage: Int = 0,
+  scrimColorProvider: (() -> Color)? = null,
+) {
+  val pagedItemCount = posts.itemCount
+  val itemCount =
+    resolveEffectiveReaderPageCount(
+      pagedItemCount = pagedItemCount,
+      initialPostIndex = initialPostPage,
+      hasInitialPost = initialPost != null,
+    )
+  if (itemCount <= 0) return
+
+  val shouldBlockImage = LocalBlockImage.current
+  val blurEffect = rememberAmbientBlurEffect()
+  val colorFilter = rememberAmbientImageColorFilter()
+
+  val backgroundPageRange by
+    remember(itemCount, pagerState) {
+      computedStateOf {
+        val currentPage = pagerState.currentPage.coerceIn(0, itemCount - 1)
+        val firstPage = (currentPage - 1).coerceAtLeast(0)
+        val lastPage = (currentPage + 1).coerceAtMost(itemCount - 1)
+        firstPage..lastPage
+      }
+    }
+
+  val pageEntries = buildList {
+    for (page in backgroundPageRange) {
+      val post =
+        resolveReaderPagePost(
+          page = page,
+          pagedItemCount = pagedItemCount,
+          getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
+          initialPost = initialPost,
+          targetInitialPage = initialPostPage,
+        ) ?: continue
+      val enrichedUrl = enrichedPodcastArtworkUrls[post.id]
+      val spec =
+        post.resolveReaderAmbientBackdropSpec(
+          isDarkTheme = isDarkTheme,
+          enrichedCoverArtUrl = enrichedUrl,
+        )
+      add(ReaderAmbientPageEntry(page = page, postId = post.id, spec = spec))
+    }
+  }
+
+  val pageEntriesState = remember { mutableStateOf(pageEntries) }
+  SideEffect {
+    if (pageEntriesState.value != pageEntries) {
+      pageEntriesState.value = pageEntries
+    }
+  }
+
+  val loadedPostIds = remember { mutableStateMapOf<String, Unit>() }
+  val canBlur =
+    shouldRenderBlurredBackdrop(
+      canBlur = canBlurImage,
+      hasBlurEffect = blurEffect != null,
+      imageUrl = "placeholder",
+      blockImages = shouldBlockImage,
+    )
+
+  val computeBlendState =
+    remember(pagerState, scrollVisibilityProviders, canBlur) {
+      {
+        val itemCount = pagerState.pageCount
+        val entries = pageEntriesState.value
+        val exactPage = pagerState.currentPage + pagerState.currentPageOffsetFraction
+        resolveReaderAmbientBlendState(exactPage = exactPage, itemCount = itemCount) { page ->
+          val entry =
+            entries.firstOrNull { it.page == page }
+              ?: return@resolveReaderAmbientBlendState ReaderAmbientPageTarget(0f, 0f)
+          val scrollVis = scrollVisibilityProviders[entry.postId]?.invoke() ?: 1f
+          val effectiveMax = (entry.spec.maxAlpha * scrollVis).coerceIn(0f, 1f)
+          val canRenderImage = canBlur && !entry.spec.imageUrl.isNullOrBlank()
+          val isLoaded = canRenderImage && loadedPostIds.containsKey(entry.postId)
+          val blurredAlpha = if (canRenderImage) effectiveMax else 0f
+          val fallbackAlpha =
+            if (entry.spec.allowTonalFallback && !isLoaded) {
+              effectiveMax
+            } else {
+              0f
+            }
+          ReaderAmbientPageTarget(blurredAlpha = blurredAlpha, fallbackAlpha = fallbackAlpha)
+        }
+      }
+    }
+
+  val containerBlurredAlphaProvider =
+    remember(computeBlendState) { { computeBlendState().containerBlurredAlpha } }
+  val fallbackAlphaProvider = remember(computeBlendState) { { computeBlendState().fallbackAlpha } }
+  val hasVisibleBlurredContent =
+    remember(computeBlendState) {
+      {
+        val blend = computeBlendState()
+        val entries = pageEntriesState.value
+        val leftLoaded =
+          blend.leftImageAlpha > 0f &&
+            entries
+              .firstOrNull { it.page == blend.leftPage }
+              ?.let { loadedPostIds.containsKey(it.postId) } == true
+        val rightLoaded =
+          blend.rightImageAlpha > 0f &&
+            entries
+              .firstOrNull { it.page == blend.rightPage }
+              ?.let { loadedPostIds.containsKey(it.postId) } == true
+        blend.containerBlurredAlpha > 0f && (leftLoaded || rightLoaded)
+      }
+    }
+
+  Box(modifier = modifier.clipToBounds()) {
+    if (canBlur && blurEffect != null && pageEntries.any { !it.spec.imageUrl.isNullOrBlank() }) {
+      AmbientBlurredBackdrop(
+        blurEffect = blurEffect,
+        hasVisibleContent = hasVisibleBlurredContent,
+        applyBottomScrim = false,
+        modifier = Modifier.matchParentSize(),
+      ) {
+        for (entry in pageEntries) {
+          key(entry.postId) {
+            val imageAlphaProvider =
+              remember(entry.page, computeBlendState) {
+                { computeBlendState().imageAlphaForPage(entry.page) }
+              }
+            val onLoad = remember(entry.postId) { { loadedPostIds[entry.postId] = Unit } }
+
+            DisposableEffect(entry.postId) { onDispose { loadedPostIds.remove(entry.postId) } }
+
+            ReaderAmbientBackdropImage(
+              imageUrl = entry.spec.imageUrl,
+              imageAlphaProvider = imageAlphaProvider,
+              colorFilter = colorFilter,
+              onLoad = onLoad,
+            )
+          }
+        }
+      }
+    }
+
+    ReaderAmbientScrimOverlay(
+      alphaProvider = containerBlurredAlphaProvider,
+      hasVisibleBlur = hasVisibleBlurredContent,
+      scrimColorProvider = scrimColorProvider,
+      modifier = Modifier.matchParentSize(),
+    )
+
+    if (pageEntries.any { it.spec.allowTonalFallback }) {
+      AmbientTonalFallbackBackdrop(
+        alphaProvider = fallbackAlphaProvider,
+        modifier = Modifier.matchParentSize(),
+      )
+    }
+  }
+}
+
+@Composable
+private fun ReaderAmbientScrimOverlay(
+  alphaProvider: () -> Float,
+  hasVisibleBlur: () -> Boolean,
+  scrimColorProvider: (() -> Color)?,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+
+  Spacer(
+    modifier =
+      modifier.drawWithCache {
+        val scrimMask =
+          smoothVerticalFade(
+            color = Color.White,
+            startY = size.height * 0.45f,
+            endY = size.height,
+            reversed = true,
+          )
+        var lastBackdrop = Color.Unspecified
+        var cachedScrimFilter: ColorFilter? = null
+        onDrawBehind {
+          val backdrop = scrimColorProvider?.invoke() ?: colorScheme.backdrop
+          val containerAlpha = alphaProvider().coerceIn(0f, 1f)
+          if (containerAlpha <= 0f || !hasVisibleBlur()) {
+            drawRect(color = backdrop)
+            return@onDrawBehind
+          }
+          if (containerAlpha < 1f) {
+            drawRect(color = backdrop, alpha = 1f - containerAlpha)
+          }
+          val scrimFilter =
+            if (backdrop == lastBackdrop) {
+              cachedScrimFilter
+            } else {
+              lastBackdrop = backdrop
+              ColorFilter.tint(backdrop).also { cachedScrimFilter = it }
+            }
+          drawRect(brush = scrimMask, colorFilter = scrimFilter)
+        }
+      }
+  )
+}
+
+@Composable
+private fun BoxScope.ReaderAmbientBackdropImage(
+  imageUrl: String?,
+  imageAlphaProvider: () -> Float,
+  colorFilter: ColorFilter,
+  onLoad: () -> Unit,
+) {
+  if (imageUrl.isNullOrBlank()) return
+
+  val context = LocalPlatformContext.current
+  val model =
+    remember(context, imageUrl) {
+      val memoryCacheKey = "$imageUrl#${AmbientBlurImageSize.width}x${AmbientBlurImageSize.height}"
+      ImageRequest.Builder(context)
+        .data(imageUrl)
+        .size(AmbientBlurImageSize)
+        .diskCacheKey(imageUrl)
+        .memoryCacheKey(memoryCacheKey)
+        .disableAnimation()
+        .crossfade(false)
+        .build()
+    }
+  val onState =
+    remember(onLoad) {
+      { state: AsyncImagePainter.State ->
+        if (state is AsyncImagePainter.State.Success) {
+          onLoad()
+        }
+      }
+    }
+
+  CoilAsyncImage(
+    model = model,
+    modifier =
+      Modifier.matchParentSize().graphicsLayer {
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+        alpha = imageAlphaProvider()
+      },
+    contentDescription = null,
+    contentScale = widthBiasedScale,
+    colorFilter = colorFilter,
+    onState = onState,
+  )
+}
 
 @Immutable
 internal data class ReaderAmbientBackdropSpec(
@@ -217,255 +466,6 @@ internal fun resolveReaderAmbientBlendState(
   )
 }
 
-@Composable
-internal fun ReaderAmbientBackdrop(
-  posts: LazyPagingItems<ResolvedPost>,
-  pagerState: PagerState,
-  isDarkTheme: Boolean,
-  enrichedPodcastArtworkUrls: Map<String, String>,
-  scrollVisibilityProviders: Map<String, () -> Float>,
-  modifier: Modifier = Modifier,
-  initialPost: ResolvedPost? = null,
-  initialPostPage: Int = 0,
-  scrimColor: Color? = null,
-) {
-  val pagedItemCount = posts.itemCount
-  val itemCount =
-    resolveEffectiveReaderPageCount(
-      pagedItemCount = pagedItemCount,
-      initialPostIndex = initialPostPage,
-      hasInitialPost = initialPost != null,
-    )
-  if (itemCount <= 0) return
-
-  val shouldBlockImage = LocalBlockImage.current
-  val blurEffect = rememberAmbientBlurEffect()
-  val colorFilter = rememberAmbientImageColorFilter()
-
-  val backgroundPageRange by
-    remember(itemCount, pagerState) {
-      computedStateOf {
-        val currentPage = pagerState.currentPage.coerceIn(0, itemCount - 1)
-        val firstPage = (currentPage - 1).coerceAtLeast(0)
-        val lastPage = (currentPage + 1).coerceAtMost(itemCount - 1)
-        firstPage..lastPage
-      }
-    }
-
-  val pageEntries = buildList {
-    for (page in backgroundPageRange) {
-      val post =
-        resolveReaderPagePost(
-          page = page,
-          pagedItemCount = pagedItemCount,
-          getPagedPost = { index -> runCatching { posts.peek(index) }.getOrNull() },
-          initialPost = initialPost,
-          targetInitialPage = initialPostPage,
-        ) ?: continue
-      val enrichedUrl = enrichedPodcastArtworkUrls[post.id]
-      val spec =
-        post.resolveReaderAmbientBackdropSpec(
-          isDarkTheme = isDarkTheme,
-          enrichedCoverArtUrl = enrichedUrl,
-        )
-      add(ReaderAmbientPageEntry(page = page, postId = post.id, spec = spec))
-    }
-  }
-
-  val pageEntriesState = remember { mutableStateOf(pageEntries) }
-  SideEffect {
-    if (pageEntriesState.value != pageEntries) {
-      pageEntriesState.value = pageEntries
-    }
-  }
-
-  val loadedPostIds = remember { mutableStateMapOf<String, Unit>() }
-  val canBlur =
-    shouldRenderBlurredBackdrop(
-      canBlur = canBlurImage,
-      hasBlurEffect = blurEffect != null,
-      imageUrl = "placeholder",
-      blockImages = shouldBlockImage,
-    )
-
-  val computeBlendState =
-    remember(pagerState, scrollVisibilityProviders, canBlur) {
-      {
-        val itemCount = pagerState.pageCount
-        val entries = pageEntriesState.value
-        val exactPage = pagerState.currentPage + pagerState.currentPageOffsetFraction
-        resolveReaderAmbientBlendState(exactPage = exactPage, itemCount = itemCount) { page ->
-          val entry =
-            entries.firstOrNull { it.page == page }
-              ?: return@resolveReaderAmbientBlendState ReaderAmbientPageTarget(0f, 0f)
-          val scrollVis = scrollVisibilityProviders[entry.postId]?.invoke() ?: 1f
-          val effectiveMax = (entry.spec.maxAlpha * scrollVis).coerceIn(0f, 1f)
-          val canRenderImage = canBlur && !entry.spec.imageUrl.isNullOrBlank()
-          val isLoaded = canRenderImage && loadedPostIds.containsKey(entry.postId)
-          val blurredAlpha = if (canRenderImage) effectiveMax else 0f
-          val fallbackAlpha =
-            if (entry.spec.allowTonalFallback && !isLoaded) {
-              effectiveMax
-            } else {
-              0f
-            }
-          ReaderAmbientPageTarget(blurredAlpha = blurredAlpha, fallbackAlpha = fallbackAlpha)
-        }
-      }
-    }
-
-  val containerBlurredAlphaProvider =
-    remember(computeBlendState) { { computeBlendState().containerBlurredAlpha } }
-  val fallbackAlphaProvider = remember(computeBlendState) { { computeBlendState().fallbackAlpha } }
-  val hasVisibleBlurredContent =
-    remember(computeBlendState) {
-      {
-        val blend = computeBlendState()
-        val entries = pageEntriesState.value
-        val leftLoaded =
-          blend.leftImageAlpha > 0f &&
-            entries
-              .firstOrNull { it.page == blend.leftPage }
-              ?.let { loadedPostIds.containsKey(it.postId) } == true
-        val rightLoaded =
-          blend.rightImageAlpha > 0f &&
-            entries
-              .firstOrNull { it.page == blend.rightPage }
-              ?.let { loadedPostIds.containsKey(it.postId) } == true
-        blend.containerBlurredAlpha > 0f && (leftLoaded || rightLoaded)
-      }
-    }
-
-  Box(modifier = modifier.clipToBounds()) {
-    if (canBlur && blurEffect != null && pageEntries.any { !it.spec.imageUrl.isNullOrBlank() }) {
-      AmbientBlurredBackdrop(
-        blurEffect = blurEffect,
-        hasVisibleContent = hasVisibleBlurredContent,
-        applyBottomScrim = false,
-        modifier = Modifier.matchParentSize(),
-      ) {
-        for (entry in pageEntries) {
-          key(entry.postId) {
-            val imageAlphaProvider =
-              remember(entry.page, computeBlendState) {
-                { computeBlendState().imageAlphaForPage(entry.page) }
-              }
-            val onLoad = remember(entry.postId) { { loadedPostIds[entry.postId] = Unit } }
-
-            DisposableEffect(entry.postId) { onDispose { loadedPostIds.remove(entry.postId) } }
-
-            ReaderAmbientBackdropImage(
-              imageUrl = entry.spec.imageUrl,
-              imageAlphaProvider = imageAlphaProvider,
-              colorFilter = colorFilter,
-              onLoad = onLoad,
-            )
-          }
-        }
-      }
-    }
-
-    ReaderAmbientScrimOverlay(
-      alphaProvider = containerBlurredAlphaProvider,
-      hasVisibleBlur = hasVisibleBlurredContent,
-      scrimColor = scrimColor,
-      modifier = Modifier.matchParentSize(),
-    )
-
-    if (pageEntries.any { it.spec.allowTonalFallback }) {
-      AmbientTonalFallbackBackdrop(
-        alphaProvider = fallbackAlphaProvider,
-        modifier = Modifier.matchParentSize(),
-      )
-    }
-  }
-}
-
-@Composable
-private fun ReaderAmbientScrimOverlay(
-  alphaProvider: () -> Float,
-  hasVisibleBlur: () -> Boolean,
-  scrimColor: Color?,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
-
-  Spacer(
-    modifier =
-      modifier.drawWithCache {
-        val scrimMask =
-          smoothVerticalFade(
-            color = Color.White,
-            startY = size.height * 0.45f,
-            endY = size.height,
-            reversed = true,
-          )
-        var lastBackdrop = Color.Unspecified
-        var cachedScrimFilter: ColorFilter? = null
-        onDrawBehind {
-          val backdrop = scrimColor ?: colorScheme.backdrop
-          val containerAlpha = alphaProvider().coerceIn(0f, 1f)
-          if (containerAlpha <= 0f || !hasVisibleBlur()) {
-            drawRect(color = backdrop)
-            return@onDrawBehind
-          }
-          if (containerAlpha < 1f) {
-            drawRect(color = backdrop, alpha = 1f - containerAlpha)
-          }
-          val scrimFilter =
-            if (backdrop == lastBackdrop) {
-              cachedScrimFilter
-            } else {
-              lastBackdrop = backdrop
-              ColorFilter.tint(backdrop).also { cachedScrimFilter = it }
-            }
-          drawRect(brush = scrimMask, colorFilter = scrimFilter)
-        }
-      }
-  )
-}
-
-@Composable
-private fun BoxScope.ReaderAmbientBackdropImage(
-  imageUrl: String?,
-  imageAlphaProvider: () -> Float,
-  colorFilter: ColorFilter,
-  onLoad: () -> Unit,
-) {
-  if (imageUrl.isNullOrBlank()) return
-
-  val context = LocalPlatformContext.current
-  val model =
-    remember(context, imageUrl) {
-      val memoryCacheKey = "$imageUrl#${AmbientBlurImageSize.width}x${AmbientBlurImageSize.height}"
-      ImageRequest.Builder(context)
-        .data(imageUrl)
-        .size(AmbientBlurImageSize)
-        .diskCacheKey(imageUrl)
-        .memoryCacheKey(memoryCacheKey)
-        .disableAnimation()
-        .crossfade(false)
-        .build()
-    }
-  val onState =
-    remember(onLoad) {
-      { state: AsyncImagePainter.State ->
-        if (state is AsyncImagePainter.State.Success) {
-          onLoad()
-        }
-      }
-    }
-
-  CoilAsyncImage(
-    model = model,
-    modifier =
-      Modifier.matchParentSize().graphicsLayer {
-        compositingStrategy = CompositingStrategy.ModulateAlpha
-        alpha = imageAlphaProvider()
-      },
-    contentDescription = null,
-    contentScale = widthBiasedScale,
-    colorFilter = colorFilter,
-    onState = onState,
-  )
-}
+internal val READER_BACKDROP_SCROLL_FADE_DISTANCE = 260.dp
+private const val READER_MEDIA_DARK_MAX_ALPHA = 0.65f
+private const val READER_MEDIA_LIGHT_MAX_ALPHA = 0.65f

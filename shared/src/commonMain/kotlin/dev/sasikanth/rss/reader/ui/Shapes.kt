@@ -25,6 +25,7 @@ import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
@@ -274,6 +275,93 @@ internal fun buildSmoothRectPath(
   smoothing: Float = DefaultCornerSmoothing,
 ): Path =
   buildSmoothRectPolygon(size, radiusPx, smoothing = smoothing, inset = inset).toComposePath()
+
+internal fun buildSmoothRectPolygon(
+  rect: Rect,
+  topLeftRadiusPx: Float = 0f,
+  topRightRadiusPx: Float = 0f,
+  bottomRightRadiusPx: Float = 0f,
+  bottomLeftRadiusPx: Float = 0f,
+  smoothing: Float = DefaultCornerSmoothing,
+): RoundedPolygon {
+  val width = rect.width.coerceAtLeast(0f)
+  val height = rect.height.coerceAtLeast(0f)
+  var tl = topLeftRadiusPx.coerceAtLeast(0f)
+  var tr = topRightRadiusPx.coerceAtLeast(0f)
+  var br = bottomRightRadiusPx.coerceAtLeast(0f)
+  var bl = bottomLeftRadiusPx.coerceAtLeast(0f)
+
+  if (tl + bl > height && tl + bl > 0f) {
+    val scale = height / (tl + bl)
+    tl *= scale
+    bl *= scale
+  }
+  if (tr + br > height && tr + br > 0f) {
+    val scale = height / (tr + br)
+    tr *= scale
+    br *= scale
+  }
+  if (tl + tr > width && tl + tr > 0f) {
+    val scale = width / (tl + tr)
+    tl *= scale
+    tr *= scale
+  }
+  if (bl + br > width && bl + br > 0f) {
+    val scale = width / (bl + br)
+    bl *= scale
+    br *= scale
+  }
+
+  val centerX = rect.left + width / 2f
+  val centerY = rect.top + height / 2f
+  val isUniform = tl == tr && tl == br && tl == bl
+  return if (isUniform) {
+    RoundedPolygon.rectangle(
+      width = width,
+      height = height,
+      rounding =
+        if (tl <= 0f) {
+          CornerRounding.Unrounded
+        } else {
+          CornerRounding(radius = tl, smoothing = smoothing)
+        },
+      centerX = centerX,
+      centerY = centerY,
+    )
+  } else {
+    RoundedPolygon.rectangle(
+      width = width,
+      height = height,
+      perVertexRounding =
+        listOf(
+          if (br <= 0f) CornerRounding.Unrounded else CornerRounding(br, smoothing),
+          if (bl <= 0f) CornerRounding.Unrounded else CornerRounding(bl, smoothing),
+          if (tl <= 0f) CornerRounding.Unrounded else CornerRounding(tl, smoothing),
+          if (tr <= 0f) CornerRounding.Unrounded else CornerRounding(tr, smoothing),
+        ),
+      centerX = centerX,
+      centerY = centerY,
+    )
+  }
+}
+
+internal fun buildSmoothRectPath(
+  rect: Rect,
+  topLeftRadiusPx: Float = 0f,
+  topRightRadiusPx: Float = 0f,
+  bottomRightRadiusPx: Float = 0f,
+  bottomLeftRadiusPx: Float = 0f,
+  smoothing: Float = DefaultCornerSmoothing,
+): Path =
+  buildSmoothRectPolygon(
+      rect = rect,
+      topLeftRadiusPx = topLeftRadiusPx,
+      topRightRadiusPx = topRightRadiusPx,
+      bottomRightRadiusPx = bottomRightRadiusPx,
+      bottomLeftRadiusPx = bottomLeftRadiusPx,
+      smoothing = smoothing,
+    )
+    .toComposePath()
 
 internal fun RoundedPolygon.toComposePath(): Path {
   val path = Path()

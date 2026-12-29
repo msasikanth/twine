@@ -31,6 +31,21 @@ internal fun availableThemeVariants(
   }
 }
 
+internal fun ThemeVariant.isAdaptiveSource(): Boolean =
+  this == ThemeVariant.Dynamic || this == ThemeVariant.SystemDynamic
+
+internal fun themeVariantListIndex(variants: List<ThemeVariant>, selected: ThemeVariant): Int {
+  val rawIndex = variants.indexOf(selected)
+  if (rawIndex < 0) return -1
+  val adaptiveCount = variants.count { it.isAdaptiveSource() }
+  val presetCount = variants.size - adaptiveCount
+  return if (adaptiveCount > 0 && presetCount > 0 && rawIndex >= adaptiveCount) {
+    rawIndex + 1
+  } else {
+    rawIndex
+  }
+}
+
 private val parchmentLightValues by lazy {
   TwineDynamicColors.calculateColorScheme(
     seedColor = Color.Black,

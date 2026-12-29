@@ -30,8 +30,12 @@ import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.sync.SyncState
+import dev.sasikanth.rss.reader.home.ui.HomeScrollAnchor
+import dev.sasikanth.rss.reader.home.ui.ReaderScrollHandoff
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,14 +61,16 @@ data class HomeState(
   val confirmMarkAllAsRead: Boolean,
   val lastRefreshedAt: LocalDateTime?,
   val unreadSinceLastSync: UnreadSinceLastSync?,
-  val prevActiveSource: Source?,
-  val activePostId: String?,
-  val activePostIndex: Int,
-  val activePostScrollOffset: Int?,
+  val hasLoadedFeedQuery: Boolean,
+  val scrollAnchor: HomeScrollAnchor,
+  val hasSavedScrollAnchor: Boolean,
+  val pendingReaderHandoff: ReaderScrollHandoff?,
+  val scrollResetVersion: Int,
   val showPostsSortFilter: Boolean,
   val showPinnedSources: Boolean,
   val audioSeekForwardDuration: AudioSeekDuration,
   val audioSeekBackwardDuration: AudioSeekDuration,
+  val exitingPostIds: ImmutableSet<String> = persistentSetOf(),
 ) {
 
   companion object {
@@ -88,10 +94,11 @@ data class HomeState(
         markAsReadOn = MarkAsReadOn.Open,
         confirmMarkAllAsRead = true,
         unreadSinceLastSync = null,
-        prevActiveSource = null,
-        activePostId = null,
-        activePostIndex = 0,
-        activePostScrollOffset = null,
+        hasLoadedFeedQuery = false,
+        scrollAnchor = HomeScrollAnchor.AtTop,
+        hasSavedScrollAnchor = false,
+        pendingReaderHandoff = null,
+        scrollResetVersion = 0,
         showPostsSortFilter = false,
         showPinnedSources = true,
         audioSeekForwardDuration = AudioSeekDuration.Default,

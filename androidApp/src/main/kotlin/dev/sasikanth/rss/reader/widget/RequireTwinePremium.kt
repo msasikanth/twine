@@ -17,12 +17,16 @@
 
 package dev.sasikanth.rss.reader.widget
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -33,17 +37,23 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
+import dev.sasikanth.rss.reader.MainActivity
 import dev.sasikanth.rss.reader.R
 
 @Composable
 fun RequireTwinePremium(modifier: GlanceModifier = GlanceModifier) {
   val context = LocalContext.current
+  val paywallIntent =
+    Intent(Intent.ACTION_VIEW, "twine://paywall".toUri(), context, MainActivity::class.java).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
   Box(
     modifier =
       modifier
         .fillMaxSize()
         .background(GlanceTheme.colors.background)
         .cornerRadius(16.dp)
+        .clickable(actionStartActivity(paywallIntent))
         .padding(16.dp),
     contentAlignment = Alignment.Center,
   ) {

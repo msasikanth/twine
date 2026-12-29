@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
@@ -72,7 +73,10 @@ import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.TextField
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.image.FeedIcon
+import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.Feed
 import dev.sasikanth.rss.reader.core.model.local.FeedGroup
 import dev.sasikanth.rss.reader.core.model.local.Source
@@ -136,8 +140,9 @@ internal fun DefaultSourceSettingItem(
 internal fun DefaultSourceSelectionSheet(
   sources: Flow<PagingData<Source>>,
   selectedSourceId: String?,
-  onSourceSelected: (String?) -> Unit,
+  onSourceSelect: (String?) -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
   defaultSources: LazyPagingItems<Source> = sources.collectAsLazyPagingItems(),
   listState: LazyListState = rememberLazyListState(),
 ) {
@@ -153,6 +158,7 @@ internal fun DefaultSourceSelectionSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
     contentWindowInsets = {
@@ -239,47 +245,63 @@ internal fun DefaultSourceSelectionSheet(
           )
         }
       } else {
-        LazyColumn(
+        val scrollbarHoverState = rememberScrollbarHoverState()
+        Box(
           modifier =
             Modifier.fillMaxWidth()
               .weight(1f, fill = false)
-              .edgeToEdgeBottomFade(
-                scrollableState = activeListState,
-                includeNavigationBarInset = false,
-                fadeColor = colorScheme.surfaceContainerLow,
-              ),
-          state = activeListState,
-          contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+              .trackScrollbarHover(scrollbarHoverState)
         ) {
-          if (!isSearching) {
-            item(key = "all_feeds", contentType = "AllFeedsItem") {
-              AllFeedsOptionItem(
-                selected = selectedSourceId == null,
-                onClick = {
-                  onSourceSelected(null)
-                  onDismiss()
-                },
-              )
+          LazyColumn(
+            modifier =
+              Modifier.fillMaxWidth()
+                .edgeToEdgeBottomFade(
+                  scrollableState = activeListState,
+                  includeNavigationBarInset = false,
+                  fadeColor = colorScheme.surfaceContainerLow,
+                ),
+            state = activeListState,
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+          ) {
+            if (!isSearching) {
+              item(key = "all_feeds", contentType = "AllFeedsItem") {
+                AllFeedsOptionItem(
+                  selected = selectedSourceId == null,
+                  onClick = {
+                    onSourceSelect(null)
+                    onDismiss()
+                  },
+                )
+              }
+            }
+
+            items(
+              count = sourceItems.itemCount,
+              key = sourceItems.itemKey { it.id },
+              contentType = { sourceItems.peek(it)?.sourceType },
+            ) { index ->
+              val source = sourceItems[index]
+              if (source != null) {
+                DefaultSourceOptionItem(
+                  source = source,
+                  selected = selectedSourceId == source.id,
+                  onClick = {
+                    onSourceSelect(source.id)
+                    onDismiss()
+                  },
+                )
+              }
             }
           }
 
-          items(
-            count = sourceItems.itemCount,
-            key = sourceItems.itemKey { it.id },
-            contentType = { sourceItems.peek(it)?.sourceType },
-          ) { index ->
-            val source = sourceItems[index]
-            if (source != null) {
-              DefaultSourceOptionItem(
-                source = source,
-                selected = selectedSourceId == source.id,
-                onClick = {
-                  onSourceSelected(source.id)
-                  onDismiss()
-                },
-              )
-            }
-          }
+          VerticalScrollbar(
+            listState = activeListState,
+            hoverState = scrollbarHoverState,
+            modifier =
+              Modifier.align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+          )
         }
       }
     }

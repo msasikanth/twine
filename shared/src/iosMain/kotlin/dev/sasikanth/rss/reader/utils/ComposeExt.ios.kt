@@ -17,10 +17,33 @@
 
 package dev.sasikanth.rss.reader.utils
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.ClipEntry
+import platform.UIKit.UIImpactFeedbackGenerator
+import platform.UIKit.UIImpactFeedbackStyle
 
 @OptIn(ExperimentalComposeUiApi::class)
 actual fun String.toClipEntry(): ClipEntry {
   return ClipEntry.withPlainText(this)
+}
+
+private const val PAGE_CHANGE_HAPTIC_INTENSITY = 0.45
+
+@Composable
+internal actual fun rememberSubtlePageChangeHaptic(): SubtlePageChangeHaptic {
+  return remember {
+    val generator =
+      UIImpactFeedbackGenerator(style = UIImpactFeedbackStyle.UIImpactFeedbackStyleSoft)
+    object : SubtlePageChangeHaptic {
+      override fun prepare() {
+        generator.prepare()
+      }
+
+      override fun perform() {
+        generator.impactOccurredWithIntensity(PAGE_CHANGE_HAPTIC_INTENSITY)
+      }
+    }
+  }
 }

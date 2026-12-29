@@ -42,30 +42,38 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.utils.LocalHasPointer
 import dev.sasikanth.rss.reader.utils.onPointerHoverChanged
 
-private val TooltipShape = RoundedCornerShape(4.dp)
-
 /**
- * Hover-only tooltip for icon actions. Skips all tooltip and hover-tracking composition until a
- * pointer device is active, and ignores touch long-press so hybrid touch/pointer devices keep row
- * long-press context menus intact.
+ * Hover-only tooltip for icon actions. Keeps a single `Box` composition slot for hybrid
+ * touch/pointer transitions while skipping hover-tracking and popup composition until a pointer
+ * device is active, and ignores touch long-press so row long-press context menus stay intact.
  */
 @Composable
 internal fun ActionTooltip(
   label: String,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   content: @Composable () -> Unit,
 ) {
-  if (!LocalHasPointer.current) {
-    content()
-    return
+  val hasPointer = LocalHasPointer.current
+  val isTooltipEnabled = hasPointer && enabled && label.isNotBlank()
+  var isHovered by remember { mutableStateOf(false) }
+  if (!isTooltipEnabled && isHovered) {
+    isHovered = false
   }
 
-  var isHovered by remember { mutableStateOf(false) }
-
-  Box(modifier = modifier.onPointerHoverChanged { isHovered = it }) {
+  Box(
+    modifier =
+      modifier.then(
+        if (isTooltipEnabled) {
+          Modifier.onPointerHoverChanged { isHovered = it }
+        } else {
+          Modifier
+        }
+      )
+  ) {
     content()
 
-    if (isHovered) {
+    if (isTooltipEnabled && isHovered) {
       ActionTooltipPopup(label = label, onDismissRequest = { isHovered = false })
     }
   }
@@ -108,3 +116,5 @@ private fun ActionTooltipPopup(label: String, onDismissRequest: () -> Unit) {
     }
   }
 }
+
+private val TooltipShape = RoundedCornerShape(4.dp)

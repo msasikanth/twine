@@ -49,12 +49,14 @@ dependencyResolutionManagement {
 }
 
 val isFoss =
-  providers.gradleProperty("twine.isFoss").map { it.toBoolean() }.getOrElse(false) ||
-    gradle.startParameter.taskNames.any { it.contains("Foss", ignoreCase = true) }
+  providers.gradleProperty("twine.isFoss").orNull?.toBoolean()
+    ?: gradle.startParameter.taskNames.any { it.contains("Foss", ignoreCase = true) }
+val includeTtsFeature =
+  !isFoss || gradle.startParameter.taskNames.any { it.contains("feature:tts", ignoreCase = true) }
 
 include(":androidApp")
 
-if (!isFoss) {
+if (includeTtsFeature) {
   include(":feature:tts")
 }
 

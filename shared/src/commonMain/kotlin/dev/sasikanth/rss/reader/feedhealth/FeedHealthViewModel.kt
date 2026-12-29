@@ -22,8 +22,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sasikanth.rss.reader.core.model.local.FeedHealthStatus
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
@@ -49,7 +49,7 @@ import me.tatarka.inject.annotations.Inject
 @Stable
 @Inject
 class FeedHealthViewModel(
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
   private val userRepository: UserRepository,
   private val observableActiveSource: ObservableActiveSource,
   private val syncCoordinator: SyncCoordinator,
@@ -89,7 +89,7 @@ class FeedHealthViewModel(
   }
 
   private fun observeFeedHealth() {
-    combine(rssRepository.feedsWithHealthMetrics(), pendingRemovalFeedIds) { items, pendingIds ->
+    combine(feedRepository.feedsWithHealthMetrics(), pendingRemovalFeedIds) { items, pendingIds ->
         items.filterNot { it.id in pendingIds }.toImmutableList()
       }
       .onEach { visibleItems ->
@@ -162,7 +162,7 @@ class FeedHealthViewModel(
 
   private fun togglePauseFeed(feedId: String, isPaused: Boolean) {
     viewModelScope.launch {
-      rssRepository.updateFeedPaused(feedId, isPaused)
+      feedRepository.updateFeedPaused(feedId, isPaused)
       if (_state.value.serviceType == ServiceType.MINIFLUX) {
         syncCoordinator.triggerFeedPush()
       }
@@ -186,7 +186,7 @@ class FeedHealthViewModel(
   }
 
   private suspend fun performRemoveFeed(feedId: String) {
-    rssRepository.removeFeed(feedId)
+    feedRepository.removeFeed(feedId)
     if (observableActiveSource.activeSource.firstOrNull()?.id == feedId) {
       observableActiveSource.clearSelection()
     }

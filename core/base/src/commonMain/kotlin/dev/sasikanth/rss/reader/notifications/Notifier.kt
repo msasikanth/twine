@@ -26,9 +26,14 @@ interface Notifier {
     notificationId: Int = 1,
     groupId: String? = null,
     isSummary: Boolean = false,
+    playSound: Boolean = true,
   )
 
   suspend fun requestPermission(): Boolean
 
   fun openSettings()
+
+  companion object {
+    const val TEST_NOTIFICATION_ID = 9999
+  }
 }

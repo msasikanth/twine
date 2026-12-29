@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
@@ -67,9 +68,6 @@ import twine.shared.generated.resources.freshRssServerUrlLabel
 import twine.shared.generated.resources.freshRssUsername
 import twine.shared.generated.resources.localNetworkPermissionDeniedError
 
-val FRESH_RSS_LOGIN_SUCCESS_KEY =
-  NavResultKey<Boolean>("dev.sasikanth.twine.FRESH_RSS_LOGIN_SUCCESS")
-
 @Composable
 fun FreshRssLoginScreen(
   viewModel: FreshRssLoginViewModel,
@@ -78,10 +76,11 @@ fun FreshRssLoginScreen(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val currentOnLoginSuccess by rememberUpdatedState(onLoginSuccess)
 
   LaunchedEffect(state.loginSuccess) {
     if (state.loginSuccess) {
-      onLoginSuccess()
+      currentOnLoginSuccess()
     }
   }
 
@@ -208,6 +207,9 @@ private fun FreshRssLoginContent(
     )
   }
 }
+
+val FRESH_RSS_LOGIN_SUCCESS_KEY =
+  NavResultKey<Boolean>("dev.sasikanth.twine.FRESH_RSS_LOGIN_SUCCESS")
 
 @Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable

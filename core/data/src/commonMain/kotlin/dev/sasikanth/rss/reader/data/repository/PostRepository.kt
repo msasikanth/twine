@@ -17,28 +17,64 @@
 package dev.sasikanth.rss.reader.data.repository
 
 import androidx.paging.PagingSource
+import app.cash.sqldelight.Query
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.core.model.local.SearchAuthor
+import dev.sasikanth.rss.reader.core.model.local.SearchFilters
+import dev.sasikanth.rss.reader.core.model.local.SearchReadStatus
+import dev.sasikanth.rss.reader.core.model.local.SearchSortOrder
+import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
+import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSyncPerFeed
 import dev.sasikanth.rss.reader.data.database.PostQueries
+import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
+import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
+import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.utils.Constants
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
 import me.tatarka.inject.annotations.Inject
 
 @Inject
 @AppScope
 class PostRepository(
   private val postQueries: PostQueries,
+  private val postSearchFTSQueries: PostSearchFTSQueries,
+  private val readingHistoryQueries: ReadingHistoryQueries,
+  private val transactionRunner: TransactionRunner,
+  private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
 ) {
+
+  private companion object {
+    const val SQLITE_BATCH_SIZE = 990
+  }
+
+  private val postReadStateStore =
+    PostReadStateStore(
+      transactionRunner = transactionRunner,
+      postQueries = postQueries,
+      readingHistoryQueries = readingHistoryQueries,
+      widgetUpdater = widgetUpdater,
+      dispatchersProvider = dispatchersProvider,
+    )
+
+  private val postSearchStore =
+    PostSearchStore(
+      postSearchFTSQueries = postSearchFTSQueries,
+      dispatchersProvider = dispatchersProvider,
+    )
 
   suspend fun postsCountForFeed(feedId: String): Long {
     return withContext(dispatchersProvider.databaseRead) {
@@ -54,16 +90,27 @@ class PostRepository(
     sessionPostIds: List<String> = emptyList(),
   ): Long? {
     return withContext(dispatchersProvider.databaseRead) {
-      postQueries
-        .allPostsCount(
-          isSourceIdsEmpty = activeSourceIds.isEmpty(),
-          sourceIds = activeSourceIds,
-          unreadOnly = unreadOnly,
-          postsAfter = after,
-          postsUpperBound = postsUpperBound,
-          sessionPostIds = sessionPostIds,
-        )
-        .executeAsOneOrNull()
+      val query =
+        if (unreadOnly == true) {
+          postQueries.unreadPostsCount(
+            postsAfter = after,
+            postsUpperBound = postsUpperBound,
+            isSourceIdsEmpty = activeSourceIds.isEmpty(),
+            sourceIds = activeSourceIds,
+            hasSessionPostIds = if (sessionPostIds.isNotEmpty()) 1L else 0L,
+            sessionPostIds = sessionPostIds,
+          )
+        } else {
+          postQueries.allPostsCount(
+            isSourceIdsEmpty = activeSourceIds.isEmpty(),
+            sourceIds = activeSourceIds,
+            unreadOnly = unreadOnly,
+            postsAfter = after,
+            postsUpperBound = postsUpperBound,
+            sessionPostIds = sessionPostIds,
+          )
+        }
+      query.executeAsOneOrNull()
     }
   }
 
@@ -75,67 +122,180 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     sessionPostIds: List<String> = emptyList(),
   ): PagingSource<Int, ResolvedPost> {
+    val isUnreadOnly = unreadOnly == true
+    val hasSessionPostIds = if (sessionPostIds.isNotEmpty()) 1L else 0L
     return ReadOnlyQueryPagingSource(
       countQuery =
-        postQueries.allPostsCount(
-          isSourceIdsEmpty = activeSourceIds.isEmpty(),
-          sourceIds = activeSourceIds,
-          unreadOnly = unreadOnly,
-          postsAfter = after,
-          postsUpperBound = postsUpperBound,
-          sessionPostIds = sessionPostIds,
-        ),
+        if (isUnreadOnly) {
+          postQueries.unreadPostsCount(
+            postsAfter = after,
+            postsUpperBound = postsUpperBound,
+            isSourceIdsEmpty = activeSourceIds.isEmpty(),
+            sourceIds = activeSourceIds,
+            hasSessionPostIds = hasSessionPostIds,
+            sessionPostIds = sessionPostIds,
+          )
+        } else {
+          postQueries.allPostsCount(
+            isSourceIdsEmpty = activeSourceIds.isEmpty(),
+            sourceIds = activeSourceIds,
+            unreadOnly = unreadOnly,
+            postsAfter = after,
+            postsUpperBound = postsUpperBound,
+            sessionPostIds = sessionPostIds,
+          )
+        },
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
-        when (postsSortOrder) {
-          PostsSortOrder.Latest ->
-            postQueries.allPostsLatest(
-              postsAfter = after,
-              postsUpperBound = postsUpperBound,
-              isSourceIdsEmpty = activeSourceIds.isEmpty(),
-              sourceIds = activeSourceIds,
-              unreadOnly = unreadOnly,
-              limit = limit,
-              offset = offset,
-              sessionPostIds = sessionPostIds,
-              mapper = ::mapToResolvedPost,
-            )
-          PostsSortOrder.Oldest ->
-            postQueries.allPostsOldest(
-              postsAfter = after,
-              postsUpperBound = postsUpperBound,
-              isSourceIdsEmpty = activeSourceIds.isEmpty(),
-              sourceIds = activeSourceIds,
-              unreadOnly = unreadOnly,
-              limit = limit,
-              offset = offset,
-              sessionPostIds = sessionPostIds,
-              mapper = ::mapToResolvedPost,
-            )
-          PostsSortOrder.AddedLatest ->
-            postQueries.allPostsAddedLatest(
-              postsAfter = after,
-              postsUpperBound = postsUpperBound,
-              isSourceIdsEmpty = activeSourceIds.isEmpty(),
-              sourceIds = activeSourceIds,
-              unreadOnly = unreadOnly,
-              limit = limit,
-              offset = offset,
-              sessionPostIds = sessionPostIds,
-              mapper = ::mapToResolvedPost,
-            )
-          PostsSortOrder.AddedOldest ->
-            postQueries.allPostsAddedOldest(
-              postsAfter = after,
-              postsUpperBound = postsUpperBound,
-              isSourceIdsEmpty = activeSourceIds.isEmpty(),
-              sourceIds = activeSourceIds,
-              unreadOnly = unreadOnly,
-              limit = limit,
-              offset = offset,
-              sessionPostIds = sessionPostIds,
-              mapper = ::mapToResolvedPost,
-            )
+        if (isUnreadOnly) {
+          val useDirectUnreadQuery =
+            sessionPostIds.isEmpty() && !postQueries.hasUnreadSessionPosts().executeAsOne()
+          if (useDirectUnreadQuery) {
+            when (postsSortOrder) {
+              PostsSortOrder.Latest ->
+                postQueries.unreadPostsLatestDirect(
+                  postsAfter = after,
+                  postsUpperBound = postsUpperBound,
+                  isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                  sourceIds = activeSourceIds,
+                  limit = limit,
+                  offset = offset,
+                  mapper = ::mapToResolvedPost,
+                )
+              PostsSortOrder.Oldest ->
+                postQueries.unreadPostsOldestDirect(
+                  postsAfter = after,
+                  postsUpperBound = postsUpperBound,
+                  isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                  sourceIds = activeSourceIds,
+                  limit = limit,
+                  offset = offset,
+                  mapper = ::mapToResolvedPost,
+                )
+              PostsSortOrder.AddedLatest ->
+                postQueries.unreadPostsAddedLatestDirect(
+                  postsAfter = after,
+                  postsUpperBound = postsUpperBound,
+                  isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                  sourceIds = activeSourceIds,
+                  limit = limit,
+                  offset = offset,
+                  mapper = ::mapToResolvedPost,
+                )
+              PostsSortOrder.AddedOldest ->
+                postQueries.unreadPostsAddedOldestDirect(
+                  postsAfter = after,
+                  postsUpperBound = postsUpperBound,
+                  isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                  sourceIds = activeSourceIds,
+                  limit = limit,
+                  offset = offset,
+                  mapper = ::mapToResolvedPost,
+                )
+            }
+          } else {
+            when (postsSortOrder) {
+              PostsSortOrder.Latest ->
+                postQueries.unreadPostsLatest(
+                  postsAfter = after,
+                  postsUpperBound = postsUpperBound,
+                  isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                  sourceIds = activeSourceIds,
+                  hasSessionPostIds = hasSessionPostIds,
+                  sessionPostIds = sessionPostIds,
+                  limit = limit,
+                  offset = offset,
+                  mapper = ::mapToResolvedPost,
+                )
+              PostsSortOrder.Oldest ->
+                postQueries.unreadPostsOldest(
+                  postsAfter = after,
+                  postsUpperBound = postsUpperBound,
+                  isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                  sourceIds = activeSourceIds,
+                  hasSessionPostIds = hasSessionPostIds,
+                  sessionPostIds = sessionPostIds,
+                  limit = limit,
+                  offset = offset,
+                  mapper = ::mapToResolvedPost,
+                )
+              PostsSortOrder.AddedLatest ->
+                postQueries.unreadPostsAddedLatest(
+                  postsAfter = after,
+                  postsUpperBound = postsUpperBound,
+                  isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                  sourceIds = activeSourceIds,
+                  hasSessionPostIds = hasSessionPostIds,
+                  sessionPostIds = sessionPostIds,
+                  limit = limit,
+                  offset = offset,
+                  mapper = ::mapToResolvedPost,
+                )
+              PostsSortOrder.AddedOldest ->
+                postQueries.unreadPostsAddedOldest(
+                  postsAfter = after,
+                  postsUpperBound = postsUpperBound,
+                  isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                  sourceIds = activeSourceIds,
+                  hasSessionPostIds = hasSessionPostIds,
+                  sessionPostIds = sessionPostIds,
+                  limit = limit,
+                  offset = offset,
+                  mapper = ::mapToResolvedPost,
+                )
+            }
+          }
+        } else {
+          when (postsSortOrder) {
+            PostsSortOrder.Latest ->
+              postQueries.allPostsLatest(
+                postsAfter = after,
+                postsUpperBound = postsUpperBound,
+                isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                sourceIds = activeSourceIds,
+                unreadOnly = unreadOnly,
+                limit = limit,
+                offset = offset,
+                sessionPostIds = sessionPostIds,
+                mapper = ::mapToResolvedPost,
+              )
+            PostsSortOrder.Oldest ->
+              postQueries.allPostsOldest(
+                postsAfter = after,
+                postsUpperBound = postsUpperBound,
+                isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                sourceIds = activeSourceIds,
+                unreadOnly = unreadOnly,
+                limit = limit,
+                offset = offset,
+                sessionPostIds = sessionPostIds,
+                mapper = ::mapToResolvedPost,
+              )
+            PostsSortOrder.AddedLatest ->
+              postQueries.allPostsAddedLatest(
+                postsAfter = after,
+                postsUpperBound = postsUpperBound,
+                isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                sourceIds = activeSourceIds,
+                unreadOnly = unreadOnly,
+                limit = limit,
+                offset = offset,
+                sessionPostIds = sessionPostIds,
+                mapper = ::mapToResolvedPost,
+              )
+            PostsSortOrder.AddedOldest ->
+              postQueries.allPostsAddedOldest(
+                postsAfter = after,
+                postsUpperBound = postsUpperBound,
+                isSourceIdsEmpty = activeSourceIds.isEmpty(),
+                sourceIds = activeSourceIds,
+                unreadOnly = unreadOnly,
+                limit = limit,
+                offset = offset,
+                sessionPostIds = sessionPostIds,
+                mapper = ::mapToResolvedPost,
+              )
+          }
         }
       },
     )
@@ -151,59 +311,18 @@ class PostRepository(
     limit: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
   ): Flow<List<ResolvedPost>> {
-    val query =
-      when (postsSortOrder) {
-        PostsSortOrder.Latest ->
-          postQueries.featuredPostsLatest(
-            featuredPostsAfter = featuredPostsAfter,
-            postsAfter = after,
-            postsUpperBound = postsUpperBound,
-            isSourceIdsEmpty = activeSourceIds.isEmpty(),
-            sourceIds = activeSourceIds,
-            unreadOnly = unreadOnly,
-            limit = limit,
-            sessionPostIds = sessionPostIds,
-            mapper = ::mapToResolvedPost,
-          )
-        PostsSortOrder.Oldest ->
-          postQueries.featuredPostsOldest(
-            featuredPostsAfter = featuredPostsAfter,
-            postsAfter = after,
-            postsUpperBound = postsUpperBound,
-            isSourceIdsEmpty = activeSourceIds.isEmpty(),
-            sourceIds = activeSourceIds,
-            unreadOnly = unreadOnly,
-            limit = limit,
-            sessionPostIds = sessionPostIds,
-            mapper = ::mapToResolvedPost,
-          )
-        PostsSortOrder.AddedLatest ->
-          postQueries.featuredPostsAddedLatest(
-            featuredPostsAfter = featuredPostsAfter,
-            postsAfter = after,
-            postsUpperBound = postsUpperBound,
-            isSourceIdsEmpty = activeSourceIds.isEmpty(),
-            sourceIds = activeSourceIds,
-            unreadOnly = unreadOnly,
-            limit = limit,
-            sessionPostIds = sessionPostIds,
-            mapper = ::mapToResolvedPost,
-          )
-        PostsSortOrder.AddedOldest ->
-          postQueries.featuredPostsAddedOldest(
-            featuredPostsAfter = featuredPostsAfter,
-            postsAfter = after,
-            postsUpperBound = postsUpperBound,
-            isSourceIdsEmpty = activeSourceIds.isEmpty(),
-            sourceIds = activeSourceIds,
-            unreadOnly = unreadOnly,
-            limit = limit,
-            sessionPostIds = sessionPostIds,
-            mapper = ::mapToResolvedPost,
-          )
-      }
-
-    return query.asFlow().mapToList(dispatchersProvider.databaseRead)
+    return featuredPostsQuery(
+        activeSourceIds = activeSourceIds,
+        postsSortOrder = postsSortOrder,
+        unreadOnly = unreadOnly,
+        after = after,
+        featuredPostsAfter = featuredPostsAfter,
+        postsUpperBound = postsUpperBound,
+        limit = limit,
+        sessionPostIds = sessionPostIds,
+      )
+      .asFlow()
+      .mapToList(dispatchersProvider.databaseRead)
   }
 
   suspend fun featuredPostsBlocking(
@@ -217,59 +336,79 @@ class PostRepository(
     sessionPostIds: List<String> = emptyList(),
   ): List<ResolvedPost> {
     return withContext(dispatchersProvider.databaseRead) {
-      val query =
-        when (postsSortOrder) {
-          PostsSortOrder.Latest ->
-            postQueries.featuredPostsLatest(
-              featuredPostsAfter = featuredPostsAfter,
-              postsAfter = after,
-              postsUpperBound = postsUpperBound,
-              isSourceIdsEmpty = activeSourceIds.isEmpty(),
-              sourceIds = activeSourceIds,
-              unreadOnly = unreadOnly,
-              limit = limit,
-              sessionPostIds = sessionPostIds,
-              mapper = ::mapToResolvedPost,
-            )
-          PostsSortOrder.Oldest ->
-            postQueries.featuredPostsOldest(
-              featuredPostsAfter = featuredPostsAfter,
-              postsAfter = after,
-              postsUpperBound = postsUpperBound,
-              isSourceIdsEmpty = activeSourceIds.isEmpty(),
-              sourceIds = activeSourceIds,
-              unreadOnly = unreadOnly,
-              limit = limit,
-              sessionPostIds = sessionPostIds,
-              mapper = ::mapToResolvedPost,
-            )
-          PostsSortOrder.AddedLatest ->
-            postQueries.featuredPostsAddedLatest(
-              featuredPostsAfter = featuredPostsAfter,
-              postsAfter = after,
-              postsUpperBound = postsUpperBound,
-              isSourceIdsEmpty = activeSourceIds.isEmpty(),
-              sourceIds = activeSourceIds,
-              unreadOnly = unreadOnly,
-              limit = limit,
-              sessionPostIds = sessionPostIds,
-              mapper = ::mapToResolvedPost,
-            )
-          PostsSortOrder.AddedOldest ->
-            postQueries.featuredPostsAddedOldest(
-              featuredPostsAfter = featuredPostsAfter,
-              postsAfter = after,
-              postsUpperBound = postsUpperBound,
-              isSourceIdsEmpty = activeSourceIds.isEmpty(),
-              sourceIds = activeSourceIds,
-              unreadOnly = unreadOnly,
-              limit = limit,
-              sessionPostIds = sessionPostIds,
-              mapper = ::mapToResolvedPost,
-            )
-        }
+      featuredPostsQuery(
+          activeSourceIds = activeSourceIds,
+          postsSortOrder = postsSortOrder,
+          unreadOnly = unreadOnly,
+          after = after,
+          featuredPostsAfter = featuredPostsAfter,
+          postsUpperBound = postsUpperBound,
+          limit = limit,
+          sessionPostIds = sessionPostIds,
+        )
+        .executeAsList()
+    }
+  }
 
-      query.executeAsList()
+  private fun featuredPostsQuery(
+    activeSourceIds: List<String>,
+    postsSortOrder: PostsSortOrder,
+    unreadOnly: Boolean?,
+    after: Instant,
+    featuredPostsAfter: Instant,
+    postsUpperBound: Instant,
+    limit: Long,
+    sessionPostIds: List<String>,
+  ): Query<ResolvedPost> {
+    return when (postsSortOrder) {
+      PostsSortOrder.Latest ->
+        postQueries.featuredPostsLatest(
+          featuredPostsAfter = featuredPostsAfter,
+          postsAfter = after,
+          postsUpperBound = postsUpperBound,
+          isSourceIdsEmpty = activeSourceIds.isEmpty(),
+          sourceIds = activeSourceIds,
+          unreadOnly = unreadOnly,
+          limit = limit,
+          sessionPostIds = sessionPostIds,
+          mapper = ::mapToResolvedPost,
+        )
+      PostsSortOrder.Oldest ->
+        postQueries.featuredPostsOldest(
+          featuredPostsAfter = featuredPostsAfter,
+          postsAfter = after,
+          postsUpperBound = postsUpperBound,
+          isSourceIdsEmpty = activeSourceIds.isEmpty(),
+          sourceIds = activeSourceIds,
+          unreadOnly = unreadOnly,
+          limit = limit,
+          sessionPostIds = sessionPostIds,
+          mapper = ::mapToResolvedPost,
+        )
+      PostsSortOrder.AddedLatest ->
+        postQueries.featuredPostsAddedLatest(
+          featuredPostsAfter = featuredPostsAfter,
+          postsAfter = after,
+          postsUpperBound = postsUpperBound,
+          isSourceIdsEmpty = activeSourceIds.isEmpty(),
+          sourceIds = activeSourceIds,
+          unreadOnly = unreadOnly,
+          limit = limit,
+          sessionPostIds = sessionPostIds,
+          mapper = ::mapToResolvedPost,
+        )
+      PostsSortOrder.AddedOldest ->
+        postQueries.featuredPostsAddedOldest(
+          featuredPostsAfter = featuredPostsAfter,
+          postsAfter = after,
+          postsUpperBound = postsUpperBound,
+          isSourceIdsEmpty = activeSourceIds.isEmpty(),
+          sourceIds = activeSourceIds,
+          unreadOnly = unreadOnly,
+          limit = limit,
+          sessionPostIds = sessionPostIds,
+          mapper = ::mapToResolvedPost,
+        )
     }
   }
 
@@ -545,14 +684,20 @@ class PostRepository(
   }
 
   suspend fun postsByLinks(links: Set<String>): List<Post> {
+    if (links.isEmpty()) return emptyList()
     return withContext(dispatchersProvider.databaseRead) {
-      postQueries.postsByLinks(links, ::Post).executeAsList()
+      links.chunked(SQLITE_BATCH_SIZE).flatMap { chunk ->
+        postQueries.postsByLinks(chunk, ::Post).executeAsList()
+      }
     }
   }
 
   suspend fun postsByIds(postIds: Set<String>): List<Post> {
+    if (postIds.isEmpty()) return emptyList()
     return withContext(dispatchersProvider.databaseRead) {
-      postQueries.postsByIds(postIds.toList(), ::Post).executeAsList()
+      postIds.chunked(SQLITE_BATCH_SIZE).flatMap { chunk ->
+        postQueries.postsByIds(chunk, ::Post).executeAsList()
+      }
     }
   }
 
@@ -581,6 +726,147 @@ class PostRepository(
   suspend fun clearSeedColors() {
     withContext(dispatchersProvider.databaseWrite) { postQueries.clearSeedColors() }
   }
+
+  suspend fun updatePostReadStatus(read: Boolean, id: String, recordHistory: Boolean = true) =
+    postReadStateStore.updatePostReadStatus(read, id, recordHistory)
+
+  suspend fun updatePostReadStatus(
+    postIds: Set<String>,
+    read: Boolean,
+    recordHistory: Boolean = true,
+  ) = postReadStateStore.updatePostReadStatus(postIds, read, recordHistory)
+
+  suspend fun updateSeedColors(updates: Map<String, Int>) =
+    postReadStateStore.updateSeedColors(updates)
+
+  suspend fun markPostsAsRead(postsAfter: Instant = Instant.DISTANT_PAST) =
+    postReadStateStore.markPostsAsRead(postsAfter)
+
+  suspend fun markPostsAsReadOnScroll(postIds: Set<String>, pinInUnreadSession: Boolean) =
+    postReadStateStore.markPostsAsReadOnScroll(postIds, pinInUnreadSession)
+
+  suspend fun clearUnreadSessionPosts() = postReadStateStore.clearUnreadSessionPosts()
+
+  suspend fun markPostsInFeedAsRead(
+    feedIds: List<String>,
+    postsAfter: Instant = Instant.DISTANT_PAST,
+  ) = postReadStateStore.markPostsInFeedAsRead(feedIds, postsAfter)
+
+  suspend fun updatePostReadStatusByKeys(posts: Set<PostKey>, read: Boolean) =
+    postReadStateStore.updatePostReadStatusByKeys(posts, read)
+
+  fun unreadPostsCount(): Flow<Long> = postReadStateStore.unreadPostsCount()
+
+  fun hasUnreadPostsInSource(
+    activeSourceIds: List<String>,
+    postsAfter: Instant = Instant.DISTANT_PAST,
+  ): Flow<Boolean> = postReadStateStore.hasUnreadPostsInSource(activeSourceIds, postsAfter)
+
+  fun unreadSinceLastSync(
+    sources: List<String>,
+    postsAfter: Instant,
+    postsUpperBound: Instant,
+  ): Flow<UnreadSinceLastSync> =
+    postReadStateStore.unreadSinceLastSync(sources, postsAfter, postsUpperBound)
+
+  fun unreadSinceLastSyncPerFeed(
+    sources: List<String>,
+    postsAfter: Instant,
+    postsUpperBound: Instant,
+  ): Flow<List<UnreadSinceLastSyncPerFeed>> =
+    postReadStateStore.unreadSinceLastSyncPerFeed(sources, postsAfter, postsUpperBound)
+
+  suspend fun markPostsAboveAsRead(
+    postId: String,
+    postSourceId: String,
+    postDate: Instant,
+    postCreatedAt: Instant,
+    activeSourceIds: List<String>,
+    postsSortOrder: PostsSortOrder,
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    featuredPosts: List<PostKey> = emptyList(),
+  ): Set<PostKey> =
+    postReadStateStore.markPostsAboveAsRead(
+      postId,
+      postSourceId,
+      postDate,
+      postCreatedAt,
+      activeSourceIds,
+      postsSortOrder,
+      postsAfter,
+      postsUpperBound,
+      featuredPosts,
+    )
+
+  suspend fun markPostsBelowAsRead(
+    postId: String,
+    postSourceId: String,
+    postDate: Instant,
+    postCreatedAt: Instant,
+    activeSourceIds: List<String>,
+    postsSortOrder: PostsSortOrder,
+    postsAfter: Instant = Instant.DISTANT_PAST,
+    postsUpperBound: Instant = Instant.DISTANT_FUTURE,
+    featuredPosts: List<PostKey> = emptyList(),
+  ): Set<PostKey> =
+    postReadStateStore.markPostsBelowAsRead(
+      postId,
+      postSourceId,
+      postDate,
+      postCreatedAt,
+      activeSourceIds,
+      postsSortOrder,
+      postsAfter,
+      postsUpperBound,
+      featuredPosts,
+    )
+
+  suspend fun searchAuthors(
+    query: String = "",
+    searchQuery: String = "",
+    sourceIds: List<String> = emptyList(),
+    filters: SearchFilters = SearchFilters.DEFAULT,
+    sessionPostIds: List<String> = emptyList(),
+    now: Instant = Clock.System.now(),
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    limit: Long = 50L,
+  ): List<SearchAuthor> =
+    postSearchStore.searchAuthors(
+      query,
+      searchQuery,
+      sourceIds,
+      filters,
+      sessionPostIds,
+      now,
+      timeZone,
+      limit,
+    )
+
+  fun search(
+    searchQuery: String,
+    sortOrder: SearchSortOrder,
+    sourceIds: List<String> = emptyList(),
+    onlyBookmarked: Boolean = false,
+    onlyUnread: Boolean = false,
+    filters: SearchFilters =
+      SearchFilters(
+        readStatus = if (onlyUnread) SearchReadStatus.Unread else SearchReadStatus.All,
+        onlyBookmarked = onlyBookmarked,
+      ),
+    sessionPostIds: List<String> = emptyList(),
+    now: Instant = Clock.System.now(),
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+  ): PagingSource<Int, ResolvedPost> =
+    postSearchStore.search(
+      searchQuery,
+      sortOrder,
+      sourceIds,
+      filters,
+      sessionPostIds,
+      now,
+      timeZone,
+    )
 
   private fun mapToResolvedPost(
     id: String,

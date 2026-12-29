@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,8 +76,6 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.settingsSyncSignIn
-
-internal val LoginFieldShape = RoundedCornerShape(50)
 
 @Composable
 internal fun ServiceLoginScreen(
@@ -179,10 +178,12 @@ internal fun ServiceLoginScreen(
     val density = LocalDensity.current
     val bottomFadePx = remember(density) { with(density) { 32.dp.toPx() } }
 
+    val scrollbarHoverState = rememberScrollbarHoverState()
     Box(
       modifier =
         Modifier.fillMaxSize()
           .padding(padding)
+          .trackScrollbarHover(scrollbarHoverState)
           .verticalAlphaEdgeFade(
             bottomFadeHeightPx = bottomFadePx,
             bottomAlphaProvider = { if (scrollState.canScrollForward) 1f else 0f },
@@ -264,6 +265,17 @@ internal fun ServiceLoginScreen(
           }
         }
       }
+
+      VerticalScrollbar(
+        scrollState = scrollState,
+        hoverState = scrollbarHoverState,
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(top = 4.dp, bottom = 4.dp, end = 4.dp),
+      )
     }
   }
 }
+
+internal val LoginFieldShape = RoundedCornerShape(50)

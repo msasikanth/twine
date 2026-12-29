@@ -31,7 +31,7 @@ sealed interface Screen : NavKey {
   @Serializable data object OnboardingPlans : Screen
 
   @Serializable
-  data class Main(val triggerSync: Boolean = false, val startTab: String? = null) : Screen {
+  data class Main(val startTab: String? = null) : Screen {
     companion object {
       const val TAB_BOOKMARKS = "bookmarks"
     }
@@ -40,7 +40,7 @@ sealed interface Screen : NavKey {
   @Serializable data object Home : Screen
 
   @Serializable
-  data class Reader(val readerScreenArgs: ReaderScreenArgs) : Screen {
+  data class Reader(val readerScreenArgs: ReaderScreenArgs, val launchToken: Long = 0L) : Screen {
 
     companion object {
       const val ROUTE = "twine://reader"
@@ -63,6 +63,8 @@ sealed interface Screen : NavKey {
 
   @Serializable data object SettingsServices : Screen
 
+  @Serializable data object SettingsData : Screen
+
   @Serializable data object SettingsAppInfo : Screen
 
   @Serializable data object SettingsDebug : Screen
@@ -70,8 +72,6 @@ sealed interface Screen : NavKey {
   @Serializable data object AccountSelection : Screen
 
   @Serializable data class Discovery(val isFromOnboarding: Boolean = false) : Screen
-
-  @Serializable data object About : Screen
 
   @Serializable
   data object AddFeed : Screen {
@@ -81,7 +81,12 @@ sealed interface Screen : NavKey {
 
   @Serializable data object FeedHealth : Screen
 
-  @Serializable data object BlockedWords : Screen
+  @Serializable
+  data class BlockedWords(
+    val preselectedFeedId: String? = null,
+    val openAddSheet: Boolean = false,
+    val launchToken: Long = 0L,
+  ) : Screen
 
   @Serializable data object Downloads : Screen
 
@@ -113,6 +118,8 @@ sealed interface Screen : NavKey {
   @Serializable data object MainSearch : Screen
 
   @Serializable data object MainBookmarks : Screen
+
+  @Serializable data object MainHighlights : Screen
 
   @Serializable data object MainDownloads : Screen
 
