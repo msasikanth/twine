@@ -15,14 +15,4 @@
   ~ limitations under the License.
   ~
   -->
-
-<resources>
-    <string name="widget_no_posts">Постов нет</string>
-    <plurals name="notification_new_articles_title">
-        <item quantity="one">У вас сегодня есть %1$d непрочитанная статья</item>
-        <item quantity="few">У вас сегодня есть %1$d непрочитанные статьи</item>
-        <item quantity="many">У вас сегодня есть %1$d непрочитанных статей</item>
-        <item quantity="other">У вас сегодня есть %1$d непрочитанных статей</item>
-    </plurals>
-    <string name="notification_new_articles_content">Посмотрите, что нового в ваших фидах.</string>
-</resources>
+<resources></resources>
