@@ -15,12 +15,4 @@
   ~ limitations under the License.
   ~
   -->
-
-<resources>
-    <string name="widget_no_posts">No posts</string>
-    <plurals name="notification_new_articles_title">
-        <item quantity="one">Sie haben heute einen ungelesenen Artikel</item>
-        <item quantity="other">Sie haben heute %1$d ungelesene Artikel</item>
-    </plurals>
-    <string name="notification_new_articles_content">Sehen Sie nach, was es Neues in Ihren Feeds gibt.</string>
-</resources>
+<resources></resources>
