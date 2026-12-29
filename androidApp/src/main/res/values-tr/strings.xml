@@ -15,12 +15,4 @@
   ~ limitations under the License.
   ~
   -->
-
-<resources>
-    <string name="widget_no_posts">Gönderi yok</string>
-    <plurals name="notification_new_articles_title">
-        <item quantity="one">Bugün %1$d yeni makaleniz var</item>
-        <item quantity="other">Bugün %1$d yeni makaleniz var</item>
-    </plurals>
-    <string name="notification_new_articles_content">Akışlarınızdaki yeniliklere göz atın.</string>
-</resources>
+<resources></resources>
