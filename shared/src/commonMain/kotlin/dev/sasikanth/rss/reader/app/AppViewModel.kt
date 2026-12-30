@@ -156,6 +156,7 @@ class AppViewModel(
         settingsRepository.eInkModeEnabled,
         settingsRepository.eInkTapToPageEnabled,
         settingsRepository.eInkVolumeKeyPagingEnabled,
+        settingsRepository.eInkHalftoneImagesEnabled,
         ::EInkModeState,
       )
       .onEach { eInkMode -> _state.update { it.copy(eInkMode = eInkMode) } }

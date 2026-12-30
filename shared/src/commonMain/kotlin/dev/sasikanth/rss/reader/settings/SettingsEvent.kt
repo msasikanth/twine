@@ -76,6 +76,8 @@ sealed interface SettingsEvent {
 
   data class ToggleEInkVolumeKeyPaging(val value: Boolean) : SettingsEvent
 
+  data class ToggleEInkHalftoneImages(val value: Boolean) : SettingsEvent
+
   data class MarkAsReadOnChanged(val newMarkAsReadOn: MarkAsReadOn) : SettingsEvent
 
   data class ToggleConfirmMarkAllAsRead(val value: Boolean) : SettingsEvent

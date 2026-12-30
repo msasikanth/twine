@@ -1028,6 +1028,8 @@
   <string name="settingsEInkThemeLabel">E-Ink</string>
   <string name="settingsEInkModeTitle">E-Ink mode</string>
   <string name="settingsEInkModeSubtitle">High-contrast flat layout with animations turned off</string>
+  <string name="settingsEInkHalftoneImagesTitle">Halftone images</string>
+  <string name="settingsEInkHalftoneImagesSubtitle">Render photos as black-and-white halftone dots</string>
   <string name="settingsEInkTapToPageTitle">Tap to turn pages</string>
   <string name="settingsEInkTapToPageSubtitle">Tap left or right edges to turn pages, center to toggle bars</string>
   <string name="settingsEInkVolumeKeyPagingTitle">Volume button page turns</string>

@@ -325,6 +325,10 @@ class SettingsViewModel(
       .onEach { enabled -> _state.update { it.copy(eInkVolumeKeyPagingEnabled = enabled) } }
       .launchIn(viewModelScope)
 
+    settingsRepository.eInkHalftoneImagesEnabled
+      .onEach { enabled -> _state.update { it.copy(eInkHalftoneImagesEnabled = enabled) } }
+      .launchIn(viewModelScope)
+
     settingsRepository.navigationDrawerConfig
       .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
       .launchIn(viewModelScope)
@@ -380,6 +384,7 @@ class SettingsViewModel(
       is SettingsEvent.ToggleEInkMode -> toggleEInkMode(event.value)
       is SettingsEvent.ToggleEInkTapToPage -> toggleEInkTapToPage(event.value)
       is SettingsEvent.ToggleEInkVolumeKeyPaging -> toggleEInkVolumeKeyPaging(event.value)
+      is SettingsEvent.ToggleEInkHalftoneImages -> toggleEInkHalftoneImages(event.value)
       is SettingsEvent.MarkAsReadOnChanged -> markAsReadOnChanged(event.newMarkAsReadOn)
       is SettingsEvent.ToggleConfirmMarkAllAsRead -> toggleConfirmMarkAllAsRead(event.value)
       is SettingsEvent.AudioMarkAsReadThresholdChanged ->
@@ -663,6 +668,10 @@ class SettingsViewModel(
 
   private fun toggleEInkVolumeKeyPaging(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleEInkVolumeKeyPaging(value) }
+  }
+
+  private fun toggleEInkHalftoneImages(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleEInkHalftoneImages(value) }
   }
 
   private fun toggleShowReaderView(value: Boolean) {

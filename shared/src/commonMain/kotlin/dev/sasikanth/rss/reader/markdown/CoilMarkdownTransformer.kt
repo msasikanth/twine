@@ -42,6 +42,8 @@ import coil3.request.crossfade
 import coil3.size.Dimension
 import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
+import dev.sasikanth.rss.reader.components.shaders.eInkHalftone
+import dev.sasikanth.rss.reader.components.shaders.rememberEInkHalftoneEffect
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.reader.ui.LocalOnImageClick
 import dev.sasikanth.rss.reader.ui.AnimatedRoundedRectShape
@@ -68,6 +70,7 @@ object CoilMarkdownTransformer : ImageTransformer {
     val context = LocalPlatformContext.current
     val onImageClick = LocalOnImageClick.current
     val isEInkMode = LocalEInkMode.current.enabled
+    val halftoneEffect = rememberEInkHalftoneEffect()
     val containerWidthPx = LocalWindowInfo.current.containerSize.width
     val requestSize =
       remember(containerWidthPx) {
@@ -162,7 +165,8 @@ object CoilMarkdownTransformer : ImageTransformer {
                   sourceAspectRatio = sourceAspectRatio,
                 )
               )
-            },
+            }
+            .eInkHalftone(halftoneEffect, applyFallbackColorFilter = true),
         alignment = Alignment.Center,
       )
     }

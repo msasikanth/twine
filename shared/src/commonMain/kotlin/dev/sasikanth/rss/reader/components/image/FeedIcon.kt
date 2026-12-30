@@ -42,6 +42,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
+import dev.sasikanth.rss.reader.components.shaders.EInkMonochromeColorFilter
 import dev.sasikanth.rss.reader.favicons.DEFAULT_FAVICON_SIZE_PX
 import dev.sasikanth.rss.reader.favicons.FavIconImageLoader
 import dev.sasikanth.rss.reader.resources.icons.RSS
@@ -121,6 +122,7 @@ internal fun FeedIcon(
       contentDescription = contentDescription,
       imageLoader = imageLoader,
       modifier = Modifier.then(modifier).background(Color.White, FeedIconShape).clip(FeedIconShape),
+      colorFilter = if (isEInkMode) EInkMonochromeColorFilter else null,
       placeholder = placeholderPainter,
       error = placeholderPainter,
       fallback = placeholderPainter,

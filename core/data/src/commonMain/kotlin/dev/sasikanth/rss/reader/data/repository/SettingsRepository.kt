@@ -68,6 +68,8 @@ class SettingsRepository(
   private val eInkTapToPageEnabledKey = booleanPreferencesKey("pref_e_ink_tap_to_page_enabled")
   private val eInkVolumeKeyPagingEnabledKey =
     booleanPreferencesKey("pref_e_ink_volume_key_paging_enabled")
+  private val eInkHalftoneImagesEnabledKey =
+    booleanPreferencesKey("pref_e_ink_halftone_images_enabled")
   private val enableAutoSyncKey = booleanPreferencesKey("enable_auto_sync")
   private val syncOnAppLaunchKey = booleanPreferencesKey("sync_on_app_launch")
   private val showFeedFavIconKey = booleanPreferencesKey("show_feed_fav_icon")
@@ -192,6 +194,11 @@ class SettingsRepository(
   val eInkVolumeKeyPagingEnabled: Flow<Boolean> =
     dataStore.data
       .map { preferences -> preferences[eInkVolumeKeyPagingEnabledKey] ?: true }
+      .distinctUntilChanged()
+
+  val eInkHalftoneImagesEnabled: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[eInkHalftoneImagesEnabledKey] ?: true }
       .distinctUntilChanged()
 
   val isOnboardingDone: Flow<Boolean> =
@@ -492,6 +499,10 @@ class SettingsRepository(
 
   suspend fun toggleEInkVolumeKeyPaging(value: Boolean) {
     dataStore.edit { preferences -> preferences[eInkVolumeKeyPagingEnabledKey] = value }
+  }
+
+  suspend fun toggleEInkHalftoneImages(value: Boolean) {
+    dataStore.edit { preferences -> preferences[eInkHalftoneImagesEnabledKey] = value }
   }
 
   suspend fun completeOnboarding() {

@@ -62,6 +62,7 @@ class EInkSettingsTest {
     assertFalse(repository.eInkModeEnabled.first())
     assertTrue(repository.eInkTapToPageEnabled.first())
     assertTrue(repository.eInkVolumeKeyPagingEnabled.first())
+    assertTrue(repository.eInkHalftoneImagesEnabled.first())
   }
 
   @Test
@@ -72,14 +73,17 @@ class EInkSettingsTest {
     repository.toggleEInkMode(true)
     repository.toggleEInkTapToPage(false)
     repository.toggleEInkVolumeKeyPaging(false)
+    repository.toggleEInkHalftoneImages(false)
 
     assertTrue(repository.eInkModeEnabled.first())
     assertFalse(repository.eInkTapToPageEnabled.first())
     assertFalse(repository.eInkVolumeKeyPagingEnabled.first())
+    assertFalse(repository.eInkHalftoneImagesEnabled.first())
 
     repository.toggleEInkMode(false)
     assertFalse(repository.eInkModeEnabled.first())
     assertFalse(repository.eInkTapToPageEnabled.first())
     assertFalse(repository.eInkVolumeKeyPagingEnabled.first())
+    assertFalse(repository.eInkHalftoneImagesEnabled.first())
   }
 }

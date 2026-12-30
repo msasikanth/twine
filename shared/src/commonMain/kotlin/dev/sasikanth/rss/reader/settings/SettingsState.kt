@@ -95,6 +95,7 @@ data class SettingsState(
   val eInkModeEnabled: Boolean = false,
   val eInkTapToPageEnabled: Boolean = true,
   val eInkVolumeKeyPagingEnabled: Boolean = true,
+  val eInkHalftoneImagesEnabled: Boolean = true,
 ) {
 
   val isSubscribed: Boolean

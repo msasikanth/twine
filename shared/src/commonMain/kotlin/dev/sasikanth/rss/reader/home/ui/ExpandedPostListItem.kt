@@ -77,6 +77,8 @@ import coil3.request.crossfade
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.components.image.FailedImageUrlCache
 import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
+import dev.sasikanth.rss.reader.components.shaders.eInkHalftone
+import dev.sasikanth.rss.reader.components.shaders.rememberEInkHalftoneEffect
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
@@ -242,6 +244,7 @@ internal fun ExpandedPostListItem(
           )
         val context = LocalPlatformContext.current
         val isEInkMode = LocalEInkMode.current.enabled
+        val halftoneEffect = rememberEInkHalftoneEffect()
         val memoryCacheKey =
           remember(url) { featuredImageMemoryCacheKey(url, unlockAspectRatio = false) }
         val fallbackPlaceholderKey =
@@ -272,11 +275,13 @@ internal fun ExpandedPostListItem(
           CoilAsyncImage(
             model = model,
             modifier =
-              Modifier.fillMaxSize().then(imageTransition.clipModifier).drawBehind {
-                drawRect(colorScheme.settledOnSurface.copy(alpha = 0.16f))
-              },
+              Modifier.fillMaxSize()
+                .then(imageTransition.clipModifier)
+                .drawBehind { drawRect(colorScheme.settledOnSurface.copy(alpha = 0.16f)) }
+                .eInkHalftone(halftoneEffect),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            colorFilter = halftoneEffect.fallbackColorFilter,
             onState = { state ->
               when (state) {
                 is AsyncImagePainter.State.Success -> FailedImageUrlCache.clearFailed(url)

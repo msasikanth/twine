@@ -44,6 +44,7 @@ data class EInkModeState(
   val enabled: Boolean = false,
   val tapToPage: Boolean = true,
   val volumeKeyPaging: Boolean = true,
+  val halftoneImages: Boolean = true,
 ) {
   companion object {
     val Disabled = EInkModeState()

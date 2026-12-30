@@ -31,6 +31,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Dimension
 import coil3.size.Size
+import dev.sasikanth.rss.reader.components.shaders.eInkHalftone
+import dev.sasikanth.rss.reader.components.shaders.rememberEInkHalftoneEffect
 import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.disableAnimation
@@ -54,6 +56,7 @@ internal fun AsyncImage(
   val context = LocalPlatformContext.current
   val shouldBlockImage = LocalBlockImage.current
   val isEInkMode = LocalEInkMode.current.enabled
+  val halftoneEffect = rememberEInkHalftoneEffect()
 
   if (shouldBlockImage) {
     // no-op
@@ -91,9 +94,9 @@ internal fun AsyncImage(
     coil3.compose.AsyncImage(
       model = model,
       contentDescription = contentDescription,
-      modifier = modifier,
+      modifier = modifier.eInkHalftone(halftoneEffect),
       contentScale = contentScale,
-      colorFilter = colorFilter,
+      colorFilter = colorFilter ?: halftoneEffect.fallbackColorFilter,
       alignment = alignment,
       onState = onState,
     )
