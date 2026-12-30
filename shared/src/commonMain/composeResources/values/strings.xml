@@ -1033,7 +1033,7 @@
   <string name="settingsEInkHalftoneMonochrome">Monochrome</string>
   <string name="settingsEInkHalftoneColorPrint">Color print</string>
   <string name="settingsEInkTapToPageTitle">Tap to turn pages</string>
-  <string name="settingsEInkTapToPageSubtitle">Tap edges to turn pages or switch articles, center to toggle bars</string>
+  <string name="settingsEInkTapToPageSubtitle">Tap left or right edges to turn pages, center to toggle bars</string>
   <string name="commandToggleEInkMode">Toggle E-Ink mode</string>
   <string name="eInkLoading">Loading…</string>
   <string name="eInkSyncing">Syncing…</string>

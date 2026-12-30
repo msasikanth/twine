@@ -196,11 +196,10 @@ private fun EInkBarActionButton(
       else -> colorScheme.onSurface
     }
 
-  ActionTooltip(label = label) {
+  ActionTooltip(label = label, modifier = modifier) {
     Box(
       modifier =
-        modifier
-          .size(width = 48.dp, height = E_INK_READER_STATUS_BAR_HEIGHT)
+        Modifier.size(width = 48.dp, height = E_INK_READER_STATUS_BAR_HEIGHT)
           .semantics {
             this.role = Role.Button
             this.contentDescription = label
@@ -236,11 +235,10 @@ private fun EInkBarNavButton(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
-  ActionTooltip(label = contentDescription) {
+  ActionTooltip(label = contentDescription, modifier = modifier) {
     Box(
       modifier =
-        modifier
-          .size(width = 48.dp, height = E_INK_READER_STATUS_BAR_HEIGHT)
+        Modifier.size(width = 48.dp, height = E_INK_READER_STATUS_BAR_HEIGHT)
           .semantics {
             this.role = Role.Button
             this.contentDescription = contentDescription

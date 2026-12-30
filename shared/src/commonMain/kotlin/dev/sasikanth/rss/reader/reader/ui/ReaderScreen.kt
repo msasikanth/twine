@@ -602,33 +602,20 @@ internal fun ReaderScreen(
               }
 
             val onEInkPreviousPage: () -> Unit =
-              remember(settledScrollState, pagerState, coroutineScope) {
+              remember(settledScrollState, coroutineScope) {
                 {
                   val listState = settledScrollState
-                  coroutineScope.launch {
-                    if (listState != null && listState.canScrollBackward) {
-                      listState.jumpScrollPage(forward = false)
-                    } else if (pagerState.currentPage > 0) {
-                      pagerState.scrollToPage(pagerState.currentPage - 1)
-                    }
+                  if (listState != null && listState.canScrollBackward) {
+                    coroutineScope.launch { listState.jumpScrollPage(forward = false) }
                   }
                 }
               }
             val onEInkNextPage: () -> Unit =
-              remember(
-                settledScrollState,
-                pagerState,
-                pagerHostState.effectivePageCount,
-                coroutineScope,
-              ) {
+              remember(settledScrollState, coroutineScope) {
                 {
                   val listState = settledScrollState
-                  coroutineScope.launch {
-                    if (listState != null && listState.canScrollForward) {
-                      listState.jumpScrollPage(forward = true)
-                    } else if (pagerState.currentPage < pagerHostState.effectivePageCount - 1) {
-                      pagerState.scrollToPage(pagerState.currentPage + 1)
-                    }
+                  if (listState != null && listState.canScrollForward) {
+                    coroutineScope.launch { listState.jumpScrollPage(forward = true) }
                   }
                 }
               }
