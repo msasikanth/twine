@@ -37,17 +37,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.E_INK_BOTTOM_BAR_HEIGHT
-import dev.sasikanth.rss.reader.utils.jumpScrollPage
+import dev.sasikanth.rss.reader.utils.jumpScrollListPage
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -59,11 +64,14 @@ internal fun EInkListPaginationBar(
   listState: LazyListState,
   modifier: Modifier = Modifier,
   includeNavigationBarInset: Boolean = true,
+  topInsetPx: () -> Int = { 0 },
+  extraBottomInsetPx: () -> Int = { 0 },
 ) {
   val colorScheme = AppTheme.colorScheme
   val coroutineScope = rememberCoroutineScope()
   val canScrollBackward = listState.canScrollBackward
   val canScrollForward = listState.canScrollForward
+  var barHeightPx by remember { mutableIntStateOf(0) }
 
   if (!canScrollBackward && !canScrollForward) return
 
@@ -71,6 +79,7 @@ internal fun EInkListPaginationBar(
     modifier =
       modifier
         .fillMaxWidth()
+        .onSizeChanged { barHeightPx = it.height }
         .background(colorScheme.backdrop)
         .then(
           if (includeNavigationBarInset) {
@@ -90,7 +99,15 @@ internal fun EInkListPaginationBar(
         label = stringResource(Res.string.eInkPreviousPage),
         enabled = canScrollBackward,
         rotationDegrees = 180f,
-        onClick = { coroutineScope.launch { listState.jumpScrollPage(forward = false) } },
+        onClick = {
+          coroutineScope.launch {
+            listState.jumpScrollListPage(
+              forward = false,
+              topInsetPx = topInsetPx(),
+              bottomInsetPx = barHeightPx + extraBottomInsetPx(),
+            )
+          }
+        },
         modifier = Modifier.weight(1f).fillMaxHeight(),
       )
 
@@ -100,7 +117,15 @@ internal fun EInkListPaginationBar(
         label = stringResource(Res.string.eInkNextPage),
         enabled = canScrollForward,
         rotationDegrees = 0f,
-        onClick = { coroutineScope.launch { listState.jumpScrollPage(forward = true) } },
+        onClick = {
+          coroutineScope.launch {
+            listState.jumpScrollListPage(
+              forward = true,
+              topInsetPx = topInsetPx(),
+              bottomInsetPx = barHeightPx + extraBottomInsetPx(),
+            )
+          }
+        },
         modifier = Modifier.weight(1f).fillMaxHeight(),
       )
     }

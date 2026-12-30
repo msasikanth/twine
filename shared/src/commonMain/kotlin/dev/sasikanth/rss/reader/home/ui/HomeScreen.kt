@@ -28,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -600,6 +601,7 @@ private fun HomeContent(
           collapsedBottomBarHeight +
           (if (isEInkMode) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp) +
           if (collapsedBottomBarHeight > 0.dp) floatingBottomBarExtraPadding else 0.dp
+      val homeTopBarHeightPx = remember { mutableIntStateOf(0) }
 
       HomeScreenContentScaffold(
         modifier = Modifier.then(nestedScrollModifier),
@@ -637,6 +639,7 @@ private fun HomeContent(
 
           val topPadding = paddingValues.calculateTopPadding()
           val topOffset = remember(topPadding, density) { with(density) { topPadding.roundToPx() } }
+          SideEffect { homeTopBarHeightPx.intValue = topOffset }
           val contentBottomPaddingPx =
             with(density) { paddingValues.calculateBottomPadding().roundToPx() }
 
@@ -754,19 +757,23 @@ private fun HomeContent(
       )
 
       if (isEInkMode && !isPlayerPanelExpanded) {
+        val paginationBottomPadding =
+          if (showNowPlayingTrack) {
+            scaffoldPadding.calculateBottomPadding() + NOW_PLAYING_BOTTOM_BAR_HEIGHT
+          } else {
+            0.dp
+          }
+        val extraBottomInsetPx =
+          remember(paginationBottomPadding, density) {
+            with(density) { paginationBottomPadding.roundToPx() }
+          }
         EInkListPaginationBar(
           listState = postsListState,
           includeNavigationBarInset = !showNowPlayingTrack,
+          topInsetPx = { homeTopBarHeightPx.intValue },
+          extraBottomInsetPx = { extraBottomInsetPx },
           modifier =
-            Modifier.align(Alignment.BottomCenter)
-              .padding(
-                bottom =
-                  if (showNowPlayingTrack) {
-                    scaffoldPadding.calculateBottomPadding() + NOW_PLAYING_BOTTOM_BAR_HEIGHT
-                  } else {
-                    0.dp
-                  }
-              ),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = paginationBottomPadding),
         )
       }
     }
