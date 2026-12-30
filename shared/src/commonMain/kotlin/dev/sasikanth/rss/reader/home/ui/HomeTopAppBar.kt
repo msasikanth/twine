@@ -50,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
@@ -118,10 +120,29 @@ internal fun HomeTopAppBar(
   val colorScheme = AppTheme.colorScheme
   val isEInkMode = LocalEInkMode.current.enabled
   val hasNavigationIcon = showBackButton || onMenuClick != null
+  val containerColor = if (isEInkMode) colorScheme.backdrop else Color.Transparent
+  val topBarModifier =
+    if (isEInkMode) {
+      modifier.drawWithContent {
+        drawContent()
+        if (listState.canScrollBackward) {
+          val strokeWidth = 1.dp.toPx()
+          val y = size.height - strokeWidth / 2f
+          drawLine(
+            color = colorScheme.outlineVariant,
+            start = Offset(0f, y),
+            end = Offset(size.width, y),
+            strokeWidth = strokeWidth,
+          )
+        }
+      }
+    } else {
+      modifier
+    }
   TopAppBar(
     expandedHeight =
       TopAppBarDefaults.TopAppBarExpandedHeight * LocalAppFontScale.current.coerceAtLeast(1f),
-    modifier = modifier,
+    modifier = topBarModifier,
     contentPadding = PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
     title = { SourceInfo(source = source, hasNavigationIcon = hasNavigationIcon) },
     navigationIcon = {
@@ -224,8 +245,8 @@ internal fun HomeTopAppBar(
     },
     colors =
       TopAppBarDefaults.topAppBarColors(
-        containerColor = Color.Transparent,
-        scrolledContainerColor = Color.Transparent,
+        containerColor = containerColor,
+        scrolledContainerColor = containerColor,
       ),
   )
 

@@ -664,10 +664,21 @@ internal fun ReaderScreen(
             }
 
             if (isEInkMode && !isChromeVisible && pagerHostState.effectivePageCount > 0) {
+              val settledShowFullArticle =
+                if (settledPageViewModel != null) {
+                  settledPageViewModel.showFullArticle.collectAsStateWithLifecycle().value
+                } else {
+                  false
+                }
+              val canLoadFullArticle = settledPageViewModel?.canLoadFullArticle ?: false
+
               EInkReaderStatusBar(
                 progressPercent = readerProgressPercent,
                 currentPage = pagerState.currentPage,
                 totalPageCount = pagerHostState.effectivePageCount,
+                canLoadFullArticle = canLoadFullArticle,
+                showFullArticle = settledShowFullArticle,
+                onToggleFullArticle = settledPageViewModel?.let { vm -> vm::toggleFullArticle },
                 onPreviousArticle = {
                   coroutineScope.launch {
                     pagerState.scrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))

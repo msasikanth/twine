@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -48,17 +50,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
+import dev.sasikanth.rss.reader.resources.icons.ArticleShortcut
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.E_INK_BOTTOM_BAR_HEIGHT
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.cdLoadFullArticle
 import twine.shared.generated.resources.keyboardShortcutsNextPost
 import twine.shared.generated.resources.keyboardShortcutsPreviousPost
 
@@ -76,6 +82,9 @@ internal fun EInkReaderStatusBar(
   onPreviousArticle: () -> Unit,
   onNextArticle: () -> Unit,
   modifier: Modifier = Modifier,
+  canLoadFullArticle: Boolean = false,
+  showFullArticle: Boolean = false,
+  onToggleFullArticle: (() -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   val canGoPrevious = currentPage > 0
@@ -92,31 +101,81 @@ internal fun EInkReaderStatusBar(
   ) {
     HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
 
-    Row(
+    Box(
       modifier =
-        Modifier.fillMaxWidth().height(E_INK_READER_STATUS_BAR_HEIGHT).padding(horizontal = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+        Modifier.fillMaxWidth().height(E_INK_READER_STATUS_BAR_HEIGHT).padding(horizontal = 8.dp)
     ) {
       EInkStatusNavButton(
         enabled = canGoPrevious,
         contentDescription = previousLabel,
         rotationDegrees = 90f,
         onClick = onPreviousArticle,
+        modifier = Modifier.align(Alignment.CenterStart),
       )
 
       Text(
         text = "${progressPercent.coerceIn(0, 100)}%",
         style = MaterialTheme.typography.labelMedium,
         color = colorScheme.onSurface,
+        modifier = Modifier.align(Alignment.Center),
       )
 
-      EInkStatusNavButton(
-        enabled = canGoNext,
-        contentDescription = nextLabel,
-        rotationDegrees = -90f,
-        onClick = onNextArticle,
-      )
+      Row(
+        modifier = Modifier.align(Alignment.CenterEnd),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        if (canLoadFullArticle && onToggleFullArticle != null) {
+          EInkStatusFullArticleButton(active = showFullArticle, onClick = onToggleFullArticle)
+        }
+
+        EInkStatusNavButton(
+          enabled = canGoNext,
+          contentDescription = nextLabel,
+          rotationDegrees = -90f,
+          onClick = onNextArticle,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun EInkStatusFullArticleButton(
+  active: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  val label = stringResource(Res.string.cdLoadFullArticle)
+
+  ActionTooltip(label = label) {
+    Box(
+      modifier =
+        modifier
+          .size(width = 48.dp, height = E_INK_READER_STATUS_BAR_HEIGHT)
+          .semantics {
+            this.role = Role.Button
+            this.contentDescription = label
+            this.selected = active
+          }
+          .clickable(onClick = onClick),
+      contentAlignment = Alignment.Center,
+    ) {
+      Box(
+        modifier =
+          Modifier.size(30.dp)
+            .clip(CircleShape)
+            .then(if (active) Modifier.background(colorScheme.primary) else Modifier),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = TwineIcons.ArticleShortcut,
+          contentDescription = null,
+          tint = if (active) colorScheme.onPrimary else colorScheme.onSurface,
+          modifier = Modifier.size(18.dp),
+        )
+      }
     }
   }
 }

@@ -725,6 +725,13 @@ private fun HomeContent(
           },
         )
 
+      val eInkPaginationBarHeight =
+        if (isEInkMode && (postsListState.canScrollBackward || postsListState.canScrollForward)) {
+          E_INK_LIST_PAGINATION_BAR_HEIGHT + 1.dp
+        } else {
+          0.dp
+        }
+
       HomeBottomOverlay(
         overlayState =
           HomeBottomOverlayState(
@@ -734,7 +741,7 @@ private fun HomeContent(
             showNowPlaying = showNowPlaying,
             hasActiveTrack = hasActiveTrack,
             playerPanelMode = playerPanelMode,
-            collapsedBottomBarHeight = collapsedBottomBarHeight,
+            collapsedBottomBarHeight = collapsedBottomBarHeight + eInkPaginationBarHeight,
             floatingBottomBarExtraPadding = floatingBottomBarExtraPadding,
             overriddenDarkColorScheme = overriddenDarkColorScheme,
           ),
