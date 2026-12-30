@@ -25,6 +25,7 @@ import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.AudioMarkAsReadThreshold
 import dev.sasikanth.rss.reader.data.repository.BrowserType
+import dev.sasikanth.rss.reader.data.repository.EInkHalftoneStyle
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
 import dev.sasikanth.rss.reader.data.repository.MarkAsReadOn
 import dev.sasikanth.rss.reader.data.repository.Period
@@ -76,7 +77,7 @@ sealed interface SettingsEvent {
 
   data class ToggleEInkVolumeKeyPaging(val value: Boolean) : SettingsEvent
 
-  data class ToggleEInkHalftoneImages(val value: Boolean) : SettingsEvent
+  data class OnEInkHalftoneStyleChanged(val style: EInkHalftoneStyle) : SettingsEvent
 
   data class MarkAsReadOnChanged(val newMarkAsReadOn: MarkAsReadOn) : SettingsEvent
 

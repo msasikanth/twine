@@ -90,6 +90,7 @@ import dev.sasikanth.rss.reader.settings.SettingsState
 import dev.sasikanth.rss.reader.settings.SettingsViewModel
 import dev.sasikanth.rss.reader.settings.ui.items.AppIconPickerSheet
 import dev.sasikanth.rss.reader.settings.ui.items.AppIconSettingItem
+import dev.sasikanth.rss.reader.settings.ui.items.EInkHalftoneStyleSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.NavigationDrawerConfigSettingItem
 import dev.sasikanth.rss.reader.settings.ui.items.NavigationDrawerConfigSheet
 import dev.sasikanth.rss.reader.settings.ui.items.ThemeVariantSettingItem
@@ -114,8 +115,6 @@ import twine.shared.generated.resources.homeViewModeSimple
 import twine.shared.generated.resources.settingsAmoledSubtitle
 import twine.shared.generated.resources.settingsAmoledTitle
 import twine.shared.generated.resources.settingsAppearanceAndLayout
-import twine.shared.generated.resources.settingsEInkHalftoneImagesSubtitle
-import twine.shared.generated.resources.settingsEInkHalftoneImagesTitle
 import twine.shared.generated.resources.settingsEInkModeSubtitle
 import twine.shared.generated.resources.settingsEInkModeTitle
 import twine.shared.generated.resources.settingsEInkTapToPageSubtitle
@@ -290,12 +289,10 @@ internal fun SettingsAppearanceContent(
           }
 
           if (state.eInkModeEnabled) {
-            item(key = "e-ink-halftone-images", contentType = "switch") {
-              SettingsSwitchItem(
-                title = stringResource(Res.string.settingsEInkHalftoneImagesTitle),
-                subtitle = stringResource(Res.string.settingsEInkHalftoneImagesSubtitle),
-                checked = state.eInkHalftoneImagesEnabled,
-                onValueChange = { dispatch(SettingsEvent.ToggleEInkHalftoneImages(it)) },
+            item(key = "e-ink-halftone-style", contentType = "e-ink-halftone-style") {
+              EInkHalftoneStyleSettingItem(
+                halftoneStyle = state.eInkHalftoneStyle,
+                onHalftoneStyleChange = { dispatch(SettingsEvent.OnEInkHalftoneStyleChanged(it)) },
               )
             }
 

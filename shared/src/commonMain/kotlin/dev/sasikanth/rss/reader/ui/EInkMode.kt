@@ -34,6 +34,7 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.data.repository.EInkHalftoneStyle
 import kotlinx.coroutines.launch
 
 @Immutable
@@ -41,7 +42,7 @@ data class EInkModeState(
   val enabled: Boolean = false,
   val tapToPage: Boolean = true,
   val volumeKeyPaging: Boolean = true,
-  val halftoneImages: Boolean = true,
+  val halftoneStyle: EInkHalftoneStyle = EInkHalftoneStyle.Monochrome,
 ) {
   companion object {
     val Disabled = EInkModeState()

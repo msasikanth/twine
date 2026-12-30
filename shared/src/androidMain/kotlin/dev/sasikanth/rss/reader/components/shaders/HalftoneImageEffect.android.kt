@@ -30,20 +30,37 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 internal actual fun rememberHalftoneImageRenderEffect(
   cellPx: Float,
   isDark: Boolean,
+  isColorPrint: Boolean,
 ): RenderEffect? {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-  return remember(cellPx, isDark) { HalftoneImageRenderEffectCache.getOrCreate(cellPx, isDark) }
+  return remember(cellPx, isDark, isColorPrint) {
+    HalftoneImageRenderEffectCache.getOrCreate(
+      cellPx = cellPx,
+      isDark = isDark,
+      isColorPrint = isColorPrint,
+    )
+  }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private object HalftoneImageRenderEffectCache {
-  private data class Entry(val cellPx: Float, val isDark: Boolean, val effect: RenderEffect?)
+  private data class Entry(
+    val cellPx: Float,
+    val isDark: Boolean,
+    val isColorPrint: Boolean,
+    val effect: RenderEffect?,
+  )
 
   @Volatile private var cached: Entry? = null
 
-  fun getOrCreate(cellPx: Float, isDark: Boolean): RenderEffect? {
+  fun getOrCreate(cellPx: Float, isDark: Boolean, isColorPrint: Boolean): RenderEffect? {
     val current = cached
-    if (current != null && current.cellPx == cellPx && current.isDark == isDark) {
+    if (
+      current != null &&
+        current.cellPx == cellPx &&
+        current.isDark == isDark &&
+        current.isColorPrint == isColorPrint
+    ) {
       return current.effect
     }
     val effect =
@@ -51,10 +68,11 @@ private object HalftoneImageRenderEffectCache {
           val shader = RuntimeShader(HALFTONE_IMAGE_SHADER_SOURCE)
           shader.setFloatUniform("uCellPx", cellPx)
           shader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
+          shader.setFloatUniform("uColorMode", if (isColorPrint) 1f else 0f)
           AndroidRenderEffect.createRuntimeShaderEffect(shader, "uContent").asComposeRenderEffect()
         }
         .getOrNull()
-    cached = Entry(cellPx = cellPx, isDark = isDark, effect = effect)
+    cached = Entry(cellPx = cellPx, isDark = isDark, isColorPrint = isColorPrint, effect = effect)
     return effect
   }
 }

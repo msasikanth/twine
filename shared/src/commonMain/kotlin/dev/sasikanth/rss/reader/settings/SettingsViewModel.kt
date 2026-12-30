@@ -52,6 +52,7 @@ import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
 import dev.sasikanth.rss.reader.data.repository.BrowserType
 import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.DebugSettingsRepository
+import dev.sasikanth.rss.reader.data.repository.EInkHalftoneStyle
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.FeedsOrderBy
 import dev.sasikanth.rss.reader.data.repository.HomeViewMode
@@ -325,8 +326,8 @@ class SettingsViewModel(
       .onEach { enabled -> _state.update { it.copy(eInkVolumeKeyPagingEnabled = enabled) } }
       .launchIn(viewModelScope)
 
-    settingsRepository.eInkHalftoneImagesEnabled
-      .onEach { enabled -> _state.update { it.copy(eInkHalftoneImagesEnabled = enabled) } }
+    settingsRepository.eInkHalftoneStyle
+      .onEach { style -> _state.update { it.copy(eInkHalftoneStyle = style) } }
       .launchIn(viewModelScope)
 
     settingsRepository.navigationDrawerConfig
@@ -384,7 +385,7 @@ class SettingsViewModel(
       is SettingsEvent.ToggleEInkMode -> toggleEInkMode(event.value)
       is SettingsEvent.ToggleEInkTapToPage -> toggleEInkTapToPage(event.value)
       is SettingsEvent.ToggleEInkVolumeKeyPaging -> toggleEInkVolumeKeyPaging(event.value)
-      is SettingsEvent.ToggleEInkHalftoneImages -> toggleEInkHalftoneImages(event.value)
+      is SettingsEvent.OnEInkHalftoneStyleChanged -> updateEInkHalftoneStyle(event.style)
       is SettingsEvent.MarkAsReadOnChanged -> markAsReadOnChanged(event.newMarkAsReadOn)
       is SettingsEvent.ToggleConfirmMarkAllAsRead -> toggleConfirmMarkAllAsRead(event.value)
       is SettingsEvent.AudioMarkAsReadThresholdChanged ->
@@ -670,8 +671,8 @@ class SettingsViewModel(
     viewModelScope.launch { settingsRepository.toggleEInkVolumeKeyPaging(value) }
   }
 
-  private fun toggleEInkHalftoneImages(value: Boolean) {
-    viewModelScope.launch { settingsRepository.toggleEInkHalftoneImages(value) }
+  private fun updateEInkHalftoneStyle(style: EInkHalftoneStyle) {
+    viewModelScope.launch { settingsRepository.updateEInkHalftoneStyle(style) }
   }
 
   private fun toggleShowReaderView(value: Boolean) {

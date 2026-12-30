@@ -70,6 +70,7 @@ class SettingsRepository(
     booleanPreferencesKey("pref_e_ink_volume_key_paging_enabled")
   private val eInkHalftoneImagesEnabledKey =
     booleanPreferencesKey("pref_e_ink_halftone_images_enabled")
+  private val eInkHalftoneStyleKey = stringPreferencesKey("pref_e_ink_halftone_style")
   private val enableAutoSyncKey = booleanPreferencesKey("enable_auto_sync")
   private val syncOnAppLaunchKey = booleanPreferencesKey("sync_on_app_launch")
   private val showFeedFavIconKey = booleanPreferencesKey("show_feed_fav_icon")
@@ -196,9 +197,19 @@ class SettingsRepository(
       .map { preferences -> preferences[eInkVolumeKeyPagingEnabledKey] ?: true }
       .distinctUntilChanged()
 
-  val eInkHalftoneImagesEnabled: Flow<Boolean> =
+  val eInkHalftoneStyle: Flow<EInkHalftoneStyle> =
     dataStore.data
-      .map { preferences -> preferences[eInkHalftoneImagesEnabledKey] ?: true }
+      .map { preferences ->
+        val rawStyle = preferences[eInkHalftoneStyleKey]
+        if (!rawStyle.isNullOrBlank()) {
+          runCatching { EInkHalftoneStyle.valueOf(rawStyle) }
+            .getOrDefault(EInkHalftoneStyle.Monochrome)
+        } else if (preferences[eInkHalftoneImagesEnabledKey] == false) {
+          EInkHalftoneStyle.Off
+        } else {
+          EInkHalftoneStyle.Monochrome
+        }
+      }
       .distinctUntilChanged()
 
   val isOnboardingDone: Flow<Boolean> =
@@ -501,8 +512,11 @@ class SettingsRepository(
     dataStore.edit { preferences -> preferences[eInkVolumeKeyPagingEnabledKey] = value }
   }
 
-  suspend fun toggleEInkHalftoneImages(value: Boolean) {
-    dataStore.edit { preferences -> preferences[eInkHalftoneImagesEnabledKey] = value }
+  suspend fun updateEInkHalftoneStyle(value: EInkHalftoneStyle) {
+    dataStore.edit { preferences ->
+      preferences[eInkHalftoneStyleKey] = value.name
+      preferences.remove(eInkHalftoneImagesEnabledKey)
+    }
   }
 
   suspend fun completeOnboarding() {
@@ -928,6 +942,12 @@ enum class HomeViewMode {
   Default,
   Simple,
   Compact,
+}
+
+enum class EInkHalftoneStyle {
+  Off,
+  Monochrome,
+  ColorPrint,
 }
 
 const val APP_FONT_SCALE_MIN = 0.8f

@@ -29,12 +29,24 @@ import org.jetbrains.skia.RuntimeShaderBuilder
 internal actual fun rememberHalftoneImageRenderEffect(
   cellPx: Float,
   isDark: Boolean,
+  isColorPrint: Boolean,
 ): RenderEffect? {
-  return remember(cellPx, isDark) { HalftoneImageRenderEffectCache.getOrCreate(cellPx, isDark) }
+  return remember(cellPx, isDark, isColorPrint) {
+    HalftoneImageRenderEffectCache.getOrCreate(
+      cellPx = cellPx,
+      isDark = isDark,
+      isColorPrint = isColorPrint,
+    )
+  }
 }
 
 private object HalftoneImageRenderEffectCache {
-  private data class Entry(val cellPx: Float, val isDark: Boolean, val effect: RenderEffect?)
+  private data class Entry(
+    val cellPx: Float,
+    val isDark: Boolean,
+    val isColorPrint: Boolean,
+    val effect: RenderEffect?,
+  )
 
   private val runtimeEffect: RuntimeEffect? by lazy {
     runCatching { RuntimeEffect.makeForShader(HALFTONE_IMAGE_SHADER_SOURCE) }.getOrNull()
@@ -42,9 +54,14 @@ private object HalftoneImageRenderEffectCache {
 
   private var cached: Entry? = null
 
-  fun getOrCreate(cellPx: Float, isDark: Boolean): RenderEffect? {
+  fun getOrCreate(cellPx: Float, isDark: Boolean, isColorPrint: Boolean): RenderEffect? {
     val current = cached
-    if (current != null && current.cellPx == cellPx && current.isDark == isDark) {
+    if (
+      current != null &&
+        current.cellPx == cellPx &&
+        current.isDark == isDark &&
+        current.isColorPrint == isColorPrint
+    ) {
       return current.effect
     }
     val compiledEffect = runtimeEffect ?: return null
@@ -53,6 +70,7 @@ private object HalftoneImageRenderEffectCache {
           val builder = RuntimeShaderBuilder(compiledEffect)
           builder.uniform("uCellPx", cellPx)
           builder.uniform("uIsDark", if (isDark) 1f else 0f)
+          builder.uniform("uColorMode", if (isColorPrint) 1f else 0f)
           ImageFilter.makeRuntimeShader(
               runtimeShaderBuilder = builder,
               shaderName = "uContent",
@@ -61,7 +79,7 @@ private object HalftoneImageRenderEffectCache {
             .asComposeRenderEffect()
         }
         .getOrNull()
-    cached = Entry(cellPx = cellPx, isDark = isDark, effect = effect)
+    cached = Entry(cellPx = cellPx, isDark = isDark, isColorPrint = isColorPrint, effect = effect)
     return effect
   }
 }
