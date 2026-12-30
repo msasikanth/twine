@@ -118,8 +118,6 @@ import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.postItemCollapse
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
-import dev.sasikanth.rss.reader.utils.VolumeKeyPagingHandler
-import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
@@ -441,20 +439,7 @@ private fun SearchContent(
     },
     content = { padding ->
       val scrollbarHoverState = rememberScrollbarHoverState()
-      val eInkMode = LocalEInkMode.current
-      val isEInkMode = eInkMode.enabled
-
-      VolumeKeyPagingHandler(
-        enabled =
-          isEInkMode &&
-            eInkMode.volumeKeyPaging &&
-            shortcutsEnabled &&
-            !showFiltersSheet &&
-            !showSourcePicker &&
-            !showSaveSearchSheet,
-        onPageUp = { coroutineScope.launch { listState.jumpScrollPage(forward = false) } },
-        onPageDown = { coroutineScope.launch { listState.jumpScrollPage(forward = true) } },
-      )
+      val isEInkMode = LocalEInkMode.current.enabled
 
       Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
         LaunchedEffect(state.activeSearch) {

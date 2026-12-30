@@ -54,7 +54,6 @@ Compose:
       - LocalSnackbarHostState
       - LocalTranslucentStyles
       - LocalVideoPlayer
-      - LocalVolumeKeyPagingDispatcher
       - LocalWindowSizeClass
   CompositionLocalNaming:
     active: true
@@ -67,7 +66,6 @@ Compose:
       - ObserveFrameMetrics
       - ShortcutHandler
       - SuppressShortcuts
-      - VolumeKeyPagingHandler
   ContentSlotReused:
     active: true
   ContentTrailingLambda:
@@ -104,7 +102,6 @@ Compose:
       - ObserveFrameMetrics
       - ShortcutHandler
       - SuppressShortcuts
-      - VolumeKeyPagingHandler
   MutableParams:
     active: true
   MutableStateAutoboxing:

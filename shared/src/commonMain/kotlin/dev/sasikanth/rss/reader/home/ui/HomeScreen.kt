@@ -92,8 +92,6 @@ import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
-import dev.sasikanth.rss.reader.utils.VolumeKeyPagingHandler
-import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -455,17 +453,6 @@ private fun HomeContent(
       isPlayerPanelExpanded = isPlayerPanelExpanded,
       scrollResetVersion = state.scrollResetVersion,
     )
-
-  VolumeKeyPagingHandler(
-    enabled =
-      isEInkMode &&
-        eInkMode.volumeKeyPaging &&
-        paneContext.shortcutsEnabled &&
-        !isPlayerPanelExpanded &&
-        !state.showPostsSortFilter,
-    onPageUp = { coroutineScope.launch { postsListState.jumpScrollPage(forward = false) } },
-    onPageDown = { coroutineScope.launch { postsListState.jumpScrollPage(forward = true) } },
-  )
 
   CommandHandler { command ->
     when (command) {

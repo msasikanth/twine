@@ -66,8 +66,6 @@ class SettingsRepository(
   private val useAmoledKey = booleanPreferencesKey("use_amoled")
   private val eInkModeEnabledKey = booleanPreferencesKey("pref_e_ink_mode_enabled")
   private val eInkTapToPageEnabledKey = booleanPreferencesKey("pref_e_ink_tap_to_page_enabled")
-  private val eInkVolumeKeyPagingEnabledKey =
-    booleanPreferencesKey("pref_e_ink_volume_key_paging_enabled")
   private val eInkHalftoneImagesEnabledKey =
     booleanPreferencesKey("pref_e_ink_halftone_images_enabled")
   private val eInkHalftoneStyleKey = stringPreferencesKey("pref_e_ink_halftone_style")
@@ -190,11 +188,6 @@ class SettingsRepository(
   val eInkTapToPageEnabled: Flow<Boolean> =
     dataStore.data
       .map { preferences -> preferences[eInkTapToPageEnabledKey] ?: true }
-      .distinctUntilChanged()
-
-  val eInkVolumeKeyPagingEnabled: Flow<Boolean> =
-    dataStore.data
-      .map { preferences -> preferences[eInkVolumeKeyPagingEnabledKey] ?: true }
       .distinctUntilChanged()
 
   val eInkHalftoneStyle: Flow<EInkHalftoneStyle> =
@@ -506,10 +499,6 @@ class SettingsRepository(
 
   suspend fun toggleEInkTapToPage(value: Boolean) {
     dataStore.edit { preferences -> preferences[eInkTapToPageEnabledKey] = value }
-  }
-
-  suspend fun toggleEInkVolumeKeyPaging(value: Boolean) {
-    dataStore.edit { preferences -> preferences[eInkVolumeKeyPagingEnabledKey] = value }
   }
 
   suspend fun updateEInkHalftoneStyle(value: EInkHalftoneStyle) {

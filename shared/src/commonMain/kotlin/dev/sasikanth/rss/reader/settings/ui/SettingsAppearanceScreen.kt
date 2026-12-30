@@ -120,8 +120,6 @@ import twine.shared.generated.resources.settingsEInkModeTitle
 import twine.shared.generated.resources.settingsEInkTapToPageSubtitle
 import twine.shared.generated.resources.settingsEInkTapToPageTitle
 import twine.shared.generated.resources.settingsEInkThemeLabel
-import twine.shared.generated.resources.settingsEInkVolumeKeyPagingSubtitle
-import twine.shared.generated.resources.settingsEInkVolumeKeyPagingTitle
 import twine.shared.generated.resources.settingsHeaderHomeAndNavigation
 import twine.shared.generated.resources.settingsHeaderTheme
 import twine.shared.generated.resources.settingsHeaderTypography
@@ -303,17 +301,6 @@ internal fun SettingsAppearanceContent(
                 checked = state.eInkTapToPageEnabled,
                 onValueChange = { dispatch(SettingsEvent.ToggleEInkTapToPage(it)) },
               )
-            }
-
-            if (platform is Platform.Android) {
-              item(key = "e-ink-volume-key-paging", contentType = "switch") {
-                SettingsSwitchItem(
-                  title = stringResource(Res.string.settingsEInkVolumeKeyPagingTitle),
-                  subtitle = stringResource(Res.string.settingsEInkVolumeKeyPagingSubtitle),
-                  checked = state.eInkVolumeKeyPagingEnabled,
-                  onValueChange = { dispatch(SettingsEvent.ToggleEInkVolumeKeyPaging(it)) },
-                )
-              }
             }
           }
 

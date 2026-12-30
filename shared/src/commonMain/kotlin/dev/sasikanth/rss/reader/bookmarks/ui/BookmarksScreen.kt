@@ -91,8 +91,6 @@ import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.postItemCollapse
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
-import dev.sasikanth.rss.reader.utils.VolumeKeyPagingHandler
-import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.launch
@@ -149,15 +147,9 @@ private fun BookmarksContent(
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
-  val eInkMode = LocalEInkMode.current
-  val isEInkMode = eInkMode.enabled
+  val isEInkMode = LocalEInkMode.current.enabled
   val exitController = remember { PostListExitController() }
 
-  VolumeKeyPagingHandler(
-    enabled = isEInkMode && eInkMode.volumeKeyPaging && shortcutsEnabled,
-    onPageUp = { coroutineScope.launch { listState.jumpScrollPage(forward = false) } },
-    onPageDown = { coroutineScope.launch { listState.jumpScrollPage(forward = true) } },
-  )
   val currentDispatch by rememberUpdatedState(dispatch)
   val currentActiveReaderPostId by rememberUpdatedState(activeReaderPostId)
   val currentOnReaderExitDecision by rememberUpdatedState(onReaderExitDecision)

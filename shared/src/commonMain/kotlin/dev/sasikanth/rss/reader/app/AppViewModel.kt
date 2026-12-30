@@ -155,7 +155,6 @@ class AppViewModel(
     combine(
         settingsRepository.eInkModeEnabled,
         settingsRepository.eInkTapToPageEnabled,
-        settingsRepository.eInkVolumeKeyPagingEnabled,
         settingsRepository.eInkHalftoneStyle,
         ::EInkModeState,
       )

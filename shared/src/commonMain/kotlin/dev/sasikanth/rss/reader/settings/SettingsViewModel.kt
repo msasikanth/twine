@@ -322,10 +322,6 @@ class SettingsViewModel(
       .onEach { enabled -> _state.update { it.copy(eInkTapToPageEnabled = enabled) } }
       .launchIn(viewModelScope)
 
-    settingsRepository.eInkVolumeKeyPagingEnabled
-      .onEach { enabled -> _state.update { it.copy(eInkVolumeKeyPagingEnabled = enabled) } }
-      .launchIn(viewModelScope)
-
     settingsRepository.eInkHalftoneStyle
       .onEach { style -> _state.update { it.copy(eInkHalftoneStyle = style) } }
       .launchIn(viewModelScope)
@@ -384,7 +380,6 @@ class SettingsViewModel(
       is SettingsEvent.ToggleAmoled -> toggleAmoled(event.value)
       is SettingsEvent.ToggleEInkMode -> toggleEInkMode(event.value)
       is SettingsEvent.ToggleEInkTapToPage -> toggleEInkTapToPage(event.value)
-      is SettingsEvent.ToggleEInkVolumeKeyPaging -> toggleEInkVolumeKeyPaging(event.value)
       is SettingsEvent.OnEInkHalftoneStyleChanged -> updateEInkHalftoneStyle(event.style)
       is SettingsEvent.MarkAsReadOnChanged -> markAsReadOnChanged(event.newMarkAsReadOn)
       is SettingsEvent.ToggleConfirmMarkAllAsRead -> toggleConfirmMarkAllAsRead(event.value)
@@ -665,10 +660,6 @@ class SettingsViewModel(
 
   private fun toggleEInkTapToPage(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleEInkTapToPage(value) }
-  }
-
-  private fun toggleEInkVolumeKeyPaging(value: Boolean) {
-    viewModelScope.launch { settingsRepository.toggleEInkVolumeKeyPaging(value) }
   }
 
   private fun updateEInkHalftoneStyle(style: EInkHalftoneStyle) {

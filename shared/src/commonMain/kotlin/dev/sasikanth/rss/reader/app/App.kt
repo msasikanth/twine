@@ -123,7 +123,6 @@ import dev.sasikanth.rss.reader.utils.LocalHasPointer
 import dev.sasikanth.rss.reader.utils.LocalInAppRating
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
-import dev.sasikanth.rss.reader.utils.LocalVolumeKeyPagingDispatcher
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.ShortcutDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -201,7 +200,6 @@ fun App(
   // Other platforms have no such hook, so the root gets one that key events bubble up into.
   val windowShortcutDispatcher = LocalShortcutDispatcher.current
   val shortcutDispatcher = windowShortcutDispatcher ?: remember { ShortcutDispatcher() }
-  val volumeKeyPagingDispatcher = LocalVolumeKeyPagingDispatcher.current
   val windowCommandController = LocalAppCommandController.current
   val commandController = windowCommandController ?: remember { AppCommandController() }
   val mainCommandBridge = remember { MainCommandBridge() }
@@ -325,18 +323,6 @@ fun App(
       SideEffect(useLightSystemBars, toggleLightStatusBar, toggleLightNavBar) {
         toggleLightStatusBar(useLightSystemBars)
         toggleLightNavBar(useLightSystemBars)
-      }
-      SideEffect {
-        volumeKeyPagingDispatcher?.setInterceptionAllowedProvider {
-          val eInk = appState.eInkMode
-          val playback = audioPlayer.playbackState.value
-          val isAudioActive = playback.isPlaying || playback.buffering
-          eInk.enabled && eInk.volumeKeyPaging && !isAudioActive
-        }
-        volumeKeyPagingDispatcher?.hasActiveModalOverlay =
-          shortcutDispatcher.hasActiveModalOverlay ||
-            shortcutDispatcher.isTextInputActive ||
-            backStack.lastOrNull().isBottomSheetOverlay()
       }
 
       AppDeepLinkAndEventsEffect(

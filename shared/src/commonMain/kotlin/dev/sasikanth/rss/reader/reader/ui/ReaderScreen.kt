@@ -93,7 +93,6 @@ import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
-import dev.sasikanth.rss.reader.utils.VolumeKeyPagingHandler
 import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -453,24 +452,6 @@ internal fun ReaderScreen(
           }
         }
 
-      VolumeKeyPagingHandler(
-        enabled =
-          isEInkMode &&
-            eInkMode.volumeKeyPaging &&
-            !state.isPanelExpanded &&
-            !findState.isOpen &&
-            !annotationsState.showSheet &&
-            settledScrollState != null,
-        onPageUp = {
-          val listState = settledScrollState ?: return@VolumeKeyPagingHandler
-          coroutineScope.launch { listState.jumpScrollPage(forward = false) }
-        },
-        onPageDown = {
-          val listState = settledScrollState ?: return@VolumeKeyPagingHandler
-          coroutineScope.launch { listState.jumpScrollPage(forward = true) }
-        },
-      )
-
       val hoverRevealModifier =
         if (platform is Platform.Desktop) {
           Modifier.pointerInput(chromeScrollState) {
@@ -620,21 +601,34 @@ internal fun ReaderScreen(
                 )
               }
 
-            val onEInkPreviousPage =
-              remember(settledScrollState, coroutineScope) {
+            val onEInkPreviousPage: () -> Unit =
+              remember(settledScrollState, pagerState, coroutineScope) {
                 {
                   val listState = settledScrollState
-                  if (listState != null) {
-                    coroutineScope.launch { listState.jumpScrollPage(forward = false) }
+                  coroutineScope.launch {
+                    if (listState != null && listState.canScrollBackward) {
+                      listState.jumpScrollPage(forward = false)
+                    } else if (pagerState.currentPage > 0) {
+                      pagerState.scrollToPage(pagerState.currentPage - 1)
+                    }
                   }
                 }
               }
-            val onEInkNextPage =
-              remember(settledScrollState, coroutineScope) {
+            val onEInkNextPage: () -> Unit =
+              remember(
+                settledScrollState,
+                pagerState,
+                pagerHostState.effectivePageCount,
+                coroutineScope,
+              ) {
                 {
                   val listState = settledScrollState
-                  if (listState != null) {
-                    coroutineScope.launch { listState.jumpScrollPage(forward = true) }
+                  coroutineScope.launch {
+                    if (listState != null && listState.canScrollForward) {
+                      listState.jumpScrollPage(forward = true)
+                    } else if (pagerState.currentPage < pagerHostState.effectivePageCount - 1) {
+                      pagerState.scrollToPage(pagerState.currentPage + 1)
+                    }
                   }
                 }
               }

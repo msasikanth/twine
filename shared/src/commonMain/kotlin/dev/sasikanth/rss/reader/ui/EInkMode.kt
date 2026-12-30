@@ -41,7 +41,6 @@ import kotlinx.coroutines.launch
 data class EInkModeState(
   val enabled: Boolean = false,
   val tapToPage: Boolean = true,
-  val volumeKeyPaging: Boolean = true,
   val halftoneStyle: EInkHalftoneStyle = EInkHalftoneStyle.Monochrome,
 ) {
   companion object {

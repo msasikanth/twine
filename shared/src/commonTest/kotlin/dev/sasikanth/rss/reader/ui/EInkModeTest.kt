@@ -18,12 +18,8 @@
 package dev.sasikanth.rss.reader.ui
 
 import androidx.compose.ui.graphics.Color
-import dev.sasikanth.rss.reader.utils.VolumeKeyPageDirection
-import dev.sasikanth.rss.reader.utils.VolumeKeyPagingDispatcher
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class EInkModeTest {
 
@@ -42,60 +38,5 @@ class EInkModeTest {
     assertEquals(Color.White, dark.onSurface)
     assertEquals(Color.White, dark.primary)
     assertEquals(Color.White, dark.outline)
-  }
-
-  @Test
-  fun volumeKeyDispatcherUsesLifoOrderAndRespectsUnregister() {
-    val dispatcher = VolumeKeyPagingDispatcher()
-    val events = mutableListOf<String>()
-
-    val unregisterHome =
-      dispatcher.register { direction ->
-        events.add("home:$direction")
-        true
-      }
-    val unregisterReader =
-      dispatcher.register { direction ->
-        events.add("reader:$direction")
-        true
-      }
-
-    assertTrue(dispatcher.dispatchIfActive(VolumeKeyPageDirection.Down))
-    assertEquals(listOf("reader:Down"), events)
-
-    unregisterReader()
-    assertTrue(dispatcher.dispatchIfActive(VolumeKeyPageDirection.Up))
-    assertEquals(listOf("reader:Down", "home:Up"), events)
-
-    unregisterHome()
-    assertFalse(dispatcher.dispatchIfActive(VolumeKeyPageDirection.Down))
-  }
-
-  @Test
-  fun volumeKeyDispatcherYieldsWhenModalOpenOrInterceptionDisallowed() {
-    val dispatcher = VolumeKeyPagingDispatcher()
-    var isAudioPlaying = false
-    dispatcher.setInterceptionAllowedProvider { !isAudioPlaying }
-    var count = 0
-    dispatcher.register {
-      count++
-      true
-    }
-
-    assertTrue(dispatcher.dispatchIfActive(VolumeKeyPageDirection.Down))
-    assertEquals(1, count)
-
-    isAudioPlaying = true
-    assertFalse(dispatcher.dispatchIfActive(VolumeKeyPageDirection.Down))
-    assertEquals(1, count)
-
-    isAudioPlaying = false
-    dispatcher.hasActiveModalOverlay = true
-    assertFalse(dispatcher.dispatchIfActive(VolumeKeyPageDirection.Up))
-    assertEquals(1, count)
-
-    dispatcher.hasActiveModalOverlay = false
-    assertTrue(dispatcher.dispatchIfActive(VolumeKeyPageDirection.Up))
-    assertEquals(2, count)
   }
 }
