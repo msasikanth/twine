@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.components
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +32,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.PageIndicatorDefaults.MaxNumberOfIndicators
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import kotlin.math.abs
 
@@ -82,6 +85,7 @@ fun HorizontalPageIndicators(
   indicatorShape: Shape = CircleShape,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val isEInkMode = LocalEInkMode.current.enabled
   val slotWidth = indicatorSize + spacing
 
   val totalPages = pageIndicatorState.pageCount
@@ -91,7 +95,7 @@ fun HorizontalPageIndicators(
   val totalWidth by
     animateDpAsState(
       targetValue = slotWidth * (pagesOnScreen + 2),
-      animationSpec = floatingSpatialSpring(),
+      animationSpec = if (isEInkMode) snap() else floatingSpatialSpring(),
       label = "PageIndicatorWidth",
     )
 
@@ -100,6 +104,7 @@ fun HorizontalPageIndicators(
       modifier.size(width = totalWidth, height = indicatorSize).drawWithCache {
         val indicatorSizePx = indicatorSize.toPx()
         val halfIndicatorPx = indicatorSizePx / 2f
+        val eInkStrokeWidthPx = 1.25.dp.toPx()
         val slotWidthPx = slotWidth.toPx()
         val contentWidthPx = (pagesOnScreen + 2) * slotWidthPx
         val startX = (size.width - contentWidthPx) / 2f
@@ -137,20 +142,28 @@ fun HorizontalPageIndicators(
 
             val ltrCx = startX + leftSpacerWidth + (page + 0.5f) * slotWidthPx
             val cx = if (isRtl) size.width - ltrCx else ltrCx
-            val dotColor =
-              lerp(
-                resolvedUnselected,
-                resolvedSelected,
-                pagesState.calculateSelectedRatio(page, normalizedOffset),
-              )
+            val selectedRatio = pagesState.calculateSelectedRatio(page, normalizedOffset)
+            val dotColor = lerp(resolvedUnselected, resolvedSelected, selectedRatio)
 
             if (customOutline == null) {
-              drawCircle(
-                color = dotColor,
-                radius = halfIndicatorPx * dotScale,
-                center = Offset(cx, cy),
-                alpha = dotAlpha,
-              )
+              val radius = halfIndicatorPx * dotScale
+              if (isEInkMode && selectedRatio < 0.5f) {
+                val strokeWidth = eInkStrokeWidthPx.coerceAtMost(radius)
+                drawCircle(
+                  color = resolvedSelected,
+                  radius = (radius - strokeWidth / 2f).coerceAtLeast(0.5f),
+                  center = Offset(cx, cy),
+                  alpha = dotAlpha,
+                  style = Stroke(width = strokeWidth),
+                )
+              } else {
+                drawCircle(
+                  color = dotColor,
+                  radius = radius,
+                  center = Offset(cx, cy),
+                  alpha = dotAlpha,
+                )
+              }
             } else {
               translate(left = cx - halfIndicatorPx, top = cy - halfIndicatorPx) {
                 scale(scale = dotScale, pivot = Offset(halfIndicatorPx, halfIndicatorPx)) {

@@ -100,7 +100,6 @@ internal fun ReaderTopBar(
   actions: ReaderTopBarActions,
   modifier: Modifier = Modifier,
   showBottomDivider: Boolean = false,
-  progressPercent: Int? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   val isEInkMode = LocalEInkMode.current.enabled
@@ -196,7 +195,6 @@ internal fun ReaderTopBar(
           ReaderTopBarTitle(
             pagerState = pagerState,
             totalPageCount = totalPageCount,
-            progressPercent = progressPercent,
             onPreviousClick = {
               coroutineScope.launch {
                 val target = (pagerState.currentPage - 1).coerceAtLeast(0)
@@ -271,22 +269,8 @@ internal fun ReaderTopBarTitle(
   onPreviousClick: () -> Unit,
   onNextClick: () -> Unit,
   modifier: Modifier = Modifier,
-  progressPercent: Int? = null,
 ) {
-  val colorScheme = AppTheme.colorScheme
-  val textColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
-
-  if (totalPageCount <= 1) {
-    if (progressPercent != null) {
-      BasicText(
-        modifier = modifier,
-        text = "${progressPercent.coerceIn(0, 100)}%",
-        style = MaterialTheme.typography.labelSmall,
-        color = textColorProducer,
-      )
-    }
-    return
-  }
+  if (totalPageCount <= 1) return
 
   val pageIndicatorState =
     remember(pagerState, totalPageCount) {
@@ -301,6 +285,8 @@ internal fun ReaderTopBarTitle(
           get() = totalPageCount
       }
     }
+  val colorScheme = AppTheme.colorScheme
+  val textColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
 
   if (platform is Platform.Desktop) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -325,7 +311,6 @@ internal fun ReaderTopBarTitle(
         ReaderPageCountLabel(
           pagerState = pagerState,
           totalPageCount = totalPageCount,
-          progressPercent = progressPercent,
           colorProducer = textColorProducer,
         )
 
@@ -350,7 +335,6 @@ internal fun ReaderTopBarTitle(
       ReaderPageCountLabel(
         pagerState = pagerState,
         totalPageCount = totalPageCount,
-        progressPercent = progressPercent,
         colorProducer = textColorProducer,
       )
 
@@ -364,17 +348,12 @@ private fun ReaderPageCountLabel(
   pagerState: PagerState,
   totalPageCount: Int,
   colorProducer: ColorProducer,
-  progressPercent: Int? = null,
 ) {
-  val pageCountText =
-    stringResource(Res.string.readerPageCount, pagerState.currentPage + 1, totalPageCount)
-  val labelText =
-    if (progressPercent != null) {
-      "$pageCountText · ${progressPercent.coerceIn(0, 100)}%"
-    } else {
-      pageCountText
-    }
-  BasicText(text = labelText, style = MaterialTheme.typography.labelSmall, color = colorProducer)
+  BasicText(
+    text = stringResource(Res.string.readerPageCount, pagerState.currentPage + 1, totalPageCount),
+    style = MaterialTheme.typography.labelSmall,
+    color = colorProducer,
+  )
 }
 
 @Immutable

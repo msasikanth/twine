@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -439,18 +438,6 @@ internal fun ReaderScreen(
       }
 
       val settledScrollState = settledPost?.id?.let { pageRegistry.scrollStateFor(it) }
-      val readerProgressPercent by
-        remember(settledScrollState) {
-          derivedStateOf {
-            val listState = settledScrollState ?: return@derivedStateOf 0
-            computeReaderScrollProgressPercent(
-              layoutInfo = listState.layoutInfo,
-              firstVisibleItemIndex = listState.firstVisibleItemIndex,
-              firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
-              canScrollForward = listState.canScrollForward,
-            )
-          }
-        }
 
       val hoverRevealModifier =
         if (platform is Platform.Desktop) {
@@ -528,7 +515,6 @@ internal fun ReaderScreen(
               chromeVisibilityProgress = { chromeVisibilityProgress.value },
               actions = topBarActions,
               showBottomDivider = isEInkMode && (settledScrollState?.canScrollBackward == true),
-              progressPercent = if (isEInkMode) readerProgressPercent else null,
             )
           },
           snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
