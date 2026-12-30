@@ -202,6 +202,6 @@ private class EInkPressIndicationNode(
   }
 }
 
-internal val E_INK_BOTTOM_BAR_HEIGHT = 44.dp
+internal val E_INK_BOTTOM_BAR_HEIGHT = 56.dp
 private const val E_INK_PRESSED_ALPHA = 0.16f
 private const val E_INK_FOCUSED_ALPHA = 0.10f

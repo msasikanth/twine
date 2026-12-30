@@ -164,7 +164,7 @@ private fun EInkStatusFullArticleButton(
     ) {
       Box(
         modifier =
-          Modifier.size(30.dp)
+          Modifier.size(36.dp)
             .clip(CircleShape)
             .then(if (active) Modifier.background(colorScheme.primary) else Modifier),
         contentAlignment = Alignment.Center,
