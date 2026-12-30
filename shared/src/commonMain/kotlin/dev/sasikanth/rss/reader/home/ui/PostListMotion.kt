@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.POST_ITEM_BATCH_MAX_STAGGER_MS
 import dev.sasikanth.rss.reader.ui.POST_ITEM_BATCH_STAGGER_MS
 import dev.sasikanth.rss.reader.ui.POST_ITEM_EXIT_READ_BEAT_MS
@@ -186,6 +187,7 @@ internal class PostListExitController {
  */
 @Composable
 internal fun rememberItemAnimationsEnabled(vararg structureInputs: Any?): Boolean {
+  if (LocalEInkMode.current.enabled) return false
   val structureKey = remember(*structureInputs) { Any() }
   var settledKey by remember { mutableStateOf<Any?>(null) }
 
@@ -199,6 +201,10 @@ internal fun rememberItemAnimationsEnabled(vararg structureInputs: Any?): Boolea
 
 @Composable
 internal fun rememberStructuralCrossfadeAlpha(vararg structureInputs: Any?): () -> Float {
+  val isEInkMode = LocalEInkMode.current.enabled
+  if (isEInkMode) {
+    return remember { { 1f } }
+  }
   val structureKey = remember(*structureInputs) { Any() }
   val alpha = remember { mutableFloatStateOf(1f) }
   var lastKey by remember { mutableStateOf(structureKey) }

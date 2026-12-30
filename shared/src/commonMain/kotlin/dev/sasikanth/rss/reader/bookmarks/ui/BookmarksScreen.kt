@@ -17,6 +17,8 @@
 package dev.sasikanth.rss.reader.bookmarks.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +59,8 @@ import dev.sasikanth.rss.reader.bookmarks.BookmarksEvent
 import dev.sasikanth.rss.reader.bookmarks.BookmarksState
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
+import dev.sasikanth.rss.reader.components.EInkListPaginationBar
+import dev.sasikanth.rss.reader.components.E_INK_LIST_PAGINATION_BAR_HEIGHT
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
@@ -80,12 +84,15 @@ import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.postItemCollapse
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
+import dev.sasikanth.rss.reader.utils.VolumeKeyPagingHandler
+import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.launch
@@ -142,7 +149,15 @@ private fun BookmarksContent(
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
+  val eInkMode = LocalEInkMode.current
+  val isEInkMode = eInkMode.enabled
   val exitController = remember { PostListExitController() }
+
+  VolumeKeyPagingHandler(
+    enabled = isEInkMode && eInkMode.volumeKeyPaging && shortcutsEnabled,
+    onPageUp = { coroutineScope.launch { listState.jumpScrollPage(forward = false) } },
+    onPageDown = { coroutineScope.launch { listState.jumpScrollPage(forward = true) } },
+  )
   val currentDispatch by rememberUpdatedState(dispatch)
   val currentActiveReaderPostId by rememberUpdatedState(activeReaderPostId)
   val currentOnReaderExitDecision by rememberUpdatedState(onReaderExitDecision)
@@ -250,7 +265,10 @@ private fun BookmarksContent(
               contentPadding =
                 PaddingValues(
                   end = DesktopScrollbarContentEndPadding,
-                  bottom = padding.calculateBottomPadding() + 80.dp,
+                  bottom =
+                    padding.calculateBottomPadding() +
+                      80.dp +
+                      if (isEInkMode) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp,
                 ),
               state = listState,
             ) {
@@ -276,7 +294,7 @@ private fun BookmarksContent(
                     }
                   PostListItem(
                     modifier =
-                      Modifier.then(if (!isExiting) animatePostItem() else Modifier)
+                      Modifier.then(if (!isEInkMode && !isExiting) animatePostItem() else Modifier)
                         .postItemCollapse { exitController.progressOf(post.id) },
                     item = post,
                     actions = postActions,
@@ -299,11 +317,21 @@ private fun BookmarksContent(
               modifier =
                 Modifier.padding(
                   end = padding.calculateEndPadding(layoutDirection) + 16.dp,
-                  bottom = padding.calculateBottomPadding() + 16.dp,
+                  bottom =
+                    padding.calculateBottomPadding() +
+                      16.dp +
+                      if (isEInkMode) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp,
                 ),
               onLoadNewArticlesClick = {},
             ) {
-              listState.animateScrollToItem(0)
+              if (isEInkMode) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+            }
+
+            if (isEInkMode) {
+              EInkListPaginationBar(
+                listState = listState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+              )
             }
 
             VerticalScrollbar(
@@ -319,8 +347,10 @@ private fun BookmarksContent(
 
         AnimatedVisibility(
           visible = showEmptyState,
-          enter = lightEnterVertical(),
-          exit = fadeOut(animationSpec = FloatingExitEffectSpec),
+          enter = if (isEInkMode) EnterTransition.None else lightEnterVertical(),
+          exit =
+            if (isEInkMode) ExitTransition.None
+            else fadeOut(animationSpec = FloatingExitEffectSpec),
           modifier =
             Modifier.fillMaxSize()
               .padding(

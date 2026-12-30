@@ -67,6 +67,7 @@ import dev.sasikanth.rss.reader.reader.page.ui.ReaderPage
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderPagePostActions
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderSearchAndHighlightState
 import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.utils.PerformHapticOnPageChange
 import kotlinx.coroutines.launch
@@ -101,10 +102,11 @@ internal fun ReaderPagerContent(
   val effectivePageCount = pagerHostState.effectivePageCount
   val targetInitialPage = pagerHostState.targetInitialPage
   val settledPost = pagerHostState.settledPost
+  val isEInkMode = LocalEInkMode.current.enabled
 
   Box(modifier = modifier.fillMaxSize()) {
     if (effectivePageCount > 0) {
-      if (!config.useRootAmbientLayer) {
+      if (!isEInkMode && !config.useRootAmbientLayer) {
         val backdropHeight =
           contentPadding.calculateTopPadding() +
             if (config.isExpandedBreakpoint) {
@@ -133,9 +135,9 @@ internal fun ReaderPagerContent(
             .padding(start = startInset, end = endInset)
             .trackScrollbarHover(readerScrollbarHoverState)
       ) {
-        val isPagerUserScrollEnabled = isReaderPagerUserScrollEnabled(platform)
+        val isPagerUserScrollEnabled = !isEInkMode && isReaderPagerUserScrollEnabled(platform)
         pagerState.PerformHapticOnPageChange(
-          enabled = isPagerUserScrollEnabled && effectivePageCount > 1,
+          enabled = !isEInkMode && isPagerUserScrollEnabled && effectivePageCount > 1,
           isProgrammaticScroll = { pagerHostState.isReanchoringPager },
         )
         HorizontalPager(

@@ -40,14 +40,17 @@ import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.size.Size
 import dev.sasikanth.rss.reader.favicons.DEFAULT_FAVICON_SIZE_PX
 import dev.sasikanth.rss.reader.favicons.FavIconImageLoader
 import dev.sasikanth.rss.reader.resources.icons.RSS
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.disableAnimation
 
 @Composable
 internal fun FeedIcon(
@@ -76,11 +79,12 @@ internal fun FeedIcon(
     }
   } else {
     val context = LocalPlatformContext.current
+    val isEInkMode = LocalEInkMode.current.enabled
     var useFallback by remember(icon, homepageLink, useFavIcon) { mutableStateOf(false) }
     val loadFavIcon = useFavIcon || useFallback
 
     val imageRequest =
-      remember(context, icon, homepageLink, loadFavIcon, size) {
+      remember(context, icon, homepageLink, loadFavIcon, size, isEInkMode) {
         val url = if (loadFavIcon) homepageLink else icon
         val memoryCacheKey = "$url#${size.width}x${size.height}"
         ImageRequest.Builder(context)
@@ -88,6 +92,12 @@ internal fun FeedIcon(
           .diskCacheKey(url)
           .memoryCacheKey(memoryCacheKey)
           .size(size)
+          .apply {
+            if (isEInkMode) {
+              crossfade(false)
+              disableAnimation()
+            }
+          }
           .build()
       }
 

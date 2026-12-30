@@ -17,6 +17,8 @@
 
 package dev.sasikanth.rss.reader.app
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -67,6 +69,7 @@ import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
 import dev.sasikanth.rss.reader.ui.ContentWashDimState
 import dev.sasikanth.rss.reader.ui.ContentWashShaderWarmup
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
 import dev.sasikanth.rss.reader.ui.PostSharedTransitionState
@@ -95,6 +98,7 @@ internal fun AppNavigationHost(
   val backStack = navigator.backStack
   val snackbarHostState = LocalSnackbarHostState.current
   val hasPointer = LocalHasPointer.current
+  val isEInkMode = LocalEInkMode.current.enabled
   val hasBottomSheetOverlay by
     remember(backStack) { derivedStateOf { backStack.lastOrNull().isBottomSheetOverlay() } }
   val saveableStateHolderDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
@@ -117,7 +121,8 @@ internal fun AppNavigationHost(
     isBootFromPlaceholder.value = lastTopNonOverlayScreen.value is Screen.Placeholder
     lastTopNonOverlayScreen.value = displayState.topNonOverlayScreen
   }
-  rootWashDimState.isEnabled = !adaptiveLayout.isTwoPane && !isBootFromPlaceholder.value
+  rootWashDimState.isEnabled =
+    !isEInkMode && !adaptiveLayout.isTwoPane && !isBootFromPlaceholder.value
 
   val contentWashDecorator =
     rememberContentWashNavDecorator(
@@ -180,7 +185,7 @@ internal fun AppNavigationHost(
       ) {
         Spacer(modifier = Modifier.fillMaxSize().drawBehind { drawRect(resolveRootCanvasColor()) })
 
-        if (!adaptiveLayout.isTwoPane && !adaptiveLayout.isFloatingPaneLayout) {
+        if (!isEInkMode && !adaptiveLayout.isTwoPane && !adaptiveLayout.isFloatingPaneLayout) {
           AppAmbientBackdropLayer(
             controller = ambientBackdropController,
             isDarkTheme = displayState.useDarkTheme,
@@ -223,20 +228,23 @@ internal fun AppNavigationHost(
               entryDecorators = entryDecorators,
               sceneStrategies = sceneStrategies,
               transitionSpec = {
-                if (
+                when {
+                  isEInkMode -> EnterTransition.None togetherWith ExitTransition.None
                   initialState.entries.any {
                     it.contentKey.matchesNavContentKey(Screen.Placeholder)
-                  }
-                ) {
-                  fadeIn(tween(durationMillis = 240)) togetherWith
-                    fadeOut(tween(durationMillis = 180))
-                } else {
-                  twineWashTransitionSpec(rootWashDimState)
+                  } ->
+                    fadeIn(tween(durationMillis = 240)) togetherWith
+                      fadeOut(tween(durationMillis = 180))
+                  else -> twineWashTransitionSpec(rootWashDimState)
                 }
               },
-              popTransitionSpec = { twineWashPopTransitionSpec(rootWashDimState) },
+              popTransitionSpec = {
+                if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
+                else twineWashPopTransitionSpec(rootWashDimState)
+              },
               predictivePopTransitionSpec = {
-                twineWashPredictivePopTransitionSpec(rootWashDimState)
+                if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
+                else twineWashPredictivePopTransitionSpec(rootWashDimState)
               },
               onBack = {
                 if (backStack.lastOrNull().isBottomSheetOverlay()) {
@@ -251,11 +259,16 @@ internal fun AppNavigationHost(
               },
             )
 
-            ContentWashDimOverlay(state = rootWashDimState, isDarkTheme = displayState.useDarkTheme)
+            if (!isEInkMode) {
+              ContentWashDimOverlay(
+                state = rootWashDimState,
+                isDarkTheme = displayState.useDarkTheme,
+              )
+            }
           }
         }
 
-        if (hasEnteredMain.value) {
+        if (hasEnteredMain.value && !isEInkMode) {
           ContentWashShaderWarmup(isDarkTheme = displayState.useDarkTheme)
         }
 

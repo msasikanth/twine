@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -54,6 +53,7 @@ import dev.sasikanth.rss.reader.commands.CommandHandler
 import dev.sasikanth.rss.reader.components.ConfirmFeedDeleteDialog
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SubHeader
+import dev.sasikanth.rss.reader.components.TwineLoadingIndicator
 import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
@@ -208,7 +208,7 @@ internal fun DiscoveryContent(
         modifier = Modifier.fillMaxSize().padding(paddingValues),
         contentAlignment = Alignment.Center,
       ) {
-        CircularProgressIndicator(color = colorScheme.primary)
+        TwineLoadingIndicator(color = colorScheme.primary)
       }
     } else {
       val scrollbarHoverState = rememberScrollbarHoverState()

@@ -18,7 +18,10 @@
 package dev.sasikanth.rss.reader.settings.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -93,6 +96,7 @@ import dev.sasikanth.rss.reader.settings.ui.items.ThemeVariantSettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.availableThemeVariants
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
@@ -110,6 +114,13 @@ import twine.shared.generated.resources.homeViewModeSimple
 import twine.shared.generated.resources.settingsAmoledSubtitle
 import twine.shared.generated.resources.settingsAmoledTitle
 import twine.shared.generated.resources.settingsAppearanceAndLayout
+import twine.shared.generated.resources.settingsEInkModeSubtitle
+import twine.shared.generated.resources.settingsEInkModeTitle
+import twine.shared.generated.resources.settingsEInkTapToPageSubtitle
+import twine.shared.generated.resources.settingsEInkTapToPageTitle
+import twine.shared.generated.resources.settingsEInkThemeLabel
+import twine.shared.generated.resources.settingsEInkVolumeKeyPagingSubtitle
+import twine.shared.generated.resources.settingsEInkVolumeKeyPagingTitle
 import twine.shared.generated.resources.settingsHeaderHomeAndNavigation
 import twine.shared.generated.resources.settingsHeaderTheme
 import twine.shared.generated.resources.settingsHeaderTypography
@@ -261,46 +272,80 @@ internal fun SettingsAppearanceContent(
               selectedThemeVariant = state.themeVariant,
               appThemeMode = state.appThemeMode,
               blockImages = state.blockImages,
+              isEInkMode = state.eInkModeEnabled,
               isDynamicPausedByReaderView = !isFeaturedSectionSupported && !state.showReaderView,
               onAppThemeModeChange = { dispatch(SettingsEvent.OnAppThemeModeChanged(it)) },
             )
           }
 
-          item(key = "theme-variant", contentType = "theme-variant") {
-            ThemeVariantSettingItem(
-              selectedThemeVariant = state.themeVariant,
-              isSubscribed = state.isSubscribed,
-              useDarkTheme = AppTheme.isDark,
-              availableVariants = availableVariants,
-              onThemeVariantChange = {
-                if (it.isPremium && !state.isSubscribed) {
-                  openPaywall()
-                } else {
-                  dispatch(SettingsEvent.OnThemeVariantChanged(it))
-                }
-              },
+          item(key = "e-ink-mode", contentType = "switch") {
+            SettingsSwitchItem(
+              title = stringResource(Res.string.settingsEInkModeTitle),
+              subtitle = stringResource(Res.string.settingsEInkModeSubtitle),
+              checked = state.eInkModeEnabled,
+              onValueChange = { dispatch(SettingsEvent.ToggleEInkMode(it)) },
             )
           }
 
-          item(key = "amoled", contentType = "amoled-switch") {
-            AnimatedVisibility(
-              visible =
-                AppTheme.isDark &&
-                  !state.themeVariant.isDarkModeOnly &&
-                  !state.themeVariant.isLightModeOnly,
-              enter =
-                fadeIn(animationSpec = FloatingEnterEffectSpec) +
-                  expandVertically(animationSpec = floatingSpatialSpring()),
-              exit =
-                fadeOut(animationSpec = FloatingExitEffectSpec) +
-                  shrinkVertically(animationSpec = floatingSpatialSpring()),
-            ) {
+          if (state.eInkModeEnabled) {
+            item(key = "e-ink-tap-to-page", contentType = "switch") {
               SettingsSwitchItem(
-                title = stringResource(Res.string.settingsAmoledTitle),
-                subtitle = stringResource(Res.string.settingsAmoledSubtitle),
-                checked = state.useAmoled,
-                onValueChange = { newValue -> dispatch(SettingsEvent.ToggleAmoled(newValue)) },
+                title = stringResource(Res.string.settingsEInkTapToPageTitle),
+                subtitle = stringResource(Res.string.settingsEInkTapToPageSubtitle),
+                checked = state.eInkTapToPageEnabled,
+                onValueChange = { dispatch(SettingsEvent.ToggleEInkTapToPage(it)) },
               )
+            }
+
+            if (platform is Platform.Android) {
+              item(key = "e-ink-volume-key-paging", contentType = "switch") {
+                SettingsSwitchItem(
+                  title = stringResource(Res.string.settingsEInkVolumeKeyPagingTitle),
+                  subtitle = stringResource(Res.string.settingsEInkVolumeKeyPagingSubtitle),
+                  checked = state.eInkVolumeKeyPagingEnabled,
+                  onValueChange = { dispatch(SettingsEvent.ToggleEInkVolumeKeyPaging(it)) },
+                )
+              }
+            }
+          }
+
+          if (!state.eInkModeEnabled) {
+            item(key = "theme-variant", contentType = "theme-variant") {
+              ThemeVariantSettingItem(
+                selectedThemeVariant = state.themeVariant,
+                isSubscribed = state.isSubscribed,
+                useDarkTheme = AppTheme.isDark,
+                availableVariants = availableVariants,
+                onThemeVariantChange = {
+                  if (it.isPremium && !state.isSubscribed) {
+                    openPaywall()
+                  } else {
+                    dispatch(SettingsEvent.OnThemeVariantChanged(it))
+                  }
+                },
+              )
+            }
+
+            item(key = "amoled", contentType = "amoled-switch") {
+              AnimatedVisibility(
+                visible =
+                  AppTheme.isDark &&
+                    !state.themeVariant.isDarkModeOnly &&
+                    !state.themeVariant.isLightModeOnly,
+                enter =
+                  fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                    expandVertically(animationSpec = floatingSpatialSpring()),
+                exit =
+                  fadeOut(animationSpec = FloatingExitEffectSpec) +
+                    shrinkVertically(animationSpec = floatingSpatialSpring()),
+              ) {
+                SettingsSwitchItem(
+                  title = stringResource(Res.string.settingsAmoledTitle),
+                  subtitle = stringResource(Res.string.settingsAmoledSubtitle),
+                  checked = state.useAmoled,
+                  onValueChange = { newValue -> dispatch(SettingsEvent.ToggleAmoled(newValue)) },
+                )
+              }
             }
           }
 
@@ -367,16 +412,20 @@ internal fun SettingsAppearanceContent(
             )
           }
 
-          if (isFeaturedSectionSupported) {
+          if (isFeaturedSectionSupported && !state.eInkModeEnabled) {
             item(key = "featured-section-switch", contentType = "switch") {
               AnimatedVisibility(
                 visible = state.homeViewMode != HomeViewMode.Expanded,
                 enter =
-                  fadeIn(animationSpec = FloatingEnterEffectSpec) +
-                    expandVertically(animationSpec = floatingSpatialSpring()),
+                  if (LocalEInkMode.current.enabled) EnterTransition.None
+                  else
+                    fadeIn(animationSpec = FloatingEnterEffectSpec) +
+                      expandVertically(animationSpec = floatingSpatialSpring()),
                 exit =
-                  fadeOut(animationSpec = FloatingExitEffectSpec) +
-                    shrinkVertically(animationSpec = floatingSpatialSpring()),
+                  if (LocalEInkMode.current.enabled) ExitTransition.None
+                  else
+                    fadeOut(animationSpec = FloatingExitEffectSpec) +
+                      shrinkVertically(animationSpec = floatingSpatialSpring()),
               ) {
                 SettingsSwitchItem(
                   title = stringResource(Res.string.settingsShowFeaturedSectionTitle),
@@ -444,13 +493,18 @@ internal fun ThemeModeSelection(
   blockImages: Boolean,
   onAppThemeModeChange: (AppThemeMode) -> Unit,
   modifier: Modifier = Modifier,
+  isEInkMode: Boolean = false,
   isDynamicPausedByReaderView: Boolean = false,
 ) {
   val description =
-    selectedThemeVariant.description(
-      blockImages = blockImages,
-      isDynamicPausedByReaderView = isDynamicPausedByReaderView,
-    )
+    if (isEInkMode) {
+      null
+    } else {
+      selectedThemeVariant.description(
+        blockImages = blockImages,
+        isDynamicPausedByReaderView = isDynamicPausedByReaderView,
+      )
+    }
   var displayedDescription by remember { mutableStateOf(description) }
   if (description != null) {
     displayedDescription = description
@@ -458,7 +512,12 @@ internal fun ThemeModeSelection(
   val descriptionAlpha by
     animateFloatAsState(
       targetValue = if (description != null) 1f else 0f,
-      animationSpec = if (description != null) FloatingEnterEffectSpec else FloatingExitEffectSpec,
+      animationSpec =
+        when {
+          isEInkMode -> snap()
+          description != null -> FloatingEnterEffectSpec
+          else -> FloatingExitEffectSpec
+        },
     )
 
   Row(
@@ -468,7 +527,12 @@ internal fun ThemeModeSelection(
   ) {
     Column(modifier = Modifier.weight(1f).padding(top = 4.dp)) {
       Text(
-        text = selectedThemeVariant.displayName(),
+        text =
+          if (isEInkMode) {
+            stringResource(Res.string.settingsEInkThemeLabel)
+          } else {
+            selectedThemeVariant.displayName()
+          },
         style = MaterialTheme.typography.headlineMedium,
         color = AppTheme.colorScheme.onSurface,
         fontWeight = FontWeight.SemiBold,

@@ -18,6 +18,8 @@ package dev.sasikanth.rss.reader.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -66,6 +68,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
 import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
@@ -93,12 +96,13 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
     val hasNewArticles = unreadSinceLastSync.hasNewArticles
     val isVisible = (hasNewArticles || canShowScrollToTop) && !suppress()
 
+    val isEInkMode = LocalEInkMode.current.enabled
     AppTheme(useDarkTheme = true) {
       val colorScheme = AppTheme.colorScheme
       AnimatedVisibility(
         visible = isVisible,
-        enter = lightEnterVertical(),
-        exit = lightExitVertical(),
+        enter = if (isEInkMode) EnterTransition.None else lightEnterVertical(),
+        exit = if (isEInkMode) ExitTransition.None else lightExitVertical(),
         modifier = modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
       ) {
         val alphaState =

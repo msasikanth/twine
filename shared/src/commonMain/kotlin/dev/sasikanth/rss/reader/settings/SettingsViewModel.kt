@@ -313,6 +313,18 @@ class SettingsViewModel(
       .onEach { enabled -> _state.update { it.copy(showUnreadBadge = enabled) } }
       .launchIn(viewModelScope)
 
+    settingsRepository.eInkModeEnabled
+      .onEach { enabled -> _state.update { it.copy(eInkModeEnabled = enabled) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.eInkTapToPageEnabled
+      .onEach { enabled -> _state.update { it.copy(eInkTapToPageEnabled = enabled) } }
+      .launchIn(viewModelScope)
+
+    settingsRepository.eInkVolumeKeyPagingEnabled
+      .onEach { enabled -> _state.update { it.copy(eInkVolumeKeyPagingEnabled = enabled) } }
+      .launchIn(viewModelScope)
+
     settingsRepository.navigationDrawerConfig
       .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
       .launchIn(viewModelScope)
@@ -365,6 +377,9 @@ class SettingsViewModel(
       is SettingsEvent.OnAppFontChanged -> onAppFontChanged(event.appFont)
       is SettingsEvent.OnAppFontScaleChanged -> onAppFontScaleChanged(event.scaleFactor)
       is SettingsEvent.ToggleAmoled -> toggleAmoled(event.value)
+      is SettingsEvent.ToggleEInkMode -> toggleEInkMode(event.value)
+      is SettingsEvent.ToggleEInkTapToPage -> toggleEInkTapToPage(event.value)
+      is SettingsEvent.ToggleEInkVolumeKeyPaging -> toggleEInkVolumeKeyPaging(event.value)
       is SettingsEvent.MarkAsReadOnChanged -> markAsReadOnChanged(event.newMarkAsReadOn)
       is SettingsEvent.ToggleConfirmMarkAllAsRead -> toggleConfirmMarkAllAsRead(event.value)
       is SettingsEvent.AudioMarkAsReadThresholdChanged ->
@@ -636,6 +651,18 @@ class SettingsViewModel(
 
   private fun toggleAmoled(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleAmoled(value) }
+  }
+
+  private fun toggleEInkMode(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleEInkMode(value) }
+  }
+
+  private fun toggleEInkTapToPage(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleEInkTapToPage(value) }
+  }
+
+  private fun toggleEInkVolumeKeyPaging(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleEInkVolumeKeyPaging(value) }
   }
 
   private fun toggleShowReaderView(value: Boolean) {

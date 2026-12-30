@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.home.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Scaffold
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,6 +59,8 @@ import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.CommandHandler
+import dev.sasikanth.rss.reader.components.EInkListPaginationBar
+import dev.sasikanth.rss.reader.components.E_INK_LIST_PAGINATION_BAR_HEIGHT
 import dev.sasikanth.rss.reader.core.model.local.FeaturedPostItem
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.Source
@@ -80,6 +84,7 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.utils.CollectItemTransition
@@ -87,6 +92,8 @@ import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.NOW_PLAYING_BOTTOM_BAR_HEIGHT
 import dev.sasikanth.rss.reader.utils.PINNED_SOURCES_BOTTOM_BAR_HEIGHT
+import dev.sasikanth.rss.reader.utils.VolumeKeyPagingHandler
+import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -155,8 +162,10 @@ internal fun HomeScreen(
   // Keyed to the window, not the pane, so the featured section stays hidden when this
   // screen is squeezed into a split's list pane.
   val rootSizeClass = LocalRootWindowSizeClass.current
+  val isEInkMode = LocalEInkMode.current.enabled
   val forceShowAllPosts =
-    shouldBlockImage ||
+    isEInkMode ||
+      shouldBlockImage ||
       state.homeViewMode == HomeViewMode.Expanded ||
       !isFeaturedSectionSupported(platform = platform, rootWindowSizeClass = rootSizeClass)
 
@@ -318,6 +327,8 @@ private fun HomeContent(
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
   val density = LocalDensity.current
+  val eInkMode = LocalEInkMode.current
+  val isEInkMode = eInkMode.enabled
   val dynamicColorState = LocalDynamicColorState.current
   val ambientBackdropController = LocalAppAmbientBackdropController.current
   val postsListState = rememberLazyListState()
@@ -395,7 +406,8 @@ private fun HomeContent(
   val isActiveSourceInPinnedSources =
     state.activeSource == null || state.activeSource.id in pinnedSourceIds
   val canShowBottomBar =
-    platform !is Platform.Desktop &&
+    !isEInkMode &&
+      platform !is Platform.Desktop &&
       !hasInlineNavigation &&
       state.showPinnedSources &&
       pinnedSourceIds.isNotEmpty() &&
@@ -443,6 +455,17 @@ private fun HomeContent(
       isPlayerPanelExpanded = isPlayerPanelExpanded,
       scrollResetVersion = state.scrollResetVersion,
     )
+
+  VolumeKeyPagingHandler(
+    enabled =
+      isEInkMode &&
+        eInkMode.volumeKeyPaging &&
+        paneContext.shortcutsEnabled &&
+        !isPlayerPanelExpanded &&
+        !state.showPostsSortFilter,
+    onPageUp = { coroutineScope.launch { postsListState.jumpScrollPage(forward = false) } },
+    onPageDown = { coroutineScope.launch { postsListState.jumpScrollPage(forward = true) } },
+  )
 
   CommandHandler { command ->
     when (command) {
@@ -588,6 +611,7 @@ private fun HomeContent(
       val contentBottomPadding =
         scaffoldPadding.calculateBottomPadding() +
           collapsedBottomBarHeight +
+          (if (isEInkMode) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp) +
           if (collapsedBottomBarHeight > 0.dp) floatingBottomBarExtraPadding else 0.dp
 
       HomeScreenContentScaffold(
@@ -609,6 +633,8 @@ private fun HomeContent(
             isDrawerOpen = paneContext.isDrawerOpen,
             onMenuClick = if (hasInlineNavigation) null else onMenuClick,
             onBackClick = onHomeSelected,
+            isSyncing = latestState.isSyncing,
+            onRefreshClick = { dispatch(HomeEvent.OnSwipeToRefresh) },
             onShowPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(true)) },
             onApplyPostsSortFilter = { postsType, postsSortOrder ->
               dispatch(HomeEvent.OnPostsSortFilterApplied(postsType, postsSortOrder))
@@ -732,6 +758,23 @@ private fun HomeContent(
           ),
         modifier = Modifier.fillMaxSize(),
       )
+
+      if (isEInkMode && !isPlayerPanelExpanded) {
+        EInkListPaginationBar(
+          listState = postsListState,
+          includeNavigationBarInset = !showNowPlayingTrack,
+          modifier =
+            Modifier.align(Alignment.BottomCenter)
+              .padding(
+                bottom =
+                  if (showNowPlayingTrack) {
+                    scaffoldPadding.calculateBottomPadding() + NOW_PLAYING_BOTTOM_BAR_HEIGHT
+                  } else {
+                    0.dp
+                  }
+              ),
+        )
+      }
     }
   }
 }

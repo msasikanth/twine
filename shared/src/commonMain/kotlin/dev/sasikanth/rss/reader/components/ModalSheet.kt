@@ -46,6 +46,8 @@ import dev.sasikanth.rss.reader.resources.icons.Close
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.ui.EInkMotionScheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.TwineSheetMotionScheme
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
 import kotlinx.coroutines.launch
@@ -75,13 +77,14 @@ internal fun ModalSheet(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val isDesktop = platform is Platform.Desktop
+  val isEInkMode = LocalEInkMode.current.enabled
   val coroutineScope = rememberCoroutineScope()
   val parentMotionScheme = MaterialTheme.motionScheme
   val parentIndication = LocalIndication.current
 
   SuppressShortcuts()
 
-  MaterialTheme(motionScheme = TwineSheetMotionScheme) {
+  MaterialTheme(motionScheme = if (isEInkMode) EInkMotionScheme else TwineSheetMotionScheme) {
     ModalBottomSheet(
       modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
       onDismissRequest = onDismissRequest,

@@ -24,6 +24,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +80,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import kotlin.time.TimeMark
@@ -85,6 +88,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.eInkSyncing
 import twine.shared.generated.resources.settingsSyncStatusFailure
 
 @Composable
@@ -105,8 +109,41 @@ internal fun TwinePullToRefreshBox(
   val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val colorScheme = AppTheme.colorScheme
+  val isEInkMode = LocalEInkMode.current.enabled
   val latestOnRefresh by rememberUpdatedState(onRefresh)
   val latestOnErrorDismiss by rememberUpdatedState(onErrorDismiss)
+
+  if (isEInkMode) {
+    LaunchedEffect(isError, isRefreshing, errorKey) {
+      if (isError && !isRefreshing && latestOnErrorDismiss != null) {
+        delay(SYNC_ERROR_PILL_DISPLAY_DURATION_MS)
+        latestOnErrorDismiss?.invoke()
+      }
+    }
+
+    Box(modifier = modifier) {
+      content()
+
+      if (isRefreshing) {
+        EInkSyncStatusStrip(
+          text = stringResource(Res.string.eInkSyncing),
+          onClick = null,
+          modifier =
+            Modifier.align(Alignment.TopCenter)
+              .padding(top = indicatorTopPadding + FLOATING_PILL_TOP_OFFSET),
+        )
+      } else if (isError) {
+        EInkSyncStatusStrip(
+          text = stringResource(Res.string.settingsSyncStatusFailure),
+          onClick = onErrorClick,
+          modifier =
+            Modifier.align(Alignment.TopCenter)
+              .padding(top = indicatorTopPadding + FLOATING_PILL_TOP_OFFSET),
+        )
+      }
+    }
+    return
+  }
 
   var displayedIsRefreshing by remember { mutableStateOf(isRefreshing) }
   var refreshStartMark by remember {
@@ -456,6 +493,33 @@ private fun AnimatedFloatingPillContainer(
           }
     ) {
       Box(modifier = Modifier.graphicsLayer { this.alpha = alpha }) { content() }
+    }
+  }
+}
+
+@Composable
+private fun EInkSyncStatusStrip(
+  text: String,
+  onClick: (() -> Unit)?,
+  modifier: Modifier = Modifier,
+) {
+  val colorScheme = AppTheme.colorScheme
+  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    Surface(
+      onClick = { onClick?.invoke() },
+      enabled = onClick != null,
+      modifier = modifier,
+      shape = RoundedCornerShape(6.dp),
+      color = colorScheme.surface,
+      border = BorderStroke(1.dp, colorScheme.outline),
+      shadowElevation = 0.dp,
+    ) {
+      Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = colorScheme.onSurface,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+      )
     }
   }
 }

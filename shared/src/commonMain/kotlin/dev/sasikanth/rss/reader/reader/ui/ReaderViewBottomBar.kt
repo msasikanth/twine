@@ -109,6 +109,7 @@ import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.Constants
@@ -417,11 +418,12 @@ internal fun DockedNowPlayingStrip(
         trackColor = colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
       )
 
+      val isEInkMode = LocalEInkMode.current.enabled
       Text(
         modifier =
           Modifier.weight(1f)
             .then(
-              if (isPlaying) {
+              if (isPlaying && !isEInkMode) {
                 Modifier.basicMarquee(iterations = Int.MAX_VALUE)
               } else {
                 Modifier

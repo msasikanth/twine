@@ -92,6 +92,9 @@ data class SettingsState(
   val canCloseToTray: Boolean = false,
   val showUnreadBadge: Boolean = true,
   val canShowUnreadBadge: Boolean = false,
+  val eInkModeEnabled: Boolean = false,
+  val eInkTapToPageEnabled: Boolean = true,
+  val eInkVolumeKeyPagingEnabled: Boolean = true,
 ) {
 
   val isSubscribed: Boolean

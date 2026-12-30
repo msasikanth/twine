@@ -98,7 +98,9 @@ import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ContentWashDimOverlay
+import dev.sasikanth.rss.reader.ui.EInkMotionScheme
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.TwineDrawerMotionScheme
 import dev.sasikanth.rss.reader.ui.TwineMotionScheme
 import dev.sasikanth.rss.reader.ui.rememberContentWashDimState
@@ -585,7 +587,8 @@ internal fun MainScreen(
       val containerWidthPx = LocalWindowInfo.current.containerSize.width
       var drawerWidthPx by remember { mutableIntStateOf(0) }
 
-      MaterialTheme(motionScheme = TwineDrawerMotionScheme) {
+      val isEInkMode = LocalEInkMode.current.enabled
+      MaterialTheme(motionScheme = if (isEInkMode) EInkMotionScheme else TwineDrawerMotionScheme) {
         ModalNavigationDrawer(
           modifier = modifier,
           drawerState = drawerState,
@@ -594,7 +597,7 @@ internal fun MainScreen(
               (drawerState.targetValue == DrawerValue.Open ||
                 (selectedDestination == MainDestination.Home && !hasActiveSource)),
           drawerContent = {
-            MaterialTheme(motionScheme = TwineMotionScheme) {
+            MaterialTheme(motionScheme = if (isEInkMode) EInkMotionScheme else TwineMotionScheme) {
               val colorScheme = AppTheme.colorScheme
               ModalDrawerSheet(
                 // Full-width on phones; partial overlay (Gmail-style) on foldables/expanded.
@@ -615,7 +618,7 @@ internal fun MainScreen(
             }
           },
         ) {
-          MaterialTheme(motionScheme = TwineMotionScheme) {
+          MaterialTheme(motionScheme = if (isEInkMode) EInkMotionScheme else TwineMotionScheme) {
             Box(
               modifier =
                 Modifier.fillMaxSize().drawWithContent {

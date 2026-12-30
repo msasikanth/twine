@@ -19,6 +19,8 @@ package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -63,11 +65,13 @@ import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.MarkAllAsRead
 import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
+import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
 import dev.sasikanth.rss.reader.utils.SuppressShortcuts
@@ -76,6 +80,7 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonCancel
 import twine.shared.generated.resources.buttonConfirm
 import twine.shared.generated.resources.buttonGoBack
+import twine.shared.generated.resources.eInkRefresh
 import twine.shared.generated.resources.markAllAsRead
 import twine.shared.generated.resources.markAllAsReadDialogDesc
 import twine.shared.generated.resources.markAllAsReadDialogTitle
@@ -103,12 +108,15 @@ internal fun HomeTopAppBar(
   isDrawerOpen: Boolean = false,
   onMenuClick: (() -> Unit)? = null,
   onBackClick: () -> Unit = {},
+  isSyncing: Boolean = false,
+  onRefreshClick: (() -> Unit)? = null,
   onMarkPostsAsRead: (Source?) -> Unit,
 ) {
   var hasUnreadPosts by remember(hasUnreadPosts) { mutableStateOf(hasUnreadPosts) }
   var showConfirmDialog by remember { mutableStateOf(false) }
 
   val colorScheme = AppTheme.colorScheme
+  val isEInkMode = LocalEInkMode.current.enabled
   val hasNavigationIcon = showBackButton || onMenuClick != null
   TopAppBar(
     expandedHeight =
@@ -154,6 +162,16 @@ internal fun HomeTopAppBar(
       Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(12.dp))
 
+        if (isEInkMode && onRefreshClick != null) {
+          CircularIconButton(
+            icon = TwineIcons.Refresh,
+            label = stringResource(Res.string.eInkRefresh),
+            enabled = !isSyncing,
+            onClick = onRefreshClick,
+          )
+          Spacer(Modifier.width(8.dp))
+        }
+
         Box {
           PostTypePill(postsType = postsType, onClick = onShowPostsSortFilter)
 
@@ -171,11 +189,15 @@ internal fun HomeTopAppBar(
         AnimatedVisibility(
           visible = hasUnreadPosts,
           enter =
-            fadeIn(FloatingEnterEffectSpec) +
-              scaleIn(animationSpec = floatingQuickSpring(), initialScale = 0.88f),
+            if (isEInkMode) EnterTransition.None
+            else
+              fadeIn(FloatingEnterEffectSpec) +
+                scaleIn(animationSpec = floatingQuickSpring(), initialScale = 0.88f),
           exit =
-            fadeOut(FloatingExitEffectSpec) +
-              scaleOut(animationSpec = floatingQuickSpring(), targetScale = 0.88f),
+            if (isEInkMode) ExitTransition.None
+            else
+              fadeOut(FloatingExitEffectSpec) +
+                scaleOut(animationSpec = floatingQuickSpring(), targetScale = 0.88f),
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(12.dp))
@@ -250,15 +272,20 @@ internal fun HomeTopAppBar(
 @Composable
 private fun SourceInfo(source: Source?, hasNavigationIcon: Boolean, modifier: Modifier = Modifier) {
   val colorScheme = AppTheme.colorScheme
+  val isEInkMode = LocalEInkMode.current.enabled
   AnimatedContent(
     modifier = modifier.fillMaxWidth().padding(start = if (hasNavigationIcon) 12.dp else 8.dp),
     targetState = source,
     contentKey = { it?.id },
     contentAlignment = Alignment.CenterStart,
     transitionSpec = {
-      fadeIn(animationSpec = FloatingEnterEffectSpec)
-        .togetherWith(fadeOut(animationSpec = FloatingExitEffectSpec))
-        .using(SizeTransform(clip = false))
+      if (isEInkMode) {
+        EnterTransition.None togetherWith ExitTransition.None
+      } else {
+        fadeIn(animationSpec = FloatingEnterEffectSpec)
+          .togetherWith(fadeOut(animationSpec = FloatingExitEffectSpec))
+          .using(SizeTransform(clip = false))
+      }
     },
     label = "SourceInfo",
   ) { targetSource ->
@@ -270,7 +297,7 @@ private fun SourceInfo(source: Source?, hasNavigationIcon: Boolean, modifier: Mo
       }
 
     Text(
-      modifier = Modifier.basicMarquee(),
+      modifier = if (isEInkMode) Modifier else Modifier.basicMarquee(),
       text = title,
       style = MaterialTheme.typography.titleMedium,
       color = { colorScheme.onSurface },

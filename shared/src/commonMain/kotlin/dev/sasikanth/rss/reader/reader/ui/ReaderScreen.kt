@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.reader.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,8 +77,10 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
+import dev.sasikanth.rss.reader.ui.eInkColorScheme
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
@@ -86,6 +90,8 @@ import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
+import dev.sasikanth.rss.reader.utils.VolumeKeyPagingHandler
+import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import kotlinx.coroutines.launch
 
 @Composable
@@ -162,9 +168,11 @@ internal fun ReaderScreen(
     fallbackAppearance?.lineHeightScaleFactor ?: state.readerLineHeightScaleFactor
 
   val isParentThemeDark = AppTheme.isDark
+  val eInkMode = LocalEInkMode.current
+  val isEInkMode = eInkMode.enabled
   val isDarkTheme =
-    remember(effectiveThemeVariant, isParentThemeDark) {
-      effectiveThemeVariant.isDark(isParentThemeDark)
+    remember(effectiveThemeVariant, isParentThemeDark, isEInkMode) {
+      if (isEInkMode) isParentThemeDark else effectiveThemeVariant.isDark(isParentThemeDark)
     }
 
   ReaderDynamicThemeEffect(
@@ -174,9 +182,9 @@ internal fun ReaderScreen(
     targetInitialPage = pagerHostState.targetInitialPage,
     initialPost = initialPost,
     hasInitialTransitionSettled = pagerHostState.hasInitialTransitionSettled,
-    isDynamicColorEnabled = effectiveThemeVariant == ThemeVariant.Dynamic,
+    isDynamicColorEnabled = !isEInkMode && effectiveThemeVariant == ThemeVariant.Dynamic,
     isDarkTheme = isDarkTheme,
-    useRootAmbientLayer = useRootAmbientLayer,
+    useRootAmbientLayer = !isEInkMode && useRootAmbientLayer,
     pageRegistry = pageRegistry,
   )
 
@@ -233,26 +241,40 @@ internal fun ReaderScreen(
   ) {
     val sourceColorScheme = AppTheme.colorScheme
     val systemDynamicColors =
-      if (effectiveThemeVariant == ThemeVariant.SystemDynamic) {
+      if (!isEInkMode && effectiveThemeVariant == ThemeVariant.SystemDynamic) {
         systemDynamicColorScheme(isDarkTheme)
       } else {
         null
       }
     val overriddenColorScheme =
-      remember(effectiveThemeVariant, isDarkTheme, sourceColorScheme, systemDynamicColors) {
-        systemDynamicColors ?: effectiveThemeVariant.getOverriddenColorScheme(isDarkTheme)
+      remember(
+        effectiveThemeVariant,
+        isDarkTheme,
+        sourceColorScheme,
+        systemDynamicColors,
+        isEInkMode,
+      ) {
+        if (isEInkMode) {
+          eInkColorScheme(isDarkTheme)
+        } else {
+          systemDynamicColors ?: effectiveThemeVariant.getOverriddenColorScheme(isDarkTheme)
+        }
       }
 
     val darkAppColorScheme = appDynamicColorState.darkAppColorScheme
     val systemDynamicDarkColors =
-      if (effectiveThemeVariant == ThemeVariant.SystemDynamic) {
+      if (!isEInkMode && effectiveThemeVariant == ThemeVariant.SystemDynamic) {
         systemDynamicColorScheme(true)
       } else {
         null
       }
     val overriddenDarkColorScheme =
-      remember(effectiveThemeVariant, darkAppColorScheme, systemDynamicDarkColors) {
-        systemDynamicDarkColors ?: effectiveThemeVariant.getOverriddenColorScheme(true)
+      remember(effectiveThemeVariant, darkAppColorScheme, systemDynamicDarkColors, isEInkMode) {
+        if (isEInkMode) {
+          eInkColorScheme(true)
+        } else {
+          systemDynamicDarkColors ?: effectiveThemeVariant.getOverriddenColorScheme(true)
+        }
       }
 
     AppTheme(
@@ -340,7 +362,7 @@ internal fun ReaderScreen(
       )
 
       val colorScheme = AppTheme.colorScheme
-      val readerSharedScope = state.fromScreen.toSharedElementScope()
+      val readerSharedScope = if (isEInkMode) null else state.fromScreen.toSharedElementScope()
       val isReaderSharedChromeEnabled = readerSharedScope != null
       val useAmoled = LocalAmoledSetting.current
       val readerContainerColorProvider =
@@ -370,16 +392,21 @@ internal fun ReaderScreen(
         }
 
       val edgeFadeSurfaceColorProvider = if (isFloatingPane) readerContainerColorProvider else null
-      val chromeScrollState = rememberReaderChromeScrollState()
+      val chromeScrollState = rememberReaderChromeScrollState(initialVisible = !isEInkMode)
       val isChromeVisible =
-        chromeScrollState.isChromeVisible ||
-          !pagerHostState.hasInitialTransitionSettled ||
-          pagerState.isScrollInProgress ||
-          findState.isOpen
+        if (isEInkMode) {
+          chromeScrollState.isChromeVisible || findState.isOpen || state.isPanelExpanded
+        } else {
+          chromeScrollState.isChromeVisible ||
+            !pagerHostState.hasInitialTransitionSettled ||
+            pagerState.isScrollInProgress ||
+            findState.isOpen
+        }
       val chromeVisibilityProgress =
         animateFloatAsState(
           targetValue = if (isChromeVisible) 1f else 0f,
-          animationSpec = floatingSpatialSpring(visibilityThreshold = 0.005f),
+          animationSpec =
+            if (isEInkMode) snap() else floatingSpatialSpring(visibilityThreshold = 0.005f),
           label = "readerChromeVisibility",
         )
       val chromeController =
@@ -396,7 +423,43 @@ internal fun ReaderScreen(
         }
       }
 
-      LaunchedEffect(pagerState.currentPage, settledPost?.id) { chromeScrollState.show() }
+      LaunchedEffect(pagerState.currentPage, settledPost?.id, isEInkMode) {
+        if (!isEInkMode) {
+          chromeScrollState.show()
+        }
+      }
+
+      val settledScrollState = settledPost?.id?.let { pageRegistry.scrollStateFor(it) }
+      val readerProgressPercent by
+        remember(settledScrollState) {
+          derivedStateOf {
+            val listState = settledScrollState ?: return@derivedStateOf 0
+            computeReaderScrollProgressPercent(
+              layoutInfo = listState.layoutInfo,
+              firstVisibleItemIndex = listState.firstVisibleItemIndex,
+              firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+              canScrollForward = listState.canScrollForward,
+            )
+          }
+        }
+
+      VolumeKeyPagingHandler(
+        enabled =
+          isEInkMode &&
+            eInkMode.volumeKeyPaging &&
+            !state.isPanelExpanded &&
+            !findState.isOpen &&
+            !annotationsState.showSheet &&
+            settledScrollState != null,
+        onPageUp = {
+          val listState = settledScrollState ?: return@VolumeKeyPagingHandler
+          coroutineScope.launch { listState.jumpScrollPage(forward = false) }
+        },
+        onPageDown = {
+          val listState = settledScrollState ?: return@VolumeKeyPagingHandler
+          coroutineScope.launch { listState.jumpScrollPage(forward = true) }
+        },
+      )
 
       val hoverRevealModifier =
         if (platform is Platform.Desktop) {
@@ -493,10 +556,13 @@ internal fun ReaderScreen(
             val topInset = paddingValues.calculateTopPadding()
             val panelBottomInset = readerActionsPanelBottomInset()
             val readerContentPadding =
-              remember(topInset, panelBottomInset) {
+              remember(topInset, panelBottomInset, isEInkMode) {
                 PaddingValues(
                   top = topInset,
-                  bottom = panelBottomInset + READER_ACTIONS_PANEL_COLLAPSED_HEIGHT,
+                  bottom =
+                    panelBottomInset +
+                      if (isEInkMode) E_INK_READER_STATUS_BAR_HEIGHT
+                      else READER_ACTIONS_PANEL_COLLAPSED_HEIGHT,
                 )
               }
             val startInset = paddingValues.calculateStartPadding(layoutDirection)
@@ -542,7 +608,36 @@ internal fun ReaderScreen(
                 )
               }
 
+            val onEInkPreviousPage =
+              remember(settledScrollState, coroutineScope) {
+                {
+                  val listState = settledScrollState
+                  if (listState != null) {
+                    coroutineScope.launch { listState.jumpScrollPage(forward = false) }
+                  }
+                }
+              }
+            val onEInkNextPage =
+              remember(settledScrollState, coroutineScope) {
+                {
+                  val listState = settledScrollState
+                  if (listState != null) {
+                    coroutineScope.launch { listState.jumpScrollPage(forward = true) }
+                  }
+                }
+              }
+            val onEInkToggleChrome = remember(chromeScrollState) { chromeScrollState::toggle }
+
             ReaderPagerContent(
+              modifier =
+                Modifier.eInkReaderTapZones(
+                  enabled = isEInkMode && !state.isPanelExpanded && !findState.isOpen,
+                  tapToPage = eInkMode.tapToPage,
+                  layoutDirection = layoutDirection,
+                  onPreviousPage = onEInkPreviousPage,
+                  onNextPage = onEInkNextPage,
+                  onToggleChrome = onEInkToggleChrome,
+                ),
               posts = posts,
               pagerHostState = pagerHostState,
               pageRegistry = pageRegistry,
@@ -568,7 +663,32 @@ internal fun ReaderScreen(
               )
             }
 
-            if (settledPost != null && settledPageViewModel != null) {
+            if (isEInkMode && !isChromeVisible && pagerHostState.effectivePageCount > 0) {
+              EInkReaderStatusBar(
+                progressPercent = readerProgressPercent,
+                currentPage = pagerState.currentPage,
+                totalPageCount = pagerHostState.effectivePageCount,
+                onPreviousArticle = {
+                  coroutineScope.launch {
+                    pagerState.scrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                  }
+                },
+                onNextArticle = {
+                  coroutineScope.launch {
+                    val lastPage = (pagerHostState.effectivePageCount - 1).coerceAtLeast(0)
+                    pagerState.scrollToPage((pagerState.currentPage + 1).coerceAtMost(lastPage))
+                  }
+                },
+                modifier =
+                  Modifier.align(Alignment.BottomCenter).padding(start = startInset, end = endInset),
+              )
+            }
+
+            if (
+              settledPost != null &&
+                settledPageViewModel != null &&
+                (!isEInkMode || isChromeVisible)
+            ) {
               val panelAppearance =
                 ReaderPanelAppearance(
                   isParentThemeDark = isParentThemeDark,

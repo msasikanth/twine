@@ -64,6 +64,7 @@ import dev.sasikanth.rss.reader.resources.icons.Palette
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.TwineDynamicColors
 import dev.sasikanth.rss.reader.ui.availableThemeVariants
 import dev.sasikanth.rss.reader.ui.isAdaptiveSource
@@ -84,6 +85,7 @@ internal fun ReaderCustomizationsContent(
   availableVariants: List<ThemeVariant> = remember { availableThemeVariants() },
 ) {
   val colorScheme = AppTheme.colorScheme
+  val isEInkMode = LocalEInkMode.current.enabled
   Column(
     modifier =
       modifier
@@ -91,71 +93,73 @@ internal fun ReaderCustomizationsContent(
         .drawBehind { drawRect(colorScheme.bottomSheet) }
         .padding(vertical = 16.dp)
   ) {
-    ColorSchemeHeader()
+    if (!isEInkMode) {
+      ColorSchemeHeader()
 
-    val adaptiveVariants =
-      remember(availableVariants) { availableVariants.filter { it.isAdaptiveSource() } }
-    val presetVariants =
-      remember(availableVariants) { availableVariants.filterNot { it.isAdaptiveSource() } }
-    val themeVariantListState =
-      rememberLazyListState(
-        initialFirstVisibleItemIndex =
-          themeVariantListIndex(availableVariants, state.selectedThemeVariant).coerceAtLeast(0)
-      )
+      val adaptiveVariants =
+        remember(availableVariants) { availableVariants.filter { it.isAdaptiveSource() } }
+      val presetVariants =
+        remember(availableVariants) { availableVariants.filterNot { it.isAdaptiveSource() } }
+      val themeVariantListState =
+        rememberLazyListState(
+          initialFirstVisibleItemIndex =
+            themeVariantListIndex(availableVariants, state.selectedThemeVariant).coerceAtLeast(0)
+        )
 
-    val themeVariantScrollbarHoverState = rememberScrollbarHoverState()
-    Column(
-      modifier = Modifier.fillMaxWidth().trackScrollbarHover(themeVariantScrollbarHoverState)
-    ) {
-      LazyRow(
-        state = themeVariantListState,
-        modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(themeVariantListState),
-        contentPadding = ThemeVariantRowPadding,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.Top,
+      val themeVariantScrollbarHoverState = rememberScrollbarHoverState()
+      Column(
+        modifier = Modifier.fillMaxWidth().trackScrollbarHover(themeVariantScrollbarHoverState)
       ) {
-        items(items = adaptiveVariants, key = { it.name }, contentType = { "theme-variant" }) {
-          themeVariant ->
-          ThemeVariantIconButton(
-            themeVariant = themeVariant,
-            selected = themeVariant == state.selectedThemeVariant,
-            isSubscribed = state.isSubscribed,
-            useDarkTheme = isParentThemeDark,
-            showLabel = true,
-            onClick = { actions.onThemeVariantChange(themeVariant) },
-          )
-        }
+        LazyRow(
+          state = themeVariantListState,
+          modifier = Modifier.fillMaxWidth().scrollOnMouseWheel(themeVariantListState),
+          contentPadding = ThemeVariantRowPadding,
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+          verticalAlignment = Alignment.Top,
+        ) {
+          items(items = adaptiveVariants, key = { it.name }, contentType = { "theme-variant" }) {
+            themeVariant ->
+            ThemeVariantIconButton(
+              themeVariant = themeVariant,
+              selected = themeVariant == state.selectedThemeVariant,
+              isSubscribed = state.isSubscribed,
+              useDarkTheme = isParentThemeDark,
+              showLabel = true,
+              onClick = { actions.onThemeVariantChange(themeVariant) },
+            )
+          }
 
-        if (adaptiveVariants.isNotEmpty() && presetVariants.isNotEmpty()) {
-          item(key = "theme-variant-divider", contentType = "theme-variant-divider") {
-            Box(modifier = Modifier.height(96.dp), contentAlignment = Alignment.Center) {
-              VerticalDivider(
-                modifier = Modifier.height(56.dp),
-                thickness = 1.dp,
-                color = AppTheme.colorScheme.outlineVariant,
-              )
+          if (adaptiveVariants.isNotEmpty() && presetVariants.isNotEmpty()) {
+            item(key = "theme-variant-divider", contentType = "theme-variant-divider") {
+              Box(modifier = Modifier.height(96.dp), contentAlignment = Alignment.Center) {
+                VerticalDivider(
+                  modifier = Modifier.height(56.dp),
+                  thickness = 1.dp,
+                  color = AppTheme.colorScheme.outlineVariant,
+                )
+              }
             }
+          }
+
+          items(items = presetVariants, key = { it.name }, contentType = { "theme-variant" }) {
+            themeVariant ->
+            ThemeVariantIconButton(
+              themeVariant = themeVariant,
+              selected = themeVariant == state.selectedThemeVariant,
+              isSubscribed = state.isSubscribed,
+              useDarkTheme = isParentThemeDark,
+              showLabel = true,
+              onClick = { actions.onThemeVariantChange(themeVariant) },
+            )
           }
         }
 
-        items(items = presetVariants, key = { it.name }, contentType = { "theme-variant" }) {
-          themeVariant ->
-          ThemeVariantIconButton(
-            themeVariant = themeVariant,
-            selected = themeVariant == state.selectedThemeVariant,
-            isSubscribed = state.isSubscribed,
-            useDarkTheme = isParentThemeDark,
-            showLabel = true,
-            onClick = { actions.onThemeVariantChange(themeVariant) },
-          )
-        }
+        HorizontalScrollbar(
+          listState = themeVariantListState,
+          hoverState = themeVariantScrollbarHoverState,
+          modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = 8.dp),
+        )
       }
-
-      HorizontalScrollbar(
-        listState = themeVariantListState,
-        hoverState = themeVariantScrollbarHoverState,
-        modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = 8.dp),
-      )
     }
 
     CustomisationsTypefaceHeader()

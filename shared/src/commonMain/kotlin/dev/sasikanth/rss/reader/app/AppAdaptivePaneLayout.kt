@@ -71,6 +71,7 @@ import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import dev.sasikanth.rss.reader.utils.horizontalResizePointerIcon
 
@@ -337,8 +338,9 @@ internal fun rememberAppAdaptivePaneLayoutState(
   val hasFloatingDrawerDeckState = rememberUpdatedState(hasFloatingDrawerDeck)
   val listPaneSizeClassState = rememberUpdatedState(listPaneSizeClass)
   val readerPaneSizeClassState = rememberUpdatedState(readerPaneSizeClass)
+  val isEInkMode = LocalEInkMode.current.enabled
   val postSharedTransitionsEnabledState =
-    rememberUpdatedState(!isTwoPane && !shouldHandleSinglePaneLayout)
+    rememberUpdatedState(!isEInkMode && !isTwoPane && !shouldHandleSinglePaneLayout)
 
   val halfSpacerPx = with(density) { partitionSpacerSize.roundToPx() } / 2
   val currentHalfSpacerPx by rememberUpdatedState(halfSpacerPx)

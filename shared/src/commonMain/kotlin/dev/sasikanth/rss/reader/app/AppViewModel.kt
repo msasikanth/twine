@@ -44,6 +44,7 @@ import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.platform.LinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
+import dev.sasikanth.rss.reader.ui.EInkModeState
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
@@ -151,6 +152,15 @@ class AppViewModel(
       }
       .launchIn(viewModelScope)
 
+    combine(
+        settingsRepository.eInkModeEnabled,
+        settingsRepository.eInkTapToPageEnabled,
+        settingsRepository.eInkVolumeKeyPagingEnabled,
+        ::EInkModeState,
+      )
+      .onEach { eInkMode -> _state.update { it.copy(eInkMode = eInkMode) } }
+      .launchIn(viewModelScope)
+
     if (appInfo.isDebugBuild) {
       combine(
           debugSettingsRepository.showFpsOverlay,
@@ -198,6 +208,13 @@ class AppViewModel(
           AppThemeMode.Dark -> AppThemeMode.Auto
         }
       settingsRepository.updateAppTheme(next)
+    }
+  }
+
+  fun toggleEInkMode() {
+    viewModelScope.launch {
+      val current = settingsRepository.eInkModeEnabled.first()
+      settingsRepository.toggleEInkMode(!current)
     }
   }
 

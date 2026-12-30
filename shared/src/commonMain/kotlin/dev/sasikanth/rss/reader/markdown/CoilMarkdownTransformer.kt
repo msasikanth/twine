@@ -38,6 +38,7 @@ import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.size.Dimension
 import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
@@ -46,11 +47,13 @@ import dev.sasikanth.rss.reader.reader.ui.LocalOnImageClick
 import dev.sasikanth.rss.reader.ui.AnimatedRoundedRectShape
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
 import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalImageSharedElementScopeKey
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
 import dev.sasikanth.rss.reader.ui.animatedRoundedCornerClip
+import dev.sasikanth.rss.reader.utils.disableAnimation
 
 internal val MarkdownImageSize = coil3.size.Size(2048, Dimension.Undefined)
 private const val INLINE_IMAGE_MEMORY_CACHE_SUFFIX = "#reader_inline"
@@ -64,6 +67,7 @@ object CoilMarkdownTransformer : ImageTransformer {
   override fun transform(link: String): ImageData? {
     val context = LocalPlatformContext.current
     val onImageClick = LocalOnImageClick.current
+    val isEInkMode = LocalEInkMode.current.enabled
     val containerWidthPx = LocalWindowInfo.current.containerSize.width
     val requestSize =
       remember(containerWidthPx) {
@@ -75,12 +79,18 @@ object CoilMarkdownTransformer : ImageTransformer {
       }
     val memoryCacheKey = inlineImageMemoryCacheKey(link)
     val model =
-      remember(context, link, requestSize) {
+      remember(context, link, requestSize, isEInkMode) {
         ImageRequest.Builder(context)
           .data(link)
           .size(requestSize)
           .diskCacheKey(link)
           .memoryCacheKey(memoryCacheKey)
+          .apply {
+            if (isEInkMode) {
+              crossfade(false)
+              disableAnimation()
+            }
+          }
           .build()
       }
 
@@ -93,7 +103,7 @@ object CoilMarkdownTransformer : ImageTransformer {
     val postSharedTransitionState = LocalPostSharedTransitionState.current
 
     val (sharedElementModifier, clipModifier) =
-      if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+      if (!isEInkMode && sharedTransitionScope != null && animatedVisibilityScope != null) {
         with(sharedTransitionScope) {
           val sharedContentState = rememberSharedContentState(key = sharedElementKey)
           val isMatchingImageViewer =

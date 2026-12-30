@@ -45,10 +45,12 @@ import dev.sasikanth.rss.reader.reader.ReaderEvent
 import dev.sasikanth.rss.reader.reader.ReaderPanelContent
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderPageAnnotationsContext
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.utils.LocalShortcutDispatcher
 import dev.sasikanth.rss.reader.utils.ShortcutHandler
 import dev.sasikanth.rss.reader.utils.ShortcutScope
 import dev.sasikanth.rss.reader.utils.hasAnyShortcutModifierPressed
+import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import dev.sasikanth.rss.reader.utils.matchesPrimaryShortcut
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -212,6 +214,7 @@ internal fun rememberReaderShortcutActions(
 ): ReaderShortcutActions {
   val coroutineScope = rememberCoroutineScope()
   val linkHandler = LocalLinkHandler.current
+  val isEInkMode = LocalEInkMode.current.enabled
 
   return remember(
     settledPost,
@@ -227,13 +230,29 @@ internal fun rememberReaderShortcutActions(
     onEvent,
     linkHandler,
     coroutineScope,
+    isEInkMode,
   ) {
     ReaderShortcutActions(
       onNextPost = {
-        coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+        coroutineScope.launch {
+          val next =
+            (pagerState.currentPage + 1).coerceAtMost((pagerState.pageCount - 1).coerceAtLeast(0))
+          if (isEInkMode) {
+            pagerState.scrollToPage(next)
+          } else {
+            pagerState.animateScrollToPage(next)
+          }
+        }
       },
       onPreviousPost = {
-        coroutineScope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+        coroutineScope.launch {
+          val prev = (pagerState.currentPage - 1).coerceAtLeast(0)
+          if (isEInkMode) {
+            pagerState.scrollToPage(prev)
+          } else {
+            pagerState.animateScrollToPage(prev)
+          }
+        }
       },
       onToggleBookmark = {
         if (settledPost != null) {
@@ -297,12 +316,16 @@ internal fun rememberReaderShortcutActions(
       onScrollArticle = { forward ->
         val listState = settledPost?.id?.let { pageRegistry.scrollStateFor(it) }
         if (listState != null) {
-          val viewportHeight =
-            (listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset)
-              .toFloat()
-          val delta = viewportHeight * 0.85f * (if (forward) 1f else -1f)
-          if (delta != 0f) {
-            coroutineScope.launch { listState.animateScrollBy(delta) }
+          if (isEInkMode) {
+            coroutineScope.launch { listState.jumpScrollPage(forward = forward) }
+          } else {
+            val viewportHeight =
+              (listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset)
+                .toFloat()
+            val delta = viewportHeight * 0.85f * (if (forward) 1f else -1f)
+            if (delta != 0f) {
+              coroutineScope.launch { listState.animateScrollBy(delta) }
+            }
           }
           true
         } else {

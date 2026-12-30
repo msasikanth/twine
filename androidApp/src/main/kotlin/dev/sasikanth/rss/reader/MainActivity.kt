@@ -25,6 +25,7 @@ import android.content.res.Resources
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -32,6 +33,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.lifecycleScope
 import dev.sasikanth.rss.reader.app.App
 import dev.sasikanth.rss.reader.app.AppIcon
@@ -42,6 +44,9 @@ import dev.sasikanth.rss.reader.notifications.PermissionRequestBridge
 import dev.sasikanth.rss.reader.platform.PlatformComponent
 import dev.sasikanth.rss.reader.share.ShareComponent
 import dev.sasikanth.rss.reader.utils.ExternalUriHandler
+import dev.sasikanth.rss.reader.utils.LocalVolumeKeyPagingDispatcher
+import dev.sasikanth.rss.reader.utils.VolumeKeyPageDirection
+import dev.sasikanth.rss.reader.utils.VolumeKeyPagingDispatcher
 import dev.sasikanth.rss.reader.widget.GlanceWidgetUpdater
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.dialogs.init
@@ -57,6 +62,8 @@ class MainActivity : ComponentActivity() {
   private var lightNavBar: Boolean? = null
   private var lastAppliedStatusBarDark: Boolean? = null
   private var lastAppliedNavBarDark: Boolean? = null
+  private val volumeKeyPagingDispatcher = VolumeKeyPagingDispatcher()
+  private val interceptedVolumeKeyCodes = mutableSetOf<Int>()
 
   private val permissionLauncher =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -105,8 +112,36 @@ class MainActivity : ComponentActivity() {
     val activityComponent = ActivityComponent::class.create(activity = this)
 
     setContent {
-      activityComponent.app(::onAppThemeChanged, ::onLightStatusBarChanged, ::onLightNavBarChanged)
+      CompositionLocalProvider(LocalVolumeKeyPagingDispatcher provides volumeKeyPagingDispatcher) {
+        activityComponent.app(
+          ::onAppThemeChanged,
+          ::onLightStatusBarChanged,
+          ::onLightNavBarChanged,
+        )
+      }
     }
+  }
+
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    val direction =
+      when (event.keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP -> VolumeKeyPageDirection.Up
+        KeyEvent.KEYCODE_VOLUME_DOWN -> VolumeKeyPageDirection.Down
+        else -> null
+      }
+    if (direction != null) {
+      if (event.action == KeyEvent.ACTION_DOWN) {
+        if (event.repeatCount == 0 && volumeKeyPagingDispatcher.dispatchIfActive(direction)) {
+          interceptedVolumeKeyCodes.add(event.keyCode)
+          return true
+        }
+      } else if (
+        event.action == KeyEvent.ACTION_UP && interceptedVolumeKeyCodes.remove(event.keyCode)
+      ) {
+        return true
+      }
+    }
+    return super.dispatchKeyEvent(event)
   }
 
   override fun onSaveInstanceState(outState: Bundle) {

@@ -145,6 +145,7 @@ import twine.shared.generated.resources.commandPaletteSectionSavedSearches
 import twine.shared.generated.resources.commandSeekBackward
 import twine.shared.generated.resources.commandSeekForward
 import twine.shared.generated.resources.commandShowSidebar
+import twine.shared.generated.resources.commandToggleEInkMode
 import twine.shared.generated.resources.commandToggleReadStatus
 import twine.shared.generated.resources.discoveryTitle
 import twine.shared.generated.resources.downloads
@@ -617,6 +618,7 @@ private fun rememberStaticCommandPaletteEntries(
       else Res.string.commandShowSidebar
     )
   val cycleThemeLabel = stringResource(Res.string.commandCycleTheme)
+  val toggleEInkModeLabel = stringResource(Res.string.commandToggleEInkMode)
   val shortcutsLabel = stringResource(Res.string.keyboardShortcutsTitle)
   val playPauseLabel =
     stringResource(if (menuState.isAudioPlaying) Res.string.pause else Res.string.play)
@@ -652,6 +654,7 @@ private fun rememberStaticCommandPaletteEntries(
     refreshLabel,
     toggleSidebarLabel,
     cycleThemeLabel,
+    toggleEInkModeLabel,
     shortcutsLabel,
     playPauseLabel,
     seekBackwardLabel,
@@ -789,6 +792,14 @@ private fun rememberStaticCommandPaletteEntries(
           icon = TwineIcons.LightAndDarkMode,
           title = cycleThemeLabel,
           keywords = listOf("dark", "light", "appearance", "mode"),
+        )
+      )
+      add(
+        CommandPaletteEntry.Action(
+          command = AppCommand.ToggleEInkMode,
+          icon = TwineIcons.LightAndDarkMode,
+          title = toggleEInkModeLabel,
+          keywords = listOf("e-ink", "eink", "e-reader", "ereader", "paper", "animations", "motion"),
         )
       )
       if (menuState.isReaderOpen) {

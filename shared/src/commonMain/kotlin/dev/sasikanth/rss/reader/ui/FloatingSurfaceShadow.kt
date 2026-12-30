@@ -32,8 +32,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -136,20 +138,62 @@ private fun Modifier.fallbackFloatingSurfaceDropShadow(
   spec: FloatingShadowSpec,
   alphaProvider: () -> Float,
 ): Modifier =
-  this.dropShadow(shape = shape) {
+  this.then(
+    FallbackFloatingShadowElement(
+      shape = shape,
+      isDarkTheme = isDarkTheme,
+      spec = spec,
+      alphaProvider = alphaProvider,
+    )
+  )
+
+private data class FallbackFloatingShadowElement(
+  val shape: Shape,
+  val isDarkTheme: Boolean,
+  val spec: FloatingShadowSpec,
+  val alphaProvider: () -> Float,
+) : ModifierNodeElement<FallbackFloatingShadowNode>() {
+  override fun create(): FallbackFloatingShadowNode =
+    FallbackFloatingShadowNode(
+      shape = shape,
+      isDarkTheme = isDarkTheme,
+      spec = spec,
+      alphaProvider = alphaProvider,
+    )
+
+  override fun update(node: FallbackFloatingShadowNode) {
+    node.shape = shape
+    node.isDarkTheme = isDarkTheme
+    node.spec = spec
+    node.alphaProvider = alphaProvider
+  }
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "fallbackFloatingSurfaceDropShadow"
+  }
+}
+
+private class FallbackFloatingShadowNode(
+  var shape: Shape,
+  var isDarkTheme: Boolean,
+  var spec: FloatingShadowSpec,
+  var alphaProvider: () -> Float,
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+  override fun ContentDrawScope.draw() {
+    if (!currentValueOf(LocalEInkMode).enabled) {
       val a = alphaProvider().coerceIn(0f, 1f)
-      color = Color.Black.copy(alpha = (if (isDarkTheme) spec.darkAlpha1 else spec.lightAlpha1) * a)
-      offset = Offset(0f, spec.offset1Y.toPx())
-      radius = spec.radius1.toPx()
-      spread = 0f
+      if (a > 0.001f && size.width > 0f && size.height > 0f) {
+        val alpha1 = (if (isDarkTheme) spec.darkAlpha1 else spec.lightAlpha1) * a
+        drawRect(
+          color = Color.Black.copy(alpha = alpha1 * 0.25f),
+          topLeft = Offset(0f, spec.offset2Y.toPx()),
+          size = size,
+        )
+      }
     }
-    .dropShadow(shape = shape) {
-      val a = alphaProvider().coerceIn(0f, 1f)
-      color = Color.Black.copy(alpha = (if (isDarkTheme) spec.darkAlpha2 else spec.lightAlpha2) * a)
-      offset = Offset(0f, spec.offset2Y.toPx())
-      radius = spec.radius2.toPx()
-      spread = 0f
-    }
+    drawContent()
+  }
+}
 
 @Immutable
 internal data class FloatingShadowSpec(
@@ -220,7 +264,7 @@ private class FloatingSurfaceDropShadowNode(
   var isDarkTheme: Boolean,
   var spec: FloatingShadowSpec,
   var alphaProvider: () -> Float,
-) : Modifier.Node(), DrawModifierNode {
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
   private val brushCache = FloatingShadowBrushCache()
   private var shadowProviderInitialized = false
   private var shadowProvider: FloatingSurfaceShadowProvider? = null
@@ -234,6 +278,10 @@ private class FloatingSurfaceDropShadowNode(
   }
 
   override fun ContentDrawScope.draw() {
+    if (currentValueOf(LocalEInkMode).enabled) {
+      drawContent()
+      return
+    }
     val a = alphaProvider().coerceIn(0f, 1f)
     if (a > 0.001f && size.width > 0f && size.height > 0f) {
       val provider = resolveShadowProvider()

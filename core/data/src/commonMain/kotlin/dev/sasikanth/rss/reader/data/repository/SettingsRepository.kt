@@ -64,6 +64,10 @@ class SettingsRepository(
   private val hideGroupedFeedsKey = booleanPreferencesKey("pref_hide_grouped_feeds")
   private val appThemeModeKey = stringPreferencesKey("pref_app_theme_mode_v2")
   private val useAmoledKey = booleanPreferencesKey("use_amoled")
+  private val eInkModeEnabledKey = booleanPreferencesKey("pref_e_ink_mode_enabled")
+  private val eInkTapToPageEnabledKey = booleanPreferencesKey("pref_e_ink_tap_to_page_enabled")
+  private val eInkVolumeKeyPagingEnabledKey =
+    booleanPreferencesKey("pref_e_ink_volume_key_paging_enabled")
   private val enableAutoSyncKey = booleanPreferencesKey("enable_auto_sync")
   private val syncOnAppLaunchKey = booleanPreferencesKey("sync_on_app_launch")
   private val showFeedFavIconKey = booleanPreferencesKey("show_feed_fav_icon")
@@ -174,6 +178,21 @@ class SettingsRepository(
 
   val useAmoled: Flow<Boolean> =
     dataStore.data.map { preferences -> preferences[useAmoledKey] ?: false }.distinctUntilChanged()
+
+  val eInkModeEnabled: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[eInkModeEnabledKey] ?: false }
+      .distinctUntilChanged()
+
+  val eInkTapToPageEnabled: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[eInkTapToPageEnabledKey] ?: true }
+      .distinctUntilChanged()
+
+  val eInkVolumeKeyPagingEnabled: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[eInkVolumeKeyPagingEnabledKey] ?: true }
+      .distinctUntilChanged()
 
   val isOnboardingDone: Flow<Boolean> =
     dataStore.data
@@ -461,6 +480,18 @@ class SettingsRepository(
 
   suspend fun toggleAmoled(value: Boolean) {
     dataStore.edit { preferences -> preferences[useAmoledKey] = value }
+  }
+
+  suspend fun toggleEInkMode(value: Boolean) {
+    dataStore.edit { preferences -> preferences[eInkModeEnabledKey] = value }
+  }
+
+  suspend fun toggleEInkTapToPage(value: Boolean) {
+    dataStore.edit { preferences -> preferences[eInkTapToPageEnabledKey] = value }
+  }
+
+  suspend fun toggleEInkVolumeKeyPaging(value: Boolean) {
+    dataStore.edit { preferences -> preferences[eInkVolumeKeyPagingEnabledKey] = value }
   }
 
   suspend fun completeOnboarding() {

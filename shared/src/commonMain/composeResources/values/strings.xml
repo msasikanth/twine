@@ -1024,4 +1024,18 @@
   <string name="trayQuitTwine">Quit Twine</string>
   <string name="menuCloseWindow">Close window</string>
   <string name="menuQuit">Quit</string>
+
+  <string name="settingsEInkThemeLabel">E-Ink</string>
+  <string name="settingsEInkModeTitle">E-Ink mode</string>
+  <string name="settingsEInkModeSubtitle">High-contrast flat layout with animations turned off</string>
+  <string name="settingsEInkTapToPageTitle">Tap to turn pages</string>
+  <string name="settingsEInkTapToPageSubtitle">Tap left or right edges to turn pages, center to toggle bars</string>
+  <string name="settingsEInkVolumeKeyPagingTitle">Volume button page turns</string>
+  <string name="settingsEInkVolumeKeyPagingSubtitle">Use volume keys to turn pages when audio is not playing</string>
+  <string name="commandToggleEInkMode">Toggle E-Ink mode</string>
+  <string name="eInkLoading">Loading…</string>
+  <string name="eInkSyncing">Syncing…</string>
+  <string name="eInkPreviousPage">Previous page</string>
+  <string name="eInkNextPage">Next page</string>
+  <string name="eInkRefresh">Refresh</string>
 </resources>
