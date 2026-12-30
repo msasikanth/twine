@@ -23,64 +23,32 @@ import android.content.pm.PackageManager
 import android.os.Build
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import me.tatarka.inject.annotations.Inject
 
 @AppScope
 @Inject
 class AndroidAppIconManager(
   private val context: Context,
-  private val dispatchersProvider: DispatchersProvider,
+  dispatchersProvider: DispatchersProvider,
 ) : AppIconManager {
 
-  private val mutex = Mutex()
-  @Volatile private var pendingIcon: AppIcon? = null
+  private val updater =
+    DebouncedAppIconUpdater(
+      scope = CoroutineScope(SupervisorJob() + dispatchersProvider.io),
+      ioDispatcher = dispatchersProvider.io,
+      isAliasEnabled = ::isAliasEffectivelyEnabled,
+      setAliasEnabled = ::setAliasEnabled,
+    )
 
-  fun hasPendingIcon(): Boolean = pendingIcon != null
+  fun hasPendingIcon(): Boolean = updater.hasPendingIcon()
 
-  override suspend fun setIcon(icon: AppIcon): Boolean =
-    withContext(dispatchersProvider.io) {
-      mutex.withLock {
-        pendingIcon = if (isAppIconActive(icon, ::isAliasEffectivelyEnabled)) null else icon
-        true
-      }
-    }
+  override suspend fun setIcon(icon: AppIcon): Boolean = updater.setIcon(icon)
 
-  override suspend fun restoreIcon(icon: AppIcon) {
-    withContext(dispatchersProvider.io) {
-      mutex.withLock {
-        if (pendingIcon == null && !isAppIconActive(icon, ::isAliasEffectivelyEnabled)) {
-          pendingIcon = icon
-        }
-      }
-    }
-  }
+  override suspend fun restoreIcon(icon: AppIcon) = updater.restoreIcon(icon)
 
-  suspend fun applyPendingIcon() {
-    withContext(dispatchersProvider.io) {
-      mutex.withLock {
-        val target = pendingIcon ?: return@withLock
-        var allSucceeded = true
-        val applied =
-          applyAppIconAliases(
-            target = target,
-            isAliasEnabled = ::isAliasEffectivelyEnabled,
-            setAliasEnabled = { alias, enabled ->
-              runCatching { setAliasEnabled(alias, enabled) }
-                .onFailure {
-                  allSucceeded = false
-                  throw it
-                }
-            },
-          )
-        if (applied && allSucceeded) {
-          pendingIcon = null
-        }
-      }
-    }
-  }
+  suspend fun applyPendingIcon() = updater.applyPendingIcon()
 
   private fun isAliasEffectivelyEnabled(alias: String): Boolean {
     val component = ComponentName(context.packageName, alias)
