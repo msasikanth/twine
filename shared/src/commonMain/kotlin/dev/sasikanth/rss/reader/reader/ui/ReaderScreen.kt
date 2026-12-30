@@ -68,12 +68,15 @@ import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.platform.LocalVideoPlayer
+import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderEvent
 import dev.sasikanth.rss.reader.reader.ReaderPanelContent
 import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.share.LocalShareHandler
+import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
@@ -93,6 +96,9 @@ import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import dev.sasikanth.rss.reader.utils.VolumeKeyPagingHandler
 import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.shareLinkCopied
 
 @Composable
 internal fun ReaderScreen(
@@ -392,10 +398,14 @@ internal fun ReaderScreen(
         }
 
       val edgeFadeSurfaceColorProvider = if (isFloatingPane) readerContainerColorProvider else null
-      val chromeScrollState = rememberReaderChromeScrollState(initialVisible = !isEInkMode)
+      val chromeScrollState = rememberReaderChromeScrollState(initialVisible = true)
+      val canToggleEInkChrome = !isFloatingPane
       val isChromeVisible =
         if (isEInkMode) {
-          chromeScrollState.isChromeVisible || findState.isOpen || state.isPanelExpanded
+          !canToggleEInkChrome ||
+            chromeScrollState.isChromeVisible ||
+            findState.isOpen ||
+            state.isPanelExpanded
         } else {
           chromeScrollState.isChromeVisible ||
             !pagerHostState.hasInitialTransitionSettled ||
@@ -536,6 +546,8 @@ internal fun ReaderScreen(
               isReaderPaneExpanded = isReaderPaneExpanded,
               chromeVisibilityProgress = { chromeVisibilityProgress.value },
               actions = topBarActions,
+              showBottomDivider = isEInkMode && (settledScrollState?.canScrollBackward == true),
+              progressPercent = if (isEInkMode) readerProgressPercent else null,
             )
           },
           snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -626,12 +638,19 @@ internal fun ReaderScreen(
                   }
                 }
               }
-            val onEInkToggleChrome = remember(chromeScrollState) { chromeScrollState::toggle }
+            val onEInkToggleChrome =
+              remember(chromeScrollState, canToggleEInkChrome) {
+                { if (canToggleEInkChrome) chromeScrollState.toggle() }
+              }
 
             ReaderPagerContent(
               modifier =
                 Modifier.eInkReaderTapZones(
-                  enabled = isEInkMode && !state.isPanelExpanded && !findState.isOpen,
+                  enabled =
+                    isEInkMode &&
+                      !state.isPanelExpanded &&
+                      !findState.isOpen &&
+                      (eInkMode.tapToPage || canToggleEInkChrome),
                   tapToPage = eInkMode.tapToPage,
                   layoutDirection = layoutDirection,
                   onPreviousPage = onEInkPreviousPage,
@@ -663,33 +682,75 @@ internal fun ReaderScreen(
               )
             }
 
-            if (isEInkMode && !isChromeVisible && pagerHostState.effectivePageCount > 0) {
-              val settledShowFullArticle =
-                if (settledPageViewModel != null) {
-                  settledPageViewModel.showFullArticle.collectAsStateWithLifecycle().value
-                } else {
-                  false
+            if (
+              isEInkMode &&
+                !state.isPanelExpanded &&
+                isChromeVisible &&
+                pagerHostState.effectivePageCount > 0 &&
+                settledPost != null &&
+                settledPageViewModel != null
+            ) {
+              val shareHandler = LocalShareHandler.current
+              val linkCopiedLabel = stringResource(Res.string.shareLinkCopied)
+              val settledShowFullArticle by
+                settledPageViewModel.showFullArticle.collectAsStateWithLifecycle()
+              val isVideo = settledPageViewModel.contentType is ReaderContentType.Video
+              val bottomBarActions =
+                remember(
+                  pagerState,
+                  pagerHostState.effectivePageCount,
+                  settledPost.link,
+                  settledPageViewModel,
+                  linkHandler,
+                  shareHandler,
+                  snackbarHostState,
+                  linkCopiedLabel,
+                  handleWatchVideo,
+                  dispatchEvent,
+                  coroutineScope,
+                ) {
+                  EInkReaderBottomBarActions(
+                    onPreviousArticle = {
+                      coroutineScope.launch {
+                        pagerState.scrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                      }
+                    },
+                    onNextArticle = {
+                      coroutineScope.launch {
+                        val lastPage = (pagerHostState.effectivePageCount - 1).coerceAtLeast(0)
+                        pagerState.scrollToPage((pagerState.currentPage + 1).coerceAtMost(lastPage))
+                      }
+                    },
+                    onOpenInBrowser = {
+                      coroutineScope.launch { linkHandler.openLink(settledPost.link) }
+                    },
+                    onShare = {
+                      coroutineScope.launch {
+                        if (shareHandler.share(settledPost.link) == ShareResult.CopiedToClipboard) {
+                          snackbarHostState.showSnackbar(linkCopiedLabel)
+                        }
+                      }
+                    },
+                    onToggleFullArticle = { settledPageViewModel.toggleFullArticle() },
+                    onWatchVideo = {
+                      val videoType = settledPageViewModel.contentType as? ReaderContentType.Video
+                      if (videoType != null) {
+                        handleWatchVideo(videoType.videoUrl, false)
+                      }
+                    },
+                    onOpenSettings = {
+                      dispatchEvent(ReaderEvent.ShowPanelContent(ReaderPanelContent.Customizations))
+                    },
+                  )
                 }
-              val canLoadFullArticle = settledPageViewModel?.canLoadFullArticle ?: false
 
-              EInkReaderStatusBar(
-                progressPercent = readerProgressPercent,
+              EInkReaderBottomBar(
                 currentPage = pagerState.currentPage,
                 totalPageCount = pagerHostState.effectivePageCount,
-                canLoadFullArticle = canLoadFullArticle,
+                isVideo = isVideo,
+                canLoadFullArticle = settledPageViewModel.canLoadFullArticle,
                 showFullArticle = settledShowFullArticle,
-                onToggleFullArticle = settledPageViewModel?.let { vm -> vm::toggleFullArticle },
-                onPreviousArticle = {
-                  coroutineScope.launch {
-                    pagerState.scrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
-                  }
-                },
-                onNextArticle = {
-                  coroutineScope.launch {
-                    val lastPage = (pagerHostState.effectivePageCount - 1).coerceAtLeast(0)
-                    pagerState.scrollToPage((pagerState.currentPage + 1).coerceAtMost(lastPage))
-                  }
-                },
+                actions = bottomBarActions,
                 modifier =
                   Modifier.align(Alignment.BottomCenter).padding(start = startInset, end = endInset),
               )
@@ -698,7 +759,7 @@ internal fun ReaderScreen(
             if (
               settledPost != null &&
                 settledPageViewModel != null &&
-                (!isEInkMode || isChromeVisible)
+                (!isEInkMode || state.isPanelExpanded)
             ) {
               val panelAppearance =
                 ReaderPanelAppearance(

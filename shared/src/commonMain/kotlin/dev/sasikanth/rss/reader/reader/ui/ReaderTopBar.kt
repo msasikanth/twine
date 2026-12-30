@@ -45,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,6 +99,8 @@ internal fun ReaderTopBar(
   chromeVisibilityProgress: () -> Float,
   actions: ReaderTopBarActions,
   modifier: Modifier = Modifier,
+  showBottomDivider: Boolean = false,
+  progressPercent: Int? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
   val isEInkMode = LocalEInkMode.current.enabled
@@ -139,11 +143,29 @@ internal fun ReaderTopBar(
     } else {
       CenterAlignedTopAppBar(
         modifier =
-          rememberReaderTopBarOverlayModifier(enabled = isSharedChromeEnabled).graphicsLayer {
-            val visibility = chromeVisibilityProgress()
-            translationY = -(1f - visibility) * size.height
-            alpha = visibility.coerceIn(0f, 1f)
-          },
+          rememberReaderTopBarOverlayModifier(enabled = isSharedChromeEnabled)
+            .graphicsLayer {
+              val visibility = chromeVisibilityProgress()
+              translationY = -(1f - visibility) * size.height
+              alpha = visibility.coerceIn(0f, 1f)
+            }
+            .then(
+              if (isEInkMode && showBottomDivider) {
+                Modifier.drawWithContent {
+                  drawContent()
+                  val strokeWidth = 1.dp.toPx()
+                  val y = size.height - strokeWidth / 2f
+                  drawLine(
+                    color = colorScheme.outlineVariant,
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = strokeWidth,
+                  )
+                }
+              } else {
+                Modifier
+              }
+            ),
         expandedHeight = 72.dp,
         colors =
           TopAppBarDefaults.topAppBarColors(
@@ -174,16 +196,26 @@ internal fun ReaderTopBar(
           ReaderTopBarTitle(
             pagerState = pagerState,
             totalPageCount = totalPageCount,
+            progressPercent = progressPercent,
             onPreviousClick = {
               coroutineScope.launch {
-                pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                val target = (pagerState.currentPage - 1).coerceAtLeast(0)
+                if (isEInkMode) {
+                  pagerState.scrollToPage(target)
+                } else {
+                  pagerState.animateScrollToPage(target)
+                }
               }
             },
             onNextClick = {
               coroutineScope.launch {
-                pagerState.animateScrollToPage(
+                val target =
                   (pagerState.currentPage + 1).coerceAtMost((totalPageCount - 1).coerceAtLeast(0))
-                )
+                if (isEInkMode) {
+                  pagerState.scrollToPage(target)
+                } else {
+                  pagerState.animateScrollToPage(target)
+                }
               }
             },
           )
@@ -239,8 +271,22 @@ internal fun ReaderTopBarTitle(
   onPreviousClick: () -> Unit,
   onNextClick: () -> Unit,
   modifier: Modifier = Modifier,
+  progressPercent: Int? = null,
 ) {
-  if (totalPageCount <= 1) return
+  val colorScheme = AppTheme.colorScheme
+  val textColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
+
+  if (totalPageCount <= 1) {
+    if (progressPercent != null) {
+      BasicText(
+        modifier = modifier,
+        text = "${progressPercent.coerceIn(0, 100)}%",
+        style = MaterialTheme.typography.labelSmall,
+        color = textColorProducer,
+      )
+    }
+    return
+  }
 
   val pageIndicatorState =
     remember(pagerState, totalPageCount) {
@@ -255,8 +301,6 @@ internal fun ReaderTopBarTitle(
           get() = totalPageCount
       }
     }
-  val colorScheme = AppTheme.colorScheme
-  val textColorProducer = remember(colorScheme) { ColorProducer { colorScheme.onSurfaceVariant } }
 
   if (platform is Platform.Desktop) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -281,6 +325,7 @@ internal fun ReaderTopBarTitle(
         ReaderPageCountLabel(
           pagerState = pagerState,
           totalPageCount = totalPageCount,
+          progressPercent = progressPercent,
           colorProducer = textColorProducer,
         )
 
@@ -305,6 +350,7 @@ internal fun ReaderTopBarTitle(
       ReaderPageCountLabel(
         pagerState = pagerState,
         totalPageCount = totalPageCount,
+        progressPercent = progressPercent,
         colorProducer = textColorProducer,
       )
 
@@ -318,12 +364,17 @@ private fun ReaderPageCountLabel(
   pagerState: PagerState,
   totalPageCount: Int,
   colorProducer: ColorProducer,
+  progressPercent: Int? = null,
 ) {
-  BasicText(
-    text = stringResource(Res.string.readerPageCount, pagerState.currentPage + 1, totalPageCount),
-    style = MaterialTheme.typography.labelSmall,
-    color = colorProducer,
-  )
+  val pageCountText =
+    stringResource(Res.string.readerPageCount, pagerState.currentPage + 1, totalPageCount)
+  val labelText =
+    if (progressPercent != null) {
+      "$pageCountText · ${progressPercent.coerceIn(0, 100)}%"
+    } else {
+      pageCountText
+    }
+  BasicText(text = labelText, style = MaterialTheme.typography.labelSmall, color = colorProducer)
 }
 
 @Immutable
