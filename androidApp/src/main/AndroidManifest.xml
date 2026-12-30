@@ -131,13 +131,21 @@
       </intent-filter>
     </activity>
 
+    <activity
+        android:name="dev.sasikanth.rss.reader.LauncherActivity"
+        android:excludeFromRecents="true"
+        android:exported="false"
+        android:noHistory="true"
+        android:taskAffinity=""
+        android:theme="@android:style/Theme.NoDisplay" />
+
     <activity-alias
         android:name=".MainActivityAntiqueGold"
         android:enabled="false"
         android:exported="true"
         android:icon="@mipmap/ic_launcher_antique_gold"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -150,7 +158,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_cranberry"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -163,7 +171,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_dark_jade"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -176,7 +184,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_deep_ice"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -189,7 +197,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_deep_teal"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -202,7 +210,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_dusty_rose"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -215,7 +223,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_royal_plum"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -228,7 +236,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_slate_blue"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -241,7 +249,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_soft_sage"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -254,7 +262,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_stormy_sky"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -267,7 +275,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_default"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -280,7 +288,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_solarized"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -294,7 +302,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_amber"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -307,7 +315,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_coral"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -320,7 +328,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_classic_original"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -333,7 +341,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_classic_emerald"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -346,7 +354,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_classic"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -359,7 +367,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_classic_cranberry"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -372,7 +380,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_halftone_light"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -385,7 +393,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_halftone_dark"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -398,7 +406,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_halftone_emerald"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -411,7 +419,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_halftone_solarized"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -424,7 +432,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_woven_emerald"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -437,7 +445,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_woven_classic"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -450,7 +458,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_woven_solarized"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -463,7 +471,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_woven_light"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -476,7 +484,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_woven_parchment"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -489,7 +497,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_raspberry"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -502,7 +510,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_aqua"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -515,7 +523,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_skyline"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -528,7 +536,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_lavender"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -541,7 +549,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_parchment"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -554,7 +562,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_slate"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -567,7 +575,7 @@
         android:exported="true"
         android:icon="@mipmap/ic_launcher_sepia"
         android:label="@string/app_name"
-        android:targetActivity="dev.sasikanth.rss.reader.MainActivity">
+        android:targetActivity="dev.sasikanth.rss.reader.LauncherActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
