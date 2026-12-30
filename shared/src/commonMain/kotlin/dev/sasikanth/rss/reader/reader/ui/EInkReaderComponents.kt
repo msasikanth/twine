@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.E_INK_BOTTOM_BAR_HEIGHT
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -240,7 +241,7 @@ internal fun computeReaderScrollProgressPercent(
   return ((scrolledPx / scrollablePx) * 100f).roundToInt().coerceIn(1, 99)
 }
 
-internal val E_INK_READER_STATUS_BAR_HEIGHT = 36.dp
+internal val E_INK_READER_STATUS_BAR_HEIGHT = E_INK_BOTTOM_BAR_HEIGHT
 private const val TAP_ZONE_HORIZONTAL_EDGE_FRACTION = 0.25f
 private const val TAP_ZONE_TOP_EDGE_FRACTION = 0.15f
 private const val TAP_ZONE_BOTTOM_EDGE_FRACTION = 0.20f

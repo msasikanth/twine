@@ -27,12 +27,9 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
@@ -200,19 +197,11 @@ private class EInkPressIndicationNode(
     val ink = color()
     if (ink == Color.Unspecified || ink.alpha <= 0f) return
 
-    if (isPressed) {
-      drawRect(color = ink.copy(alpha = E_INK_PRESSED_ALPHA))
-    }
-    val strokePx = 1.dp.toPx()
-    val halfStroke = strokePx / 2f
-    drawRect(
-      color = ink,
-      topLeft = Offset(halfStroke, halfStroke),
-      size =
-        Size((size.width - strokePx).coerceAtLeast(0f), (size.height - strokePx).coerceAtLeast(0f)),
-      style = Stroke(width = strokePx),
-    )
+    val overlayAlpha = if (isPressed) E_INK_PRESSED_ALPHA else E_INK_FOCUSED_ALPHA
+    drawRect(color = ink.copy(alpha = overlayAlpha))
   }
 }
 
+internal val E_INK_BOTTOM_BAR_HEIGHT = 44.dp
 private const val E_INK_PRESSED_ALPHA = 0.16f
+private const val E_INK_FOCUSED_ALPHA = 0.10f
