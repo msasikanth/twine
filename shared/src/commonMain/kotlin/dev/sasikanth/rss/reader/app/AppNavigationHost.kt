@@ -168,8 +168,8 @@ internal fun AppNavigationHost(
         .collect { postSharedTransitionState.clearImageViewerIfIdle() }
     }
     CompositionLocalProvider(
-      LocalSharedTransitionScope provides this,
-      LocalPostSharedTransitionState provides postSharedTransitionState,
+      LocalSharedTransitionScope provides if (isEInkMode) null else this,
+      LocalPostSharedTransitionState provides if (isEInkMode) null else postSharedTransitionState,
       LocalAppAmbientBackdropController provides ambientBackdropController,
     ) {
       Box(

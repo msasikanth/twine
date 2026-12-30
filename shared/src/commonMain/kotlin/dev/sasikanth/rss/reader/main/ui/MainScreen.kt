@@ -17,7 +17,11 @@
 
 package dev.sasikanth.rss.reader.main.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -162,6 +166,8 @@ internal fun MainScreen(
   val hasFloatingDrawerDeck = foldablePaneHostState != null && !hasInlineNavigation
   val drawerState = rememberDrawerState(DrawerValue.Closed)
   val scope = rememberCoroutineScope()
+  val isEInkMode = LocalEInkMode.current.enabled
+  val currentIsEInkMode by rememberUpdatedState(isEInkMode)
 
   val config = remember {
     SavedStateConfiguration {
@@ -284,7 +290,9 @@ internal fun MainScreen(
         foldablePaneHostState.isDrawerOpen = !foldablePaneHostState.isDrawerOpen
       }
       else -> {
-        scope.launch { drawerState.open() }
+        scope.launch {
+          if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Open) else drawerState.open()
+        }
       }
     }
     Unit
@@ -352,7 +360,9 @@ internal fun MainScreen(
           }
           currentNavigateToDestination(request.destination, !request.preserveDetail)
           if (drawerState.targetValue == DrawerValue.Open) {
-            scope.launch { drawerState.close() }
+            scope.launch {
+              if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Closed) else drawerState.close()
+            }
           }
           mainCommandBridge.consumePendingDestination(request.token)
         }
@@ -425,7 +435,9 @@ internal fun MainScreen(
         if (currentHasInlineNavigation) {
           currentSetSideNavigationExpanded(false)
         } else {
-          scope.launch { drawerState.close() }
+          scope.launch {
+            if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Closed) else drawerState.close()
+          }
         }
         Unit
       }
@@ -472,7 +484,9 @@ internal fun MainScreen(
           }
 
           if (drawerState.targetValue == DrawerValue.Open) {
-            scope.launch { drawerState.close() }
+            scope.launch {
+              if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Closed) else drawerState.close()
+            }
           }
         },
         dispatch = feedsViewModel::dispatch,
@@ -521,7 +535,7 @@ internal fun MainScreen(
           modifier
             .fillMaxSize()
             .inlineNavigationSwipeGesture(
-              enabled = !isModalOpen && platform !is Platform.Desktop,
+              enabled = !isEInkMode && !isModalOpen && platform !is Platform.Desktop,
               isExpanded = isSideNavigationExpanded,
               isRtl = isRtl,
               distanceThresholdPx = with(density) { 48.dp.toPx() },
@@ -546,7 +560,8 @@ internal fun MainScreen(
             val expansionProgressState =
               animateFloatAsState(
                 targetValue = if (isSideNavigationExpanded) 1f else 0f,
-                animationSpec = screenTransitionSpring(visibilityThreshold = 0.0005f),
+                animationSpec =
+                  if (isEInkMode) snap() else screenTransitionSpring(visibilityThreshold = 0.0005f),
               )
             remember(expansionProgressState) { { expansionProgressState.value } }
           }
@@ -587,13 +602,13 @@ internal fun MainScreen(
       val containerWidthPx = LocalWindowInfo.current.containerSize.width
       var drawerWidthPx by remember { mutableIntStateOf(0) }
 
-      val isEInkMode = LocalEInkMode.current.enabled
       MaterialTheme(motionScheme = if (isEInkMode) EInkMotionScheme else TwineDrawerMotionScheme) {
         ModalNavigationDrawer(
           modifier = modifier,
           drawerState = drawerState,
           gesturesEnabled =
-            platform !is Platform.Desktop &&
+            !isEInkMode &&
+              platform !is Platform.Desktop &&
               (drawerState.targetValue == DrawerValue.Open ||
                 (selectedDestination == MainDestination.Home && !hasActiveSource)),
           drawerContent = {
@@ -648,7 +663,9 @@ internal fun MainScreen(
         if (hasFloatingDrawerDeck) {
           foldablePaneHostState.isDrawerOpen = false
         } else {
-          scope.launch { drawerState.close() }
+          scope.launch {
+            if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Closed) else drawerState.close()
+          }
         }
       }
       !canHandleBack -> {
@@ -698,7 +715,9 @@ private fun MainScreenContent(
     }
 
   val ambientBackdropController = LocalAppAmbientBackdropController.current
+  val isEInkMode = LocalEInkMode.current.enabled
   val washDimState = rememberContentWashDimState()
+  washDimState.isEnabled = !isEInkMode
   val saveableStateHolderDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
   val contentWashDecorator =
     rememberContentWashNavDecorator(
@@ -719,12 +738,23 @@ private fun MainScreenContent(
       backStack = navigator.backStack,
       entryProvider = entryProvider,
       entryDecorators = entryDecorators,
-      transitionSpec = { twineWashTransitionSpec(washDimState) },
-      popTransitionSpec = { twineWashPopTransitionSpec(washDimState) },
-      predictivePopTransitionSpec = { twineWashPredictivePopTransitionSpec(washDimState) },
+      transitionSpec = {
+        if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
+        else twineWashTransitionSpec(washDimState)
+      },
+      popTransitionSpec = {
+        if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
+        else twineWashPopTransitionSpec(washDimState)
+      },
+      predictivePopTransitionSpec = {
+        if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
+        else twineWashPredictivePopTransitionSpec(washDimState)
+      },
       onBack = onBack,
     )
 
-    ContentWashDimOverlay(state = washDimState, isDarkTheme = AppTheme.isDark)
+    if (!isEInkMode) {
+      ContentWashDimOverlay(state = washDimState, isDarkTheme = AppTheme.isDark)
+    }
   }
 }

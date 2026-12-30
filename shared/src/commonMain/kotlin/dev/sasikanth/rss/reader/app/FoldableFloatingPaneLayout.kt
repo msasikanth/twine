@@ -84,6 +84,7 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.DRAWER_PIXEL_VISIBILITY_THRESHOLD
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingPaneDropShadow
@@ -290,18 +291,23 @@ internal fun FoldableDrawerDeckLayout(
     }
   }
 
+  val isEInkMode = LocalEInkMode.current.enabled
   val targetDrawerValue = if (effectiveDrawerOpen) DrawerValue.Open else DrawerValue.Closed
-  LaunchedEffect(enabled, targetDrawerValue) {
+  LaunchedEffect(enabled, targetDrawerValue, isEInkMode) {
     if (
       enabled &&
         anchoredState.settledValue != targetDrawerValue &&
         activeFlingTargetRef.value != targetDrawerValue
     ) {
-      anchoredState.animateTo(
-        targetValue = targetDrawerValue,
-        animationSpec =
-          screenTransitionSpring(visibilityThreshold = DRAWER_PIXEL_VISIBILITY_THRESHOLD),
-      )
+      if (isEInkMode) {
+        anchoredState.snapTo(targetDrawerValue)
+      } else {
+        anchoredState.animateTo(
+          targetValue = targetDrawerValue,
+          animationSpec =
+            screenTransitionSpring(visibilityThreshold = DRAWER_PIXEL_VISIBILITY_THRESHOLD),
+        )
+      }
     }
   }
 

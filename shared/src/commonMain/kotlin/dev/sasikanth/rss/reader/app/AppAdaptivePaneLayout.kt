@@ -424,9 +424,9 @@ internal fun rememberAppAdaptivePaneLayoutState(
       }
     }
 
-  LaunchedEffect(isSideNavigationExpanded, hasInlineNavigation) {
+  LaunchedEffect(isSideNavigationExpanded, hasInlineNavigation, isEInkMode) {
     val target = if (isSideNavigationExpanded) 1f else 0f
-    if (!hasInlineNavigation) {
+    if (!hasInlineNavigation || isEInkMode) {
       sideNavigationExpansionProgress.snapTo(target)
       syncFirstPaneWidth(target)
     } else if (sideNavigationExpansionProgress.value != target) {
