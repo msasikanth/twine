@@ -88,7 +88,6 @@ class AllPostsPager(
     val postsUpperBound: Instant,
     val unreadOnly: Boolean?,
     val postsSortOrder: PostsSortOrder,
-    val groupFeedsByWebsite: Boolean,
   )
 
   private val baseParameters =
@@ -97,9 +96,8 @@ class AllPostsPager(
         settingsRepository.postsType,
         settingsRepository.postsSortOrder,
         refreshPolicy.lastRefreshedAtFlow,
-        settingsRepository.balanceFeedsByWebsite,
-      ) { activeSource, postsType, postsSortOrder, dateTime, groupFeedsByWebsite ->
-        computeParameters(activeSource, postsType, postsSortOrder, dateTime, groupFeedsByWebsite)
+      ) { activeSource, postsType, postsSortOrder, dateTime ->
+        computeParameters(activeSource, postsType, postsSortOrder, dateTime)
       }
       .distinctUntilChanged()
 
@@ -117,7 +115,6 @@ class AllPostsPager(
             after = params.postsAfter,
             postsUpperBound = params.postsUpperBound,
             sessionPostIds = sessionPostIds(),
-            groupFeedsByWebsite = params.groupFeedsByWebsite,
           )
         }
         val invalidationJob = launch { invalidateEvents.collect { factory.invalidate() } }
@@ -149,7 +146,6 @@ class AllPostsPager(
             featuredPostsAfter = params.featuredPostsAfter,
             postsUpperBound = params.postsUpperBound,
             sessionPostIds = sessionPostIds(),
-            groupFeedsByWebsite = params.groupFeedsByWebsite,
           )
         }
         val invalidationJob = launch { invalidateEvents.collect { factory.invalidate() } }
@@ -179,7 +175,6 @@ class AllPostsPager(
           featuredPostsAfter = params.featuredPostsAfter,
           postsUpperBound = params.postsUpperBound,
           sessionPostIds = sessionPostIds,
-          groupFeedsByWebsite = params.groupFeedsByWebsite,
         )
         .onEach { posts ->
           val postsNeedingSeedColor =
@@ -284,7 +279,6 @@ class AllPostsPager(
     postsType: PostsType,
     postsSortOrder: PostsSortOrder,
     dateTime: LocalDateTime,
-    groupFeedsByWebsite: Boolean,
   ): PostsParameters {
     val postsAfter = PostsFilterUtils.postsThresholdTime(postsType, dateTime)
     val featuredPostsAfter = dateTime.toInstant(TimeZone.currentSystemDefault()).minus(24.hours)
@@ -296,7 +290,6 @@ class AllPostsPager(
       postsUpperBound = dateTime.toInstant(TimeZone.currentSystemDefault()),
       unreadOnly = PostsFilterUtils.shouldGetUnreadPostsOnly(postsType),
       postsSortOrder = postsSortOrder,
-      groupFeedsByWebsite = groupFeedsByWebsite,
     )
   }
 

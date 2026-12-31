@@ -18,13 +18,10 @@
 package dev.sasikanth.rss.reader.data.repository
 
 import androidx.paging.PagingSource
-import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
-import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
-import dev.sasikanth.rss.reader.data.utils.websiteHostOf
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.AfterTest
@@ -33,7 +30,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Instant
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 
 class BalancedSortTest {
@@ -41,49 +37,18 @@ class BalancedSortTest {
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
   private lateinit var postRepository: PostRepository
-  private lateinit var feedRepository: FeedRepository
 
   @BeforeTest
   fun setup() {
     driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     ReaderDatabase.Schema.create(driver)
     database = createTestDatabase(driver)
-    val repos = TestRepositories(driver = driver, database = database)
-    postRepository = repos.postRepository
-    feedRepository = repos.feedRepository
+    postRepository = TestRepositories(driver = driver, database = database).postRepository
   }
 
   @AfterTest
   fun tearDown() {
     driver.close()
-  }
-
-  @Test
-  fun addingAFeedStoresItsWebsiteHost() = runTest {
-    feedRepository.upsertFeedWithPosts(
-      feedPayload =
-        FeedPayload(
-          name = "taz",
-          icon = "",
-          description = "",
-          homepageLink = "https://www.taz.de/",
-          link = "https://taz.de/rss",
-          posts = emptyFlow(),
-        )
-    )
-
-    val host =
-      driver
-        .executeQuery(
-          identifier = null,
-          sql = "SELECT websiteHost FROM feed WHERE link = 'https://taz.de/rss';",
-          mapper = { cursor ->
-            QueryResult.Value(if (cursor.next().value) cursor.getString(0) else null)
-          },
-          parameters = 0,
-        )
-        .value
-    assertEquals("taz.de", host)
   }
 
   @Test
@@ -181,36 +146,6 @@ class BalancedSortTest {
   }
 
   @Test
-  fun balancedSortGroupsFeedsFromTheSameWebsiteWhenEnabled() = runTest {
-    upsertTestFeed(id = "tazMain", name = "taz", homepageLink = "https://www.taz.de/")
-    upsertTestFeed(id = "tazOeko", name = "taz Öko", homepageLink = "https://taz.de/Oeko/!p4610/")
-    upsertTestFeed(id = "ytOne", name = "Channel one", homepageLink = "https://youtube.com/c/one")
-    upsertTestFeed(id = "ytTwo", name = "Channel two", homepageLink = "https://youtube.com/c/two")
-
-    insertPost(id = "taz-0", sourceId = "tazMain", postDate = localTime(day = 11, hour = 20))
-    insertPost(id = "oeko-0", sourceId = "tazOeko", postDate = localTime(day = 11, hour = 19))
-    insertPost(id = "taz-1", sourceId = "tazMain", postDate = localTime(day = 11, hour = 18))
-    insertPost(id = "yt1-0", sourceId = "ytOne", postDate = localTime(day = 11, hour = 17))
-    insertPost(id = "yt2-0", sourceId = "ytTwo", postDate = localTime(day = 11, hour = 16))
-
-    val grouped =
-      postRepository
-        .allPosts(
-          activeSourceIds = emptyList(),
-          postsSortOrder = PostsSortOrder.Balanced,
-          groupFeedsByWebsite = true,
-        )
-        .loadIds()
-    assertEquals(listOf("taz-0", "yt1-0", "yt2-0", "oeko-0", "taz-1"), grouped)
-
-    val perFeed =
-      postRepository
-        .allPosts(activeSourceIds = emptyList(), postsSortOrder = PostsSortOrder.Balanced)
-        .loadIds()
-    assertEquals(listOf("taz-0", "oeko-0", "yt1-0", "yt2-0", "taz-1"), perFeed)
-  }
-
-  @Test
   fun markPostsAboveAndBelowAsReadFollowsBalancedOrder() = runTest {
     upsertTestFeed(id = "news", name = "News")
     upsertTestFeed(id = "blog", name = "Blog")
@@ -246,6 +181,93 @@ class BalancedSortTest {
       )
     assertEquals(setOf(PostKey("news-2", "news"), PostKey("blog-1", "blog")), markedBelow)
   }
+
+  @Test
+  fun balancedKeepsPostsWithVeryOldDates() = runTest {
+    upsertTestFeed(id = "news", name = "News")
+    upsertTestFeed(id = "blog", name = "Blog")
+    insertPost(id = "today", sourceId = "news", postDate = localTime(day = 11, hour = 9))
+    insertPost(id = "nineties", sourceId = "blog", postDate = Instant.parse("1998-05-04T10:00:00Z"))
+    insertPost(id = "epoch", sourceId = "news", postDate = Instant.fromEpochMilliseconds(0))
+    insertPost(id = "sixties", sourceId = "blog", postDate = Instant.parse("1965-03-02T10:00:00Z"))
+    val expected = listOf("today", "nineties", "epoch", "sixties")
+
+    listOf(1, 2, 50).forEach { pageSize ->
+      val paged =
+        expected.indices.step(pageSize).flatMap { offset -> balancedPage(offset, pageSize) }
+      assertEquals(expected, paged, "Failed for page size $pageSize")
+    }
+  }
+
+  @Test
+  fun balancedUnreadHandlesFewAndNoUnreadPosts() = runTest {
+    insertBalancedFixture()
+    val unreadIds = listOf("blogA-today", "news-yesterday-1")
+    (balancedFixtureOrder - unreadIds.toSet()).forEach { id ->
+      postRepository.updatePostReadStatus(read = true, id = id, recordHistory = false)
+    }
+    assertEquals(unreadIds, unreadBalancedIds())
+
+    unreadIds.forEach { id ->
+      postRepository.updatePostReadStatus(read = true, id = id, recordHistory = false)
+    }
+    assertEquals(emptyList(), unreadBalancedIds())
+  }
+
+  @Test
+  fun balancedMatchesLatestForASingleFeed() = runTest {
+    insertBalancedFixture()
+
+    val balanced = idsFor(PostsSortOrder.Balanced, listOf("news"))
+    assertEquals(idsFor(PostsSortOrder.Latest, listOf("news")), balanced)
+    balanced.forEachIndexed { index, id ->
+      val position =
+        postRepository.postPosition(
+          postId = id,
+          activeSourceIds = listOf("news"),
+          postsSortOrder = PostsSortOrder.Balanced,
+        )
+      assertEquals(index, position)
+    }
+  }
+
+  @Test
+  fun markPostsBelowAsReadMarksNothingWhenTheAnchorIsGone() = runTest {
+    insertBalancedFixture()
+
+    val marked =
+      postRepository.markPostsBelowAsRead(
+        postId = "deleted",
+        postSourceId = "news",
+        postDate = localTime(day = 11, hour = 12),
+        postCreatedAt = Instant.fromEpochMilliseconds(0),
+        activeSourceIds = emptyList(),
+        postsSortOrder = PostsSortOrder.Balanced,
+      )
+
+    assertEquals(emptySet(), marked)
+    assertEquals(balancedFixtureOrder, unreadBalancedIds())
+  }
+
+  private suspend fun unreadBalancedIds(): List<String> =
+    postRepository
+      .allPosts(
+        activeSourceIds = emptyList(),
+        postsSortOrder = PostsSortOrder.Balanced,
+        unreadOnly = true,
+      )
+      .loadIds()
+
+  private suspend fun idsFor(sortOrder: PostsSortOrder, sourceIds: List<String>): List<String> =
+    postRepository.allPosts(activeSourceIds = sourceIds, postsSortOrder = sortOrder).loadIds()
+
+  private suspend fun balancedPage(offset: Int, pageSize: Int): List<String> =
+    (postRepository
+        .allPosts(activeSourceIds = emptyList(), postsSortOrder = PostsSortOrder.Balanced)
+        .load(PagingSource.LoadParams.Append(offset, pageSize, placeholdersEnabled = false))
+        as PagingSource.LoadResult.Page)
+      .data
+      .map { it.id }
 
   private val balancedFixtureOrder =
     listOf(
@@ -310,17 +332,13 @@ class BalancedSortTest {
         .toEpochMilli()
     )
 
-  private fun upsertTestFeed(
-    id: String,
-    name: String,
-    homepageLink: String = "https://$id.example.com",
-  ) {
+  private fun upsertTestFeed(id: String, name: String) {
     database.feedQueries.upsert(
       id = id,
       name = name,
       icon = "icon",
       description = "description",
-      homepageLink = homepageLink,
+      homepageLink = "https://$id.example.com",
       createdAt = Instant.fromEpochMilliseconds(0),
       link = "https://$id.example.com/rss",
       alwaysFetchSourceArticle = false,
@@ -330,11 +348,6 @@ class BalancedSortTest {
       coverArtUrl = null,
       lastFetchAttemptAt = null,
       lastSuccessfulFetchAt = null,
-    )
-    database.feedQueries.updateWebsiteHost(
-      websiteHost = websiteHostOf(homepageLink),
-      id = id,
-      homepageLink = homepageLink,
     )
   }
 

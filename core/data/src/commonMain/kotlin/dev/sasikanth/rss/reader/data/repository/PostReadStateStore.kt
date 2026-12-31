@@ -210,7 +210,6 @@ internal class PostReadStateStore(
     featuredPosts: List<PostKey> = emptyList(),
     unreadOnly: Boolean? = null,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): Set<PostKey> {
     return markRelativePostsAsRead(
       postId = postId,
@@ -224,7 +223,6 @@ internal class PostReadStateStore(
       featuredPosts = featuredPosts,
       unreadOnly = unreadOnly,
       sessionPostIds = sessionPostIds,
-      groupFeedsByWebsite = groupFeedsByWebsite,
       markAbove = true,
     )
   }
@@ -241,7 +239,6 @@ internal class PostReadStateStore(
     featuredPosts: List<PostKey> = emptyList(),
     unreadOnly: Boolean? = null,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): Set<PostKey> {
     return markRelativePostsAsRead(
       postId = postId,
@@ -255,7 +252,6 @@ internal class PostReadStateStore(
       featuredPosts = featuredPosts,
       unreadOnly = unreadOnly,
       sessionPostIds = sessionPostIds,
-      groupFeedsByWebsite = groupFeedsByWebsite,
       markAbove = false,
     )
   }
@@ -273,7 +269,6 @@ internal class PostReadStateStore(
     unreadOnly: Boolean?,
     sessionPostIds: List<String>,
     markAbove: Boolean,
-    groupFeedsByWebsite: Boolean,
   ): Set<PostKey> {
     val activeSourceIdsSnapshot = activeSourceIds.toList()
     val featuredPostsSnapshot = featuredPosts.toList()
@@ -319,12 +314,12 @@ internal class PostReadStateStore(
 
           val nonFeaturedRows =
             if (featuredIndex == -1 && postsSortOrder == PostsSortOrder.Balanced) {
+              val dayAnchor = balancedDayAnchor()
               val query =
                 if (markAbove) {
                   postQueries.unreadPostRowsAboveBalancedOrder(
-                    dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-                    anchorDayStart = balancedDayStart(postDate),
-                    groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+                    dayAnchor = dayAnchor.toEpochMilliseconds(),
+                    anchorDayStart = balancedDayStart(postDate, dayAnchor),
                     isSourceIdsEmpty = isSourceIdsEmpty,
                     sourceIds = activeSourceIdsSnapshot,
                     unreadOnly = unreadOnly,
@@ -339,9 +334,8 @@ internal class PostReadStateStore(
                   )
                 } else {
                   postQueries.unreadPostRowsBelowBalancedOrder(
-                    dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-                    anchorDayStart = balancedDayStart(postDate),
-                    groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+                    dayAnchor = dayAnchor.toEpochMilliseconds(),
+                    anchorDayStart = balancedDayStart(postDate, dayAnchor),
                     isSourceIdsEmpty = isSourceIdsEmpty,
                     sourceIds = activeSourceIdsSnapshot,
                     unreadOnly = unreadOnly,

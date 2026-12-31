@@ -299,7 +299,6 @@ class AppViewModel(
           sourceId = post.sourceId,
           activeSourceIds = finalActiveSourceIds,
           postsSortOrder = finalPostsSortOrder,
-          groupFeedsByWebsite = settingsRepository.balanceFeedsByWebsite.first(),
           unreadOnly = finalUnreadOnly,
           after = finalPostsAfter,
           postsUpperBound = postsUpperBound,

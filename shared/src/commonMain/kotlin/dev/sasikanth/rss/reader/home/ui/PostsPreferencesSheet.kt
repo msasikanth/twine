@@ -78,8 +78,6 @@ import twine.shared.generated.resources.filter
 import twine.shared.generated.resources.postsAll
 import twine.shared.generated.resources.postsBalanceFeeds
 import twine.shared.generated.resources.postsBalanceFeedsDescription
-import twine.shared.generated.resources.postsGroupByWebsite
-import twine.shared.generated.resources.postsGroupByWebsiteDescription
 import twine.shared.generated.resources.postsLast24Hours
 import twine.shared.generated.resources.postsSortBy
 import twine.shared.generated.resources.postsSortByPostAdded
@@ -94,9 +92,7 @@ import twine.shared.generated.resources.postsUnread
 internal fun PostsPreferencesSheet(
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
-  balanceFeedsByWebsite: Boolean,
   onApply: (PostsType, PostsSortOrder) -> Unit,
-  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -117,9 +113,7 @@ internal fun PostsPreferencesSheet(
       PostsPreferencesContent(
         postsType = postsType,
         postsSortOrder = postsSortOrder,
-        balanceFeedsByWebsite = balanceFeedsByWebsite,
         onApply = onApply,
-        onBalanceFeedsByWebsiteChange = onBalanceFeedsByWebsiteChange,
       )
     }
   }
@@ -130,9 +124,7 @@ internal fun PostsPreferencesPopover(
   expanded: Boolean,
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
-  balanceFeedsByWebsite: Boolean,
   onApply: (PostsType, PostsSortOrder) -> Unit,
-  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -151,9 +143,7 @@ internal fun PostsPreferencesPopover(
       PostsPreferencesContent(
         postsType = postsType,
         postsSortOrder = postsSortOrder,
-        balanceFeedsByWebsite = balanceFeedsByWebsite,
         onApply = onApply,
-        onBalanceFeedsByWebsiteChange = onBalanceFeedsByWebsiteChange,
       )
     }
   }
@@ -163,9 +153,7 @@ internal fun PostsPreferencesPopover(
 private fun PostsPreferencesContent(
   postsType: PostsType,
   postsSortOrder: PostsSortOrder,
-  balanceFeedsByWebsite: Boolean,
   onApply: (PostsType, PostsSortOrder) -> Unit,
-  onBalanceFeedsByWebsiteChange: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var selectedPostsType by remember(postsType) { mutableStateOf(postsType) }
@@ -337,17 +325,6 @@ private fun PostsPreferencesContent(
         applySort()
       },
     )
-
-    if (isBalanced) {
-      Spacer(Modifier.height(16.dp))
-
-      PreferenceSwitch(
-        title = stringResource(Res.string.postsGroupByWebsite),
-        subtitle = stringResource(Res.string.postsGroupByWebsiteDescription),
-        checked = balanceFeedsByWebsite,
-        onCheckedChange = onBalanceFeedsByWebsiteChange,
-      )
-    }
   }
 }
 

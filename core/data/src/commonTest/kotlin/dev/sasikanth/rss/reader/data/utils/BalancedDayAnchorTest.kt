@@ -34,7 +34,7 @@ class BalancedDayAnchorTest {
 
     val anchor = balancedDayAnchor(now = now, timeZone = timeZone)
 
-    assertEquals(Instant.parse("2026-12-13T23:00:00Z") - 10_000.days, anchor)
+    assertEquals(Instant.parse("2026-12-13T23:00:00Z") - 1_000_000.days, anchor)
   }
 
   @Test
@@ -74,5 +74,10 @@ class BalancedDayAnchorTest {
 
     assertTrue(past < Instant.parse("1900-01-01T00:00:00Z"))
     assertTrue(future > Instant.parse("3000-01-01T00:00:00Z"))
+  }
+
+  @Test
+  fun anchorIsOlderThanPostsWithoutAUsableDate() {
+    assertTrue(balancedDayAnchor() < Instant.parse("0001-01-01T00:00:00Z"))
   }
 }

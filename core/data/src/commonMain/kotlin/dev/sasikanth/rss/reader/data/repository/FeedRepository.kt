@@ -35,7 +35,6 @@ import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.ReadOnlyQueryPagingSource
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
-import dev.sasikanth.rss.reader.data.utils.websiteHostOf
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
@@ -348,11 +347,6 @@ class FeedRepository(
         lastSuccessfulFetchAt = fetchedAt,
         id = feedId,
       )
-      feedQueries.updateWebsiteHost(
-        websiteHost = websiteHostOf(homepageLink),
-        id = feedId,
-        homepageLink = homepageLink,
-      )
     }
   }
 
@@ -450,7 +444,6 @@ class FeedRepository(
     lastFetchErrorType: String?,
     lastFetchErrorMessage: String?,
     isPaused: Boolean,
-    @Suppress("UNUSED_PARAMETER") websiteHost: String?,
     etag: String?,
     lastModified: String?,
     retryAfter: Instant?,

@@ -116,6 +116,17 @@ class PostRepository(
     }
   }
 
+  /** A single feed has nothing to rotate through, so Balanced is the same as the cheaper Latest. */
+  private fun effectiveSortOrder(
+    postsSortOrder: PostsSortOrder,
+    activeSourceIds: List<String>,
+  ): PostsSortOrder =
+    if (postsSortOrder == PostsSortOrder.Balanced && activeSourceIds.size == 1) {
+      PostsSortOrder.Latest
+    } else {
+      postsSortOrder
+    }
+
   fun allPosts(
     activeSourceIds: List<String>,
     postsSortOrder: PostsSortOrder,
@@ -123,14 +134,13 @@ class PostRepository(
     after: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): PagingSource<Int, ResolvedPost> {
+    val sortOrder = effectiveSortOrder(postsSortOrder, activeSourceIds)
     val isUnreadOnly = unreadOnly == true
     val hasSessionPostIds = if (sessionPostIds.isNotEmpty()) 1L else 0L
     val balancedPosts = { limit: Long, offset: Long ->
       postQueries.allPostsBalanced(
         dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-        groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
         postsAfter = after,
         postsUpperBound = postsUpperBound,
         isSourceIdsEmpty = activeSourceIds.isEmpty(),
@@ -169,7 +179,7 @@ class PostRepository(
           val useDirectUnreadQuery =
             sessionPostIds.isEmpty() && !postQueries.hasUnreadSessionPosts().executeAsOne()
           if (useDirectUnreadQuery) {
-            when (postsSortOrder) {
+            when (sortOrder) {
               PostsSortOrder.Latest ->
                 postQueries.unreadPostsLatestDirect(
                   postsAfter = after,
@@ -213,7 +223,7 @@ class PostRepository(
               PostsSortOrder.Balanced -> balancedPosts(limit, offset)
             }
           } else {
-            when (postsSortOrder) {
+            when (sortOrder) {
               PostsSortOrder.Latest ->
                 postQueries.unreadPostsLatest(
                   postsAfter = after,
@@ -266,7 +276,7 @@ class PostRepository(
             }
           }
         } else {
-          when (postsSortOrder) {
+          when (sortOrder) {
             PostsSortOrder.Latest ->
               postQueries.allPostsLatest(
                 postsAfter = after,
@@ -331,7 +341,6 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     limit: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): Flow<List<ResolvedPost>> {
     return featuredPostsQuery(
         activeSourceIds = activeSourceIds,
@@ -342,7 +351,6 @@ class PostRepository(
         postsUpperBound = postsUpperBound,
         limit = limit,
         sessionPostIds = sessionPostIds,
-        groupFeedsByWebsite = groupFeedsByWebsite,
       )
       .asFlow()
       .mapToList(dispatchersProvider.databaseRead)
@@ -357,7 +365,6 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     limit: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): List<ResolvedPost> {
     return withContext(dispatchersProvider.databaseRead) {
       featuredPostsQuery(
@@ -369,7 +376,6 @@ class PostRepository(
           postsUpperBound = postsUpperBound,
           limit = limit,
           sessionPostIds = sessionPostIds,
-          groupFeedsByWebsite = groupFeedsByWebsite,
         )
         .executeAsList()
     }
@@ -384,9 +390,9 @@ class PostRepository(
     postsUpperBound: Instant,
     limit: Long,
     sessionPostIds: List<String>,
-    groupFeedsByWebsite: Boolean,
   ): Query<ResolvedPost> {
-    return when (postsSortOrder) {
+    val sortOrder = effectiveSortOrder(postsSortOrder, activeSourceIds)
+    return when (sortOrder) {
       PostsSortOrder.Latest ->
         postQueries.featuredPostsLatest(
           featuredPostsAfter = featuredPostsAfter,
@@ -435,11 +441,11 @@ class PostRepository(
           sessionPostIds = sessionPostIds,
           mapper = ::mapToResolvedPost,
         )
-      PostsSortOrder.Balanced ->
+      PostsSortOrder.Balanced -> {
+        val dayAnchor = balancedDayAnchor()
         postQueries.featuredPostsBalanced(
-          dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-          featuredDayStart = balancedDayStart(featuredPostsAfter),
-          groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+          dayAnchor = dayAnchor.toEpochMilliseconds(),
+          featuredDayStart = balancedDayStart(featuredPostsAfter, dayAnchor),
           featuredPostsAfter = featuredPostsAfter,
           postsAfter = after,
           postsUpperBound = postsUpperBound,
@@ -450,6 +456,7 @@ class PostRepository(
           sessionPostIds = sessionPostIds,
           mapper = ::mapToResolvedPost,
         )
+      }
     }
   }
 
@@ -462,15 +469,15 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     numberOfFeaturedPosts: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): PagingSource<Int, ResolvedPost> {
+    val sortOrder = effectiveSortOrder(postsSortOrder, activeSourceIds)
     return ReadOnlyQueryPagingSource(
       countQuery =
-        if (postsSortOrder == PostsSortOrder.Balanced) {
+        if (sortOrder == PostsSortOrder.Balanced) {
+          val dayAnchor = balancedDayAnchor()
           postQueries.nonFeaturedPostsCountBalanced(
-            dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-            featuredDayStart = balancedDayStart(featuredPostsAfter),
-            groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+            dayAnchor = dayAnchor.toEpochMilliseconds(),
+            featuredDayStart = balancedDayStart(featuredPostsAfter, dayAnchor),
             featuredPostsAfter = featuredPostsAfter,
             postsAfter = after,
             postsUpperBound = postsUpperBound,
@@ -489,13 +496,13 @@ class PostRepository(
             sourceIds = activeSourceIds,
             unreadOnly = unreadOnly,
             numberOfFeaturedPosts = numberOfFeaturedPosts,
-            postsSortOrder = postsSortOrder.name,
+            postsSortOrder = sortOrder.name,
             sessionPostIds = sessionPostIds,
           )
         },
       context = dispatchersProvider.databaseRead,
       queryProvider = { limit, offset ->
-        when (postsSortOrder) {
+        when (sortOrder) {
           PostsSortOrder.Latest ->
             postQueries.nonFeaturedPostsLatest(
               featuredPostsAfter = featuredPostsAfter,
@@ -552,11 +559,10 @@ class PostRepository(
               sessionPostIds = sessionPostIds,
               mapper = ::mapToResolvedPost,
             )
-          PostsSortOrder.Balanced ->
+          PostsSortOrder.Balanced -> {
+            val dayAnchor = balancedDayAnchor()
             postQueries.nonFeaturedPostsBalanced(
-              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-              featuredDayStart = balancedDayStart(featuredPostsAfter).toEpochMilliseconds(),
-              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+              dayAnchor = dayAnchor.toEpochMilliseconds(),
               featuredPostsAfter = featuredPostsAfter,
               postsAfter = after,
               postsUpperBound = postsUpperBound,
@@ -569,6 +575,7 @@ class PostRepository(
               sessionPostIds = sessionPostIds,
               mapper = ::mapToResolvedPost,
             )
+          }
         }
       },
     )
@@ -583,8 +590,8 @@ class PostRepository(
     after: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): Int? {
+    val sortOrder = effectiveSortOrder(postsSortOrder, activeSourceIds)
     return withContext(dispatchersProvider.databaseRead) {
       val post =
         if (sourceId != null) {
@@ -594,7 +601,7 @@ class PostRepository(
         } ?: return@withContext null
 
       val query =
-        when (postsSortOrder) {
+        when (sortOrder) {
           PostsSortOrder.Latest ->
             postQueries.postPositionLatest(
               postId = postId,
@@ -643,11 +650,11 @@ class PostRepository(
               postCreatedAt = post.createdAt,
               sessionPostIds = sessionPostIds,
             )
-          PostsSortOrder.Balanced ->
+          PostsSortOrder.Balanced -> {
+            val dayAnchor = balancedDayAnchor()
             postQueries.postPositionBalanced(
-              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-              anchorDayStart = balancedDayStart(post.postDate),
-              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+              dayAnchor = dayAnchor.toEpochMilliseconds(),
+              anchorDayStart = balancedDayStart(post.postDate, dayAnchor),
               postId = postId,
               postSourceId = sourceId,
               isSourceIdsEmpty = activeSourceIds.isEmpty(),
@@ -657,6 +664,7 @@ class PostRepository(
               postsUpperBound = postsUpperBound,
               sessionPostIds = sessionPostIds,
             )
+          }
         }
 
       query.executeAsOneOrNull()?.toInt()
@@ -674,8 +682,8 @@ class PostRepository(
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     numberOfFeaturedPosts: Long = Constants.NUMBER_OF_FEATURED_POSTS,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): Int? {
+    val sortOrder = effectiveSortOrder(postsSortOrder, activeSourceIds)
     return withContext(dispatchersProvider.databaseRead) {
       val post =
         if (sourceId != null) {
@@ -685,7 +693,7 @@ class PostRepository(
         } ?: return@withContext null
 
       val query =
-        when (postsSortOrder) {
+        when (sortOrder) {
           PostsSortOrder.Latest ->
             postQueries.nonFeaturedPostPositionLatest(
               postId = postId,
@@ -742,12 +750,13 @@ class PostRepository(
               postCreatedAt = post.createdAt,
               sessionPostIds = sessionPostIds,
             )
-          PostsSortOrder.Balanced ->
+          PostsSortOrder.Balanced -> {
+            val dayAnchor = balancedDayAnchor()
             postQueries.nonFeaturedPostPositionBalanced(
-              dayAnchor = balancedDayAnchor().toEpochMilliseconds(),
-              featuredDayStart = balancedDayStart(featuredPostsAfter).toEpochMilliseconds(),
-              anchorDayStart = balancedDayStart(post.postDate).toEpochMilliseconds(),
-              groupFeedsByWebsite = if (groupFeedsByWebsite) 1L else 0L,
+              dayAnchor = dayAnchor.toEpochMilliseconds(),
+              featuredDayStart =
+                balancedDayStart(featuredPostsAfter, dayAnchor).toEpochMilliseconds(),
+              anchorDayStart = balancedDayStart(post.postDate, dayAnchor).toEpochMilliseconds(),
               postId = postId,
               postSourceId = sourceId,
               featuredPostsAfter = featuredPostsAfter,
@@ -759,6 +768,7 @@ class PostRepository(
               unreadOnly = unreadOnly,
               sessionPostIds = sessionPostIds,
             )
+          }
         }
 
       query.executeAsOneOrNull()?.toInt()
@@ -896,7 +906,6 @@ class PostRepository(
     featuredPosts: List<PostKey> = emptyList(),
     unreadOnly: Boolean? = null,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): Set<PostKey> =
     postReadStateStore.markPostsAboveAsRead(
       postId,
@@ -910,7 +919,6 @@ class PostRepository(
       featuredPosts,
       unreadOnly = unreadOnly,
       sessionPostIds = sessionPostIds,
-      groupFeedsByWebsite = groupFeedsByWebsite,
     )
 
   suspend fun markPostsBelowAsRead(
@@ -925,7 +933,6 @@ class PostRepository(
     featuredPosts: List<PostKey> = emptyList(),
     unreadOnly: Boolean? = null,
     sessionPostIds: List<String> = emptyList(),
-    groupFeedsByWebsite: Boolean = false,
   ): Set<PostKey> =
     postReadStateStore.markPostsBelowAsRead(
       postId,
@@ -939,7 +946,6 @@ class PostRepository(
       featuredPosts,
       unreadOnly = unreadOnly,
       sessionPostIds = sessionPostIds,
-      groupFeedsByWebsite = groupFeedsByWebsite,
     )
 
   suspend fun searchAuthors(

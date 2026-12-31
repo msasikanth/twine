@@ -260,8 +260,6 @@ class HomeViewModel(
       HomeEvent.LoadNewArticlesClick -> loadNewArticles()
       is HomeEvent.OnPostsSortFilterApplied -> onPostsSortFilterApplied(event)
       is HomeEvent.ShowPostsSortFilter -> showPostsSortFilter(event.show)
-      is HomeEvent.OnBalanceFeedsByWebsiteChanged ->
-        viewModelScope.launch { settingsRepository.toggleBalanceFeedsByWebsite(event.value) }
       is HomeEvent.OnPostClicked -> onPostClicked(event.post)
       is HomeEvent.UpdateAudioSeekForwardDuration -> updateAudioSeekForwardDuration(event.duration)
       is HomeEvent.UpdateAudioSeekBackwardDuration ->
@@ -460,10 +458,6 @@ class HomeViewModel(
     settingsRepository.confirmMarkAllAsRead
       .distinctUntilChanged()
       .onEach { confirm -> state.update { it.copy(confirmMarkAllAsRead = confirm) } }
-      .launchIn(viewModelScope)
-
-    settingsRepository.balanceFeedsByWebsite
-      .onEach { value -> state.update { it.copy(balanceFeedsByWebsite = value) } }
       .launchIn(viewModelScope)
 
     combine(

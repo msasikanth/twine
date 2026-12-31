@@ -27,7 +27,6 @@ import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.sync.ReadPostSyncEntity
 import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
-import dev.sasikanth.rss.reader.data.utils.websiteHostOf
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlin.time.Clock
@@ -259,11 +258,6 @@ class SyncRepository(
             coverArtUrl = feed.coverArtUrl,
             isPaused = feed.isPaused,
           )
-          feedQueries.updateWebsiteHost(
-            websiteHost = websiteHostOf(feed.homepageLink),
-            id = feed.id,
-            homepageLink = feed.homepageLink,
-          )
         }
       }
     }
@@ -297,7 +291,6 @@ class SyncRepository(
     lastFetchErrorType: String?,
     lastFetchErrorMessage: String?,
     isPaused: Boolean,
-    @Suppress("UNUSED_PARAMETER") websiteHost: String?,
     etag: String?,
     lastModified: String?,
     retryAfter: Instant?,

@@ -31,7 +31,6 @@ import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.data.utils.formatAuthorsForSearchIndex
 import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
 import dev.sasikanth.rss.reader.data.utils.syncPostAuthors
-import dev.sasikanth.rss.reader.data.utils.websiteHostOf
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlin.time.Clock
@@ -99,11 +98,6 @@ internal class FeedPostIngestionStore(
           coverArtUrl = feedPayload.coverArtUrl,
           lastFetchAttemptAt = fetchedAt,
           lastSuccessfulFetchAt = fetchedAt,
-        )
-        feedQueries.updateWebsiteHost(
-          websiteHost = websiteHostOf(feedPayload.homepageLink),
-          id = finalFeedId,
-          homepageLink = feedPayload.homepageLink,
         )
       }
     }
