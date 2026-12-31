@@ -20,7 +20,6 @@ package dev.sasikanth.rss.reader.home.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Scaffold
@@ -600,6 +599,7 @@ private fun HomeContent(
         scaffoldPadding.calculateBottomPadding() +
           collapsedBottomBarHeight +
           (if (isEInkMode) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp) +
+          (if (isEInkMode && showNowPlayingTrack) 12.dp else 0.dp) +
           if (collapsedBottomBarHeight > 0.dp) floatingBottomBarExtraPadding else 0.dp
       val homeTopBarHeightPx = remember { mutableIntStateOf(0) }
 
@@ -716,11 +716,17 @@ private fun HomeContent(
         )
 
       val eInkPaginationBarHeight =
-        if (isEInkMode && (postsListState.canScrollBackward || postsListState.canScrollForward)) {
+        if (
+          isEInkMode &&
+            !isPlayerPanelExpanded &&
+            (postsListState.canScrollBackward || postsListState.canScrollForward)
+        ) {
           E_INK_LIST_PAGINATION_BAR_HEIGHT + 1.dp
         } else {
           0.dp
         }
+      val nowPlayingPaginationGap =
+        if (eInkPaginationBarHeight > 0.dp && showNowPlayingTrack) 12.dp else 0.dp
 
       HomeBottomOverlay(
         overlayState =
@@ -731,9 +737,11 @@ private fun HomeContent(
             showNowPlaying = showNowPlaying,
             hasActiveTrack = hasActiveTrack,
             playerPanelMode = playerPanelMode,
-            collapsedBottomBarHeight = collapsedBottomBarHeight + eInkPaginationBarHeight,
+            collapsedBottomBarHeight =
+              collapsedBottomBarHeight + eInkPaginationBarHeight + nowPlayingPaginationGap,
             floatingBottomBarExtraPadding = floatingBottomBarExtraPadding,
             overriddenDarkColorScheme = overriddenDarkColorScheme,
+            eInkPaginationBarHeight = eInkPaginationBarHeight,
           ),
         snackbarHostState = snackbarHostState,
         bottomBarScrollState = bottomBarScrollState,
@@ -757,23 +765,18 @@ private fun HomeContent(
       )
 
       if (isEInkMode && !isPlayerPanelExpanded) {
-        val paginationBottomPadding =
-          if (showNowPlayingTrack) {
-            scaffoldPadding.calculateBottomPadding() + NOW_PLAYING_BOTTOM_BAR_HEIGHT
-          } else {
-            0.dp
-          }
+        val nowPlayingClearance =
+          if (showNowPlayingTrack) NOW_PLAYING_BOTTOM_BAR_HEIGHT + 12.dp else 0.dp
         val extraBottomInsetPx =
-          remember(paginationBottomPadding, density) {
-            with(density) { paginationBottomPadding.roundToPx() }
+          remember(nowPlayingClearance, density) {
+            with(density) { nowPlayingClearance.roundToPx() }
           }
         EInkListPaginationBar(
           listState = postsListState,
-          includeNavigationBarInset = !showNowPlayingTrack,
+          includeNavigationBarInset = true,
           topInsetPx = { homeTopBarHeightPx.intValue },
           extraBottomInsetPx = { extraBottomInsetPx },
-          modifier =
-            Modifier.align(Alignment.BottomCenter).padding(bottom = paginationBottomPadding),
+          modifier = Modifier.align(Alignment.BottomCenter),
         )
       }
     }

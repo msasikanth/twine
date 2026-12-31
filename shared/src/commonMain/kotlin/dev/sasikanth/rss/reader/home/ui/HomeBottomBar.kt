@@ -174,6 +174,7 @@ internal fun HomeBottomOverlay(
       panelMode = overlayState.playerPanelMode,
       onPanelModeChange = actions.onPanelModeChange,
       overriddenDarkColorScheme = overlayState.overriddenDarkColorScheme,
+      eInkPaginationBarHeight = overlayState.eInkPaginationBarHeight,
       feedsStateFlow = feedsStateFlow,
       onSourceClick = actions.onSourceClick,
       onHomeSelect = actions.onHomeSelect,
@@ -194,6 +195,7 @@ internal fun HomeBottomBar(
   panelMode: HomePlayerPanelMode,
   onPanelModeChange: (HomePlayerPanelMode) -> Unit,
   overriddenDarkColorScheme: AppColorScheme?,
+  eInkPaginationBarHeight: Dp,
   feedsStateFlow: StateFlow<FeedsState>,
   onSourceClick: (Source) -> Unit,
   onHomeSelect: () -> Unit,
@@ -205,8 +207,11 @@ internal fun HomeBottomBar(
   modifier: Modifier = Modifier,
 ) {
   val isFloatingPane = LocalIsFloatingPane.current
+  val isVisible = canShowBottomBar || (showNowPlaying && hasActiveTrack)
+  val isExpanded = showNowPlaying && hasActiveTrack && panelMode != HomePlayerPanelMode.Collapsed
   val scaffoldBottomPadding =
     when {
+      !isExpanded && eInkPaginationBarHeight > 0.dp -> eInkPaginationBarHeight + 12.dp
       isFloatingPane -> LocalFloatingPaneBottomBarPadding.current
       platform == Platform.Desktop -> 16.dp
       else -> 0.dp
@@ -214,8 +219,6 @@ internal fun HomeBottomBar(
 
   val bottomBarModifier =
     remember(scaffoldBottomPadding) { Modifier.padding(bottom = scaffoldBottomPadding) }
-  val isVisible = canShowBottomBar || (showNowPlaying && hasActiveTrack)
-  val isExpanded = showNowPlaying && hasActiveTrack && panelMode != HomePlayerPanelMode.Collapsed
   val isBottomBarExpanded by
     remember(bottomBarScrollState) {
       derivedStateOf { bottomBarScrollState.state.collapsedFraction < 0.05f }
@@ -531,6 +534,7 @@ internal data class HomeBottomOverlayState(
   val collapsedBottomBarHeight: Dp,
   val floatingBottomBarExtraPadding: Dp,
   val overriddenDarkColorScheme: AppColorScheme?,
+  val eInkPaginationBarHeight: Dp = 0.dp,
 )
 
 @Immutable
