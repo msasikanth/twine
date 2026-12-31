@@ -75,6 +75,15 @@ VALUES (:id, :feedContent, :feedContentLen, :createdAt, :feedContentReadingTime,
 ON CONFLICT (id) DO UPDATE SET
   articleContentUnavailable = CASE WHEN postContent.articleContent IS NULL THEN 1 ELSE 0 END;
 
+invalidateArticleContent:
+INSERT INTO postContent (id, feedContent, feedContentLen, createdAt, feedContentReadingTime, articleContentUnavailable)
+VALUES (:id, :feedContent, :feedContentLen, :createdAt, :feedContentReadingTime, 1)
+ON CONFLICT (id) DO UPDATE SET
+  articleContent = NULL,
+  articleContentReadingTime = NULL,
+  articleContentUnavailable = 1,
+  searchIndexVersion = CASE WHEN postContent.articleContent IS NOT NULL THEN 0 ELSE postContent.searchIndexVersion END;
+
 deleteAll:
 DELETE FROM postContent;
 
