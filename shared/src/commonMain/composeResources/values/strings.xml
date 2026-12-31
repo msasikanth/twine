@@ -1028,9 +1028,7 @@
 
   <string name="settingsEInkThemeLabel">Paper</string>
   <string name="settingsEInkModeTitle">Paper mode</string>
-  <string name="settingsEInkModeSubtitle">High-contrast layout with pages and reduced motion</string>
-  <string name="settingsEInkPageControlsTitle">Page controls</string>
-  <string name="settingsEInkPageControlsSubtitle">Previous and next page buttons on article lists</string>
+  <string name="settingsEInkModeSubtitle">High-contrast layout with reduced motion</string>
   <string name="settingsEInkHalftoneImagesTitle">Halftone images</string>
   <string name="settingsEInkHalftoneOff">Off</string>
   <string name="settingsEInkHalftoneMonochrome">Monochrome</string>
@@ -1039,7 +1037,5 @@
   <string name="commandToggleFocusReading">Toggle focus reading</string>
   <string name="eInkLoading">Loading…</string>
   <string name="eInkSyncing">Syncing…</string>
-  <string name="eInkPreviousPage">Previous page</string>
-  <string name="eInkNextPage">Next page</string>
   <string name="eInkRefresh">Refresh</string>
 </resources>

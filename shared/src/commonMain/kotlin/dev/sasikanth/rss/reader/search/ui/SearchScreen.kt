@@ -75,8 +75,6 @@ import androidx.paging.compose.itemKey
 import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
-import dev.sasikanth.rss.reader.components.EInkListPaginationBar
-import dev.sasikanth.rss.reader.components.E_INK_LIST_PAGINATION_BAR_HEIGHT
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.TranslucentButton
@@ -439,9 +437,7 @@ private fun SearchContent(
     },
     content = { padding ->
       val scrollbarHoverState = rememberScrollbarHoverState()
-      val eInkMode = LocalEInkMode.current
-      val isEInkMode = eInkMode.enabled
-      val showEInkPaginationBar = isEInkMode && eInkMode.showListPaginationBar
+      val isEInkMode = LocalEInkMode.current.enabled
 
       Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
         LaunchedEffect(state.activeSearch) {
@@ -524,10 +520,7 @@ private fun SearchContent(
               contentPadding =
                 PaddingValues(
                   end = DesktopScrollbarContentEndPadding,
-                  bottom =
-                    padding.calculateBottomPadding() +
-                      80.dp +
-                      if (showEInkPaginationBar) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp,
+                  bottom = padding.calculateBottomPadding() + 80.dp,
                 ),
               state = listState,
             ) {
@@ -599,21 +592,11 @@ private fun SearchContent(
               modifier =
                 Modifier.padding(
                   end = padding.calculateEndPadding(layoutDirection) + 16.dp,
-                  bottom =
-                    padding.calculateBottomPadding() +
-                      16.dp +
-                      if (showEInkPaginationBar) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp,
+                  bottom = padding.calculateBottomPadding() + 16.dp,
                 ),
               onLoadNewArticlesClick = {},
             ) {
               if (isEInkMode) listState.scrollToItem(0) else listState.animateScrollToItem(0)
-            }
-
-            if (showEInkPaginationBar) {
-              EInkListPaginationBar(
-                listState = listState,
-                modifier = Modifier.align(Alignment.BottomCenter),
-              )
             }
 
             VerticalScrollbar(

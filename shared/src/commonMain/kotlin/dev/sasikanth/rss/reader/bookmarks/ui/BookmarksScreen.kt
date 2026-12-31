@@ -59,8 +59,6 @@ import dev.sasikanth.rss.reader.bookmarks.BookmarksEvent
 import dev.sasikanth.rss.reader.bookmarks.BookmarksState
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
-import dev.sasikanth.rss.reader.components.EInkListPaginationBar
-import dev.sasikanth.rss.reader.components.E_INK_LIST_PAGINATION_BAR_HEIGHT
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
@@ -147,9 +145,7 @@ private fun BookmarksContent(
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
-  val eInkMode = LocalEInkMode.current
-  val isEInkMode = eInkMode.enabled
-  val showEInkPaginationBar = isEInkMode && eInkMode.showListPaginationBar
+  val isEInkMode = LocalEInkMode.current.enabled
   val exitController = remember { PostListExitController() }
 
   val currentDispatch by rememberUpdatedState(dispatch)
@@ -259,10 +255,7 @@ private fun BookmarksContent(
               contentPadding =
                 PaddingValues(
                   end = DesktopScrollbarContentEndPadding,
-                  bottom =
-                    padding.calculateBottomPadding() +
-                      80.dp +
-                      if (showEInkPaginationBar) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp,
+                  bottom = padding.calculateBottomPadding() + 80.dp,
                 ),
               state = listState,
             ) {
@@ -311,21 +304,11 @@ private fun BookmarksContent(
               modifier =
                 Modifier.padding(
                   end = padding.calculateEndPadding(layoutDirection) + 16.dp,
-                  bottom =
-                    padding.calculateBottomPadding() +
-                      16.dp +
-                      if (showEInkPaginationBar) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp,
+                  bottom = padding.calculateBottomPadding() + 16.dp,
                 ),
               onLoadNewArticlesClick = {},
             ) {
               if (isEInkMode) listState.scrollToItem(0) else listState.animateScrollToItem(0)
-            }
-
-            if (showEInkPaginationBar) {
-              EInkListPaginationBar(
-                listState = listState,
-                modifier = Modifier.align(Alignment.BottomCenter),
-              )
             }
 
             VerticalScrollbar(

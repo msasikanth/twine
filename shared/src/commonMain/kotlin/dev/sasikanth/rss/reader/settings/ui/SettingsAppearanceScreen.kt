@@ -118,8 +118,6 @@ import twine.shared.generated.resources.settingsAmoledTitle
 import twine.shared.generated.resources.settingsAppearanceAndLayout
 import twine.shared.generated.resources.settingsEInkModeSubtitle
 import twine.shared.generated.resources.settingsEInkModeTitle
-import twine.shared.generated.resources.settingsEInkPageControlsSubtitle
-import twine.shared.generated.resources.settingsEInkPageControlsTitle
 import twine.shared.generated.resources.settingsEInkThemeLabel
 import twine.shared.generated.resources.settingsHeaderHomeAndNavigation
 import twine.shared.generated.resources.settingsHeaderTheme
@@ -285,17 +283,6 @@ internal fun SettingsAppearanceContent(
               checked = state.eInkModeEnabled,
               onValueChange = { dispatch(SettingsEvent.ToggleEInkMode(it)) },
             )
-          }
-
-          if (state.eInkModeEnabled) {
-            item(key = "e-ink-page-controls", contentType = "switch") {
-              SettingsSwitchItem(
-                title = stringResource(Res.string.settingsEInkPageControlsTitle),
-                subtitle = stringResource(Res.string.settingsEInkPageControlsSubtitle),
-                checked = state.eInkListPaginationBarEnabled,
-                onValueChange = { dispatch(SettingsEvent.ToggleEInkListPaginationBar(it)) },
-              )
-            }
           }
 
           if (state.eInkModeEnabled && isHalftoneImageShaderSupported) {
