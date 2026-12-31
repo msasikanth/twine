@@ -135,9 +135,26 @@ fun SafeMarkdownText(
   node: ASTNode,
   modifier: Modifier = Modifier,
   style: TextStyle = LocalMarkdownTypography.current.text,
+  applyFocusReading: Boolean = false,
 ) {
   val annotated = remember(content) { AnnotatedString(content) }
-  SafeMarkdownText(annotated, node, modifier, style, sourceContent = content)
+  val focusReading = LocalFocusReading.current
+  val markdownTextColor = LocalMarkdownColors.current.text
+  val focusTailColor =
+    if (applyFocusReading && focusReading.enabled && focusReading.dimTail) {
+      markdownTextColor.copy(alpha = FOCUS_READING_TAIL_ALPHA)
+    } else {
+      Color.Unspecified
+    }
+  val displayText =
+    remember(annotated, applyFocusReading, focusReading.enabled, focusTailColor) {
+      if (applyFocusReading && focusReading.enabled) {
+        annotated.applyFocusReading(focusTailColor)
+      } else {
+        annotated
+      }
+    }
+  SafeMarkdownText(displayText, node, modifier, style, sourceContent = content)
 }
 
 @Composable

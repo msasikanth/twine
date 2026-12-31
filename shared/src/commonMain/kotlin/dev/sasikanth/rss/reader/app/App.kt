@@ -382,6 +382,7 @@ fun App(
               readerFont = appState.readerFont,
               fontScaleFactor = appState.readerFontScaleFactor,
               lineHeightScaleFactor = appState.readerLineHeightScaleFactor,
+              focusReadingEnabled = appState.readerFocusReadingEnabled,
             )
           )
         val rootWashDimState = rememberContentWashDimState()
@@ -534,6 +535,7 @@ fun App(
               collapseReaderPane = { isReaderPaneExpanded.value = false },
               cycleThemeMode = appViewModel::cycleThemeMode,
               toggleEInkMode = appViewModel::toggleEInkMode,
+              toggleFocusReading = appViewModel::toggleReaderFocusReading,
               seekAudio = { forward ->
                 appViewModel.seekAudio(audioPlayer = audioPlayer, forward = forward)
               },

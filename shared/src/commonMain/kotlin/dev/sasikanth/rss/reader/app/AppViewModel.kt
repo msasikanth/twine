@@ -132,6 +132,7 @@ class AppViewModel(
           settingsRepository.readerFontStyle,
           settingsRepository.readerFontScaleFactor,
           settingsRepository.readerLineHeightScaleFactor,
+          settingsRepository.readerFocusReading,
           ::ReaderAppearanceSettings,
         ),
       ) { appearanceSettings, (appFontScaleFactor, showReaderView, blockImages), readerAppearance ->
@@ -147,6 +148,7 @@ class AppViewModel(
             readerFont = readerAppearance.readerFont,
             readerFontScaleFactor = readerAppearance.fontScaleFactor,
             readerLineHeightScaleFactor = readerAppearance.lineHeightScaleFactor,
+            readerFocusReadingEnabled = readerAppearance.focusReadingEnabled,
           )
         }
       }
@@ -215,6 +217,13 @@ class AppViewModel(
     viewModelScope.launch {
       val current = settingsRepository.eInkModeEnabled.first()
       settingsRepository.toggleEInkMode(!current)
+    }
+  }
+
+  fun toggleReaderFocusReading() {
+    viewModelScope.launch {
+      val current = settingsRepository.readerFocusReading.first()
+      settingsRepository.toggleReaderFocusReading(!current)
     }
   }
 
@@ -434,6 +443,7 @@ private data class ReaderAppearanceSettings(
   val readerFont: AppFont?,
   val fontScaleFactor: Float,
   val lineHeightScaleFactor: Float,
+  val focusReadingEnabled: Boolean,
 )
 
 internal suspend fun shouldTriggerLaunchSync(

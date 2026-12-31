@@ -17,6 +17,7 @@
 
 package dev.sasikanth.rss.reader.reader.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ import dev.sasikanth.rss.reader.components.FontScaleSlider
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.LocalPreviewSystemDynamicColorScheme
 import dev.sasikanth.rss.reader.components.Slider
+import dev.sasikanth.rss.reader.components.Switch
 import dev.sasikanth.rss.reader.components.ThemeVariantIconButton
 import dev.sasikanth.rss.reader.components.TypefacePickerRow
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
@@ -62,6 +64,7 @@ import dev.sasikanth.rss.reader.resources.icons.CustomTypography
 import dev.sasikanth.rss.reader.resources.icons.FormatLineSpacing
 import dev.sasikanth.rss.reader.resources.icons.Palette
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.Visibility
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalEInkMode
@@ -73,6 +76,7 @@ import dev.sasikanth.rss.reader.utils.scrollOnMouseWheel
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.readerCustomisationsFocusReading
 import twine.shared.generated.resources.readerCustomisationsTypeface
 import twine.shared.generated.resources.themeVariantColorScheme
 
@@ -186,6 +190,43 @@ internal fun ReaderCustomizationsContent(
       defaultValue = state.fontLineHeightFactor,
       onValueChange = actions.onFontLineHeightFactorChange,
     )
+
+    FocusReadingToggleRow(
+      checked = state.focusReadingEnabled,
+      onCheckedChange = actions.onFocusReadingChange,
+    )
+  }
+}
+
+@Composable
+private fun FocusReadingToggleRow(
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .clickable { onCheckedChange(!checked) }
+        .padding(horizontal = 28.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Icon(
+      modifier = Modifier.requiredSize(20.dp),
+      imageVector = TwineIcons.Visibility,
+      contentDescription = null,
+      tint = AppTheme.colorScheme.onSurface,
+    )
+
+    Text(
+      text = stringResource(Res.string.readerCustomisationsFocusReading),
+      style = MaterialTheme.typography.titleMedium,
+      color = AppTheme.colorScheme.onSurface,
+      modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+    )
+
+    Switch(checked = checked, onCheckedChange = onCheckedChange)
   }
 }
 
@@ -314,6 +355,7 @@ private fun ReaderCustomizationsThemePickerPreview() {
             selectedThemeVariant = ThemeVariant.Dynamic,
             fontScaleFactor = 1f,
             fontLineHeightFactor = 1.2f,
+            focusReadingEnabled = false,
             isSubscribed = false,
           ),
         actions =
@@ -322,6 +364,7 @@ private fun ReaderCustomizationsThemePickerPreview() {
             onThemeVariantChange = {},
             onFontScaleFactorChange = {},
             onFontLineHeightFactorChange = {},
+            onFocusReadingChange = {},
           ),
         isParentThemeDark = true,
         availableVariants = ThemeVariant.entries,

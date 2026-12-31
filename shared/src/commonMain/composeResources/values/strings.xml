@@ -341,6 +341,7 @@
   <string name="twinePremiumDesc">Go Premium: Unlock everything and fuel future development.</string>
   <string name="twinePremiumSubscribedDesc">You are subscribed to Twine premium.\nThanks for supporting ❤️</string>
   <string name="readerCustomisationsTypeface">Typeface</string>
+  <string name="readerCustomisationsFocusReading">Focus reading</string>
   <string name="themeVariantColorScheme">Color scheme</string>
   <string name="themeVariantDynamic">Content</string>
   <string name="themeVariantSystemDynamic">System</string>
@@ -1035,6 +1036,7 @@
   <string name="settingsEInkTapToPageTitle">Tap to turn pages</string>
   <string name="settingsEInkTapToPageSubtitle">Tap left or right edges to turn pages, center to toggle bars</string>
   <string name="commandToggleEInkMode">Toggle E-Ink mode</string>
+  <string name="commandToggleFocusReading">Toggle Focus reading</string>
   <string name="eInkLoading">Loading…</string>
   <string name="eInkSyncing">Syncing…</string>
   <string name="eInkPreviousPage">Previous page</string>

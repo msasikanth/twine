@@ -24,6 +24,7 @@ Compose:
       - LocalEdgeFadeWindowInsets
       - LocalEInkMode
       - LocalFloatingPaneBottomBarPadding
+      - LocalFocusReading
       - LocalHasPointer
       - LocalImageDownloader
       - LocalImageSharedElementScopeKey

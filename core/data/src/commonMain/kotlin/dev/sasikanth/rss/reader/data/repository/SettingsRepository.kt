@@ -84,6 +84,7 @@ class SettingsRepository(
   private val readerFontScaleFactorKey = floatPreferencesKey("reader_font_scale")
   private val readerLineHeightScaleFactorKey = floatPreferencesKey("reader_line_height_scale")
   private val readerFontStyleKey = stringPreferencesKey("reader_font_style")
+  private val readerFocusReadingKey = booleanPreferencesKey("reader_focus_reading")
   private val appFontStyleKey = stringPreferencesKey("app_font_style")
   private val appFontScaleFactorKey = floatPreferencesKey("app_font_scale")
   private val themeVariantKey = stringPreferencesKey("pref_theme_variant")
@@ -282,6 +283,11 @@ class SettingsRepository(
   val readerFontStyle: Flow<AppFont?> =
     dataStore.data
       .map { preferences -> mapToReaderFont(preferences[readerFontStyleKey]) }
+      .distinctUntilChanged()
+
+  val readerFocusReading: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[readerFocusReadingKey] ?: false }
       .distinctUntilChanged()
 
   val appFontStyle: Flow<AppFont> =
@@ -575,6 +581,10 @@ class SettingsRepository(
         preferences[readerFontStyleKey] = value.name
       }
     }
+  }
+
+  suspend fun toggleReaderFocusReading(value: Boolean) {
+    dataStore.edit { preferences -> preferences[readerFocusReadingKey] = value }
   }
 
   suspend fun updateAppFont(value: AppFont) {

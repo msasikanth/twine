@@ -65,6 +65,8 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.repository.AppFont
+import dev.sasikanth.rss.reader.markdown.FocusReadingStyle
+import dev.sasikanth.rss.reader.markdown.LocalFocusReading
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.platform.LocalVideoPlayer
 import dev.sasikanth.rss.reader.reader.ReaderContentType
@@ -170,6 +172,8 @@ internal fun ReaderScreen(
   val effectiveFontScaleFactor = fallbackAppearance?.fontScaleFactor ?: state.readerFontScaleFactor
   val effectiveLineHeightScaleFactor =
     fallbackAppearance?.lineHeightScaleFactor ?: state.readerLineHeightScaleFactor
+  val effectiveFocusReadingEnabled =
+    fallbackAppearance?.focusReadingEnabled ?: state.readerFocusReadingEnabled
 
   val isParentThemeDark = AppTheme.isDark
   val eInkMode = LocalEInkMode.current
@@ -484,9 +488,15 @@ internal fun ReaderScreen(
           )
         }
 
+      val focusReadingStyle =
+        remember(effectiveFocusReadingEnabled, isEInkMode) {
+          FocusReadingStyle(enabled = effectiveFocusReadingEnabled, dimTail = !isEInkMode)
+        }
+
       CompositionLocalProvider(
         LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColorProvider,
         LocalReaderChromeController provides chromeController,
+        LocalFocusReading provides focusReadingStyle,
       ) {
         Scaffold(
           modifier =
@@ -741,6 +751,7 @@ internal fun ReaderScreen(
                       selectedThemeVariant = effectiveThemeVariant,
                       fontScaleFactor = effectiveFontScaleFactor,
                       fontLineHeightFactor = effectiveLineHeightScaleFactor,
+                      focusReadingEnabled = effectiveFocusReadingEnabled,
                       isSubscribed = state.isSubscribed,
                     ),
                 )

@@ -335,6 +335,7 @@ private fun rememberReaderMarkdownComponents(isDarkTheme: Boolean): MarkdownComp
           content = cm.node.safeUnescapedTextInNode(cm.content),
           node = cm.node,
           style = cm.typography.text,
+          applyFocusReading = true,
         )
       },
       heading1 = { cm ->

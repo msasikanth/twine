@@ -119,6 +119,7 @@ import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.Settings
 import dev.sasikanth.rss.reader.resources.icons.Stop
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
+import dev.sasikanth.rss.reader.resources.icons.Visibility
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
@@ -146,6 +147,7 @@ import twine.shared.generated.resources.commandSeekBackward
 import twine.shared.generated.resources.commandSeekForward
 import twine.shared.generated.resources.commandShowSidebar
 import twine.shared.generated.resources.commandToggleEInkMode
+import twine.shared.generated.resources.commandToggleFocusReading
 import twine.shared.generated.resources.commandToggleReadStatus
 import twine.shared.generated.resources.discoveryTitle
 import twine.shared.generated.resources.downloads
@@ -619,6 +621,7 @@ private fun rememberStaticCommandPaletteEntries(
     )
   val cycleThemeLabel = stringResource(Res.string.commandCycleTheme)
   val toggleEInkModeLabel = stringResource(Res.string.commandToggleEInkMode)
+  val toggleFocusReadingLabel = stringResource(Res.string.commandToggleFocusReading)
   val shortcutsLabel = stringResource(Res.string.keyboardShortcutsTitle)
   val playPauseLabel =
     stringResource(if (menuState.isAudioPlaying) Res.string.pause else Res.string.play)
@@ -655,6 +658,7 @@ private fun rememberStaticCommandPaletteEntries(
     toggleSidebarLabel,
     cycleThemeLabel,
     toggleEInkModeLabel,
+    toggleFocusReadingLabel,
     shortcutsLabel,
     playPauseLabel,
     seekBackwardLabel,
@@ -800,6 +804,14 @@ private fun rememberStaticCommandPaletteEntries(
           icon = TwineIcons.LightAndDarkMode,
           title = toggleEInkModeLabel,
           keywords = listOf("e-ink", "eink", "e-reader", "ereader", "paper", "animations", "motion"),
+        )
+      )
+      add(
+        CommandPaletteEntry.Action(
+          command = AppCommand.ToggleFocusReading,
+          icon = TwineIcons.Visibility,
+          title = toggleFocusReadingLabel,
+          keywords = listOf("focus", "reading", "bionic", "bold", "guide", "reader"),
         )
       )
       if (menuState.isReaderOpen) {
