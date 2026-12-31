@@ -17,6 +17,8 @@
 package dev.sasikanth.rss.reader.bookmarks.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +82,7 @@ import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
@@ -142,7 +145,9 @@ private fun BookmarksContent(
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
+  val isEInkMode = LocalEInkMode.current.enabled
   val exitController = remember { PostListExitController() }
+
   val currentDispatch by rememberUpdatedState(dispatch)
   val currentActiveReaderPostId by rememberUpdatedState(activeReaderPostId)
   val currentOnReaderExitDecision by rememberUpdatedState(onReaderExitDecision)
@@ -276,7 +281,7 @@ private fun BookmarksContent(
                     }
                   PostListItem(
                     modifier =
-                      Modifier.then(if (!isExiting) animatePostItem() else Modifier)
+                      Modifier.then(if (!isEInkMode && !isExiting) animatePostItem() else Modifier)
                         .postItemCollapse { exitController.progressOf(post.id) },
                     item = post,
                     actions = postActions,
@@ -303,7 +308,7 @@ private fun BookmarksContent(
                 ),
               onLoadNewArticlesClick = {},
             ) {
-              listState.animateScrollToItem(0)
+              if (isEInkMode) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             }
 
             VerticalScrollbar(
@@ -319,8 +324,10 @@ private fun BookmarksContent(
 
         AnimatedVisibility(
           visible = showEmptyState,
-          enter = lightEnterVertical(),
-          exit = fadeOut(animationSpec = FloatingExitEffectSpec),
+          enter = if (isEInkMode) EnterTransition.None else lightEnterVertical(),
+          exit =
+            if (isEInkMode) ExitTransition.None
+            else fadeOut(animationSpec = FloatingExitEffectSpec),
           modifier =
             Modifier.fillMaxSize()
               .padding(

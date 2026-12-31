@@ -80,6 +80,7 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
 import dev.sasikanth.rss.reader.utils.CollectItemTransition
@@ -155,8 +156,10 @@ internal fun HomeScreen(
   // Keyed to the window, not the pane, so the featured section stays hidden when this
   // screen is squeezed into a split's list pane.
   val rootSizeClass = LocalRootWindowSizeClass.current
+  val isEInkMode = LocalEInkMode.current.enabled
   val forceShowAllPosts =
-    shouldBlockImage ||
+    isEInkMode ||
+      shouldBlockImage ||
       state.homeViewMode == HomeViewMode.Expanded ||
       !isFeaturedSectionSupported(platform = platform, rootWindowSizeClass = rootSizeClass)
 
@@ -318,6 +321,8 @@ private fun HomeContent(
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
   val density = LocalDensity.current
+  val eInkMode = LocalEInkMode.current
+  val isEInkMode = eInkMode.enabled
   val dynamicColorState = LocalDynamicColorState.current
   val ambientBackdropController = LocalAppAmbientBackdropController.current
   val postsListState = rememberLazyListState()
@@ -395,7 +400,8 @@ private fun HomeContent(
   val isActiveSourceInPinnedSources =
     state.activeSource == null || state.activeSource.id in pinnedSourceIds
   val canShowBottomBar =
-    platform !is Platform.Desktop &&
+    !isEInkMode &&
+      platform !is Platform.Desktop &&
       !hasInlineNavigation &&
       state.showPinnedSources &&
       pinnedSourceIds.isNotEmpty() &&
@@ -609,6 +615,8 @@ private fun HomeContent(
             isDrawerOpen = paneContext.isDrawerOpen,
             onMenuClick = if (hasInlineNavigation) null else onMenuClick,
             onBackClick = onHomeSelected,
+            isSyncing = latestState.isSyncing,
+            onRefreshClick = { dispatch(HomeEvent.OnSwipeToRefresh) },
             onShowPostsSortFilter = { dispatch(HomeEvent.ShowPostsSortFilter(true)) },
             onApplyPostsSortFilter = { postsType, postsSortOrder ->
               dispatch(HomeEvent.OnPostsSortFilterApplied(postsType, postsSortOrder))

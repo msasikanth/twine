@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.reader.page.ui
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,6 +75,7 @@ import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
 import dev.sasikanth.rss.reader.resources.icons.OpenBrowser
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.rememberReaderBodyTransitionModifier
 import kotlin.math.abs
@@ -127,6 +129,7 @@ internal fun ArticleReaderPage(
     onDispose { currentOnScrollStateChanged(null) }
   }
   val density = LocalDensity.current
+  val isEInkMode = LocalEInkMode.current.enabled
   val fadeDistancePx = with(density) { READER_BACKDROP_SCROLL_FADE_DISTANCE.toPx() }
   val backdropVisibilityProvider =
     remember(listState, fadeDistancePx) {
@@ -400,7 +403,11 @@ internal fun ArticleReaderPage(
       isFindScrolling = true
       isProgrammaticScroll = true
       try {
-        listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+        listState.scrollToReaderIndex(
+          targetIndex = targetIndex,
+          idealTopOffsetPx = idealTopPx,
+          instant = isEInkMode,
+        )
       } finally {
         isProgrammaticScroll = false
         isFindScrolling = false
@@ -426,6 +433,7 @@ internal fun ArticleReaderPage(
         safeTopMarginPx = safeTopMarginPx,
         safeBottomMarginPx = safeBottomMarginPx,
         scrollTolerancePx = scrollTolerancePx,
+        instant = isEInkMode,
       )
     } finally {
       isProgrammaticScroll = false
@@ -444,7 +452,11 @@ internal fun ArticleReaderPage(
       isHighlightScrolling = true
       isProgrammaticScroll = true
       try {
-        listState.scrollToReaderIndex(targetIndex = targetIndex, idealTopOffsetPx = idealTopPx)
+        listState.scrollToReaderIndex(
+          targetIndex = targetIndex,
+          idealTopOffsetPx = idealTopPx,
+          instant = isEInkMode,
+        )
       } finally {
         isProgrammaticScroll = false
         isHighlightScrolling = false
@@ -480,6 +492,7 @@ internal fun ArticleReaderPage(
         safeTopMarginPx = safeTopMarginPx,
         safeBottomMarginPx = safeBottomMarginPx,
         scrollTolerancePx = scrollTolerancePx,
+        instant = isEInkMode,
       )
     } finally {
       isProgrammaticScroll = false
@@ -530,7 +543,8 @@ internal fun ArticleReaderPage(
       if (outsideComfortBand && abs(delta) > scrollTolerancePx) {
         isProgrammaticScroll = true
         try {
-          listState.animateScrollBy(delta, scrollAnimSpec)
+          if (isEInkMode) listState.scrollBy(delta)
+          else listState.animateScrollBy(delta, scrollAnimSpec)
         } finally {
           isProgrammaticScroll = false
         }
@@ -542,7 +556,11 @@ internal fun ArticleReaderPage(
     if (visibleItem == null) {
       isProgrammaticScroll = true
       try {
-        listState.animateScrollToItem(index = idx, scrollOffset = -idealTopPx.roundToInt())
+        if (isEInkMode) {
+          listState.scrollToItem(index = idx, scrollOffset = -idealTopPx.roundToInt())
+        } else {
+          listState.animateScrollToItem(index = idx, scrollOffset = -idealTopPx.roundToInt())
+        }
       } finally {
         isProgrammaticScroll = false
       }
@@ -553,7 +571,8 @@ internal fun ArticleReaderPage(
       if (abs(delta) > scrollTolerancePx) {
         isProgrammaticScroll = true
         try {
-          listState.animateScrollBy(delta, scrollAnimSpec)
+          if (isEInkMode) listState.scrollBy(delta)
+          else listState.animateScrollBy(delta, scrollAnimSpec)
         } finally {
           isProgrammaticScroll = false
         }

@@ -40,12 +40,18 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun rememberReaderChromeScrollState(): ReaderChromeScrollState {
+internal fun rememberReaderChromeScrollState(
+  initialVisible: Boolean = true
+): ReaderChromeScrollState {
   val density = LocalDensity.current
   val hideThresholdPx = with(density) { READER_CHROME_HIDE_SCROLL_THRESHOLD.toPx() }
   val showThresholdPx = with(density) { READER_CHROME_SHOW_SCROLL_THRESHOLD.toPx() }
-  return remember(hideThresholdPx, showThresholdPx) {
-    ReaderChromeScrollState(hideThresholdPx = hideThresholdPx, showThresholdPx = showThresholdPx)
+  return remember(hideThresholdPx, showThresholdPx, initialVisible) {
+    ReaderChromeScrollState(
+      hideThresholdPx = hideThresholdPx,
+      showThresholdPx = showThresholdPx,
+      initialVisible = initialVisible,
+    )
   }
 }
 
@@ -53,8 +59,9 @@ internal fun rememberReaderChromeScrollState(): ReaderChromeScrollState {
 internal class ReaderChromeScrollState(
   private val hideThresholdPx: Float,
   private val showThresholdPx: Float,
+  initialVisible: Boolean = true,
 ) {
-  var isChromeVisible by mutableStateOf(true)
+  var isChromeVisible by mutableStateOf(initialVisible)
     private set
 
   private var accumulatedDeltaPx: Float = 0f
@@ -96,6 +103,16 @@ internal class ReaderChromeScrollState(
 
   fun show() {
     isChromeVisible = true
+    accumulatedDeltaPx = 0f
+  }
+
+  fun hide() {
+    isChromeVisible = false
+    accumulatedDeltaPx = 0f
+  }
+
+  fun toggle() {
+    isChromeVisible = !isChromeVisible
     accumulatedDeltaPx = 0f
   }
 }

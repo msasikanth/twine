@@ -89,6 +89,7 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.horizontalStepTransform
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
@@ -204,6 +205,8 @@ internal fun HomeBottomBar(
   modifier: Modifier = Modifier,
 ) {
   val isFloatingPane = LocalIsFloatingPane.current
+  val isVisible = canShowBottomBar || (showNowPlaying && hasActiveTrack)
+  val isExpanded = showNowPlaying && hasActiveTrack && panelMode != HomePlayerPanelMode.Collapsed
   val scaffoldBottomPadding =
     when {
       isFloatingPane -> LocalFloatingPaneBottomBarPadding.current
@@ -213,8 +216,6 @@ internal fun HomeBottomBar(
 
   val bottomBarModifier =
     remember(scaffoldBottomPadding) { Modifier.padding(bottom = scaffoldBottomPadding) }
-  val isVisible = canShowBottomBar || (showNowPlaying && hasActiveTrack)
-  val isExpanded = showNowPlaying && hasActiveTrack && panelMode != HomePlayerPanelMode.Collapsed
   val isBottomBarExpanded by
     remember(bottomBarScrollState) {
       derivedStateOf { bottomBarScrollState.state.collapsedFraction < 0.05f }
@@ -401,26 +402,41 @@ internal fun rememberRevealTopOfList(
   onCaptureAnchor: () -> Unit,
 ): (Boolean) -> Unit {
   val coroutineScope = rememberCoroutineScope()
+  val isEInkMode = LocalEInkMode.current.enabled
   val currentFeaturedPosts by rememberUpdatedState(featuredPosts)
   val currentFeaturedPhaseOffset by rememberUpdatedState(featuredPhaseOffset)
   val currentRunProgrammaticScroll by rememberUpdatedState(runProgrammaticScroll)
   val currentOnResetAnchorToTop by rememberUpdatedState(onResetAnchorToTop)
   val currentOnCaptureAnchor by rememberUpdatedState(onCaptureAnchor)
-  return remember(coroutineScope, bottomBarScrollState, postsListState, featuredPostsPagerState) {
+  return remember(
+    coroutineScope,
+    bottomBarScrollState,
+    postsListState,
+    featuredPostsPagerState,
+    isEInkMode,
+  ) {
     { resetToTopFirst: Boolean ->
       if (resetToTopFirst) {
         currentOnResetAnchorToTop()
       }
       coroutineScope.launch {
         launch {
-          animate(initialValue = bottomBarScrollState.state.heightOffset, targetValue = 0f) {
-            value,
-            _ ->
-            bottomBarScrollState.state.heightOffset = value
+          if (isEInkMode) {
+            bottomBarScrollState.state.heightOffset = 0f
+          } else {
+            animate(initialValue = bottomBarScrollState.state.heightOffset, targetValue = 0f) {
+              value,
+              _ ->
+              bottomBarScrollState.state.heightOffset = value
+            }
           }
         }
         currentRunProgrammaticScroll {
-          postsListState.animateScrollToItem(0)
+          if (isEInkMode) {
+            postsListState.scrollToItem(0)
+          } else {
+            postsListState.animateScrollToItem(0)
+          }
           if (resetToTopFirst && currentFeaturedPosts.isNotEmpty()) {
             featuredPostsPagerState.scrollToPage(
               nearestFeaturedVirtualPage(

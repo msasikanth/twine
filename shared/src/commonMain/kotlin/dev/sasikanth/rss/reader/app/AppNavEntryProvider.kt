@@ -152,6 +152,7 @@ internal fun createAppEntryProvider(
     isFoldablePaneLayout = bindings.isFloatingPaneLayoutState,
     foldablePaneHostState = bindings.foldablePaneHostState,
     readerInitialAppearance = bindings.readerInitialAppearanceState,
+    isEInkMode = bindings.isEInkModeState,
     washDimState = bindings.rootWashDimState,
   )
 
@@ -200,7 +201,11 @@ internal fun createAppEntryProvider(
     navigator = bindings.navigator,
   )
 
-  imageViewerScreen(modifier = Modifier.fillMaxSize(), navigator = bindings.navigator)
+  imageViewerScreen(
+    modifier = Modifier.fillMaxSize(),
+    navigator = bindings.navigator,
+    isEInkMode = bindings.isEInkModeState,
+  )
 
   settingsAppearanceScreen(
     modifier = bindings.screenModifier,
@@ -374,5 +379,6 @@ internal class AppNavBindings(
   val foldablePaneHostState: FoldablePaneHostState,
   val mainCommandBridge: MainCommandBridge,
   val readerInitialAppearanceState: State<ReaderInitialAppearance>,
+  val isEInkModeState: State<Boolean>,
   val rootWashDimState: ContentWashDimState,
 )

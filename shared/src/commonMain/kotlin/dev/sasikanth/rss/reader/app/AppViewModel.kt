@@ -44,6 +44,7 @@ import dev.sasikanth.rss.reader.media.AudioPlayer
 import dev.sasikanth.rss.reader.platform.LinkHandler
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.ReaderScreenArgs.FromScreen
+import dev.sasikanth.rss.reader.ui.EInkModeState
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
@@ -131,6 +132,7 @@ class AppViewModel(
           settingsRepository.readerFontStyle,
           settingsRepository.readerFontScaleFactor,
           settingsRepository.readerLineHeightScaleFactor,
+          settingsRepository.readerFocusReading,
           ::ReaderAppearanceSettings,
         ),
       ) { appearanceSettings, (appFontScaleFactor, showReaderView, blockImages), readerAppearance ->
@@ -146,9 +148,18 @@ class AppViewModel(
             readerFont = readerAppearance.readerFont,
             readerFontScaleFactor = readerAppearance.fontScaleFactor,
             readerLineHeightScaleFactor = readerAppearance.lineHeightScaleFactor,
+            readerFocusReadingEnabled = readerAppearance.focusReadingEnabled,
           )
         }
       }
+      .launchIn(viewModelScope)
+
+    combine(
+        settingsRepository.eInkModeEnabled,
+        settingsRepository.eInkHalftoneStyle,
+        ::EInkModeState,
+      )
+      .onEach { eInkMode -> _state.update { it.copy(eInkMode = eInkMode) } }
       .launchIn(viewModelScope)
 
     if (appInfo.isDebugBuild) {
@@ -198,6 +209,20 @@ class AppViewModel(
           AppThemeMode.Dark -> AppThemeMode.Auto
         }
       settingsRepository.updateAppTheme(next)
+    }
+  }
+
+  fun toggleEInkMode() {
+    viewModelScope.launch {
+      val current = settingsRepository.eInkModeEnabled.first()
+      settingsRepository.toggleEInkMode(!current)
+    }
+  }
+
+  fun toggleReaderFocusReading() {
+    viewModelScope.launch {
+      val current = settingsRepository.readerFocusReading.first()
+      settingsRepository.toggleReaderFocusReading(!current)
     }
   }
 
@@ -417,6 +442,7 @@ private data class ReaderAppearanceSettings(
   val readerFont: AppFont?,
   val fontScaleFactor: Float,
   val lineHeightScaleFactor: Float,
+  val focusReadingEnabled: Boolean,
 )
 
 internal suspend fun shouldTriggerLaunchSync(

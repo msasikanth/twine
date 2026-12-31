@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
+import dev.sasikanth.rss.reader.components.TwineLoadingIndicator
 import dev.sasikanth.rss.reader.opmlimport.OpmlImportEffect
 import dev.sasikanth.rss.reader.opmlimport.OpmlImportEvent
 import dev.sasikanth.rss.reader.opmlimport.OpmlImportViewModel
@@ -121,7 +121,7 @@ internal fun OpmlImportScreen(
       verticalArrangement = Arrangement.Center,
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      CircularProgressIndicator(color = AppTheme.colorScheme.primary)
+      TwineLoadingIndicator(color = AppTheme.colorScheme.primary)
 
       val progress = state.progress
       if (progress != null) {

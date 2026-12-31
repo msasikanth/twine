@@ -20,6 +20,7 @@ package dev.sasikanth.rss.reader.app
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
+import dev.sasikanth.rss.reader.ui.EInkModeState
 
 data class AppState(
   val appThemeMode: AppThemeMode,
@@ -36,8 +37,10 @@ data class AppState(
   val readerFont: AppFont? = null,
   val readerFontScaleFactor: Float = 1f,
   val readerLineHeightScaleFactor: Float = 1f,
+  val readerFocusReadingEnabled: Boolean = false,
   val showFpsOverlay: Boolean = false,
   val showWindowSizeOverlay: Boolean = false,
+  val eInkMode: EInkModeState = EInkModeState.Disabled,
 ) {
 
   companion object {

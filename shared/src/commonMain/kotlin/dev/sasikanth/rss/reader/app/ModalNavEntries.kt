@@ -230,20 +230,33 @@ fun EntryProviderScope<NavKey>.paywallScreen(
 
 fun EntryProviderScope<NavKey>.imageViewerScreen(
   navigator: AppNavigator,
+  isEInkMode: State<Boolean>,
   modifier: Modifier = Modifier,
 ) {
   entry<Screen.ImageViewer>(
     metadata =
       metadata {
         put(NavDisplay.TransitionKey) {
-          fadeIn(animationSpec = tween(durationMillis = 360)) togetherWith
-            ExitTransition.KeepUntilTransitionsFinished
+          if (isEInkMode.value) {
+            instantCutTransitionSpec()
+          } else {
+            fadeIn(animationSpec = tween(durationMillis = 360)) togetherWith
+              ExitTransition.KeepUntilTransitionsFinished
+          }
         }
         put(NavDisplay.PopTransitionKey) {
-          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 280))
+          if (isEInkMode.value) {
+            instantCutTransitionSpec()
+          } else {
+            EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 280))
+          }
         }
         put(NavDisplay.PredictivePopTransitionKey) {
-          EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 280))
+          if (isEInkMode.value) {
+            instantCutPredictivePopTransitionSpec()
+          } else {
+            EnterTransition.None togetherWith fadeOut(animationSpec = tween(durationMillis = 280))
+          }
         }
       }
   ) { imageViewerRoute ->

@@ -138,8 +138,9 @@ private class EdgeFadeCutoutLayerNode(
   var topFadeDistancePxProvider: (() -> Float)?,
   var topAlphaProvider: (() -> Float)?,
   var useAlphaCutoutTopProvider: () -> Boolean,
-) : Modifier.Node(), LayoutModifierNode {
+) : Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
   private fun needsOffscreenCompositing(): Boolean {
+    if (currentValueOf(LocalEInkMode).enabled) return false
     if (!useAlphaCutoutTopProvider()) return false
     val topAlpha = (topAlphaProvider?.invoke() ?: 0f).coerceIn(0f, 1f)
     if (topAlpha <= 0.001f) return false
@@ -275,6 +276,7 @@ private class VerticalEdgeFadeNode(
 
   override fun ContentDrawScope.draw() {
     drawContent()
+    if (currentValueOf(LocalEInkMode).enabled) return
     if (size.width <= 0f || size.height <= 0f) return
 
     val topAlpha = resolveTopAlpha()

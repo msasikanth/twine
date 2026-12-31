@@ -31,7 +31,11 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Dimension
 import coil3.size.Size
+import dev.sasikanth.rss.reader.components.shaders.eInkHalftone
+import dev.sasikanth.rss.reader.components.shaders.rememberEInkHalftoneEffect
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
+import dev.sasikanth.rss.reader.utils.disableAnimation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
@@ -51,20 +55,25 @@ internal fun AsyncImage(
 ) {
   val context = LocalPlatformContext.current
   val shouldBlockImage = LocalBlockImage.current
+  val isEInkMode = LocalEInkMode.current.enabled
+  val halftoneEffect = rememberEInkHalftoneEffect()
 
   if (shouldBlockImage) {
     // no-op
   } else {
     val model =
-      remember(context, url, size, crossfade, placeholderMemoryCacheKey) {
+      remember(context, url, size, crossfade, placeholderMemoryCacheKey, isEInkMode) {
         val memoryCacheKey = asyncImageMemoryCacheKey(url, size)
         ImageRequest.Builder(context)
           .data(url)
           .size(size)
           .diskCacheKey(url)
           .memoryCacheKey(memoryCacheKey)
-          .apply { placeholderMemoryCacheKey?.let { placeholderMemoryCacheKey(it) } }
-          .crossfade(crossfade && placeholderMemoryCacheKey == null)
+          .apply {
+            placeholderMemoryCacheKey?.let { placeholderMemoryCacheKey(it) }
+            if (isEInkMode) disableAnimation()
+          }
+          .crossfade(!isEInkMode && crossfade && placeholderMemoryCacheKey == null)
           .decoderCoroutineContext(imageDecoderDispatcher)
           .build()
       }
@@ -85,7 +94,7 @@ internal fun AsyncImage(
     coil3.compose.AsyncImage(
       model = model,
       contentDescription = contentDescription,
-      modifier = modifier,
+      modifier = modifier.eInkHalftone(halftoneEffect),
       contentScale = contentScale,
       colorFilter = colorFilter,
       alignment = alignment,

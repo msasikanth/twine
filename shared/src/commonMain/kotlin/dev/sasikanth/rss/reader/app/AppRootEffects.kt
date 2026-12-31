@@ -138,11 +138,15 @@ internal fun AppDynamicColorAndBackdropEffect(
   dynamicColorState: DynamicColorState,
   ambientBackdropController: AppAmbientBackdropController,
   resolveRootCanvasColor: () -> Color,
+  isEInkMode: Boolean = false,
 ) {
   val isFeaturedSupported =
     isFeaturedSectionSupported(platform = platform, rootWindowSizeClass = windowSizeClass)
   val isDynamicColorSyncEnabled =
-    themeVariant == ThemeVariant.Dynamic && !blockImages && (isFeaturedSupported || showReaderView)
+    !isEInkMode &&
+      themeVariant == ThemeVariant.Dynamic &&
+      !blockImages &&
+      (isFeaturedSupported || showReaderView)
   val preferReaderOnlyDynamicColor = !isFeaturedSupported
 
   LaunchedEffect(

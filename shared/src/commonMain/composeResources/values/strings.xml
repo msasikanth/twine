@@ -341,6 +341,7 @@
   <string name="twinePremiumDesc">Go Premium: Unlock everything and fuel future development.</string>
   <string name="twinePremiumSubscribedDesc">You are subscribed to Twine premium.\nThanks for supporting ❤️</string>
   <string name="readerCustomisationsTypeface">Typeface</string>
+  <string name="readerCustomisationsFocusReading">Focus reading</string>
   <string name="themeVariantColorScheme">Color scheme</string>
   <string name="themeVariantDynamic">Content</string>
   <string name="themeVariantSystemDynamic">System</string>
@@ -1024,4 +1025,17 @@
   <string name="trayQuitTwine">Quit Twine</string>
   <string name="menuCloseWindow">Close window</string>
   <string name="menuQuit">Quit</string>
+
+  <string name="settingsEInkThemeLabel">Paper</string>
+  <string name="settingsEInkModeTitle">Paper mode</string>
+  <string name="settingsEInkModeSubtitle">High-contrast layout with reduced motion</string>
+  <string name="settingsEInkHalftoneImagesTitle">Halftone images</string>
+  <string name="settingsEInkHalftoneOff">Off</string>
+  <string name="settingsEInkHalftoneMonochrome">Monochrome</string>
+  <string name="settingsEInkHalftoneColorPrint">Color print</string>
+  <string name="commandToggleEInkMode">Toggle paper mode</string>
+  <string name="commandToggleFocusReading">Toggle focus reading</string>
+  <string name="eInkLoading">Loading…</string>
+  <string name="eInkSyncing">Syncing…</string>
+  <string name="eInkRefresh">Refresh</string>
 </resources>

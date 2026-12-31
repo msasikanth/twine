@@ -103,11 +103,13 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalAppFontScale
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalSeedColorExtractor
 import dev.sasikanth.rss.reader.ui.PostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
 import dev.sasikanth.rss.reader.ui.SeedColorExtractor
 import dev.sasikanth.rss.reader.ui.darkAppColorScheme
+import dev.sasikanth.rss.reader.ui.eInkColorScheme
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.lightAppColorScheme
 import dev.sasikanth.rss.reader.ui.rememberAppAmbientBackdropController
@@ -233,31 +235,37 @@ fun App(
     LocalSeedColorExtractor provides seedColorExtractor,
     LocalBlockImage provides appState.blockImages,
     LocalAmoledSetting provides appState.useAmoled,
+    LocalEInkMode provides appState.eInkMode,
     LocalAppFont provides appState.appFont,
     LocalAppFontScale provides appState.appFontScaleFactor,
     LocalAudioDownloadManager provides audioDownloadManager,
   ) {
     InterceptPlatformTextInput(interceptor = textInputInterceptor) {
       val isSystemInDarkTheme = isSystemInDarkTheme()
+      val isEInkMode = appState.eInkMode.enabled
       val useDarkTheme =
-        remember(isSystemInDarkTheme, appState.appThemeMode, appState.themeVariant) {
-          appState.themeVariant.isDark(
+        remember(isSystemInDarkTheme, appState.appThemeMode, appState.themeVariant, isEInkMode) {
+          val baseDark =
             when (appState.appThemeMode) {
               AppThemeMode.Light -> false
               AppThemeMode.Dark -> true
               AppThemeMode.Auto -> isSystemInDarkTheme
             }
-          )
+          if (isEInkMode) baseDark else appState.themeVariant.isDark(baseDark)
         }
       val systemDynamicColors =
-        if (appState.themeVariant == ThemeVariant.SystemDynamic) {
+        if (!isEInkMode && appState.themeVariant == ThemeVariant.SystemDynamic) {
           systemDynamicColorScheme(useDarkTheme)
         } else {
           null
         }
       val overriddenColorScheme =
-        remember(appState.themeVariant, useDarkTheme, systemDynamicColors) {
-          systemDynamicColors ?: appState.themeVariant.getOverriddenColorScheme(useDarkTheme)
+        remember(appState.themeVariant, useDarkTheme, systemDynamicColors, isEInkMode) {
+          if (isEInkMode) {
+            eInkColorScheme(useDarkTheme)
+          } else {
+            systemDynamicColors ?: appState.themeVariant.getOverriddenColorScheme(useDarkTheme)
+          }
         }
 
       val config = remember {
@@ -374,8 +382,10 @@ fun App(
               readerFont = appState.readerFont,
               fontScaleFactor = appState.readerFontScaleFactor,
               lineHeightScaleFactor = appState.readerLineHeightScaleFactor,
+              focusReadingEnabled = appState.readerFocusReadingEnabled,
             )
           )
+        val isEInkModeState = rememberUpdatedState(isEInkMode)
         val rootWashDimState = rememberContentWashDimState()
         val entryProvider =
           remember(
@@ -395,6 +405,7 @@ fun App(
             adaptiveLayout.isTwoPaneState,
             postSharedTransitionState,
             readerInitialAppearanceState,
+            isEInkModeState,
             rootWashDimState,
           ) {
             createAppEntryProvider(
@@ -450,6 +461,7 @@ fun App(
                   foldablePaneHostState = foldablePaneHostState,
                   mainCommandBridge = mainCommandBridge,
                   readerInitialAppearanceState = readerInitialAppearanceState,
+                  isEInkModeState = isEInkModeState,
                   rootWashDimState = rootWashDimState,
                 ),
             )
@@ -525,6 +537,8 @@ fun App(
               },
               collapseReaderPane = { isReaderPaneExpanded.value = false },
               cycleThemeMode = appViewModel::cycleThemeMode,
+              toggleEInkMode = appViewModel::toggleEInkMode,
+              toggleFocusReading = appViewModel::toggleReaderFocusReading,
               seekAudio = { forward ->
                 appViewModel.seekAudio(audioPlayer = audioPlayer, forward = forward)
               },
@@ -569,6 +583,7 @@ fun App(
           blockImages = appState.blockImages,
           showReaderView = appState.showReaderView,
           useDarkTheme = useDarkTheme,
+          isEInkMode = isEInkMode,
           dynamicColorState = dynamicColorState,
           ambientBackdropController = ambientBackdropController,
           resolveRootCanvasColor = resolveRootCanvasColor,

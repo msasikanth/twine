@@ -42,6 +42,7 @@ data class ReaderState(
   val selectedThemeVariant: ThemeVariant,
   val readerFontScaleFactor: Float,
   val readerLineHeightScaleFactor: Float,
+  val readerFocusReadingEnabled: Boolean = false,
   val openPaywall: Boolean,
   val isSubscribed: Boolean,
   val fromScreen: FromScreen,

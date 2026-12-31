@@ -84,6 +84,7 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.DRAWER_PIXEL_VISIBILITY_THRESHOLD
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.floatingPaneDropShadow
@@ -137,8 +138,10 @@ internal fun FloatingPaneContainer(
       if (containerColorProvider != null) {
         edgeFadeSurfaceColorProvider = containerColorProvider
       }
-      val hasAmoledBorder = isDarkTheme && useAmoled
-      val shadowAlphaProvider = remember(hasAmoledBorder) { { if (hasAmoledBorder) 0f else 1f } }
+      val isEInkMode = LocalEInkMode.current.enabled
+      val hasAmoledBorder = isDarkTheme && (useAmoled || isEInkMode)
+      val shadowAlphaProvider =
+        remember(hasAmoledBorder, isEInkMode) { { if (hasAmoledBorder || isEInkMode) 0f else 1f } }
       val allSystemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
       val appliedInsets = floatingPaneOuterSystemInsets(insetSides)
       val rawBottomInset = with(LocalDensity.current) { allSystemInsets.getBottom(this).toDp() }

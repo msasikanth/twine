@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.reader.page.ui
 
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
@@ -52,14 +53,23 @@ import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.reader.ui.READER_CHROME_TOP_REVEAL_THRESHOLD
 import dev.sasikanth.rss.reader.ui.EdgeFadeBrushCache
 import dev.sasikanth.rss.reader.ui.LocalAppColorScheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeWindowInsets
 import dev.sasikanth.rss.reader.ui.LocalIsDarkTheme
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal suspend fun LazyListState.scrollToReaderIndex(targetIndex: Int, idealTopOffsetPx: Int) {
+internal suspend fun LazyListState.scrollToReaderIndex(
+  targetIndex: Int,
+  idealTopOffsetPx: Int,
+  instant: Boolean = false,
+) {
   val safeTarget = targetIndex.coerceAtLeast(0)
+  if (instant) {
+    scrollToItem(index = safeTarget, scrollOffset = -idealTopOffsetPx)
+    return
+  }
   val distance = safeTarget - firstVisibleItemIndex
   if (abs(distance) > READER_DISTANT_SCROLL_THRESHOLD) {
     val snapIndex =
@@ -82,6 +92,7 @@ internal suspend fun refineScrollToActiveMatch(
   safeTopMarginPx: Float,
   safeBottomMarginPx: Float,
   scrollTolerancePx: Float,
+  instant: Boolean = false,
 ) {
   val viewportHeightPx = listState.layoutInfo.viewportSize.height.toFloat()
   if (viewportHeightPx > 0f) {
@@ -95,7 +106,7 @@ internal suspend fun refineScrollToActiveMatch(
     if (relTop < safeTopPx || relBottom > safeBottomPx) {
       val delta = relTop - idealTopPx
       if (abs(delta) > scrollTolerancePx) {
-        listState.animateScrollBy(delta)
+        if (instant) listState.scrollBy(delta) else listState.animateScrollBy(delta)
       }
     }
   }
@@ -119,7 +130,7 @@ internal suspend fun refineScrollToActiveMatch(
         else -> null
       }
     if (targetScroll != null && abs(targetScroll - hScroll.value) > scrollTolerancePx) {
-      hScroll.animateScrollTo(targetScroll)
+      if (instant) hScroll.scrollTo(targetScroll) else hScroll.animateScrollTo(targetScroll)
     }
   }
 }
@@ -210,6 +221,7 @@ private class ReaderContentWidthAndScrimsNode(
         available: Offset,
         source: NestedScrollSource,
       ): Offset {
+        if (currentValueOf(LocalEInkMode).enabled) return Offset.Zero
         val chromeController = currentValueOf(LocalReaderChromeController) ?: return Offset.Zero
         if (currentValueOf(LocalReaderIsCurrentPageProvider).invoke()) {
           chromeController.scrollState.onScrollDelta(
@@ -222,6 +234,7 @@ private class ReaderContentWidthAndScrimsNode(
       }
 
       override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        if (currentValueOf(LocalEInkMode).enabled) return Velocity.Zero
         val chromeController = currentValueOf(LocalReaderChromeController) ?: return Velocity.Zero
         if (currentValueOf(LocalReaderIsCurrentPageProvider).invoke()) {
           chromeController.scrollState.onScrollSettled(
@@ -268,7 +281,8 @@ private class ReaderContentWidthAndScrimsNode(
     }
     return layout(placeable.width, placeable.height) {
       placeable.placeWithLayer(0, 0) {
-        val needsOffscreen = useAlphaCutoutTop() && topAlpha() > 0.001f
+        val isEInkMode = currentValueOf(LocalEInkMode).enabled
+        val needsOffscreen = !isEInkMode && useAlphaCutoutTop() && topAlpha() > 0.001f
         compositingStrategy =
           if (needsOffscreen) {
             androidx.compose.ui.graphics.CompositingStrategy.Offscreen
@@ -284,10 +298,39 @@ private class ReaderContentWidthAndScrimsNode(
     if (size.width <= 0f || size.height <= 0f) return
 
     val isFloatingPane = currentValueOf(LocalIsFloatingPane)
-    val chromeVisibilityProvider = currentValueOf(LocalReaderChromeController)?.visibilityProvider
     val statusBarTopPx =
       if (isFloatingPane) 0f
       else currentValueOf(LocalEdgeFadeWindowInsets).statusBars.getTop(this).toFloat()
+
+    if (currentValueOf(LocalEInkMode).enabled) {
+      if (statusBarTopPx > 0f) {
+        val colorScheme = currentValueOf(LocalAppColorScheme)
+        val surfaceColor =
+          if (isFloatingPane) {
+            foldablePaneSurfaceColor(
+              colorScheme = colorScheme,
+              isDarkTheme = currentValueOf(LocalIsDarkTheme),
+              useAmoled = currentValueOf(LocalAmoledSetting),
+            )
+          } else {
+            colorScheme.backdrop
+          }
+        if (surfaceColor != Color.Unspecified && surfaceColor.alpha > 0f) {
+          drawRect(
+            color = surfaceColor,
+            topLeft = Offset.Zero,
+            size =
+              androidx.compose.ui.geometry.Size(
+                size.width,
+                statusBarTopPx.coerceAtMost(size.height),
+              ),
+          )
+        }
+      }
+      return
+    }
+
+    val chromeVisibilityProvider = currentValueOf(LocalReaderChromeController)?.visibilityProvider
     val topScrimSolidPx = topPadding.toPx()
     val topScrimFadePx = 56.dp.toPx()
     val hiddenTopFadePx = if (statusBarTopPx > 0f) 24.dp.toPx() else 0f

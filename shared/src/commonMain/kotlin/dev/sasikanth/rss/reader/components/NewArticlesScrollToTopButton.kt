@@ -18,9 +18,12 @@ package dev.sasikanth.rss.reader.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,6 +69,7 @@ import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
 import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
@@ -93,12 +97,13 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
     val hasNewArticles = unreadSinceLastSync.hasNewArticles
     val isVisible = (hasNewArticles || canShowScrollToTop) && !suppress()
 
+    val isEInkMode = LocalEInkMode.current.enabled
     AppTheme(useDarkTheme = true) {
       val colorScheme = AppTheme.colorScheme
       AnimatedVisibility(
         visible = isVisible,
-        enter = lightEnterVertical(),
-        exit = lightExitVertical(),
+        enter = if (isEInkMode) EnterTransition.None else lightEnterVertical(),
+        exit = if (isEInkMode) ExitTransition.None else lightExitVertical(),
         modifier = modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
       ) {
         val alphaState =
@@ -136,16 +141,17 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
         val showScrollToTop = lastVisibleState.showScrollToTop
         val displayedUnreadSinceLastSync = lastVisibleState.unreadSinceLastSync
 
+        val shadowAlpha = if (isEInkMode) 0f else alphaState.value
         Row(
           modifier =
             Modifier.dropShadow(shape = shape) {
-                color = Color.Black.copy(alpha = 0.4f * alphaState.value)
+                color = Color.Black.copy(alpha = 0.4f * shadowAlpha)
                 offset = Offset(0f, 16.dp.toPx())
                 radius = 32.dp.toPx()
                 spread = 0f
               }
               .dropShadow(shape = shape) {
-                color = Color.Black.copy(alpha = 0.016f * alphaState.value)
+                color = Color.Black.copy(alpha = 0.016f * shadowAlpha)
                 offset = Offset(0f, 4.dp.toPx())
                 radius = 8.dp.toPx()
                 spread = 0f
@@ -175,21 +181,26 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
           AnimatedVisibility(
             visible = showNewArticles,
             enter =
-              fadeIn(FloatingEnterEffectSpec) +
-                expandHorizontally(
-                  animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
-                ),
+              if (isEInkMode) EnterTransition.None
+              else
+                fadeIn(FloatingEnterEffectSpec) +
+                  expandHorizontally(
+                    animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                  ),
             exit =
-              fadeOut(FloatingExitEffectSpec) +
-                shrinkHorizontally(
-                  animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
-                ),
+              if (isEInkMode) ExitTransition.None
+              else
+                fadeOut(FloatingExitEffectSpec) +
+                  shrinkHorizontally(
+                    animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                  ),
           ) {
             Row {
               val endPadding by
                 animateDpAsState(
                   targetValue = if (showScrollToTop) 12.dp else 16.dp,
-                  animationSpec = floatingQuickSpring(Dp.VisibilityThreshold),
+                  animationSpec =
+                    if (isEInkMode) snap() else floatingQuickSpring(Dp.VisibilityThreshold),
                 )
 
               TextButton(
@@ -222,8 +233,8 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
 
           AnimatedVisibility(
             visible = showNewArticles && showScrollToTop,
-            enter = fadeIn(FloatingEnterEffectSpec),
-            exit = fadeOut(FloatingExitEffectSpec),
+            enter = if (isEInkMode) EnterTransition.None else fadeIn(FloatingEnterEffectSpec),
+            exit = if (isEInkMode) ExitTransition.None else fadeOut(FloatingExitEffectSpec),
           ) {
             VerticalDivider(modifier = Modifier.fillMaxHeight().padding(vertical = 16.dp))
           }
@@ -231,22 +242,24 @@ internal fun BoxScope.NewArticlesScrollToTopButton(
           AnimatedVisibility(
             visible = showScrollToTop,
             enter =
-              if (showNewArticles) {
-                fadeIn(FloatingEnterEffectSpec) +
-                  expandHorizontally(
-                    animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
-                  )
-              } else {
-                fadeIn(FloatingEnterEffectSpec)
+              when {
+                isEInkMode -> EnterTransition.None
+                showNewArticles ->
+                  fadeIn(FloatingEnterEffectSpec) +
+                    expandHorizontally(
+                      animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                    )
+                else -> fadeIn(FloatingEnterEffectSpec)
               },
             exit =
-              if (showNewArticles) {
-                fadeOut(FloatingExitEffectSpec) +
-                  shrinkHorizontally(
-                    animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
-                  )
-              } else {
-                fadeOut(FloatingExitEffectSpec)
+              when {
+                isEInkMode -> ExitTransition.None
+                showNewArticles ->
+                  fadeOut(FloatingExitEffectSpec) +
+                    shrinkHorizontally(
+                      animationSpec = floatingSpatialSpring(IntSize.VisibilityThreshold)
+                    )
+                else -> fadeOut(FloatingExitEffectSpec)
               },
           ) {
             IconButton(

@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.reader.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -64,19 +65,26 @@ import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.data.repository.AppFont
+import dev.sasikanth.rss.reader.markdown.FocusReadingStyle
+import dev.sasikanth.rss.reader.markdown.LocalFocusReading
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.platform.LocalVideoPlayer
+import dev.sasikanth.rss.reader.reader.ReaderContentType
 import dev.sasikanth.rss.reader.reader.ReaderEvent
 import dev.sasikanth.rss.reader.reader.ReaderPanelContent
 import dev.sasikanth.rss.reader.reader.ReaderViewModel
 import dev.sasikanth.rss.reader.reader.page.ReaderPageViewModel
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
+import dev.sasikanth.rss.reader.share.LocalShareHandler
+import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalAppAmbientBackdropController
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalEdgeFadeSurfaceColor
 import dev.sasikanth.rss.reader.ui.ReaderInitialAppearance
+import dev.sasikanth.rss.reader.ui.eInkColorScheme
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.ui.getOverriddenColorScheme
 import dev.sasikanth.rss.reader.ui.systemDynamicColorScheme
@@ -87,6 +95,9 @@ import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import twine.shared.generated.resources.Res
+import twine.shared.generated.resources.shareLinkCopied
 
 @Composable
 internal fun ReaderScreen(
@@ -160,11 +171,15 @@ internal fun ReaderScreen(
   val effectiveFontScaleFactor = fallbackAppearance?.fontScaleFactor ?: state.readerFontScaleFactor
   val effectiveLineHeightScaleFactor =
     fallbackAppearance?.lineHeightScaleFactor ?: state.readerLineHeightScaleFactor
+  val effectiveFocusReadingEnabled =
+    fallbackAppearance?.focusReadingEnabled ?: state.readerFocusReadingEnabled
 
   val isParentThemeDark = AppTheme.isDark
+  val eInkMode = LocalEInkMode.current
+  val isEInkMode = eInkMode.enabled
   val isDarkTheme =
-    remember(effectiveThemeVariant, isParentThemeDark) {
-      effectiveThemeVariant.isDark(isParentThemeDark)
+    remember(effectiveThemeVariant, isParentThemeDark, isEInkMode) {
+      if (isEInkMode) isParentThemeDark else effectiveThemeVariant.isDark(isParentThemeDark)
     }
 
   ReaderDynamicThemeEffect(
@@ -174,9 +189,9 @@ internal fun ReaderScreen(
     targetInitialPage = pagerHostState.targetInitialPage,
     initialPost = initialPost,
     hasInitialTransitionSettled = pagerHostState.hasInitialTransitionSettled,
-    isDynamicColorEnabled = effectiveThemeVariant == ThemeVariant.Dynamic,
+    isDynamicColorEnabled = !isEInkMode && effectiveThemeVariant == ThemeVariant.Dynamic,
     isDarkTheme = isDarkTheme,
-    useRootAmbientLayer = useRootAmbientLayer,
+    useRootAmbientLayer = !isEInkMode && useRootAmbientLayer,
     pageRegistry = pageRegistry,
   )
 
@@ -233,26 +248,40 @@ internal fun ReaderScreen(
   ) {
     val sourceColorScheme = AppTheme.colorScheme
     val systemDynamicColors =
-      if (effectiveThemeVariant == ThemeVariant.SystemDynamic) {
+      if (!isEInkMode && effectiveThemeVariant == ThemeVariant.SystemDynamic) {
         systemDynamicColorScheme(isDarkTheme)
       } else {
         null
       }
     val overriddenColorScheme =
-      remember(effectiveThemeVariant, isDarkTheme, sourceColorScheme, systemDynamicColors) {
-        systemDynamicColors ?: effectiveThemeVariant.getOverriddenColorScheme(isDarkTheme)
+      remember(
+        effectiveThemeVariant,
+        isDarkTheme,
+        sourceColorScheme,
+        systemDynamicColors,
+        isEInkMode,
+      ) {
+        if (isEInkMode) {
+          eInkColorScheme(isDarkTheme)
+        } else {
+          systemDynamicColors ?: effectiveThemeVariant.getOverriddenColorScheme(isDarkTheme)
+        }
       }
 
     val darkAppColorScheme = appDynamicColorState.darkAppColorScheme
     val systemDynamicDarkColors =
-      if (effectiveThemeVariant == ThemeVariant.SystemDynamic) {
+      if (!isEInkMode && effectiveThemeVariant == ThemeVariant.SystemDynamic) {
         systemDynamicColorScheme(true)
       } else {
         null
       }
     val overriddenDarkColorScheme =
-      remember(effectiveThemeVariant, darkAppColorScheme, systemDynamicDarkColors) {
-        systemDynamicDarkColors ?: effectiveThemeVariant.getOverriddenColorScheme(true)
+      remember(effectiveThemeVariant, darkAppColorScheme, systemDynamicDarkColors, isEInkMode) {
+        if (isEInkMode) {
+          eInkColorScheme(true)
+        } else {
+          systemDynamicDarkColors ?: effectiveThemeVariant.getOverriddenColorScheme(true)
+        }
       }
 
     AppTheme(
@@ -340,20 +369,21 @@ internal fun ReaderScreen(
       )
 
       val colorScheme = AppTheme.colorScheme
-      val readerSharedScope = state.fromScreen.toSharedElementScope()
+      val readerSharedScope = if (isEInkMode) null else state.fromScreen.toSharedElementScope()
       val isReaderSharedChromeEnabled = readerSharedScope != null
       val useAmoled = LocalAmoledSetting.current
       val readerContainerColorProvider =
-        remember(isFloatingPane, colorScheme, isDarkTheme, useAmoled) {
+        remember(isFloatingPane, isEInkMode, colorScheme, isDarkTheme, useAmoled) {
           {
-            if (isFloatingPane) {
-              foldablePaneSurfaceColor(
-                colorScheme = colorScheme,
-                isDarkTheme = isDarkTheme,
-                useAmoled = useAmoled,
-              )
-            } else {
-              Color.Transparent
+            when {
+              isFloatingPane ->
+                foldablePaneSurfaceColor(
+                  colorScheme = colorScheme,
+                  isDarkTheme = isDarkTheme,
+                  useAmoled = useAmoled,
+                )
+              isEInkMode -> colorScheme.backdrop
+              else -> Color.Transparent
             }
           }
         }
@@ -370,16 +400,25 @@ internal fun ReaderScreen(
         }
 
       val edgeFadeSurfaceColorProvider = if (isFloatingPane) readerContainerColorProvider else null
-      val chromeScrollState = rememberReaderChromeScrollState()
+      val chromeScrollState = rememberReaderChromeScrollState(initialVisible = true)
+      val canToggleEInkChrome = !isFloatingPane
       val isChromeVisible =
-        chromeScrollState.isChromeVisible ||
-          !pagerHostState.hasInitialTransitionSettled ||
-          pagerState.isScrollInProgress ||
-          findState.isOpen
+        if (isEInkMode) {
+          !canToggleEInkChrome ||
+            chromeScrollState.isChromeVisible ||
+            findState.isOpen ||
+            state.isPanelExpanded
+        } else {
+          chromeScrollState.isChromeVisible ||
+            !pagerHostState.hasInitialTransitionSettled ||
+            pagerState.isScrollInProgress ||
+            findState.isOpen
+        }
       val chromeVisibilityProgress =
         animateFloatAsState(
           targetValue = if (isChromeVisible) 1f else 0f,
-          animationSpec = floatingSpatialSpring(visibilityThreshold = 0.005f),
+          animationSpec =
+            if (isEInkMode) snap() else floatingSpatialSpring(visibilityThreshold = 0.005f),
           label = "readerChromeVisibility",
         )
       val chromeController =
@@ -396,7 +435,13 @@ internal fun ReaderScreen(
         }
       }
 
-      LaunchedEffect(pagerState.currentPage, settledPost?.id) { chromeScrollState.show() }
+      LaunchedEffect(pagerState.currentPage, settledPost?.id, isEInkMode) {
+        if (!isEInkMode) {
+          chromeScrollState.show()
+        }
+      }
+
+      val settledScrollState = settledPost?.id?.let { pageRegistry.scrollStateFor(it) }
 
       val hoverRevealModifier =
         if (platform is Platform.Desktop) {
@@ -443,9 +488,15 @@ internal fun ReaderScreen(
           )
         }
 
+      val focusReadingStyle =
+        remember(effectiveFocusReadingEnabled, isEInkMode) {
+          FocusReadingStyle(enabled = effectiveFocusReadingEnabled, dimTail = !isEInkMode)
+        }
+
       CompositionLocalProvider(
         LocalEdgeFadeSurfaceColor provides edgeFadeSurfaceColorProvider,
         LocalReaderChromeController provides chromeController,
+        LocalFocusReading provides focusReadingStyle,
       ) {
         Scaffold(
           modifier =
@@ -493,10 +544,13 @@ internal fun ReaderScreen(
             val topInset = paddingValues.calculateTopPadding()
             val panelBottomInset = readerActionsPanelBottomInset()
             val readerContentPadding =
-              remember(topInset, panelBottomInset) {
+              remember(topInset, panelBottomInset, isEInkMode) {
                 PaddingValues(
                   top = topInset,
-                  bottom = panelBottomInset + READER_ACTIONS_PANEL_COLLAPSED_HEIGHT,
+                  bottom =
+                    panelBottomInset +
+                      if (isEInkMode) E_INK_READER_STATUS_BAR_HEIGHT
+                      else READER_ACTIONS_PANEL_COLLAPSED_HEIGHT,
                 )
               }
             val startInset = paddingValues.calculateStartPadding(layoutDirection)
@@ -542,7 +596,21 @@ internal fun ReaderScreen(
                 )
               }
 
+            val onEInkToggleChrome =
+              remember(chromeScrollState, canToggleEInkChrome) {
+                { if (canToggleEInkChrome) chromeScrollState.toggle() }
+              }
+
             ReaderPagerContent(
+              modifier =
+                Modifier.eInkReaderToggleChromeOnTap(
+                  enabled =
+                    isEInkMode &&
+                      !state.isPanelExpanded &&
+                      !findState.isOpen &&
+                      canToggleEInkChrome,
+                  onToggleChrome = onEInkToggleChrome,
+                ),
               posts = posts,
               pagerHostState = pagerHostState,
               pageRegistry = pageRegistry,
@@ -568,7 +636,85 @@ internal fun ReaderScreen(
               )
             }
 
-            if (settledPost != null && settledPageViewModel != null) {
+            if (
+              isEInkMode &&
+                !state.isPanelExpanded &&
+                isChromeVisible &&
+                pagerHostState.effectivePageCount > 0 &&
+                settledPost != null &&
+                settledPageViewModel != null
+            ) {
+              val shareHandler = LocalShareHandler.current
+              val linkCopiedLabel = stringResource(Res.string.shareLinkCopied)
+              val settledShowFullArticle by
+                settledPageViewModel.showFullArticle.collectAsStateWithLifecycle()
+              val isVideo = settledPageViewModel.contentType is ReaderContentType.Video
+              val bottomBarActions =
+                remember(
+                  pagerState,
+                  pagerHostState.effectivePageCount,
+                  settledPost.link,
+                  settledPageViewModel,
+                  linkHandler,
+                  shareHandler,
+                  snackbarHostState,
+                  linkCopiedLabel,
+                  handleWatchVideo,
+                  dispatchEvent,
+                  coroutineScope,
+                ) {
+                  EInkReaderBottomBarActions(
+                    onPreviousArticle = {
+                      coroutineScope.launch {
+                        pagerState.scrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                      }
+                    },
+                    onNextArticle = {
+                      coroutineScope.launch {
+                        val lastPage = (pagerHostState.effectivePageCount - 1).coerceAtLeast(0)
+                        pagerState.scrollToPage((pagerState.currentPage + 1).coerceAtMost(lastPage))
+                      }
+                    },
+                    onOpenInBrowser = {
+                      coroutineScope.launch { linkHandler.openLink(settledPost.link) }
+                    },
+                    onShare = {
+                      coroutineScope.launch {
+                        if (shareHandler.share(settledPost.link) == ShareResult.CopiedToClipboard) {
+                          snackbarHostState.showSnackbar(linkCopiedLabel)
+                        }
+                      }
+                    },
+                    onToggleFullArticle = { settledPageViewModel.toggleFullArticle() },
+                    onWatchVideo = {
+                      val videoType = settledPageViewModel.contentType as? ReaderContentType.Video
+                      if (videoType != null) {
+                        handleWatchVideo(videoType.videoUrl, false)
+                      }
+                    },
+                    onOpenSettings = {
+                      dispatchEvent(ReaderEvent.ShowPanelContent(ReaderPanelContent.Customizations))
+                    },
+                  )
+                }
+
+              EInkReaderBottomBar(
+                currentPage = pagerState.currentPage,
+                totalPageCount = pagerHostState.effectivePageCount,
+                isVideo = isVideo,
+                canLoadFullArticle = settledPageViewModel.canLoadFullArticle,
+                showFullArticle = settledShowFullArticle,
+                actions = bottomBarActions,
+                modifier =
+                  Modifier.align(Alignment.BottomCenter).padding(start = startInset, end = endInset),
+              )
+            }
+
+            if (
+              settledPost != null &&
+                settledPageViewModel != null &&
+                (!isEInkMode || state.isPanelExpanded)
+            ) {
               val panelAppearance =
                 ReaderPanelAppearance(
                   isParentThemeDark = isParentThemeDark,
@@ -582,6 +728,7 @@ internal fun ReaderScreen(
                       selectedThemeVariant = effectiveThemeVariant,
                       fontScaleFactor = effectiveFontScaleFactor,
                       fontLineHeightFactor = effectiveLineHeightScaleFactor,
+                      focusReadingEnabled = effectiveFocusReadingEnabled,
                       isSubscribed = state.isSubscribed,
                     ),
                 )
