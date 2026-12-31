@@ -26,6 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 
+internal actual val isHalftoneImageShaderSupported: Boolean
+  get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
 @Composable
 internal actual fun rememberHalftoneImageRenderEffect(
   cellPx: Float,

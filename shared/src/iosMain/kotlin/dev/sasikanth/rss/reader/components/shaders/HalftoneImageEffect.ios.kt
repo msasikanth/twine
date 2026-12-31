@@ -25,6 +25,8 @@ import org.jetbrains.skia.ImageFilter
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
 
+internal actual val isHalftoneImageShaderSupported: Boolean = true
+
 @Composable
 internal actual fun rememberHalftoneImageRenderEffect(
   cellPx: Float,

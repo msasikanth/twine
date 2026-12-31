@@ -282,7 +282,6 @@ internal fun PodcastArtworkHero(
         model = model,
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        colorFilter = halftoneEffect.fallbackColorFilter,
         modifier =
           Modifier.fillMaxSize().graphicsLayer {
             alpha = artworkAlpha

@@ -281,7 +281,6 @@ internal fun ExpandedPostListItem(
                 .eInkHalftone(halftoneEffect),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            colorFilter = halftoneEffect.fallbackColorFilter,
             onState = { state ->
               when (state) {
                 is AsyncImagePainter.State.Success -> FailedImageUrlCache.clearFailed(url)

@@ -74,6 +74,7 @@ import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.TypefacePickerRow
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
+import dev.sasikanth.rss.reader.components.shaders.isHalftoneImageShaderSupported
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.data.repository.APP_FONT_SCALE_MAX
@@ -284,7 +285,7 @@ internal fun SettingsAppearanceContent(
             )
           }
 
-          if (state.eInkModeEnabled) {
+          if (state.eInkModeEnabled && isHalftoneImageShaderSupported) {
             item(key = "e-ink-halftone-style", contentType = "e-ink-halftone-style") {
               EInkHalftoneStyleSettingItem(
                 halftoneStyle = state.eInkHalftoneStyle,

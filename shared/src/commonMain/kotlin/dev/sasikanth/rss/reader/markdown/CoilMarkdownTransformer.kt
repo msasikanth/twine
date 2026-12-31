@@ -166,7 +166,7 @@ object CoilMarkdownTransformer : ImageTransformer {
                 )
               )
             }
-            .eInkHalftone(halftoneEffect, applyFallbackColorFilter = true),
+            .eInkHalftone(halftoneEffect),
         alignment = Alignment.Center,
       )
     }

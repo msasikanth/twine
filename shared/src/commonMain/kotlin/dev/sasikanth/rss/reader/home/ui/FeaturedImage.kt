@@ -247,7 +247,6 @@ fun FeaturedImage(
           .eInkHalftone(halftoneEffect),
       contentDescription = null,
       contentScale = adaptiveContentScale,
-      colorFilter = halftoneEffect.fallbackColorFilter,
       alignment = alignment,
       onState = onState,
     )

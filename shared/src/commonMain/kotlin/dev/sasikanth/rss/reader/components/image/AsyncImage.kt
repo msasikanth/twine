@@ -96,7 +96,7 @@ internal fun AsyncImage(
       contentDescription = contentDescription,
       modifier = modifier.eInkHalftone(halftoneEffect),
       contentScale = contentScale,
-      colorFilter = colorFilter ?: halftoneEffect.fallbackColorFilter,
+      colorFilter = colorFilter,
       alignment = alignment,
       onState = onState,
     )

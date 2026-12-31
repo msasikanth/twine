@@ -21,12 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -34,8 +30,11 @@ import dev.sasikanth.rss.reader.data.repository.EInkHalftoneStyle
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.LocalEInkMode
 
+internal expect val isHalftoneImageShaderSupported: Boolean
+
 @Composable
 internal fun rememberEInkHalftoneEffect(): EInkHalftoneEffect {
+  if (!isHalftoneImageShaderSupported) return EInkHalftoneEffect.None
   val eInkMode = LocalEInkMode.current
   val style = eInkMode.halftoneStyle
   if (!eInkMode.enabled || style == EInkHalftoneStyle.Off) return EInkHalftoneEffect.None
@@ -48,12 +47,11 @@ internal fun rememberEInkHalftoneEffect(): EInkHalftoneEffect {
   val renderEffect =
     rememberHalftoneImageRenderEffect(cellPx = cellPx, isDark = isDark, isColorPrint = isColorPrint)
 
-  return remember(renderEffect, isColorPrint) {
+  return remember(renderEffect) {
     if (renderEffect != null) {
-      EInkHalftoneEffect(renderEffect = renderEffect, fallbackColorFilter = null)
+      EInkHalftoneEffect(renderEffect = renderEffect)
     } else {
-      val fallback = if (isColorPrint) EInkVintageColorFilter else EInkMonochromeColorFilter
-      EInkHalftoneEffect(renderEffect = null, fallbackColorFilter = fallback)
+      EInkHalftoneEffect.None
     }
   }
 }
@@ -65,41 +63,20 @@ internal expect fun rememberHalftoneImageRenderEffect(
   isColorPrint: Boolean,
 ): RenderEffect?
 
-internal fun Modifier.eInkHalftone(
-  effect: EInkHalftoneEffect,
-  applyFallbackColorFilter: Boolean = false,
-): Modifier {
-  val renderEffect = effect.renderEffect
-  if (renderEffect != null) {
-    return this.graphicsLayer { this.renderEffect = renderEffect }
-  }
-  val fallbackColorFilter = effect.fallbackColorFilter
-  if (applyFallbackColorFilter && fallbackColorFilter != null) {
-    return this.drawWithContent {
-      val paint = Paint().apply { colorFilter = fallbackColorFilter }
-      drawContext.canvas.saveLayer(Rect(Offset.Zero, size), paint)
-      drawContent()
-      drawContext.canvas.restore()
-    }
-  }
-  return this
+internal fun Modifier.eInkHalftone(effect: EInkHalftoneEffect): Modifier {
+  val renderEffect = effect.renderEffect ?: return this
+  return this.graphicsLayer { this.renderEffect = renderEffect }
 }
 
 @Immutable
-internal data class EInkHalftoneEffect(
-  val renderEffect: RenderEffect?,
-  val fallbackColorFilter: ColorFilter?,
-) {
+internal data class EInkHalftoneEffect(val renderEffect: RenderEffect?) {
   companion object {
-    val None = EInkHalftoneEffect(renderEffect = null, fallbackColorFilter = null)
+    val None = EInkHalftoneEffect(renderEffect = null)
   }
 }
 
 internal val EInkMonochromeColorFilter: ColorFilter =
   ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-
-private val EInkVintageColorFilter: ColorFilter =
-  ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.75f) })
 
 internal const val E_INK_HALFTONE_MONO_CELL_DP = 2.4f
 internal const val E_INK_HALFTONE_COLOR_CELL_DP = 2.8f
