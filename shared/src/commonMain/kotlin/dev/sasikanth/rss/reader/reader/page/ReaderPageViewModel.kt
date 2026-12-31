@@ -494,6 +494,23 @@ class ReaderPageViewModel(
             }
           }
 
+        if (isFullArticle && readabilityResult.content.isNullOrBlank()) {
+          try {
+            postContentRepository.invalidateFullArticleContent(
+              postId = readerPost.id,
+              feedContent = readerPost.description,
+              createdAt = readerPost.createdAt,
+            )
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Logger.e(e) { "Failed to invalidate unreadable full article content" }
+          }
+          if (_showFullArticle.compareAndSet(true, false) || !_showFullArticle.value) {
+            return@onEach
+          }
+        }
+
         onParsingComplete(readabilityResult)
 
         if (isFullArticle && parsedWithReadability) {

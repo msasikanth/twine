@@ -233,6 +233,35 @@ class PostContentRepositoryTest {
   }
 
   @Test
+  fun invalidateFullArticleContentClearsCachedArticleAndMarksUnavailable() = runTest {
+    val now = Instant.fromEpochMilliseconds(1_700_000_000_000L)
+
+    repository.upsert(
+      postId = "post-spa",
+      feedContent = "<p>Original RSS description</p>",
+      articleContent =
+        "<html><body class=\"mat-app-background\"><app-root></app-root></body></html>",
+      createdAt = now,
+    )
+
+    val before = assertNotNull(repository.postContent("post-spa").first())
+    assertNotNull(before.articleContent)
+    assertFalse(before.articleContentUnavailable)
+
+    repository.invalidateFullArticleContent(
+      postId = "post-spa",
+      feedContent = "Fallback description",
+      createdAt = now,
+    )
+
+    val after = assertNotNull(repository.postContent("post-spa").first())
+    assertNull(after.articleContent)
+    assertNull(after.articleContentReadingTime)
+    assertTrue(after.articleContentUnavailable)
+    assertEquals("<p>Original RSS description</p>", after.feedContent)
+  }
+
+  @Test
   fun updateFullArticleContentAndUpsertReconcileContentFiltersAndNotifyWidget() = runTest {
     val now = Instant.fromEpochMilliseconds(1_000_000L)
     database.feedQueries.upsert(

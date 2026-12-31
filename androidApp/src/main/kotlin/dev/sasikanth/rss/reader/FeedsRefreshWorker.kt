@@ -65,7 +65,7 @@ class FeedsRefreshWorker(
     return if (refreshPolicy.hasExpired()) {
       try {
         val lastRefreshedAt = refreshPolicy.fetchLastRefreshedAt()
-        syncCoordinator.pull()
+        syncCoordinator.pullBackground()
 
         newArticleNotifier.notifyIfNewArticles(
           lastRefreshedAt = lastRefreshedAt,
@@ -91,7 +91,7 @@ class FeedsRefreshWorker(
 
         Result.success()
       } catch (e: CancellationException) {
-        Result.failure()
+        throw e
       } catch (e: Exception) {
         CrashReporter.leaveBreadcrumb("Background Worker")
         CrashReporter.log(e)

@@ -153,6 +153,36 @@ class PostContentRepository(
     }
   }
 
+  suspend fun invalidateFullArticleContent(
+    postId: String,
+    feedContent: String?,
+    createdAt: Instant,
+  ) {
+    val extractedFeed = readingTimeCalculator.extract(feedContent)
+    val feedLen = feedContent?.length?.toLong() ?: 0L
+    var shouldBackfill = false
+    withContext(dispatcherProvider.databaseWrite) {
+      transactionRunner.invoke {
+        val existing =
+          postContentQueries.searchIndexMetadataByIds(listOf(postId)).executeAsOneOrNull()
+        shouldBackfill = existing?.hasArticleContent == true
+        postContentQueries.invalidateArticleContent(
+          id = postId,
+          feedContent = feedContent,
+          feedContentLen = feedLen,
+          createdAt = createdAt,
+          feedContentReadingTime = extractedFeed.readingTimeMinutes.toLong(),
+        )
+        if (shouldBackfill) {
+          postContentQueries.markSearchIndexed(version = 0L, ids = listOf(postId))
+        }
+      }
+    }
+    if (shouldBackfill) {
+      searchIndexBackfillCoordinator.start()
+    }
+  }
+
   suspend fun upsert(
     postId: String,
     feedContent: String?,
