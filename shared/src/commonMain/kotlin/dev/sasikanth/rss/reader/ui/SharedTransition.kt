@@ -79,7 +79,7 @@ internal val LocalNavAnimatedContentScopeOrNull =
 internal val LocalImageSharedElementScopeKey = compositionLocalOf<String?> { null }
 
 internal val LocalPostSharedAnimatedVisibilityScope =
-  staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+  compositionLocalOf<AnimatedVisibilityScope?> { null }
 
 internal val LocalPostSharedTransitionState =
   staticCompositionLocalOf<PostSharedTransitionState?> { null }

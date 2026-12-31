@@ -17,7 +17,7 @@
 
 package dev.sasikanth.rss.reader.components.shaders
 
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Brush
 
 internal const val FLOATING_SURFACE_SHADOW_SHADER_SOURCE =
@@ -99,5 +99,6 @@ internal fun interface FloatingSurfaceShadowProvider {
   ): Brush?
 }
 
-@Composable
-internal expect fun rememberFloatingSurfaceShadowProvider(): FloatingSurfaceShadowProvider?
+internal expect fun isFloatingSurfaceShadowSupported(): Boolean
+
+internal expect fun createFloatingSurfaceShadowProvider(): FloatingSurfaceShadowProvider?

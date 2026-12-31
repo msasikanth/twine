@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.posts
 
 import androidx.compose.ui.graphics.toArgb
+import androidx.paging.InvalidatingPagingSourceFactory
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -31,7 +32,7 @@ import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.local.UnreadSinceLastSync
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -51,8 +52,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -71,7 +74,7 @@ class AllPostsPager(
   observableActiveSource: ObservableActiveSource,
   settingsRepository: SettingsRepository,
   private val refreshPolicy: RefreshPolicy,
-  private val rssRepository: RssRepository,
+  private val postRepository: PostRepository,
   private val syncCoordinator: SyncCoordinator,
   private val seedColorExtractor: SeedColorExtractor,
   private val dispatchersProvider: DispatchersProvider,
@@ -101,11 +104,13 @@ class AllPostsPager(
       .distinctUntilChanged()
 
   fun allPostsPagingData(
-    sessionPostIds: () -> List<String> = { emptyList() }
+    sessionPostIds: () -> List<String> = { emptyList() },
+    invalidateEvents: Flow<Unit> = emptyFlow(),
   ): Flow<PagingData<ResolvedPost>> =
     baseParameters.flatMapLatest { params ->
-      Pager(config = PagingConfig(pageSize = 20, enablePlaceholders = true, jumpThreshold = 60)) {
-          rssRepository.allPosts(
+      channelFlow {
+        val factory = InvalidatingPagingSourceFactory {
+          postRepository.allPosts(
             activeSourceIds = params.activeSourceIds,
             postsSortOrder = params.postsSortOrder,
             unreadOnly = params.unreadOnly,
@@ -115,15 +120,28 @@ class AllPostsPager(
             groupFeedsByWebsite = params.groupFeedsByWebsite,
           )
         }
-        .flow
+        val invalidationJob = launch { invalidateEvents.collect { factory.invalidate() } }
+        try {
+          Pager(
+              config = PagingConfig(pageSize = 20, enablePlaceholders = true, jumpThreshold = 60),
+              pagingSourceFactory = factory,
+            )
+            .flow
+            .collect { send(it) }
+        } finally {
+          invalidationJob.cancel()
+        }
+      }
     }
 
   fun nonFeaturedPostsPagingData(
-    sessionPostIds: () -> List<String> = { emptyList() }
+    sessionPostIds: () -> List<String> = { emptyList() },
+    invalidateEvents: Flow<Unit> = emptyFlow(),
   ): Flow<PagingData<ResolvedPost>> =
     baseParameters.flatMapLatest { params ->
-      Pager(config = PagingConfig(pageSize = 20, enablePlaceholders = true, jumpThreshold = 60)) {
-          rssRepository.nonFeaturedPosts(
+      channelFlow {
+        val factory = InvalidatingPagingSourceFactory {
+          postRepository.nonFeaturedPosts(
             activeSourceIds = params.activeSourceIds,
             postsSortOrder = params.postsSortOrder,
             unreadOnly = params.unreadOnly,
@@ -134,14 +152,25 @@ class AllPostsPager(
             groupFeedsByWebsite = params.groupFeedsByWebsite,
           )
         }
-        .flow
+        val invalidationJob = launch { invalidateEvents.collect { factory.invalidate() } }
+        try {
+          Pager(
+              config = PagingConfig(pageSize = 20, enablePlaceholders = true, jumpThreshold = 60),
+              pagingSourceFactory = factory,
+            )
+            .flow
+            .collect { send(it) }
+        } finally {
+          invalidationJob.cancel()
+        }
+      }
     }
 
   fun featuredPosts(
     sessionPostIds: Flow<List<String>> = flowOf(emptyList())
   ): Flow<ImmutableList<FeaturedPostItem>> =
     combine(baseParameters, sessionPostIds, ::Pair).flatMapLatest { (params, sessionPostIds) ->
-      rssRepository
+      postRepository
         .featuredPosts(
           activeSourceIds = params.activeSourceIds,
           postsSortOrder = params.postsSortOrder,
@@ -175,7 +204,7 @@ class AllPostsPager(
                 .toMap()
 
             if (seedColorUpdates.isNotEmpty()) {
-              rssRepository.updateSeedColors(seedColorUpdates)
+              postRepository.updateSeedColors(seedColorUpdates)
             }
           }
         }
@@ -199,13 +228,13 @@ class AllPostsPager(
   }
 
   private fun observeUnreadSessionReset() {
-    baseParameters.onEach { rssRepository.clearUnreadSessionPosts() }.launchIn(coroutineScope)
+    baseParameters.onEach { postRepository.clearUnreadSessionPosts() }.launchIn(coroutineScope)
   }
 
   private fun observeHasNewerArticles() {
     baseParameters
       .flatMapLatest { params ->
-        rssRepository
+        postRepository
           .unreadSinceLastSync(
             sources = params.activeSourceIds,
             postsAfter = params.postsAfter,
@@ -219,7 +248,7 @@ class AllPostsPager(
       .onEach { (unreadSinceLastSync, params, _) ->
         if (unreadSinceLastSync.hasNewArticles) {
           val currentPostsCount =
-            rssRepository.allPostsCount(
+            postRepository.allPostsCount(
               activeSourceIds = params.activeSourceIds,
               unreadOnly = params.unreadOnly,
               after = params.postsAfter,
@@ -241,7 +270,7 @@ class AllPostsPager(
   private fun observeHasUnreadPosts() {
     baseParameters
       .flatMapLatest { params ->
-        rssRepository.hasUnreadPostsInSource(
+        postRepository.hasUnreadPostsInSource(
           activeSourceIds = params.activeSourceIds,
           postsAfter = params.postsAfter,
         )

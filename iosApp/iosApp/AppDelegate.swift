@@ -308,10 +308,10 @@ private actor WidgetSnapshotWriter {
             let before = postsDeletionPeriod.calculateInstantBeforePeriod()
 
             try Task.checkCancellation()
-            let feedsDeletedFrom = try await applicationComponent.rssRepository.deleteReadPosts(before: before)
+            let feedsDeletedFrom = try await applicationComponent.databaseMaintenanceRepository.deleteReadPosts(before: before)
             if !feedsDeletedFrom.isEmpty {
                 try Task.checkCancellation()
-                try await applicationComponent.rssRepository.updateFeedsLastCleanUpAt(
+                try await applicationComponent.feedRepository.updateFeedsLastCleanUpAt(
                     feedIds: feedsDeletedFrom,
                     lastCleanUpAt: KotlinInstant.companion.currentMoment()
                 )

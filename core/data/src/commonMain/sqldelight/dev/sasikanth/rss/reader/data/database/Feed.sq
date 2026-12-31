@@ -32,19 +32,52 @@ CREATE TABLE feed(
   websiteHost TEXT,
   etag TEXT,
   lastModified TEXT,
-  retryAfter INTEGER AS Instant DEFAULT NULL
+  retryAfter INTEGER AS Instant DEFAULT NULL,
+  position REAL NOT NULL DEFAULT 0.0
 );
 
 CREATE INDEX feed_link_index ON feed(link);
 CREATE INDEX feed_pinned_at ON feed(pinnedAt);
 CREATE INDEX feed_pinned_position ON feed(pinnedPosition);
+CREATE INDEX feed_position ON feed(position);
 CREATE INDEX feed_pinned_name ON feed(pinnedAt DESC, name);
 CREATE INDEX feed_isDeleted_hideFromAllFeeds_index ON feed(isDeleted, hideFromAllFeeds);
 CREATE INDEX feed_remoteId_index ON feed(remoteId) WHERE remoteId IS NOT NULL;
 
 upsert:
-INSERT INTO feed(id, name, icon, description, homepageLink, createdAt, link, alwaysFetchSourceArticle, showFeedFavIcon, lastUpdatedAt, enableNotifications, coverArtUrl, lastFetchAttemptAt, lastSuccessfulFetchAt)
-VALUES (:id, :name, :icon, :description, :homepageLink, :createdAt, :link, :alwaysFetchSourceArticle, :showFeedFavIcon, :lastUpdatedAt, :enableNotifications, :coverArtUrl, :lastFetchAttemptAt, :lastSuccessfulFetchAt)
+INSERT INTO feed(id, name, icon, description, homepageLink, createdAt, link, alwaysFetchSourceArticle, showFeedFavIcon, lastUpdatedAt, enableNotifications, coverArtUrl, lastFetchAttemptAt, lastSuccessfulFetchAt, position)
+VALUES (
+  :id,
+  :name,
+  :icon,
+  :description,
+  :homepageLink,
+  :createdAt,
+  :link,
+  :alwaysFetchSourceArticle,
+  :showFeedFavIcon,
+  :lastUpdatedAt,
+  :enableNotifications,
+  :coverArtUrl,
+  :lastFetchAttemptAt,
+  :lastSuccessfulFetchAt,
+  COALESCE(
+    (
+      SELECT MIN(pos) FROM (
+        SELECT f_pos.position AS pos FROM feed f_pos
+        WHERE f_pos.isDeleted = 0
+          AND NOT EXISTS (
+            SELECT 1 FROM feedGroupFeed gf_pos
+            JOIN feedGroup fg_pos ON gf_pos.feedGroupId = fg_pos.id
+            WHERE gf_pos.feedId = f_pos.id AND fg_pos.isDeleted = 0
+          )
+        UNION ALL
+        SELECT fg_pos.position AS pos FROM feedGroup fg_pos WHERE fg_pos.isDeleted = 0
+      )
+    ),
+    1.0
+  ) - 1.0
+)
 ON CONFLICT(id) DO
 UPDATE SET
 icon = excluded.icon,
@@ -54,6 +87,7 @@ homepageLink = excluded.homepageLink,
 alwaysFetchSourceArticle = excluded.alwaysFetchSourceArticle,
 showFeedFavIcon = excluded.showFeedFavIcon,
 enableNotifications = excluded.enableNotifications,
+position = CASE WHEN feed.isDeleted = 1 THEN excluded.position ELSE feed.position END,
 isDeleted = 0,
 lastUpdatedAt = :lastUpdatedAt,
 coverArtUrl = COALESCE(excluded.coverArtUrl, feed.coverArtUrl),
@@ -105,7 +139,8 @@ SELECT
   f.lastSuccessfulFetchAt,
   f.lastFetchErrorType,
   f.lastFetchErrorMessage,
-  f.isPaused
+  f.isPaused,
+  f.position
 FROM feed f
 LEFT JOIN post p ON f.id = p.sourceId AND p.postDate > :postsAfter AND p.createdAt < :postsUpperBound AND (p.flags & 2) == 0 AND (p.flags & 4) == 0
 WHERE f.id = :id AND f.isDeleted = 0
@@ -163,6 +198,12 @@ UPDATE feed SET enableNotifications = 0, lastUpdatedAt = :lastUpdatedAt;
 updatedPinnedPosition:
 UPDATE feed SET pinnedPosition = :pinnedPosition, lastUpdatedAt = :lastUpdatedAt WHERE id = :id;
 
+updatePosition:
+UPDATE feed SET position = :position, lastUpdatedAt = :lastUpdatedAt WHERE id = :id;
+
+updatePositionOnly:
+UPDATE feed SET position = :position WHERE id = :id;
+
 updateLastUpdatedAt:
 UPDATE feed SET lastUpdatedAt = :lastUpdatedAt WHERE id = :id;
 
@@ -185,8 +226,8 @@ deleteAll:
 DELETE FROM feed;
 
 upsertSyncFeed:
-INSERT INTO feed(id, name, icon, description, link, homepageLink, createdAt, pinnedAt, pinnedPosition, lastCleanUpAt, alwaysFetchSourceArticle, showFeedFavIcon, lastUpdatedAt, isDeleted, hideFromAllFeeds, enableNotifications, remoteId, coverArtUrl, isPaused)
-VALUES (:id, :name, :icon, :description, :link, :homepageLink, :createdAt, :pinnedAt, :pinnedPosition, :lastCleanUpAt, :alwaysFetchSourceArticle, :showFeedFavIcon, :lastUpdatedAt, :isDeleted, :hideFromAllFeeds, :enableNotifications, :remoteId, :coverArtUrl, :isPaused)
+INSERT INTO feed(id, name, icon, description, link, homepageLink, createdAt, pinnedAt, pinnedPosition, position, lastCleanUpAt, alwaysFetchSourceArticle, showFeedFavIcon, lastUpdatedAt, isDeleted, hideFromAllFeeds, enableNotifications, remoteId, coverArtUrl, isPaused)
+VALUES (:id, :name, :icon, :description, :link, :homepageLink, :createdAt, :pinnedAt, :pinnedPosition, :position, :lastCleanUpAt, :alwaysFetchSourceArticle, :showFeedFavIcon, :lastUpdatedAt, :isDeleted, :hideFromAllFeeds, :enableNotifications, :remoteId, :coverArtUrl, :isPaused)
 ON CONFLICT(id) DO
 UPDATE SET
     name = excluded.name,
@@ -196,6 +237,7 @@ UPDATE SET
     homepageLink = excluded.homepageLink,
     pinnedAt = excluded.pinnedAt,
     pinnedPosition = excluded.pinnedPosition,
+    position = excluded.position,
     lastCleanUpAt = excluded.lastCleanUpAt,
     alwaysFetchSourceArticle = excluded.alwaysFetchSourceArticle,
     showFeedFavIcon = excluded.showFeedFavIcon,

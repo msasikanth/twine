@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE
 import android.content.pm.PackageManager
 import android.os.Build
+import dev.sasikanth.rss.reader.app.AndroidAppIconManager
 import dev.sasikanth.rss.reader.app.AppInfo
 import dev.sasikanth.rss.reader.app.AppPlatform
 import dev.sasikanth.rss.reader.app.isFoss
@@ -27,7 +28,8 @@ import dev.sasikanth.rss.reader.app.isGoogleDriveSupported
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.base.widget.di.WidgetPlatformComponent
 import dev.sasikanth.rss.reader.data.audio.AudioDownloadManager
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
@@ -47,7 +49,9 @@ import me.tatarka.inject.annotations.Provides
 abstract class ApplicationComponent(@get:Provides val context: Context) :
   SharedApplicationComponent(), WidgetPlatformComponent {
 
-  abstract val rssRepository: RssRepository
+  abstract val databaseMaintenanceRepository: DatabaseMaintenanceRepository
+
+  abstract val feedRepository: FeedRepository
 
   abstract val settingsRepository: SettingsRepository
 
@@ -68,6 +72,8 @@ abstract class ApplicationComponent(@get:Provides val context: Context) :
   abstract val speechSynthesizer: SpeechSynthesizer
 
   abstract val androidArticleTtsManager: AndroidArticleTtsManager
+
+  abstract val androidAppIconManager: AndroidAppIconManager
 
   @Provides
   @AppScope

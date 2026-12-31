@@ -181,11 +181,11 @@ INNER JOIN feed f ON p.sourceId = f.id
 WHERE ps.post_search MATCH :searchQuery
   AND f.isDeleted = 0
   AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
-  AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
+  AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0 OR p.id IN :sessionPostIds)
   AND (
     :readStatus = 0
     OR (:readStatus = 1 AND ((p.flags & 2) == 0 OR p.id IN :sessionPostIds))
-    OR (:readStatus = 2 AND (p.flags & 2) != 0)
+    OR (:readStatus = 2 AND ((p.flags & 2) != 0 OR p.id IN :sessionPostIds))
   )
   AND (:contentType = -1 OR p.contentType = :contentType)
   AND (:dateAfter IS NULL OR p.postDate >= :dateAfter)
@@ -232,11 +232,11 @@ LEFT JOIN postContent pc ON post.id == pc.id
 WHERE post_search MATCH :searchQuery
   AND feed.isDeleted = 0
   AND (:isSourceIdsEmpty OR post.sourceId IN :sourceIds)
-  AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0)
+  AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0 OR post.id IN :sessionPostIds)
   AND (
     :readStatus = 0
     OR (:readStatus = 1 AND ((post.flags & 2) == 0 OR post.id IN :sessionPostIds))
-    OR (:readStatus = 2 AND (post.flags & 2) != 0)
+    OR (:readStatus = 2 AND ((post.flags & 2) != 0 OR post.id IN :sessionPostIds))
   )
   AND (:contentType = -1 OR post.contentType = :contentType)
   AND (:dateAfter IS NULL OR post.postDate >= :dateAfter)
@@ -255,11 +255,11 @@ WHERE post_search MATCH :searchQuery
     WHERE p2.id = post.id
       AND f2.isDeleted = 0
       AND (:isSourceIdsEmpty OR p2.sourceId IN :sourceIds)
-      AND (:onlyBookmarked = 0 OR (p2.flags & 1) != 0)
+      AND (:onlyBookmarked = 0 OR (p2.flags & 1) != 0 OR p2.id IN :sessionPostIds)
       AND (
         :readStatus = 0
         OR (:readStatus = 1 AND ((p2.flags & 2) == 0 OR p2.id IN :sessionPostIds))
-        OR (:readStatus = 2 AND (p2.flags & 2) != 0)
+        OR (:readStatus = 2 AND ((p2.flags & 2) != 0 OR p2.id IN :sessionPostIds))
       )
       AND (:contentType = -1 OR p2.contentType = :contentType)
       AND (:dateAfter IS NULL OR p2.postDate >= :dateAfter)
@@ -278,11 +278,11 @@ SELECT COUNT(*) FROM (
   INNER JOIN feed f ON p.sourceId = f.id
   WHERE f.isDeleted = 0
     AND (:isSourceIdsEmpty OR p.sourceId IN :sourceIds)
-    AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0)
+    AND (:onlyBookmarked = 0 OR (p.flags & 1) != 0 OR p.id IN :sessionPostIds)
     AND (
       :readStatus = 0
       OR (:readStatus = 1 AND ((p.flags & 2) == 0 OR p.id IN :sessionPostIds))
-      OR (:readStatus = 2 AND (p.flags & 2) != 0)
+      OR (:readStatus = 2 AND ((p.flags & 2) != 0 OR p.id IN :sessionPostIds))
     )
     AND (:contentType = -1 OR p.contentType = :contentType)
     AND (:dateAfter IS NULL OR p.postDate >= :dateAfter)
@@ -326,11 +326,11 @@ INNER JOIN feed ON post.sourceId == feed.id
 LEFT JOIN postContent pc ON post.id == pc.id
 WHERE feed.isDeleted = 0
   AND (:isSourceIdsEmpty OR post.sourceId IN :sourceIds)
-  AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0)
+  AND (:onlyBookmarked = 0 OR (post.flags & 1) != 0 OR post.id IN :sessionPostIds)
   AND (
     :readStatus = 0
     OR (:readStatus = 1 AND ((post.flags & 2) == 0 OR post.id IN :sessionPostIds))
-    OR (:readStatus = 2 AND (post.flags & 2) != 0)
+    OR (:readStatus = 2 AND ((post.flags & 2) != 0 OR post.id IN :sessionPostIds))
   )
   AND (:contentType = -1 OR post.contentType = :contentType)
   AND (:dateAfter IS NULL OR post.postDate >= :dateAfter)

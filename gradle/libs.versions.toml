@@ -67,6 +67,8 @@ sherpa-onnx = "v2.0.4"
 sherpa-onnx-android = "2.0.4"
 google-play-feature-delivery = "2.1.0"
 commons-compress = "1.28.0"
+detekt = "2.0.0-alpha.8"
+compose_rules = "0.7.0"
 
 [libraries]
 bytedeco-ffmpeg = { module = "org.bytedeco:ffmpeg", version.ref = "bytedeco-ffmpeg" }
@@ -78,7 +80,6 @@ compose_ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }
 compose_ui_tooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "compose" }
 compose_ui_util = { module = "org.jetbrains.compose.ui:ui-util", version.ref = "compose" }
 compose_ui_text_google_fonts = { module = "androidx.compose.ui:ui-text-google-fonts", version.ref = "compose" }
-compose_material = { module = "org.jetbrains.compose.material:material", version.ref = "compose" }
 compose_material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
 compose_material3_adaptive = { module = "org.jetbrains.compose.material3.adaptive:adaptive", version.ref = "compose_material3_adaptive" }
 compose_material3_adaptive_navigation3 = { module = "org.jetbrains.compose.material3.adaptive:adaptive-navigation3", version.ref = "compose_material3_adaptive" }
@@ -173,6 +174,7 @@ sherpa-onnx-jvm = { module = "com.github.k2-fsa.sherpa-onnx:sherpa-onnx-jvm", ve
 sherpa-onnx-android = { module = "com.k2fsa.sherpa.onnx.prebuilt:sherpa-onnx-static-link-onnxruntime", version.ref = "sherpa-onnx-android" }
 googlePlayFeatureDelivery = { module = "com.google.android.play:feature-delivery-ktx", version.ref = "google-play-feature-delivery" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
+detekt_compose_rules = { module = "io.nlopez.compose.rules:detekt", version.ref = "compose_rules" }
 
 [plugins]
 android_application = { id = "com.android.application", version.ref = "android_gradle_plugin" }
@@ -187,9 +189,10 @@ sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 ksp = { id = 'com.google.devtools.ksp', version.ref = 'ksp' }
 bugsnag = { id = "com.bugsnag.android.gradle", version.ref = "bugsnag-plugin" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
 
 [bundles]
-compose = [ "compose_runtime", "compose_foundation", "compose_material", "compose_material3", "compose_material3_adaptive", "compose_material3_windowsizeclass", "compose_resources", "compose_ui_tooling_preview", "compose_ui", "compose_ui_util", "compose_backhandler" ]
+compose = [ "compose_runtime", "compose_foundation", "compose_material3", "compose_material3_adaptive", "compose_material3_windowsizeclass", "compose_resources", "compose_ui_tooling_preview", "compose_ui", "compose_ui_util", "compose_backhandler" ]
 kotlinx = [ "kotlinx_coroutines", "kotlinx_datetime", "kotlinx_immutable_collections", "kotlinx_serialization_json", "kotlinx_serialization_json_io", "kotlinx_io", "kotlinx_io_okio" ]
 androidx_test = [ "androidx_test_runner", "androidx_test_rules" ]
 xmlutil = [ "xmlutil-core", "xmlutil-serialization" ]

@@ -88,8 +88,6 @@ import twine.shared.generated.resources.settingsNavigationDrawerHiddenCount
 import twine.shared.generated.resources.settingsNavigationDrawerReset
 import twine.shared.generated.resources.settingsNavigationDrawerTitle
 
-private val DragRowShape = SmoothRoundedCornerShape(16.dp)
-
 @Composable
 internal fun NavigationDrawerConfigSettingItem(
   config: NavigationDrawerConfig,
@@ -118,8 +116,8 @@ internal fun NavigationDrawerConfigSettingItem(
 @Composable
 internal fun NavigationDrawerConfigSheet(
   config: NavigationDrawerConfig,
-  onOrderChanged: (List<DrawerNavigationItem>) -> Unit,
-  onItemVisibilityChanged: (DrawerNavigationItem, Boolean) -> Unit,
+  onOrderChange: (List<DrawerNavigationItem>) -> Unit,
+  onItemVisibilityChange: (DrawerNavigationItem, Boolean) -> Unit,
   onReset: () -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
@@ -132,8 +130,8 @@ internal fun NavigationDrawerConfigSheet(
   ) {
     NavigationDrawerConfigContent(
       config = config,
-      onOrderChanged = onOrderChanged,
-      onItemVisibilityChanged = onItemVisibilityChanged,
+      onOrderChange = onOrderChange,
+      onItemVisibilityChange = onItemVisibilityChange,
       onReset = onReset,
     )
   }
@@ -142,8 +140,8 @@ internal fun NavigationDrawerConfigSheet(
 @Composable
 internal fun NavigationDrawerConfigContent(
   config: NavigationDrawerConfig,
-  onOrderChanged: (List<DrawerNavigationItem>) -> Unit,
-  onItemVisibilityChanged: (DrawerNavigationItem, Boolean) -> Unit,
+  onOrderChange: (List<DrawerNavigationItem>) -> Unit,
+  onItemVisibilityChange: (DrawerNavigationItem, Boolean) -> Unit,
   onReset: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -198,22 +196,36 @@ internal fun NavigationDrawerConfigContent(
             if (fromIndex != toIndex) {
               val updated = orderedItems.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
               orderedItems = updated
-              onOrderChanged(updated)
+              onOrderChange(updated)
             }
           },
           onMove = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
         ) { _, item, isDragging ->
           key(item) {
             ReorderableItem {
+              val handleModifier =
+                Modifier.draggableHandle(
+                  onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                )
               NavigationDrawerConfigRow(
                 item = item,
                 visible = normalized.isVisible(item),
                 isDragging = isDragging,
-                dragHandleModifier =
-                  Modifier.draggableHandle(
-                    onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-                  ),
-                onVisibilityChanged = { visible -> onItemVisibilityChanged(item, visible) },
+                onVisibilityChange = { visible -> onItemVisibilityChange(item, visible) },
+                dragHandle = {
+                  Box(
+                    modifier =
+                      handleModifier.pointerHoverIcon(PointerIcon.Hand).requiredSize(40.dp),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Icon(
+                      modifier = Modifier.requiredSize(20.dp),
+                      imageVector = TwineIcons.DragIndicator,
+                      contentDescription = stringResource(Res.string.cdDragToReorder),
+                      tint = AppTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                },
               )
             }
           }
@@ -237,8 +249,9 @@ private fun NavigationDrawerConfigRow(
   item: DrawerNavigationItem,
   visible: Boolean,
   isDragging: Boolean,
-  dragHandleModifier: Modifier,
-  onVisibilityChanged: (Boolean) -> Unit,
+  onVisibilityChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+  dragHandle: @Composable () -> Unit,
 ) {
   val colorScheme = AppTheme.colorScheme
   val destination = item.toMainDestination()
@@ -250,7 +263,7 @@ private fun NavigationDrawerConfigRow(
   val dragElevation by animateDpAsState(targetValue = if (isDragging) 4.dp else 0.dp)
 
   Surface(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+    modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp),
     color = dragBackgroundColor,
     shape = DragRowShape,
     shadowElevation = dragElevation,
@@ -258,21 +271,11 @@ private fun NavigationDrawerConfigRow(
     Row(
       modifier =
         Modifier.fillMaxWidth()
-          .clickable { onVisibilityChanged(!visible) }
+          .clickable { onVisibilityChange(!visible) }
           .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Box(
-        modifier = dragHandleModifier.pointerHoverIcon(PointerIcon.Hand).requiredSize(40.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          modifier = Modifier.requiredSize(20.dp),
-          imageVector = TwineIcons.DragIndicator,
-          contentDescription = stringResource(Res.string.cdDragToReorder),
-          tint = colorScheme.onSurfaceVariant,
-        )
-      }
+      dragHandle()
 
       Spacer(Modifier.width(4.dp))
 
@@ -308,11 +311,13 @@ private fun NavigationDrawerConfigRow(
           } else {
             colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
           },
-        onClick = { onVisibilityChanged(!visible) },
+        onClick = { onVisibilityChange(!visible) },
       )
     }
   }
 }
+
+private val DragRowShape = SmoothRoundedCornerShape(16.dp)
 
 @Preview(locale = "en")
 @Composable
@@ -324,8 +329,8 @@ private fun NavigationDrawerConfigContentLightPreview() {
           NavigationDrawerConfig(
             hiddenItems = setOf(DrawerNavigationItem.Discovery, DrawerNavigationItem.Insights)
           ),
-        onOrderChanged = {},
-        onItemVisibilityChanged = { _, _ -> },
+        onOrderChange = {},
+        onItemVisibilityChange = { _, _ -> },
         onReset = {},
       )
     }
@@ -339,8 +344,8 @@ private fun NavigationDrawerConfigContentDarkPreview() {
     Surface(color = AppTheme.colorScheme.surfaceContainerLow) {
       NavigationDrawerConfigContent(
         config = NavigationDrawerConfig.Default,
-        onOrderChanged = {},
-        onItemVisibilityChanged = { _, _ -> },
+        onOrderChange = {},
+        onItemVisibilityChange = { _, _ -> },
         onReset = {},
       )
     }

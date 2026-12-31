@@ -17,7 +17,9 @@
 package dev.sasikanth.rss.reader.ui
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
@@ -27,10 +29,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalRelativeDateFormatter
 import dev.sasikanth.rss.reader.utils.rememberRelativeDateFormatter
@@ -118,13 +122,16 @@ internal fun AppTheme(
           )
         }
 
-      @Suppress("DEPRECATION")
       val rippleConfiguration =
         remember(colorScheme.settledSecondary) {
-          RippleConfiguration(
-            color = colorScheme.settledSecondary,
-            rippleAlpha = DefaultRippleAlpha,
-          )
+          RippleConfiguration(color = colorScheme.settledSecondary)
+        }
+
+      val statusBars = WindowInsets.statusBars
+      val navigationBars = WindowInsets.navigationBars
+      val edgeFadeWindowInsets =
+        remember(statusBars, navigationBars) {
+          EdgeFadeWindowInsets(statusBars = statusBars, navigationBars = navigationBars)
         }
 
       val softPressIndication =
@@ -135,6 +142,7 @@ internal fun AppTheme(
         LocalIndication provides softPressIndication,
         LocalRippleConfiguration provides rippleConfiguration,
         LocalTranslucentStyles provides localTranslucentStyles,
+        LocalEdgeFadeWindowInsets provides edgeFadeWindowInsets,
         LocalRelativeDateFormatter provides rememberRelativeDateFormatter(),
       ) {
         content()
@@ -152,12 +160,14 @@ internal object AppTheme {
     @Composable @ReadOnlyComposable get() = LocalIsDarkTheme.current
 }
 
-internal val DefaultRippleAlpha =
-  RippleAlpha(
-    pressedAlpha = 0.16f,
-    focusedAlpha = 0.24f,
-    draggedAlpha = 0.24f,
-    hoveredAlpha = 0.08f,
-  )
+@Immutable
+internal data class EdgeFadeWindowInsets(
+  val statusBars: WindowInsets,
+  val navigationBars: WindowInsets,
+)
 
-internal val LocalIsDarkTheme = staticCompositionLocalOf { false }
+internal val LocalEdgeFadeWindowInsets = compositionLocalOf {
+  EdgeFadeWindowInsets(WindowInsets(0, 0, 0, 0), WindowInsets(0, 0, 0, 0))
+}
+
+internal val LocalIsDarkTheme = compositionLocalOf { false }

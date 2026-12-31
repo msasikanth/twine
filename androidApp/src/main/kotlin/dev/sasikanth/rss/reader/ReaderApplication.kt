@@ -46,6 +46,20 @@ class ReaderApplication : Application(), Configuration.Provider {
 
   private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+  fun pushOnBackgroundIfAutoSyncEnabled() {
+    applicationScope.launch {
+      if (appComponent.settingsRepository.enableAutoSyncImmediate()) {
+        appComponent.syncCoordinator.pushOnBackground()
+      }
+    }
+  }
+
+  fun hasPendingAppIcon(): Boolean = appComponent.androidAppIconManager.hasPendingIcon()
+
+  fun applyPendingAppIconIfNeeded() {
+    applicationScope.launch { appComponent.androidAppIconManager.applyPendingIcon() }
+  }
+
   override val workManagerConfiguration: Configuration
     get() =
       Configuration.Builder()
@@ -87,7 +101,8 @@ class ReaderApplication : Application(), Configuration.Provider {
                   PostsCleanUpWorker(
                     context = appContext,
                     workerParameters = workerParameters,
-                    rssRepository = appComponent.rssRepository,
+                    databaseMaintenanceRepository = appComponent.databaseMaintenanceRepository,
+                    feedRepository = appComponent.feedRepository,
                     settingsRepository = appComponent.settingsRepository,
                     audioDownloadManager = appComponent.audioDownloadManager,
                   )
@@ -124,6 +139,7 @@ class ReaderApplication : Application(), Configuration.Provider {
       enqueuePeriodicFeedsRefresh()
       enqueuePeriodicPostsCleanUp()
       enqueueCloudSyncWorker()
+      GlanceWidgetUpdater.updatePreviews(this@ReaderApplication)
     }
   }
 

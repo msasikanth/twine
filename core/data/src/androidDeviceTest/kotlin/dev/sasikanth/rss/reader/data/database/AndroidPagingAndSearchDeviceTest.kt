@@ -30,6 +30,7 @@ import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.PostsSortOrder
 import dev.sasikanth.rss.reader.core.model.local.encodePostAuthors
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
+import dev.sasikanth.rss.reader.data.repository.BlockedWordsEvaluator
 import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.sync.SearchIndexBackfillCoordinator
 import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
@@ -228,13 +229,18 @@ class AndroidPagingAndSearchDeviceTest {
       postQuery.addListener(postListener)
       contentQuery.addListener(contentListener)
 
+      val blockedWordsEvaluator =
+        BlockedWordsEvaluator(
+          blockedWordsQueries = db.blockedWordsQueries,
+          postQueries = db.postQueries,
+          postSearchFTSQueries = db.postSearchFTSQueries,
+          feedGroupFeedQueries = db.feedGroupFeedQueries,
+        )
       val coordinator =
         SearchIndexBackfillCoordinator(
           postContentQueries = db.postContentQueries,
           postSearchFTSQueries = db.postSearchFTSQueries,
-          blockedWordsQueries = db.blockedWordsQueries,
-          postQueries = db.postQueries,
-          feedGroupFeedQueries = db.feedGroupFeedQueries,
+          blockedWordsEvaluator = blockedWordsEvaluator,
           widgetUpdater =
             object : WidgetUpdater {
               override fun updateUnreadWidget() = Unit
@@ -292,7 +298,18 @@ class AndroidPagingAndSearchDeviceTest {
       //    BEFORE (SQLDelight QueryPagingSource using transacter) vs AFTER
       // (ReadOnlyQueryPagingSource)
       val groupFeedIds = (0 until 10).map { "feed-$it" }
-      val postRepository = PostRepository(db.postQueries, dispatchersProvider)
+      val postRepository =
+        PostRepository(
+          postQueries = db.postQueries,
+          postSearchFTSQueries = db.postSearchFTSQueries,
+          readingHistoryQueries = db.readingHistoryQueries,
+          transactionRunner = TransactionRunner(db),
+          widgetUpdater =
+            object : WidgetUpdater {
+              override fun updateUnreadWidget() = Unit
+            },
+          dispatchersProvider = dispatchersProvider,
+        )
 
       fun measureLoadDuringWriteHold(
         label: String,

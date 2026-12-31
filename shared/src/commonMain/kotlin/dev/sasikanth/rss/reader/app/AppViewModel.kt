@@ -30,8 +30,9 @@ import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.AppFont
 import dev.sasikanth.rss.reader.data.repository.AppThemeMode
 import dev.sasikanth.rss.reader.data.repository.DebugSettingsRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.ObservableActiveSource
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -67,7 +69,8 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 class AppViewModel(
   private val refreshPolicy: RefreshPolicy,
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val postRepository: PostRepository,
   private val settingsRepository: SettingsRepository,
   private val debugSettingsRepository: DebugSettingsRepository,
   private val observableActiveSource: ObservableActiveSource,
@@ -78,7 +81,10 @@ class AppViewModel(
   private val billingHandler: BillingHandler,
 ) : ViewModel() {
 
-  private val _state = MutableStateFlow(AppState.DEFAULT.copy(versionName = appInfo.versionName))
+  private val _state =
+    MutableStateFlow(
+      AppState.DEFAULT.copy(versionName = appInfo.versionName, platform = appInfo.platform)
+    )
   val state: StateFlow<AppState>
     get() = _state
 
@@ -169,7 +175,7 @@ class AppViewModel(
   }
 
   fun markPostAsRead(id: String) {
-    viewModelScope.launch { rssRepository.updatePostReadStatus(read = true, id = id) }
+    viewModelScope.launch { postRepository.updatePostReadStatus(read = true, id = id) }
   }
 
   fun refreshFeeds() {
@@ -216,6 +222,11 @@ class AppViewModel(
     }
   }
 
+  suspend fun isOnboardingDone(): Boolean {
+    if (settingsRepository.isOnboardingDone.first()) return true
+    return (feedRepository.numberOfFeeds().firstOrNull() ?: 0L) > 0L
+  }
+
   fun onChangelogDismissed() {
     viewModelScope.launch {
       settingsRepository.updateLastSeenChangelogVersion(appInfo.versionName)
@@ -225,7 +236,7 @@ class AppViewModel(
 
   fun onCurrentlyPlayingDeepLink(playingPostId: String) {
     viewModelScope.launch {
-      val post = rssRepository.resolvedPostById(playingPostId) ?: return@launch
+      val post = postRepository.resolvedPostById(playingPostId) ?: return@launch
 
       val activeSource = observableActiveSource.currentActiveSource
       val postsType = settingsRepository.postsType.first()
@@ -283,7 +294,7 @@ class AppViewModel(
       val postsUpperBound = finalLastRefreshedAt ?: Clock.System.now()
 
       val position =
-        rssRepository.postPosition(
+        postRepository.postPosition(
           postId = playingPostId,
           sourceId = post.sourceId,
           activeSourceIds = finalActiveSourceIds,
@@ -315,15 +326,20 @@ class AppViewModel(
 
   fun openPostInBrowser(postId: String, linkHandler: LinkHandler) {
     viewModelScope.launch {
-      val post = rssRepository.resolvedPostById(postId) ?: return@launch
+      val post = postRepository.resolvedPostById(postId) ?: return@launch
       linkHandler.openLink(post.link)
-      rssRepository.updatePostReadStatus(read = true, id = post.id)
+      postRepository.updatePostReadStatus(read = true, id = post.id)
     }
   }
 
   private suspend fun completeSignIn(uri: String) {
+    val wasOnboardingDone = settingsRepository.isOnboardingDone.first()
     when (val result = oAuthManager.handleRedirect(uri)) {
-      OAuthResult.Success -> syncCoordinator.triggerPush()
+      OAuthResult.Success -> {
+        if (wasOnboardingDone) {
+          syncCoordinator.triggerPull()
+        }
+      }
       OAuthResult.Cancelled -> Unit
       is OAuthResult.Failure -> _authError.emit(result)
     }
@@ -345,7 +361,7 @@ class AppViewModel(
   private fun backfillFeedFavIconDefaults() {
     viewModelScope.launch {
       settingsRepository.consumeFeedFavIconDefaultToBackfill()?.let { showFavIcon ->
-        rssRepository.updateAllFeedsShowFavIcon(showFavIcon)
+        feedRepository.updateAllFeedsShowFavIcon(showFavIcon)
       }
     }
   }

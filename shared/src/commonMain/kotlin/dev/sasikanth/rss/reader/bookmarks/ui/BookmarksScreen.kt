@@ -16,6 +16,8 @@
  */
 package dev.sasikanth.rss.reader.bookmarks.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,7 +53,6 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.window.core.layout.WindowSizeClass
-import dev.sasikanth.rss.reader.app.PaneContentAvailability
 import dev.sasikanth.rss.reader.bookmarks.BookmarksEvent
 import dev.sasikanth.rss.reader.bookmarks.BookmarksState
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
@@ -63,10 +63,15 @@ import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
 import dev.sasikanth.rss.reader.core.model.local.ResolvedPost
+import dev.sasikanth.rss.reader.home.ui.PostItemActions
+import dev.sasikanth.rss.reader.home.ui.PostListExitController
 import dev.sasikanth.rss.reader.home.ui.PostListItem
 import dev.sasikanth.rss.reader.home.ui.PostListKey
 import dev.sasikanth.rss.reader.home.ui.PostMetadataConfig
+import dev.sasikanth.rss.reader.home.ui.ReaderExitDecision
+import dev.sasikanth.rss.reader.home.ui.animatePostItem
 import dev.sasikanth.rss.reader.home.ui.rememberPostListKeyboardSelection
+import dev.sasikanth.rss.reader.home.ui.resolveReaderExitDecision
 import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.BookmarkStacks
@@ -74,12 +79,15 @@ import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
+import dev.sasikanth.rss.reader.ui.lightEnterVertical
+import dev.sasikanth.rss.reader.ui.postItemCollapse
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -87,13 +95,6 @@ import twine.shared.generated.resources.bookmarks
 import twine.shared.generated.resources.bookmarksPlaceholder
 import twine.shared.generated.resources.buttonGoBack
 import twine.shared.generated.resources.moreMenuOptions
-
-private val BookmarksPostMetadataConfig =
-  PostMetadataConfig.DEFAULT.copy(
-    showUnreadIndicator = false,
-    showToggleReadUnreadOption = false,
-    enablePostSource = false,
-  )
 
 @Composable
 internal fun BookmarksScreen(
@@ -103,9 +104,7 @@ internal fun BookmarksScreen(
   modifier: Modifier = Modifier,
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onBookmarksAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
-  canAutoSelectFirstPost: Boolean = false,
+  onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
   shortcutsEnabled: Boolean = true,
 ) {
   val state by bookmarksViewModel.state.collectAsStateWithLifecycle()
@@ -119,11 +118,10 @@ internal fun BookmarksScreen(
     openPost = openPost,
     modifier = modifier,
     activeReaderPostId = activeReaderPostId,
+    exitingPostIds = state.exitingPostIds,
     useMenuIcon = useMenuIcon,
     isDrawerOpen = isDrawerOpen,
-    onBookmarksAvailabilityChanged = onBookmarksAvailabilityChanged,
-    onAutoSelectFirstPost = onAutoSelectFirstPost,
-    canAutoSelectFirstPost = canAutoSelectFirstPost,
+    onReaderExitDecision = onReaderExitDecision,
     shortcutsEnabled = shortcutsEnabled,
   )
 }
@@ -136,38 +134,78 @@ private fun BookmarksContent(
   openPost: (postIndex: Int, post: ResolvedPost) -> Unit,
   modifier: Modifier = Modifier,
   activeReaderPostId: String? = null,
+  exitingPostIds: ImmutableSet<String> = persistentSetOf(),
   useMenuIcon: Boolean = false,
   isDrawerOpen: Boolean = false,
-  onBookmarksAvailabilityChanged: (PaneContentAvailability) -> Unit = {},
-  onAutoSelectFirstPost: (Int, ResolvedPost) -> Unit = { _, _ -> },
-  canAutoSelectFirstPost: Boolean = false,
+  onReaderExitDecision: (ReaderExitDecision) -> Unit = {},
   shortcutsEnabled: Boolean = true,
 ) {
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
+  val exitController = remember { PostListExitController() }
+  val currentDispatch by rememberUpdatedState(dispatch)
+  val currentActiveReaderPostId by rememberUpdatedState(activeReaderPostId)
+  val currentOnReaderExitDecision by rememberUpdatedState(onReaderExitDecision)
+  val handledReaderExitIds = remember { mutableSetOf<String>() }
   val hasBookmarks by remember(bookmarks) { derivedStateOf { bookmarks.itemCount > 0 } }
+  val hasActiveExits = exitController.hasActiveExits || exitingPostIds.isNotEmpty()
+  val showEmptyState =
+    !hasBookmarks && !hasActiveExits && bookmarks.loadState.refresh is LoadState.NotLoading
+
+  LaunchedEffect(exitingPostIds) {
+    handledReaderExitIds.retainAll(exitingPostIds)
+    if (exitingPostIds.isEmpty()) return@LaunchedEffect
+    val readerPostId = currentActiveReaderPostId
+    if (
+      readerPostId != null &&
+        readerPostId in exitingPostIds &&
+        handledReaderExitIds.add(readerPostId)
+    ) {
+      val snapshot = bookmarks.itemSnapshotList
+      currentOnReaderExitDecision(
+        resolveReaderExitDecision(
+          placeholdersBefore = snapshot.placeholdersBefore,
+          items = snapshot.items,
+          activeReaderPostId = readerPostId,
+          newlyExitingPostIds = exitingPostIds,
+        )
+      )
+    }
+    val visibleIds =
+      listState.layoutInfo.visibleItemsInfo
+        .mapNotNull { info -> (info.key as? String)?.let(PostListKey::decodePostId) }
+        .toSet()
+    exitingPostIds
+      .filter { it !in visibleIds }
+      .forEach { currentDispatch(BookmarksEvent.FinishPostExit(it)) }
+    exitingPostIds
+      .filter { it in visibleIds && !exitController.isExiting(it) }
+      .forEach { postId ->
+        exitController.startSingleExit(
+          scope = coroutineScope,
+          postId = postId,
+          playReadBeat = true,
+        ) { finishedId ->
+          currentDispatch(BookmarksEvent.FinishPostExit(finishedId))
+        }
+      }
+  }
   val showScrollToTop by
     remember(bookmarks, listState) {
       derivedStateOf { hasBookmarks && listState.firstVisibleItemIndex > 0 }
     }
   val layoutDirection = LocalLayoutDirection.current
   val linkHandler = LocalLinkHandler.current
+  val onOpenComments: (String) -> Unit =
+    remember(coroutineScope, linkHandler) {
+      { link -> coroutineScope.launch { linkHandler.openLink(link) } }
+    }
   val colorScheme = AppTheme.colorScheme
   val blockImages = LocalBlockImage.current
   val isExpandedWidth =
     LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
       WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
-  val currentOnBookmarksAvailabilityChanged by rememberUpdatedState(onBookmarksAvailabilityChanged)
-  val currentOnAutoSelectFirstPost by rememberUpdatedState(onAutoSelectFirstPost)
-
-  val availability =
-    when {
-      bookmarks.itemCount > 0 -> PaneContentAvailability.HasPosts
-      bookmarks.loadState.refresh is LoadState.NotLoading -> PaneContentAvailability.Empty
-      else -> PaneContentAvailability.Loading
-    }
-  LaunchedEffect(availability) { currentOnBookmarksAvailabilityChanged(availability) }
 
   val selectedPostIndex =
     rememberPostListKeyboardSelection(
@@ -180,21 +218,6 @@ private fun BookmarksContent(
       onToggleRead = null,
       onOpenInBrowser = { post -> coroutineScope.launch { linkHandler.openLink(post.link) } },
     )
-
-  LaunchedEffect(canAutoSelectFirstPost, bookmarks) {
-    if (!canAutoSelectFirstPost) return@LaunchedEffect
-    val firstPost =
-      snapshotFlow {
-          if (bookmarks.itemCount > 0) {
-            runCatching { bookmarks.peek(0) }.getOrNull()
-          } else {
-            null
-          }
-        }
-        .filterNotNull()
-        .first()
-    currentOnAutoSelectFirstPost(0, firstPost)
-  }
 
   Scaffold(
     modifier = modifier,
@@ -213,102 +236,115 @@ private fun BookmarksContent(
       )
     },
     content = { padding ->
-      if (hasBookmarks) {
-        val scrollbarHoverState = rememberScrollbarHoverState()
-        Box(
-          modifier =
-            Modifier.fillMaxSize()
-              .padding(top = padding.calculateTopPadding())
-              .trackScrollbarHover(scrollbarHoverState)
-        ) {
-          LazyColumn(
-            modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
-            contentPadding =
-              PaddingValues(
-                end = DesktopScrollbarContentEndPadding,
-                bottom = padding.calculateBottomPadding() + 80.dp,
-              ),
-            state = listState,
+      Box(modifier = Modifier.fillMaxSize()) {
+        if (hasBookmarks || hasActiveExits) {
+          val scrollbarHoverState = rememberScrollbarHoverState()
+          Box(
+            modifier =
+              Modifier.fillMaxSize()
+                .padding(top = padding.calculateTopPadding())
+                .trackScrollbarHover(scrollbarHoverState)
           ) {
-            val itemCount = bookmarks.itemCount
-            items(
-              count = itemCount,
-              key = bookmarks.itemKey { PostListKey.encode(it) },
-              contentType = { "PostListItem" },
-            ) { index ->
-              val post = bookmarks[index]
-              if (post != null) {
-                PostListItem(
-                  item = post,
-                  highlighted =
-                    (isExpandedWidth && post.id == activeReaderPostId) ||
-                      index == selectedPostIndex,
-                  onClick = { openPost(index, post) },
-                  onPostBookmarkClick = { dispatch(BookmarksEvent.OnPostBookmarkClick(post)) },
-                  onPostCommentsClick = {
-                    post.commentsLink?.let { coroutineScope.launch { linkHandler.openLink(it) } }
-                  },
-                  onPostSourceClick = {},
-                  updatePostReadStatus = { updatedReadStatus ->
-                    dispatch(BookmarksEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
-                  },
-                  postMetadataConfig = BookmarksPostMetadataConfig,
-                  blockImages = blockImages,
-                  sharedElementScope = PostSharedElementScope.Bookmarks,
-                )
-              } else {
-                Spacer(Modifier.requiredHeight(144.dp))
+            LazyColumn(
+              modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
+              contentPadding =
+                PaddingValues(
+                  end = DesktopScrollbarContentEndPadding,
+                  bottom = padding.calculateBottomPadding() + 80.dp,
+                ),
+              state = listState,
+            ) {
+              val itemCount = bookmarks.itemCount
+              items(
+                count = itemCount,
+                key = bookmarks.itemKey { PostListKey.encode(it) },
+                contentType = { "PostListItem" },
+              ) { index ->
+                val post = bookmarks[index]
+                if (post != null) {
+                  val isExiting = exitController.isExiting(post.id)
+                  val postActions =
+                    remember(post, index, openPost, dispatch, onOpenComments) {
+                      PostItemActions(
+                        onClick = { openPost(index, post) },
+                        onBookmarkClick = { dispatch(BookmarksEvent.OnPostBookmarkClick(post)) },
+                        onCommentsClick = { post.commentsLink?.let(onOpenComments) },
+                        onToggleRead = { updatedReadStatus ->
+                          dispatch(BookmarksEvent.UpdatePostReadStatus(post.id, updatedReadStatus))
+                        },
+                      )
+                    }
+                  PostListItem(
+                    modifier =
+                      Modifier.then(if (!isExiting) animatePostItem() else Modifier)
+                        .postItemCollapse { exitController.progressOf(post.id) },
+                    item = post,
+                    actions = postActions,
+                    highlighted =
+                      (isExpandedWidth && post.id == activeReaderPostId) ||
+                        index == selectedPostIndex,
+                    postMetadataConfig = BookmarksPostMetadataConfig,
+                    blockImages = blockImages,
+                    sharedElementScope = PostSharedElementScope.Bookmarks,
+                  )
+                } else {
+                  Spacer(Modifier.requiredHeight(144.dp))
+                }
               }
             }
-          }
 
-          NewArticlesScrollToTopButton(
-            unreadSinceLastSync = null,
-            canShowScrollToTop = showScrollToTop,
-            modifier =
-              Modifier.padding(
-                end = padding.calculateEndPadding(layoutDirection) + 16.dp,
-                bottom = padding.calculateBottomPadding() + 16.dp,
-              ),
-            onLoadNewArticlesClick = {},
-          ) {
-            listState.animateScrollToItem(0)
-          }
+            NewArticlesScrollToTopButton(
+              unreadSinceLastSync = null,
+              canShowScrollToTop = showScrollToTop,
+              modifier =
+                Modifier.padding(
+                  end = padding.calculateEndPadding(layoutDirection) + 16.dp,
+                  bottom = padding.calculateBottomPadding() + 16.dp,
+                ),
+              onLoadNewArticlesClick = {},
+            ) {
+              listState.animateScrollToItem(0)
+            }
 
-          VerticalScrollbar(
-            listState = listState,
-            hoverState = scrollbarHoverState,
-            modifier =
-              Modifier.align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .padding(top = 4.dp, bottom = padding.calculateBottomPadding() + 8.dp, end = 3.dp),
-          )
+            VerticalScrollbar(
+              listState = listState,
+              hoverState = scrollbarHoverState,
+              modifier =
+                Modifier.align(Alignment.CenterEnd)
+                  .fillMaxHeight()
+                  .padding(top = 4.dp, bottom = padding.calculateBottomPadding() + 8.dp, end = 3.dp),
+            )
+          }
         }
-      } else {
-        Box(
+
+        AnimatedVisibility(
+          visible = showEmptyState,
+          enter = lightEnterVertical(),
+          exit = fadeOut(animationSpec = FloatingExitEffectSpec),
           modifier =
             Modifier.fillMaxSize()
               .padding(
                 top = padding.calculateTopPadding(),
                 bottom = padding.calculateBottomPadding(),
               ),
-          contentAlignment = Alignment.Center,
         ) {
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-              imageVector = TwineIcons.BookmarkStacks,
-              contentDescription = null,
-              modifier = Modifier.size(80.dp),
-              tint = colorScheme.onSurface,
-            )
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Icon(
+                imageVector = TwineIcons.BookmarkStacks,
+                contentDescription = null,
+                modifier = Modifier.size(80.dp),
+                tint = colorScheme.onSurface,
+              )
 
-            Spacer(Modifier.requiredHeight(16.dp))
+              Spacer(Modifier.requiredHeight(16.dp))
 
-            Text(
-              text = stringResource(Res.string.bookmarksPlaceholder),
-              style = MaterialTheme.typography.labelLarge,
-              color = colorScheme.onSurfaceVariant,
-            )
+              Text(
+                text = stringResource(Res.string.bookmarksPlaceholder),
+                style = MaterialTheme.typography.labelLarge,
+                color = colorScheme.onSurfaceVariant,
+              )
+            }
           }
         }
       }
@@ -317,6 +353,13 @@ private fun BookmarksContent(
     contentColor = Color.Unspecified,
   )
 }
+
+private val BookmarksPostMetadataConfig =
+  PostMetadataConfig.DEFAULT.copy(
+    showUnreadIndicator = false,
+    showToggleReadUnreadOption = false,
+    enablePostSource = false,
+  )
 
 @Preview(locale = "en")
 @Composable

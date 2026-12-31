@@ -342,4 +342,141 @@ class MinifluxSourceTest {
     assertEquals("https://new.example.com/feed.xml", payload["feed_url"]?.jsonPrimitive?.content)
     assertEquals(true, payload["disabled"]?.jsonPrimitive?.boolean)
   }
+
+  @Test
+  fun entriesForwardsOrderDirectionAndCursorParameters() = runTest {
+    val user =
+      User(
+        id = "1",
+        name = "alice",
+        email = "",
+        avatarUrl = null,
+        token = "api-key",
+        refreshToken = "",
+        serverUrl = "https://miniflux.example.com",
+        lastSyncStatus = "IDLE",
+        serviceType = ServiceType.MINIFLUX,
+      )
+    val requestedUrls = mutableListOf<String>()
+    val source =
+      createSource(
+        userProvider = { user },
+        responseBody = { """{"total":0,"entries":[]}""" },
+        onRequest = { url, _ -> requestedUrls += url },
+      )
+
+    source.entries(limit = 200, beforeEntryId = 500L, order = "id", direction = "desc")
+    source.entries(limit = 200, afterEntryId = 1000L, order = "id", direction = "asc")
+
+    assertEquals(2, requestedUrls.size)
+    assertTrue(requestedUrls[0].contains("limit=200"))
+    assertTrue(requestedUrls[0].contains("before_entry_id=500"))
+    assertTrue(requestedUrls[0].contains("order=id"))
+    assertTrue(requestedUrls[0].contains("direction=desc"))
+    assertTrue(requestedUrls[1].contains("limit=200"))
+    assertTrue(requestedUrls[1].contains("after_entry_id=1000"))
+    assertTrue(requestedUrls[1].contains("order=id"))
+    assertTrue(requestedUrls[1].contains("direction=asc"))
+  }
+
+  @Test
+  fun markEntriesAsReadSendsPutWithIdsAndStatus() = runTest {
+    val user =
+      User(
+        id = "1",
+        name = "alice",
+        email = "",
+        avatarUrl = null,
+        token = "api-key",
+        refreshToken = "",
+        serverUrl = "https://miniflux.example.com",
+        lastSyncStatus = "IDLE",
+        serviceType = ServiceType.MINIFLUX,
+      )
+    val requests = mutableListOf<Triple<HttpMethod, String, String?>>()
+    val dispatchersProvider = TestDispatchersProvider()
+    val httpClient =
+      HttpClient(MockEngine) {
+        install(Resources)
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            val bodyText = (request.body as? TextContent)?.text
+            requests += Triple(request.method, request.url.toString(), bodyText)
+            respond(
+              content = "",
+              status = HttpStatusCode.NoContent,
+              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+          }
+        }
+      }
+    val source =
+      MinifluxSource(
+        appHttpClient = httpClient,
+        user = { user },
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    source.markEntriesAsRead(listOf(10L, 20L, 30L))
+
+    assertEquals(1, requests.size)
+    assertEquals(HttpMethod.Put, requests[0].first)
+    assertEquals("https://miniflux.example.com/v1/entries", requests[0].second)
+    val body = Json.parseToJsonElement(requests[0].third!!).jsonObject
+    assertEquals("read", body["status"]?.jsonPrimitive?.content)
+    assertEquals("[10,20,30]", body["entry_ids"].toString())
+  }
+
+  @Test
+  fun overridesPreinstalledHttpTimeoutTo60Seconds() = runTest {
+    val user =
+      User(
+        id = "1",
+        name = "alice",
+        email = "",
+        avatarUrl = null,
+        token = "api-key",
+        refreshToken = "",
+        serverUrl = "https://miniflux.example.com",
+        lastSyncStatus = "IDLE",
+        serviceType = ServiceType.MINIFLUX,
+      )
+    var capturedRequestTimeout: Long? = null
+    var capturedSocketTimeout: Long? = null
+    val dispatchersProvider = TestDispatchersProvider()
+    val httpClient =
+      HttpClient(MockEngine) {
+        install(io.ktor.client.plugins.HttpTimeout) {
+          requestTimeoutMillis = 30_000
+          connectTimeoutMillis = 15_000
+          socketTimeoutMillis = 20_000
+        }
+        install(Resources)
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            val cap = request.getCapabilityOrNull(io.ktor.client.plugins.HttpTimeoutCapability)
+            capturedRequestTimeout = cap?.requestTimeoutMillis
+            capturedSocketTimeout = cap?.socketTimeoutMillis
+            respond(
+              content = "[]",
+              status = HttpStatusCode.OK,
+              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+          }
+        }
+      }
+    val source =
+      MinifluxSource(
+        appHttpClient = httpClient,
+        user = { user },
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    source.feeds()
+
+    assertEquals(60_000L, capturedRequestTimeout)
+    assertEquals(60_000L, capturedSocketTimeout)
+  }
 }

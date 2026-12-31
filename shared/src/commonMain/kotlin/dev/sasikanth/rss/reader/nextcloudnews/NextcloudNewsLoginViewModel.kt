@@ -28,7 +28,7 @@ import dev.sasikanth.rss.reader.core.network.localnetwork.LocalNetworkPermission
 import dev.sasikanth.rss.reader.core.network.localnetwork.isLocalNetworkPermissionRequired
 import dev.sasikanth.rss.reader.core.network.nextcloudnews.NextcloudNewsSource
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import kotlinx.coroutines.CancellationException
@@ -44,7 +44,7 @@ import me.tatarka.inject.annotations.Inject
 class NextcloudNewsLoginViewModel(
   private val nextcloudNewsSource: NextcloudNewsSource,
   private val userRepository: UserRepository,
-  private val rssRepository: RssRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val refreshPolicy: RefreshPolicy,
   private val dispatchersProvider: DispatchersProvider,
   private val localNetworkPermissionManager: LocalNetworkPermissionManager,
@@ -158,7 +158,7 @@ class NextcloudNewsLoginViewModel(
       try {
         Logger.d { "Nextcloud News login: starting data clear and user save" }
         userRepository.deleteUser()
-        rssRepository.deleteAllLocalData()
+        databaseMaintenanceRepository.deleteAllLocalData()
         refreshPolicy.clear()
 
         userRepository.saveUser(

@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,6 +63,9 @@ internal fun OpmlImportScreen(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val currentGoBack by rememberUpdatedState(goBack)
+  val currentOnImportComplete by rememberUpdatedState(onImportComplete)
+  val currentOpenPaywall by rememberUpdatedState(openPaywall)
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     viewModel.dispatch(OpmlImportEvent.RefreshSubscription)
@@ -70,9 +74,9 @@ internal fun OpmlImportScreen(
   LaunchedEffect(Unit) {
     viewModel.effects.collect { effect ->
       when (effect) {
-        OpmlImportEffect.GoBack -> goBack()
-        OpmlImportEffect.ImportComplete -> onImportComplete()
-        OpmlImportEffect.OpenPaywall -> openPaywall()
+        OpmlImportEffect.GoBack -> currentGoBack()
+        OpmlImportEffect.ImportComplete -> currentOnImportComplete()
+        OpmlImportEffect.OpenPaywall -> currentOpenPaywall()
       }
     }
   }
@@ -106,7 +110,7 @@ internal fun OpmlImportScreen(
       OpmlFeedSelectionSheet(
         feeds = feedsToSelect,
         selectionLimit = state.selectionLimit,
-        onFeedsSelected = { viewModel.dispatch(OpmlImportEvent.FeedsSelected(it)) },
+        onFeedsSelect = { viewModel.dispatch(OpmlImportEvent.FeedsSelected(it)) },
         onDismiss = { viewModel.dispatch(OpmlImportEvent.SelectionDismissed) },
         onUpgradeClick = { viewModel.dispatch(OpmlImportEvent.UpgradeClicked) },
       )

@@ -53,12 +53,14 @@ internal fun AnnotationsExportSheet(
   onFormatChange: (MarkdownExportFormat) -> Unit,
   onExport: (format: MarkdownExportFormat, asZip: Boolean) -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   var asZip by remember { mutableStateOf(true) }
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
   ) {
@@ -96,7 +98,7 @@ internal fun AnnotationsExportSheet(
               ),
             ),
           modifier = Modifier.fillMaxWidth(),
-          onItemSelected = { onFormatChange(it.identifier as MarkdownExportFormat) },
+          onItemSelect = { onFormatChange(it.identifier as MarkdownExportFormat) },
         )
       }
 
@@ -121,7 +123,7 @@ internal fun AnnotationsExportSheet(
               ),
             ),
           modifier = Modifier.fillMaxWidth(),
-          onItemSelected = { asZip = it.identifier as Boolean },
+          onItemSelect = { asZip = it.identifier as Boolean },
         )
       }
 

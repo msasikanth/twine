@@ -53,73 +53,6 @@ import dev.sasikanth.rss.reader.ui.contentWashMask
 import dev.sasikanth.rss.reader.ui.screenTransitionSpring
 import kotlin.math.roundToInt
 
-internal val TwineWashEnterTransition =
-  slideInVertically(
-    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
-    initialOffsetY = { (it * WASH_ENTER_SLIDE_FRACTION).roundToInt() },
-  )
-
-internal val TwineWashExitTransition =
-  slideOutVertically(
-    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
-    targetOffsetY = { -(it * WASH_EXIT_SLIDE_FRACTION).roundToInt() },
-  )
-
-internal val TwineWashPopEnterTransition =
-  slideInVertically(
-    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
-    initialOffsetY = { -(it * WASH_POP_ENTER_SLIDE_FRACTION).roundToInt() },
-  )
-
-internal val TwineWashPopExitTransition =
-  slideOutVertically(
-    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
-    targetOffsetY = { (it * WASH_POP_EXIT_SLIDE_FRACTION).roundToInt() },
-  )
-
-internal fun twineWashTransitionSpec(washDimState: ContentWashDimState? = null): ContentTransform {
-  if (washDimState != null && washDimState.isPopping) {
-    washDimState.isPopping = false
-  }
-  return TwineWashEnterTransition togetherWith TwineWashExitTransition
-}
-
-internal fun twineWashPopTransitionSpec(
-  washDimState: ContentWashDimState? = null
-): ContentTransform {
-  if (washDimState != null && !washDimState.isPopping) {
-    washDimState.isPopping = true
-  }
-  return TwineWashPopEnterTransition togetherWith TwineWashPopExitTransition
-}
-
-internal fun twineWashPredictivePopTransitionSpec(
-  washDimState: ContentWashDimState? = null
-): ContentTransform {
-  if (washDimState != null && !washDimState.isPopping) {
-    washDimState.isPopping = true
-  }
-  return TwineWashPopEnterTransition togetherWith TwineWashPopExitTransition
-}
-
-internal fun resolveWashMaskDirection(isEnteringEntry: Boolean, isPopping: Boolean): WashDirection =
-  if (isEnteringEntry != isPopping) {
-    WashDirection.Reveal
-  } else {
-    WashDirection.Dissolve
-  }
-
-internal fun Any.matchesNavContentKey(key: NavKey): Boolean {
-  val actual = toString()
-  val expected = key.toString()
-  return actual == expected || actual.startsWith("$expected:") || actual.startsWith("($expected, ")
-}
-
-internal fun Any.matchesNavContentKeyPrefix(prefix: String): Boolean {
-  val actual = toString()
-  return actual.startsWith(prefix) || actual.startsWith("($prefix")
-}
-
 @Composable
 internal fun rememberContentWashNavDecorator(
   backStackSize: Int,
@@ -246,3 +179,67 @@ internal fun rememberContentWashNavDecorator(
     }
   }
 }
+
+internal fun twineWashTransitionSpec(washDimState: ContentWashDimState? = null): ContentTransform {
+  if (washDimState != null && washDimState.isPopping) {
+    washDimState.isPopping = false
+  }
+  return TwineWashEnterTransition togetherWith TwineWashExitTransition
+}
+
+internal fun twineWashPopTransitionSpec(
+  washDimState: ContentWashDimState? = null
+): ContentTransform {
+  if (washDimState != null && !washDimState.isPopping) {
+    washDimState.isPopping = true
+  }
+  return TwineWashPopEnterTransition togetherWith TwineWashPopExitTransition
+}
+
+internal fun twineWashPredictivePopTransitionSpec(
+  washDimState: ContentWashDimState? = null
+): ContentTransform {
+  if (washDimState != null && !washDimState.isPopping) {
+    washDimState.isPopping = true
+  }
+  return TwineWashPopEnterTransition togetherWith TwineWashPopExitTransition
+}
+
+internal fun resolveWashMaskDirection(isEnteringEntry: Boolean, isPopping: Boolean): WashDirection =
+  if (isEnteringEntry != isPopping) {
+    WashDirection.Reveal
+  } else {
+    WashDirection.Dissolve
+  }
+
+internal fun Any.matchesNavContentKey(key: NavKey): Boolean {
+  val actual = toString()
+  val expected = key.toString()
+  return actual == expected || actual.startsWith("$expected:") || actual.startsWith("($expected, ")
+}
+
+internal fun Any.matchesNavContentKeyPrefix(prefix: String): Boolean {
+  val actual = toString()
+  return actual.startsWith(prefix) || actual.startsWith("($prefix")
+}
+
+internal val TwineWashEnterTransition =
+  slideInVertically(
+    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
+    initialOffsetY = { (it * WASH_ENTER_SLIDE_FRACTION).roundToInt() },
+  )
+internal val TwineWashExitTransition =
+  slideOutVertically(
+    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
+    targetOffsetY = { -(it * WASH_EXIT_SLIDE_FRACTION).roundToInt() },
+  )
+internal val TwineWashPopEnterTransition =
+  slideInVertically(
+    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
+    initialOffsetY = { -(it * WASH_POP_ENTER_SLIDE_FRACTION).roundToInt() },
+  )
+internal val TwineWashPopExitTransition =
+  slideOutVertically(
+    animationSpec = screenTransitionSpring(IntOffset.VisibilityThreshold),
+    targetOffsetY = { (it * WASH_POP_EXIT_SLIDE_FRACTION).roundToInt() },
+  )

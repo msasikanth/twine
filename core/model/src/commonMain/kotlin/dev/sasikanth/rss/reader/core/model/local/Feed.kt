@@ -38,6 +38,7 @@ data class Feed(
   val alwaysFetchSourceArticle: Boolean = false,
   override val sourceType: SourceType = SourceType.Feed,
   override val pinnedPosition: Double = 0.0,
+  override val position: Double = 0.0,
   val showFeedFavIcon: Boolean = true,
   val hideFromAllFeeds: Boolean = false,
   val enableNotifications: Boolean = true,

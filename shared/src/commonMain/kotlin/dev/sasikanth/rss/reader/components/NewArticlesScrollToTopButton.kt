@@ -82,9 +82,9 @@ import twine.shared.generated.resources.scrollToTop
 internal fun BoxScope.NewArticlesScrollToTopButton(
   unreadSinceLastSync: UnreadSinceLastSync?,
   canShowScrollToTop: Boolean,
+  onLoadNewArticlesClick: () -> Unit,
   modifier: Modifier = Modifier,
   suppress: () -> Boolean = { false },
-  onLoadNewArticlesClick: () -> Unit,
   onScrollToTopClick: suspend () -> Unit,
 ) {
   if (unreadSinceLastSync != null) {

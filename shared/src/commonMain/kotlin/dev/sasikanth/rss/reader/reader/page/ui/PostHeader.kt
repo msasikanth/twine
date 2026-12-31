@@ -55,6 +55,8 @@ import dev.sasikanth.rss.reader.core.model.local.ThemeVariant
 import dev.sasikanth.rss.reader.core.network.utils.UrlUtils
 import dev.sasikanth.rss.reader.home.ui.FeaturedImage
 import dev.sasikanth.rss.reader.home.ui.PostActionBar
+import dev.sasikanth.rss.reader.home.ui.PostItemActions
+import dev.sasikanth.rss.reader.home.ui.PostSourceSummary
 import dev.sasikanth.rss.reader.home.ui.featuredImageMemoryCacheKey
 import dev.sasikanth.rss.reader.home.ui.resolveDurationMetadata
 import dev.sasikanth.rss.reader.markdown.ActiveFindMatchBounds
@@ -99,7 +101,7 @@ internal fun PostHeader(
   sharedElementScope: PostSharedElementScope? = null,
   isTitleSpeechHighlighted: Boolean = false,
   speechHighlightColor: Color = Color.Unspecified,
-  onTitleHighlightBoundsMeasured: ((topInRootPx: Float, bottomInRootPx: Float) -> Unit)? = null,
+  onTitleHighlightBoundsMeasure: ((topInRootPx: Float, bottomInRootPx: Float) -> Unit)? = null,
 ) {
   Column(modifier = Modifier.fillMaxWidth().then(modifier)) {
     val title = readerPost.title
@@ -198,7 +200,7 @@ internal fun PostHeader(
         overflow = TextOverflow.Ellipsis,
         isSpeechHighlighted = isTitleSpeechHighlighted,
         speechHighlightColor = speechHighlightColor,
-        onSpeechHighlightBoundsMeasured = onTitleHighlightBoundsMeasured,
+        onSpeechHighlightBoundsMeasure = onTitleHighlightBoundsMeasure,
       )
 
       if (authors.isNotEmpty()) {
@@ -222,19 +224,25 @@ internal fun PostHeader(
         var showDropdown by remember { mutableStateOf(false) }
 
         PostActionBar(
-          feedName = readerPost.feedName,
-          feedIcon = readerPost.feedIcon,
-          feedHomepageLink = readerPost.feedHomepageLink,
-          showFeedFavIcon = readerPost.showFeedFavIcon,
-          postRead = readerPost.read,
-          postRelativeTimestamp = readerPost.date.formatRelativeTime(),
-          postLink = readerPost.link,
-          postBookmarked = readerPost.bookmarked,
-          commentsLink = readerPost.commentsLink,
-          postDurationMetadata = durationMetadata,
-          onBookmarkClick = onBookmarkClick,
-          onCommentsClick = onCommentsClick,
-          onTogglePostReadClick = onMarkAsUnread,
+          sourceSummary =
+            PostSourceSummary(
+              feedName = readerPost.feedName,
+              feedIcon = readerPost.feedIcon,
+              feedHomepageLink = readerPost.feedHomepageLink,
+              showFeedFavIcon = readerPost.showFeedFavIcon,
+              postRead = readerPost.read,
+              postRelativeTimestamp = readerPost.date.formatRelativeTime(),
+              postLink = readerPost.link,
+              postBookmarked = readerPost.bookmarked,
+              commentsLink = readerPost.commentsLink,
+              durationMetadata = durationMetadata,
+            ),
+          actions =
+            PostItemActions(
+              onBookmarkClick = onBookmarkClick,
+              onCommentsClick = onCommentsClick,
+              onToggleRead = { onMarkAsUnread() },
+            ),
           showDropdown = showDropdown,
           alwaysShowMarkAsUnread = true,
           hideMarkAsOptions =
@@ -242,7 +250,6 @@ internal fun PostHeader(
               fromScreen == ReaderScreenArgs.FromScreen.Highlights,
           config = ReaderPostMetadataConfig,
           onDropdownChange = { showDropdown = it },
-          onSourceClick = {},
         )
       }
     }
@@ -260,7 +267,7 @@ internal fun ReaderFindHighlightText(
   overflow: TextOverflow = TextOverflow.Clip,
   isSpeechHighlighted: Boolean = false,
   speechHighlightColor: Color = Color.Unspecified,
-  onSpeechHighlightBoundsMeasured: ((topInRootPx: Float, bottomInRootPx: Float) -> Unit)? = null,
+  onSpeechHighlightBoundsMeasure: ((topInRootPx: Float, bottomInRootPx: Float) -> Unit)? = null,
 ) {
   val findPresentation = LocalReaderFindPresentation.current
   val leafMatches = findPresentation?.matchesForLeaf(leafKey).orEmpty()
@@ -302,10 +309,10 @@ internal fun ReaderFindHighlightText(
     rootTopPx,
     speechLineTopPx,
     speechLineBottomPx,
-    onSpeechHighlightBoundsMeasured,
+    onSpeechHighlightBoundsMeasure,
   ) {
     if (!hasSpeechHighlight) return@LaunchedEffect
-    val callback = onSpeechHighlightBoundsMeasured ?: return@LaunchedEffect
+    val callback = onSpeechHighlightBoundsMeasure ?: return@LaunchedEffect
     val rTop = rootTopPx ?: return@LaunchedEffect
     val top = speechLineTopPx ?: return@LaunchedEffect
     val bottom = speechLineBottomPx ?: return@LaunchedEffect

@@ -44,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -139,6 +140,7 @@ internal fun MainScreen(
   isSideNavigationExpanded: Boolean,
   setSideNavigationExpanded: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  sideNavigationExpansionProgress: (() -> Float)? = null,
   canHandleBack: Boolean = true,
   canResetActiveSourceOnBack: Boolean = true,
   isModalOpen: Boolean = false,
@@ -356,20 +358,97 @@ internal fun MainScreen(
     }
   }
 
+  val currentHomeContent by rememberUpdatedState(homeContent)
+  val currentSearchContent by rememberUpdatedState(searchContent)
+  val currentBookmarksContent by rememberUpdatedState(bookmarksContent)
+  val currentHighlightsContent by rememberUpdatedState(highlightsContent)
+  val currentDownloadsContent by rememberUpdatedState(downloadsContent)
+  val currentSettingsContent by rememberUpdatedState(settingsContent)
+  val currentDiscoveryContent by rememberUpdatedState(discoveryContent)
+  val currentInsightsContent by rememberUpdatedState(insightsContent)
+  val currentOpenPaywall by rememberUpdatedState(openPaywall)
+  val currentOpenAddFeedScreen by rememberUpdatedState(openAddFeedScreen)
+  val currentHasInlineNavigation by rememberUpdatedState(hasInlineNavigation)
+  val currentOpenDrawerState = rememberUpdatedState(openDrawer)
+  val currentGoBackToHomeState = rememberUpdatedState(goBackToHome)
+  val stableOpenDrawer = remember(currentOpenDrawerState) { { currentOpenDrawerState.value() } }
+  val stableGoBackToHome =
+    remember(currentGoBackToHomeState) { { currentGoBackToHomeState.value() } }
+  val currentSetSideNavigationExpanded by rememberUpdatedState(setSideNavigationExpanded)
+  val currentSelectedDestination by rememberUpdatedState(selectedDestination)
+  val currentOnLeaveDestination by rememberUpdatedState(onLeaveDestination)
+  val currentOpenFeedInfoSheet by rememberUpdatedState(openFeedInfoSheet)
+  val currentOpenFeedHealth by rememberUpdatedState(openFeedHealth)
+  val currentOpenGroupSelectionSheet by rememberUpdatedState(openGroupSelectionSheet)
+  val currentFoldablePaneHostState by rememberUpdatedState(foldablePaneHostState)
+
+  val movableMainContent = remember {
+    movableContentOf { secondaryNavAction: () -> Unit ->
+      MainScreenContent(
+        navigator = navigator,
+        homeContent = { currentHomeContent(stableOpenDrawer) },
+        searchContent = { currentSearchContent(secondaryNavAction) },
+        bookmarksContent = { currentBookmarksContent(secondaryNavAction) },
+        highlightsContent = { currentHighlightsContent(secondaryNavAction) },
+        downloadsContent = { currentDownloadsContent(secondaryNavAction) },
+        settingsContent = { currentSettingsContent(secondaryNavAction) },
+        discoveryContent = { currentDiscoveryContent(secondaryNavAction) },
+        insightsContent = { currentInsightsContent(secondaryNavAction) },
+        onBack = stableGoBackToHome,
+      )
+    }
+  }
+
   val drawerContent =
     @Composable { isExpanded: Boolean, expansionProgress: (() -> Float)? ->
-      val showCloseIcon = !hasInlineNavigation
-      val dismissOnSelection = !hasInlineNavigation
+      val feedsState by feedsViewModel.state.collectAsStateWithLifecycle()
+
+      LaunchedEffect(feedsState.openPaywall, feedsState.openAddFeedScreen) {
+        when {
+          feedsState.openPaywall -> {
+            currentOpenPaywall()
+            feedsViewModel.dispatch(FeedsEvent.MarkOpenPaywallDone)
+          }
+          feedsState.openAddFeedScreen -> {
+            currentOpenAddFeedScreen()
+            feedsViewModel.dispatch(FeedsEvent.MarkOpenAddFeedDone)
+          }
+        }
+      }
+
+      val showCloseIcon = !currentHasInlineNavigation
+      val dismissOnSelection = !currentHasInlineNavigation
+      val closeDrawerWithFocusClear = {
+        focusManager.clearFocus()
+        if (currentHasInlineNavigation) {
+          currentSetSideNavigationExpanded(false)
+        } else {
+          scope.launch { drawerState.close() }
+        }
+        Unit
+      }
+      val onToggleExpandWithFocusClear =
+        if (currentHasInlineNavigation) {
+          {
+            focusManager.clearFocus()
+            stableOpenDrawer()
+          }
+        } else {
+          null
+        }
+
+      LaunchedEffect(isExpanded) { focusManager.clearFocus() }
 
       NavigationDrawerContent(
-        feedsViewModel = feedsViewModel,
-        selectedDestination = selectedDestination,
-        onDestinationSelected = {
-          if (it == MainDestination.Home && selectedDestination == MainDestination.Home) {
+        state = feedsState,
+        searchQuery = feedsViewModel.searchQuery,
+        selectedDestination = currentSelectedDestination,
+        onDestinationSelect = {
+          if (it == MainDestination.Home && currentSelectedDestination == MainDestination.Home) {
             feedsViewModel.dispatch(FeedsEvent.OnHomeSelected)
           } else {
-            foldablePaneHostState?.selectedDestination = it
-            onLeaveDestination()
+            currentFoldablePaneHostState?.selectedDestination = it
+            currentOnLeaveDestination()
             val route =
               when (it) {
                 MainDestination.Home -> Screen.MainHome
@@ -394,33 +473,29 @@ internal fun MainScreen(
             scope.launch { drawerState.close() }
           }
         },
-        openFeedInfoSheet = openFeedInfoSheet,
-        openFeedHealth = openFeedHealth,
-        openGroupSelectionSheet = openGroupSelectionSheet,
-        openAddFeedScreen = openAddFeedScreen,
-        openPaywall = openPaywall,
-        closeDrawer = {
-          when {
-            hasInlineNavigation -> {
-              setSideNavigationExpanded(false)
-            }
-            else -> {
-              scope.launch { drawerState.close() }
-            }
-          }
-        },
+        dispatch = feedsViewModel::dispatch,
+        openFeedInfoSheet = currentOpenFeedInfoSheet,
+        openFeedHealth = currentOpenFeedHealth,
+        openGroupSelectionSheet = currentOpenGroupSelectionSheet,
+        closeDrawer = closeDrawerWithFocusClear,
         expanded = isExpanded,
         expansionProgress = expansionProgress,
         isDrawerOpen =
-          if (hasInlineNavigation) {
+          if (currentHasInlineNavigation) {
             isSideNavigationExpanded
           } else {
             drawerState.currentValue == DrawerValue.Open
           },
         showCloseIcon = showCloseIcon,
         dismissOnSelection = dismissOnSelection,
-        wrapExpandedInFloatingPane = hasInlineNavigation && foldablePaneHostState != null,
-        onToggleExpand = if (hasInlineNavigation) openDrawer else null,
+        onFloatingCanvas = currentHasInlineNavigation && currentFoldablePaneHostState != null,
+        onToggleExpand = onToggleExpandWithFocusClear,
+        scrollIndex = feedsViewModel.drawerListScrollIndex,
+        scrollOffset = feedsViewModel.drawerListScrollOffset,
+        onScrollPositionChange = { index, offset ->
+          feedsViewModel.drawerListScrollIndex = index
+          feedsViewModel.drawerListScrollOffset = offset
+        },
       )
     }
 
@@ -462,16 +537,22 @@ internal fun MainScreen(
             isSideNavigationExpanded = true,
             hasFloatingPane = hasFloatingPane,
           )
-        val expansionProgressState =
-          animateFloatAsState(
-            targetValue = if (isSideNavigationExpanded) 1f else 0f,
-            animationSpec = screenTransitionSpring(visibilityThreshold = 0.0005f),
-          )
+        val expansionProgressProvider: () -> Float =
+          if (sideNavigationExpansionProgress != null) {
+            sideNavigationExpansionProgress
+          } else {
+            val expansionProgressState =
+              animateFloatAsState(
+                targetValue = if (isSideNavigationExpanded) 1f else 0f,
+                animationSpec = screenTransitionSpring(visibilityThreshold = 0.0005f),
+              )
+            remember(expansionProgressState) { { expansionProgressState.value } }
+          }
 
         Box(
           modifier =
             Modifier.clipToBounds().layout { measurable, constraints ->
-              val progress = expansionProgressState.value.coerceIn(0f, 1f)
+              val progress = expansionProgressProvider().coerceIn(0f, 1f)
               val currentWidth = lerp(collapsedWidth, expandedWidth, progress)
               val widthPx = (startSystemInset + currentWidth).roundToPx()
               val placeable =
@@ -479,7 +560,7 @@ internal fun MainScreen(
               layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
             }
         ) {
-          drawerContent(isSideNavigationExpanded) { expansionProgressState.value }
+          drawerContent(isSideNavigationExpanded, expansionProgressProvider)
         }
 
         FloatingPaneContainer(
@@ -493,36 +574,12 @@ internal fun MainScreen(
             },
           modifier = Modifier.weight(1f),
         ) {
-          MainScreenContent(
-            navigator = navigator,
-            homeContent = { homeContent(openDrawer) },
-            searchContent = { searchContent(goBackToHome) },
-            bookmarksContent = { bookmarksContent(goBackToHome) },
-            highlightsContent = { highlightsContent(goBackToHome) },
-            downloadsContent = { downloadsContent(goBackToHome) },
-            settingsContent = { settingsContent(goBackToHome) },
-            discoveryContent = { discoveryContent(goBackToHome) },
-            insightsContent = { insightsContent(goBackToHome) },
-            onBack = goBackToHome,
-          )
+          movableMainContent(stableGoBackToHome)
         }
       }
     }
     hasFloatingDrawerDeck -> {
-      Box(modifier = modifier.fillMaxSize()) {
-        MainScreenContent(
-          navigator = navigator,
-          homeContent = { homeContent(openDrawer) },
-          searchContent = { searchContent(openDrawer) },
-          bookmarksContent = { bookmarksContent(openDrawer) },
-          highlightsContent = { highlightsContent(openDrawer) },
-          downloadsContent = { downloadsContent(openDrawer) },
-          settingsContent = { settingsContent(openDrawer) },
-          discoveryContent = { discoveryContent(openDrawer) },
-          insightsContent = { insightsContent(openDrawer) },
-          onBack = goBackToHome,
-        )
-      }
+      Box(modifier = modifier.fillMaxSize()) { movableMainContent(stableOpenDrawer) }
     }
     else -> {
       val containerWidthPx = LocalWindowInfo.current.containerSize.width
@@ -569,18 +626,7 @@ internal fun MainScreen(
                   }
                 }
             ) {
-              MainScreenContent(
-                navigator = navigator,
-                homeContent = { homeContent(openDrawer) },
-                searchContent = { searchContent(goBackToHome) },
-                bookmarksContent = { bookmarksContent(goBackToHome) },
-                highlightsContent = { highlightsContent(goBackToHome) },
-                downloadsContent = { downloadsContent(goBackToHome) },
-                settingsContent = { settingsContent(goBackToHome) },
-                discoveryContent = { discoveryContent(goBackToHome) },
-                insightsContent = { insightsContent(goBackToHome) },
-                onBack = goBackToHome,
-              )
+              movableMainContent(stableGoBackToHome)
             }
           }
         }

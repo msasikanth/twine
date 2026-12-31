@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -128,10 +129,11 @@ internal fun SettingsDataScreen(
   val snackbarHostState = remember { SnackbarHostState() }
   val freeFeedLimitReachedString = stringResource(Res.string.settingsFreeFeedLimitReached)
   val upgradeToPremiumString = stringResource(Res.string.settingsUpgradeToPremium)
+  val currentOpenPaywall by rememberUpdatedState(openPaywall)
 
   LaunchedEffect(state.openPaywall) {
     if (state.openPaywall) {
-      openPaywall()
+      currentOpenPaywall()
       viewModel.dispatch(SettingsEvent.MarkOpenPaywallAsDone)
     }
   }
@@ -145,7 +147,7 @@ internal fun SettingsDataScreen(
           actionLabel = upgradeToPremiumString,
         )
       if (result == SnackbarResult.ActionPerformed) {
-        openPaywall()
+        currentOpenPaywall()
       }
     }
   }
@@ -249,7 +251,7 @@ private fun SettingsDataContent(
         OpmlFeedSelectionSheet(
           feeds = state.opmlFeedsToSelect,
           selectionLimit = state.opmlFeedSelectionLimit,
-          onFeedsSelected = { dispatch(SettingsEvent.OnOpmlFeedsSelected(it)) },
+          onFeedsSelect = { dispatch(SettingsEvent.OnOpmlFeedsSelected(it)) },
           onDismiss = { dispatch(SettingsEvent.ClearOpmlFeedsToSelect) },
           onUpgradeClick = openPaywall,
         )
@@ -277,9 +279,9 @@ private fun SettingsDataContent(
           item {
             OPMLSettingItem(
               opmlResult = state.opmlResult,
-              onImportClicked = { dispatch(SettingsEvent.ImportOpmlClicked) },
-              onExportClicked = { dispatch(SettingsEvent.ExportOpmlClicked) },
-              onCancelClicked = { dispatch(SettingsEvent.CancelOpmlImportOrExport) },
+              onImportClick = { dispatch(SettingsEvent.ImportOpmlClicked) },
+              onExportClick = { dispatch(SettingsEvent.ExportOpmlClicked) },
+              onCancelClick = { dispatch(SettingsEvent.CancelOpmlImportOrExport) },
             )
           }
 
@@ -290,7 +292,7 @@ private fun SettingsDataContent(
               title = stringResource(Res.string.settingsDownloadFullContentTitle),
               subtitle = stringResource(Res.string.settingsDownloadFullContentSubtitle),
               checked = state.downloadFullContent,
-              onValueChanged = { newValue ->
+              onValueChange = { newValue ->
                 dispatch(SettingsEvent.ToggleDownloadFullContent(newValue))
               },
             )
@@ -301,7 +303,7 @@ private fun SettingsDataContent(
               title = stringResource(Res.string.settingsBlockImagesTitle),
               subtitle = stringResource(Res.string.settingsBlockImagesSubtitle),
               checked = state.blockImages,
-              onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleBlockImages(newValue)) },
+              onValueChange = { newValue -> dispatch(SettingsEvent.ToggleBlockImages(newValue)) },
             )
           }
 
@@ -310,7 +312,7 @@ private fun SettingsDataContent(
           item {
             PostsDeletionPeriodSettingItem(
               postsDeletionPeriod = state.postsDeletionPeriod,
-              onValueChanged = { newValue ->
+              onValueChange = { newValue ->
                 dispatch(SettingsEvent.PostsDeletionPeriodChanged(newValue))
               },
             )
@@ -355,7 +357,7 @@ private fun SettingsDataContent(
             SettingsSwitchItem(
               title = stringResource(Res.string.settingsAutoDeletePlayedDownloadsTitle),
               checked = state.autoDeletePlayedAudioDownloads,
-              onValueChanged = { newValue ->
+              onValueChange = { newValue ->
                 dispatch(SettingsEvent.ToggleAutoDeletePlayedAudioDownloads(newValue))
               },
             )

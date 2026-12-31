@@ -27,11 +27,6 @@ import twine.shared.generated.resources.localNetworkPermissionRationale
 import twine.shared.generated.resources.localNetworkPermissionSettingsDesc
 import twine.shared.generated.resources.localNetworkPermissionTitle
 
-enum class LocalNetworkPermissionPrompt {
-  Rationale,
-  OpenSettings,
-}
-
 @Composable
 internal fun LocalNetworkPermissionDialog(
   prompt: LocalNetworkPermissionPrompt?,
@@ -62,4 +57,9 @@ internal fun LocalNetworkPermissionDialog(
     }
     null -> Unit
   }
+}
+
+enum class LocalNetworkPermissionPrompt {
+  Rationale,
+  OpenSettings,
 }

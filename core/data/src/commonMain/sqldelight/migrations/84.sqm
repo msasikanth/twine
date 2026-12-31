@@ -1,0 +1,52 @@
+ALTER TABLE feed ADD COLUMN position REAL NOT NULL DEFAULT 0.0;
+ALTER TABLE feedGroup ADD COLUMN position REAL NOT NULL DEFAULT 0.0;
+ALTER TABLE feedGroupFeed ADD COLUMN position REAL NOT NULL DEFAULT 0.0;
+
+CREATE INDEX feed_position ON feed(position);
+CREATE INDEX feed_group_position ON feedGroup(position);
+CREATE INDEX feed_group_feed_position_index ON feedGroupFeed(feedGroupId, position);
+
+UPDATE feedGroup
+SET position = CAST((
+  SELECT COUNT(*)
+  FROM feedGroup fg2
+  WHERE fg2.isDeleted = 0
+    AND (
+      fg2.createdAt > feedGroup.createdAt
+      OR (fg2.createdAt = feedGroup.createdAt AND fg2.id < feedGroup.id)
+    )
+) AS REAL)
+WHERE isDeleted = 0;
+
+UPDATE feed
+SET position = CAST((
+  (SELECT COUNT(*) FROM feedGroup WHERE isDeleted = 0) +
+  (
+    SELECT COUNT(*)
+    FROM feed f2
+    WHERE f2.isDeleted = 0
+      AND NOT EXISTS (
+        SELECT 1 FROM feedGroupFeed gf2
+        JOIN feedGroup fg2 ON gf2.feedGroupId = fg2.id
+        WHERE gf2.feedId = f2.id AND fg2.isDeleted = 0
+      )
+      AND (
+        f2.createdAt > feed.createdAt
+        OR (f2.createdAt = feed.createdAt AND f2.id < feed.id)
+      )
+  )
+) AS REAL)
+WHERE isDeleted = 0
+  AND NOT EXISTS (
+    SELECT 1 FROM feedGroupFeed gf
+    JOIN feedGroup fg ON gf.feedGroupId = fg.id
+    WHERE gf.feedId = feed.id AND fg.isDeleted = 0
+  );
+
+UPDATE feedGroupFeed
+SET position = CAST((
+  SELECT COUNT(*)
+  FROM feedGroupFeed gf2
+  WHERE gf2.feedGroupId = feedGroupFeed.feedGroupId
+    AND gf2.rowid < feedGroupFeed.rowid
+) AS REAL);

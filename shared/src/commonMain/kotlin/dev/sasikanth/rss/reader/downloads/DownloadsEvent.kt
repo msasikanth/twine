@@ -32,4 +32,6 @@ sealed interface DownloadsEvent {
 
   data class UpdatePostReadStatus(val postId: String, val updatedReadStatus: Boolean) :
     DownloadsEvent
+
+  data class CommitPendingRemoval(val postId: String) : DownloadsEvent
 }

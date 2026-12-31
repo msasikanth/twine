@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sasikanth.rss.reader.app.isGoogleDriveSupported
 import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.OutlinedButton
@@ -90,8 +92,11 @@ import twine.shared.generated.resources.onboardingPlansFeatureSyncDesc
 import twine.shared.generated.resources.onboardingPlansFeatureSyncFree
 import twine.shared.generated.resources.onboardingPlansFeatureSyncPro
 import twine.shared.generated.resources.onboardingPlansFeatureSyncTitle
+import twine.shared.generated.resources.onboardingPlansFeatureWidgetsFree
+import twine.shared.generated.resources.onboardingPlansFeatureWidgetsPro
 import twine.shared.generated.resources.onboardingPlansFeatureWidgetsTitle
 import twine.shared.generated.resources.onboardingPlansTitle
+import twine.shared.generated.resources.settingsSyncDropbox
 
 @Composable
 internal fun OnboardingPlansScreen(
@@ -103,12 +108,13 @@ internal fun OnboardingPlansScreen(
   modifier: Modifier = Modifier,
 ) {
   val isSubscribed by viewModel.isSubscribed.collectAsStateWithLifecycle()
+  val currentOnSubscribedContinue by rememberUpdatedState(onSubscribedContinue)
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
 
   LaunchedEffect(isSubscribed) {
     if (isSubscribed) {
-      onSubscribedContinue()
+      currentOnSubscribedContinue()
     }
   }
 
@@ -254,7 +260,12 @@ private fun OnboardingPlansContent(
             description = stringResource(Res.string.onboardingPlansFeatureSyncDesc),
             freeSlot = {
               Text(
-                text = stringResource(Res.string.onboardingPlansFeatureSyncFree),
+                text =
+                  if (isGoogleDriveSupported) {
+                    stringResource(Res.string.onboardingPlansFeatureSyncFree)
+                  } else {
+                    stringResource(Res.string.settingsSyncDropbox)
+                  },
                 style = MaterialTheme.typography.labelMedium,
                 color = colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -304,13 +315,21 @@ private fun OnboardingPlansContent(
             description = null,
             freeSlot = {
               Text(
-                text = "—",
+                text = stringResource(Res.string.onboardingPlansFeatureWidgetsFree),
                 style = MaterialTheme.typography.labelMedium,
-                color = colorScheme.onSurfaceVariant,
+                color = colorScheme.onSurface,
                 textAlign = TextAlign.Center,
               )
             },
-            proSlot = { PlanIncludedCheck(tint = colorScheme.primary) },
+            proSlot = {
+              Text(
+                text = stringResource(Res.string.onboardingPlansFeatureWidgetsPro),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = colorScheme.primary,
+                textAlign = TextAlign.Center,
+              )
+            },
             columnWidth = columnWidth,
           )
         }

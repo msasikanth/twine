@@ -37,8 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,48 +62,6 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdWatchVideo
-
-internal const val TWINE_VIDEO_FENCE_LANGUAGE = "twine-video"
-
-private val VideoCardJson = Json { ignoreUnknownKeys = true }
-private val VideoCardShape = SmoothRoundedCornerShape(16.dp)
-private val VideoCardScrim = Color.Black.copy(alpha = 0.18f)
-private val VideoCardBottomScrim =
-  Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))
-private val VideoPlayButtonBackground = Color.Black.copy(alpha = 0.62f)
-private val VideoPlayButtonBorder = Color.White.copy(alpha = 0.24f)
-private val VideoProviderBadgeBackground = Color.Black.copy(alpha = 0.72f)
-
-@Immutable
-@Serializable
-internal data class MarkdownVideo(
-  val src: String,
-  val poster: String? = null,
-  val title: String? = null,
-  val isDirect: Boolean = false,
-)
-
-internal val LocalOnVideoClick = staticCompositionLocalOf<(MarkdownVideo) -> Unit> { {} }
-
-internal fun parseMarkdownVideo(language: String?, code: String): MarkdownVideo? {
-  if (!language?.trim().equals(TWINE_VIDEO_FENCE_LANGUAGE, ignoreCase = true)) return null
-
-  val parsed =
-    runCatching { VideoCardJson.decodeFromString<MarkdownVideo>(code.trim()) }.getOrNull()
-  val trimmedSrc = parsed?.src?.trim().orEmpty()
-  if (
-    !trimmedSrc.startsWith("http://", ignoreCase = true) &&
-      !trimmedSrc.startsWith("https://", ignoreCase = true)
-  ) {
-    return null
-  }
-
-  return parsed?.copy(
-    src = trimmedSrc,
-    poster = parsed.poster?.trim()?.ifBlank { null },
-    title = parsed.title?.trim()?.ifBlank { null },
-  )
-}
 
 @Composable
 internal fun ReaderMarkdownVideoCard(
@@ -200,3 +159,43 @@ internal fun ReaderMarkdownVideoCard(
     }
   }
 }
+
+@Immutable
+@Serializable
+internal data class MarkdownVideo(
+  val src: String,
+  val poster: String? = null,
+  val title: String? = null,
+  val isDirect: Boolean = false,
+)
+
+internal fun parseMarkdownVideo(language: String?, code: String): MarkdownVideo? {
+  if (!language?.trim().equals(TWINE_VIDEO_FENCE_LANGUAGE, ignoreCase = true)) return null
+
+  val parsed =
+    runCatching { VideoCardJson.decodeFromString<MarkdownVideo>(code.trim()) }.getOrNull()
+  val trimmedSrc = parsed?.src?.trim().orEmpty()
+  if (
+    !trimmedSrc.startsWith("http://", ignoreCase = true) &&
+      !trimmedSrc.startsWith("https://", ignoreCase = true)
+  ) {
+    return null
+  }
+
+  return parsed?.copy(
+    src = trimmedSrc,
+    poster = parsed.poster?.trim()?.ifBlank { null },
+    title = parsed.title?.trim()?.ifBlank { null },
+  )
+}
+
+internal const val TWINE_VIDEO_FENCE_LANGUAGE = "twine-video"
+private val VideoCardJson = Json { ignoreUnknownKeys = true }
+private val VideoCardShape = SmoothRoundedCornerShape(16.dp)
+private val VideoCardScrim = Color.Black.copy(alpha = 0.18f)
+private val VideoCardBottomScrim =
+  Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))
+private val VideoPlayButtonBackground = Color.Black.copy(alpha = 0.62f)
+private val VideoPlayButtonBorder = Color.White.copy(alpha = 0.24f)
+private val VideoProviderBadgeBackground = Color.Black.copy(alpha = 0.72f)
+internal val LocalOnVideoClick = compositionLocalOf<(MarkdownVideo) -> Unit> { {} }

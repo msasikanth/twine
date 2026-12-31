@@ -29,6 +29,9 @@ object DeepLinkParser {
     if (uriString == "twine://bookmarks") {
       return Screen.Main(startTab = Screen.Main.TAB_BOOKMARKS)
     }
+    if (uriString == "twine://paywall") {
+      return Screen.Paywall
+    }
     if (uriString.startsWith("twine://reader/")) {
       try {
         val jsonStr = uriString.removePrefix("twine://reader/")

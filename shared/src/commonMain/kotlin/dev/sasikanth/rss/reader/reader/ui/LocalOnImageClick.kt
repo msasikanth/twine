@@ -18,7 +18,8 @@
 package dev.sasikanth.rss.reader.reader.ui
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 
 @Immutable
 data class ImageClickEvent(
@@ -29,4 +30,4 @@ data class ImageClickEvent(
   val sourceAspectRatio: Float = 0f,
 )
 
-val LocalOnImageClick = staticCompositionLocalOf<(ImageClickEvent) -> Unit> { {} }
+val LocalOnImageClick = compositionLocalOf<(ImageClickEvent) -> Unit> { {} }

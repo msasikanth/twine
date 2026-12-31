@@ -31,7 +31,7 @@ sealed interface Screen : NavKey {
   @Serializable data object OnboardingPlans : Screen
 
   @Serializable
-  data class Main(val triggerSync: Boolean = false, val startTab: String? = null) : Screen {
+  data class Main(val startTab: String? = null) : Screen {
     companion object {
       const val TAB_BOOKMARKS = "bookmarks"
     }
@@ -40,7 +40,7 @@ sealed interface Screen : NavKey {
   @Serializable data object Home : Screen
 
   @Serializable
-  data class Reader(val readerScreenArgs: ReaderScreenArgs) : Screen {
+  data class Reader(val readerScreenArgs: ReaderScreenArgs, val launchToken: Long = 0L) : Screen {
 
     companion object {
       const val ROUTE = "twine://reader"

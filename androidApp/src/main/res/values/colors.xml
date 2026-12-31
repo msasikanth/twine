@@ -19,4 +19,11 @@
 <resources>
     <color name="ic_launcher_background">#212121</color>
     <color name="window_background_color">#0B0F0D</color>
+
+    <color name="widget_preview_background">#F3F4F6</color>
+    <color name="widget_preview_surface">#FFFFFF</color>
+    <color name="widget_preview_media_placeholder">#E4E6EB</color>
+    <color name="widget_preview_on_surface">#1C1E22</color>
+    <color name="widget_preview_on_surface_variant">#686D76</color>
+    <color name="widget_preview_dot_inactive">#C2C6CE</color>
 </resources>

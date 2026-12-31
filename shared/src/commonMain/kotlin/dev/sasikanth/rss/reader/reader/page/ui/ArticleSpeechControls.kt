@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,10 +59,11 @@ import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.TranslucentButton
-import dev.sasikanth.rss.reader.data.repository.AudioSeekDuration
 import dev.sasikanth.rss.reader.media.PlaybackState
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsModelState
 import dev.sasikanth.rss.reader.media.tts.ArticleTtsVoice
+import dev.sasikanth.rss.reader.media.ui.MediaPlaybackActions
+import dev.sasikanth.rss.reader.media.ui.MediaSeekConfig
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.Play
@@ -87,18 +89,11 @@ import twine.shared.generated.resources.nowPlayingStop
 import twine.shared.generated.resources.readerListen
 import twine.shared.generated.resources.retryDownload
 
-private enum class ArticleSpeechControlMode {
-  Idle,
-  Setup,
-  Downloading,
-  Active,
-}
-
 @Composable
 internal fun ArticleTtsVoiceMenuButton(
   selectedVoiceId: Int,
   voices: List<ArticleTtsVoice>,
-  onVoiceSelected: (Int) -> Unit,
+  onVoiceSelect: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   if (voices.isEmpty()) return
@@ -138,7 +133,7 @@ internal fun ArticleTtsVoiceMenuButton(
           trailingIcon = if (isSelected) TwineIcons.Check else null,
           onClick = {
             showVoiceMenu = false
-            onVoiceSelected(voice.id)
+            onVoiceSelect(voice.id)
           },
         )
       }
@@ -150,26 +145,10 @@ internal fun ArticleTtsVoiceMenuButton(
 internal fun ArticleSpeechControlsBlock(
   readerPostId: String,
   playbackStateFlow: StateFlow<PlaybackState>,
-  modelState: ArticleTtsModelState,
-  voiceId: Int,
-  voices: List<ArticleTtsVoice>,
-  estimatedDownloadBytes: Long,
-  seekForwardDuration: AudioSeekDuration,
-  seekBackwardDuration: AudioSeekDuration,
-  onListenClick: () -> Unit,
-  onResumeClick: () -> Unit,
-  onPauseClick: () -> Unit,
-  onStopClick: () -> Unit,
-  onSeek: (Long) -> Unit,
-  onSeekForward: () -> Unit,
-  onSeekBackward: () -> Unit,
-  onSeekForwardDurationChange: (AudioSeekDuration) -> Unit,
-  onSeekBackwardDurationChange: (AudioSeekDuration) -> Unit,
-  onPlaybackSpeedChange: (Float) -> Unit,
-  onSleepTimerClick: () -> Unit,
-  onDownloadClick: () -> Unit,
-  onCancelDownloadClick: () -> Unit,
-  onVoiceChange: (Int) -> Unit,
+  ttsState: ArticleTtsState,
+  ttsActions: ArticleTtsActions,
+  seekConfig: MediaSeekConfig,
+  playbackActions: MediaPlaybackActions,
   modifier: Modifier = Modifier,
 ) {
   val initialIsSpeechActive =
@@ -186,23 +165,38 @@ internal fun ArticleSpeechControlsBlock(
 
   var showInlineDownloadPrompt by rememberSaveable(readerPostId) { mutableStateOf(false) }
   var pendingAutoPlayAfterDownload by remember(readerPostId) { mutableStateOf(false) }
+  val currentOnListenClick by rememberUpdatedState(ttsActions.onListenClick)
 
-  LaunchedEffect(modelState, pendingAutoPlayAfterDownload) {
-    if (modelState is ArticleTtsModelState.Ready && pendingAutoPlayAfterDownload) {
+  LaunchedEffect(ttsState.modelState, pendingAutoPlayAfterDownload) {
+    if (ttsState.modelState is ArticleTtsModelState.Ready && pendingAutoPlayAfterDownload) {
       pendingAutoPlayAfterDownload = false
       showInlineDownloadPrompt = false
-      onListenClick()
+      currentOnListenClick()
     }
   }
 
   val mode =
     when {
       isSpeechActive -> ArticleSpeechControlMode.Active
-      modelState is ArticleTtsModelState.Downloading && showInlineDownloadPrompt ->
+      ttsState.modelState is ArticleTtsModelState.Downloading && showInlineDownloadPrompt ->
         ArticleSpeechControlMode.Downloading
-      showInlineDownloadPrompt && modelState !is ArticleTtsModelState.Ready ->
+      showInlineDownloadPrompt && ttsState.modelState !is ArticleTtsModelState.Ready ->
         ArticleSpeechControlMode.Setup
       else -> ArticleSpeechControlMode.Idle
+    }
+
+  val resolvedTransportActions =
+    remember(playbackStateFlow, readerPostId, playbackActions, ttsActions.onListenClick) {
+      playbackActions.copy(
+        onPlay = {
+          val current = playbackStateFlow.value
+          if (current.playingPostId == readerPostId && current.isSpeech) {
+            playbackActions.onResume()
+          } else {
+            ttsActions.onListenClick()
+          }
+        }
+      )
     }
 
   AnimatedContent(
@@ -231,9 +225,9 @@ internal fun ArticleSpeechControlsBlock(
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             ArticleTtsVoiceMenuButton(
-              selectedVoiceId = voiceId,
-              voices = voices,
-              onVoiceSelected = onVoiceChange,
+              selectedVoiceId = ttsState.voiceId,
+              voices = ttsState.voices,
+              onVoiceSelect = ttsActions.onVoiceChange,
             )
 
             CircularIconButton(
@@ -243,7 +237,7 @@ internal fun ArticleSpeechControlsBlock(
               contentColor = colorScheme.onSurfaceVariant,
               onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onStopClick()
+                playbackActions.onStop()
               },
             )
           }
@@ -251,35 +245,20 @@ internal fun ArticleSpeechControlsBlock(
           MediaPlaybackScrubber(
             playbackStateFlow = playbackStateFlow,
             settledPostId = readerPostId,
-            onSeek = onSeek,
+            onSeek = playbackActions.onSeek,
           )
 
           MediaTransportControls(
             playbackStateFlow = playbackStateFlow,
             settledPostId = readerPostId,
-            seekForwardDuration = seekForwardDuration,
-            seekBackwardDuration = seekBackwardDuration,
-            onPlayClick = {
-              val current = playbackStateFlow.value
-              if (current.playingPostId == readerPostId && current.isSpeech) {
-                onResumeClick()
-              } else {
-                onListenClick()
-              }
-            },
-            onPauseClick = onPauseClick,
-            onSeekForward = onSeekForward,
-            onSeekBackward = onSeekBackward,
-            onSeekForwardDurationChange = onSeekForwardDurationChange,
-            onSeekBackwardDurationChange = onSeekBackwardDurationChange,
-            onPlaybackSpeedChange = onPlaybackSpeedChange,
-            onSleepTimerClick = onSleepTimerClick,
+            seekConfig = seekConfig,
+            playbackActions = resolvedTransportActions,
             alwaysShowExtendedControls = true,
           )
         }
       }
       ArticleSpeechControlMode.Downloading -> {
-        val downloading = modelState as? ArticleTtsModelState.Downloading
+        val downloading = ttsState.modelState as? ArticleTtsModelState.Downloading
         Column(
           modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -312,7 +291,7 @@ internal fun ArticleSpeechControlsBlock(
                   stringResource(
                     Res.string.articleTtsDownloading,
                     formatFileSize(downloading?.downloadedBytes ?: 0L),
-                    formatFileSize(downloading?.totalBytes ?: estimatedDownloadBytes),
+                    formatFileSize(downloading?.totalBytes ?: ttsState.estimatedDownloadBytes),
                   )
                 },
               style = MaterialTheme.typography.labelMedium,
@@ -322,7 +301,7 @@ internal fun ArticleSpeechControlsBlock(
               onClick = {
                 pendingAutoPlayAfterDownload = false
                 showInlineDownloadPrompt = false
-                onCancelDownloadClick()
+                ttsActions.onCancelDownload()
               },
               colors = ButtonDefaults.textButtonColors(contentColor = colorScheme.onSurfaceVariant),
             ) {
@@ -332,7 +311,7 @@ internal fun ArticleSpeechControlsBlock(
         }
       }
       ArticleSpeechControlMode.Setup -> {
-        val errorMessage = (modelState as? ArticleTtsModelState.Error)?.message
+        val errorMessage = (ttsState.modelState as? ArticleTtsModelState.Error)?.message
         Column(
           modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -347,12 +326,12 @@ internal fun ArticleSpeechControlsBlock(
               text =
                 stringResource(
                   Res.string.articleTtsSetupSubtitle,
-                  formatFileSize(estimatedDownloadBytes),
+                  formatFileSize(ttsState.estimatedDownloadBytes),
                 ),
               style = MaterialTheme.typography.bodySmall,
               color = colorScheme.onSurfaceVariant,
             )
-            if (modelState is ArticleTtsModelState.Error) {
+            if (ttsState.modelState is ArticleTtsModelState.Error) {
               Text(
                 text = errorMessage ?: stringResource(Res.string.articleTtsDownloadFailed),
                 style = MaterialTheme.typography.bodySmall,
@@ -379,7 +358,7 @@ internal fun ArticleSpeechControlsBlock(
             InverseButton(
               text =
                 stringResource(
-                  if (modelState is ArticleTtsModelState.Error) {
+                  if (ttsState.modelState is ArticleTtsModelState.Error) {
                     Res.string.retryDownload
                   } else {
                     Res.string.articleTtsDownloadAction
@@ -387,7 +366,7 @@ internal fun ArticleSpeechControlsBlock(
                 ),
               onClick = {
                 pendingAutoPlayAfterDownload = true
-                onDownloadClick()
+                ttsActions.onDownloadModel()
               },
             )
           }
@@ -399,8 +378,8 @@ internal fun ArticleSpeechControlsBlock(
             text = stringResource(Res.string.readerListen),
             leadingIcon = TwineIcons.Play,
             onClick = {
-              if (modelState is ArticleTtsModelState.Ready) {
-                onListenClick()
+              if (ttsState.modelState is ArticleTtsModelState.Ready) {
+                ttsActions.onListenClick()
               } else {
                 pendingAutoPlayAfterDownload = true
                 showInlineDownloadPrompt = true
@@ -411,4 +390,11 @@ internal fun ArticleSpeechControlsBlock(
       }
     }
   }
+}
+
+private enum class ArticleSpeechControlMode {
+  Idle,
+  Setup,
+  Downloading,
+  Active,
 }

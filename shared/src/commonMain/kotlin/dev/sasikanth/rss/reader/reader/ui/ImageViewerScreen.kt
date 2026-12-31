@@ -44,7 +44,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,24 +122,10 @@ import twine.shared.generated.resources.imageViewerResetZoom
 import twine.shared.generated.resources.imageViewerZoomIn
 import twine.shared.generated.resources.imageViewerZoomOut
 
-private val ImageViewerMaxSize = CoilSize(2048, 2048)
-private val ImageViewerZoomConfig = ZoomableConfig(enableSubSampling = false)
-private val ImageViewerButtonScrim = Color.Black.copy(alpha = 0.65f)
-private val DisableAnimationCacheExtras = mapOf("disable_animation" to "true")
-
-internal fun resolveTargetImageZoom(
-  currentScale: Float,
-  factor: Float,
-  minZoom: Float,
-  maxZoom: Float,
-): Float = (currentScale * factor).coerceIn(minZoom, maxZoom)
-
 @Composable
 internal fun ImageViewerScreen(
   imageUrl: String,
   onBack: () -> Unit,
-  toggleLightStatusBar: (Boolean) -> Unit,
-  toggleLightNavBar: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
   sharedElementKey: String = imageUrl,
   memoryCacheKey: String? = null,
@@ -156,11 +141,6 @@ internal fun ImageViewerScreen(
   var isDownloading by remember { mutableStateOf(false) }
 
   SuppressShortcuts()
-
-  SideEffect(Unit) {
-    toggleLightStatusBar(false)
-    toggleLightNavBar(false)
-  }
 
   ImageViewerContent(
     imageUrl = imageUrl,
@@ -598,6 +578,18 @@ private fun ImageViewerContent(
     )
   }
 }
+
+internal fun resolveTargetImageZoom(
+  currentScale: Float,
+  factor: Float,
+  minZoom: Float,
+  maxZoom: Float,
+): Float = (currentScale * factor).coerceIn(minZoom, maxZoom)
+
+private val ImageViewerMaxSize = CoilSize(2048, 2048)
+private val ImageViewerZoomConfig = ZoomableConfig(enableSubSampling = false)
+private val ImageViewerButtonScrim = Color.Black.copy(alpha = 0.65f)
+private val DisableAnimationCacheExtras = mapOf("disable_animation" to "true")
 
 @Preview(locale = "en")
 @Composable

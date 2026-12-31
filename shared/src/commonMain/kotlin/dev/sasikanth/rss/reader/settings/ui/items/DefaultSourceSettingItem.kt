@@ -140,8 +140,9 @@ internal fun DefaultSourceSettingItem(
 internal fun DefaultSourceSelectionSheet(
   sources: Flow<PagingData<Source>>,
   selectedSourceId: String?,
-  onSourceSelected: (String?) -> Unit,
+  onSourceSelect: (String?) -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
   defaultSources: LazyPagingItems<Source> = sources.collectAsLazyPagingItems(),
   listState: LazyListState = rememberLazyListState(),
 ) {
@@ -157,6 +158,7 @@ internal fun DefaultSourceSelectionSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
     contentWindowInsets = {
@@ -266,7 +268,7 @@ internal fun DefaultSourceSelectionSheet(
                 AllFeedsOptionItem(
                   selected = selectedSourceId == null,
                   onClick = {
-                    onSourceSelected(null)
+                    onSourceSelect(null)
                     onDismiss()
                   },
                 )
@@ -284,7 +286,7 @@ internal fun DefaultSourceSelectionSheet(
                   source = source,
                   selected = selectedSourceId == source.id,
                   onClick = {
-                    onSourceSelected(source.id)
+                    onSourceSelect(source.id)
                     onDismiss()
                   },
                 )

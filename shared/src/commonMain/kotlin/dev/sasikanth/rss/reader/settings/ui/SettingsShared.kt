@@ -30,6 +30,31 @@ import dev.sasikanth.rss.reader.settings.ui.items.SettingItem
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
 
+@Composable
+internal fun SettingsDivider(modifier: Modifier = Modifier, horizontalInsets: Dp = 0.dp) {
+  HorizontalDivider(
+    modifier = modifier.padding(vertical = 8.dp, horizontal = horizontalInsets),
+    color = AppTheme.colorScheme.outlineVariant,
+  )
+}
+
+@Composable
+internal fun SettingsSwitchItem(
+  title: String,
+  checked: Boolean,
+  onValueChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+  subtitle: String? = null,
+) {
+  SettingItem(
+    modifier = modifier,
+    title = title,
+    subtitle = subtitle,
+    action = { Switch(checked = checked, onCheckedChange = onValueChange) },
+    onClick = { onValueChange(!checked) },
+  )
+}
+
 internal enum class SettingsSection {
   Appearance,
   Behavior,
@@ -49,26 +74,3 @@ internal val settingsItemHorizontalPadding: Dp
       else -> 0.dp
     }
   }
-
-@Composable
-internal fun SettingsDivider(horizontalInsets: Dp = 0.dp) {
-  HorizontalDivider(
-    modifier = Modifier.padding(vertical = 8.dp, horizontal = horizontalInsets),
-    color = AppTheme.colorScheme.outlineVariant,
-  )
-}
-
-@Composable
-internal fun SettingsSwitchItem(
-  title: String,
-  subtitle: String? = null,
-  checked: Boolean,
-  onValueChanged: (Boolean) -> Unit,
-) {
-  SettingItem(
-    title = title,
-    subtitle = subtitle,
-    action = { Switch(checked = checked, onCheckedChange = onValueChanged) },
-    onClick = { onValueChanged(!checked) },
-  )
-}

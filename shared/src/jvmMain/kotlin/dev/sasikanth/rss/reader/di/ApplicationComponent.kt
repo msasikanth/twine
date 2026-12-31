@@ -18,8 +18,11 @@ import dev.sasikanth.rss.reader.app.isFoss
 import dev.sasikanth.rss.reader.app.isGoogleDriveSupported
 import dev.sasikanth.rss.reader.billing.BillingHandler
 import dev.sasikanth.rss.reader.core.base.widget.di.WidgetPlatformComponent
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SyncRepository
 import dev.sasikanth.rss.reader.data.repository.WidgetDataRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.utils.NewArticleNotifier
@@ -37,7 +40,13 @@ import me.tatarka.inject.annotations.Provides
 @Component
 abstract class ApplicationComponent : SharedApplicationComponent(), WidgetPlatformComponent {
 
-  abstract val rssRepository: RssRepository
+  abstract val feedRepository: FeedRepository
+
+  abstract val feedGroupRepository: FeedGroupRepository
+
+  abstract val postRepository: PostRepository
+
+  abstract val syncRepository: SyncRepository
 
   abstract val widgetDataRepository: WidgetDataRepository
 

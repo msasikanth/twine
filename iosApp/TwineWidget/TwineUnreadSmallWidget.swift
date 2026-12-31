@@ -19,18 +19,14 @@ struct TwineUnreadSmallWidgetEntryView: View {
 
     var body: some View {
         ZStack {
-            if entry.isSubscribed {
-                if entry.posts.isEmpty {
-                    noPosts
-                } else {
-                    let safeIndex =
-                        entry.currentIndex < entry.posts.count
-                        ? entry.currentIndex : 0
-                    let post = entry.posts[safeIndex]
-                    unreadPostView(post: post, index: safeIndex)
-                }
+            if entry.posts.isEmpty {
+                noPosts
             } else {
-                twinePremium
+                let safeIndex =
+                    entry.currentIndex < entry.posts.count
+                    ? entry.currentIndex : 0
+                let post = entry.posts[safeIndex]
+                unreadPostView(post: post, index: safeIndex)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -140,17 +136,19 @@ struct TwineUnreadSmallWidgetEntryView: View {
             Spacer()
 
             // Pagination Dots
-            HStack(spacing: 4) {
-                ForEach(
-                    0..<min(entry.posts.count, numberOfUnreadPostsInWidget),
-                    id: \.self
-                ) { i in
-                    Circle()
-                        .fill(
-                            i == (index % numberOfUnreadPostsInWidget)
-                                ? Color.primary : Color.primary.opacity(0.4)
-                        )
-                        .frame(width: 5, height: 5)
+            if entry.posts.count > 1 {
+                HStack(spacing: 4) {
+                    ForEach(
+                        0..<min(entry.posts.count, numberOfUnreadPostsInWidget),
+                        id: \.self
+                    ) { i in
+                        Circle()
+                            .fill(
+                                i == (index % numberOfUnreadPostsInWidget)
+                                    ? Color.primary : Color.primary.opacity(0.4)
+                            )
+                            .frame(width: 5, height: 5)
+                    }
                 }
             }
         }.padding(.horizontal, 4)
@@ -167,14 +165,6 @@ struct TwineUnreadSmallWidgetEntryView: View {
                 .foregroundColor(.black)
         }
         .frame(width: 48, height: 48)
-    }
-
-    var twinePremium: some View {
-        VStack {
-            Text("widget_premium")
-                .font(.custom("Outfit-Medium", size: 16))
-                .multilineTextAlignment(.center)
-        }.frame(maxHeight: .infinity, alignment: .center)
     }
 
     var noPosts: some View {
@@ -265,7 +255,6 @@ struct UnreadSmallPostsEntry: TimelineEntry {
     let count: Int
     let posts: [UIWidgetPost]
     let currentIndex: Int
-    let isSubscribed: Bool
 }
 
 struct UnreadSmallProvider: TimelineProvider {
@@ -362,8 +351,7 @@ struct UnreadSmallProvider: TimelineProvider {
             date: Date(),
             count: 0,
             posts: [],
-            currentIndex: 0,
-            isSubscribed: true
+            currentIndex: 0
         )
     }
 
@@ -438,8 +426,7 @@ struct UnreadSmallProvider: TimelineProvider {
                 date: date,
                 count: snapshot.unreadCount,
                 posts: uiPosts,
-                currentIndex: uiPosts.isEmpty ? 0 : min(index, uiPosts.count - 1),
-                isSubscribed: snapshot.isSubscribed
+                currentIndex: uiPosts.isEmpty ? 0 : min(index, uiPosts.count - 1)
             )
         }
 
@@ -450,9 +437,6 @@ struct UnreadSmallProvider: TimelineProvider {
             let unreadPosts = try await repository.unreadPostsBlocking(
                 numberOfPosts: Int32(numberOfUnreadPostsInWidget)
             )
-            let isSubscribed =
-                try await component.billingHandler.customerResult()
-                is SubscriptionResultSubscribed
 
             let uiPosts = await fetchUIWidgetPosts(from: unreadPosts)
 
@@ -460,8 +444,7 @@ struct UnreadSmallProvider: TimelineProvider {
                 date: date,
                 count: Int(truncating: unreadPostsCount),
                 posts: uiPosts,
-                currentIndex: uiPosts.isEmpty ? 0 : min(index, uiPosts.count - 1),
-                isSubscribed: isSubscribed
+                currentIndex: uiPosts.isEmpty ? 0 : min(index, uiPosts.count - 1)
             )
         } catch {
             return nil

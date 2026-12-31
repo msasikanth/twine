@@ -75,7 +75,7 @@ class FeedsRefreshInitializerTest {
     withTestEnv { env ->
       env.appComponent.settingsRepository.toggleNotifications(true)
       val feedId =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -98,7 +98,7 @@ class FeedsRefreshInitializerTest {
         if (shouldInsertPost) {
           shouldInsertPost = false
           val nowMs = Clock.System.now().toEpochMilliseconds()
-          env.appComponent.rssRepository.upsertFeedWithPosts(
+          env.appComponent.feedRepository.upsertFeedWithPosts(
             feedPayload =
               FeedPayload(
                 name = "Tech Feed",
@@ -173,7 +173,7 @@ class FeedsRefreshInitializerTest {
     withTestEnv { env ->
       env.appComponent.settingsRepository.toggleNotifications(true)
       val feedId =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -190,7 +190,7 @@ class FeedsRefreshInitializerTest {
 
       env.syncCoordinator.onPull = {
         val nowMs = Clock.System.now().toEpochMilliseconds()
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -234,7 +234,7 @@ class FeedsRefreshInitializerTest {
     withTestEnv { env ->
       env.appComponent.settingsRepository.toggleNotifications(true)
       val feedId =
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -251,7 +251,7 @@ class FeedsRefreshInitializerTest {
 
       env.syncCoordinator.onPull = {
         val nowMs = Clock.System.now().toEpochMilliseconds()
-        env.appComponent.rssRepository.upsertFeedWithPosts(
+        env.appComponent.feedRepository.upsertFeedWithPosts(
           feedPayload =
             FeedPayload(
               name = "Tech Feed",
@@ -301,7 +301,7 @@ class FeedsRefreshInitializerTest {
       val notifier = RecordingNotifier()
       val newArticleNotifier =
         NewArticleNotifier(
-          rssRepository = appComponent.rssRepository,
+          postRepository = appComponent.postRepository,
           settingsRepository = appComponent.settingsRepository,
           refreshPolicy = appComponent.refreshPolicy,
           notifier = notifier,

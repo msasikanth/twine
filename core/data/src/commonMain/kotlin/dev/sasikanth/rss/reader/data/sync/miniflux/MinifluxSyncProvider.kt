@@ -18,7 +18,7 @@
 package dev.sasikanth.rss.reader.data.sync.miniflux
 
 import dev.sasikanth.rss.reader.core.model.local.ServiceType
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.APIServiceProvider
@@ -31,7 +31,7 @@ import me.tatarka.inject.annotations.Inject
 @AppScope
 class MinifluxSyncProvider(
   private val userRepository: UserRepository,
-  private val rssRepository: RssRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val settingsRepository: SettingsRepository,
 ) : APIServiceProvider {
 
@@ -52,6 +52,6 @@ class MinifluxSyncProvider(
 
   override suspend fun signOut() {
     userRepository.deleteUser()
-    rssRepository.deleteAllLocalData()
+    databaseMaintenanceRepository.deleteAllLocalData()
   }
 }

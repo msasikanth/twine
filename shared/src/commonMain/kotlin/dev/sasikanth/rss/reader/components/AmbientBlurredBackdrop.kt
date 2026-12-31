@@ -44,12 +44,6 @@ import dev.sasikanth.rss.reader.util.canBlurImage
 import dev.sasikanth.rss.reader.utils.smoothVerticalFade
 import kotlin.math.roundToInt
 
-private const val BLUR_DOWNSCALE_FACTOR = 8f
-private val AMBIENT_BLUR_RADIUS = 70.dp
-internal val AmbientBlurImageSize = Size(Dimension.Undefined, height = 100)
-private val LightAmbientLuminosityColor = Color(0xFFC6C6C6)
-private val DarkAmbientLuminosityColor = Color(0xFF5E5E5E)
-
 @Composable
 internal fun rememberAmbientBlurEffect(): BlurEffect? {
   val density = LocalDensity.current
@@ -232,3 +226,9 @@ internal fun resolveAmbientBackdropLayerAlphas(
   val fallbackAlpha = clampedMax * (1f - clampedLayer)
   return blurredAlpha to fallbackAlpha
 }
+
+private const val BLUR_DOWNSCALE_FACTOR = 8f
+private val AMBIENT_BLUR_RADIUS = 70.dp
+internal val AmbientBlurImageSize = Size(Dimension.Undefined, height = 100)
+private val LightAmbientLuminosityColor = Color(0xFFC6C6C6)
+private val DarkAmbientLuminosityColor = Color(0xFF5E5E5E)

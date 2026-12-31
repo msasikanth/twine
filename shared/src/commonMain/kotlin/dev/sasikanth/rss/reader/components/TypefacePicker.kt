@@ -20,12 +20,10 @@ package dev.sasikanth.rss.reader.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -37,16 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.data.repository.AppFont
-import dev.sasikanth.rss.reader.data.repository.isPremium
-import dev.sasikanth.rss.reader.resources.icons.StarShine
-import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.displayName
 import dev.sasikanth.rss.reader.ui.toPreviewFontFamily
@@ -56,13 +48,10 @@ import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.readerFontMatchApp
 
-private val loadedPreviewFonts = mutableSetOf(AppFont.System)
-
 @Composable
 internal fun TypefacePickerRow(
   selectedFont: AppFont?,
-  isSubscribed: Boolean,
-  onFontSelected: (AppFont?) -> Unit,
+  onFontSelect: (AppFont?) -> Unit,
   modifier: Modifier = Modifier,
   includeMatchApp: Boolean = false,
   matchAppFont: AppFont = LocalAppFont.current,
@@ -130,7 +119,7 @@ internal fun TypefacePickerRow(
             selected = selectedFont == null,
             label = stringResource(Res.string.readerFontMatchApp),
             fontFamily = matchAppFont.toPreviewFontFamily(),
-            onClick = remember(onFontSelected) { { onFontSelected(null) } },
+            onClick = remember(onFontSelect) { { onFontSelect(null) } },
           )
         }
       }
@@ -155,23 +144,7 @@ internal fun TypefacePickerRow(
           selected = font == selectedFont,
           label = font.displayName(),
           fontFamily = fontFamily,
-          onClick = remember(font, onFontSelected) { { onFontSelected(font) } },
-          trailingContent =
-            if (font.isPremium && !isSubscribed) {
-              { contentColorProducer ->
-                val starPainter = rememberVectorPainter(TwineIcons.StarShine)
-                Spacer(
-                  modifier =
-                    Modifier.requiredSize(16.dp).drawBehind {
-                      with(starPainter) {
-                        draw(size = size, colorFilter = ColorFilter.tint(contentColorProducer()))
-                      }
-                    }
-                )
-              }
-            } else {
-              null
-            },
+          onClick = remember(font, onFontSelect) { { onFontSelect(font) } },
         )
       }
     }
@@ -183,3 +156,5 @@ internal fun TypefacePickerRow(
     )
   }
 }
+
+private val loadedPreviewFonts = mutableSetOf(AppFont.System)

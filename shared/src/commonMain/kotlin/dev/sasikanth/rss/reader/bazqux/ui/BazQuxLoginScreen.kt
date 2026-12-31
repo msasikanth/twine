@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
@@ -61,8 +62,6 @@ import twine.shared.generated.resources.bazQuxPassword
 import twine.shared.generated.resources.bazQuxPasswordHint
 import twine.shared.generated.resources.bazQuxUsername
 
-val BAZQUX_LOGIN_SUCCESS_KEY = NavResultKey<Boolean>("dev.sasikanth.twine.BAZQUX_LOGIN_SUCCESS")
-
 @Composable
 fun BazQuxLoginScreen(
   viewModel: BazQuxLoginViewModel,
@@ -71,10 +70,11 @@ fun BazQuxLoginScreen(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val currentOnLoginSuccess by rememberUpdatedState(onLoginSuccess)
 
   LaunchedEffect(state.loginSuccess) {
     if (state.loginSuccess) {
-      onLoginSuccess()
+      currentOnLoginSuccess()
     }
   }
 
@@ -164,6 +164,8 @@ private fun BazQuxLoginContent(
     )
   }
 }
+
+val BAZQUX_LOGIN_SUCCESS_KEY = NavResultKey<Boolean>("dev.sasikanth.twine.BAZQUX_LOGIN_SUCCESS")
 
 @Preview(locale = "en")
 @Composable

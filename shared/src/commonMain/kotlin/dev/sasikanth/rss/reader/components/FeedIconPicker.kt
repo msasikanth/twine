@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,15 +46,13 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.feedIconFromFeed
 import twine.shared.generated.resources.feedIconFromWebsite
 
-private val PICKER_MAX_WIDTH = 280.dp
-
 /** Lets a feed show its own icon or the website's fav icon, previewing both side by side. */
 @Composable
 internal fun FeedIconPicker(
   icon: String,
   homepageLink: String,
   showFeedFavIcon: Boolean,
-  onShowFeedFavIconChanged: (Boolean) -> Unit,
+  onShowFeedFavIconChange: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Row(
@@ -67,7 +66,7 @@ internal fun FeedIconPicker(
       useFavIcon = false,
       label = stringResource(Res.string.feedIconFromFeed),
       selected = !showFeedFavIcon,
-      onClick = { onShowFeedFavIconChanged(false) },
+      onClick = { onShowFeedFavIconChange(false) },
     )
 
     IconChoice(
@@ -77,7 +76,7 @@ internal fun FeedIconPicker(
       useFavIcon = true,
       label = stringResource(Res.string.feedIconFromWebsite),
       selected = showFeedFavIcon,
-      onClick = { onShowFeedFavIconChanged(true) },
+      onClick = { onShowFeedFavIconChange(true) },
     )
   }
 }
@@ -98,13 +97,13 @@ private fun RowScope.IconChoice(
   Column(
     modifier =
       modifier
-        .clip(MaterialTheme.shapes.large)
-        .clickable(onClick = onClick)
         .border(
           width = if (selected) 2.dp else 1.dp,
           color = borderColor,
           shape = MaterialTheme.shapes.large,
         )
+        .clip(MaterialTheme.shapes.large)
+        .clickable(onClick = onClick)
         .padding(16.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
@@ -128,3 +127,5 @@ private fun RowScope.IconChoice(
     )
   }
 }
+
+private val PICKER_MAX_WIDTH = 280.dp

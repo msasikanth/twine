@@ -16,12 +16,8 @@
  */
 package dev.sasikanth.rss.reader.data
 
-import app.cash.sqldelight.ColumnAdapter
-import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.db.QueryResult
-import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.Feed as LocalFeed
 import dev.sasikanth.rss.reader.core.model.local.HighlightColor
 import dev.sasikanth.rss.reader.core.model.local.HighlightContentSource
@@ -29,32 +25,16 @@ import dev.sasikanth.rss.reader.core.model.local.Post as LocalPost
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
-import dev.sasikanth.rss.reader.data.database.BlockedWord
-import dev.sasikanth.rss.reader.data.database.Feed
-import dev.sasikanth.rss.reader.data.database.FeedGroup
 import dev.sasikanth.rss.reader.data.database.PooledSqliteDriver
-import dev.sasikanth.rss.reader.data.database.Post
-import dev.sasikanth.rss.reader.data.database.PostContent
-import dev.sasikanth.rss.reader.data.database.PostHighlight
-import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
-import dev.sasikanth.rss.reader.data.database.ReadingHistory
-import dev.sasikanth.rss.reader.data.database.SavedSearch
-import dev.sasikanth.rss.reader.data.database.TransactionRunner
-import dev.sasikanth.rss.reader.data.database.User
-import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
-import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
-import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
-import dev.sasikanth.rss.reader.data.repository.SourceRepository
 import dev.sasikanth.rss.reader.data.repository.SyncRepository
+import dev.sasikanth.rss.reader.data.repository.TestRepositories
+import dev.sasikanth.rss.reader.data.repository.createTestDatabase
 import dev.sasikanth.rss.reader.data.sync.local.HostRateLimiter
 import dev.sasikanth.rss.reader.data.sync.local.LocalSyncCoordinator
 import dev.sasikanth.rss.reader.data.utils.PostIdentityResolver
-import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import java.io.File
@@ -83,7 +63,8 @@ class DataLayerHardeningTest {
 
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
-  private lateinit var repository: RssRepository
+  private lateinit var feedRepository: FeedRepository
+  private lateinit var postRepository: PostRepository
   private lateinit var syncRepository: SyncRepository
 
   private val testDispatcher = UnconfinedTestDispatcher()
@@ -96,138 +77,25 @@ class DataLayerHardeningTest {
       override val databaseWrite: CoroutineDispatcher = testDispatcher
     }
 
-  private val dateAdapter =
-    object : ColumnAdapter<Instant, Long> {
-      override fun decode(databaseValue: Long): Instant =
-        Instant.fromEpochMilliseconds(databaseValue)
-
-      override fun encode(value: Instant): Long = value.toEpochMilliseconds()
-    }
-
-  private val noopWidgetUpdater =
-    object : WidgetUpdater {
-      override fun updateUnreadWidget() = Unit
-    }
-
   @BeforeTest
   fun setup() {
     driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     ReaderDatabase.Schema.create(driver)
-    database = createReaderDatabase(driver)
-    syncRepository =
-      SyncRepository(
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        transactionRunner = TransactionRunner(database),
-        widgetUpdater = noopWidgetUpdater,
+    database = createTestDatabase(driver)
+    val testRepositories =
+      TestRepositories(
+        driver = driver,
+        database = database,
         dispatchersProvider = dispatchersProvider,
       )
-    repository =
-      RssRepository(
-        transactionRunner = TransactionRunner(database),
-        sqlDriver = driver,
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        postContentQueries = database.postContentQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupQueries = database.feedGroupQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        appConfigQueries = database.appConfigQueries,
-        readingHistoryQueries = database.readingHistoryQueries,
-        savedSearchQueries = database.savedSearchQueries,
-        postAnnotationQueries = database.postAnnotationQueries,
-        readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
-        widgetUpdater = noopWidgetUpdater,
-        dispatchersProvider = dispatchersProvider,
-        bookmarkRepository =
-          BookmarkRepository(
-            database.bookmarkQueries,
-            database.postQueries,
-            transactionRunner = TransactionRunner(database),
-            widgetUpdater = noopWidgetUpdater,
-            dispatchersProvider = dispatchersProvider,
-          ),
-        readingHistoryRepository =
-          ReadingHistoryRepository(database.readingHistoryQueries, dispatchersProvider),
-        feedGroupRepository =
-          FeedGroupRepository(
-            database.feedGroupQueries,
-            database.feedGroupFeedQueries,
-            TransactionRunner(database),
-            noopWidgetUpdater,
-            dispatchersProvider,
-          ),
-        sourceRepository = SourceRepository(database.sourceQueries, dispatchersProvider),
-        feedRepository =
-          FeedRepository(
-            database.feedQueries,
-            database.feedSearchFTSQueries,
-            TransactionRunner(database),
-            dispatchersProvider,
-          ),
-        postRepository = PostRepository(database.postQueries, dispatchersProvider),
-        syncRepository = syncRepository,
-      )
+    syncRepository = testRepositories.syncRepository
+    feedRepository = testRepositories.feedRepository
+    postRepository = testRepositories.postRepository
   }
 
   @AfterTest
   fun tearDown() {
     driver.close()
-  }
-
-  private fun createReaderDatabase(sqlDriver: SqlDriver): ReaderDatabase {
-    return ReaderDatabase(
-      driver = sqlDriver,
-      postAdapter =
-        Post.Adapter(
-          postDateAdapter = dateAdapter,
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-          syncedAtAdapter = dateAdapter,
-          flagsAdapter = PostFlagsAdapter,
-          bookmarkUpdatedAtAdapter = dateAdapter,
-        ),
-      feedAdapter =
-        Feed.Adapter(
-          createdAtAdapter = dateAdapter,
-          pinnedAtAdapter = dateAdapter,
-          lastCleanUpAtAdapter = dateAdapter,
-          lastUpdatedAtAdapter = dateAdapter,
-          lastFetchAttemptAtAdapter = dateAdapter,
-          lastSuccessfulFetchAtAdapter = dateAdapter,
-          retryAfterAdapter = dateAdapter,
-        ),
-      feedGroupAdapter =
-        FeedGroup.Adapter(
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-          pinnedAtAdapter = dateAdapter,
-        ),
-      postContentAdapter = PostContent.Adapter(createdAtAdapter = dateAdapter),
-      blockedWordAdapter = BlockedWord.Adapter(updatedAtAdapter = dateAdapter),
-      userAdapter = User.Adapter(serviceTypeAdapter = EnumColumnAdapter()),
-      readingHistoryAdapter =
-        ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
-      savedSearchAdapter =
-        SavedSearch.Adapter(
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-          lastUsedAtAdapter = dateAdapter,
-        ),
-      postHighlightAdapter =
-        PostHighlight.Adapter(
-          colorAdapter = EnumColumnAdapter(),
-          contentSourceAdapter = EnumColumnAdapter(),
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-        ),
-      postNoteAdapter =
-        PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
-    )
   }
 
   private fun insertFeed(
@@ -527,10 +395,18 @@ class DataLayerHardeningTest {
       postDate = now,
     )
 
-    assertEquals(1L, database.bookmarkQueries.countBookmarks().executeAsOne())
+    assertEquals(
+      1L,
+      database.bookmarkQueries
+        .countBookmarks(hasSessionPostIds = 0L, sessionPostIds = emptyList())
+        .executeAsOne(),
+    )
     assertEquals(
       listOf("p-live"),
-      database.bookmarkQueries.bookmarks(limit = 20L, offset = 0L).executeAsList().map { it.id },
+      database.bookmarkQueries
+        .bookmarks(hasSessionPostIds = 0L, sessionPostIds = emptyList(), limit = 20L, offset = 0L)
+        .executeAsList()
+        .map { it.id },
     )
 
     database.postAnnotationQueries.upsertHighlight(
@@ -596,8 +472,8 @@ class DataLayerHardeningTest {
         )
       }
 
-      assertEquals(total, repository.postsByIds(ids.toSet()).size)
-      assertEquals(total, repository.postsByLinks(links.toSet()).size)
+      assertEquals(total, postRepository.postsByIds(ids.toSet()).size)
+      assertEquals(total, postRepository.postsByLinks(links.toSet()).size)
       assertEquals(total, syncRepository.postsByRemoteIds(remoteIds).size)
       assertEquals(1, syncRepository.feedsByRemoteIds(feedRemoteIds).size)
     }
@@ -724,7 +600,7 @@ class DataLayerHardeningTest {
             ),
         )
 
-      val feedId = repository.upsertFeedWithPosts(payload, updateWidgets = false)
+      val feedId = feedRepository.upsertFeedWithPosts(payload, updateWidgets = false)
       val postId = nameBasedUuidOf("https://example.com/long-plain").toString()
       val storedPost = database.postQueries.post(id = postId, sourceId = feedId).executeAsOne()
       val storedContent = database.postContentQueries.getByPostId(postId).executeAsOne()
@@ -733,7 +609,7 @@ class DataLayerHardeningTest {
       assertEquals(longPlainText, storedContent.feedContent)
 
       val firstUpdatedAt = storedPost.updatedAt
-      repository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         payload.copy(
           posts =
             flowOf(
@@ -1107,6 +983,114 @@ class DataLayerHardeningTest {
       dbFile.delete()
       File("${dbFile.absolutePath}-wal").delete()
       File("${dbFile.absolutePath}-shm").delete()
+    }
+  }
+
+  @Test
+  fun pagedCteQueriesScanPagedFirstWithoutAutomaticIndex() {
+    val time = Instant.fromEpochMilliseconds(1_700_000_000_000L)
+    database.feedQueries.upsert(
+      id = "f1",
+      name = "Feed",
+      icon = "",
+      description = "",
+      homepageLink = "https://example.com",
+      link = "https://example.com/rss",
+      createdAt = time,
+      lastUpdatedAt = time,
+      showFeedFavIcon = true,
+      alwaysFetchSourceArticle = false,
+      enableNotifications = true,
+      coverArtUrl = null,
+      lastFetchAttemptAt = null,
+      lastSuccessfulFetchAt = null,
+    )
+    database.postQueries.upsertFeedPost(
+      id = "p1",
+      sourceId = "f1",
+      title = "Post 1",
+      description = "Desc",
+      imageUrl = null,
+      audioUrl = null,
+      audioDuration = 0L,
+      postDate = Instant.fromEpochMilliseconds(1_700_000_000_000L),
+      createdAt = Instant.fromEpochMilliseconds(1_700_000_000_000L),
+      updatedAt = Instant.fromEpochMilliseconds(1_700_000_000_000L),
+      syncedAt = Instant.fromEpochMilliseconds(1_700_000_000_000L),
+      link = "https://example.com/1",
+      commentsLink = null,
+      flags = emptySet(),
+      isDateParsedCorrectly = 1L,
+      remoteId = "1",
+      contentType = 0L,
+    )
+    driver.execute(null, "ANALYZE;", 0)
+
+    val queries =
+      listOf(
+        """
+        WITH paged AS (
+          SELECT post.rowid AS postRowId
+          FROM post
+          INNER JOIN feed ON post.sourceId = feed.id
+          WHERE (post.flags & 2) = 0 AND (post.flags & 4) = 0 AND feed.isDeleted = 0
+          ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+          LIMIT 20 OFFSET 0
+        )
+        SELECT post.id
+        FROM paged
+        CROSS JOIN post ON post.rowid = paged.postRowId
+        CROSS JOIN feed ON post.sourceId = feed.id
+        LEFT JOIN postContent pc ON post.id = pc.id
+        ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+        """
+          .trimIndent(),
+        """
+        WITH paged AS (
+          SELECT post.rowid AS postRowId
+          FROM post
+          INNER JOIN feed ON post.sourceId = feed.id
+          WHERE (post.flags & 4) = 0 AND feed.isDeleted = 0
+          ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+          LIMIT 20 OFFSET 0
+        )
+        SELECT post.id
+        FROM paged
+        CROSS JOIN post ON post.rowid = paged.postRowId
+        CROSS JOIN feed ON post.sourceId = feed.id
+        LEFT JOIN postContent pc ON post.id = pc.id
+        ORDER BY post.postDate DESC, post.createdAt DESC, post.id DESC
+        """
+          .trimIndent(),
+      )
+
+    queries.forEach { sql ->
+      val plan = mutableListOf<Pair<Long, String>>()
+      driver.executeQuery(
+        identifier = null,
+        sql = "EXPLAIN QUERY PLAN $sql",
+        mapper = { cursor ->
+          while (cursor.next().value) {
+            plan += (cursor.getLong(1) ?: -1L) to cursor.getString(3).orEmpty()
+          }
+          QueryResult.Unit
+        },
+        parameters = 0,
+      )
+      assertTrue(
+        plan.none { it.second.contains("AUTOMATIC", ignoreCase = true) },
+        "Unexpected automatic index in query plan: $plan",
+      )
+      val outerSteps =
+        plan
+          .filter { (parent, detail) ->
+            parent == 0L && (detail.startsWith("SCAN ") || detail.startsWith("SEARCH "))
+          }
+          .map { it.second }
+      assertTrue(
+        outerSteps.firstOrNull()?.contains("paged") == true,
+        "Expected outer loop to start with paged, got: $plan",
+      )
     }
   }
 }

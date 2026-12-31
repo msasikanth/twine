@@ -70,6 +70,7 @@ internal fun RenameGroupSheet(
   feedGroup: FeedGroup,
   onRename: (String) -> Unit,
   onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
   val focusRequester = remember { FocusRequester() }
@@ -86,6 +87,7 @@ internal fun RenameGroupSheet(
 
   ModalSheet(
     onDismissRequest = onDismiss,
+    modifier = modifier,
     containerColor = colorScheme.surfaceContainerLow,
     contentColor = colorScheme.onSurface,
     contentWindowInsets = {

@@ -18,8 +18,6 @@
 package dev.sasikanth.rss.reader.data.repository
 
 import androidx.paging.PagingSource
-import app.cash.sqldelight.ColumnAdapter
-import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.db.SqlDriver
 import dev.sasikanth.rss.reader.core.base.widget.WidgetUpdater
 import dev.sasikanth.rss.reader.core.model.local.BlockedWordTarget
@@ -30,168 +28,26 @@ import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.core.model.remote.FeedPayload
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
-import dev.sasikanth.rss.reader.data.database.BlockedWord
-import dev.sasikanth.rss.reader.data.database.Feed
-import dev.sasikanth.rss.reader.data.database.FeedGroup
-import dev.sasikanth.rss.reader.data.database.Post
-import dev.sasikanth.rss.reader.data.database.PostContent
-import dev.sasikanth.rss.reader.data.database.PostHighlight
-import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
-import dev.sasikanth.rss.reader.data.database.ReadingHistory
-import dev.sasikanth.rss.reader.data.database.SavedSearch
-import dev.sasikanth.rss.reader.data.database.TransactionRunner
-import dev.sasikanth.rss.reader.data.database.User
-import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
 import dev.sasikanth.rss.reader.data.sync.BlockedWordSyncEntity
 import dev.sasikanth.rss.reader.data.sync.BlockedWordSyncEntityListSerializer
-import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
-import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.nameBasedUuidOf
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.serialization.json.Json
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
 
-  private val dispatchersProvider =
-    object : DispatchersProvider {
-      override val main: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val io: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val default: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val databaseRead: CoroutineDispatcher = UnconfinedTestDispatcher()
-      override val databaseWrite: CoroutineDispatcher = UnconfinedTestDispatcher()
-    }
+  private val dispatchersProvider = testDispatchersProvider()
 
-  private val dateAdapter =
-    object : ColumnAdapter<Instant, Long> {
-      override fun decode(databaseValue: Long): Instant =
-        Instant.fromEpochMilliseconds(databaseValue)
-
-      override fun encode(value: Instant): Long = value.toEpochMilliseconds()
-    }
-
-  private val noopWidgetUpdater =
-    object : WidgetUpdater {
-      override fun updateUnreadWidget() = Unit
-    }
-
-  val database: ReaderDatabase =
-    ReaderDatabase(
-      driver = driver,
-      postAdapter =
-        Post.Adapter(
-          postDateAdapter = dateAdapter,
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-          syncedAtAdapter = dateAdapter,
-          flagsAdapter = PostFlagsAdapter,
-          bookmarkUpdatedAtAdapter = dateAdapter,
-        ),
-      feedAdapter =
-        Feed.Adapter(
-          createdAtAdapter = dateAdapter,
-          pinnedAtAdapter = dateAdapter,
-          lastCleanUpAtAdapter = dateAdapter,
-          lastUpdatedAtAdapter = dateAdapter,
-          lastFetchAttemptAtAdapter = dateAdapter,
-          lastSuccessfulFetchAtAdapter = dateAdapter,
-          retryAfterAdapter = dateAdapter,
-        ),
-      feedGroupAdapter =
-        FeedGroup.Adapter(
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-          pinnedAtAdapter = dateAdapter,
-        ),
-      postContentAdapter = PostContent.Adapter(createdAtAdapter = dateAdapter),
-      blockedWordAdapter = BlockedWord.Adapter(updatedAtAdapter = dateAdapter),
-      userAdapter = User.Adapter(serviceTypeAdapter = EnumColumnAdapter()),
-      readingHistoryAdapter =
-        ReadingHistory.Adapter(readAtAdapter = dateAdapter, postDateAdapter = dateAdapter),
-      savedSearchAdapter =
-        SavedSearch.Adapter(
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-          lastUsedAtAdapter = dateAdapter,
-        ),
-      postHighlightAdapter =
-        PostHighlight.Adapter(
-          colorAdapter = EnumColumnAdapter(),
-          contentSourceAdapter = EnumColumnAdapter(),
-          createdAtAdapter = dateAdapter,
-          updatedAtAdapter = dateAdapter,
-        ),
-      postNoteAdapter =
-        PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
-    )
-
-  val rssRepository: RssRepository =
-    RssRepository(
-      transactionRunner = TransactionRunner(database),
-      sqlDriver = driver,
-      feedQueries = database.feedQueries,
-      postQueries = database.postQueries,
-      postContentQueries = database.postContentQueries,
-      postSearchFTSQueries = database.postSearchFTSQueries,
-      feedGroupQueries = database.feedGroupQueries,
-      feedGroupFeedQueries = database.feedGroupFeedQueries,
-      blockedWordsQueries = database.blockedWordsQueries,
-      appConfigQueries = database.appConfigQueries,
-      readingHistoryQueries = database.readingHistoryQueries,
-      savedSearchQueries = database.savedSearchQueries,
-      postAnnotationQueries = database.postAnnotationQueries,
-      readingTimeCalculator = ReadingTimeCalculator(dispatchersProvider),
-      widgetUpdater = noopWidgetUpdater,
-      dispatchersProvider = dispatchersProvider,
-      bookmarkRepository =
-        BookmarkRepository(
-          database.bookmarkQueries,
-          database.postQueries,
-          transactionRunner = TransactionRunner(database),
-          widgetUpdater = noopWidgetUpdater,
-          dispatchersProvider = dispatchersProvider,
-        ),
-      readingHistoryRepository =
-        ReadingHistoryRepository(database.readingHistoryQueries, dispatchersProvider),
-      feedGroupRepository =
-        FeedGroupRepository(
-          database.feedGroupQueries,
-          database.feedGroupFeedQueries,
-          TransactionRunner(database),
-          noopWidgetUpdater,
-          dispatchersProvider,
-        ),
-      sourceRepository = SourceRepository(database.sourceQueries, dispatchersProvider),
-      feedRepository =
-        FeedRepository(
-          database.feedQueries,
-          database.feedSearchFTSQueries,
-          TransactionRunner(database),
-          dispatchersProvider,
-        ),
-      postRepository = PostRepository(database.postQueries, dispatchersProvider),
-      syncRepository =
-        SyncRepository(
-          feedQueries = database.feedQueries,
-          postQueries = database.postQueries,
-          blockedWordsQueries = database.blockedWordsQueries,
-          postSearchFTSQueries = database.postSearchFTSQueries,
-          feedGroupFeedQueries = database.feedGroupFeedQueries,
-          transactionRunner = TransactionRunner(database),
-          widgetUpdater = noopWidgetUpdater,
-          dispatchersProvider = dispatchersProvider,
-        ),
-    )
+  val database: ReaderDatabase = createTestDatabase(driver)
 
   var blockedWordsWidgetUpdates = 0
     private set
@@ -203,16 +59,22 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       }
     }
 
-  val blockedWordsRepository: BlockedWordsRepository =
-    BlockedWordsRepository(
-      transactionRunner = TransactionRunner(database),
-      blockedWordsQueries = database.blockedWordsQueries,
-      postQueries = database.postQueries,
-      postSearchFTSQueries = database.postSearchFTSQueries,
-      feedGroupFeedQueries = database.feedGroupFeedQueries,
-      widgetUpdater = blockedWordsWidgetUpdater,
+  private val testRepositories =
+    TestRepositories(
+      driver = driver,
+      database = database,
       dispatchersProvider = dispatchersProvider,
+      blockedWordsWidgetUpdater = blockedWordsWidgetUpdater,
     )
+
+  private val bookmarkRepository: BookmarkRepository = testRepositories.bookmarkRepository
+  private val feedGroupRepository: FeedGroupRepository = testRepositories.feedGroupRepository
+  private val sourceRepository: SourceRepository = testRepositories.sourceRepository
+  private val postRepository: PostRepository = testRepositories.postRepository
+  private val feedRepository: FeedRepository = testRepositories.feedRepository
+  private val syncRepository: SyncRepository = testRepositories.syncRepository
+
+  val blockedWordsRepository: BlockedWordsRepository = testRepositories.blockedWordsRepository
 
   suspend fun blockedFeedFollowedByUnblockedDuplicateAndRefreshKeepsBothBlocked() {
     val sharedLink = "https://example.com/shared-article"
@@ -220,7 +82,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     blockedWordsRepository.addWord("spoiler")
 
     val feedAId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           feedPayload(
             feedLink = "https://feed-a.example.com/rss",
@@ -232,7 +94,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       )
 
     val feedBId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           feedPayload(
             feedLink = "https://feed-b.example.com/rss",
@@ -248,7 +110,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flagsBySource(postId),
     )
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://feed-b.example.com/rss",
@@ -264,7 +126,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flagsBySource(postId),
     )
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://feed-b.example.com/rss",
@@ -288,7 +150,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     blockedWordsRepository.addWord("nft")
 
     val feedAId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           feedPayload(
             feedLink = "https://feed-a.example.com/rss",
@@ -298,12 +160,12 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
           ),
         feedId = "feed-a",
       )
-    rssRepository.updatePostReadStatus(read = true, id = postId)
+    postRepository.updatePostReadStatus(read = true, id = postId)
 
     assertEquals(mapOf(feedAId to setOf(PostFlag.Read)), flagsBySource(postId))
 
     val feedBId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           feedPayload(
             feedLink = "https://feed-b.example.com/rss",
@@ -348,7 +210,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     blockedWordsRepository.addWord("draft-only")
 
     val feedAId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           feedPayload(
             feedLink = "https://feed-a.example.com/rss",
@@ -361,7 +223,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
 
     assertEquals(mapOf(feedAId to setOf(PostFlag.Hidden)), flagsBySource(singlePostId))
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://feed-a.example.com/rss",
@@ -377,7 +239,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     val sharedLink = "https://example.com/cross-feed-edited"
     val sharedPostId = nameBasedUuidOf(sharedLink).toString()
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://feed-a.example.com/rss",
@@ -388,7 +250,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       feedId = feedAId,
     )
     val feedBId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           feedPayload(
             feedLink = "https://feed-b.example.com/rss",
@@ -404,7 +266,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flagsBySource(sharedPostId),
     )
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://feed-a.example.com/rss",
@@ -427,7 +289,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
 
     blockedWordsRepository.addWord("giveaway")
 
-    rssRepository.upsertPosts(
+    syncRepository.upsertPosts(
       listOf(
         localPost(
           id = postId,
@@ -442,7 +304,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
 
     assertEquals(mapOf("feed-a" to setOf(PostFlag.Hidden)), flagsBySource(postId))
 
-    rssRepository.upsertPosts(
+    syncRepository.upsertPosts(
       listOf(
         localPost(
           id = postId,
@@ -460,7 +322,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flagsBySource(postId),
     )
 
-    rssRepository.upsertPosts(
+    syncRepository.upsertPosts(
       listOf(
         localPost(
           id = postId,
@@ -490,7 +352,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flagsBySource(postId),
     )
 
-    rssRepository.upsertPosts(
+    syncRepository.upsertPosts(
       listOf(
         localPost(
           id = postId,
@@ -514,7 +376,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     val postId = nameBasedUuidOf(sharedLink).toString()
 
     val hnFeedId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           feedPayload(
             feedLink = "https://hn.example.com/rss",
@@ -525,7 +387,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
         feedId = "feed-hn",
       )
     val blogFeedId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           feedPayload(
             feedLink = "https://blog.example.com/rss",
@@ -554,7 +416,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     val postLink = "https://example.com/group-post"
     val postId = nameBasedUuidOf(postLink).toString()
     val feedId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           feedPayload(
             feedLink = "https://agg.example.com/rss",
@@ -564,7 +426,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
           ),
         feedId = "feed-agg",
       )
-    val groupId = rssRepository.createGroup("Aggregators")
+    val groupId = feedGroupRepository.createGroup("Aggregators")
 
     blockedWordsRepository.saveFilter(
       content = "Show HN:",
@@ -575,10 +437,10 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
 
     assertEquals(mapOf(feedId to emptySet()), flagsBySource(postId))
 
-    rssRepository.addFeedIdsToGroups(groupIds = setOf(groupId), feedIds = listOf(feedId))
+    feedGroupRepository.addFeedIdsToGroups(groupIds = setOf(groupId), feedIds = listOf(feedId))
     assertEquals(mapOf(feedId to setOf(PostFlag.Hidden)), flagsBySource(postId))
 
-    rssRepository.removeFeedIdsFromGroups(groupIds = setOf(groupId), feedIds = listOf(feedId))
+    feedGroupRepository.removeFeedIdsFromGroups(groupIds = setOf(groupId), feedIds = listOf(feedId))
     assertEquals(mapOf(feedId to emptySet()), flagsBySource(postId))
   }
 
@@ -588,7 +450,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     val authorPostLink = "https://example.com/author-post"
     val authorPostId = nameBasedUuidOf(authorPostLink).toString()
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         FeedPayload(
           name = "Feed",
@@ -655,7 +517,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
   suspend fun deletingScopedSourcePrunesOrSoftDeletesWithoutPromotingToGlobal() {
     insertFeed("feed-keep")
     insertFeed("feed-del")
-    val groupId = rssRepository.createGroup("Group Keep")
+    val groupId = feedGroupRepository.createGroup("Group Keep")
 
     blockedWordsRepository.saveFilter(
       content = "only-del",
@@ -680,7 +542,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
         link = "https://feed-del.example.com/rss",
         pinnedAt = null,
       )
-    rssRepository.markSourcesAsDeleted(setOf(feedDel))
+    sourceRepository.markSourcesAsDeleted(setOf(feedDel))
 
     val activeRules = blockedWordsRepository.words().first()
     assertEquals(listOf("multi-scope"), activeRules.map { it.content })
@@ -789,7 +651,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
         link = "https://feed-gone.example.com/rss",
         pinnedAt = null,
       )
-    rssRepository.markSourcesAsDeleted(setOf(feedGone))
+    sourceRepository.markSourcesAsDeleted(setOf(feedGone))
 
     blockedWordsRepository.upsertBlockedWords(
       listOf(
@@ -832,7 +694,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
         link = "https://feed-hard-del.example.com/rss",
         pinnedAt = null,
       )
-    rssRepository.deleteSources(setOf(feedHardDel))
+    sourceRepository.deleteSources(setOf(feedHardDel))
 
     blockedWordsRepository.upsertBlockedWords(
       listOf(
@@ -904,9 +766,9 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     insertFeed("feed-alpha")
     insertFeed("feed-pct%test_1")
     insertFeed("feed-deleted")
-    val groupId = rssRepository.createGroup("Tech News")
-    val deletedGroupId = rssRepository.createGroup("Old Group")
-    rssRepository.markSourcesAsDeleted(
+    val groupId = feedGroupRepository.createGroup("Tech News")
+    val deletedGroupId = feedGroupRepository.createGroup("Old Group")
+    sourceRepository.markSourcesAsDeleted(
       setOf(
         LocalFeed(
           id = "feed-deleted",
@@ -932,7 +794,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       )
     )
 
-    val names = rssRepository.activeSourceNames().first()
+    val names = sourceRepository.activeSourceNames().first()
     assertEquals(
       mapOf(
         "feed-alpha" to "Feed feed-alpha",
@@ -944,7 +806,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
 
     suspend fun queryIds(query: String): List<String> {
       val result =
-        rssRepository
+        sourceRepository
           .searchSources(query)
           .load(
             PagingSource.LoadParams.Refresh(key = null, loadSize = 20, placeholdersEnabled = false)
@@ -979,7 +841,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     val sharedLink = "https://example.com/shared-soft-deleted"
     val postId = nameBasedUuidOf(sharedLink).toString()
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://feed-a.example.com/rss",
@@ -989,7 +851,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
         ),
       feedId = "feed-a",
     )
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://feed-b.example.com/rss",
@@ -999,7 +861,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
         ),
       feedId = "feed-b",
     )
-    rssRepository.updateBookmarkStatus(postIds = setOf(postId), bookmarked = true)
+    bookmarkRepository.updateBookmarkStatus(postIds = setOf(postId), bookmarked = true)
     blockedWordsRepository.addWord("crypto")
 
     assertEquals(
@@ -1010,7 +872,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flagsBySource(postId),
     )
 
-    rssRepository.removeFeed("feed-a")
+    feedRepository.removeFeed("feed-a")
 
     assertEquals(
       mapOf(
@@ -1020,7 +882,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flagsBySource(postId),
     )
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://feed-b.example.com/rss",
@@ -1057,7 +919,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
           isDateParsedCorrectly = true,
         )
       }
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         FeedPayload(
           name = "Batch Feed",
@@ -1081,14 +943,14 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
         .map { nameBasedUuidOf("https://batch.example.com/post/$it").toString() }
         .toSet()
     val hiddenAfterBlock =
-      rssRepository.postsByIds(allPostIds).count { PostFlag.Hidden in it.flags }
+      postRepository.postsByIds(allPostIds).count { PostFlag.Hidden in it.flags }
     assertEquals(totalPosts / 2, hiddenAfterBlock)
 
     val ruleId = blockedWordsRepository.words().first().single().id
     blockedWordsRepository.removeWord(ruleId)
 
     val hiddenAfterUnblock =
-      rssRepository.postsByIds(allPostIds).count { PostFlag.Hidden in it.flags }
+      postRepository.postsByIds(allPostIds).count { PostFlag.Hidden in it.flags }
     assertEquals(0, hiddenAfterUnblock)
   }
 
@@ -1096,7 +958,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     insertFeed("feed-keep")
     val postLink = "https://feed-keep.example.com/post"
     val postId = nameBasedUuidOf(postLink).toString()
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://feed-keep.example.com/rss",
@@ -1107,7 +969,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       feedId = "feed-keep",
     )
     insertFeed("feed-del")
-    rssRepository.removeFeed("feed-del")
+    feedRepository.removeFeed("feed-del")
 
     blockedWordsRepository.saveFilter(
       content = "test",
@@ -1122,8 +984,8 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
   suspend fun activeFiltersSummaryForFeedCountsGlobalAndScopedSeparately() {
     insertFeed("feed-1")
     insertFeed("feed-2")
-    val groupId = rssRepository.createGroup("Tech")
-    rssRepository.addFeedIdsToGroups(groupIds = setOf(groupId), feedIds = listOf("feed-1"))
+    val groupId = feedGroupRepository.createGroup("Tech")
+    feedGroupRepository.addFeedIdsToGroups(groupIds = setOf(groupId), feedIds = listOf("feed-1"))
 
     blockedWordsRepository.addWord("global-1")
     blockedWordsRepository.addWord("global-2")
@@ -1157,7 +1019,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
   suspend fun unchangedBlockedWordsSyncSkipsReconciliationAndWidgetUpdate() {
     val postLink = "https://example.com/sync-skip"
     val postId = nameBasedUuidOf(postLink).toString()
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         feedPayload(
           feedLink = "https://sync-skip.example.com/rss",
@@ -1206,7 +1068,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
 
     blockedWordsRepository.addWord("spoiler")
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         FeedPayload(
           name = "Refresh Feed",
@@ -1255,7 +1117,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
       flagsBySource(nameBasedUuidOf(editableLink).toString()),
     )
 
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         FeedPayload(
           name = "Refresh Feed",
@@ -1327,7 +1189,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     insertFeed("feed-ts")
     blockedWordsRepository.addWord("blocked")
 
-    rssRepository.upsertPosts(
+    syncRepository.upsertPosts(
       listOf(
         localPost(
           id = postId,
@@ -1341,7 +1203,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     )
     assertEquals(mapOf("feed-ts" to emptySet()), flagsBySource(postId))
 
-    rssRepository.upsertPosts(
+    syncRepository.upsertPosts(
       listOf(
         localPost(
           id = postId,
@@ -1355,7 +1217,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
     )
     assertEquals(mapOf("feed-ts" to emptySet()), flagsBySource(postId))
 
-    rssRepository.upsertPosts(
+    syncRepository.upsertPosts(
       listOf(
         localPost(
           id = postId,
@@ -1371,7 +1233,7 @@ class CrossFeedBlockedWordsTestSuite(driver: SqlDriver) {
   }
 
   private suspend fun flagsBySource(postId: String): Map<String, Set<PostFlag>> {
-    return rssRepository.postsByIds(setOf(postId)).associate { it.sourceId to it.flags }
+    return postRepository.postsByIds(setOf(postId)).associate { it.sourceId to it.flags }
   }
 
   private fun insertFeed(id: String) {

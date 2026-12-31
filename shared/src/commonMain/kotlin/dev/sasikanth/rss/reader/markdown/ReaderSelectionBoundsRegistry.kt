@@ -32,14 +32,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 
-internal val LocalReaderSelectionBoundsRegistry =
-  compositionLocalOf<ReaderSelectionBoundsRegistry?> { null }
-
-internal data class SelectionBoundsTracker(
-  val modifier: Modifier,
-  val onTextLayout: ((TextLayoutResult) -> Unit)?,
-)
-
 @Composable
 internal fun rememberSelectionBoundsTracker(
   text: String,
@@ -78,6 +70,11 @@ internal fun rememberSelectionBoundsTracker(
 
   return SelectionBoundsTracker(trackingModifier, trackingOnTextLayout)
 }
+
+internal data class SelectionBoundsTracker(
+  val modifier: Modifier,
+  val onTextLayout: ((TextLayoutResult) -> Unit)?,
+)
 
 internal class ReaderSelectionBoundsRegistry {
   private class Entry(
@@ -251,3 +248,6 @@ private fun rectDistanceSquared(rect: Rect, point: Offset): Float {
     }
   return dx * dx + dy * dy
 }
+
+internal val LocalReaderSelectionBoundsRegistry =
+  compositionLocalOf<ReaderSelectionBoundsRegistry?> { null }

@@ -5,7 +5,7 @@ countBookmarks:
 SELECT COUNT(DISTINCT post.id)
 FROM post
 INNER JOIN feed ON post.sourceId = feed.id
-WHERE (post.flags & 1) != 0 AND feed.isDeleted = 0;
+WHERE ((post.flags & 1) != 0 OR (:hasSessionPostIds = 1 AND post.id IN :sessionPostIds)) AND feed.isDeleted = 0;
 
 bookmarks:
 SELECT
@@ -34,7 +34,7 @@ SELECT
 FROM post
 INNER JOIN feed ON post.sourceId == feed.id
 LEFT JOIN postContent pc ON post.id == pc.id
-WHERE (post.flags & 1) != 0 AND feed.isDeleted = 0
+WHERE ((post.flags & 1) != 0 OR (:hasSessionPostIds = 1 AND post.id IN :sessionPostIds)) AND feed.isDeleted = 0
 GROUP BY post.id
 ORDER BY date DESC
 LIMIT :limit OFFSET :offset;

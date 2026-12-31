@@ -33,19 +33,10 @@ import dev.sasikanth.rss.reader.data.database.PostNote
 import dev.sasikanth.rss.reader.data.database.ReaderDatabase
 import dev.sasikanth.rss.reader.data.database.ReadingHistory
 import dev.sasikanth.rss.reader.data.database.SavedSearch
-import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.database.User
 import dev.sasikanth.rss.reader.data.database.adapter.PostFlagsAdapter
-import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
-import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
 import dev.sasikanth.rss.reader.data.repository.FeedRepository
-import dev.sasikanth.rss.reader.data.repository.NoopWidgetUpdater
-import dev.sasikanth.rss.reader.data.repository.PostRepository
-import dev.sasikanth.rss.reader.data.repository.ReadingHistoryRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
-import dev.sasikanth.rss.reader.data.repository.SourceRepository
-import dev.sasikanth.rss.reader.data.repository.SyncRepository
-import dev.sasikanth.rss.reader.data.utils.ReadingTimeCalculator
+import dev.sasikanth.rss.reader.data.repository.TestRepositories
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -78,7 +69,7 @@ class PodcastCoverArtCoordinatorTest {
 
   private lateinit var driver: JdbcSqliteDriver
   private lateinit var database: ReaderDatabase
-  private lateinit var rssRepository: RssRepository
+  private lateinit var feedRepository: FeedRepository
 
   private val testDispatchersProvider =
     object : DispatchersProvider {
@@ -154,63 +145,13 @@ class PodcastCoverArtCoordinatorTest {
         postNoteAdapter =
           PostNote.Adapter(createdAtAdapter = dateAdapter, updatedAtAdapter = dateAdapter),
       )
-    rssRepository =
-      RssRepository(
-        transactionRunner = TransactionRunner(database),
-        sqlDriver = driver,
-        feedQueries = database.feedQueries,
-        postQueries = database.postQueries,
-        postContentQueries = database.postContentQueries,
-        postSearchFTSQueries = database.postSearchFTSQueries,
-        feedGroupQueries = database.feedGroupQueries,
-        feedGroupFeedQueries = database.feedGroupFeedQueries,
-        blockedWordsQueries = database.blockedWordsQueries,
-        appConfigQueries = database.appConfigQueries,
-        readingHistoryQueries = database.readingHistoryQueries,
-        savedSearchQueries = database.savedSearchQueries,
-        postAnnotationQueries = database.postAnnotationQueries,
-        readingTimeCalculator = ReadingTimeCalculator(testDispatchersProvider),
-        widgetUpdater = NoopWidgetUpdater,
-        dispatchersProvider = testDispatchersProvider,
-        bookmarkRepository =
-          BookmarkRepository(
-            database.bookmarkQueries,
-            database.postQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            testDispatchersProvider,
-          ),
-        readingHistoryRepository =
-          ReadingHistoryRepository(database.readingHistoryQueries, testDispatchersProvider),
-        feedGroupRepository =
-          FeedGroupRepository(
-            database.feedGroupQueries,
-            database.feedGroupFeedQueries,
-            TransactionRunner(database),
-            NoopWidgetUpdater,
-            testDispatchersProvider,
-          ),
-        sourceRepository = SourceRepository(database.sourceQueries, testDispatchersProvider),
-        feedRepository =
-          FeedRepository(
-            database.feedQueries,
-            database.feedSearchFTSQueries,
-            TransactionRunner(database),
-            testDispatchersProvider,
-          ),
-        postRepository = PostRepository(database.postQueries, testDispatchersProvider),
-        syncRepository =
-          SyncRepository(
-            feedQueries = database.feedQueries,
-            postQueries = database.postQueries,
-            blockedWordsQueries = database.blockedWordsQueries,
-            postSearchFTSQueries = database.postSearchFTSQueries,
-            feedGroupFeedQueries = database.feedGroupFeedQueries,
-            transactionRunner = TransactionRunner(database),
-            widgetUpdater = NoopWidgetUpdater,
-            dispatchersProvider = testDispatchersProvider,
-          ),
-      )
+    feedRepository =
+      TestRepositories(
+          driver = driver,
+          database = database,
+          dispatchersProvider = testDispatchersProvider,
+        )
+        .feedRepository
   }
 
   @AfterTest
@@ -222,7 +163,7 @@ class PodcastCoverArtCoordinatorTest {
   fun deduplicatesConcurrentRequestsAndPersistsCoverArt() = runTest {
     val feedLink = "https://podcast.example.com/rss.xml"
     val feedId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           FeedPayload(
             name = "Podcast",
@@ -281,7 +222,7 @@ class PodcastCoverArtCoordinatorTest {
     val coordinator =
       PodcastCoverArtCoordinator(
         podcastArtworkEnricher = PodcastArtworkEnricher(httpClient, testDispatchersProvider),
-        rssRepository = rssRepository,
+        feedRepository = feedRepository,
         dispatchersProvider = testDispatchersProvider,
       )
 
@@ -301,7 +242,7 @@ class PodcastCoverArtCoordinatorTest {
     )
     assertEquals(
       "https://podcast.example.com/cover-3000.jpg",
-      rssRepository.feed(feedId)?.coverArtUrl,
+      feedRepository.feed(feedId)?.coverArtUrl,
     )
 
     val cached = coordinator.enrichFeedIfNeeded(feedId, feedLink)
@@ -315,7 +256,7 @@ class PodcastCoverArtCoordinatorTest {
     val articleLink = "https://blog.example.com/rss.xml"
 
     val podcastFeedId =
-      rssRepository.upsertFeedWithPosts(
+      feedRepository.upsertFeedWithPosts(
         feedPayload =
           FeedPayload(
             name = "Podcast",
@@ -340,7 +281,7 @@ class PodcastCoverArtCoordinatorTest {
               ),
           )
       )
-    rssRepository.upsertFeedWithPosts(
+    feedRepository.upsertFeedWithPosts(
       feedPayload =
         FeedPayload(
           name = "Blog",
@@ -395,14 +336,14 @@ class PodcastCoverArtCoordinatorTest {
     val coordinator =
       PodcastCoverArtCoordinator(
         podcastArtworkEnricher = PodcastArtworkEnricher(httpClient, testDispatchersProvider),
-        rssRepository = rssRepository,
+        feedRepository = feedRepository,
         dispatchersProvider = testDispatchersProvider,
         clock = clock,
       )
 
     coordinator.enrichAudioFeedsMissingCoverArt(limit = 10)
     assertEquals(1, requestCount)
-    assertNull(rssRepository.feed(podcastFeedId)?.coverArtUrl)
+    assertNull(feedRepository.feed(podcastFeedId)?.coverArtUrl)
 
     shouldReturnArtwork = true
     clock.currentTime = clock.currentTime.plus(5.hours + 59.minutes)
@@ -417,7 +358,7 @@ class PodcastCoverArtCoordinatorTest {
     assertEquals(2, requestCount)
     assertEquals(
       "https://podcast.example.com/recovered.jpg",
-      rssRepository.feed(podcastFeedId)?.coverArtUrl,
+      feedRepository.feed(podcastFeedId)?.coverArtUrl,
     )
   }
 }

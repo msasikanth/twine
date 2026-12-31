@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import com.diffplug.gradle.spotless.SpotlessExtension
+import dev.detekt.gradle.extensions.DetektExtension
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 
 plugins {
@@ -29,11 +30,30 @@ plugins {
   alias(libs.plugins.kotlin.serialization).apply(false)
   alias(libs.plugins.kotlin.compose).apply(false)
   alias(libs.plugins.bugsnag).apply(false)
+  alias(libs.plugins.detekt).apply(false)
 }
 
 subprojects {
   tasks.withType<KotlinCompilationTask<*>>().configureEach {
     compilerOptions { freeCompilerArgs.add("-Xskip-prerelease-check") }
+  }
+
+  if (path in setOf(":shared", ":androidApp", ":desktopApp")) {
+    apply(plugin = rootProject.libs.plugins.detekt.get().pluginId)
+    dependencies { add("detektPlugins", rootProject.libs.detekt.compose.rules) }
+    configure<DetektExtension> {
+      disableDefaultRuleSets = true
+      buildUponDefaultConfig = true
+      config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+      source.setFrom(
+        fileTree("src") {
+          include("*/kotlin/**/*.kt")
+          exclude("**/build/**")
+        }
+      )
+      ignoreFailures = false
+      parallel = true
+    }
   }
 }
 

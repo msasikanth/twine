@@ -131,42 +131,6 @@ import twine.shared.generated.resources.readerSettings
 import twine.shared.generated.resources.share
 import twine.shared.generated.resources.shareLinkCopied
 
-private val PillShape = RoundedCornerShape(50)
-private val BottomBarHeight = 64.dp
-private val IconSlotWidth = 52.dp
-private val MiniArtworkSize = 36.dp
-private val MiniArtworkSlotSize = 42.dp
-private val DockedArtworkSize = 28.dp
-private val DockedArtworkSlotSize = 34.dp
-private val ToggleSpringSpec = floatingQuickSpring(Dp.VisibilityThreshold)
-private val PillModeSizeTransform = floatingSpatialSpring(IntSize.VisibilityThreshold)
-private val PillSlideSpringSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
-private val PillContentCrossfadeSpec = FloatingEnterEffectSpec
-
-@Immutable
-internal sealed interface ReaderPillMode {
-  data class Article(val loadFullArticle: Boolean, val canLoadFullArticle: Boolean = true) :
-    ReaderPillMode
-
-  data class PodcastUtility(val showFullArticle: Boolean, val canLoadFullArticle: Boolean = true) :
-    ReaderPillMode
-
-  data class PodcastMiniPlayer(
-    val coverUrl: String?,
-    val isPlaying: Boolean,
-    val isBuffering: Boolean,
-    val progress: Float,
-  ) : ReaderPillMode
-
-  data object Video : ReaderPillMode
-}
-
-private enum class PillStartSlot {
-  OpenBrowser,
-  Share,
-  MiniPlayerArtwork,
-}
-
 @Composable
 internal fun ReaderActionPill(
   mode: ReaderPillMode,
@@ -397,25 +361,6 @@ internal fun ReaderActionPill(
 }
 
 @Composable
-private fun PillIconButton(
-  label: String,
-  icon: ImageVector,
-  onClick: () -> Unit,
-  contentColor: () -> Color,
-) {
-  ActionTooltip(label = label) {
-    BottomBarIconButton(
-      modifier = Modifier.padding(vertical = 12.dp),
-      label = label,
-      icon = icon,
-      onClick = onClick,
-      contentColor = contentColor,
-      minWidth = { IconSlotWidth },
-    )
-  }
-}
-
-@Composable
 internal fun DockedNowPlayingStrip(
   coverUrl: String?,
   title: String?,
@@ -521,6 +466,25 @@ internal fun DockedNowPlayingStrip(
           .padding(horizontal = 20.dp)
           .height(1.dp)
           .background(colorScheme.bottomSheetBorder)
+    )
+  }
+}
+
+@Composable
+private fun PillIconButton(
+  label: String,
+  icon: ImageVector,
+  onClick: () -> Unit,
+  contentColor: () -> Color,
+) {
+  ActionTooltip(label = label) {
+    BottomBarIconButton(
+      modifier = Modifier.padding(vertical = 12.dp),
+      label = label,
+      icon = icon,
+      onClick = onClick,
+      contentColor = contentColor,
+      minWidth = { IconSlotWidth },
     )
   }
 }
@@ -729,9 +693,45 @@ private fun ToggleProgressIndicator(color: () -> Color) {
   )
 }
 
+@Immutable
+internal sealed interface ReaderPillMode {
+  data class Article(val loadFullArticle: Boolean, val canLoadFullArticle: Boolean = true) :
+    ReaderPillMode
+
+  data class PodcastUtility(val showFullArticle: Boolean, val canLoadFullArticle: Boolean = true) :
+    ReaderPillMode
+
+  data class PodcastMiniPlayer(
+    val coverUrl: String?,
+    val isPlaying: Boolean,
+    val isBuffering: Boolean,
+    val progress: Float,
+  ) : ReaderPillMode
+
+  data object Video : ReaderPillMode
+}
+
+private enum class PillStartSlot {
+  OpenBrowser,
+  Share,
+  MiniPlayerArtwork,
+}
+
 private fun lerpColor(start: Color, stop: Color, fraction: Float): Color =
   when {
     fraction <= 0f -> start
     fraction >= 1f -> stop
     else -> lerp(start, stop, fraction)
   }
+
+private val PillShape = RoundedCornerShape(50)
+private val BottomBarHeight = 64.dp
+private val IconSlotWidth = 52.dp
+private val MiniArtworkSize = 36.dp
+private val MiniArtworkSlotSize = 42.dp
+private val DockedArtworkSize = 28.dp
+private val DockedArtworkSlotSize = 34.dp
+private val ToggleSpringSpec = floatingQuickSpring(Dp.VisibilityThreshold)
+private val PillModeSizeTransform = floatingSpatialSpring(IntSize.VisibilityThreshold)
+private val PillSlideSpringSpec = floatingSpatialSpring(IntOffset.VisibilityThreshold)
+private val PillContentCrossfadeSpec = FloatingEnterEffectSpec

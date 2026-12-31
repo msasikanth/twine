@@ -29,9 +29,6 @@ import dev.sasikanth.rss.reader.resources.icons.platform
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal val DesktopScrollbarContentEndPadding: Dp
-  get() = if (platform is Platform.Desktop) 6.dp else 0.dp
-
 @Composable
 internal expect fun VerticalScrollbar(
   listState: LazyListState,
@@ -287,3 +284,6 @@ internal class LazyListHeightCache {
     return 1.0
   }
 }
+
+internal val DesktopScrollbarContentEndPadding: Dp
+  get() = if (platform is Platform.Desktop) 6.dp else 0.dp

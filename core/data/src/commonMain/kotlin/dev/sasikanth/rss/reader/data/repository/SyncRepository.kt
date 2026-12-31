@@ -22,12 +22,10 @@ import dev.sasikanth.rss.reader.core.model.local.FeedFetchErrorType
 import dev.sasikanth.rss.reader.core.model.local.Post
 import dev.sasikanth.rss.reader.core.model.local.PostFlag
 import dev.sasikanth.rss.reader.core.model.remote.PostPayload
-import dev.sasikanth.rss.reader.data.database.BlockedWordsQueries
-import dev.sasikanth.rss.reader.data.database.FeedGroupFeedQueries
 import dev.sasikanth.rss.reader.data.database.FeedQueries
 import dev.sasikanth.rss.reader.data.database.PostQueries
-import dev.sasikanth.rss.reader.data.database.PostSearchFTSQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
+import dev.sasikanth.rss.reader.data.sync.ReadPostSyncEntity
 import dev.sasikanth.rss.reader.data.utils.resolvePostContentType
 import dev.sasikanth.rss.reader.data.utils.websiteHostOf
 import dev.sasikanth.rss.reader.di.scopes.AppScope
@@ -43,21 +41,11 @@ import me.tatarka.inject.annotations.Inject
 class SyncRepository(
   private val feedQueries: FeedQueries,
   private val postQueries: PostQueries,
-  private val blockedWordsQueries: BlockedWordsQueries,
-  private val postSearchFTSQueries: PostSearchFTSQueries,
-  private val feedGroupFeedQueries: FeedGroupFeedQueries,
+  private val blockedWordsEvaluator: BlockedWordsEvaluator,
   private val transactionRunner: TransactionRunner,
   private val widgetUpdater: WidgetUpdater,
   private val dispatchersProvider: DispatchersProvider,
 ) {
-
-  private val blockedWordsEvaluator =
-    BlockedWordsEvaluator(
-      blockedWordsQueries = blockedWordsQueries,
-      postQueries = postQueries,
-      postSearchFTSQueries = postSearchFTSQueries,
-      feedGroupFeedQueries = feedGroupFeedQueries,
-    )
 
   private companion object {
     private const val SQLITE_BATCH_SIZE = 990
@@ -120,9 +108,41 @@ class SyncRepository(
     }
   }
 
+  suspend fun latestPostRemoteId(): String? {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries.latestPostRemoteId().executeAsOneOrNull()
+    }
+  }
+
+  suspend fun earliestPostRemoteId(): String? {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries.earliestPostRemoteId().executeAsOneOrNull()
+    }
+  }
+
   suspend fun latestPostRemoteIdForFeed(feedId: String): String? {
     return withContext(dispatchersProvider.databaseRead) {
       postQueries.latestPostRemoteIdForFeed(feedId).executeAsOneOrNull()
+    }
+  }
+
+  suspend fun allReadPostsBlocking(): List<ReadPostSyncEntity> {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries
+        .allReadPostsBlocking { id, updatedAt ->
+          ReadPostSyncEntity(id, updatedAt.toEpochMilliseconds())
+        }
+        .executeAsList()
+    }
+  }
+
+  suspend fun recentReadPostsBlocking(limit: Long): List<ReadPostSyncEntity> {
+    return withContext(dispatchersProvider.databaseRead) {
+      postQueries
+        .recentReadPostsBlocking(limit = limit) { id, updatedAt ->
+          ReadPostSyncEntity(id, updatedAt?.toEpochMilliseconds() ?: 0L)
+        }
+        .executeAsList()
     }
   }
 
@@ -227,6 +247,7 @@ class SyncRepository(
             createdAt = feed.createdAt,
             pinnedAt = feed.pinnedAt,
             pinnedPosition = feed.pinnedPosition,
+            position = feed.position,
             lastCleanUpAt = feed.lastCleanUpAt,
             alwaysFetchSourceArticle = feed.alwaysFetchSourceArticle,
             showFeedFavIcon = feed.showFeedFavIcon,
@@ -280,6 +301,7 @@ class SyncRepository(
     etag: String?,
     lastModified: String?,
     retryAfter: Instant?,
+    position: Double,
   ): Feed {
     return Feed(
       id = id,
@@ -295,6 +317,7 @@ class SyncRepository(
       refreshInterval = Duration.parse(refreshInterval),
       alwaysFetchSourceArticle = alwaysFetchSourceArticle,
       pinnedPosition = pinnedPosition,
+      position = position,
       showFeedFavIcon = showFeedFavIcon,
       hideFromAllFeeds = hideFromAllFeeds,
       enableNotifications = enableNotifications,

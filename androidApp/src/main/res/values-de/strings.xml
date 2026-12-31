@@ -15,13 +15,30 @@
   ~ limitations under the License.
   ~
   -->
-
 <resources>
-    <string name="widget_required_premium">Widgets are only available for premium users. Please subscribe in the app.</string>
-    <string name="widget_no_posts">No posts</string>
+    <string name="unit_seconds">&lt;1m</string>
+    <string name="unit_minutes">%1$dm</string>
+    <string name="unit_hours">%1$dh</string>
+    <string name="unit_days">%1$dT</string>
+    <string name="month_jan">Jan</string>
+    <string name="month_feb">Feb</string>
+    <string name="month_mar">Mär</string>
+    <string name="month_apr">Apr</string>
+    <string name="month_may">Mai</string>
+    <string name="month_jun">Jun</string>
+    <string name="month_jul">Jul</string>
+    <string name="month_aug">Aug</string>
+    <string name="month_sep">Sep</string>
+    <string name="month_oct">Okt</string>
+    <string name="month_nov">Nov</string>
+    <string name="month_dec">Dez</string>
     <plurals name="notification_new_articles_title">
         <item quantity="one">Sie haben heute einen ungelesenen Artikel</item>
         <item quantity="other">Sie haben heute %1$d ungelesene Artikel</item>
+    </plurals>
+    <plurals name="notification_new_articles_per_feed_title">
+        <item quantity="one">%1$s: 1 neuer Beitrag</item>
+        <item quantity="other">%1$s: %2$d neue Beiträge</item>
     </plurals>
     <string name="notification_new_articles_content">Sehen Sie nach, was es Neues in Ihren Feeds gibt.</string>
 </resources>

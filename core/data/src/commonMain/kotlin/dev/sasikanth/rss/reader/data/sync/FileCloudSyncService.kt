@@ -31,10 +31,15 @@ import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.repository.AnnotationsRepository
 import dev.sasikanth.rss.reader.data.repository.BlockedWordsRepository
+import dev.sasikanth.rss.reader.data.repository.BookmarkRepository
+import dev.sasikanth.rss.reader.data.repository.DatabaseMaintenanceRepository
+import dev.sasikanth.rss.reader.data.repository.FeedGroupRepository
+import dev.sasikanth.rss.reader.data.repository.FeedRepository
 import dev.sasikanth.rss.reader.data.repository.PostContentRepository
-import dev.sasikanth.rss.reader.data.repository.RssRepository
+import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.repository.SavedSearchRepository
 import dev.sasikanth.rss.reader.data.repository.SettingsRepository
+import dev.sasikanth.rss.reader.data.repository.SyncRepository
 import dev.sasikanth.rss.reader.data.repository.UserRepository
 import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.utils.CURRENT_SEARCH_INDEX_VERSION
@@ -56,7 +61,12 @@ import me.tatarka.inject.annotations.Inject
 @Inject
 @AppScope
 class FileCloudSyncService(
-  private val rssRepository: RssRepository,
+  private val feedRepository: FeedRepository,
+  private val feedGroupRepository: FeedGroupRepository,
+  private val bookmarkRepository: BookmarkRepository,
+  private val postRepository: PostRepository,
+  private val syncRepository: SyncRepository,
+  private val databaseMaintenanceRepository: DatabaseMaintenanceRepository,
   private val postContentRepository: PostContentRepository,
   private val blockedWordsRepository: BlockedWordsRepository,
   private val savedSearchRepository: SavedSearchRepository,
@@ -123,7 +133,7 @@ class FileCloudSyncService(
           }
 
           val feeds =
-            rssRepository.allFeedsBlocking().map {
+            feedRepository.allFeedsBlocking().map {
               FeedSyncEntity(
                 id = it.id,
                 name = it.name,
@@ -132,6 +142,7 @@ class FileCloudSyncService(
                 link = it.link,
                 homepageLink = it.homepageLink,
                 pinnedPosition = it.pinnedPosition,
+                position = it.position,
                 pinnedAt = it.pinnedAt?.toEpochMilliseconds(),
                 lastCleanUpAt = it.lastCleanUpAt?.toEpochMilliseconds(),
                 alwaysFetchSourceArticle = it.alwaysFetchSourceArticle,
@@ -145,19 +156,20 @@ class FileCloudSyncService(
             }
 
           val groups =
-            rssRepository.allFeedGroupsBlocking().map {
+            feedGroupRepository.allFeedGroupsBlocking().map {
               GroupSyncEntity(
                 id = it.id,
                 name = it.name,
                 feedIds = it.feedIds,
                 pinnedPosition = it.pinnedPosition,
+                position = it.position,
                 pinnedAt = it.pinnedAt?.toEpochMilliseconds(),
                 updatedAt = it.updatedAt.toEpochMilliseconds(),
                 isDeleted = it.isDeleted,
               )
             }
 
-          val bookmarks = rssRepository.allBookmarkIdsBlocking()
+          val bookmarks = bookmarkRepository.allBookmarkIdsBlocking()
 
           val blockedWords =
             blockedWordsRepository.allBlockedWordsBlocking().map {
@@ -175,7 +187,7 @@ class FileCloudSyncService(
             }
 
           val readPosts =
-            rssRepository.recentReadPostsBlocking(limit = MAX_READ_POST_TOMBSTONES.toLong())
+            syncRepository.recentReadPostsBlocking(limit = MAX_READ_POST_TOMBSTONES.toLong())
 
           val savedSearches =
             savedSearchRepository.allSavedSearchesBlocking().map {
@@ -229,7 +241,7 @@ class FileCloudSyncService(
           val bookmarkedPosts =
             preservedPostIds
               .chunked(SQLITE_BATCH_SIZE)
-              .flatMap { chunk -> rssRepository.postsByIds(chunk.toSet()) }
+              .flatMap { chunk -> postRepository.postsByIds(chunk.toSet()) }
               .distinctBy { it.id }
           val contentsById = postContentRepository.postContentsByIds(bookmarkedPosts.map { it.id })
           val postChunks = mutableListOf<String>()
@@ -329,7 +341,7 @@ class FileCloudSyncService(
   }
 
   internal suspend fun merge(remoteData: SyncData) {
-    val initialFeeds = rssRepository.allFeedsBlocking()
+    val initialFeeds = feedRepository.allFeedsBlocking()
     val allLocalFeeds = initialFeeds.associateBy { it.id }
 
     val remoteFeedsToUpsert =
@@ -351,6 +363,7 @@ class FileCloudSyncService(
             pinnedAt = it.pinnedAt?.let(Instant::fromEpochMilliseconds),
             lastCleanUpAt = it.lastCleanUpAt?.let(Instant::fromEpochMilliseconds),
             pinnedPosition = it.pinnedPosition,
+            position = it.position,
             showFeedFavIcon = it.showFeedFavIcon,
             lastUpdatedAt = it.lastUpdatedAt?.let(Instant::fromEpochMilliseconds),
             refreshInterval = localFeed?.refreshInterval ?: 1.hours,
@@ -368,7 +381,7 @@ class FileCloudSyncService(
       remoteFeedsToUpsert.any { remoteFeed ->
         allLocalFeeds[remoteFeed.id]?.isDeleted != remoteFeed.isDeleted
       }
-    rssRepository.upsertFeeds(remoteFeedsToUpsert)
+    syncRepository.upsertFeeds(remoteFeedsToUpsert)
 
     remoteData.feeds.forEach { remoteFeed ->
       val localFeed = allLocalFeeds[remoteFeed.id]
@@ -376,13 +389,16 @@ class FileCloudSyncService(
         val remoteCleanUpAt = Instant.fromEpochMilliseconds(remoteFeed.lastCleanUpAt)
         val localCleanUpAt = localFeed.lastCleanUpAt ?: Instant.DISTANT_PAST
         if (remoteCleanUpAt > localCleanUpAt) {
-          rssRepository.deleteReadPostsForFeedOlderThan(remoteFeed.id, remoteCleanUpAt)
+          databaseMaintenanceRepository.deleteReadPostsForFeedOlderThan(
+            remoteFeed.id,
+            remoteCleanUpAt,
+          )
 
           val remoteUpdatedAt =
             remoteFeed.lastUpdatedAt?.let(Instant::fromEpochMilliseconds) ?: Instant.DISTANT_PAST
           val localUpdatedAt = localFeed.lastUpdatedAt ?: Instant.DISTANT_PAST
           if (remoteUpdatedAt <= localUpdatedAt) {
-            rssRepository.updateFeedsLastCleanUpAt(listOf(remoteFeed.id), remoteCleanUpAt)
+            feedRepository.updateFeedsLastCleanUpAt(listOf(remoteFeed.id), remoteCleanUpAt)
           }
         }
       }
@@ -391,19 +407,23 @@ class FileCloudSyncService(
     remoteData.groups.forEach { remoteGroup ->
       val remoteUpdatedAt =
         remoteGroup.updatedAt?.let(Instant::fromEpochMilliseconds) ?: Clock.System.now()
-      val localGroup = rssRepository.feedGroupBlocking(remoteGroup.id)
+      val localGroup = feedGroupRepository.feedGroupBlocking(remoteGroup.id)
       val localUpdatedAt = localGroup?.updatedAt ?: Instant.DISTANT_PAST
 
       if (remoteUpdatedAt > localUpdatedAt) {
-        rssRepository.upsertGroup(
+        feedGroupRepository.upsertGroup(
           id = remoteGroup.id,
           name = remoteGroup.name,
           pinnedAt = remoteGroup.pinnedAt?.let(Instant::fromEpochMilliseconds),
           updatedAt = remoteUpdatedAt,
           isDeleted = remoteGroup.isDeleted,
           pinnedPosition = remoteGroup.pinnedPosition,
+          position = remoteGroup.position,
         )
-        rssRepository.replaceFeedsInGroup(groupId = remoteGroup.id, feedIds = remoteGroup.feedIds)
+        feedGroupRepository.replaceFeedsInGroup(
+          groupId = remoteGroup.id,
+          feedIds = remoteGroup.feedIds,
+        )
       }
     }
 
@@ -417,7 +437,7 @@ class FileCloudSyncService(
       notes = remoteData.postNotes,
     )
 
-    val allFeeds = rssRepository.allFeedsBlocking()
+    val allFeeds = feedRepository.allFeedsBlocking()
     val cleanUpAtByFeed = allFeeds.associate { it.id to (it.lastCleanUpAt ?: Instant.DISTANT_PAST) }
 
     val activeAnnotatedPostIds = annotationsRepository.allAnnotatedPostIdsBlocking().toSet()
@@ -440,7 +460,7 @@ class FileCloudSyncService(
           flags = it.flags,
         )
       }
-    rssRepository.upsertPosts(remotePosts)
+    syncRepository.upsertPosts(remotePosts)
 
     val remotePostsWithContent =
       filteredRemotePosts.filter {
@@ -473,7 +493,7 @@ class FileCloudSyncService(
         val remoteReadByPostId = remoteData.readPosts.associateBy { it.id }
         val localPosts =
           remoteReadByPostId.keys.chunked(SQLITE_BATCH_SIZE).flatMap { chunk ->
-            rssRepository.postsByIds(chunk.toSet())
+            postRepository.postsByIds(chunk.toSet())
           }
         localPosts
           .filter { localPost ->

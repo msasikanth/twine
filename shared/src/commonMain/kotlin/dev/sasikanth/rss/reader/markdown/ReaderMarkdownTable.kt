@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,22 +90,13 @@ import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 
-private val MinTableCellWidth = 72.dp
-private const val MinColumnChars = 8f
-private const val MaxColumnChars = 28f
-private val CompactTableCellWidth = 120.dp
-private val CompactTableCellPadding = 8.dp
-private val DefaultTableHorizontalPadding = 48.dp
-
-internal val LocalReaderContentWidth = compositionLocalOf<() -> Dp> { { Dp.Unspecified } }
-
 /**
  * The renderer's own table draws fixed width cells on a single ellipsized line and ignores the
  * column alignment. Article tables need all three: cells that wrap, columns that share the reader's
  * width when they fit in it, and the alignment the author set.
  */
 @Composable
-fun ReaderMarkdownTable(model: MarkdownComponentModel) {
+fun ReaderMarkdownTable(model: MarkdownComponentModel, modifier: Modifier = Modifier) {
   val columnCount =
     remember(model.node) {
       model.node.findChildOfType(GFMElementTypes.HEADER)?.children?.count {
@@ -143,7 +135,8 @@ fun ReaderMarkdownTable(model: MarkdownComponentModel) {
 
   Box(
     modifier =
-      Modifier.background(backgroundColor, tableShape)
+      modifier
+        .background(backgroundColor, tableShape)
         .widthIn(max = dimens.tableMaxWidth)
         .semantics {
           collectionInfo = CollectionInfo(rowCount = rowsCount, columnCount = columnCount)
@@ -421,12 +414,12 @@ private fun TableCellBasicText(
   val activeMatchIndex = activeMatch?.matchIndex
   var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
   var rootTopPx by remember(activeMatchIndex) { mutableStateOf<Float?>(null) }
-  var tableLeftOffsetPx by remember(activeMatchIndex) { mutableStateOf(0f) }
+  var tableLeftOffsetPx by remember(activeMatchIndex) { mutableFloatStateOf(0f) }
   var lineTopPx by remember(activeMatchIndex, activeMatch?.range) { mutableStateOf<Float?>(null) }
   var lineBottomPx by
     remember(activeMatchIndex, activeMatch?.range) { mutableStateOf<Float?>(null) }
-  var leftPx by remember(activeMatchIndex, activeMatch?.range) { mutableStateOf(0f) }
-  var rightPx by remember(activeMatchIndex, activeMatch?.range) { mutableStateOf(0f) }
+  var leftPx by remember(activeMatchIndex, activeMatch?.range) { mutableFloatStateOf(0f) }
+  var rightPx by remember(activeMatchIndex, activeMatch?.range) { mutableFloatStateOf(0f) }
 
   LaunchedEffect(
     activeMatchIndex,
@@ -559,4 +552,11 @@ private fun columnWeights(model: MarkdownComponentModel, columnCount: Int): List
   return if (total <= 0f) List(columnCount) { 1f } else clamped.map { columnCount * it / total }
 }
 
+private val MinTableCellWidth = 72.dp
+private const val MinColumnChars = 8f
+private const val MaxColumnChars = 28f
+private val CompactTableCellWidth = 120.dp
+private val CompactTableCellPadding = 8.dp
+private val DefaultTableHorizontalPadding = 48.dp
+internal val LocalReaderContentWidth = compositionLocalOf<() -> Dp> { { Dp.Unspecified } }
 private val LinkTargetRegex = Regex("""\]\([^)]*\)""")

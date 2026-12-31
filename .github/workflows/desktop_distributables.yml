@@ -62,10 +62,10 @@ jobs:
 
   build-macos:
     name: Build macOS DMG
-    runs-on: macos-latest
+    runs-on: xcode-27
     needs: version
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.app_store_only }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       ORG_GRADLE_PROJECT_VERSION_NAME: ${{ needs.version.outputs.name }}
       ORG_GRADLE_PROJECT_VERSION_CODE: ${{ needs.version.outputs.code }}
@@ -119,9 +119,9 @@ jobs:
 
   build-macos-appstore:
     name: Build macOS App Store package
-    runs-on: macos-latest
+    runs-on: xcode-27
     needs: version
-    timeout-minutes: 25
+    timeout-minutes: 60
     env:
       ORG_GRADLE_PROJECT_VERSION_NAME: ${{ needs.version.outputs.name }}
       ORG_GRADLE_PROJECT_VERSION_CODE: ${{ needs.version.outputs.code }}

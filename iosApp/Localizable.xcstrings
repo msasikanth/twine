@@ -398,7 +398,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%@: %lld новая статья"
+                  "value" : "%@: 1 новая статья"
                 }
               },
               "other" : {
@@ -670,43 +670,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Widgets sind nur für Premium-Benutzer verfügbar. Bitte abonnieren Sie in der App."
+            "value" : "Dieses Widget erfordert Twine Pro. Zum Upgraden tippen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Widgets are only available for premium users. Please subscribe in the app."
+            "value" : "This widget requires Twine Pro. Tap to upgrade."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les widgets ne sont disponibles que pour les utilisateurs premium. Veuillez vous abonner dans l'application."
+            "value" : "Ce widget nécessite Twine Pro. Touchez pour passer à Pro."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "विजेट केवल प्रीमियम उपयोगकर्ताओं के लिए उपलब्ध हैं। कृपया ऐप में सब्सक्राइब करें।"
+            "value" : "इस विजेट के लिए Twine Pro आवश्यक है। अपग्रेड करने के लिए टैप करें।"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Виджеты доступны только для премиум-пользователей. Пожалуйста, подпишитесь в приложении."
+            "value" : "Для этого виджета требуется Twine Pro. Нажмите, чтобы оформить подписку."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Araç takımları yalnızca Premium üyelere özeldir. Kullanmak için uygulama içinden abone olabilirsiniz."
+            "value" : "Bu araç takımı Twine Pro gerektirir. Yükseltmek için dokunun."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅高级用户可使用桌面小组件。请在应用内订阅高级版。"
+            "value" : "此小组件需要 Twine Pro。轻点即可升级。"
           }
         }
       }
@@ -763,43 +763,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zeigt eine Liste der neusten ungelesenen Beiträge an"
+            "value" : "Erfordert Twine Pro · Zeigt eine Liste der neuesten ungelesenen Beiträge"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows a list of recent unread articles"
+            "value" : "Requires Twine Pro · Shows a list of recent unread articles"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Affiche une liste des derniers articles non lus"
+            "value" : "Nécessite Twine Pro · Affiche une liste des articles non lus récents"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "हाल ही में नहीं पढ़े गए लेखों की सूची दिखाता है"
+            "value" : "Twine Pro आवश्यक · हाल ही के अपठित लेखों की सूची दिखाता है"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Показывает список недавних непрочитанных статей"
+            "value" : "Требуется Twine Pro · Показывает список последних непрочитанных статей"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Okunmamış son yazıları liste halinde gösterir"
+            "value" : "Twine Pro gerektirir · Okunmamış son yazıların listesini gösterir"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "展示一个近期未读文章列表"
+            "value" : "需要 Twine Pro · 以列表形式展示近期未读文章"
           }
         }
       }
@@ -855,43 +855,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zeigt die neuesten ungelesenen Beiträge mit weiteren Details an"
+            "value" : "Erfordert Twine Pro · Zeigt die neuesten ungelesenen Beiträge mit mehr Details"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows recent unread articles with more details"
+            "value" : "Requires Twine Pro · Shows recent unread articles with more details"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Affiche les articles récents non lus avec plus de détails"
+            "value" : "Nécessite Twine Pro · Affiche les articles non lus récents avec plus de détails"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "हाल के अपठित लेखों को और अधिक जानकारी के साथ दिखाता है"
+            "value" : "Twine Pro आवश्यक · अधिक विवरण के साथ हाल ही के अपठित लेख दिखाता है"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Показывает недавние непрочитанные статьи с подробностями"
+            "value" : "Требуется Twine Pro · Показывает последние непрочитанные статьи с дополнительной информацией"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Okunmamış son yazıları daha fazla ayrıntıyla gösterir"
+            "value" : "Twine Pro gerektirir · Okunmamış son yazıları daha fazla ayrıntıyla gösterir"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "展示包含更多详情的近期未读文章"
+            "value" : "需要 Twine Pro · 展示近期未读文章及更多详情"
           }
         }
       }

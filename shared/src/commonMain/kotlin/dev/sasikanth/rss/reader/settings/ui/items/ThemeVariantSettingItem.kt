@@ -49,7 +49,7 @@ internal fun ThemeVariantSettingItem(
   selectedThemeVariant: ThemeVariant,
   isSubscribed: Boolean,
   useDarkTheme: Boolean,
-  onThemeVariantChanged: (ThemeVariant) -> Unit,
+  onThemeVariantChange: (ThemeVariant) -> Unit,
   modifier: Modifier = Modifier,
   availableVariants: List<ThemeVariant> = remember { availableThemeVariants() },
 ) {
@@ -81,9 +81,7 @@ internal fun ThemeVariantSettingItem(
           useDarkTheme = useDarkTheme,
           showLabel = true,
           onClick =
-            remember(themeVariant, onThemeVariantChanged) {
-              { onThemeVariantChanged(themeVariant) }
-            },
+            remember(themeVariant, onThemeVariantChange) { { onThemeVariantChange(themeVariant) } },
         )
       }
 
@@ -108,9 +106,7 @@ internal fun ThemeVariantSettingItem(
           useDarkTheme = useDarkTheme,
           showLabel = true,
           onClick =
-            remember(themeVariant, onThemeVariantChanged) {
-              { onThemeVariantChanged(themeVariant) }
-            },
+            remember(themeVariant, onThemeVariantChange) { { onThemeVariantChange(themeVariant) } },
         )
       }
     }

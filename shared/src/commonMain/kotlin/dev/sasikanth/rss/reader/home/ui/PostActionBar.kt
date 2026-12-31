@@ -16,9 +16,13 @@
  */
 package dev.sasikanth.rss.reader.home.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,7 +39,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -49,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +97,8 @@ import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.PostItemBookmarkScaleSpec
+import dev.sasikanth.rss.reader.ui.PostItemUnreadDotSpec
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.formatCompactDuration
@@ -117,14 +126,6 @@ import twine.shared.generated.resources.share
 import twine.shared.generated.resources.shareLinkCopied
 import twine.shared.generated.resources.unBookmark
 
-@Immutable
-internal data class PostActionLabels(
-  val comments: String,
-  val bookmark: String,
-  val unBookmark: String,
-  val moreMenuOptions: String,
-)
-
 @Composable
 internal fun rememberPostActionLabels(): PostActionLabels {
   val comments = stringResource(Res.string.comments)
@@ -139,32 +140,6 @@ internal fun rememberPostActionLabels(): PostActionLabels {
       moreMenuOptions = moreMenuOptions,
     )
   }
-}
-
-@Immutable
-internal sealed interface PostDurationMetadata {
-  data object None : PostDurationMetadata
-
-  data class ReadingTime(val minutes: Int) : PostDurationMetadata
-
-  data class AudioDuration(val durationMs: Long) : PostDurationMetadata
-}
-
-internal fun ResolvedPost.resolveDurationMetadata(
-  readingTimeOverride: Int? = null
-): PostDurationMetadata {
-  if (!audioUrl.isNullOrBlank()) {
-    return if (audioDuration > 0L) {
-      PostDurationMetadata.AudioDuration(audioDuration)
-    } else {
-      PostDurationMetadata.None
-    }
-  }
-  if (UrlUtils.videoProviderName(link) != null) {
-    return PostDurationMetadata.None
-  }
-  val minutes = readingTimeOverride ?: feedContentReadingTime ?: 0
-  return if (minutes > 0) PostDurationMetadata.ReadingTime(minutes) else PostDurationMetadata.None
 }
 
 @Composable
@@ -201,30 +176,16 @@ internal fun rememberAudioDownloadActionState(
 
 @Composable
 internal fun PostActionBar(
-  feedName: String,
-  feedIcon: String,
-  feedHomepageLink: String,
-  showFeedFavIcon: Boolean,
-  postRead: Boolean,
-  postRelativeTimestamp: String,
-  postLink: String,
-  postBookmarked: Boolean,
-  commentsLink: String?,
-  postDurationMetadata: PostDurationMetadata = PostDurationMetadata.None,
-  onBookmarkClick: () -> Unit,
-  onCommentsClick: () -> Unit,
-  onTogglePostReadClick: () -> Unit,
+  sourceSummary: PostSourceSummary,
+  actions: PostItemActions,
   modifier: Modifier = Modifier,
   showDropdown: Boolean = false,
   alwaysShowMarkAsUnread: Boolean = false,
   hideMarkAsOptions: Boolean = false,
   onDropdownChange: (Boolean) -> Unit = {},
   config: PostMetadataConfig = PostMetadataConfig.DEFAULT,
-  onSourceClick: () -> Unit,
   actionLabels: PostActionLabels? = null,
   unreadIndicatorCutoutColor: (() -> Color)? = null,
-  onMarkAboveAsRead: (() -> Unit)? = null,
-  onMarkBelowAsRead: (() -> Unit)? = null,
   audioDownloadStatus: AudioDownloadStatus? = null,
   onAudioDownloadAction: (() -> Unit)? = null,
   audioFileSizeLabel: String? = null,
@@ -239,13 +200,14 @@ internal fun PostActionBar(
             .widthIn(max = 120.dp)
             .heightIn(min = IconButtonSize.Small.containerSize)
             .clearAndSetSemantics {},
-        feedName = feedName,
-        feedIcon = feedIcon,
-        feedHomepageLink = feedHomepageLink,
-        showFeedFavIcon = showFeedFavIcon,
+        postId = sourceSummary.postId.ifBlank { sourceSummary.postLink },
+        feedName = sourceSummary.feedName,
+        feedIcon = sourceSummary.feedIcon,
+        feedHomepageLink = sourceSummary.feedHomepageLink,
+        showFeedFavIcon = sourceSummary.showFeedFavIcon,
         config = config,
-        postRead = postRead,
-        onSourceClick = onSourceClick,
+        postRead = sourceSummary.postRead,
+        onSourceClick = actions.onSourceClick,
         unreadIndicatorCutoutColor = unreadIndicatorCutoutColor,
       )
 
@@ -261,23 +223,22 @@ internal fun PostActionBar(
         modifier = Modifier.clearAndSetSemantics {},
         style = MaterialTheme.typography.labelMedium,
         maxLines = 1,
-        text = postRelativeTimestamp,
+        text = sourceSummary.postRelativeTimestamp,
         color = { colorScheme.outline },
         textAlign = TextAlign.Start,
         overflow = TextOverflow.Ellipsis,
       )
 
       val durationLabel =
-        when (postDurationMetadata) {
+        when (val duration = sourceSummary.durationMetadata) {
           PostDurationMetadata.None -> null
           is PostDurationMetadata.ReadingTime ->
-            if (postDurationMetadata.minutes > 0) {
-              stringResource(Res.string.readingTimeEstimate, postDurationMetadata.minutes)
+            if (duration.minutes > 0) {
+              stringResource(Res.string.readingTimeEstimate, duration.minutes)
             } else {
               null
             }
-          is PostDurationMetadata.AudioDuration ->
-            formatCompactDuration(postDurationMetadata.durationMs)
+          is PostDurationMetadata.AudioDuration -> formatCompactDuration(duration.durationMs)
         }
       if (durationLabel != null) {
         Text(
@@ -326,21 +287,21 @@ internal fun PostActionBar(
     }
 
     PostActions(
-      postLink = postLink,
-      postBookmarked = postBookmarked,
-      postRead = postRead,
+      postLink = sourceSummary.postLink,
+      postBookmarked = sourceSummary.postBookmarked,
+      postRead = sourceSummary.postRead,
       config = config,
-      commentsLink = commentsLink,
+      commentsLink = sourceSummary.commentsLink,
       showDropdown = showDropdown,
       alwaysShowMarkAsUnread = alwaysShowMarkAsUnread,
       hideMarkAsOptions = hideMarkAsOptions,
       onDropdownChange = onDropdownChange,
-      onBookmarkClick = onBookmarkClick,
-      onCommentsClick = onCommentsClick,
-      togglePostReadClick = onTogglePostReadClick,
+      onBookmarkClick = actions.onBookmarkClick,
+      onCommentsClick = actions.onCommentsClick,
+      togglePostReadClick = { actions.onToggleRead(!sourceSummary.postRead) },
       actionLabels = actionLabels,
-      onMarkAboveAsRead = onMarkAboveAsRead,
-      onMarkBelowAsRead = onMarkBelowAsRead,
+      onMarkAboveAsRead = actions.onMarkAboveAsRead,
+      onMarkBelowAsRead = actions.onMarkBelowAsRead,
       audioDownloadStatus = audioDownloadStatus,
       onAudioDownloadAction = onAudioDownloadAction,
     )
@@ -382,142 +343,19 @@ internal fun AudioDownloadStatusIndicator(
 }
 
 @Composable
-private fun SourceInfo(
-  feedIcon: String,
-  feedHomepageLink: String,
-  showFeedFavIcon: Boolean,
-  feedName: String,
-  postRead: Boolean,
-  config: PostMetadataConfig,
-  onSourceClick: () -> Unit,
-  modifier: Modifier = Modifier,
-  unreadIndicatorCutoutColor: (() -> Color)? = null,
-) {
-  val colorScheme = AppTheme.colorScheme
-
-  Row(
-    modifier =
-      modifier.then(
-        if (config.enablePostSource) {
-          Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = onSourceClick)
-        } else {
-          Modifier
-        }
-      ),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    val showUnreadIndicator = config.showUnreadIndicator && !postRead
-    val usePathCutout = unreadIndicatorCutoutColor == null
-    Box(
-      modifier =
-        Modifier.requiredSize(18.dp).drawWithCache {
-          val dotRadius = 3.dp.toPx()
-          val haloRadius = 4.dp.toPx()
-          val dotCenterX =
-            if (layoutDirection == LayoutDirection.Ltr) size.width - dotRadius else dotRadius
-          val dotCenter = Offset(dotCenterX, dotRadius)
-          onDrawWithContent {
-            drawContent()
-            if (showUnreadIndicator) {
-              if (unreadIndicatorCutoutColor != null) {
-                drawCircle(
-                  color = unreadIndicatorCutoutColor(),
-                  radius = haloRadius,
-                  center = dotCenter,
-                )
-              }
-              drawCircle(color = colorScheme.error, radius = dotRadius, center = dotCenter)
-            }
-          }
-        }
-    ) {
-      FeedIcon(
-        icon = feedIcon,
-        homepageLink = feedHomepageLink,
-        showFeedFavIcon = showFeedFavIcon,
-        contentDescription = null,
-        modifier =
-          Modifier.requiredSize(16.dp)
-            .drawWithCache {
-              val strokeWidth = 1.dp.toPx()
-              val halfStroke = strokeWidth / 2f
-              val borderPath =
-                buildSmoothRectPath(
-                  size = size,
-                  radiusPx = size.minDimension * 0.25f,
-                  inset = halfStroke,
-                )
-              val borderStyle = Stroke(width = strokeWidth)
-              val cutoutPath =
-                if (usePathCutout) {
-                  val dotCenterOffset = 2.dp.toPx()
-                  val dotCenterX =
-                    if (layoutDirection == LayoutDirection.Ltr) size.width - dotCenterOffset
-                    else dotCenterOffset
-                  Path().apply {
-                    addOval(
-                      Rect(center = Offset(dotCenterX, dotCenterOffset), radius = 4.dp.toPx())
-                    )
-                  }
-                } else {
-                  null
-                }
-              onDrawWithContent {
-                if (showUnreadIndicator && cutoutPath != null) {
-                  clipPath(cutoutPath, clipOp = ClipOp.Difference) {
-                    this@onDrawWithContent.drawContent()
-                    drawPath(
-                      path = borderPath,
-                      color = colorScheme.outlineVariant,
-                      style = borderStyle,
-                    )
-                  }
-                } else {
-                  drawContent()
-                  drawPath(
-                    path = borderPath,
-                    color = colorScheme.outlineVariant,
-                    style = borderStyle,
-                  )
-                }
-              }
-            }
-            .align(Alignment.Center),
-      )
-    }
-
-    Spacer(Modifier.requiredWidth(4.dp))
-
-    Text(
-      style = MaterialTheme.typography.labelMedium,
-      maxLines = 1,
-      text = feedName,
-      color = {
-        if (config.enablePostSource) {
-          colorScheme.onSurface
-        } else {
-          colorScheme.onSurfaceVariant
-        }
-      },
-      overflow = TextOverflow.Ellipsis,
-    )
-  }
-}
-
-@Composable
 internal fun PostActions(
   postLink: String,
   postBookmarked: Boolean,
   postRead: Boolean,
   config: PostMetadataConfig,
   commentsLink: String?,
+  onBookmarkClick: () -> Unit,
+  onCommentsClick: () -> Unit,
   modifier: Modifier = Modifier,
   showDropdown: Boolean = false,
   alwaysShowMarkAsUnread: Boolean = false,
   hideMarkAsOptions: Boolean = false,
   onDropdownChange: (Boolean) -> Unit = {},
-  onBookmarkClick: () -> Unit,
-  onCommentsClick: () -> Unit,
   actionLabels: PostActionLabels? = null,
   onMarkAboveAsRead: (() -> Unit)? = null,
   onMarkBelowAsRead: (() -> Unit)? = null,
@@ -546,7 +384,33 @@ internal fun PostActions(
         actionLabels?.bookmark ?: stringResource(Res.string.bookmark)
       }
 
+    val bookmarkScale = remember(postLink) { mutableFloatStateOf(1f) }
+    val bookmarkTracker = remember(postLink) { BookmarkPulseTracker(postBookmarked) }
+    if (bookmarkTracker.lastBookmarked != postBookmarked) {
+      bookmarkTracker.hasChanged = true
+      bookmarkTracker.lastBookmarked = postBookmarked
+    }
+    if (bookmarkTracker.hasChanged) {
+      LaunchedEffect(postLink, postBookmarked) {
+        val anim = Animatable(1f)
+        anim.animateTo(
+          targetValue = 0.82f,
+          animationSpec = tween(durationMillis = 65, easing = FastOutSlowInEasing),
+        ) {
+          bookmarkScale.floatValue = value
+        }
+        anim.animateTo(targetValue = 1f, animationSpec = PostItemBookmarkScaleSpec) {
+          bookmarkScale.floatValue = value
+        }
+      }
+    }
+
     IconButton(
+      modifier =
+        Modifier.graphicsLayer {
+          scaleX = bookmarkScale.floatValue
+          scaleY = bookmarkScale.floatValue
+        },
       icon =
         if (postBookmarked) {
           TwineIcons.Bookmarked
@@ -637,7 +501,142 @@ internal fun PostActionsContextMenu(
 }
 
 @Composable
-private fun PostActionsMenuItems(
+private fun SourceInfo(
+  postId: String,
+  feedIcon: String,
+  feedHomepageLink: String,
+  showFeedFavIcon: Boolean,
+  feedName: String,
+  postRead: Boolean,
+  config: PostMetadataConfig,
+  onSourceClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  unreadIndicatorCutoutColor: (() -> Color)? = null,
+) {
+  val colorScheme = AppTheme.colorScheme
+
+  Row(
+    modifier =
+      modifier.then(
+        if (config.enablePostSource) {
+          Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = onSourceClick)
+        } else {
+          Modifier
+        }
+      ),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    val unreadProgress =
+      rememberLazyAnimatedFloat(
+        key = postId,
+        targetValue = if (config.showUnreadIndicator && !postRead) 1f else 0f,
+        animationSpec = PostItemUnreadDotSpec,
+      )
+    val usePathCutout = unreadIndicatorCutoutColor == null
+    Box(
+      modifier =
+        Modifier.requiredSize(18.dp).drawWithCache {
+          val dotRadius = 3.dp.toPx()
+          val haloRadius = 4.dp.toPx()
+          val dotCenterX =
+            if (layoutDirection == LayoutDirection.Ltr) size.width - dotRadius else dotRadius
+          val dotCenter = Offset(dotCenterX, dotRadius)
+          onDrawWithContent {
+            drawContent()
+            val progress = unreadProgress.value.coerceIn(0f, 1f)
+            if (progress > 0.001f) {
+              val dotAlpha = (progress / 0.35f).coerceIn(0f, 1f)
+              if (unreadIndicatorCutoutColor != null) {
+                drawCircle(
+                  color = unreadIndicatorCutoutColor().copy(alpha = dotAlpha),
+                  radius = haloRadius * progress,
+                  center = dotCenter,
+                )
+              }
+              drawCircle(
+                color = colorScheme.error.copy(alpha = dotAlpha),
+                radius = dotRadius * progress,
+                center = dotCenter,
+              )
+            }
+          }
+        }
+    ) {
+      FeedIcon(
+        icon = feedIcon,
+        homepageLink = feedHomepageLink,
+        showFeedFavIcon = showFeedFavIcon,
+        contentDescription = null,
+        modifier =
+          Modifier.requiredSize(16.dp)
+            .drawWithCache {
+              val strokeWidth = 1.dp.toPx()
+              val halfStroke = strokeWidth / 2f
+              val borderPath =
+                buildSmoothRectPath(
+                  size = size,
+                  radiusPx = size.minDimension * 0.25f,
+                  inset = halfStroke,
+                )
+              val borderStyle = Stroke(width = strokeWidth)
+              val dotCenterOffset = 2.dp.toPx()
+              val dotCenterX =
+                if (layoutDirection == LayoutDirection.Ltr) size.width - dotCenterOffset
+                else dotCenterOffset
+              val maxCutoutRadius = 4.dp.toPx()
+              val cutoutPath = if (usePathCutout) Path() else null
+              onDrawWithContent {
+                val progress = unreadProgress.value.coerceIn(0f, 1f)
+                if (cutoutPath != null && progress > 0.001f) {
+                  cutoutPath.reset()
+                  cutoutPath.addOval(
+                    Rect(
+                      center = Offset(dotCenterX, dotCenterOffset),
+                      radius = maxCutoutRadius * progress,
+                    )
+                  )
+                  clipPath(cutoutPath, clipOp = ClipOp.Difference) {
+                    this@onDrawWithContent.drawContent()
+                    drawPath(
+                      path = borderPath,
+                      color = colorScheme.outlineVariant,
+                      style = borderStyle,
+                    )
+                  }
+                } else {
+                  drawContent()
+                  drawPath(
+                    path = borderPath,
+                    color = colorScheme.outlineVariant,
+                    style = borderStyle,
+                  )
+                }
+              }
+            }
+            .align(Alignment.Center),
+      )
+    }
+
+    Spacer(Modifier.requiredWidth(4.dp))
+
+    Text(
+      style = MaterialTheme.typography.labelMedium,
+      maxLines = 1,
+      text = feedName,
+      color = {
+        if (config.enablePostSource) {
+          colorScheme.onSurface
+        } else {
+          colorScheme.onSurfaceVariant
+        }
+      },
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+@Composable
+private fun ColumnScope.PostActionsMenuItems(
   postLink: String,
   postRead: Boolean,
   config: PostMetadataConfig,
@@ -778,6 +777,42 @@ private fun PostActionsMenuItems(
       }
     },
   )
+}
+
+private class BookmarkPulseTracker(var lastBookmarked: Boolean, var hasChanged: Boolean = false)
+
+@Immutable
+internal data class PostActionLabels(
+  val comments: String,
+  val bookmark: String,
+  val unBookmark: String,
+  val moreMenuOptions: String,
+)
+
+@Immutable
+internal sealed interface PostDurationMetadata {
+  data object None : PostDurationMetadata
+
+  data class ReadingTime(val minutes: Int) : PostDurationMetadata
+
+  data class AudioDuration(val durationMs: Long) : PostDurationMetadata
+}
+
+internal fun ResolvedPost.resolveDurationMetadata(
+  readingTimeOverride: Int? = null
+): PostDurationMetadata {
+  if (!audioUrl.isNullOrBlank()) {
+    return if (audioDuration > 0L) {
+      PostDurationMetadata.AudioDuration(audioDuration)
+    } else {
+      PostDurationMetadata.None
+    }
+  }
+  if (UrlUtils.videoProviderName(link) != null) {
+    return PostDurationMetadata.None
+  }
+  val minutes = readingTimeOverride ?: feedContentReadingTime ?: 0
+  return if (minutes > 0) PostDurationMetadata.ReadingTime(minutes) else PostDurationMetadata.None
 }
 
 @Immutable

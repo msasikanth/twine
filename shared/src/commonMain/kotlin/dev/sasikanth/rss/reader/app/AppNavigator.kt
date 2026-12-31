@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.mapNotNull
 /** Identifies a navigation result of type [T], so results can be set and read without casts. */
 class NavResultKey<T : Any>(val name: String)
 
+internal val MAIN_TRIGGER_SYNC_KEY = NavResultKey<Boolean>("dev.sasikanth.twine.MAIN_TRIGGER_SYNC")
+
 class AppNavigator(val backStack: NavBackStack<NavKey>) {
   private val results = MutableStateFlow<Map<String, Any>>(emptyMap())
 
@@ -97,11 +99,16 @@ class AppNavigator(val backStack: NavBackStack<NavKey>) {
   }
 
   fun navigateToMain(startTab: String? = null, triggerSync: Boolean = false) {
+    results.value = emptyMap()
+    if (triggerSync) {
+      setResult(MAIN_TRIGGER_SYNC_KEY, true)
+    }
     backStack.clear()
-    backStack.add(Screen.Main(triggerSync = triggerSync, startTab = startTab))
+    backStack.add(Screen.Main(startTab = startTab))
   }
 
   fun navigateToOnboarding() {
+    results.value = emptyMap()
     backStack.clear()
     backStack.add(Screen.Onboarding)
   }

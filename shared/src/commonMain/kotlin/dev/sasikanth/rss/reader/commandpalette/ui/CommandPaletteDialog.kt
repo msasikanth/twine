@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -165,17 +166,13 @@ import twine.shared.generated.resources.readerSettings
 import twine.shared.generated.resources.screenHome
 import twine.shared.generated.resources.settings
 
-private val PaletteShape = SmoothRoundedCornerShape(20.dp)
-private val PaletteRowShape = SmoothRoundedCornerShape(12.dp)
-private val ShortcutChipShape = RoundedCornerShape(6.dp)
-
 @Composable
 internal fun CommandPaletteDialog(
   dataState: CommandPaletteDataState,
   menuState: AppMenuState,
-  onCommandSelected: (AppCommand) -> Unit,
-  onSourceSelected: (Source) -> Unit,
-  onSavedSearchSelected: (SavedSearch) -> Unit,
+  onCommandSelect: (AppCommand) -> Unit,
+  onSourceSelect: (Source) -> Unit,
+  onSavedSearchSelect: (SavedSearch) -> Unit,
   onDismiss: () -> Unit,
   onToggleCommandPalette: () -> Unit = onDismiss,
 ) {
@@ -237,11 +234,11 @@ internal fun CommandPaletteDialog(
 
   val executeEntry: (CommandPaletteEntry) -> Unit = { entry ->
     when (entry) {
-      is CommandPaletteEntry.Destination -> onCommandSelected(entry.command)
-      is CommandPaletteEntry.Action -> onCommandSelected(entry.command)
-      is CommandPaletteEntry.SavedSearchEntry -> onSavedSearchSelected(entry.savedSearch)
-      is CommandPaletteEntry.FeedGroupEntry -> onSourceSelected(entry.group)
-      is CommandPaletteEntry.FeedEntry -> onSourceSelected(entry.feed)
+      is CommandPaletteEntry.Destination -> onCommandSelect(entry.command)
+      is CommandPaletteEntry.Action -> onCommandSelect(entry.command)
+      is CommandPaletteEntry.SavedSearchEntry -> onSavedSearchSelect(entry.savedSearch)
+      is CommandPaletteEntry.FeedGroupEntry -> onSourceSelect(entry.group)
+      is CommandPaletteEntry.FeedEntry -> onSourceSelect(entry.feed)
     }
   }
 
@@ -480,10 +477,11 @@ private fun CommandPaletteRow(
   val colorScheme = AppTheme.colorScheme
   val interactionSource = remember { MutableInteractionSource() }
   val isHovered by interactionSource.collectIsHoveredAsState()
+  val currentOnHover by rememberUpdatedState(onHover)
 
   LaunchedEffect(isHovered) {
     if (isHovered) {
-      onHover()
+      currentOnHover()
     }
   }
 
@@ -905,3 +903,7 @@ private fun rememberStaticCommandPaletteEntries(
     }
   }
 }
+
+private val PaletteShape = SmoothRoundedCornerShape(20.dp)
+private val PaletteRowShape = SmoothRoundedCornerShape(12.dp)
+private val ShortcutChipShape = RoundedCornerShape(6.dp)

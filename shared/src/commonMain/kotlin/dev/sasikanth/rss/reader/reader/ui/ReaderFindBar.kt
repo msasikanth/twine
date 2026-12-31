@@ -76,8 +76,6 @@ import twine.shared.generated.resources.readerFindNextMatch
 import twine.shared.generated.resources.readerFindPlaceholder
 import twine.shared.generated.resources.readerFindPreviousMatch
 
-private val FindBarShape = SmoothRoundedCornerShape(28.dp)
-
 @Composable
 internal fun ReaderFindBar(
   queryState: TextFieldState,
@@ -223,3 +221,5 @@ internal fun ReaderFindBar(
     }
   }
 }
+
+private val FindBarShape = SmoothRoundedCornerShape(28.dp)

@@ -69,49 +69,6 @@ import twine.shared.generated.resources.trayShowTwine
 import twine.shared.generated.resources.trayUnreadCount
 import twine.shared.generated.resources.trayViewAllUnread
 
-@Immutable
-data class AppMenuBarStrings(
-  val fileMenu: String,
-  val goMenu: String,
-  val viewMenu: String,
-  val articleMenu: String,
-  val playbackMenu: String,
-  val helpMenu: String,
-  val commandPalette: String,
-  val addFeed: String,
-  val refreshFeeds: String,
-  val settings: String,
-  val home: String,
-  val search: String,
-  val discovery: String,
-  val bookmarks: String,
-  val highlights: String,
-  val downloads: String,
-  val insights: String,
-  val feedHealth: String,
-  val blockedWords: String,
-  val showSidebar: String,
-  val hideSidebar: String,
-  val cycleTheme: String,
-  val nextArticle: String,
-  val previousArticle: String,
-  val toggleBookmark: String,
-  val toggleReadStatus: String,
-  val openInBrowser: String,
-  val readerSettings: String,
-  val toggleFullArticle: String,
-  val findInArticle: String,
-  val play: String,
-  val pause: String,
-  val seekBackward: String,
-  val seekForward: String,
-  val openPlayingEpisode: String,
-  val stop: String,
-  val keyboardShortcuts: String,
-  val closeWindow: String,
-  val quit: String,
-)
-
 @Composable
 fun rememberAppMenuBarStrings(): AppMenuBarStrings {
   return AppMenuBarStrings(
@@ -157,21 +114,6 @@ fun rememberAppMenuBarStrings(): AppMenuBarStrings {
   )
 }
 
-@Immutable
-data class AppTrayStrings(
-  val showTwine: String,
-  val hideTwine: String,
-  val unreadSummary: String,
-  val viewAllUnread: String,
-  val refreshFeeds: String,
-  val refreshing: String,
-  val play: String,
-  val pause: String,
-  val stop: String,
-  val settings: String,
-  val quitTwine: String,
-)
-
 @Composable
 fun rememberAppTrayStrings(unreadCount: Long): AppTrayStrings {
   val unreadCountInt = unreadCount.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
@@ -196,3 +138,61 @@ fun rememberAppTrayStrings(unreadCount: Long): AppTrayStrings {
     quitTwine = stringResource(Res.string.trayQuitTwine),
   )
 }
+
+@Immutable
+data class AppMenuBarStrings(
+  val fileMenu: String,
+  val goMenu: String,
+  val viewMenu: String,
+  val articleMenu: String,
+  val playbackMenu: String,
+  val helpMenu: String,
+  val commandPalette: String,
+  val addFeed: String,
+  val refreshFeeds: String,
+  val settings: String,
+  val home: String,
+  val search: String,
+  val discovery: String,
+  val bookmarks: String,
+  val highlights: String,
+  val downloads: String,
+  val insights: String,
+  val feedHealth: String,
+  val blockedWords: String,
+  val showSidebar: String,
+  val hideSidebar: String,
+  val cycleTheme: String,
+  val nextArticle: String,
+  val previousArticle: String,
+  val toggleBookmark: String,
+  val toggleReadStatus: String,
+  val openInBrowser: String,
+  val readerSettings: String,
+  val toggleFullArticle: String,
+  val findInArticle: String,
+  val play: String,
+  val pause: String,
+  val seekBackward: String,
+  val seekForward: String,
+  val openPlayingEpisode: String,
+  val stop: String,
+  val keyboardShortcuts: String,
+  val closeWindow: String,
+  val quit: String,
+)
+
+@Immutable
+data class AppTrayStrings(
+  val showTwine: String,
+  val hideTwine: String,
+  val unreadSummary: String,
+  val viewAllUnread: String,
+  val refreshFeeds: String,
+  val refreshing: String,
+  val play: String,
+  val pause: String,
+  val stop: String,
+  val settings: String,
+  val quitTwine: String,
+)

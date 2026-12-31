@@ -15,12 +15,28 @@
   ~ limitations under the License.
   ~
   -->
-
 <resources>
-    <string name="widget_required_premium">微件仅面向高级版用户。请在应用内订阅。</string>
-    <string name="widget_no_posts">没有文章</string>
+    <string name="unit_seconds">&lt;1分钟</string>
+    <string name="unit_minutes">%1$d分钟</string>
+    <string name="unit_hours">%1$d小时</string>
+    <string name="unit_days">%1$d天</string>
+    <string name="month_jan">1月</string>
+    <string name="month_feb">2月</string>
+    <string name="month_mar">3月</string>
+    <string name="month_apr">4月</string>
+    <string name="month_may">5月</string>
+    <string name="month_jun">6月</string>
+    <string name="month_jul">7月</string>
+    <string name="month_aug">8月</string>
+    <string name="month_sep">9月</string>
+    <string name="month_oct">10月</string>
+    <string name="month_nov">11月</string>
+    <string name="month_dec">12月</string>
     <plurals name="notification_new_articles_title">
         <item quantity="other">您今天有 %1$d 篇未读文章</item>
+    </plurals>
+    <plurals name="notification_new_articles_per_feed_title">
+        <item quantity="other">%1$s：%2$d 篇新文章</item>
     </plurals>
     <string name="notification_new_articles_content">看看您的订阅源中有什么新内容。</string>
 </resources>

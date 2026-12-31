@@ -39,6 +39,33 @@ import androidx.compose.ui.unit.Velocity
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import kotlin.math.abs
 
+@Composable
+internal fun rememberPinnedSourcesBottomBarState(
+  initialHeightOffsetLimit: Float = -Float.MAX_VALUE,
+  initialHeightOffset: Float = 0f,
+  initialContentOffset: Float = 0f,
+): PinnedSourcesBottomBarState {
+  return rememberSaveable(saver = PinnedSourcesBottomBarState.Saver) {
+    PinnedSourcesBottomBarState(initialHeightOffsetLimit, initialHeightOffset, initialContentOffset)
+  }
+}
+
+@Composable
+internal fun rememberPinnedSourcesBottomBarScrollBehavior(
+  state: PinnedSourcesBottomBarState = rememberPinnedSourcesBottomBarState(),
+  canScroll: () -> Boolean = { true },
+  snapAnimationSpec: AnimationSpec<Float>? = floatingQuickSpring(),
+  flingAnimationSpec: DecayAnimationSpec<Float>? = rememberSplineBasedDecay(),
+): PinnedSourcesBottomBarScrollBehavior =
+  remember(state, canScroll, snapAnimationSpec, flingAnimationSpec) {
+    PinnedSourcesBottomBarScrollBehavior(
+      state = state,
+      snapAnimationSpec = snapAnimationSpec,
+      flingAnimationSpec = flingAnimationSpec,
+      canScroll = canScroll,
+    )
+  }
+
 @Stable
 internal class PinnedSourcesBottomBarState(
   initialHeightOffsetLimit: Float,
@@ -79,17 +106,6 @@ internal class PinnedSourcesBottomBarState(
   }
 }
 
-@Composable
-internal fun rememberPinnedSourcesBottomBarState(
-  initialHeightOffsetLimit: Float = -Float.MAX_VALUE,
-  initialHeightOffset: Float = 0f,
-  initialContentOffset: Float = 0f,
-): PinnedSourcesBottomBarState {
-  return rememberSaveable(saver = PinnedSourcesBottomBarState.Saver) {
-    PinnedSourcesBottomBarState(initialHeightOffsetLimit, initialHeightOffset, initialContentOffset)
-  }
-}
-
 @Stable
 internal class PinnedSourcesBottomBarScrollBehavior(
   val state: PinnedSourcesBottomBarState,
@@ -126,22 +142,6 @@ internal class PinnedSourcesBottomBarScrollBehavior(
       }
     }
 }
-
-@Composable
-internal fun rememberPinnedSourcesBottomBarScrollBehavior(
-  state: PinnedSourcesBottomBarState = rememberPinnedSourcesBottomBarState(),
-  canScroll: () -> Boolean = { true },
-  snapAnimationSpec: AnimationSpec<Float>? = floatingQuickSpring(),
-  flingAnimationSpec: DecayAnimationSpec<Float>? = rememberSplineBasedDecay(),
-): PinnedSourcesBottomBarScrollBehavior =
-  remember(state, canScroll, snapAnimationSpec, flingAnimationSpec) {
-    PinnedSourcesBottomBarScrollBehavior(
-      state = state,
-      snapAnimationSpec = snapAnimationSpec,
-      flingAnimationSpec = flingAnimationSpec,
-      canScroll = canScroll,
-    )
-  }
 
 private suspend fun settlePinnedSourcesBottomBar(
   state: PinnedSourcesBottomBarState,

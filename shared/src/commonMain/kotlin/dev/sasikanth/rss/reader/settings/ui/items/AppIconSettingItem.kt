@@ -93,7 +93,7 @@ internal fun AppIconSettingItem(
 internal fun AppIconPickerSheet(
   selectedAppIcon: AppIcon,
   isSubscribed: Boolean,
-  onAppIconChanged: (AppIcon) -> Unit,
+  onAppIconChange: (AppIcon) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -106,7 +106,7 @@ internal fun AppIconPickerSheet(
     AppIconPickerContent(
       selectedAppIcon = selectedAppIcon,
       isSubscribed = isSubscribed,
-      onAppIconChanged = onAppIconChanged,
+      onAppIconChange = onAppIconChange,
     )
   }
 }
@@ -115,7 +115,7 @@ internal fun AppIconPickerSheet(
 internal fun AppIconPickerContent(
   selectedAppIcon: AppIcon,
   isSubscribed: Boolean,
-  onAppIconChanged: (AppIcon) -> Unit,
+  onAppIconChange: (AppIcon) -> Unit,
   modifier: Modifier = Modifier,
   gridState: LazyGridState = rememberLazyGridState(),
 ) {
@@ -197,7 +197,7 @@ internal fun AppIconPickerContent(
               showPremiumIndicator = !isAllPremiumGroup && appIcon.isPremium && !isSubscribed,
               foregroundPainter = foregroundPainter,
               classicForegroundPainter = classicForegroundPainter,
-              onClick = { onAppIconChanged(appIcon) },
+              onClick = { onAppIconChange(appIcon) },
               modifier = Modifier.fillMaxWidth(),
             )
           }

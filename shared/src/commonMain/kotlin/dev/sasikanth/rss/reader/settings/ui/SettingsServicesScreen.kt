@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,6 +123,7 @@ internal fun SettingsServicesScreen(
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val linkHandler = LocalLinkHandler.current
+  val currentOpenPaywall by rememberUpdatedState(openPaywall)
 
   LaunchedEffect(state.authUrlToOpen) {
     state.authUrlToOpen?.let { url ->
@@ -132,7 +134,7 @@ internal fun SettingsServicesScreen(
 
   LaunchedEffect(state.openPaywall) {
     if (state.openPaywall) {
-      openPaywall()
+      currentOpenPaywall()
       viewModel.dispatch(SettingsEvent.MarkOpenPaywallAsDone)
     }
   }
@@ -310,12 +312,13 @@ private fun SettingsServicesContent(
               CloudSyncSettingItem(
                 syncProgress = state.syncProgress,
                 lastSyncedAt = state.lastSyncedAt,
+                signedInService = state.signedInService,
                 availableProviders = cloudStorageProviders,
                 isSubscribed = state.isSubscribed,
-                onSyncClicked = onSyncClicked,
-                onAPIServiceClicked = onAPIServiceClicked,
-                onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
-                onSyncErrorClicked = { exception ->
+                onSyncClick = onSyncClicked,
+                onApiServiceClick = onAPIServiceClicked,
+                onSignOutClick = { dispatch(SettingsEvent.SignOutClicked) },
+                onSyncErrorClick = { exception ->
                   if (exception.isLocalNetworkPermissionRequired()) {
                     dispatch(SettingsEvent.ShowLocalNetworkPermissionPrompt)
                   } else {
@@ -333,12 +336,13 @@ private fun SettingsServicesContent(
               CloudSyncSettingItem(
                 syncProgress = state.syncProgress,
                 lastSyncedAt = state.lastSyncedAt,
+                signedInService = state.signedInService,
                 availableProviders = feedServiceProviders,
                 isSubscribed = state.isSubscribed,
-                onSyncClicked = onSyncClicked,
-                onAPIServiceClicked = onAPIServiceClicked,
-                onSignOutClicked = { dispatch(SettingsEvent.SignOutClicked) },
-                onSyncErrorClicked = { exception ->
+                onSyncClick = onSyncClicked,
+                onApiServiceClick = onAPIServiceClicked,
+                onSignOutClick = { dispatch(SettingsEvent.SignOutClicked) },
+                onSyncErrorClick = { exception ->
                   if (exception.isLocalNetworkPermissionRequired()) {
                     dispatch(SettingsEvent.ShowLocalNetworkPermissionPrompt)
                   } else {
@@ -356,7 +360,7 @@ private fun SettingsServicesContent(
               title = stringResource(Res.string.enableAutoSyncTitle),
               subtitle = stringResource(Res.string.enableAutoSyncDesc),
               checked = state.enableAutoSync,
-              onValueChanged = { newValue -> dispatch(SettingsEvent.ToggleAutoSync(newValue)) },
+              onValueChange = { newValue -> dispatch(SettingsEvent.ToggleAutoSync(newValue)) },
             )
           }
 
@@ -365,7 +369,7 @@ private fun SettingsServicesContent(
               title = stringResource(Res.string.settingsSyncOnAppLaunchTitle),
               subtitle = stringResource(Res.string.settingsSyncOnAppLaunchSubtitle),
               checked = state.syncOnAppLaunch,
-              onValueChanged = { newValue ->
+              onValueChange = { newValue ->
                 dispatch(SettingsEvent.ToggleSyncOnAppLaunch(newValue))
               },
             )
@@ -379,7 +383,7 @@ private fun SettingsServicesContent(
                 title = stringResource(Res.string.settingsEnableNotificationsTitle),
                 subtitle = stringResource(Res.string.settingsEnableNotificationsSubtitle),
                 checked = state.enableNotifications,
-                onValueChanged = { newValue ->
+                onValueChange = { newValue ->
                   dispatch(SettingsEvent.ToggleNotifications(newValue))
                 },
               )
@@ -399,7 +403,7 @@ private fun SettingsServicesContent(
                   title = stringResource(Res.string.settingsGroupByFeedNotificationsTitle),
                   subtitle = stringResource(Res.string.settingsGroupByFeedNotificationsSubtitle),
                   checked = state.groupByFeedNotifications,
-                  onValueChanged = { newValue ->
+                  onValueChange = { newValue ->
                     dispatch(SettingsEvent.ToggleGroupByFeedNotifications(newValue))
                   },
                 )
@@ -466,7 +470,7 @@ private fun SettingsServicesPreview() {
   val previewProviders = remember {
     linkedSetOf<CloudServiceProvider>(
       PreviewCloudServiceProvider(ServiceType.DROPBOX),
-      PreviewCloudServiceProvider(ServiceType.GOOGLE_DRIVE, isPremium = true),
+      PreviewCloudServiceProvider(ServiceType.GOOGLE_DRIVE),
       PreviewApiServiceProvider(ServiceType.FRESH_RSS),
       PreviewApiServiceProvider(ServiceType.MINIFLUX),
       PreviewApiServiceProvider(ServiceType.BAZQUX),

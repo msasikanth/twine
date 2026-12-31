@@ -53,6 +53,7 @@ class RefreshPolicy(private val dataStore: DataStore<Preferences>) {
   private var clock: Clock = Clock.System
   private val lastRefreshedAtKey = stringPreferencesKey("pref_last_updated_at")
   private val lastSyncedAtKey = stringPreferencesKey("pref_last_sync_time")
+  private val lastFullStatusSyncAtKey = stringPreferencesKey("pref_last_full_status_sync_time")
   private val lastNotifiedAtKey = stringPreferencesKey("pref_last_notified_at")
 
   val lastRefreshedAtFlow: Flow<LocalDateTime> =
@@ -76,6 +77,10 @@ class RefreshPolicy(private val dataStore: DataStore<Preferences>) {
 
   suspend fun updateLastSyncedAt() {
     dataStore.edit { preferences -> preferences[lastSyncedAtKey] = clock.now().toString() }
+  }
+
+  suspend fun updateLastFullStatusSyncAt(instant: Instant = clock.now()) {
+    dataStore.edit { preferences -> preferences[lastFullStatusSyncAtKey] = instant.toString() }
   }
 
   suspend fun updateLastNotifiedAt(instant: Instant = clock.now()) {
@@ -107,6 +112,12 @@ class RefreshPolicy(private val dataStore: DataStore<Preferences>) {
       .first()
       ?.let { Instant.parse(it) }
 
+  suspend fun fetchLastFullStatusSyncAt(): Instant? =
+    dataStore.data
+      .map { preferences -> preferences[lastFullStatusSyncAtKey] ?: return@map null }
+      .first()
+      ?.let { Instant.parse(it) }
+
   suspend fun fetchLastNotifiedAt(): Instant? =
     dataStore.data
       .map { preferences -> preferences[lastNotifiedAtKey] ?: return@map null }
@@ -117,6 +128,7 @@ class RefreshPolicy(private val dataStore: DataStore<Preferences>) {
     dataStore.edit { preferences ->
       preferences.remove(lastRefreshedAtKey)
       preferences.remove(lastSyncedAtKey)
+      preferences.remove(lastFullStatusSyncAtKey)
       preferences.remove(lastNotifiedAtKey)
     }
   }

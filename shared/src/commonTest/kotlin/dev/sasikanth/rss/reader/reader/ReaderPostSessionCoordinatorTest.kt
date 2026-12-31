@@ -302,15 +302,19 @@ class ReaderPostSessionCoordinatorTest {
 
     assertEquals("post-3", shared.activeReaderPost.activePostId.value)
     assertEquals(setOf("post-3"), shared.activeReaderPost.openedPostIds.value)
+    assertNull(shared.selectedPost.selectedPost.value)
 
     session.visit("post-4", 4)
     runCurrent()
 
     assertEquals("post-4", shared.activeReaderPost.activePostId.value)
     assertEquals(setOf("post-3", "post-4"), shared.activeReaderPost.openedPostIds.value)
-    assertEquals(SelectedPost(index = 4, id = "post-4"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 4, id = "post-4", token = 1L),
+      shared.selectedPost.selectedPost.value,
+    )
 
-    shared.selectedPost.updateSelectedPost(index = 0, postId = "scrolled-away", scrollOffset = 120)
+    shared.selectedPost.updateSelectedPost(index = 0, postId = "other-handoff")
 
     sessionScope.cancel()
     session.onClear {}
@@ -318,7 +322,10 @@ class ReaderPostSessionCoordinatorTest {
 
     assertNull(shared.activeReaderPost.activePostId.value)
     assertTrue(shared.activeReaderPost.openedPostIds.value.isEmpty())
-    assertEquals(SelectedPost(index = 4, id = "post-4"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 0, id = "other-handoff", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
   }
 
   @Test
@@ -329,36 +336,54 @@ class ReaderPostSessionCoordinatorTest {
     val shared = SharedReaderObservables()
 
     val sessionA = shared.session(scopeA, dispatcher, initialPostIndex = 2, "post-a")
-    sessionA.visit("post-a", 2)
+    sessionA.visit("post-a-2", 3)
     runCurrent()
-    assertEquals(SelectedPost(index = 2, id = "post-a"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 3, id = "post-a-2", token = 1L),
+      shared.selectedPost.selectedPost.value,
+    )
 
     val sessionB = shared.session(scopeB, dispatcher, initialPostIndex = 9, "post-b")
 
     assertFalse(sessionA.ownsActiveReaderPost())
     assertTrue(sessionB.ownsActiveReaderPost())
     assertEquals("post-b", shared.activeReaderPost.activePostId.value)
-    assertEquals(setOf("post-a", "post-b"), shared.activeReaderPost.openedPostIds.value)
+    assertEquals(setOf("post-a", "post-a-2", "post-b"), shared.activeReaderPost.openedPostIds.value)
 
-    sessionB.visit("post-b", 9)
+    sessionB.visit("post-b-2", 10)
     runCurrent()
-    assertEquals(SelectedPost(index = 9, id = "post-b"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 10, id = "post-b-2", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
 
-    sessionA.visit("post-a-late", 3)
+    sessionA.visit("post-a-late", 4)
     runCurrent()
-    assertEquals("post-b", shared.activeReaderPost.activePostId.value)
-    assertEquals(setOf("post-a", "post-b"), shared.activeReaderPost.openedPostIds.value)
-    assertEquals(SelectedPost(index = 9, id = "post-b"), shared.selectedPost.selectedPost.value)
+    assertEquals("post-b-2", shared.activeReaderPost.activePostId.value)
+    assertEquals(
+      setOf("post-a", "post-a-2", "post-b", "post-b-2"),
+      shared.activeReaderPost.openedPostIds.value,
+    )
+    assertEquals(
+      SelectedPost(index = 10, id = "post-b-2", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
 
     var clearedIdsA: Set<String>? = null
     scopeA.cancel()
     sessionA.onClear { openedIds -> clearedIdsA = openedIds }
     runCurrent()
 
-    assertEquals(setOf("post-a", "post-a-late"), clearedIdsA)
-    assertEquals("post-b", shared.activeReaderPost.activePostId.value)
-    assertEquals(setOf("post-a", "post-b"), shared.activeReaderPost.openedPostIds.value)
-    assertEquals(SelectedPost(index = 9, id = "post-b"), shared.selectedPost.selectedPost.value)
+    assertEquals(setOf("post-a-2", "post-a-late"), clearedIdsA)
+    assertEquals("post-b-2", shared.activeReaderPost.activePostId.value)
+    assertEquals(
+      setOf("post-a", "post-a-2", "post-b", "post-b-2"),
+      shared.activeReaderPost.openedPostIds.value,
+    )
+    assertEquals(
+      SelectedPost(index = 10, id = "post-b-2", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
 
     scopeB.cancel()
     sessionB.onClear {}
@@ -366,7 +391,10 @@ class ReaderPostSessionCoordinatorTest {
 
     assertNull(shared.activeReaderPost.activePostId.value)
     assertTrue(shared.activeReaderPost.openedPostIds.value.isEmpty())
-    assertEquals(SelectedPost(index = 9, id = "post-b"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 10, id = "post-b-2", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
   }
 
   @Test
@@ -399,7 +427,10 @@ class ReaderPostSessionCoordinatorTest {
 
       assertEquals("post-y", shared.activeReaderPost.activePostId.value)
       assertEquals(setOf("post-x", "post-y"), shared.activeReaderPost.openedPostIds.value)
-      assertEquals(SelectedPost(index = 2, id = "post-y"), shared.selectedPost.selectedPost.value)
+      assertEquals(
+        SelectedPost(index = 2, id = "post-y", token = 1L),
+        shared.selectedPost.selectedPost.value,
+      )
       assertTrue(sessionB.ownsActiveReaderPost())
 
       sessionB.visit("post-z", 3)
@@ -407,7 +438,10 @@ class ReaderPostSessionCoordinatorTest {
 
       assertEquals("post-z", shared.activeReaderPost.activePostId.value)
       assertEquals(setOf("post-x", "post-y", "post-z"), shared.activeReaderPost.openedPostIds.value)
-      assertEquals(SelectedPost(index = 3, id = "post-z"), shared.selectedPost.selectedPost.value)
+      assertEquals(
+        SelectedPost(index = 3, id = "post-z", token = 2L),
+        shared.selectedPost.selectedPost.value,
+      )
       assertEquals(setOf("post-y", "post-z"), sessionB.openedPostItems.value)
 
       var clearedIdsB: Set<String>? = null
@@ -418,7 +452,10 @@ class ReaderPostSessionCoordinatorTest {
       assertEquals(setOf("post-y", "post-z"), clearedIdsB)
       assertNull(shared.activeReaderPost.activePostId.value)
       assertTrue(shared.activeReaderPost.openedPostIds.value.isEmpty())
-      assertEquals(SelectedPost(index = 3, id = "post-z"), shared.selectedPost.selectedPost.value)
+      assertEquals(
+        SelectedPost(index = 3, id = "post-z", token = 2L),
+        shared.selectedPost.selectedPost.value,
+      )
     }
 
   @Test
@@ -430,7 +467,7 @@ class ReaderPostSessionCoordinatorTest {
 
     val sessionA = shared.session(scopeA, dispatcher, initialPostIndex = 1, "post-1")
     val sessionB = shared.session(scopeB, dispatcher, initialPostIndex = 7, "post-7")
-    sessionB.visit("post-7", 7)
+    sessionB.visit("post-8", 8)
     runCurrent()
 
     scopeB.cancel()
@@ -438,14 +475,20 @@ class ReaderPostSessionCoordinatorTest {
     runCurrent()
 
     assertNull(shared.activeReaderPost.activePostId.value)
-    assertEquals(SelectedPost(index = 7, id = "post-7"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 8, id = "post-8", token = 1L),
+      shared.selectedPost.selectedPost.value,
+    )
     assertTrue(sessionA.ownsActiveReaderPost())
 
     sessionA.visit("post-2", 2)
     runCurrent()
 
     assertEquals("post-2", shared.activeReaderPost.activePostId.value)
-    assertEquals(SelectedPost(index = 2, id = "post-2"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 2, id = "post-2", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
 
     scopeA.cancel()
     sessionA.onClear {}
@@ -453,7 +496,10 @@ class ReaderPostSessionCoordinatorTest {
 
     assertNull(shared.activeReaderPost.activePostId.value)
     assertTrue(shared.activeReaderPost.openedPostIds.value.isEmpty())
-    assertEquals(SelectedPost(index = 2, id = "post-2"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 2, id = "post-2", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
   }
 
   @Test
@@ -461,7 +507,7 @@ class ReaderPostSessionCoordinatorTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
     val shared = SharedReaderObservables()
-    shared.selectedPost.updateSelectedPost(index = 6, postId = "home-post", scrollOffset = 42)
+    shared.selectedPost.updateSelectedPost(index = 6, postId = "home-post")
 
     val session =
       shared.session(
@@ -475,7 +521,7 @@ class ReaderPostSessionCoordinatorTest {
     assertEquals("bookmark-post", shared.activeReaderPost.activePostId.value)
     assertTrue(shared.activeReaderPost.openedPostIds.value.isEmpty())
 
-    session.visit("bookmark-post", 0)
+    session.visit("bookmark-post-2", 1)
     runCurrent()
 
     sessionScope.cancel()
@@ -484,7 +530,7 @@ class ReaderPostSessionCoordinatorTest {
 
     assertNull(shared.activeReaderPost.activePostId.value)
     assertEquals(
-      SelectedPost(index = 6, id = "home-post", scrollOffset = 42),
+      SelectedPost(index = 6, id = "home-post", token = 1L),
       shared.selectedPost.selectedPost.value,
     )
   }
@@ -551,13 +597,14 @@ class ReaderPostSessionCoordinatorTest {
     assertEquals(listOf("post-0"), markedReadIds)
     assertEquals(setOf("post-0"), session.openedPostItems.value)
     assertEquals(setOf("post-0"), shared.activeReaderPost.openedPostIds.value)
-    assertEquals(SelectedPost(index = 0, id = "post-0"), shared.selectedPost.selectedPost.value)
+    assertNull(shared.selectedPost.selectedPost.value)
 
     sessionScope.cancel()
     session.onClear { openedIds -> exitMarkedIds = openedIds }
     runCurrent()
 
     assertEquals(setOf("post-0"), exitMarkedIds)
+    assertNull(shared.selectedPost.selectedPost.value)
   }
 
   @Test
@@ -596,28 +643,34 @@ class ReaderPostSessionCoordinatorTest {
   }
 
   @Test
-  fun samePostIndexShiftDoesNotRepublishSelectedPostButUpdatesExitIndex() = runTest {
+  fun samePostIndexShiftDoesNotRepublishSelectedPost() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
     val shared = SharedReaderObservables()
 
-    val session = shared.session(sessionScope, dispatcher, initialPostIndex = 2, "post-a")
+    val session = shared.session(sessionScope, dispatcher, initialPostIndex = 1, "post-init")
     session.visit("post-a", 2)
     runCurrent()
-    assertEquals(SelectedPost(index = 2, id = "post-a"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 2, id = "post-a", token = 1L),
+      shared.selectedPost.selectedPost.value,
+    )
 
-    shared.selectedPost.updateSelectedPost(index = 0, postId = "new-top", scrollOffset = 0)
+    shared.selectedPost.updateSelectedPost(index = 0, postId = "new-top")
 
     session.visit("post-a", 12)
     runCurrent()
     assertEquals(
-      SelectedPost(index = 0, id = "new-top", scrollOffset = 0),
+      SelectedPost(index = 0, id = "new-top", token = 2L),
       shared.selectedPost.selectedPost.value,
     )
 
     session.visit("post-b", 13)
     runCurrent()
-    assertEquals(SelectedPost(index = 13, id = "post-b"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 13, id = "post-b", token = 3L),
+      shared.selectedPost.selectedPost.value,
+    )
 
     session.visit("post-b", 20)
     runCurrent()
@@ -625,7 +678,10 @@ class ReaderPostSessionCoordinatorTest {
     sessionScope.cancel()
     session.onClear {}
     runCurrent()
-    assertEquals(SelectedPost(index = 20, id = "post-b"), shared.selectedPost.selectedPost.value)
+    assertEquals(
+      SelectedPost(index = 13, id = "post-b", token = 3L),
+      shared.selectedPost.selectedPost.value,
+    )
   }
 
   @Test
@@ -647,20 +703,200 @@ class ReaderPostSessionCoordinatorTest {
     runCurrent()
     session.onUserInteracted()
     runCurrent()
-    assertEquals(SelectedPost(index = 0, id = "post-0"), shared.selectedPost.selectedPost.value)
+    assertNull(shared.selectedPost.selectedPost.value)
 
-    shared.selectedPost.updateSelectedPost(index = 0, postId = "new-top", scrollOffset = 0)
+    shared.selectedPost.updateSelectedPost(index = 0, postId = "new-top")
 
     session.visit("post-0", 10)
     runCurrent()
     assertEquals(
-      SelectedPost(index = 0, id = "new-top", scrollOffset = 0),
+      SelectedPost(index = 0, id = "new-top", token = 1L),
       shared.selectedPost.selectedPost.value,
     )
 
     sessionScope.cancel()
     session.onClear {}
     runCurrent()
+  }
+
+  @Test
+  fun openingAndClosingInitialPostWithoutSwipingDoesNotPublishSelectedPost() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+
+    val session = shared.session(sessionScope, dispatcher, initialPostIndex = 2, "post-2")
+    session.visit("post-2", 2)
+    runCurrent()
+    assertNull(shared.selectedPost.selectedPost.value)
+
+    sessionScope.cancel()
+    session.onClear {}
+    runCurrent()
+    assertNull(shared.selectedPost.selectedPost.value)
+  }
+
+  @Test
+  fun rapidSwipeBeforeTransitionGateSettlesPublishesOnceOnClear() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+
+    val session =
+      shared.session(
+        sessionScope = sessionScope,
+        dispatcher = dispatcher,
+        initialPostIndex = 1,
+        initialPostId = "post-1",
+        initialTransitionSettled = false,
+      )
+
+    session.visit("post-2", 2)
+    runCurrent()
+    assertNull(shared.selectedPost.selectedPost.value)
+
+    sessionScope.cancel()
+    session.onClear {}
+    runCurrent()
+    assertEquals(
+      SelectedPost(index = 2, id = "post-2", token = 1L),
+      shared.selectedPost.selectedPost.value,
+    )
+  }
+
+  @Test
+  fun swipingBackToInitialPostPublishesWithIncrementedToken() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+
+    val session = shared.session(sessionScope, dispatcher, initialPostIndex = 3, "post-3")
+    session.visit("post-4", 4)
+    runCurrent()
+    assertEquals(
+      SelectedPost(index = 4, id = "post-4", token = 1L),
+      shared.selectedPost.selectedPost.value,
+    )
+
+    session.visit("post-3", 3)
+    runCurrent()
+    assertEquals(
+      SelectedPost(index = 3, id = "post-3", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
+
+    sessionScope.cancel()
+    session.onClear {}
+    runCurrent()
+    assertEquals(
+      SelectedPost(index = 3, id = "post-3", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
+  }
+
+  @Test
+  fun onClearPublishesOpenedReadPostIdsToPendingExitHandoff() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+
+    val session =
+      shared.session(
+        sessionScope = sessionScope,
+        dispatcher = dispatcher,
+        initialPostIndex = 0,
+        initialPostId = "post-1",
+      )
+
+    session.visit("post-1", 0)
+    runCurrent()
+    session.visit("post-2", 1)
+    runCurrent()
+
+    session.onClear {}
+    runCurrent()
+
+    assertEquals(emptySet(), shared.activeReaderPost.openedPostIds.value)
+    assertEquals(setOf("post-1", "post-2"), shared.activeReaderPost.pendingExitPostIds.value)
+
+    shared.activeReaderPost.consumePendingExitPostIds(setOf("post-1"))
+    assertEquals(setOf("post-2"), shared.activeReaderPost.pendingExitPostIds.value)
+
+    shared.activeReaderPost.addOpenedPost("post-2")
+    assertEquals(emptySet(), shared.activeReaderPost.pendingExitPostIds.value)
+
+    sessionScope.cancel()
+    runCurrent()
+  }
+
+  @Test
+  fun onClearExcludesMarkedUnreadPostsFromPendingExitHandoff() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+
+    val session =
+      shared.session(
+        sessionScope = sessionScope,
+        dispatcher = dispatcher,
+        initialPostIndex = 0,
+        initialPostId = "post-1",
+      )
+
+    session.visit("post-1", 0)
+    runCurrent()
+    session.visit("post-2", 1)
+    runCurrent()
+    session.onMarkAsUnread("post-2") {}
+    runCurrent()
+
+    session.onClear {}
+    runCurrent()
+
+    assertEquals(setOf("post-1"), shared.activeReaderPost.pendingExitPostIds.value)
+
+    sessionScope.cancel()
+    runCurrent()
+  }
+
+  @Test
+  fun unpinningDismissedListPostDropsOpenedPinAndSkipsRequeuingOrScrollRestoreOnClear() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scopeA = CoroutineScope(SupervisorJob() + dispatcher)
+    val scopeB = CoroutineScope(SupervisorJob() + dispatcher)
+    val shared = SharedReaderObservables()
+    shared.selectedPost.updateSelectedPost(index = 0, postId = "initial")
+
+    val sessionA =
+      shared.session(scopeA, dispatcher, initialPostIndex = 0, initialPostId = "post-1")
+    sessionA.visit("post-1", 0)
+    runCurrent()
+
+    val sessionB =
+      shared.session(scopeB, dispatcher, initialPostIndex = 1, initialPostId = "post-2")
+    sessionB.visit("post-2", 1)
+    runCurrent()
+    scopeA.cancel()
+    sessionA.onClear {}
+    runCurrent()
+
+    assertEquals(setOf("post-1", "post-2"), shared.activeReaderPost.openedPostIds.value)
+
+    shared.activeReaderPost.unpinPosts(setOf("post-2"))
+    assertEquals(setOf("post-1"), shared.activeReaderPost.openedPostIds.value)
+    assertEquals(setOf("post-1"), shared.activeReaderPost.allPinnedPostIds())
+
+    shared.selectedPost.updateSelectedPost(index = 0, postId = "post-1")
+
+    scopeB.cancel()
+    sessionB.onClear {}
+    runCurrent()
+
+    assertEquals(setOf("post-1"), shared.activeReaderPost.pendingExitPostIds.value)
+    assertEquals(
+      SelectedPost(index = 0, id = "post-1", token = 2L),
+      shared.selectedPost.selectedPost.value,
+    )
   }
 
   private class SharedReaderObservables {
@@ -674,6 +910,7 @@ class ReaderPostSessionCoordinatorTest {
       initialPostIndex: Int,
       initialPostId: String,
       canPublishSelectedPost: Boolean = true,
+      initialTransitionSettled: Boolean = true,
       deferMarkReadForInitialPost: Boolean = false,
     ) =
       ReaderPostSessionCoordinator(
@@ -685,7 +922,7 @@ class ReaderPostSessionCoordinatorTest {
         observableSelectedPost = selectedPost,
         sessionRegistry = registry,
         canPublishSelectedPost = { canPublishSelectedPost },
-        initialTransitionSettled = true,
+        initialTransitionSettled = initialTransitionSettled,
         deferMarkReadForInitialPost = deferMarkReadForInitialPost,
       )
   }
