@@ -448,15 +448,23 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
   isFoldablePaneLayout: State<Boolean>,
   foldablePaneHostState: FoldablePaneHostState,
   readerInitialAppearance: State<ReaderInitialAppearance>,
+  isEInkMode: State<Boolean>,
   washDimState: ContentWashDimState? = null,
 ) {
   val readerMetadata =
     ListDetailSceneStrategy.detailPane() +
       metadata {
-        put(NavDisplay.TransitionKey) { twineWashTransitionSpec(washDimState) }
-        put(NavDisplay.PopTransitionKey) { twineWashPopTransitionSpec(washDimState) }
+        put(NavDisplay.TransitionKey) {
+          if (isEInkMode.value) instantCutTransitionSpec()
+          else twineWashTransitionSpec(washDimState)
+        }
+        put(NavDisplay.PopTransitionKey) {
+          if (isEInkMode.value) instantCutTransitionSpec()
+          else twineWashPopTransitionSpec(washDimState)
+        }
         put(NavDisplay.PredictivePopTransitionKey) {
-          twineWashPredictivePopTransitionSpec(washDimState)
+          if (isEInkMode.value) instantCutPredictivePopTransitionSpec()
+          else twineWashPredictivePopTransitionSpec(washDimState)
         }
       }
 
@@ -469,7 +477,11 @@ internal fun EntryProviderScope<NavKey>.readerScreen(
       readerViewModel(SavedStateHandle(mapOf("readerScreenArgs" to route.readerScreenArgs)))
     }
     val postSharedScope =
-      if (postSharedTransitionsEnabled.value) LocalNavAnimatedContentScopeOrNull.current else null
+      if (postSharedTransitionsEnabled.value && !isEInkMode.value) {
+        LocalNavAnimatedContentScopeOrNull.current
+      } else {
+        null
+      }
     val initialPost =
       remember(route.readerScreenArgs.postId) {
         postSharedTransitionState.initialPostFor(route.readerScreenArgs.postId)

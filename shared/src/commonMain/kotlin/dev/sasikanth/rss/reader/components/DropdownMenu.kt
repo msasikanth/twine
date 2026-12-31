@@ -48,11 +48,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -60,8 +62,11 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.resources.icons.Check
+import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ElevationTokens
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
 import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
@@ -108,6 +113,7 @@ internal fun DropdownMenu(
     val menuShape = MaterialTheme.shapes.largeIncreased
     val borderColor = AppTheme.colorScheme.outlineVariant
     val isDark = AppTheme.isDark
+    val isEInkMode = LocalEInkMode.current.enabled
     Box(
       modifier =
         modifier
@@ -140,7 +146,7 @@ internal fun DropdownMenu(
         shape = menuShape,
         color = AppTheme.colorScheme.surfaceContainerLow,
         tonalElevation = ElevationTokens.Level0,
-        shadowElevation = ElevationTokens.Level2,
+        shadowElevation = if (isEInkMode) ElevationTokens.Level0 else ElevationTokens.Level2,
       ) {
         Column(
           modifier =
@@ -171,12 +177,14 @@ internal fun DropdownMenuItem(
   enabled: Boolean = true,
   selected: Boolean = false,
 ) {
+  val isEInkMode = LocalEInkMode.current.enabled
   Row(
     modifier =
       modifier
         .clickable(onClickLabel = contentDescription, enabled = enabled, onClick = onClick)
         .padding(vertical = 12.dp, horizontal = 20.dp)
-        .fillMaxWidth()
+        .fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
     val translucentStyle = LocalTranslucentStyles.current
     val contentColor =
@@ -200,16 +208,26 @@ internal fun DropdownMenuItem(
     }
 
     CompositionLocalProvider(LocalContentColor provides contentColor) {
-      Text(text = text, style = MaterialTheme.typography.bodyMedium)
+      Text(
+        text = text,
+        style =
+          if (isEInkMode && selected) {
+            MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+          } else {
+            MaterialTheme.typography.bodyMedium
+          },
+      )
     }
 
-    if (trailingIcon != null) {
+    val resolvedTrailingIcon =
+      trailingIcon ?: if (isEInkMode && selected) TwineIcons.Check else null
+    if (resolvedTrailingIcon != null) {
       Spacer(Modifier.weight(1f))
 
       CompositionLocalProvider(LocalContentColor provides contentColor) {
         Icon(
           modifier = Modifier.padding(start = 12.dp).size(20.dp),
-          imageVector = trailingIcon,
+          imageVector = resolvedTrailingIcon,
           contentDescription = null,
         )
       }

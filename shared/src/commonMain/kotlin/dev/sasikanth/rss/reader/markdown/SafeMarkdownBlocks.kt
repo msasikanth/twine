@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.annotator.AnnotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
+import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.LocalMarkdownTypography
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
 import org.intellij.markdown.IElementType
@@ -62,8 +64,21 @@ fun SafeMarkdownParagraph(
       }
     }
 
+  val focusReading = LocalFocusReading.current
+  val markdownTextColor = LocalMarkdownColors.current.text
+  val focusTailColor =
+    if (focusReading.enabled && focusReading.dimTail) {
+      markdownTextColor.copy(alpha = FOCUS_READING_TAIL_ALPHA)
+    } else {
+      Color.Unspecified
+    }
+  val displayText =
+    remember(styledText, focusReading.enabled, focusTailColor) {
+      if (focusReading.enabled) styledText.applyFocusReading(focusTailColor) else styledText
+    }
+
   SafeMarkdownText(
-    content = styledText,
+    content = displayText,
     node = node,
     modifier = modifier,
     style = style,

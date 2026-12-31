@@ -281,6 +281,24 @@ class FullArticleFetcherTest {
         )
         .fetch("https://example.com/empty-spa")
     assertIs<FullArticleUnavailableException>(emptySpaResult.exceptionOrNull())
+
+    val angularSpaResult =
+      fetcherRespondingWith(
+          body =
+            """
+            <!doctype html>
+            <html lang="en">
+              <head><title>Google Bug Hunters</title></head>
+              <body class="mat-app-background">
+                <app-root></app-root>
+                <script src="/static/app_bundle_prod.js" defer></script>
+              </body>
+            </html>
+            """
+              .trimIndent()
+        )
+        .fetch("https://bughunters.google.com/blog/example")
+    assertIs<FullArticleUnavailableException>(angularSpaResult.exceptionOrNull())
   }
 
   @Test

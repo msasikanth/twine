@@ -64,6 +64,10 @@ class SettingsRepository(
   private val hideGroupedFeedsKey = booleanPreferencesKey("pref_hide_grouped_feeds")
   private val appThemeModeKey = stringPreferencesKey("pref_app_theme_mode_v2")
   private val useAmoledKey = booleanPreferencesKey("use_amoled")
+  private val eInkModeEnabledKey = booleanPreferencesKey("pref_e_ink_mode_enabled")
+  private val eInkHalftoneImagesEnabledKey =
+    booleanPreferencesKey("pref_e_ink_halftone_images_enabled")
+  private val eInkHalftoneStyleKey = stringPreferencesKey("pref_e_ink_halftone_style")
   private val enableAutoSyncKey = booleanPreferencesKey("enable_auto_sync")
   private val syncOnAppLaunchKey = booleanPreferencesKey("sync_on_app_launch")
   private val showFeedFavIconKey = booleanPreferencesKey("show_feed_fav_icon")
@@ -79,6 +83,7 @@ class SettingsRepository(
   private val readerFontScaleFactorKey = floatPreferencesKey("reader_font_scale")
   private val readerLineHeightScaleFactorKey = floatPreferencesKey("reader_line_height_scale")
   private val readerFontStyleKey = stringPreferencesKey("reader_font_style")
+  private val readerFocusReadingKey = booleanPreferencesKey("reader_focus_reading")
   private val appFontStyleKey = stringPreferencesKey("app_font_style")
   private val appFontScaleFactorKey = floatPreferencesKey("app_font_scale")
   private val themeVariantKey = stringPreferencesKey("pref_theme_variant")
@@ -175,6 +180,26 @@ class SettingsRepository(
   val useAmoled: Flow<Boolean> =
     dataStore.data.map { preferences -> preferences[useAmoledKey] ?: false }.distinctUntilChanged()
 
+  val eInkModeEnabled: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[eInkModeEnabledKey] ?: false }
+      .distinctUntilChanged()
+
+  val eInkHalftoneStyle: Flow<EInkHalftoneStyle> =
+    dataStore.data
+      .map { preferences ->
+        val rawStyle = preferences[eInkHalftoneStyleKey]
+        if (!rawStyle.isNullOrBlank()) {
+          runCatching { EInkHalftoneStyle.valueOf(rawStyle) }
+            .getOrDefault(EInkHalftoneStyle.Monochrome)
+        } else if (preferences[eInkHalftoneImagesEnabledKey] == false) {
+          EInkHalftoneStyle.Off
+        } else {
+          EInkHalftoneStyle.Monochrome
+        }
+      }
+      .distinctUntilChanged()
+
   val isOnboardingDone: Flow<Boolean> =
     dataStore.data
       .map { preferences -> preferences[isOnboardingDoneKey] ?: false }
@@ -252,6 +277,11 @@ class SettingsRepository(
   val readerFontStyle: Flow<AppFont?> =
     dataStore.data
       .map { preferences -> mapToReaderFont(preferences[readerFontStyleKey]) }
+      .distinctUntilChanged()
+
+  val readerFocusReading: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[readerFocusReadingKey] ?: false }
       .distinctUntilChanged()
 
   val appFontStyle: Flow<AppFont> =
@@ -463,6 +493,17 @@ class SettingsRepository(
     dataStore.edit { preferences -> preferences[useAmoledKey] = value }
   }
 
+  suspend fun toggleEInkMode(value: Boolean) {
+    dataStore.edit { preferences -> preferences[eInkModeEnabledKey] = value }
+  }
+
+  suspend fun updateEInkHalftoneStyle(value: EInkHalftoneStyle) {
+    dataStore.edit { preferences ->
+      preferences[eInkHalftoneStyleKey] = value.name
+      preferences.remove(eInkHalftoneImagesEnabledKey)
+    }
+  }
+
   suspend fun completeOnboarding() {
     dataStore.edit { preferences ->
       preferences[isOnboardingDoneKey] = true
@@ -530,6 +571,10 @@ class SettingsRepository(
         preferences[readerFontStyleKey] = value.name
       }
     }
+  }
+
+  suspend fun toggleReaderFocusReading(value: Boolean) {
+    dataStore.edit { preferences -> preferences[readerFocusReadingKey] = value }
   }
 
   suspend fun updateAppFont(value: AppFont) {
@@ -886,6 +931,12 @@ enum class HomeViewMode {
   Default,
   Simple,
   Compact,
+}
+
+enum class EInkHalftoneStyle {
+  Off,
+  Monochrome,
+  ColorPrint,
 }
 
 const val APP_FONT_SCALE_MIN = 0.8f

@@ -17,7 +17,9 @@
 
 package dev.sasikanth.rss.reader.markdown
 
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.BasicText
@@ -133,9 +135,26 @@ fun SafeMarkdownText(
   node: ASTNode,
   modifier: Modifier = Modifier,
   style: TextStyle = LocalMarkdownTypography.current.text,
+  applyFocusReading: Boolean = false,
 ) {
   val annotated = remember(content) { AnnotatedString(content) }
-  SafeMarkdownText(annotated, node, modifier, style, sourceContent = content)
+  val focusReading = LocalFocusReading.current
+  val markdownTextColor = LocalMarkdownColors.current.text
+  val focusTailColor =
+    if (applyFocusReading && focusReading.enabled && focusReading.dimTail) {
+      markdownTextColor.copy(alpha = FOCUS_READING_TAIL_ALPHA)
+    } else {
+      Color.Unspecified
+    }
+  val displayText =
+    remember(annotated, applyFocusReading, focusReading.enabled, focusTailColor) {
+      if (applyFocusReading && focusReading.enabled) {
+        annotated.applyFocusReading(focusTailColor)
+      } else {
+        annotated
+      }
+    }
+  SafeMarkdownText(displayText, node, modifier, style, sourceContent = content)
 }
 
 @Composable
@@ -832,17 +851,20 @@ private fun MeasuredHighlightBasicText(
         .pointerInput(text, userHighlights, highlightsPresentation) {
           val presentation = highlightsPresentation ?: return@pointerInput
           if (userHighlights.isEmpty()) return@pointerInput
-          detectTapGestures { tapOffset ->
-            if (presentation.hasActiveSelection()) return@detectTapGestures
-            val layout = textLayoutResult ?: return@detectTapGestures
-            if (text.isEmpty()) return@detectTapGestures
-            val charOffset = layout.getOffsetForPosition(tapOffset)
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+            if (up.isConsumed) return@awaitEachGesture
+            if (presentation.hasActiveSelection()) return@awaitEachGesture
+            val layout = textLayoutResult ?: return@awaitEachGesture
+            if (text.isEmpty()) return@awaitEachGesture
+            val charOffset = layout.getOffsetForPosition(up.position)
             if (text.getLinkAnnotations(charOffset, charOffset).isNotEmpty()) {
-              return@detectTapGestures
+              return@awaitEachGesture
             }
             val hitSpan =
-              userHighlights.firstOrNull { charOffset in it.range } ?: return@detectTapGestures
-            val coords = layoutCoords?.takeIf { it.isAttached } ?: return@detectTapGestures
+              userHighlights.firstOrNull { charOffset in it.range } ?: return@awaitEachGesture
+            val coords = layoutCoords?.takeIf { it.isAttached } ?: return@awaitEachGesture
             val safeStart = hitSpan.range.first.coerceIn(0, text.length - 1)
             val safeEnd = hitSpan.range.last.coerceIn(safeStart, text.length - 1)
             val startBox = layout.getBoundingBox(safeStart)
@@ -855,6 +877,8 @@ private fun MeasuredHighlightBasicText(
                 right = originInRoot.x + maxOf(startBox.right, endBox.right),
                 bottom = originInRoot.y + maxOf(startBox.bottom, endBox.bottom),
               )
+            up.consume()
+            down.consume()
             presentation.onHighlightClick(hitSpan.highlightId, rect)
           }
         }

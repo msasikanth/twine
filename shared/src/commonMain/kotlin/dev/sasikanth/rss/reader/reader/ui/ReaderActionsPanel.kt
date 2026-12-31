@@ -19,6 +19,8 @@ package dev.sasikanth.rss.reader.reader.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.tween
@@ -98,11 +100,13 @@ import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalAppColorScheme
 import dev.sasikanth.rss.reader.ui.LocalAppFont
 import dev.sasikanth.rss.reader.ui.LocalDynamicColorState
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalIsDarkTheme
 import dev.sasikanth.rss.reader.ui.LocalTranslucentStyles
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.TranslucentStyle
 import dev.sasikanth.rss.reader.ui.TranslucentStyles
+import dev.sasikanth.rss.reader.ui.eInkPressIndication
 import dev.sasikanth.rss.reader.ui.floatingBorderInnerShadow
 import dev.sasikanth.rss.reader.ui.floatingBorderOuterShadow
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
@@ -232,22 +236,27 @@ internal fun ReaderActionsPanel(
           modifier = Modifier.graphicsLayer { alpha = sharedPillTransition.contentAlphaProvider() },
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+          val isEInkMode = LocalEInkMode.current.enabled
           AnimatedVisibility(
             visible = showDockedStrip,
             enter =
-              fadeIn(tween(durationMillis = 180, delayMillis = 60)) +
-                expandIn(
-                  animationSpec = PanelSizeTransformSpec,
-                  expandFrom = Alignment.BottomCenter,
-                  initialSize = { fullSize -> IntSize((fullSize.width * 0.6f).roundToInt(), 0) },
-                ),
+              if (isEInkMode) EnterTransition.None
+              else
+                fadeIn(tween(durationMillis = 180, delayMillis = 60)) +
+                  expandIn(
+                    animationSpec = PanelSizeTransformSpec,
+                    expandFrom = Alignment.BottomCenter,
+                    initialSize = { fullSize -> IntSize((fullSize.width * 0.6f).roundToInt(), 0) },
+                  ),
             exit =
-              fadeOut(tween(durationMillis = 100)) +
-                shrinkOut(
-                  animationSpec = PanelSizeTransformSpec,
-                  shrinkTowards = Alignment.BottomCenter,
-                  targetSize = { fullSize -> IntSize((fullSize.width * 0.6f).roundToInt(), 0) },
-                ),
+              if (isEInkMode) ExitTransition.None
+              else
+                fadeOut(tween(durationMillis = 100)) +
+                  shrinkOut(
+                    animationSpec = PanelSizeTransformSpec,
+                    shrinkTowards = Alignment.BottomCenter,
+                    targetSize = { fullSize -> IntSize((fullSize.width * 0.6f).roundToInt(), 0) },
+                  ),
           ) {
             DockedNowPlayingStrip(
               coverUrl = activeAudio.coverUrl,
@@ -274,20 +283,24 @@ internal fun ReaderActionsPanel(
             contentAlignment = Alignment.BottomCenter,
             targetState = panelContent,
             transitionSpec = {
-              val isPlayerToSleepTimer =
-                (initialState is ReaderPanelContent.Player &&
-                  targetState is ReaderPanelContent.SleepTimer) ||
-                  (initialState is ReaderPanelContent.SleepTimer &&
-                    targetState is ReaderPanelContent.Player)
-              if (isPlayerToSleepTimer) {
-                horizontalStepTransform(
-                  forward = targetState is ReaderPanelContent.SleepTimer,
-                  isRtl = isRtl,
-                )
+              if (isEInkMode) {
+                EnterTransition.None togetherWith ExitTransition.None
               } else {
-                fadeIn(tween(durationMillis = 200, delayMillis = 50)) togetherWith
-                  fadeOut(FloatingExitEffectSpec) using
-                  SizeTransform(clip = true) { _, _ -> PanelSizeTransformSpec }
+                val isPlayerToSleepTimer =
+                  (initialState is ReaderPanelContent.Player &&
+                    targetState is ReaderPanelContent.SleepTimer) ||
+                    (initialState is ReaderPanelContent.SleepTimer &&
+                      targetState is ReaderPanelContent.Player)
+                if (isPlayerToSleepTimer) {
+                  horizontalStepTransform(
+                    forward = targetState is ReaderPanelContent.SleepTimer,
+                    isRtl = isRtl,
+                  )
+                } else {
+                  fadeIn(tween(durationMillis = 200, delayMillis = 50)) togetherWith
+                    fadeOut(FloatingExitEffectSpec) using
+                    SizeTransform(clip = true) { _, _ -> PanelSizeTransformSpec }
+                }
               }
             },
           ) { targetState ->
@@ -470,32 +483,56 @@ private fun ReaderActionsPanelTheme(
       amoledColorScheme
     }
 
+  val isEInkMode = LocalEInkMode.current.enabled
   val localTranslucentStyles =
-    remember(colorScheme) {
-      TranslucentStyles(
-        default =
-          TranslucentStyle(
-            backgroundGetter = { colorScheme.onSurface.copy(alpha = 0.08f) },
-            foregroundGetter = { colorScheme.onSurface },
-            outlineGetter = { colorScheme.onSurface.copy(alpha = 0.16f) },
-          ),
-        prominent =
-          TranslucentStyle(
-            backgroundGetter = { colorScheme.onSurface.copy(alpha = 0.16f) },
-            foregroundGetter = { colorScheme.onSurface },
-            outlineGetter = { colorScheme.onSurface.copy(alpha = 0.16f) },
-          ),
-      )
+    remember(colorScheme, isEInkMode) {
+      if (isEInkMode) {
+        TranslucentStyles(
+          default =
+            TranslucentStyle(
+              backgroundGetter = { colorScheme.surface },
+              foregroundGetter = { colorScheme.onSurface },
+              outlineGetter = { colorScheme.outline },
+            ),
+          prominent =
+            TranslucentStyle(
+              backgroundGetter = { colorScheme.surfaceContainerHigh },
+              foregroundGetter = { colorScheme.onSurface },
+              outlineGetter = { colorScheme.outline },
+            ),
+        )
+      } else {
+        TranslucentStyles(
+          default =
+            TranslucentStyle(
+              backgroundGetter = { colorScheme.onSurface.copy(alpha = 0.08f) },
+              foregroundGetter = { colorScheme.onSurface },
+              outlineGetter = { colorScheme.onSurface.copy(alpha = 0.16f) },
+            ),
+          prominent =
+            TranslucentStyle(
+              backgroundGetter = { colorScheme.onSurface.copy(alpha = 0.16f) },
+              foregroundGetter = { colorScheme.onSurface },
+              outlineGetter = { colorScheme.onSurface.copy(alpha = 0.16f) },
+            ),
+        )
+      }
     }
 
   @Suppress("DEPRECATION")
   val rippleConfiguration =
-    remember(colorScheme.settledSecondary) {
-      RippleConfiguration(color = colorScheme.settledSecondary)
+    remember(colorScheme.settledSecondary, isEInkMode) {
+      if (isEInkMode) null else RippleConfiguration(color = colorScheme.settledSecondary)
     }
 
   val softPressIndication =
-    remember(colorScheme) { twineSoftPressIndication(color = { colorScheme.secondary }) }
+    remember(colorScheme, isEInkMode) {
+      if (isEInkMode) {
+        eInkPressIndication(color = { colorScheme.onSurface })
+      } else {
+        twineSoftPressIndication(color = { colorScheme.secondary })
+      }
+    }
 
   val panelFontFamily = LocalAppFont.current.toFontFamily()
   val panelTypography = remember(panelFontFamily) { typography(panelFontFamily) }

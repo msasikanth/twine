@@ -43,6 +43,8 @@ sealed interface ReaderEvent {
 
   data class UpdateFontLineHeightFactor(val fontLineHeightFactor: Float) : ReaderEvent
 
+  data class ToggleFocusReading(val enabled: Boolean) : ReaderEvent
+
   data object MarkOpenPaywallDone : ReaderEvent
 
   data object OnInitialTransitionSettled : ReaderEvent

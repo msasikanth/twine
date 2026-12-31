@@ -18,6 +18,8 @@
 package dev.sasikanth.rss.reader.home.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import dev.sasikanth.rss.reader.app.LocalIsFloatingPane
 import dev.sasikanth.rss.reader.components.AlertDialog
@@ -52,6 +55,7 @@ import dev.sasikanth.rss.reader.platform.LocalLinkHandler
 import dev.sasikanth.rss.reader.resources.icons.Platform
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.verticalAlphaEdgeFade
 import kotlinx.collections.immutable.ImmutableList
@@ -84,9 +88,15 @@ internal fun HomeFeedBody(
   val linkHandler = LocalLinkHandler.current
   val coroutineScope = rememberCoroutineScope()
 
+  val isEInkMode = LocalEInkMode.current.enabled
   val hasNoContent by
     remember(featuredPosts, posts) {
-      computedStateOf { featuredPosts.isEmpty() && (posts?.itemCount ?: 0) == 0 }
+      computedStateOf {
+        featuredPosts.isEmpty() &&
+          posts != null &&
+          posts.itemCount == 0 &&
+          posts.loadState.refresh is LoadState.NotLoading
+      }
     }
   val hasActiveExits =
     listContext.exitController.hasActiveExits ||
@@ -219,8 +229,9 @@ internal fun HomeFeedBody(
 
       AnimatedVisibility(
         visible = showEmptyState,
-        enter = lightEnterVertical(),
-        exit = fadeOut(animationSpec = FloatingExitEffectSpec),
+        enter = if (isEInkMode) EnterTransition.None else lightEnterVertical(),
+        exit =
+          if (isEInkMode) ExitTransition.None else fadeOut(animationSpec = FloatingExitEffectSpec),
         modifier = Modifier.fillMaxSize(),
       ) {
         NoNewPosts()

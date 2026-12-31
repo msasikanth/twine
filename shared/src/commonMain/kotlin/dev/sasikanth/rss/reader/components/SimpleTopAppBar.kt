@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.resources.icons.ArrowBack
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonGoBack
@@ -48,6 +49,9 @@ fun SimpleTopAppBar(
   navigationIconLabel: String? = null,
   showNavigationIcon: Boolean = true,
 ) {
+  val isEInkMode = LocalEInkMode.current.enabled
+  val containerColor = if (isEInkMode) AppTheme.colorScheme.backdrop else Color.Transparent
+
   TopAppBar(
     modifier = modifier,
     title = {
@@ -73,8 +77,8 @@ fun SimpleTopAppBar(
     scrollBehavior = behavior,
     colors =
       TopAppBarDefaults.topAppBarColors(
-        containerColor = Color.Transparent,
-        scrolledContainerColor = Color.Transparent,
+        containerColor = containerColor,
+        scrolledContainerColor = containerColor,
         navigationIconContentColor = AppTheme.colorScheme.onSurface,
         titleContentColor = AppTheme.colorScheme.onSurface,
         actionIconContentColor = AppTheme.colorScheme.onSurface,

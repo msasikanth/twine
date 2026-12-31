@@ -97,6 +97,7 @@ import dev.sasikanth.rss.reader.resources.icons.Website
 import dev.sasikanth.rss.reader.share.LocalShareHandler
 import dev.sasikanth.rss.reader.share.ShareResult
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.PostItemBookmarkScaleSpec
 import dev.sasikanth.rss.reader.ui.PostItemUnreadDotSpec
 import dev.sasikanth.rss.reader.ui.buildSmoothRectPath
@@ -384,13 +385,14 @@ internal fun PostActions(
         actionLabels?.bookmark ?: stringResource(Res.string.bookmark)
       }
 
+    val isEInkMode = LocalEInkMode.current.enabled
     val bookmarkScale = remember(postLink) { mutableFloatStateOf(1f) }
     val bookmarkTracker = remember(postLink) { BookmarkPulseTracker(postBookmarked) }
     if (bookmarkTracker.lastBookmarked != postBookmarked) {
       bookmarkTracker.hasChanged = true
       bookmarkTracker.lastBookmarked = postBookmarked
     }
-    if (bookmarkTracker.hasChanged) {
+    if (bookmarkTracker.hasChanged && !isEInkMode) {
       LaunchedEffect(postLink, postBookmarked) {
         val anim = Animatable(1f)
         anim.animateTo(

@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.TextSelectionColors
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -79,6 +78,7 @@ import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.model.markdownPadding
+import dev.sasikanth.rss.reader.components.TwineLinearLoadingIndicator
 import dev.sasikanth.rss.reader.core.model.local.HighlightColor
 import dev.sasikanth.rss.reader.core.model.local.PostHighlight
 import dev.sasikanth.rss.reader.markdown.ActiveSpeechHighlight
@@ -493,7 +493,7 @@ internal fun ReaderProgressIndicator(modifier: Modifier = Modifier) {
     modifier = modifier.fillMaxWidth().padding(vertical = 16.dp),
     contentAlignment = Alignment.Center,
   ) {
-    LinearProgressIndicator(
+    TwineLinearLoadingIndicator(
       trackColor = AppTheme.colorScheme.surfaceContainerLow,
       color = AppTheme.colorScheme.primary,
     )

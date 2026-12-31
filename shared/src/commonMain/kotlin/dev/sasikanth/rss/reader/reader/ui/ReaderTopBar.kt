@@ -18,6 +18,8 @@
 package dev.sasikanth.rss.reader.reader.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,6 +68,7 @@ import dev.sasikanth.rss.reader.resources.icons.Search
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.rememberReaderTopBarOverlayModifier
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -96,13 +99,18 @@ internal fun ReaderTopBar(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val isEInkMode = LocalEInkMode.current.enabled
   val coroutineScope = rememberCoroutineScope()
 
   AnimatedContent(
     targetState = findState.isOpen,
     modifier = modifier,
     transitionSpec = {
-      fadeIn(tween(durationMillis = 150)) togetherWith fadeOut(tween(durationMillis = 120))
+      if (isEInkMode) {
+        EnterTransition.None togetherWith ExitTransition.None
+      } else {
+        fadeIn(tween(durationMillis = 150)) togetherWith fadeOut(tween(durationMillis = 120))
+      }
     },
     label = "readerTopBar",
   ) { findActive ->
@@ -139,8 +147,8 @@ internal fun ReaderTopBar(
         expandedHeight = 72.dp,
         colors =
           TopAppBarDefaults.topAppBarColors(
-            containerColor = Color.Transparent,
-            scrolledContainerColor = Color.Transparent,
+            containerColor = if (isEInkMode) colorScheme.backdrop else Color.Transparent,
+            scrolledContainerColor = if (isEInkMode) colorScheme.backdrop else Color.Transparent,
           ),
         navigationIcon = {
           when (navIcon) {
@@ -168,14 +176,23 @@ internal fun ReaderTopBar(
             totalPageCount = totalPageCount,
             onPreviousClick = {
               coroutineScope.launch {
-                pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                val target = (pagerState.currentPage - 1).coerceAtLeast(0)
+                if (isEInkMode) {
+                  pagerState.scrollToPage(target)
+                } else {
+                  pagerState.animateScrollToPage(target)
+                }
               }
             },
             onNextClick = {
               coroutineScope.launch {
-                pagerState.animateScrollToPage(
+                val target =
                   (pagerState.currentPage + 1).coerceAtMost((totalPageCount - 1).coerceAtLeast(0))
-                )
+                if (isEInkMode) {
+                  pagerState.scrollToPage(target)
+                } else {
+                  pagerState.animateScrollToPage(target)
+                }
               }
             },
           )

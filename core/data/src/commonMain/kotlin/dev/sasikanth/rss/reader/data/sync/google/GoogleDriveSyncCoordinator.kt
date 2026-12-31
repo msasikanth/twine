@@ -16,11 +16,11 @@
  */
 package dev.sasikanth.rss.reader.data.sync.google
 
+import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.sync.FileCloudSyncService
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
-import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.sync.local.LocalSyncCoordinator
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import kotlin.coroutines.cancellation.CancellationException
@@ -48,16 +48,11 @@ class GoogleDriveSyncCoordinator(
 
   override suspend fun pull(isManual: Boolean): Boolean =
     syncMutex.withLock {
-      val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
       _syncState.value = SyncState.InProgress(0f)
       try {
+        val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
         val syncResult =
-          try {
-            fileCloudSyncService.sync(googleDriveSyncProvider, updateLastSyncedAt = false)
-          } catch (e: OAuthSessionExpiredException) {
-            _syncState.value = SyncState.Error(e)
-            return@withLock false
-          }
+          fileCloudSyncService.sync(googleDriveSyncProvider, updateLastSyncedAt = false)
         _syncState.value = SyncState.InProgress(0.5f)
         val localResult = localSyncCoordinator.pull(isManual)
         if (!hasLastRefreshedAt && (syncResult || localResult)) {
@@ -71,14 +66,18 @@ class GoogleDriveSyncCoordinator(
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Google Drive pull failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 
   override suspend fun pullBackground(): Boolean =
     syncMutex.withLock {
-      val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
       _syncState.value = SyncState.InProgress(0f)
       try {
+        val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
         val localResult = localSyncCoordinator.pullBackground()
         if (!hasLastRefreshedAt && localResult) {
           refreshPolicy.updateLastRefreshedAt()
@@ -90,6 +89,10 @@ class GoogleDriveSyncCoordinator(
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Google Drive background pull failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 
@@ -104,6 +107,10 @@ class GoogleDriveSyncCoordinator(
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Google Drive feeds pull failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 
@@ -118,6 +125,10 @@ class GoogleDriveSyncCoordinator(
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Google Drive feed pull failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 
@@ -125,19 +136,17 @@ class GoogleDriveSyncCoordinator(
     syncMutex.withLock {
       _syncState.value = SyncState.InProgress(0f)
       try {
-        val result =
-          try {
-            fileCloudSyncService.sync(googleDriveSyncProvider, updateLastSyncedAt = false)
-          } catch (e: OAuthSessionExpiredException) {
-            _syncState.value = SyncState.Error(e)
-            return@withLock false
-          }
+        val result = fileCloudSyncService.sync(googleDriveSyncProvider, updateLastSyncedAt = false)
         _syncState.value =
           if (result) SyncState.Complete else SyncState.Error(Exception("Google Drive sync failed"))
         result
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Google Drive push failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 }

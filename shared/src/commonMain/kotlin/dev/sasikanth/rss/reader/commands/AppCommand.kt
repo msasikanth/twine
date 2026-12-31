@@ -52,6 +52,10 @@ sealed interface AppCommand {
 
   data object CycleThemeMode : AppCommand
 
+  data object ToggleEInkMode : AppCommand
+
+  data object ToggleFocusReading : AppCommand
+
   data object ToggleAudioPlayback : AppCommand
 
   data object SeekAudioBackward : AppCommand

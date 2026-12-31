@@ -80,6 +80,7 @@ import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_END
 import dev.sasikanth.rss.reader.data.utils.SEARCH_SNIPPET_HIGHLIGHT_START
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.PostItemHighlightAlphaSpec
 import dev.sasikanth.rss.reader.ui.PostItemReadAlphaSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
@@ -101,7 +102,12 @@ internal fun rememberLazyAnimatedFloat(
   targetValue: Float,
   animationSpec: AnimationSpec<Float> = PostItemReadAlphaSpec,
 ): State<Float> {
+  val isEInkMode = LocalEInkMode.current.enabled
   val state = remember(key) { mutableFloatStateOf(targetValue) }
+  if (isEInkMode) {
+    state.floatValue = targetValue
+    return state
+  }
   val tracker = remember(key) { LazyFloatAnimTracker(targetValue) }
   if (tracker.lastTarget != targetValue) {
     tracker.hasChanged = true

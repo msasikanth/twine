@@ -205,6 +205,14 @@ internal fun AppCommandAndShortcutsEffect(
         actions.cycleThemeMode()
         true
       }
+      AppCommand.ToggleEInkMode -> {
+        actions.toggleEInkMode()
+        true
+      }
+      AppCommand.ToggleFocusReading -> {
+        actions.toggleFocusReading()
+        true
+      }
       AppCommand.ToggleAudioPlayback -> {
         val state = audioPlayer.playbackState.value
         if (state.playingPostId == null) {
@@ -392,6 +400,8 @@ internal data class AppCommandActions(
   val toggleInlineSideNavigation: () -> Unit,
   val collapseReaderPane: () -> Unit,
   val cycleThemeMode: () -> Unit,
+  val toggleEInkMode: () -> Unit,
+  val toggleFocusReading: () -> Unit,
   val seekAudio: (forward: Boolean) -> Unit,
   val openCurrentlyPlaying: () -> Unit,
   val navigateToReader: (ReaderScreenArgs) -> Unit,

@@ -21,6 +21,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,12 +56,14 @@ import coil3.request.crossfade
 import coil3.size.Size as CoilSize
 import dev.sasikanth.rss.reader.components.image.FeedIcon
 import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
+import dev.sasikanth.rss.reader.components.shaders.rememberEInkHalftoneEffect
 import dev.sasikanth.rss.reader.home.ui.postListImageMemoryCacheKey
 import dev.sasikanth.rss.reader.reader.ui.ImageClickEvent
 import dev.sasikanth.rss.reader.ui.AnimatedRoundedRectShape
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
 import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
@@ -83,6 +86,8 @@ internal fun PodcastArtworkHero(
   onImageClick: ((ImageClickEvent) -> Unit)? = null,
 ) {
   val colorScheme = AppTheme.colorScheme
+  val isEInkMode = LocalEInkMode.current.enabled
+  val halftoneEffect = rememberEInkHalftoneEffect()
   val shouldBlockImage = LocalBlockImage.current
   val context = LocalPlatformContext.current
   var isHighResLoaded by remember(artworkUrl) { mutableStateOf(false) }
@@ -112,7 +117,7 @@ internal fun PodcastArtworkHero(
   val artworkAlpha by
     animateFloatAsState(
       targetValue = if (showArtwork) 1f else 0f,
-      animationSpec = tween(durationMillis = 220),
+      animationSpec = if (isEInkMode) snap() else tween(durationMillis = 220),
       label = "podcastHeroArtworkAlpha",
     )
   val sharedElementKey =
@@ -213,8 +218,9 @@ internal fun PodcastArtworkHero(
     suppressDecoration || (isMatchingImageViewer && sharedTransitionScope.isTransitionActive)
   val shadowAlpha by
     animateFloatAsState(
-      targetValue = if (shouldSuppressDecoration) 0f else 1f,
-      animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+      targetValue = if (isEInkMode || shouldSuppressDecoration) 0f else 1f,
+      animationSpec =
+        if (isEInkMode) snap() else tween(durationMillis = 220, easing = FastOutSlowInEasing),
       label = "podcastArtworkShadowAlpha",
     )
 
@@ -276,7 +282,11 @@ internal fun PodcastArtworkHero(
         model = model,
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = artworkAlpha },
+        modifier =
+          Modifier.fillMaxSize().graphicsLayer {
+            alpha = artworkAlpha
+            renderEffect = halftoneEffect.renderEffect
+          },
         onState = { state ->
           when (state) {
             is AsyncImagePainter.State.Success -> {

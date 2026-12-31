@@ -47,10 +47,13 @@ import coil3.request.crossfade
 import coil3.size.Dimension
 import coil3.size.Size as CoilSize
 import dev.sasikanth.rss.reader.components.image.resolveCachedImageMemoryKey
+import dev.sasikanth.rss.reader.components.shaders.eInkHalftone
+import dev.sasikanth.rss.reader.components.shaders.rememberEInkHalftoneEffect
 import dev.sasikanth.rss.reader.ui.AnimatedRoundedRectShape
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.ImageViewerBoundsTransform
 import dev.sasikanth.rss.reader.ui.ImageViewerCornerRadiusSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalNavAnimatedContentScopeOrNull
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.LocalSharedTransitionScope
@@ -98,13 +101,15 @@ fun FeaturedImage(
 
     val context = LocalPlatformContext.current
     val colorScheme = AppTheme.colorScheme
+    val isEInkMode = LocalEInkMode.current.enabled
+    val halftoneEffect = rememberEInkHalftoneEffect()
     val imageSize = if (unlockAspectRatio) UnlockedFeaturedImageSize else FeaturedCardImageSize
     val urlMayBeAnimated = remember(url) { mayBeAnimatedUrl(url) }
     var confirmedStatic by remember(url) { mutableStateOf(false) }
     val lastLoadedCacheKey = remember(url, imageSize) { MemoryCacheKeyRef() }
 
     val shouldDisableAnimation =
-      if (!urlMayBeAnimated) {
+      if (isEInkMode || !urlMayBeAnimated) {
         true
       } else if (confirmedStatic) {
         false
@@ -133,6 +138,7 @@ fun FeaturedImage(
         shouldDisableAnimation,
         memoryCacheKey,
         fallbackPlaceholderKey,
+        isEInkMode,
       ) {
         val placeholderKey = lastLoadedCacheKey.key ?: fallbackPlaceholderKey
         ImageRequest.Builder(context)
@@ -146,7 +152,7 @@ fun FeaturedImage(
             }
             placeholderKey?.let { placeholderMemoryCacheKey(it) }
           }
-          .crossfade(placeholderKey == null)
+          .crossfade(!isEInkMode && placeholderKey == null)
           .build()
       }
 
@@ -237,7 +243,8 @@ fun FeaturedImage(
           .then(sharedElementModifier)
           .then(clipModifier)
           .drawBehind { drawRect(colorScheme.settledOnSurface.copy(alpha = 0.16f)) }
-          .then(modifier),
+          .then(modifier)
+          .eInkHalftone(halftoneEffect),
       contentDescription = null,
       contentScale = adaptiveContentScale,
       alignment = alignment,

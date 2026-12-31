@@ -16,11 +16,11 @@
  */
 package dev.sasikanth.rss.reader.data.sync.dropbox
 
+import co.touchlab.kermit.Logger
 import dev.sasikanth.rss.reader.data.refreshpolicy.RefreshPolicy
 import dev.sasikanth.rss.reader.data.sync.FileCloudSyncService
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
 import dev.sasikanth.rss.reader.data.sync.SyncState
-import dev.sasikanth.rss.reader.data.sync.auth.OAuthSessionExpiredException
 import dev.sasikanth.rss.reader.data.sync.local.LocalSyncCoordinator
 import dev.sasikanth.rss.reader.di.scopes.AppScope
 import kotlin.coroutines.cancellation.CancellationException
@@ -48,16 +48,10 @@ class DropboxSyncCoordinator(
 
   override suspend fun pull(isManual: Boolean): Boolean =
     syncMutex.withLock {
-      val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
       _syncState.value = SyncState.InProgress(0f)
       try {
-        val syncResult =
-          try {
-            fileCloudSyncService.sync(dropboxSyncProvider, updateLastSyncedAt = false)
-          } catch (e: OAuthSessionExpiredException) {
-            _syncState.value = SyncState.Error(e)
-            return@withLock false
-          }
+        val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
+        val syncResult = fileCloudSyncService.sync(dropboxSyncProvider, updateLastSyncedAt = false)
         _syncState.value = SyncState.InProgress(0.5f)
         val localResult = localSyncCoordinator.pull(isManual)
         if (!hasLastRefreshedAt && (syncResult || localResult)) {
@@ -70,14 +64,18 @@ class DropboxSyncCoordinator(
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Dropbox pull failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 
   override suspend fun pullBackground(): Boolean =
     syncMutex.withLock {
-      val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
       _syncState.value = SyncState.InProgress(0f)
       try {
+        val hasLastRefreshedAt = refreshPolicy.hasLastRefreshedAt()
         val localResult = localSyncCoordinator.pullBackground()
         if (!hasLastRefreshedAt && localResult) {
           refreshPolicy.updateLastRefreshedAt()
@@ -88,6 +86,10 @@ class DropboxSyncCoordinator(
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Dropbox background pull failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 
@@ -102,6 +104,10 @@ class DropboxSyncCoordinator(
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Dropbox feeds pull failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 
@@ -116,6 +122,10 @@ class DropboxSyncCoordinator(
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Dropbox feed pull failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 
@@ -123,19 +133,17 @@ class DropboxSyncCoordinator(
     syncMutex.withLock {
       _syncState.value = SyncState.InProgress(0f)
       try {
-        val result =
-          try {
-            fileCloudSyncService.sync(dropboxSyncProvider, updateLastSyncedAt = false)
-          } catch (e: OAuthSessionExpiredException) {
-            _syncState.value = SyncState.Error(e)
-            return@withLock false
-          }
+        val result = fileCloudSyncService.sync(dropboxSyncProvider, updateLastSyncedAt = false)
         _syncState.value =
           if (result) SyncState.Complete else SyncState.Error(Exception("Dropbox sync failed"))
         result
       } catch (e: CancellationException) {
         _syncState.value = SyncState.Idle
         throw e
+      } catch (e: Exception) {
+        Logger.e(e) { "Dropbox push failed" }
+        _syncState.value = SyncState.Error(e)
+        false
       }
     }
 }

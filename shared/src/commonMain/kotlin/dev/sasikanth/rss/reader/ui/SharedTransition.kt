@@ -281,6 +281,7 @@ internal data class ReaderInitialAppearance(
   val readerFont: AppFont?,
   val fontScaleFactor: Float,
   val lineHeightScaleFactor: Float,
+  val focusReadingEnabled: Boolean = false,
 )
 
 @Immutable

@@ -18,6 +18,7 @@
 package dev.sasikanth.rss.reader.media.tts
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
@@ -41,7 +42,7 @@ class SherpaAndroidEngineFactoryImpl : AndroidSherpaEngineFactory {
         unicodeIndexer = File(modelDir, "unicode_indexer.bin").absolutePath,
         voiceStyle = File(modelDir, "voice.bin").absolutePath,
       )
-    val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+    val numThreads = resolveAndroidTtsThreadCount()
     val modelConfig =
       OfflineTtsModelConfig(
         supertonic = supertonicConfig,
@@ -58,6 +59,8 @@ class SherpaAndroidEngineFactoryImpl : AndroidSherpaEngineFactory {
 
 private class SherpaAndroidEngineImpl(private val tts: OfflineTts) : AndroidSherpaEngine {
 
+  private val stepController = AdaptiveTtsStepController()
+
   override fun synthesize(
     text: String,
     voiceId: Int,
@@ -73,10 +76,11 @@ private class SherpaAndroidEngineImpl(private val tts: OfflineTts) : AndroidSher
             ArticleTtsModelSpec.MIN_SPEECH_SPEED,
             ArticleTtsModelSpec.MAX_SPEECH_SPEED,
           ),
-        numSteps = ArticleTtsModelSpec.DEFAULT_NUM_STEPS,
+        numSteps = stepController.currentNumSteps(),
         extra = mapOf("lang" to "na", "silence_duration" to "0.2"),
       )
 
+    val startElapsedMs = SystemClock.elapsedRealtime()
     val audio =
       try {
         tts.generateWithConfigAndCallback(text, genConfig) { _ -> if (shouldContinue()) 1 else 0 }
@@ -84,11 +88,18 @@ private class SherpaAndroidEngineImpl(private val tts: OfflineTts) : AndroidSher
         Log.e(TAG, "Failed to synthesize speech segment", e)
         return null
       }
+    val synthElapsedMs = SystemClock.elapsedRealtime() - startElapsedMs
 
     if (!shouldContinue()) return null
     val samples = audio.samples
     if (samples.isEmpty()) return null
-    return SynthesizedSpeech(pcm16Le = floatsToPcm16Le(samples), sampleRate = audio.sampleRate)
+    val pcm16Le = floatsToPcm16Le(samples)
+    val audioDurationMs = SpeechTimeline.pcm16MonoDurationMs(pcm16Le.size, audio.sampleRate)
+    stepController.recordSynthesis(
+      synthElapsedMs = synthElapsedMs,
+      audioDurationMs = audioDurationMs,
+    )
+    return SynthesizedSpeech(pcm16Le = pcm16Le, sampleRate = audio.sampleRate)
   }
 
   override fun release() {

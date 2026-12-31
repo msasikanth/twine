@@ -18,6 +18,8 @@
 package dev.sasikanth.rss.reader.search.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +43,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -77,6 +78,7 @@ import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SubHeader
 import dev.sasikanth.rss.reader.components.TranslucentButton
+import dev.sasikanth.rss.reader.components.TwineLoadingIndicator
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
 import dev.sasikanth.rss.reader.components.rememberScrollbarHoverState
 import dev.sasikanth.rss.reader.components.trackScrollbarHover
@@ -107,6 +109,7 @@ import dev.sasikanth.rss.reader.search.SearchState
 import dev.sasikanth.rss.reader.search.SearchViewModel
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
 import dev.sasikanth.rss.reader.ui.lightEnterVertical
@@ -434,10 +437,12 @@ private fun SearchContent(
     },
     content = { padding ->
       val scrollbarHoverState = rememberScrollbarHoverState()
+      val isEInkMode = LocalEInkMode.current.enabled
+
       Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
         LaunchedEffect(state.activeSearch) {
           if (listState.firstVisibleItemIndex > 0) {
-            listState.animateScrollToItem(0)
+            if (isEInkMode) listState.scrollToItem(0) else listState.animateScrollToItem(0)
           }
         }
 
@@ -447,14 +452,16 @@ private fun SearchContent(
               modifier = Modifier.fillMaxSize().padding(padding),
               contentAlignment = Alignment.Center,
             ) {
-              CircularProgressIndicator(color = AppTheme.colorScheme.primary)
+              TwineLoadingIndicator(color = AppTheme.colorScheme.primary)
             }
           }
           isNoResults && !hasActiveExits -> {
             AnimatedVisibility(
               visible = showNoResultsEmpty,
-              enter = lightEnterVertical(),
-              exit = fadeOut(animationSpec = FloatingExitEffectSpec),
+              enter = if (isEInkMode) EnterTransition.None else lightEnterVertical(),
+              exit =
+                if (isEInkMode) ExitTransition.None
+                else fadeOut(animationSpec = FloatingExitEffectSpec),
               modifier = Modifier.fillMaxSize().padding(padding),
             ) {
               SearchEmptyState(
@@ -589,7 +596,7 @@ private fun SearchContent(
                 ),
               onLoadNewArticlesClick = {},
             ) {
-              listState.animateScrollToItem(0)
+              if (isEInkMode) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             }
 
             VerticalScrollbar(

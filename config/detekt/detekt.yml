@@ -22,7 +22,9 @@ Compose:
       - LocalDynamicColorState
       - LocalEdgeFadeSurfaceColor
       - LocalEdgeFadeWindowInsets
+      - LocalEInkMode
       - LocalFloatingPaneBottomBarPadding
+      - LocalFocusReading
       - LocalHasPointer
       - LocalImageDownloader
       - LocalImageSharedElementScopeKey

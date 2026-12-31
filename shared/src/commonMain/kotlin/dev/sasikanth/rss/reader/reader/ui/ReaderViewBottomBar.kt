@@ -20,11 +20,14 @@ package dev.sasikanth.rss.reader.reader.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -109,6 +112,7 @@ import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.FloatingEnterEffectSpec
 import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.floatingQuickSpring
 import dev.sasikanth.rss.reader.ui.floatingSpatialSpring
 import dev.sasikanth.rss.reader.utils.Constants
@@ -184,22 +188,32 @@ internal fun ReaderActionPill(
       ReaderPillMode.Video -> true
     }
 
+  val isEInkMode = LocalEInkMode.current.enabled
   val transition = updateTransition(isToggleActive)
   val toggleWidthState =
-    transition.animateDp(transitionSpec = { ToggleSpringSpec }) { if (it) 88.dp else 72.dp }
+    transition.animateDp(transitionSpec = { if (isEInkMode) snap() else ToggleSpringSpec }) {
+      if (it) 88.dp else 72.dp
+    }
   val toggleVerticalPaddingState =
-    transition.animateDp(transitionSpec = { ToggleSpringSpec }) { if (it) 8.dp else 12.dp }
-  val toggleProgressState = transition.animateFloat { if (it) 1f else 0f }
+    transition.animateDp(transitionSpec = { if (isEInkMode) snap() else ToggleSpringSpec }) {
+      if (it) 8.dp else 12.dp
+    }
+  val toggleProgressState =
+    transition.animateFloat(
+      transitionSpec = { if (isEInkMode) snap() else floatingQuickSpring() }
+    ) {
+      if (it) 1f else 0f
+    }
 
   val startPadding by
     animateDpAsState(
       targetValue = if (isMiniPlayer) 11.dp else 12.dp,
-      animationSpec = ToggleSpringSpec,
+      animationSpec = if (isEInkMode) snap() else ToggleSpringSpec,
     )
   val endPadding by
     animateDpAsState(
       targetValue = if (isMiniPlayer && isToggleActive) 8.dp else 12.dp,
-      animationSpec = ToggleSpringSpec,
+      animationSpec = if (isEInkMode) snap() else ToggleSpringSpec,
     )
 
   Row(
@@ -213,9 +227,13 @@ internal fun ReaderActionPill(
     AnimatedContent(
       targetState = startSlot,
       transitionSpec = {
-        fadeIn(PillContentCrossfadeSpec) togetherWith
-          fadeOut(PillContentCrossfadeSpec) using
-          SizeTransform(clip = false) { _, _ -> PillModeSizeTransform }
+        if (isEInkMode) {
+          EnterTransition.None togetherWith ExitTransition.None
+        } else {
+          fadeIn(PillContentCrossfadeSpec) togetherWith
+            fadeOut(PillContentCrossfadeSpec) using
+            SizeTransform(clip = false) { _, _ -> PillModeSizeTransform }
+        }
       },
       contentAlignment = Alignment.Center,
     ) { targetStartSlot ->
@@ -339,13 +357,20 @@ internal fun ReaderActionPill(
     AnimatedVisibility(
       visible = !isMiniPlayer,
       enter =
-        fadeIn(PillContentCrossfadeSpec) +
-          slideInHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
-          expandHorizontally(animationSpec = PillModeSizeTransform, expandFrom = Alignment.Start),
+        if (isEInkMode) EnterTransition.None
+        else
+          fadeIn(PillContentCrossfadeSpec) +
+            slideInHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
+            expandHorizontally(animationSpec = PillModeSizeTransform, expandFrom = Alignment.Start),
       exit =
-        fadeOut(FloatingExitEffectSpec) +
-          slideOutHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
-          shrinkHorizontally(animationSpec = PillModeSizeTransform, shrinkTowards = Alignment.Start),
+        if (isEInkMode) ExitTransition.None
+        else
+          fadeOut(FloatingExitEffectSpec) +
+            slideOutHorizontally(animationSpec = PillSlideSpringSpec) { it / 2 } +
+            shrinkHorizontally(
+              animationSpec = PillModeSizeTransform,
+              shrinkTowards = Alignment.Start,
+            ),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(8.dp))
@@ -417,11 +442,12 @@ internal fun DockedNowPlayingStrip(
         trackColor = colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
       )
 
+      val isEInkMode = LocalEInkMode.current.enabled
       Text(
         modifier =
           Modifier.weight(1f)
             .then(
-              if (isPlaying) {
+              if (isPlaying && !isEInkMode) {
                 Modifier.basicMarquee(iterations = Int.MAX_VALUE)
               } else {
                 Modifier

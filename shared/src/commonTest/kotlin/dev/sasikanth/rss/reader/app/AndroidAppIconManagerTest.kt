@@ -21,7 +21,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AndroidAppIconManagerTest {
 
   @Test
@@ -191,5 +197,171 @@ class AndroidAppIconManagerTest {
     assertTrue(applied)
     assertTrue(disabledAliases.contains("dev.sasikanth.rss.reader.MainActivityDarkJade"))
     assertTrue(disabledAliases.contains("dev.sasikanth.rss.reader.MainActivityClassic"))
+  }
+
+  @Test
+  fun debouncesRapidIconChangesAndAppliesOnlyLatestSelection() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val enabledAliases = mutableSetOf(MANIFEST_DEFAULT_ENABLED_ALIAS)
+    val calls = mutableListOf<Pair<String, Boolean>>()
+    val updater =
+      DebouncedAppIconUpdater(
+        scope = this,
+        ioDispatcher = dispatcher,
+        debounceDelayMs = 400L,
+        isAliasEnabled = { it in enabledAliases },
+        setAliasEnabled = { alias, enabled ->
+          calls += alias to enabled
+          if (enabled) enabledAliases += alias else enabledAliases -= alias
+        },
+      )
+
+    assertTrue(updater.setIcon(AppIcon.Amber))
+    advanceTimeBy(200L)
+    runCurrent()
+    assertTrue(calls.isEmpty())
+    assertTrue(updater.hasPendingIcon())
+
+    assertTrue(updater.setIcon(AppIcon.Coral))
+    advanceTimeBy(399L)
+    runCurrent()
+    assertTrue(calls.isEmpty())
+
+    advanceTimeBy(1L)
+    runCurrent()
+    assertFalse(updater.hasPendingIcon())
+    assertEquals(
+      listOf(
+        "dev.sasikanth.rss.reader.MainActivityCoral" to true,
+        MANIFEST_DEFAULT_ENABLED_ALIAS to false,
+      ),
+      calls,
+    )
+  }
+
+  @Test
+  fun cancelsPendingChangeWhenRevertingToActiveIconWithinDebounceWindow() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val enabledAliases = mutableSetOf(MANIFEST_DEFAULT_ENABLED_ALIAS)
+    val calls = mutableListOf<Pair<String, Boolean>>()
+    val updater =
+      DebouncedAppIconUpdater(
+        scope = this,
+        ioDispatcher = dispatcher,
+        debounceDelayMs = 400L,
+        isAliasEnabled = { it in enabledAliases },
+        setAliasEnabled = { alias, enabled -> calls += alias to enabled },
+      )
+
+    assertTrue(updater.setIcon(AppIcon.Amber))
+    assertTrue(updater.hasPendingIcon())
+
+    advanceTimeBy(150L)
+    assertTrue(updater.setIcon(AppIcon.Default))
+    assertFalse(updater.hasPendingIcon())
+
+    advanceTimeBy(500L)
+    runCurrent()
+    assertTrue(calls.isEmpty())
+  }
+
+  @Test
+  fun flushesPendingChangeImmediatelyWithoutDuplicateApplyWhenDebounceExpires() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val enabledAliases = mutableSetOf(MANIFEST_DEFAULT_ENABLED_ALIAS)
+    val calls = mutableListOf<Pair<String, Boolean>>()
+    val updater =
+      DebouncedAppIconUpdater(
+        scope = this,
+        ioDispatcher = dispatcher,
+        debounceDelayMs = 400L,
+        isAliasEnabled = { it in enabledAliases },
+        setAliasEnabled = { alias, enabled ->
+          calls += alias to enabled
+          if (enabled) enabledAliases += alias else enabledAliases -= alias
+        },
+      )
+
+    assertTrue(updater.setIcon(AppIcon.Amber))
+    advanceTimeBy(100L)
+    updater.applyPendingIcon()
+
+    assertFalse(updater.hasPendingIcon())
+    assertEquals(
+      listOf(
+        "dev.sasikanth.rss.reader.MainActivityAmber" to true,
+        MANIFEST_DEFAULT_ENABLED_ALIAS to false,
+      ),
+      calls,
+    )
+
+    advanceTimeBy(500L)
+    runCurrent()
+    assertEquals(2, calls.size)
+  }
+
+  @Test
+  fun keepsPendingIconForRetryWhenApplyFails() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val enabledAliases = mutableSetOf(MANIFEST_DEFAULT_ENABLED_ALIAS)
+    var shouldFail = true
+    val updater =
+      DebouncedAppIconUpdater(
+        scope = this,
+        ioDispatcher = dispatcher,
+        debounceDelayMs = 400L,
+        isAliasEnabled = { it in enabledAliases },
+        setAliasEnabled = { alias, enabled ->
+          if (shouldFail) error("Simulated PackageManager error")
+          if (enabled) enabledAliases += alias else enabledAliases -= alias
+        },
+      )
+
+    assertTrue(updater.setIcon(AppIcon.Amber))
+    advanceTimeBy(400L)
+    runCurrent()
+    assertTrue(updater.hasPendingIcon())
+
+    shouldFail = false
+    updater.applyPendingIcon()
+    assertFalse(updater.hasPendingIcon())
+    assertEquals(setOf("dev.sasikanth.rss.reader.MainActivityAmber"), enabledAliases)
+  }
+
+  @Test
+  fun restoreIconSchedulesSwapOnlyWhenPersistedIconDriftsFromActiveAlias() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val enabledAliases = mutableSetOf(MANIFEST_DEFAULT_ENABLED_ALIAS)
+    val calls = mutableListOf<Pair<String, Boolean>>()
+    val updater =
+      DebouncedAppIconUpdater(
+        scope = this,
+        ioDispatcher = dispatcher,
+        debounceDelayMs = 400L,
+        isAliasEnabled = { it in enabledAliases },
+        setAliasEnabled = { alias, enabled ->
+          calls += alias to enabled
+          if (enabled) enabledAliases += alias else enabledAliases -= alias
+        },
+      )
+
+    updater.restoreIcon(AppIcon.Default)
+    advanceTimeBy(500L)
+    runCurrent()
+    assertFalse(updater.hasPendingIcon())
+    assertTrue(calls.isEmpty())
+
+    updater.restoreIcon(AppIcon.Amber)
+    assertTrue(updater.hasPendingIcon())
+    advanceTimeBy(400L)
+    runCurrent()
+    assertFalse(updater.hasPendingIcon())
+    assertEquals(
+      listOf(
+        "dev.sasikanth.rss.reader.MainActivityAmber" to true,
+        MANIFEST_DEFAULT_ENABLED_ALIAS to false,
+      ),
+      calls,
+    )
   }
 }
