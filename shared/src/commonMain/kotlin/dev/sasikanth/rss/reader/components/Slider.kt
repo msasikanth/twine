@@ -42,6 +42,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.ui.AppColorScheme
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.aquaColorScheme
 import dev.sasikanth.rss.reader.ui.parchmentColorScheme
 import dev.sasikanth.rss.reader.ui.solarizedColorScheme
@@ -58,16 +59,21 @@ internal fun Slider(
 ) {
   val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
   val colorScheme = AppTheme.colorScheme
+  val isEInkMode = LocalEInkMode.current.enabled
   val sliderColors =
     SliderDefaults.colors(
       activeTrackColor = colorScheme.primary,
-      activeTickColor = colorScheme.onPrimary.copy(alpha = 0.55f),
+      activeTickColor =
+        if (isEInkMode) Color.Transparent else colorScheme.onPrimary.copy(alpha = 0.55f),
       inactiveTrackColor = colorScheme.surfaceContainerHigh,
-      inactiveTickColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+      inactiveTickColor =
+        if (isEInkMode) Color.Transparent else colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
       disabledActiveTrackColor = colorScheme.primary.copy(alpha = 0.38f),
-      disabledActiveTickColor = colorScheme.onPrimary.copy(alpha = 0.24f),
+      disabledActiveTickColor =
+        if (isEInkMode) Color.Transparent else colorScheme.onPrimary.copy(alpha = 0.24f),
       disabledInactiveTrackColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.38f),
-      disabledInactiveTickColor = colorScheme.onSurfaceVariant.copy(alpha = 0.24f),
+      disabledInactiveTickColor =
+        if (isEInkMode) Color.Transparent else colorScheme.onSurfaceVariant.copy(alpha = 0.24f),
     )
   val sliderState = rememberSliderState(value = value, steps = steps, trackRange = valueRange)
   sliderState.value = value
@@ -94,10 +100,11 @@ internal fun Slider(
 internal fun SliderThumb(modifier: Modifier = Modifier, enabled: Boolean = true) {
   val colorScheme = AppTheme.colorScheme
   val isDark = AppTheme.isDark
+  val isEInkMode = LocalEInkMode.current.enabled
   val containerColor = if (enabled) colorScheme.onPrimary else colorScheme.surfaceContainerHighest
   val innerDotColor =
     if (enabled) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.38f)
-  val shadowAlpha = if (enabled) 1f else 0f
+  val shadowAlpha = if (enabled && !isEInkMode) 1f else 0f
   val outerDropShadowColor =
     if (isDark) {
       Color.Black.copy(alpha = 0.45f * shadowAlpha)
@@ -105,11 +112,11 @@ internal fun SliderThumb(modifier: Modifier = Modifier, enabled: Boolean = true)
       colorScheme.onSurface.copy(alpha = 0.16f * shadowAlpha)
     }
   val borderColor =
-    if (enabled) {
-      if (isDark) colorScheme.primary.copy(alpha = 0.45f)
-      else colorScheme.secondary.copy(alpha = 0.4f)
-    } else {
-      colorScheme.outlineVariant
+    when {
+      !enabled -> colorScheme.outlineVariant
+      isEInkMode -> colorScheme.outline
+      isDark -> colorScheme.primary.copy(alpha = 0.45f)
+      else -> colorScheme.secondary.copy(alpha = 0.4f)
     }
 
   Box(

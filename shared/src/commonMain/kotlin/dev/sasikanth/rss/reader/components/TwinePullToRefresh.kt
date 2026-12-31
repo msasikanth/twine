@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -136,6 +135,7 @@ internal fun TwinePullToRefreshBox(
         EInkSyncStatusStrip(
           text = stringResource(Res.string.settingsSyncStatusFailure),
           onClick = onErrorClick,
+          isError = true,
           modifier =
             Modifier.align(Alignment.TopCenter)
               .padding(top = indicatorTopPadding + FLOATING_PILL_TOP_OFFSET),
@@ -502,24 +502,38 @@ private fun EInkSyncStatusStrip(
   text: String,
   onClick: (() -> Unit)?,
   modifier: Modifier = Modifier,
+  isError: Boolean = false,
 ) {
   val colorScheme = AppTheme.colorScheme
   CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
     Surface(
       onClick = { onClick?.invoke() },
       enabled = onClick != null,
-      modifier = modifier,
-      shape = RoundedCornerShape(6.dp),
+      modifier = modifier.height(FLOATING_PILL_HEIGHT),
+      shape = CircleShape,
       color = colorScheme.surface,
-      border = BorderStroke(1.dp, colorScheme.outline),
+      border = BorderStroke(1.dp, colorScheme.outlineVariant),
       shadowElevation = 0.dp,
     ) {
-      Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = colorScheme.onSurface,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-      )
+      Row(
+        modifier = Modifier.padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        if (isError) {
+          Icon(
+            imageVector = TwineIcons.SyncError,
+            contentDescription = null,
+            tint = colorScheme.error,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+        Text(
+          text = text,
+          style = MaterialTheme.typography.labelMedium,
+          color = colorScheme.onSurface,
+        )
+      }
     }
   }
 }

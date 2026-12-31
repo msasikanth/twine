@@ -422,7 +422,7 @@ internal fun SettingsAppearanceContent(
             }
           }
 
-          if (platform !is Platform.Desktop && !hasInlineNavigation) {
+          if (platform !is Platform.Desktop && !hasInlineNavigation && !state.eInkModeEnabled) {
             item(key = "pinned-sources-switch", contentType = "switch") {
               SettingsSwitchItem(
                 title = stringResource(Res.string.settingsShowPinnedSourcesTitle),

@@ -17,14 +17,10 @@
 
 package dev.sasikanth.rss.reader.components
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -46,20 +42,12 @@ internal fun TwineLoadingIndicator(
   label: String? = null,
 ) {
   if (LocalEInkMode.current.enabled) {
-    Surface(
+    Text(
+      text = label ?: stringResource(Res.string.eInkLoading),
+      style = MaterialTheme.typography.labelMedium,
+      color = AppTheme.colorScheme.onSurfaceVariant,
       modifier = modifier,
-      shape = RoundedCornerShape(6.dp),
-      color = AppTheme.colorScheme.surface,
-      border = BorderStroke(1.dp, AppTheme.colorScheme.outline),
-      shadowElevation = 0.dp,
-    ) {
-      Text(
-        text = label ?: stringResource(Res.string.eInkLoading),
-        style = MaterialTheme.typography.labelMedium,
-        color = AppTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-      )
-    }
+    )
   } else {
     val indicatorModifier = if (size != null) modifier.size(size) else modifier
     CircularProgressIndicator(

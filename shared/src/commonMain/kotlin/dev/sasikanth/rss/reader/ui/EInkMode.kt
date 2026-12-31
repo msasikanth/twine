@@ -72,7 +72,7 @@ private val eInkLightValues =
     backdrop = Color.White,
     bottomSheet = Color.Black,
     bottomSheetInverse = Color.White,
-    bottomSheetBorder = Color.Black,
+    bottomSheetBorder = Color(0xFF666666),
     error = Color.Black,
   )
 
@@ -86,8 +86,8 @@ private val eInkDarkValues =
     onSurfaceVariant = Color(0xFFCCCCCC),
     outline = Color.White,
     outlineVariant = Color(0xFF999999),
-    primaryContainer = Color.White,
-    onPrimaryContainer = Color.Black,
+    primaryContainer = Color(0xFF2A2A2A),
+    onPrimaryContainer = Color.White,
     surface = Color.Black,
     surfaceContainerLowest = Color.Black,
     surfaceContainerLow = Color.Black,
@@ -99,7 +99,7 @@ private val eInkDarkValues =
     backdrop = Color.Black,
     bottomSheet = Color.Black,
     bottomSheetInverse = Color.White,
-    bottomSheetBorder = Color.White,
+    bottomSheetBorder = Color(0xFF999999),
     error = Color.White,
   )
 

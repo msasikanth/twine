@@ -1028,13 +1028,13 @@
 
   <string name="settingsEInkThemeLabel">Paper</string>
   <string name="settingsEInkModeTitle">Paper mode</string>
-  <string name="settingsEInkModeSubtitle">High-contrast monochrome layout with pages and no animations</string>
+  <string name="settingsEInkModeSubtitle">High-contrast layout with pages and reduced motion</string>
   <string name="settingsEInkHalftoneImagesTitle">Halftone images</string>
   <string name="settingsEInkHalftoneOff">Off</string>
   <string name="settingsEInkHalftoneMonochrome">Monochrome</string>
   <string name="settingsEInkHalftoneColorPrint">Color print</string>
-  <string name="commandToggleEInkMode">Toggle Paper mode</string>
-  <string name="commandToggleFocusReading">Toggle Focus reading</string>
+  <string name="commandToggleEInkMode">Toggle paper mode</string>
+  <string name="commandToggleFocusReading">Toggle focus reading</string>
   <string name="eInkLoading">Loading…</string>
   <string name="eInkSyncing">Syncing…</string>
   <string name="eInkPreviousPage">Previous page</string>
