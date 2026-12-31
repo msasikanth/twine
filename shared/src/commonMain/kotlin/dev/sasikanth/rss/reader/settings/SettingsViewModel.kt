@@ -322,6 +322,10 @@ class SettingsViewModel(
       .onEach { style -> _state.update { it.copy(eInkHalftoneStyle = style) } }
       .launchIn(viewModelScope)
 
+    settingsRepository.eInkListPaginationBarEnabled
+      .onEach { enabled -> _state.update { it.copy(eInkListPaginationBarEnabled = enabled) } }
+      .launchIn(viewModelScope)
+
     settingsRepository.navigationDrawerConfig
       .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
       .launchIn(viewModelScope)
@@ -376,6 +380,7 @@ class SettingsViewModel(
       is SettingsEvent.ToggleAmoled -> toggleAmoled(event.value)
       is SettingsEvent.ToggleEInkMode -> toggleEInkMode(event.value)
       is SettingsEvent.OnEInkHalftoneStyleChanged -> updateEInkHalftoneStyle(event.style)
+      is SettingsEvent.ToggleEInkListPaginationBar -> toggleEInkListPaginationBar(event.value)
       is SettingsEvent.MarkAsReadOnChanged -> markAsReadOnChanged(event.newMarkAsReadOn)
       is SettingsEvent.ToggleConfirmMarkAllAsRead -> toggleConfirmMarkAllAsRead(event.value)
       is SettingsEvent.AudioMarkAsReadThresholdChanged ->
@@ -655,6 +660,10 @@ class SettingsViewModel(
 
   private fun updateEInkHalftoneStyle(style: EInkHalftoneStyle) {
     viewModelScope.launch { settingsRepository.updateEInkHalftoneStyle(style) }
+  }
+
+  private fun toggleEInkListPaginationBar(value: Boolean) {
+    viewModelScope.launch { settingsRepository.toggleEInkListPaginationBar(value) }
   }
 
   private fun toggleShowReaderView(value: Boolean) {

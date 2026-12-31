@@ -75,6 +75,8 @@ sealed interface SettingsEvent {
 
   data class OnEInkHalftoneStyleChanged(val style: EInkHalftoneStyle) : SettingsEvent
 
+  data class ToggleEInkListPaginationBar(val value: Boolean) : SettingsEvent
+
   data class MarkAsReadOnChanged(val newMarkAsReadOn: MarkAsReadOn) : SettingsEvent
 
   data class ToggleConfirmMarkAllAsRead(val value: Boolean) : SettingsEvent

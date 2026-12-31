@@ -595,11 +595,13 @@ private fun HomeContent(
           ),
       )
 
+      val eInkMode = LocalEInkMode.current
+      val showEInkPaginationBar = eInkMode.enabled && eInkMode.showListPaginationBar
       val contentBottomPadding =
         scaffoldPadding.calculateBottomPadding() +
           collapsedBottomBarHeight +
-          (if (isEInkMode) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp) +
-          (if (isEInkMode && showNowPlayingTrack) 12.dp else 0.dp) +
+          (if (showEInkPaginationBar) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp) +
+          (if (showEInkPaginationBar && showNowPlayingTrack) 12.dp else 0.dp) +
           if (collapsedBottomBarHeight > 0.dp) floatingBottomBarExtraPadding else 0.dp
       val homeTopBarHeightPx = remember { mutableIntStateOf(0) }
 
@@ -717,7 +719,7 @@ private fun HomeContent(
 
       val eInkPaginationBarHeight =
         if (
-          isEInkMode &&
+          showEInkPaginationBar &&
             !isPlayerPanelExpanded &&
             (postsListState.canScrollBackward || postsListState.canScrollForward)
         ) {
@@ -764,7 +766,7 @@ private fun HomeContent(
         modifier = Modifier.fillMaxSize(),
       )
 
-      if (isEInkMode && !isPlayerPanelExpanded) {
+      if (showEInkPaginationBar && !isPlayerPanelExpanded) {
         val nowPlayingClearance =
           if (showNowPlayingTrack) NOW_PLAYING_BOTTOM_BAR_HEIGHT + 12.dp else 0.dp
         val extraBottomInsetPx =

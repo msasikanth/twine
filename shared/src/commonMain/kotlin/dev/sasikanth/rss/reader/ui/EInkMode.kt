@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 data class EInkModeState(
   val enabled: Boolean = false,
   val halftoneStyle: EInkHalftoneStyle = EInkHalftoneStyle.Monochrome,
+  val showListPaginationBar: Boolean = true,
 ) {
   companion object {
     val Disabled = EInkModeState()

@@ -68,6 +68,8 @@ class SettingsRepository(
   private val eInkHalftoneImagesEnabledKey =
     booleanPreferencesKey("pref_e_ink_halftone_images_enabled")
   private val eInkHalftoneStyleKey = stringPreferencesKey("pref_e_ink_halftone_style")
+  private val eInkListPaginationBarEnabledKey =
+    booleanPreferencesKey("pref_e_ink_list_pagination_bar_enabled")
   private val enableAutoSyncKey = booleanPreferencesKey("enable_auto_sync")
   private val syncOnAppLaunchKey = booleanPreferencesKey("sync_on_app_launch")
   private val showFeedFavIconKey = booleanPreferencesKey("show_feed_fav_icon")
@@ -198,6 +200,11 @@ class SettingsRepository(
           EInkHalftoneStyle.Monochrome
         }
       }
+      .distinctUntilChanged()
+
+  val eInkListPaginationBarEnabled: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[eInkListPaginationBarEnabledKey] ?: true }
       .distinctUntilChanged()
 
   val isOnboardingDone: Flow<Boolean> =
@@ -502,6 +509,10 @@ class SettingsRepository(
       preferences[eInkHalftoneStyleKey] = value.name
       preferences.remove(eInkHalftoneImagesEnabledKey)
     }
+  }
+
+  suspend fun toggleEInkListPaginationBar(value: Boolean) {
+    dataStore.edit { preferences -> preferences[eInkListPaginationBarEnabledKey] = value }
   }
 
   suspend fun completeOnboarding() {

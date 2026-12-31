@@ -62,6 +62,7 @@ class EInkSettingsTest {
 
     assertFalse(repository.eInkModeEnabled.first())
     assertEquals(EInkHalftoneStyle.Monochrome, repository.eInkHalftoneStyle.first())
+    assertTrue(repository.eInkListPaginationBarEnabled.first())
   }
 
   @Test
@@ -71,12 +72,17 @@ class EInkSettingsTest {
 
     repository.toggleEInkMode(true)
     repository.updateEInkHalftoneStyle(EInkHalftoneStyle.ColorPrint)
+    repository.toggleEInkListPaginationBar(false)
 
     assertTrue(repository.eInkModeEnabled.first())
     assertEquals(EInkHalftoneStyle.ColorPrint, repository.eInkHalftoneStyle.first())
+    assertFalse(repository.eInkListPaginationBarEnabled.first())
 
     repository.updateEInkHalftoneStyle(EInkHalftoneStyle.Off)
     assertEquals(EInkHalftoneStyle.Off, repository.eInkHalftoneStyle.first())
+
+    repository.toggleEInkListPaginationBar(true)
+    assertTrue(repository.eInkListPaginationBarEnabled.first())
 
     repository.toggleEInkMode(false)
     assertFalse(repository.eInkModeEnabled.first())

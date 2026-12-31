@@ -439,7 +439,9 @@ private fun SearchContent(
     },
     content = { padding ->
       val scrollbarHoverState = rememberScrollbarHoverState()
-      val isEInkMode = LocalEInkMode.current.enabled
+      val eInkMode = LocalEInkMode.current
+      val isEInkMode = eInkMode.enabled
+      val showEInkPaginationBar = isEInkMode && eInkMode.showListPaginationBar
 
       Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
         LaunchedEffect(state.activeSearch) {
@@ -522,7 +524,10 @@ private fun SearchContent(
               contentPadding =
                 PaddingValues(
                   end = DesktopScrollbarContentEndPadding,
-                  bottom = padding.calculateBottomPadding() + 80.dp,
+                  bottom =
+                    padding.calculateBottomPadding() +
+                      80.dp +
+                      if (showEInkPaginationBar) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp,
                 ),
               state = listState,
             ) {
@@ -597,14 +602,14 @@ private fun SearchContent(
                   bottom =
                     padding.calculateBottomPadding() +
                       16.dp +
-                      if (isEInkMode) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp,
+                      if (showEInkPaginationBar) E_INK_LIST_PAGINATION_BAR_HEIGHT else 0.dp,
                 ),
               onLoadNewArticlesClick = {},
             ) {
               if (isEInkMode) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             }
 
-            if (isEInkMode) {
+            if (showEInkPaginationBar) {
               EInkListPaginationBar(
                 listState = listState,
                 modifier = Modifier.align(Alignment.BottomCenter),

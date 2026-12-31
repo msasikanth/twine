@@ -95,6 +95,7 @@ data class SettingsState(
   val canShowUnreadBadge: Boolean = false,
   val eInkModeEnabled: Boolean = false,
   val eInkHalftoneStyle: EInkHalftoneStyle = EInkHalftoneStyle.Monochrome,
+  val eInkListPaginationBarEnabled: Boolean = true,
 ) {
 
   val isSubscribed: Boolean
