@@ -17,8 +17,6 @@
 
 package dev.sasikanth.rss.reader.app
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -229,7 +227,7 @@ internal fun AppNavigationHost(
               sceneStrategies = sceneStrategies,
               transitionSpec = {
                 when {
-                  isEInkMode -> EnterTransition.None togetherWith ExitTransition.None
+                  isEInkMode -> instantCutTransitionSpec()
                   initialState.entries.any {
                     it.contentKey.matchesNavContentKey(Screen.Placeholder)
                   } ->
@@ -239,11 +237,11 @@ internal fun AppNavigationHost(
                 }
               },
               popTransitionSpec = {
-                if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
+                if (isEInkMode) instantCutTransitionSpec()
                 else twineWashPopTransitionSpec(rootWashDimState)
               },
               predictivePopTransitionSpec = {
-                if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
+                if (isEInkMode) instantCutPredictivePopTransitionSpec()
                 else twineWashPredictivePopTransitionSpec(rootWashDimState)
               },
               onBack = {

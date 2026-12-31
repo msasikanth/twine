@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -52,8 +51,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.ActionTooltip
 import dev.sasikanth.rss.reader.resources.icons.ArrowDown
@@ -75,12 +72,6 @@ import twine.shared.generated.resources.keyboardShortcutsPreviousPost
 import twine.shared.generated.resources.openWebsite
 import twine.shared.generated.resources.readerSettings
 import twine.shared.generated.resources.share
-
-internal enum class EInkTapZone {
-  PreviousPage,
-  NextPage,
-  ToggleChrome,
-}
 
 @Immutable
 internal data class EInkReaderBottomBarActions(
@@ -256,42 +247,11 @@ private fun EInkBarNavButton(
   }
 }
 
-internal fun classifyEInkTapZone(
-  position: Offset,
-  size: IntSize,
-  layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-): EInkTapZone {
-  if (size.width <= 0 || size.height <= 0) return EInkTapZone.ToggleChrome
-
-  val rawXFraction = (position.x / size.width.toFloat()).coerceIn(0f, 1f)
-  val xFraction = if (layoutDirection == LayoutDirection.Rtl) 1f - rawXFraction else rawXFraction
-  val yFraction = (position.y / size.height.toFloat()).coerceIn(0f, 1f)
-
-  return when {
-    xFraction < TAP_ZONE_HORIZONTAL_EDGE_FRACTION -> EInkTapZone.PreviousPage
-    xFraction > 1f - TAP_ZONE_HORIZONTAL_EDGE_FRACTION -> EInkTapZone.NextPage
-    yFraction < TAP_ZONE_TOP_EDGE_FRACTION -> EInkTapZone.PreviousPage
-    yFraction > 1f - TAP_ZONE_BOTTOM_EDGE_FRACTION -> EInkTapZone.NextPage
-    else -> EInkTapZone.ToggleChrome
-  }
-}
-
-internal fun Modifier.eInkReaderTapZones(
+internal fun Modifier.eInkReaderToggleChromeOnTap(
   enabled: Boolean,
-  tapToPage: Boolean,
-  layoutDirection: LayoutDirection,
-  onPreviousPage: () -> Unit,
-  onNextPage: () -> Unit,
   onToggleChrome: () -> Unit,
 ): Modifier {
-  return this.pointerInput(
-    enabled,
-    tapToPage,
-    layoutDirection,
-    onPreviousPage,
-    onNextPage,
-    onToggleChrome,
-  ) {
+  return this.pointerInput(enabled, onToggleChrome) {
     if (!enabled) return@pointerInput
     val touchSlop = viewConfiguration.touchSlop
     val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
@@ -311,11 +271,7 @@ internal fun Modifier.eInkReaderTapZones(
         if (change.changedToUpIgnoreConsumed()) {
           val elapsed = change.uptimeMillis - downTime
           if (!exceededSlop && !change.isConsumed && elapsed < longPressTimeoutMs) {
-            when (classifyEInkTapZone(change.position, size, layoutDirection)) {
-              EInkTapZone.PreviousPage -> if (tapToPage) onPreviousPage() else onToggleChrome()
-              EInkTapZone.NextPage -> if (tapToPage) onNextPage() else onToggleChrome()
-              EInkTapZone.ToggleChrome -> onToggleChrome()
-            }
+            onToggleChrome()
           }
           break
         }
@@ -348,6 +304,3 @@ internal fun computeReaderScrollProgressPercent(
 }
 
 internal val E_INK_READER_STATUS_BAR_HEIGHT = E_INK_BOTTOM_BAR_HEIGHT
-private const val TAP_ZONE_HORIZONTAL_EDGE_FRACTION = 0.25f
-private const val TAP_ZONE_TOP_EDGE_FRACTION = 0.15f
-private const val TAP_ZONE_BOTTOM_EDGE_FRACTION = 0.20f

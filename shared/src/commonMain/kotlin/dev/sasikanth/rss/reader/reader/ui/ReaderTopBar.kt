@@ -45,8 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
@@ -99,7 +97,6 @@ internal fun ReaderTopBar(
   chromeVisibilityProgress: () -> Float,
   actions: ReaderTopBarActions,
   modifier: Modifier = Modifier,
-  showBottomDivider: Boolean = false,
 ) {
   val colorScheme = AppTheme.colorScheme
   val isEInkMode = LocalEInkMode.current.enabled
@@ -142,29 +139,11 @@ internal fun ReaderTopBar(
     } else {
       CenterAlignedTopAppBar(
         modifier =
-          rememberReaderTopBarOverlayModifier(enabled = isSharedChromeEnabled)
-            .graphicsLayer {
-              val visibility = chromeVisibilityProgress()
-              translationY = -(1f - visibility) * size.height
-              alpha = visibility.coerceIn(0f, 1f)
-            }
-            .then(
-              if (isEInkMode && showBottomDivider) {
-                Modifier.drawWithContent {
-                  drawContent()
-                  val strokeWidth = 1.dp.toPx()
-                  val y = size.height - strokeWidth / 2f
-                  drawLine(
-                    color = colorScheme.outlineVariant,
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = strokeWidth,
-                  )
-                }
-              } else {
-                Modifier
-              }
-            ),
+          rememberReaderTopBarOverlayModifier(enabled = isSharedChromeEnabled).graphicsLayer {
+            val visibility = chromeVisibilityProgress()
+            translationY = -(1f - visibility) * size.height
+            alpha = visibility.coerceIn(0f, 1f)
+          },
         expandedHeight = 72.dp,
         colors =
           TopAppBarDefaults.topAppBarColors(

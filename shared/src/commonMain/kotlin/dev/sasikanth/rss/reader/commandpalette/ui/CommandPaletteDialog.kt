@@ -803,7 +803,18 @@ private fun rememberStaticCommandPaletteEntries(
           command = AppCommand.ToggleEInkMode,
           icon = TwineIcons.LightAndDarkMode,
           title = toggleEInkModeLabel,
-          keywords = listOf("e-ink", "eink", "e-reader", "ereader", "paper", "animations", "motion"),
+          keywords =
+            listOf(
+              "paper",
+              "print",
+              "pages",
+              "e-ink",
+              "eink",
+              "e-reader",
+              "ereader",
+              "animations",
+              "motion",
+            ),
         )
       )
       add(

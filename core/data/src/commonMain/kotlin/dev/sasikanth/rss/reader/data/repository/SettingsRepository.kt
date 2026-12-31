@@ -65,7 +65,6 @@ class SettingsRepository(
   private val appThemeModeKey = stringPreferencesKey("pref_app_theme_mode_v2")
   private val useAmoledKey = booleanPreferencesKey("use_amoled")
   private val eInkModeEnabledKey = booleanPreferencesKey("pref_e_ink_mode_enabled")
-  private val eInkTapToPageEnabledKey = booleanPreferencesKey("pref_e_ink_tap_to_page_enabled")
   private val eInkHalftoneImagesEnabledKey =
     booleanPreferencesKey("pref_e_ink_halftone_images_enabled")
   private val eInkHalftoneStyleKey = stringPreferencesKey("pref_e_ink_halftone_style")
@@ -184,11 +183,6 @@ class SettingsRepository(
   val eInkModeEnabled: Flow<Boolean> =
     dataStore.data
       .map { preferences -> preferences[eInkModeEnabledKey] ?: false }
-      .distinctUntilChanged()
-
-  val eInkTapToPageEnabled: Flow<Boolean> =
-    dataStore.data
-      .map { preferences -> preferences[eInkTapToPageEnabledKey] ?: true }
       .distinctUntilChanged()
 
   val eInkHalftoneStyle: Flow<EInkHalftoneStyle> =
@@ -501,10 +495,6 @@ class SettingsRepository(
 
   suspend fun toggleEInkMode(value: Boolean) {
     dataStore.edit { preferences -> preferences[eInkModeEnabledKey] = value }
-  }
-
-  suspend fun toggleEInkTapToPage(value: Boolean) {
-    dataStore.edit { preferences -> preferences[eInkTapToPageEnabledKey] = value }
   }
 
   suspend fun updateEInkHalftoneStyle(value: EInkHalftoneStyle) {

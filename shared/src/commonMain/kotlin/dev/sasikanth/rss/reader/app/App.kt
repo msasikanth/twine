@@ -385,6 +385,7 @@ fun App(
               focusReadingEnabled = appState.readerFocusReadingEnabled,
             )
           )
+        val isEInkModeState = rememberUpdatedState(isEInkMode)
         val rootWashDimState = rememberContentWashDimState()
         val entryProvider =
           remember(
@@ -404,6 +405,7 @@ fun App(
             adaptiveLayout.isTwoPaneState,
             postSharedTransitionState,
             readerInitialAppearanceState,
+            isEInkModeState,
             rootWashDimState,
           ) {
             createAppEntryProvider(
@@ -459,6 +461,7 @@ fun App(
                   foldablePaneHostState = foldablePaneHostState,
                   mainCommandBridge = mainCommandBridge,
                   readerInitialAppearanceState = readerInitialAppearanceState,
+                  isEInkModeState = isEInkModeState,
                   rootWashDimState = rootWashDimState,
                 ),
             )

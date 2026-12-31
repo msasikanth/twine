@@ -117,8 +117,6 @@ import twine.shared.generated.resources.settingsAmoledTitle
 import twine.shared.generated.resources.settingsAppearanceAndLayout
 import twine.shared.generated.resources.settingsEInkModeSubtitle
 import twine.shared.generated.resources.settingsEInkModeTitle
-import twine.shared.generated.resources.settingsEInkTapToPageSubtitle
-import twine.shared.generated.resources.settingsEInkTapToPageTitle
 import twine.shared.generated.resources.settingsEInkThemeLabel
 import twine.shared.generated.resources.settingsHeaderHomeAndNavigation
 import twine.shared.generated.resources.settingsHeaderTheme
@@ -291,15 +289,6 @@ internal fun SettingsAppearanceContent(
               EInkHalftoneStyleSettingItem(
                 halftoneStyle = state.eInkHalftoneStyle,
                 onHalftoneStyleChange = { dispatch(SettingsEvent.OnEInkHalftoneStyleChanged(it)) },
-              )
-            }
-
-            item(key = "e-ink-tap-to-page", contentType = "switch") {
-              SettingsSwitchItem(
-                title = stringResource(Res.string.settingsEInkTapToPageTitle),
-                subtitle = stringResource(Res.string.settingsEInkTapToPageSubtitle),
-                checked = state.eInkTapToPageEnabled,
-                onValueChange = { dispatch(SettingsEvent.ToggleEInkTapToPage(it)) },
               )
             }
           }

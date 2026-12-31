@@ -19,6 +19,10 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -42,6 +46,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import dev.sasikanth.rss.reader.ui.ContentWashDimState
 import dev.sasikanth.rss.reader.ui.DefaultWashPushEndAnchor
 import dev.sasikanth.rss.reader.ui.DefaultWashPushStartAnchor
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.WASH_ENTER_SLIDE_FRACTION
 import dev.sasikanth.rss.reader.ui.WASH_EXIT_SLIDE_FRACTION
 import dev.sasikanth.rss.reader.ui.WASH_POP_ENTER_SLIDE_FRACTION
@@ -86,14 +91,15 @@ internal fun rememberContentWashNavDecorator(
         return@NavEntryDecorator
       }
 
+      val isEInkMode = LocalEInkMode.current.enabled
       val transition = LocalNavAnimatedContentScope.current.transition
       val washProgressState =
         transition.animateFloat(
           transitionSpec = {
-            if (targetState == EnterExitState.Visible) {
-              WashEnterProgressSpring
-            } else {
-              WashExitProgressSpring
+            when {
+              isEInkMode -> snap()
+              targetState == EnterExitState.Visible -> WashEnterProgressSpring
+              else -> WashExitProgressSpring
             }
           },
           label = "contentWashProgress",
@@ -113,8 +119,8 @@ internal fun rememberContentWashNavDecorator(
 
       val callback = latestWeightCallback.value
       if (callback != null) {
-        LaunchedEffect(contentKey) {
-          snapshotFlow { 1f - washProgressState.value }
+        LaunchedEffect(contentKey, isEInkMode) {
+          snapshotFlow { 1f - (if (isEInkMode) 0f else washProgressState.value) }
             .collect { weight -> latestWeightCallback.value?.invoke(contentKey, weight) }
         }
         DisposableEffect(contentKey) {
@@ -149,8 +155,8 @@ internal fun rememberContentWashNavDecorator(
           }
         }
 
-      DisposableEffect(contentKey, maskDirection, currentWashDimState) {
-        if (currentWashDimState != null && maskDirection == WashDirection.Reveal) {
+      DisposableEffect(contentKey, maskDirection, currentWashDimState, isEInkMode) {
+        if (!isEInkMode && currentWashDimState != null && maskDirection == WashDirection.Reveal) {
           currentWashDimState.bind(
             contentKey = contentKey,
             progressProvider = { 1f - washProgressState.value },
@@ -166,7 +172,7 @@ internal fun rememberContentWashNavDecorator(
         modifier =
           Modifier.fillMaxSize()
             .contentWashMask(
-              progressProvider = { washProgressState.value },
+              progressProvider = { if (isEInkMode) 0f else washProgressState.value },
               directionProvider = { maskDirection },
               startAnchorProvider = entryStartAnchorProvider,
               endAnchorProvider = entryEndAnchorProvider,
@@ -179,6 +185,14 @@ internal fun rememberContentWashNavDecorator(
     }
   }
 }
+
+internal fun instantCutTransitionSpec(): ContentTransform =
+  fadeIn(animationSpec = tween(durationMillis = 90, delayMillis = 70)) togetherWith
+    fadeOut(animationSpec = tween(durationMillis = 70))
+
+internal fun instantCutPredictivePopTransitionSpec(): ContentTransform =
+  fadeIn(animationSpec = tween(durationMillis = 90, delayMillis = 70)) togetherWith
+    fadeOut(animationSpec = tween(durationMillis = 70))
 
 internal fun twineWashTransitionSpec(washDimState: ContentWashDimState? = null): ContentTransform {
   if (washDimState != null && washDimState.isPopping) {

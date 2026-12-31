@@ -138,8 +138,10 @@ internal fun FloatingPaneContainer(
       if (containerColorProvider != null) {
         edgeFadeSurfaceColorProvider = containerColorProvider
       }
-      val hasAmoledBorder = isDarkTheme && useAmoled
-      val shadowAlphaProvider = remember(hasAmoledBorder) { { if (hasAmoledBorder) 0f else 1f } }
+      val isEInkMode = LocalEInkMode.current.enabled
+      val hasAmoledBorder = isDarkTheme && (useAmoled || isEInkMode)
+      val shadowAlphaProvider =
+        remember(hasAmoledBorder, isEInkMode) { { if (hasAmoledBorder || isEInkMode) 0f else 1f } }
       val allSystemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
       val appliedInsets = floatingPaneOuterSystemInsets(insetSides)
       val rawBottomInset = with(LocalDensity.current) { allSystemInsets.getBottom(this).toDp() }
@@ -291,23 +293,18 @@ internal fun FoldableDrawerDeckLayout(
     }
   }
 
-  val isEInkMode = LocalEInkMode.current.enabled
   val targetDrawerValue = if (effectiveDrawerOpen) DrawerValue.Open else DrawerValue.Closed
-  LaunchedEffect(enabled, targetDrawerValue, isEInkMode) {
+  LaunchedEffect(enabled, targetDrawerValue) {
     if (
       enabled &&
         anchoredState.settledValue != targetDrawerValue &&
         activeFlingTargetRef.value != targetDrawerValue
     ) {
-      if (isEInkMode) {
-        anchoredState.snapTo(targetDrawerValue)
-      } else {
-        anchoredState.animateTo(
-          targetValue = targetDrawerValue,
-          animationSpec =
-            screenTransitionSpring(visibilityThreshold = DRAWER_PIXEL_VISIBILITY_THRESHOLD),
-        )
-      }
+      anchoredState.animateTo(
+        targetValue = targetDrawerValue,
+        animationSpec =
+          screenTransitionSpring(visibilityThreshold = DRAWER_PIXEL_VISIBILITY_THRESHOLD),
+      )
     }
   }
 

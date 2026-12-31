@@ -40,7 +40,6 @@ import kotlinx.coroutines.launch
 @Immutable
 data class EInkModeState(
   val enabled: Boolean = false,
-  val tapToPage: Boolean = true,
   val halftoneStyle: EInkHalftoneStyle = EInkHalftoneStyle.Monochrome,
 ) {
   companion object {

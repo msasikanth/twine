@@ -94,7 +94,6 @@ import dev.sasikanth.rss.reader.ui.typography
 import dev.sasikanth.rss.reader.utils.LocalAmoledSetting
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalWindowSizeClass
-import dev.sasikanth.rss.reader.utils.jumpScrollPage
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
@@ -374,16 +373,17 @@ internal fun ReaderScreen(
       val isReaderSharedChromeEnabled = readerSharedScope != null
       val useAmoled = LocalAmoledSetting.current
       val readerContainerColorProvider =
-        remember(isFloatingPane, colorScheme, isDarkTheme, useAmoled) {
+        remember(isFloatingPane, isEInkMode, colorScheme, isDarkTheme, useAmoled) {
           {
-            if (isFloatingPane) {
-              foldablePaneSurfaceColor(
-                colorScheme = colorScheme,
-                isDarkTheme = isDarkTheme,
-                useAmoled = useAmoled,
-              )
-            } else {
-              Color.Transparent
+            when {
+              isFloatingPane ->
+                foldablePaneSurfaceColor(
+                  colorScheme = colorScheme,
+                  isDarkTheme = isDarkTheme,
+                  useAmoled = useAmoled,
+                )
+              isEInkMode -> colorScheme.backdrop
+              else -> Color.Transparent
             }
           }
         }
@@ -524,7 +524,6 @@ internal fun ReaderScreen(
               isReaderPaneExpanded = isReaderPaneExpanded,
               chromeVisibilityProgress = { chromeVisibilityProgress.value },
               actions = topBarActions,
-              showBottomDivider = isEInkMode && (settledScrollState?.canScrollBackward == true),
             )
           },
           snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -597,24 +596,6 @@ internal fun ReaderScreen(
                 )
               }
 
-            val onEInkPreviousPage: () -> Unit =
-              remember(settledScrollState, coroutineScope) {
-                {
-                  val listState = settledScrollState
-                  if (listState != null && listState.canScrollBackward) {
-                    coroutineScope.launch { listState.jumpScrollPage(forward = false) }
-                  }
-                }
-              }
-            val onEInkNextPage: () -> Unit =
-              remember(settledScrollState, coroutineScope) {
-                {
-                  val listState = settledScrollState
-                  if (listState != null && listState.canScrollForward) {
-                    coroutineScope.launch { listState.jumpScrollPage(forward = true) }
-                  }
-                }
-              }
             val onEInkToggleChrome =
               remember(chromeScrollState, canToggleEInkChrome) {
                 { if (canToggleEInkChrome) chromeScrollState.toggle() }
@@ -622,16 +603,12 @@ internal fun ReaderScreen(
 
             ReaderPagerContent(
               modifier =
-                Modifier.eInkReaderTapZones(
+                Modifier.eInkReaderToggleChromeOnTap(
                   enabled =
                     isEInkMode &&
                       !state.isPanelExpanded &&
                       !findState.isOpen &&
-                      (eInkMode.tapToPage || canToggleEInkChrome),
-                  tapToPage = eInkMode.tapToPage,
-                  layoutDirection = layoutDirection,
-                  onPreviousPage = onEInkPreviousPage,
-                  onNextPage = onEInkNextPage,
+                      canToggleEInkChrome,
                   onToggleChrome = onEInkToggleChrome,
                 ),
               posts = posts,

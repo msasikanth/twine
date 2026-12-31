@@ -94,7 +94,6 @@ data class SettingsState(
   val showUnreadBadge: Boolean = true,
   val canShowUnreadBadge: Boolean = false,
   val eInkModeEnabled: Boolean = false,
-  val eInkTapToPageEnabled: Boolean = true,
   val eInkHalftoneStyle: EInkHalftoneStyle = EInkHalftoneStyle.Monochrome,
 ) {
 

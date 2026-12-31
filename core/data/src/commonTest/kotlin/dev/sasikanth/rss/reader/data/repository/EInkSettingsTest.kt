@@ -61,7 +61,6 @@ class EInkSettingsTest {
       SettingsRepository(dataStore = InMemoryPreferencesDataStore(), appInfo = appInfo)
 
     assertFalse(repository.eInkModeEnabled.first())
-    assertTrue(repository.eInkTapToPageEnabled.first())
     assertEquals(EInkHalftoneStyle.Monochrome, repository.eInkHalftoneStyle.first())
   }
 
@@ -71,11 +70,9 @@ class EInkSettingsTest {
       SettingsRepository(dataStore = InMemoryPreferencesDataStore(), appInfo = appInfo)
 
     repository.toggleEInkMode(true)
-    repository.toggleEInkTapToPage(false)
     repository.updateEInkHalftoneStyle(EInkHalftoneStyle.ColorPrint)
 
     assertTrue(repository.eInkModeEnabled.first())
-    assertFalse(repository.eInkTapToPageEnabled.first())
     assertEquals(EInkHalftoneStyle.ColorPrint, repository.eInkHalftoneStyle.first())
 
     repository.updateEInkHalftoneStyle(EInkHalftoneStyle.Off)
@@ -83,7 +80,6 @@ class EInkSettingsTest {
 
     repository.toggleEInkMode(false)
     assertFalse(repository.eInkModeEnabled.first())
-    assertFalse(repository.eInkTapToPageEnabled.first())
     assertEquals(EInkHalftoneStyle.Off, repository.eInkHalftoneStyle.first())
   }
 }

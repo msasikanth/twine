@@ -318,10 +318,6 @@ class SettingsViewModel(
       .onEach { enabled -> _state.update { it.copy(eInkModeEnabled = enabled) } }
       .launchIn(viewModelScope)
 
-    settingsRepository.eInkTapToPageEnabled
-      .onEach { enabled -> _state.update { it.copy(eInkTapToPageEnabled = enabled) } }
-      .launchIn(viewModelScope)
-
     settingsRepository.eInkHalftoneStyle
       .onEach { style -> _state.update { it.copy(eInkHalftoneStyle = style) } }
       .launchIn(viewModelScope)
@@ -379,7 +375,6 @@ class SettingsViewModel(
       is SettingsEvent.OnAppFontScaleChanged -> onAppFontScaleChanged(event.scaleFactor)
       is SettingsEvent.ToggleAmoled -> toggleAmoled(event.value)
       is SettingsEvent.ToggleEInkMode -> toggleEInkMode(event.value)
-      is SettingsEvent.ToggleEInkTapToPage -> toggleEInkTapToPage(event.value)
       is SettingsEvent.OnEInkHalftoneStyleChanged -> updateEInkHalftoneStyle(event.style)
       is SettingsEvent.MarkAsReadOnChanged -> markAsReadOnChanged(event.newMarkAsReadOn)
       is SettingsEvent.ToggleConfirmMarkAllAsRead -> toggleConfirmMarkAllAsRead(event.value)
@@ -656,10 +651,6 @@ class SettingsViewModel(
 
   private fun toggleEInkMode(value: Boolean) {
     viewModelScope.launch { settingsRepository.toggleEInkMode(value) }
-  }
-
-  private fun toggleEInkTapToPage(value: Boolean) {
-    viewModelScope.launch { settingsRepository.toggleEInkTapToPage(value) }
   }
 
   private fun updateEInkHalftoneStyle(style: EInkHalftoneStyle) {

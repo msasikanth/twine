@@ -20,60 +20,11 @@ package dev.sasikanth.rss.reader.reader.ui
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class EInkReaderComponentsTest {
-
-  private val viewport = IntSize(width = 400, height = 800)
-
-  @Test
-  fun classifyTapZonesInLtr() {
-    assertEquals(
-      EInkTapZone.PreviousPage,
-      classifyEInkTapZone(Offset(50f, 400f), viewport, LayoutDirection.Ltr),
-    )
-    assertEquals(
-      EInkTapZone.NextPage,
-      classifyEInkTapZone(Offset(350f, 400f), viewport, LayoutDirection.Ltr),
-    )
-    assertEquals(
-      EInkTapZone.PreviousPage,
-      classifyEInkTapZone(Offset(200f, 60f), viewport, LayoutDirection.Ltr),
-    )
-    assertEquals(
-      EInkTapZone.NextPage,
-      classifyEInkTapZone(Offset(200f, 700f), viewport, LayoutDirection.Ltr),
-    )
-    assertEquals(
-      EInkTapZone.ToggleChrome,
-      classifyEInkTapZone(Offset(200f, 400f), viewport, LayoutDirection.Ltr),
-    )
-  }
-
-  @Test
-  fun classifyTapZonesInRtlFlipsHorizontalEdges() {
-    assertEquals(
-      EInkTapZone.NextPage,
-      classifyEInkTapZone(Offset(50f, 400f), viewport, LayoutDirection.Rtl),
-    )
-    assertEquals(
-      EInkTapZone.PreviousPage,
-      classifyEInkTapZone(Offset(350f, 400f), viewport, LayoutDirection.Rtl),
-    )
-    assertEquals(
-      EInkTapZone.ToggleChrome,
-      classifyEInkTapZone(Offset(200f, 400f), viewport, LayoutDirection.Rtl),
-    )
-  }
-
-  @Test
-  fun classifyTapZonesHandlesEmptyViewport() {
-    assertEquals(EInkTapZone.ToggleChrome, classifyEInkTapZone(Offset.Zero, IntSize.Zero))
-  }
 
   @Test
   fun computeProgressPercentHandlesBoundariesAndMidArticle() {

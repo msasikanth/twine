@@ -17,11 +17,7 @@
 
 package dev.sasikanth.rss.reader.main.ui
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -89,6 +85,8 @@ import dev.sasikanth.rss.reader.app.Screen
 import dev.sasikanth.rss.reader.app.inlineNavContentPanePadding
 import dev.sasikanth.rss.reader.app.inlineNavigationPaneWidth
 import dev.sasikanth.rss.reader.app.inlineNavigationSwipeGesture
+import dev.sasikanth.rss.reader.app.instantCutPredictivePopTransitionSpec
+import dev.sasikanth.rss.reader.app.instantCutTransitionSpec
 import dev.sasikanth.rss.reader.app.matchesNavContentKey
 import dev.sasikanth.rss.reader.app.rememberContentWashNavDecorator
 import dev.sasikanth.rss.reader.app.twineWashPopTransitionSpec
@@ -167,7 +165,6 @@ internal fun MainScreen(
   val drawerState = rememberDrawerState(DrawerValue.Closed)
   val scope = rememberCoroutineScope()
   val isEInkMode = LocalEInkMode.current.enabled
-  val currentIsEInkMode by rememberUpdatedState(isEInkMode)
 
   val config = remember {
     SavedStateConfiguration {
@@ -290,9 +287,7 @@ internal fun MainScreen(
         foldablePaneHostState.isDrawerOpen = !foldablePaneHostState.isDrawerOpen
       }
       else -> {
-        scope.launch {
-          if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Open) else drawerState.open()
-        }
+        scope.launch { drawerState.open() }
       }
     }
     Unit
@@ -360,9 +355,7 @@ internal fun MainScreen(
           }
           currentNavigateToDestination(request.destination, !request.preserveDetail)
           if (drawerState.targetValue == DrawerValue.Open) {
-            scope.launch {
-              if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Closed) else drawerState.close()
-            }
+            scope.launch { drawerState.close() }
           }
           mainCommandBridge.consumePendingDestination(request.token)
         }
@@ -435,9 +428,7 @@ internal fun MainScreen(
         if (currentHasInlineNavigation) {
           currentSetSideNavigationExpanded(false)
         } else {
-          scope.launch {
-            if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Closed) else drawerState.close()
-          }
+          scope.launch { drawerState.close() }
         }
         Unit
       }
@@ -484,9 +475,7 @@ internal fun MainScreen(
           }
 
           if (drawerState.targetValue == DrawerValue.Open) {
-            scope.launch {
-              if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Closed) else drawerState.close()
-            }
+            scope.launch { drawerState.close() }
           }
         },
         dispatch = feedsViewModel::dispatch,
@@ -535,7 +524,7 @@ internal fun MainScreen(
           modifier
             .fillMaxSize()
             .inlineNavigationSwipeGesture(
-              enabled = !isEInkMode && !isModalOpen && platform !is Platform.Desktop,
+              enabled = !isModalOpen && platform !is Platform.Desktop,
               isExpanded = isSideNavigationExpanded,
               isRtl = isRtl,
               distanceThresholdPx = with(density) { 48.dp.toPx() },
@@ -560,8 +549,7 @@ internal fun MainScreen(
             val expansionProgressState =
               animateFloatAsState(
                 targetValue = if (isSideNavigationExpanded) 1f else 0f,
-                animationSpec =
-                  if (isEInkMode) snap() else screenTransitionSpring(visibilityThreshold = 0.0005f),
+                animationSpec = screenTransitionSpring(visibilityThreshold = 0.0005f),
               )
             remember(expansionProgressState) { { expansionProgressState.value } }
           }
@@ -602,13 +590,12 @@ internal fun MainScreen(
       val containerWidthPx = LocalWindowInfo.current.containerSize.width
       var drawerWidthPx by remember { mutableIntStateOf(0) }
 
-      MaterialTheme(motionScheme = if (isEInkMode) EInkMotionScheme else TwineDrawerMotionScheme) {
+      MaterialTheme(motionScheme = TwineDrawerMotionScheme) {
         ModalNavigationDrawer(
           modifier = modifier,
           drawerState = drawerState,
           gesturesEnabled =
-            !isEInkMode &&
-              platform !is Platform.Desktop &&
+            platform !is Platform.Desktop &&
               (drawerState.targetValue == DrawerValue.Open ||
                 (selectedDestination == MainDestination.Home && !hasActiveSource)),
           drawerContent = {
@@ -663,9 +650,7 @@ internal fun MainScreen(
         if (hasFloatingDrawerDeck) {
           foldablePaneHostState.isDrawerOpen = false
         } else {
-          scope.launch {
-            if (currentIsEInkMode) drawerState.snapTo(DrawerValue.Closed) else drawerState.close()
-          }
+          scope.launch { drawerState.close() }
         }
       }
       !canHandleBack -> {
@@ -739,15 +724,13 @@ private fun MainScreenContent(
       entryProvider = entryProvider,
       entryDecorators = entryDecorators,
       transitionSpec = {
-        if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
-        else twineWashTransitionSpec(washDimState)
+        if (isEInkMode) instantCutTransitionSpec() else twineWashTransitionSpec(washDimState)
       },
       popTransitionSpec = {
-        if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
-        else twineWashPopTransitionSpec(washDimState)
+        if (isEInkMode) instantCutTransitionSpec() else twineWashPopTransitionSpec(washDimState)
       },
       predictivePopTransitionSpec = {
-        if (isEInkMode) EnterTransition.None togetherWith ExitTransition.None
+        if (isEInkMode) instantCutPredictivePopTransitionSpec()
         else twineWashPredictivePopTransitionSpec(washDimState)
       },
       onBack = onBack,
