@@ -34,7 +34,6 @@
   <string name="shareLinkCopied">Lien copié dans le presse-papiers</string>
   <string name="scrollToTop">Revenir en haut</string>
   <string name="newArticles">Nouveaux articles</string>
-  <string name="noFeeds">Aucun flux présent !</string>
   <string name="swipeRightGetStarted">Faites glisser vers la droite pour commencer</string>
   <string name="swipeLeftGetStarted">Faites glisser vers la gauche pour commencer</string>
   <string name="feedsLetsStart">Vous verrez tous vos flux ici, commençons par ajouter un flux.\n\nCliquez sur le bouton.</string>
@@ -50,7 +49,6 @@
   <string name="errorUnknownHttpStatus">Échec du chargement du contenu avec le code HTTP : (%1$s)</string>
   <string name="errorUnknown">Échec de l'ajout du flux. Veuillez réessayer plus tard.</string>
   <string name="postsSearchHint">Recherche</string>
-  <string name="searchNoResults">Aucun résultat trouvé</string>
   <string name="searchClearFilters">Effacer les filtres</string>
   <string name="searchFiltersTitle">Filtres</string>
   <string name="searchFiltersReset">Réinitialiser</string>
@@ -99,7 +97,6 @@
   <string name="unBookmark">Retirer des favoris</string>
   <string name="bookmarks">Favoris</string>
   <string name="insights">Analyses</string>
-  <string name="bookmarksPlaceholder">Les articles favoris apparaîtront ici 🔖</string>
   <string name="readerPanePlaceholder">Sélectionnez un article à lire</string>
   <string name="buttonClose">Fermer</string>
   <string name="readerExpandScreen">Développer le lecteur</string>
@@ -201,7 +198,6 @@
   <string name="markAllAsReadDialogTitle">Tout marquer comme lu ?</string>
   <string name="markAllAsReadDialogDesc">Êtes-vous sûr de vouloir marquer tous les articles comme lus ?</string>
   <string name="openWebsite">Ouvrir le site Internet</string>
-  <string name="noNewPosts">Aucun nouveau contenu</string>
   <string name="postsAll">Tous</string>
   <string name="postsUnread">Non lus</string>
   <string name="postsToday">Aujourd'hui</string>
@@ -245,7 +241,6 @@
   <string name="feedsFilterSectionTitle">Filtrer</string>
   <string name="feedsFilterUnreadOnly">Flux non lus</string>
   <string name="feedsFilterHideGrouped">Masquer les flux groupés</string>
-  <string name="feedsNoUnread">Aucun flux avec des articles non lus.</string>
   <string name="feedsBottomBarNewGroup">Nouveau groupe</string>
   <string name="feedsBottomBarNewFeed">Nouveau flux</string>
   <string name="actionPin">Épingler</string>
@@ -482,7 +477,6 @@
   <string name="media_player_unavailable_copied">Copié</string>
   <string name="readerPageCount">%1$d sur %2$d</string>
   <string name="statistics">Statistiques</string>
-  <string name="statisticsNoData">Aucune donnée de lecture disponible pour l'instant</string>
   <string name="statisticsOverview">Aperçu</string>
   <string name="statisticsTotalRead">Total des articles lus</string>
   <string name="statisticsDailyAverage">Moyenne quotidienne</string>
@@ -795,7 +789,6 @@
   <string name="feedHealthErrorSync">Le serveur n'a pas pu s'abonner au flux</string>
   <string name="feedHealthErrorServerParsing">Le serveur a signalé une erreur de flux</string>
   <string name="feedHealthErrorUnknown">Échec de la récupération du flux</string>
-  <string name="feedHealthEmptyAll">Aucun flux abonné pour l'instant</string>
   <string name="feedHealthEmptyIssues">Aucun flux en erreur</string>
   <string name="feedHealthEmptyInactive">Aucun flux inactif</string>
   <string name="feedHealthEmptyNeverUpdated">Tous les flux ont été mis à jour</string>
@@ -827,7 +820,6 @@
   <string name="audioDownloaded">Téléchargé</string>
   <string name="audioQueued">En file d'attente</string>
   <string name="audioDownloadFailed">Échec du téléchargement</string>
-  <string name="downloadsEmptyPlaceholder">Les épisodes téléchargés apparaîtront ici</string>
   <string name="downloadsClearAll">Tout effacer</string>
   <string name="downloadsClearAllTitle">Effacer tous les téléchargements ?</string>
   <string name="downloadsClearAllMessage">Les épisodes restent dans vos flux et peuvent être téléchargés à nouveau.</string>
@@ -899,7 +891,6 @@
   <string name="highlightsDeleteForArticle">Supprimer les surlignages</string>
   <string name="highlightCopied">Copié</string>
   <string name="highlightSaved">Surligné</string>
-  <string name="highlightsPlaceholder">Aucun surlignage pour l'instant</string>
   <string name="highlightsExport">Exporter</string>
   <string name="highlightsExportTitle">Exporter les surlignages</string>
   <string name="highlightsExportCopyMarkdown">Copier en Markdown</string>
