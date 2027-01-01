@@ -123,6 +123,7 @@ import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.cdLoadFullArticle
 import twine.shared.generated.resources.cdWatchVideo
 import twine.shared.generated.resources.nowPlayingStop
+import twine.shared.generated.resources.openInYouTube
 import twine.shared.generated.resources.openWebsite
 import twine.shared.generated.resources.pause
 import twine.shared.generated.resources.play
@@ -176,7 +177,7 @@ internal fun ReaderActionPill(
     when (mode) {
       is ReaderPillMode.Article,
       is ReaderPillMode.PodcastUtility -> PillStartSlot.OpenBrowser
-      ReaderPillMode.Video -> PillStartSlot.Share
+      is ReaderPillMode.Video -> PillStartSlot.Share
       is ReaderPillMode.PodcastMiniPlayer -> PillStartSlot.MiniPlayerArtwork
     }
 
@@ -185,7 +186,7 @@ internal fun ReaderActionPill(
       is ReaderPillMode.Article -> mode.loadFullArticle
       is ReaderPillMode.PodcastUtility -> mode.showFullArticle
       is ReaderPillMode.PodcastMiniPlayer -> mode.isPlaying
-      ReaderPillMode.Video -> true
+      is ReaderPillMode.Video -> !mode.isInlineYouTube
     }
 
   val isEInkMode = LocalEInkMode.current.enabled
@@ -289,7 +290,7 @@ internal fun ReaderActionPill(
         is ReaderPillMode.Article -> mode.canLoadFullArticle
         is ReaderPillMode.PodcastUtility -> mode.canLoadFullArticle
         is ReaderPillMode.PodcastMiniPlayer,
-        ReaderPillMode.Video -> true
+        is ReaderPillMode.Video -> true
       }
 
     val centerLabel =
@@ -305,7 +306,10 @@ internal fun ReaderActionPill(
           )
         is ReaderPillMode.PodcastMiniPlayer ->
           stringResource(if (mode.isPlaying) Res.string.pause else Res.string.play)
-        ReaderPillMode.Video -> stringResource(Res.string.cdWatchVideo)
+        is ReaderPillMode.Video ->
+          stringResource(
+            if (mode.isInlineYouTube) Res.string.openInYouTube else Res.string.cdWatchVideo
+          )
       }
     val centerIcon =
       when (mode) {
@@ -313,14 +317,15 @@ internal fun ReaderActionPill(
         is ReaderPillMode.PodcastUtility -> TwineIcons.ArticleShortcut
         is ReaderPillMode.PodcastMiniPlayer ->
           if (mode.isPlaying) TwineIcons.Pause else TwineIcons.Play
-        ReaderPillMode.Video -> TwineIcons.Play
+        is ReaderPillMode.Video ->
+          if (mode.isInlineYouTube) TwineIcons.OpenBrowser else TwineIcons.Play
       }
     val centerOnClick =
       when (mode) {
         is ReaderPillMode.Article,
         is ReaderPillMode.PodcastUtility -> loadFullArticleClick
         is ReaderPillMode.PodcastMiniPlayer -> onMiniPlayPauseClick
-        ReaderPillMode.Video -> watchVideoClick
+        is ReaderPillMode.Video -> watchVideoClick
       }
     val showProgress = mode is ReaderPillMode.PodcastMiniPlayer && mode.isBuffering
 
@@ -734,7 +739,7 @@ internal sealed interface ReaderPillMode {
     val progress: Float,
   ) : ReaderPillMode
 
-  data object Video : ReaderPillMode
+  data class Video(val isInlineYouTube: Boolean = false) : ReaderPillMode
 }
 
 private enum class PillStartSlot {

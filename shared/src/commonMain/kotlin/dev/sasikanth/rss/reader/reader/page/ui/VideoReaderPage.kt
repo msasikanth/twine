@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,11 +84,13 @@ import dev.sasikanth.rss.reader.reader.ReaderScreenArgs
 import dev.sasikanth.rss.reader.reader.find.READER_FIND_HEADER_TITLE_KEY
 import dev.sasikanth.rss.reader.reader.find.ReaderFindTarget
 import dev.sasikanth.rss.reader.reader.page.ReaderProcessingProgress
+import dev.sasikanth.rss.reader.reader.ui.LocalReaderIsCurrentPageProvider
 import dev.sasikanth.rss.reader.reader.ui.READER_BACKDROP_SCROLL_FADE_DISTANCE
 import dev.sasikanth.rss.reader.reader.ui.resolveReaderBackdropScrollVisibility
 import dev.sasikanth.rss.reader.resources.icons.Play
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
+import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.LocalPostSharedTransitionState
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
@@ -120,6 +123,8 @@ internal fun VideoReaderPage(
   displayTitle: String = readerPost.title,
   bylineText: String? = null,
   searchAndHighlightState: ReaderSearchAndHighlightState = ReaderSearchAndHighlightState(),
+  playYouTubeVideosInApp: Boolean = false,
+  onPauseAudio: () -> Unit = {},
 ) {
   val findScrollRequest = searchAndHighlightState.findScrollRequest
   val latestFindBounds = searchAndHighlightState.latestFindBounds
@@ -169,6 +174,18 @@ internal fun VideoReaderPage(
       UrlUtils.youTubeThumbnail(contentType.videoUrl)
         ?: UrlUtils.upgradeYouTubeThumbnail(readerPost.imageUrl)
     }
+  val isEInkMode = LocalEInkMode.current.enabled
+  val youTubeVideoId =
+    remember(contentType.videoUrl) { UrlUtils.youTubeVideoId(contentType.videoUrl) }
+  val youTubeStartSeconds =
+    remember(contentType.videoUrl) { UrlUtils.youTubeStartSeconds(contentType.videoUrl) }
+  val canPlayInline =
+    canPlayYouTubeInline(
+      videoUrl = contentType.videoUrl,
+      playYouTubeVideosInApp = playYouTubeVideosInApp,
+      isEInkMode = isEInkMode,
+    )
+  val currentOnPauseAudio by rememberUpdatedState(onPauseAudio)
 
   val colorScheme = AppTheme.colorScheme
   var listRootTopPx by remember(readerPost.id) { mutableStateOf<Float?>(null) }
@@ -341,20 +358,59 @@ internal fun VideoReaderPage(
         }
 
       Column(modifier = Modifier.fillMaxWidth().padding(bottom = 36.dp)) {
+        var isPlayingInline by remember(readerPost.id) { mutableStateOf(false) }
+        val isCurrentPageProvider = LocalReaderIsCurrentPageProvider.current
+        val isCurrentPage by
+          remember(isCurrentPageProvider) { derivedStateOf { isCurrentPageProvider() } }
+
+        LaunchedEffect(isCurrentPage, canPlayInline) {
+          if (!isCurrentPage || !canPlayInline) {
+            isPlayingInline = false
+          }
+        }
+
         DisableSelection {
           Box(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
           ) {
-            VideoHeroSurface(
-              thumbnailUrl = thumbnailUrl,
-              providerLabel = contentType.providerLabel,
-              onClick = { postActions.onWatchVideo(contentType.videoUrl) },
-              sharedModifier = imageTransition.modifier,
-              clipModifier = imageTransition.clipModifier,
-              overlayChromeModifier = heroOverlayChromeModifier,
-              fallbackPlaceholderUrl = readerPost.imageUrl,
-            )
+            if (isPlayingInline && canPlayInline && youTubeVideoId != null) {
+              YouTubeInlinePlayerFrame(
+                videoId = youTubeVideoId,
+                startSeconds = youTubeStartSeconds,
+                thumbnailUrl = thumbnailUrl,
+                cornerRadius = VideoHeroCornerRadius,
+                onPlaybackStart = { currentOnPauseAudio() },
+                onOpenExternal = { externalUrl ->
+                  isPlayingInline = false
+                  postActions.onWatchVideo(externalUrl ?: contentType.videoUrl)
+                },
+                fallbackPlaceholderUrl = readerPost.imageUrl,
+                modifier =
+                  Modifier.widthIn(max = 840.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .then(imageTransition.modifier)
+                    .then(imageTransition.clipModifier),
+              )
+            } else {
+              VideoHeroSurface(
+                thumbnailUrl = thumbnailUrl,
+                providerLabel = contentType.providerLabel,
+                onClick = {
+                  if (canPlayInline) {
+                    currentOnPauseAudio()
+                    isPlayingInline = true
+                  } else {
+                    postActions.onWatchVideo(contentType.videoUrl)
+                  }
+                },
+                sharedModifier = imageTransition.modifier,
+                clipModifier = imageTransition.clipModifier,
+                overlayChromeModifier = heroOverlayChromeModifier,
+                fallbackPlaceholderUrl = readerPost.imageUrl,
+              )
+            }
           }
         }
 

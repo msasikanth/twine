@@ -87,6 +87,7 @@ import dev.sasikanth.rss.reader.reader.page.ui.ArticleTtsState
 import dev.sasikanth.rss.reader.reader.page.ui.ArticleTtsVoiceMenuButton
 import dev.sasikanth.rss.reader.reader.page.ui.MediaControls
 import dev.sasikanth.rss.reader.reader.page.ui.ReaderSleepTimerContent
+import dev.sasikanth.rss.reader.reader.page.ui.canPlayYouTubeInline
 import dev.sasikanth.rss.reader.reader.page.ui.toSleepTimerUiState
 import dev.sasikanth.rss.reader.reader.resolvePostListImageUrl
 import dev.sasikanth.rss.reader.resources.icons.Platform
@@ -146,6 +147,7 @@ internal fun ReaderActionsPanel(
   modifier: Modifier = Modifier,
   sharedPillTransition: FloatingBottomBarSharedTransition = FloatingBottomBarSharedTransition.None,
   overriddenColorScheme: AppColorScheme? = null,
+  playYouTubeVideosInApp: Boolean = false,
 ) {
   val colorScheme = AppTheme.colorScheme
   val settledPostId = settledPost.id
@@ -395,7 +397,16 @@ internal fun ReaderActionsPanel(
                         )
                       }
                     }
-                    is ReaderContentType.Video -> ReaderPillMode.Video
+                    is ReaderContentType.Video -> {
+                      ReaderPillMode.Video(
+                        isInlineYouTube =
+                          canPlayYouTubeInline(
+                            videoUrl = contentType.videoUrl,
+                            playYouTubeVideosInApp = playYouTubeVideosInApp,
+                            isEInkMode = LocalEInkMode.current.enabled,
+                          )
+                      )
+                    }
                   }
 
                 ReaderActionPill(

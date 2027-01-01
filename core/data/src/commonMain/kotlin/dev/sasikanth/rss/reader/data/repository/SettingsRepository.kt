@@ -52,6 +52,7 @@ class SettingsRepository(
 ) {
 
   private val browserTypeKey = stringPreferencesKey("pref_browser_type")
+  private val playYouTubeVideosInAppKey = booleanPreferencesKey("pref_play_youtube_videos_in_app")
   private val showUnreadPostsCountKey = booleanPreferencesKey("show_unread_posts_count")
   private val postsDeletionPeriodKey = stringPreferencesKey("posts_cleanup_frequency")
   private val postsTypeKey = stringPreferencesKey("posts_type")
@@ -119,6 +120,11 @@ class SettingsRepository(
   val browserType: Flow<BrowserType> =
     dataStore.data
       .map { preferences -> mapToBrowserType(preferences[browserTypeKey]) ?: BrowserType.Default }
+      .distinctUntilChanged()
+
+  val playYouTubeVideosInApp: Flow<Boolean> =
+    dataStore.data
+      .map { preferences -> preferences[playYouTubeVideosInAppKey] ?: true }
       .distinctUntilChanged()
 
   val showUnreadPostsCount: Flow<Boolean> =
@@ -455,6 +461,10 @@ class SettingsRepository(
 
   suspend fun updateBrowserType(browserType: BrowserType) {
     dataStore.edit { preferences -> preferences[browserTypeKey] = browserType.name }
+  }
+
+  suspend fun togglePlayYouTubeVideosInApp(value: Boolean) {
+    dataStore.edit { preferences -> preferences[playYouTubeVideosInAppKey] = value }
   }
 
   suspend fun toggleShowUnreadPostsCount(value: Boolean) {

@@ -350,4 +350,33 @@ class UrlUtilsTest {
     assertNull(UrlUtils.videoProviderName("https://www.youtube.com/@TomScottGo"))
     assertNull(UrlUtils.videoProviderName("https://example.com/article"))
   }
+
+  @Test
+  fun youTubeStartSeconds_shouldExtractSecondsFromSupportedTimestampParams() {
+    val videoId = "dQw4w9WgXcQ"
+    assertEquals(42L, UrlUtils.youTubeStartSeconds("https://www.youtube.com/watch?v=$videoId&t=42"))
+    assertEquals(
+      42L,
+      UrlUtils.youTubeStartSeconds("https://www.youtube.com/watch?v=$videoId&t=42s"),
+    )
+    assertEquals(
+      90L,
+      UrlUtils.youTubeStartSeconds("https://www.youtube.com/watch?v=$videoId&t=1m30s"),
+    )
+    assertEquals(
+      3723L,
+      UrlUtils.youTubeStartSeconds("https://www.youtube.com/watch?v=$videoId&t=1h2m3s"),
+    )
+    assertEquals(90L, UrlUtils.youTubeStartSeconds("https://youtu.be/$videoId?t=90"))
+    assertEquals(
+      90L,
+      UrlUtils.youTubeStartSeconds("https://www.youtube-nocookie.com/embed/$videoId?start=90.5"),
+    )
+    assertNull(UrlUtils.youTubeStartSeconds("https://www.youtube.com/watch?v=$videoId"))
+    assertNull(UrlUtils.youTubeStartSeconds("https://www.youtube.com/watch?v=$videoId&t=0"))
+    assertNull(UrlUtils.youTubeStartSeconds("https://www.youtube.com/watch?v=$videoId&t=0s"))
+    assertNull(UrlUtils.youTubeStartSeconds("https://www.youtube.com/watch?v=$videoId&start=abc"))
+    assertNull(UrlUtils.youTubeStartSeconds("https://example.com/watch?v=$videoId&t=42"))
+    assertNull(UrlUtils.youTubeStartSeconds(null))
+  }
 }

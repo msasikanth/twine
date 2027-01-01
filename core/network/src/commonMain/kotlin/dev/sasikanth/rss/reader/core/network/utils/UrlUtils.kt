@@ -95,6 +95,20 @@ object UrlUtils {
     return videoId.takeUnless { it.lowercase() in reservedYouTubeEmbedIds }
   }
 
+  fun youTubeStartSeconds(url: String?): Long? {
+    if (youTubeVideoId(url) == null) return null
+    val trimmed = url?.trim().orEmpty()
+    val urlToParse =
+      when {
+        trimmed.startsWith("//") -> "https:$trimmed"
+        trimmed.startsWith("http://", ignoreCase = true) ||
+          trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+        else -> "https://$trimmed"
+      }
+    val parsed = runCatching { Url(urlToParse) }.getOrNull() ?: return null
+    return resolveYouTubeStartSeconds(parsed)
+  }
+
   fun normalizeYouTubeEmbedUrl(url: String): String {
     val trimmed = url.trim()
     val urlToParse =
@@ -164,14 +178,9 @@ object UrlUtils {
         ?.let {
           return it.toString()
         }
-      val match = youtubeDurationTimestampRegex.matchEntire(rawT)
-      if (match != null) {
-        val hours = match.groupValues[1].toLongOrNull() ?: 0L
-        val minutes = match.groupValues[2].toLongOrNull() ?: 0L
-        val seconds = match.groupValues[3].toLongOrNull() ?: 0L
-        if (hours + minutes + seconds > 0L) {
-          return rawT.lowercase()
-        }
+      val totalSeconds = parseYouTubeDurationSeconds(rawT)
+      if (totalSeconds != null && totalSeconds > 0L) {
+        return rawT.lowercase()
       }
     }
 
@@ -181,6 +190,36 @@ object UrlUtils {
       ?.toLong()
       ?.takeIf { it > 0L }
       ?.toString()
+  }
+
+  private fun resolveYouTubeStartSeconds(source: Url): Long? {
+    val rawT = source.parameters["t"]?.trim()
+    if (!rawT.isNullOrEmpty()) {
+      parseYouTubeTimestampSeconds(rawT)?.let {
+        return it
+      }
+    }
+
+    return source.parameters["start"]?.trim()?.toDoubleOrNull()?.toLong()?.takeIf { it > 0L }
+  }
+
+  private fun parseYouTubeTimestampSeconds(raw: String): Long? {
+    raw
+      .toLongOrNull()
+      ?.takeIf { it > 0L }
+      ?.let {
+        return it
+      }
+    return parseYouTubeDurationSeconds(raw)?.takeIf { it > 0L }
+  }
+
+  private fun parseYouTubeDurationSeconds(raw: String): Long? {
+    val match = youtubeDurationTimestampRegex.matchEntire(raw) ?: return null
+    val hours = match.groupValues[1].toLongOrNull() ?: 0L
+    val minutes = match.groupValues[2].toLongOrNull() ?: 0L
+    val seconds = match.groupValues[3].toLongOrNull() ?: 0L
+    val total = (hours * 3600L) + (minutes * 60L) + seconds
+    return total.takeIf { it > 0L }
   }
 
   fun vimeoVideoId(url: String?): String? {

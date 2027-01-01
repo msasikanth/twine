@@ -302,6 +302,7 @@ internal fun ReaderPagerContent(
               ttsActions = pageTtsActions,
               searchAndHighlightState = pageSearchAndHighlightState,
               highlightActions = annotationsState.highlightActions,
+              playYouTubeVideosInApp = config.playYouTubeVideosInApp,
             )
           }
         }
@@ -411,6 +412,7 @@ internal data class ReaderPagerContentConfig(
   val isExpandedBreakpoint: Boolean,
   val articleTtsVoiceId: Int,
   val lastUsedHighlightColor: HighlightColor,
+  val playYouTubeVideosInApp: Boolean = true,
 )
 
 @Immutable
