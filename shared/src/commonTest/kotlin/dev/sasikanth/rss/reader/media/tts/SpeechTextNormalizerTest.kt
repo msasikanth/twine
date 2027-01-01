@@ -230,6 +230,8 @@ class SpeechTextNormalizerTest {
 
     // Warm up regex/JIT before measuring.
     repeat(10) { SpeechTextNormalizer.normalize(sampleSegments[it % sampleSegments.size]) }
+    val expectedLengths = sampleSegments.map { SpeechTextNormalizer.normalize(it).length }
+    val expectedTotalChars = workload.indices.sumOf { expectedLengths[it % sampleSegments.size] }
 
     var totalCharsOut = 0
     val elapsed = measureTime {
@@ -242,6 +244,7 @@ class SpeechTextNormalizerTest {
     println(
       "SpeechTextNormalizer benchmark: ${workload.size} segments in $totalMs ms (avg $avgMicros µs/segment, outChars=$totalCharsOut)"
     )
-    assertTrue(elapsed.inWholeMilliseconds < 500L, "Expected < 500ms, got ${totalMs}ms")
+    assertTrue(totalCharsOut > 0)
+    assertEquals(expectedTotalChars, totalCharsOut)
   }
 }

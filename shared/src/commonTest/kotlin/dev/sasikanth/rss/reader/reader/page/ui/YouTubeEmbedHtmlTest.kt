@@ -101,6 +101,7 @@ class YouTubeEmbedHtmlTest {
     assertTrue(html.contains("&amp;autoplay=1"))
     assertTrue(html.contains("window.twinePauseVideo = function()"))
     assertTrue(html.contains("window.Bridge.postMessage(msg);"))
+    assertFalse(html.contains("picture-in-picture"))
   }
 
   @Test
