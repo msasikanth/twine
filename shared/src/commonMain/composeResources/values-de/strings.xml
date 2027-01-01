@@ -34,7 +34,6 @@
   <string name="shareLinkCopied">Link in die Zwischenablage kopiert</string>
   <string name="scrollToTop">Nach oben scrollen</string>
   <string name="newArticles">Neue Beiträge</string>
-  <string name="noFeeds">Keine Feeds vorhanden!</string>
   <string name="swipeRightGetStarted">Wischen Sie nach rechts, um zu beginnen</string>
   <string name="swipeLeftGetStarted">Wischen Sie nach links, um zu beginnen</string>
   <string name="feedsLetsStart">Hier siehst du alle deine Feeds. Fangen wir damit an, einen Feed hinzuzufügen.</string>
@@ -50,7 +49,6 @@
   <string name="errorUnknownHttpStatus">Inhalt konnte nicht mit HTTP-Code geladen werden: (%1$s)</string>
   <string name="errorUnknown">Feed konnte nicht hinzugefügt werden. Bitte versuche es später erneut.</string>
   <string name="postsSearchHint">Suche</string>
-  <string name="searchNoResults">Keine Ergebnisse gefunden</string>
   <string name="searchClearFilters">Filter zurücksetzen</string>
   <string name="searchFiltersTitle">Filter</string>
   <string name="searchFiltersReset">Zurücksetzen</string>
@@ -99,7 +97,6 @@
   <string name="unBookmark">Lesezeichen entfernen</string>
   <string name="bookmarks">Lesezeichen</string>
   <string name="insights">Einblicke</string>
-  <string name="bookmarksPlaceholder">Mit Lesezeichen versehene Beiträge werden hier angezeigt 🔖</string>
   <string name="readerPanePlaceholder">Wähle einen Beitrag zum Lesen aus</string>
   <string name="buttonClose">Schließen</string>
   <string name="readerExpandScreen">Reader erweitern</string>
@@ -201,7 +198,6 @@
   <string name="markAllAsReadDialogTitle">Alle als gelesen markieren?</string>
   <string name="markAllAsReadDialogDesc">Sind Sie sicher, dass alle Artikel als gelesen markiert werden sollen?</string>
   <string name="openWebsite">Website öffnen</string>
-  <string name="noNewPosts">Keine neuen Beiträge</string>
   <string name="postsAll">Alle</string>
   <string name="postsUnread">Ungelesen</string>
   <string name="postsToday">Heute</string>
@@ -245,7 +241,6 @@
   <string name="feedsFilterSectionTitle">Filter</string>
   <string name="feedsFilterUnreadOnly">Ungelesene Feeds</string>
   <string name="feedsFilterHideGrouped">Gruppierte Feeds ausblenden</string>
-  <string name="feedsNoUnread">Keine Feeds mit ungelesenen Artikeln.</string>
   <string name="feedsBottomBarNewGroup">Neue Gruppe</string>
   <string name="feedsBottomBarNewFeed">Neuer Feed</string>
   <string name="actionPin">Anpinnen</string>
@@ -482,7 +477,6 @@
   <string name="media_player_unavailable_copied">Kopiert</string>
   <string name="readerPageCount">%1$d von %2$d</string>
   <string name="statistics">Statistiken</string>
-  <string name="statisticsNoData">Noch keine Lesedaten verfügbar</string>
   <string name="statisticsOverview">Übersicht</string>
   <string name="statisticsTotalRead">Insgesamt gelesene Beiträge</string>
   <string name="statisticsDailyAverage">Tagesdurchschnitt</string>
@@ -795,7 +789,6 @@
   <string name="feedHealthErrorSync">Server konnte Feed nicht abonnieren</string>
   <string name="feedHealthErrorServerParsing">Server hat einen Feed-Fehler gemeldet</string>
   <string name="feedHealthErrorUnknown">Feed konnte nicht abgerufen werden</string>
-  <string name="feedHealthEmptyAll">Noch keine abonnierten Feeds</string>
   <string name="feedHealthEmptyIssues">Keine Feeds mit Problemen</string>
   <string name="feedHealthEmptyInactive">Keine inaktiven Feeds</string>
   <string name="feedHealthEmptyNeverUpdated">Alle Feeds wurden aktualisiert</string>
@@ -827,7 +820,6 @@
   <string name="audioDownloaded">Heruntergeladen</string>
   <string name="audioQueued">In Warteschlange</string>
   <string name="audioDownloadFailed">Download fehlgeschlagen</string>
-  <string name="downloadsEmptyPlaceholder">Heruntergeladene Episoden werden hier angezeigt</string>
   <string name="downloadsClearAll">Alle löschen</string>
   <string name="downloadsClearAllTitle">Alle Downloads löschen?</string>
   <string name="downloadsClearAllMessage">Episoden bleiben in deinen Feeds und können jederzeit erneut heruntergeladen werden.</string>
@@ -899,7 +891,6 @@
   <string name="highlightsDeleteForArticle">Markierungen löschen</string>
   <string name="highlightCopied">Kopiert</string>
   <string name="highlightSaved">Markiert</string>
-  <string name="highlightsPlaceholder">Noch keine Markierungen</string>
   <string name="highlightsExport">Exportieren</string>
   <string name="highlightsExportTitle">Markierungen exportieren</string>
   <string name="highlightsExportCopyMarkdown">Markdown kopieren</string>
