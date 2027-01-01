@@ -16,12 +16,7 @@
  */
 package dev.sasikanth.rss.reader.bookmarks.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -29,13 +24,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -58,7 +49,9 @@ import androidx.window.core.layout.WindowSizeClass
 import dev.sasikanth.rss.reader.bookmarks.BookmarksEvent
 import dev.sasikanth.rss.reader.bookmarks.BookmarksState
 import dev.sasikanth.rss.reader.bookmarks.BookmarksViewModel
+import dev.sasikanth.rss.reader.components.AnimatedEmptyState
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
+import dev.sasikanth.rss.reader.components.EmptyState
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
@@ -81,11 +74,9 @@ import dev.sasikanth.rss.reader.resources.icons.Menu
 import dev.sasikanth.rss.reader.resources.icons.MenuOpen
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.ui.AppTheme
-import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.LocalEInkMode
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
-import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.postItemCollapse
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
 import dev.sasikanth.rss.reader.utils.LocalRootWindowSizeClass
@@ -205,7 +196,6 @@ private fun BookmarksContent(
     remember(coroutineScope, linkHandler) {
       { link -> coroutineScope.launch { linkHandler.openLink(link) } }
     }
-  val colorScheme = AppTheme.colorScheme
   val blockImages = LocalBlockImage.current
   val isExpandedWidth =
     LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
@@ -322,12 +312,8 @@ private fun BookmarksContent(
           }
         }
 
-        AnimatedVisibility(
+        AnimatedEmptyState(
           visible = showEmptyState,
-          enter = if (isEInkMode) EnterTransition.None else lightEnterVertical(),
-          exit =
-            if (isEInkMode) ExitTransition.None
-            else fadeOut(animationSpec = FloatingExitEffectSpec),
           modifier =
             Modifier.fillMaxSize()
               .padding(
@@ -335,24 +321,10 @@ private fun BookmarksContent(
                 bottom = padding.calculateBottomPadding(),
               ),
         ) {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-              Icon(
-                imageVector = TwineIcons.BookmarkStacks,
-                contentDescription = null,
-                modifier = Modifier.size(80.dp),
-                tint = colorScheme.onSurface,
-              )
-
-              Spacer(Modifier.requiredHeight(16.dp))
-
-              Text(
-                text = stringResource(Res.string.bookmarksPlaceholder),
-                style = MaterialTheme.typography.labelLarge,
-                color = colorScheme.onSurfaceVariant,
-              )
-            }
-          }
+          EmptyState(
+            icon = TwineIcons.BookmarkStacks,
+            title = stringResource(Res.string.bookmarksPlaceholder),
+          )
         }
       }
     },

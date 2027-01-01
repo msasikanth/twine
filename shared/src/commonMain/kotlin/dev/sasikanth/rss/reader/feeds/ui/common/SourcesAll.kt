@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,8 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -42,10 +41,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import dev.sasikanth.rss.reader.components.CompactEmptyState
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
 import dev.sasikanth.rss.reader.core.model.local.Feed
@@ -587,13 +586,9 @@ private fun ColumnScope.FeedDropdownMenuItems(
 
 @Composable
 private fun NoUnreadFeeds() {
-  val colorScheme = AppTheme.colorScheme
-  Text(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
-    text = stringResource(Res.string.feedsNoUnread),
-    style = MaterialTheme.typography.labelLarge,
-    color = { colorScheme.onSurfaceVariant },
-    textAlign = TextAlign.Center,
+  CompactEmptyState(
+    message = stringResource(Res.string.feedsNoUnread),
+    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
   )
 }
 

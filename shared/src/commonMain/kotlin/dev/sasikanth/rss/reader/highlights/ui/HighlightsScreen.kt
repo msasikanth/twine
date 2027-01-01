@@ -29,13 +29,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -60,12 +58,14 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.app.LocalSnackbarHostState
+import dev.sasikanth.rss.reader.components.AnimatedEmptyState
 import dev.sasikanth.rss.reader.components.AnnotationsExportSheet
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
+import dev.sasikanth.rss.reader.components.EmptyState
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
@@ -304,119 +304,106 @@ private fun HighlightsContent(
       )
     },
     content = { padding ->
-      if (state.annotatedPosts.isNotEmpty()) {
-        val scrollbarHoverState = rememberScrollbarHoverState()
-        Box(
-          modifier =
-            Modifier.fillMaxSize()
-              .padding(top = padding.calculateTopPadding())
-              .trackScrollbarHover(scrollbarHoverState)
-        ) {
-          LazyColumn(
-            modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
-            contentPadding =
-              PaddingValues(
-                end = DesktopScrollbarContentEndPadding,
-                bottom = padding.calculateBottomPadding() + 80.dp,
-              ),
-            state = listState,
-          ) {
-            itemsIndexed(
-              items = state.annotatedPosts,
-              key = { _, item -> item.post.id },
-              contentType = { _, _ -> "AnnotatedPostItem" },
-            ) { index, annotatedPost ->
-              AnnotatedPostItem(
-                annotatedPost = annotatedPost,
-                isDarkTheme = isDarkTheme,
-                blockImages = blockImages,
-                onOpenPost = { openHighlightPost(index, annotatedPost.post, null) },
-                onOpenHighlight = { highlightId ->
-                  openHighlightPost(index, annotatedPost.post, highlightId)
-                },
-                onEditHighlight = { highlight -> editingHighlight = highlight },
-                onCopyHighlightQuote = { quote ->
-                  coroutineScope.launch {
-                    clipboard.setClipEntry(quote.toClipEntry())
-                    snackbarHostState.showSnackbar(highlightCopiedLabel)
-                  }
-                },
-                onDeleteHighlight = { highlight ->
-                  dispatch(HighlightsEvent.DeleteHighlight(highlight))
-                },
-                onDeletePostAnnotations = {
-                  dispatch(HighlightsEvent.DeletePostAnnotations(annotatedPost))
-                },
-                onCopyMarkdown = {
-                  coroutineScope.launch {
-                    val md = formatPostMarkdown(annotatedPost.post.id, state.exportFormat)
-                    if (md != null) {
-                      clipboard.setClipEntry(md.toClipEntry())
-                      snackbarHostState.showSnackbar(exportCopiedLabel)
+      val showEmptyState = state.hasLoaded && state.annotatedPosts.isEmpty()
+      val scrollbarHoverState = rememberScrollbarHoverState()
+
+      Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
+        if (state.annotatedPosts.isNotEmpty()) {
+          Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            LazyColumn(
+              modifier = Modifier.fillMaxSize().edgeToEdgeBottomFade(scrollableState = listState),
+              contentPadding =
+                PaddingValues(
+                  end = DesktopScrollbarContentEndPadding,
+                  bottom = padding.calculateBottomPadding() + 80.dp,
+                ),
+              state = listState,
+            ) {
+              itemsIndexed(
+                items = state.annotatedPosts,
+                key = { _, item -> item.post.id },
+                contentType = { _, _ -> "AnnotatedPostItem" },
+              ) { index, annotatedPost ->
+                AnnotatedPostItem(
+                  annotatedPost = annotatedPost,
+                  isDarkTheme = isDarkTheme,
+                  blockImages = blockImages,
+                  onOpenPost = { openHighlightPost(index, annotatedPost.post, null) },
+                  onOpenHighlight = { highlightId ->
+                    openHighlightPost(index, annotatedPost.post, highlightId)
+                  },
+                  onEditHighlight = { highlight -> editingHighlight = highlight },
+                  onCopyHighlightQuote = { quote ->
+                    coroutineScope.launch {
+                      clipboard.setClipEntry(quote.toClipEntry())
+                      snackbarHostState.showSnackbar(highlightCopiedLabel)
                     }
-                  }
-                },
-                onSaveMarkdown = {
-                  dispatch(
-                    HighlightsEvent.ExportPostHighlights(
-                      postId = annotatedPost.post.id,
-                      format = state.exportFormat,
+                  },
+                  onDeleteHighlight = { highlight ->
+                    dispatch(HighlightsEvent.DeleteHighlight(highlight))
+                  },
+                  onDeletePostAnnotations = {
+                    dispatch(HighlightsEvent.DeletePostAnnotations(annotatedPost))
+                  },
+                  onCopyMarkdown = {
+                    coroutineScope.launch {
+                      val md = formatPostMarkdown(annotatedPost.post.id, state.exportFormat)
+                      if (md != null) {
+                        clipboard.setClipEntry(md.toClipEntry())
+                        snackbarHostState.showSnackbar(exportCopiedLabel)
+                      }
+                    }
+                  },
+                  onSaveMarkdown = {
+                    dispatch(
+                      HighlightsEvent.ExportPostHighlights(
+                        postId = annotatedPost.post.id,
+                        format = state.exportFormat,
+                      )
                     )
-                  )
-                },
-                onShareMarkdown = {
-                  coroutineScope.launch {
-                    val md = formatPostMarkdown(annotatedPost.post.id, state.exportFormat)
-                    if (md != null && shareHandler.share(md) == ShareResult.CopiedToClipboard) {
-                      snackbarHostState.showSnackbar(exportCopiedLabel)
+                  },
+                  onShareMarkdown = {
+                    coroutineScope.launch {
+                      val md = formatPostMarkdown(annotatedPost.post.id, state.exportFormat)
+                      if (md != null && shareHandler.share(md) == ShareResult.CopiedToClipboard) {
+                        snackbarHostState.showSnackbar(exportCopiedLabel)
+                      }
                     }
-                  }
-                },
-              )
-              if (index < state.annotatedPosts.lastIndex) {
-                HorizontalDivider(
-                  modifier = Modifier.padding(horizontal = 24.dp),
-                  color = colorScheme.outlineVariant,
+                  },
                 )
+                if (index < state.annotatedPosts.lastIndex) {
+                  HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    color = colorScheme.outlineVariant,
+                  )
+                }
               }
             }
-          }
 
-          VerticalScrollbar(
-            listState = listState,
-            hoverState = scrollbarHoverState,
-            modifier =
-              Modifier.align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .padding(top = 4.dp, bottom = padding.calculateBottomPadding() + 8.dp, end = 3.dp),
-          )
+            VerticalScrollbar(
+              listState = listState,
+              hoverState = scrollbarHoverState,
+              modifier =
+                Modifier.align(Alignment.CenterEnd)
+                  .fillMaxHeight()
+                  .padding(top = 4.dp, bottom = padding.calculateBottomPadding() + 8.dp, end = 3.dp),
+            )
+          }
         }
-      } else {
-        Box(
+
+        AnimatedEmptyState(
+          visible = showEmptyState,
           modifier =
             Modifier.fillMaxSize()
               .padding(
                 top = padding.calculateTopPadding(),
                 bottom = padding.calculateBottomPadding(),
               ),
-          contentAlignment = Alignment.Center,
         ) {
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-              imageVector = TwineIcons.Notes,
-              contentDescription = null,
-              modifier = Modifier.size(80.dp),
-              tint = colorScheme.onSurface,
-            )
-
-            Spacer(Modifier.requiredHeight(16.dp))
-
-            Text(
-              text = stringResource(Res.string.highlightsPlaceholder),
-              style = MaterialTheme.typography.labelLarge,
-              color = colorScheme.onSurfaceVariant,
-            )
-          }
+          EmptyState(
+            icon = TwineIcons.Notes,
+            title = stringResource(Res.string.highlightsPlaceholder),
+          )
         }
       }
     },
@@ -651,7 +638,7 @@ private fun AnnotatedPostItem(
 private fun HighlightsPreview() {
   AppTheme {
     HighlightsContent(
-      state = HighlightsState.DEFAULT,
+      state = HighlightsState.DEFAULT.copy(hasLoaded = true),
       dispatch = {},
       formatPostMarkdown = { _, _ -> null },
       goBack = {},

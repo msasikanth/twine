@@ -63,11 +63,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.benasher44.uuid.uuidFrom
+import dev.sasikanth.rss.reader.components.CompactEmptyState
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
@@ -315,15 +315,7 @@ fun BlockedWordsScreen(
         item { Spacer(Modifier.requiredHeight(12.dp)) }
 
         if (state.blockedWords.isEmpty()) {
-          item {
-            Text(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
-              text = stringResource(Res.string.blockedWordsEmpty),
-              style = MaterialTheme.typography.bodyMedium,
-              color = colorScheme.onSurfaceVariant,
-              textAlign = TextAlign.Center,
-            )
-          }
+          item { CompactEmptyState(message = stringResource(Res.string.blockedWordsEmpty)) }
         }
 
         itemsIndexed(items = state.blockedWords, key = { _, blockedWord -> blockedWord.id }) {

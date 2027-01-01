@@ -26,14 +26,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -47,7 +45,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -67,13 +64,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sasikanth.rss.reader.components.CircularIconButton
+import dev.sasikanth.rss.reader.components.CompactEmptyState
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
+import dev.sasikanth.rss.reader.components.EmptyState
 import dev.sasikanth.rss.reader.components.SelectablePillChip
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.TranslucentButton
@@ -89,8 +87,11 @@ import dev.sasikanth.rss.reader.feedhealth.FeedHealthFilter
 import dev.sasikanth.rss.reader.feedhealth.FeedHealthSortOrder
 import dev.sasikanth.rss.reader.feedhealth.FeedHealthState
 import dev.sasikanth.rss.reader.feedhealth.FeedHealthViewModel
+import dev.sasikanth.rss.reader.resources.icons.CalendarClock
 import dev.sasikanth.rss.reader.resources.icons.Check
 import dev.sasikanth.rss.reader.resources.icons.CheckCircle
+import dev.sasikanth.rss.reader.resources.icons.MonitorHeart
+import dev.sasikanth.rss.reader.resources.icons.Pause
 import dev.sasikanth.rss.reader.resources.icons.Refresh
 import dev.sasikanth.rss.reader.resources.icons.Sort
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
@@ -261,136 +262,144 @@ internal fun FeedHealthContent(
     containerColor = Color.Transparent,
     contentColor = Color.Unspecified,
   ) { innerPadding ->
-    val density = LocalDensity.current
-    val topBarHeightPx = with(density) { innerPadding.calculateTopPadding().toPx() }
-    val topFadeSolidPx = (topBarHeightPx - with(density) { 12.dp.toPx() }).coerceAtLeast(0f)
-    val topFadeDistancePx = remember(density) { with(density) { 36.dp.toPx() } }
-    val topFadeScrollThresholdPx = remember(density) { with(density) { 16.dp.toPx() } }
-    val bottomFadeHeightPx = with(density) { (navBarBottomPadding + 32.dp).toPx() }
-    val topAlphaProvider =
-      remember(listState, topFadeScrollThresholdPx) {
-        {
-          if (listState.firstVisibleItemIndex == 0) {
-            (listState.firstVisibleItemScrollOffset / topFadeScrollThresholdPx).coerceIn(0f, 1f)
-          } else {
-            1f
+    if (state.isLoaded && state.items.isEmpty()) {
+      EmptyState(
+        icon = TwineIcons.MonitorHeart,
+        title = stringResource(Res.string.feedHealthEmptyAll),
+        modifier = Modifier.fillMaxSize().padding(innerPadding),
+      )
+    } else {
+      val density = LocalDensity.current
+      val topBarHeightPx = with(density) { innerPadding.calculateTopPadding().toPx() }
+      val topFadeSolidPx = (topBarHeightPx - with(density) { 12.dp.toPx() }).coerceAtLeast(0f)
+      val topFadeDistancePx = remember(density) { with(density) { 36.dp.toPx() } }
+      val topFadeScrollThresholdPx = remember(density) { with(density) { 16.dp.toPx() } }
+      val bottomFadeHeightPx = with(density) { (navBarBottomPadding + 32.dp).toPx() }
+      val topAlphaProvider =
+        remember(listState, topFadeScrollThresholdPx) {
+          {
+            if (listState.firstVisibleItemIndex == 0) {
+              (listState.firstVisibleItemScrollOffset / topFadeScrollThresholdPx).coerceIn(0f, 1f)
+            } else {
+              1f
+            }
           }
         }
-      }
-    val bottomAlphaProvider = remember(listState) { { if (listState.canScrollForward) 1f else 0f } }
+      val bottomAlphaProvider =
+        remember(listState) { { if (listState.canScrollForward) 1f else 0f } }
 
-    val scrollbarHoverState = rememberScrollbarHoverState()
-    Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
-      Box(
-        modifier =
-          Modifier.fillMaxSize()
-            .verticalAlphaEdgeFade(
-              topFadeSolidPx = topFadeSolidPx,
-              topFadeDistancePx = topFadeDistancePx,
-              topAlphaProvider = topAlphaProvider,
-              bottomFadeHeightPx = bottomFadeHeightPx,
-              bottomAlphaProvider = bottomAlphaProvider,
-            ),
-        contentAlignment = Alignment.TopCenter,
-      ) {
-        LazyColumn(
-          modifier = Modifier.fillMaxSize().restrictContentWidth(),
-          state = listState,
-          contentPadding =
-            PaddingValues(
-              top = innerPadding.calculateTopPadding() + 8.dp,
-              bottom = navBarBottomPadding + 32.dp,
-            ),
+      val scrollbarHoverState = rememberScrollbarHoverState()
+      Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .verticalAlphaEdgeFade(
+                topFadeSolidPx = topFadeSolidPx,
+                topFadeDistancePx = topFadeDistancePx,
+                topAlphaProvider = topAlphaProvider,
+                bottomFadeHeightPx = bottomFadeHeightPx,
+                bottomAlphaProvider = bottomAlphaProvider,
+              ),
+          contentAlignment = Alignment.TopCenter,
         ) {
-          if (state.items.isNotEmpty()) {
-            item(key = "SummaryHeader", contentType = "SummaryHeader") {
-              FeedHealthSummaryHeader(
-                state = state,
-                onRetryAllClick = { onEvent(FeedHealthEvent.RetryAllIssues) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-              )
-            }
+          LazyColumn(
+            modifier = Modifier.fillMaxSize().restrictContentWidth(),
+            state = listState,
+            contentPadding =
+              PaddingValues(
+                top = innerPadding.calculateTopPadding() + 8.dp,
+                bottom = navBarBottomPadding + 32.dp,
+              ),
+          ) {
+            if (state.items.isNotEmpty()) {
+              item(key = "SummaryHeader", contentType = "SummaryHeader") {
+                FeedHealthSummaryHeader(
+                  state = state,
+                  onRetryAllClick = { onEvent(FeedHealthEvent.RetryAllIssues) },
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+                )
+              }
 
-            if (state.isServerManagedWithoutHealth) {
-              item(key = "ServerManagedNotice", contentType = "Notice") {
-                Text(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
-                  text = stringResource(Res.string.feedHealthServerManagedNotice),
-                  style = MaterialTheme.typography.bodySmall,
-                  color = AppTheme.colorScheme.onSurfaceVariant,
+              if (state.isServerManagedWithoutHealth) {
+                item(key = "ServerManagedNotice", contentType = "Notice") {
+                  Text(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
+                    text = stringResource(Res.string.feedHealthServerManagedNotice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+
+              item(key = "FilterChips", contentType = "FilterChips") {
+                FeedHealthFilterRow(
+                  state = state,
+                  onSelectFilter = { onEvent(FeedHealthEvent.SelectFilter(it)) },
+                  modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                 )
               }
             }
 
-            item(key = "FilterChips", contentType = "FilterChips") {
-              FeedHealthFilterRow(
-                state = state,
-                onSelectFilter = { onEvent(FeedHealthEvent.SelectFilter(it)) },
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-              )
-            }
-          }
-
-          val filteredItems = state.filteredItems
-          if (state.isLoaded && filteredItems.isEmpty()) {
-            item(key = "EmptyState", contentType = "EmptyState") {
-              FeedHealthEmptyState(
-                filter = state.selectedFilter,
-                hasAnyFeeds = state.items.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
-              )
-            }
-          } else {
-            itemsIndexed(
-              items = filteredItems,
-              key = { _, item -> item.id },
-              contentType = { _, _ -> "FeedHealthItem" },
-            ) { index, item ->
-              Column(modifier = Modifier.fillMaxWidth().animateItem()) {
-                FeedHealthRow(
-                  item = item,
-                  isRetrying = item.id in state.retryingFeedIds,
-                  canRetry = state.canRetryFeeds,
-                  canPause = state.canPauseFeeds,
-                  onClick = { openFeedInfoSheet(item.id) },
-                  onRetryClick = { onEvent(FeedHealthEvent.RetryFeed(item.id)) },
-                  onTogglePauseClick = {
-                    onEvent(
-                      FeedHealthEvent.TogglePauseFeed(feedId = item.id, isPaused = !item.isPaused)
-                    )
-                  },
-                  onRemoveClick = {
-                    onEvent(
-                      FeedHealthEvent.RequestRemoveFeed(feedId = item.id, feedName = item.name)
-                    )
-                  },
+            val filteredItems = state.filteredItems
+            if (state.isLoaded && state.items.isNotEmpty() && filteredItems.isEmpty()) {
+              item(key = "EmptyState", contentType = "EmptyState") {
+                FeedHealthEmptyState(
+                  filter = state.selectedFilter,
                   modifier = Modifier.fillMaxWidth(),
                 )
-
-                if (index < filteredItems.lastIndex) {
-                  HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                    color = AppTheme.colorScheme.outlineVariant,
+              }
+            } else {
+              itemsIndexed(
+                items = filteredItems,
+                key = { _, item -> item.id },
+                contentType = { _, _ -> "FeedHealthItem" },
+              ) { index, item ->
+                Column(modifier = Modifier.fillMaxWidth().animateItem()) {
+                  FeedHealthRow(
+                    item = item,
+                    isRetrying = item.id in state.retryingFeedIds,
+                    canRetry = state.canRetryFeeds,
+                    canPause = state.canPauseFeeds,
+                    onClick = { openFeedInfoSheet(item.id) },
+                    onRetryClick = { onEvent(FeedHealthEvent.RetryFeed(item.id)) },
+                    onTogglePauseClick = {
+                      onEvent(
+                        FeedHealthEvent.TogglePauseFeed(feedId = item.id, isPaused = !item.isPaused)
+                      )
+                    },
+                    onRemoveClick = {
+                      onEvent(
+                        FeedHealthEvent.RequestRemoveFeed(feedId = item.id, feedName = item.name)
+                      )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                   )
+
+                  if (index < filteredItems.lastIndex) {
+                    HorizontalDivider(
+                      modifier = Modifier.padding(horizontal = 24.dp),
+                      color = AppTheme.colorScheme.outlineVariant,
+                    )
+                  }
                 }
               }
             }
           }
         }
-      }
 
-      VerticalScrollbar(
-        listState = listState,
-        hoverState = scrollbarHoverState,
-        modifier =
-          Modifier.align(Alignment.CenterEnd)
-            .fillMaxHeight()
-            .padding(
-              top = innerPadding.calculateTopPadding() + 4.dp,
-              bottom = navBarBottomPadding + 8.dp,
-              end = 4.dp,
-            ),
-      )
+        VerticalScrollbar(
+          listState = listState,
+          hoverState = scrollbarHoverState,
+          modifier =
+            Modifier.align(Alignment.CenterEnd)
+              .fillMaxHeight()
+              .padding(
+                top = innerPadding.calculateTopPadding() + 4.dp,
+                bottom = navBarBottomPadding + 8.dp,
+                end = 4.dp,
+              ),
+        )
+      }
     }
   }
 }
@@ -577,47 +586,32 @@ private fun FeedHealthSortButton(
 }
 
 @Composable
-private fun FeedHealthEmptyState(
-  filter: FeedHealthFilter,
-  hasAnyFeeds: Boolean,
-  modifier: Modifier = Modifier,
-) {
-  val colorScheme = AppTheme.colorScheme
+private fun FeedHealthEmptyState(filter: FeedHealthFilter, modifier: Modifier = Modifier) {
   val message =
-    if (!hasAnyFeeds) {
-      stringResource(Res.string.feedHealthEmptyAll)
-    } else {
-      when (filter) {
-        FeedHealthFilter.All -> stringResource(Res.string.feedHealthEmptyAll)
-        FeedHealthFilter.Issues -> stringResource(Res.string.feedHealthEmptyIssues)
-        FeedHealthFilter.Inactive -> stringResource(Res.string.feedHealthEmptyInactive)
-        FeedHealthFilter.NeverUpdated -> stringResource(Res.string.feedHealthEmptyNeverUpdated)
-        FeedHealthFilter.Paused -> stringResource(Res.string.feedHealthEmptyPaused)
-        FeedHealthFilter.Healthy -> stringResource(Res.string.feedHealthEmptyHealthy)
-      }
+    when (filter) {
+      FeedHealthFilter.All -> stringResource(Res.string.feedHealthEmptyAll)
+      FeedHealthFilter.Issues -> stringResource(Res.string.feedHealthEmptyIssues)
+      FeedHealthFilter.Inactive -> stringResource(Res.string.feedHealthEmptyInactive)
+      FeedHealthFilter.NeverUpdated -> stringResource(Res.string.feedHealthEmptyNeverUpdated)
+      FeedHealthFilter.Paused -> stringResource(Res.string.feedHealthEmptyPaused)
+      FeedHealthFilter.Healthy -> stringResource(Res.string.feedHealthEmptyHealthy)
+    }
+  val icon =
+    when (filter) {
+      FeedHealthFilter.Issues,
+      FeedHealthFilter.NeverUpdated -> TwineIcons.CheckCircle
+      FeedHealthFilter.Inactive -> TwineIcons.CalendarClock
+      FeedHealthFilter.Paused -> TwineIcons.Pause
+      FeedHealthFilter.Healthy,
+      FeedHealthFilter.All -> TwineIcons.MonitorHeart
     }
 
-  Column(
+  CompactEmptyState(
+    message = message,
+    icon = icon,
+    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 48.dp),
     modifier = modifier,
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Icon(
-      modifier = Modifier.requiredSize(36.dp),
-      imageVector = TwineIcons.CheckCircle,
-      contentDescription = null,
-      tint = colorScheme.onSurfaceVariant,
-    )
-
-    Spacer(Modifier.height(4.dp))
-
-    Text(
-      text = message,
-      style = MaterialTheme.typography.bodyMedium,
-      color = colorScheme.onSurfaceVariant,
-      textAlign = TextAlign.Center,
-    )
-  }
+  )
 }
 
 @Composable
