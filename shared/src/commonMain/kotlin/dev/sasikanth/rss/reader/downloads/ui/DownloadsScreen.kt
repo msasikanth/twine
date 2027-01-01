@@ -17,9 +17,7 @@
 
 package dev.sasikanth.rss.reader.downloads.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +37,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -72,8 +69,10 @@ import androidx.paging.compose.itemKey
 import androidx.window.core.layout.WindowSizeClass
 import coil3.size.Size
 import dev.sasikanth.rss.reader.components.AlertDialog
+import dev.sasikanth.rss.reader.components.AnimatedEmptyState
 import dev.sasikanth.rss.reader.components.CircularIconButton
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
+import dev.sasikanth.rss.reader.components.EmptyState
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.NewArticlesScrollToTopButton
@@ -114,7 +113,6 @@ import dev.sasikanth.rss.reader.ui.FloatingExitEffectSpec
 import dev.sasikanth.rss.reader.ui.PostSharedElementScope
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import dev.sasikanth.rss.reader.ui.edgeToEdgeBottomFade
-import dev.sasikanth.rss.reader.ui.lightEnterVertical
 import dev.sasikanth.rss.reader.ui.postItemCollapse
 import dev.sasikanth.rss.reader.utils.Constants
 import dev.sasikanth.rss.reader.utils.LocalBlockImage
@@ -262,7 +260,6 @@ private fun DownloadsContent(
     remember(coroutineScope, linkHandler) {
       { link -> coroutineScope.launch { linkHandler.openLink(link) } }
     }
-  val colorScheme = AppTheme.colorScheme
   val blockImages = LocalBlockImage.current
   val isExpandedWidth =
     LocalRootWindowSizeClass.current.isWidthAtLeastBreakpoint(
@@ -509,30 +506,14 @@ private fun DownloadsContent(
           }
         }
 
-        AnimatedVisibility(
+        AnimatedEmptyState(
           visible = showEmptyState,
-          enter = lightEnterVertical(),
-          exit = fadeOut(animationSpec = FloatingExitEffectSpec),
           modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-              Icon(
-                imageVector = TwineIcons.Download,
-                contentDescription = null,
-                modifier = Modifier.size(80.dp),
-                tint = colorScheme.onSurface,
-              )
-
-              Spacer(Modifier.requiredHeight(16.dp))
-
-              Text(
-                text = stringResource(Res.string.downloadsEmptyPlaceholder),
-                style = MaterialTheme.typography.labelLarge,
-                color = colorScheme.onSurfaceVariant,
-              )
-            }
-          }
+          EmptyState(
+            icon = TwineIcons.Download,
+            title = stringResource(Res.string.downloadsEmptyPlaceholder),
+          )
         }
       }
     },

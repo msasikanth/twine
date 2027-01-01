@@ -17,24 +17,17 @@
 package dev.sasikanth.rss.reader.statistics.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +37,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sasikanth.rss.reader.components.CompactEmptyState
+import dev.sasikanth.rss.reader.components.EmptyState
 import dev.sasikanth.rss.reader.components.SimpleTopAppBar
 import dev.sasikanth.rss.reader.components.TwineLoadingIndicator
 import dev.sasikanth.rss.reader.components.VerticalScrollbar
@@ -149,9 +143,7 @@ private fun StatisticsContent(
         val listState = rememberLazyListState()
 
         if (statistics == null || !statistics.hasAnyHistory) {
-          EmptyStatisticsState(
-            modifier = Modifier.restrictContentWidth().padding(padding).padding(horizontal = 24.dp)
-          )
+          EmptyStatisticsState(modifier = Modifier.fillMaxSize().padding(padding))
         } else {
           val scrollbarHoverState = rememberScrollbarHoverState()
           Box(modifier = Modifier.fillMaxSize().trackScrollbarHover(scrollbarHoverState)) {
@@ -208,18 +200,10 @@ private fun StatisticsContent(
 
               if (statistics.totalReadCount == 0L) {
                 item(key = "empty-period") {
-                  Box(
-                    modifier =
-                      Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Text(
-                      text = stringResource(Res.string.statisticsNoDataForPeriod),
-                      style = MaterialTheme.typography.bodyLarge,
-                      color = AppTheme.colorScheme.onSurfaceVariant,
-                      textAlign = TextAlign.Center,
-                    )
-                  }
+                  CompactEmptyState(
+                    message = stringResource(Res.string.statisticsNoDataForPeriod),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 40.dp),
+                  )
                 }
               } else {
                 item(key = "reading-activity") {
@@ -289,27 +273,11 @@ private fun StatisticsContent(
 
 @Composable
 private fun EmptyStatisticsState(modifier: Modifier = Modifier) {
-  val colorScheme = AppTheme.colorScheme
-  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Icon(
-        imageVector = TwineIcons.DataUsageRoundedFilled,
-        contentDescription = null,
-        tint = colorScheme.onSurfaceVariant,
-        modifier = Modifier.requiredSize(36.dp),
-      )
-
-      Text(
-        text = stringResource(Res.string.statisticsNoData),
-        style = MaterialTheme.typography.bodyLarge,
-        color = colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-      )
-    }
-  }
+  EmptyState(
+    icon = TwineIcons.DataUsageRoundedFilled,
+    title = stringResource(Res.string.statisticsNoData),
+    modifier = modifier,
+  )
 }
 
 @Composable
