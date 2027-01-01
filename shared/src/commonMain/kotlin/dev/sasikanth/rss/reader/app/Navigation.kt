@@ -261,6 +261,7 @@ internal fun EntryProviderScope<NavKey>.mainScreen(
               openPost = { index, post -> openPost(index, post, FromScreen.Home) },
               openCurrentlyPlaying = openCurrentlyPlaying,
               onMenuClick = openDrawer,
+              onOpenDiscovery = { mainCommandBridge.requestDestination(MainDestination.Discovery) },
               modifier = screenModifier,
               paneContext =
                 HomePaneContext(

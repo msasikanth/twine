@@ -17,49 +17,40 @@
 
 package dev.sasikanth.rss.reader.home.ui
 
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.components.EmptyState
 import dev.sasikanth.rss.reader.components.InverseButton
+import dev.sasikanth.rss.reader.components.TranslucentButton
 import dev.sasikanth.rss.reader.components.TwinePullToRefreshBox
+import dev.sasikanth.rss.reader.core.model.local.FeedGroup
+import dev.sasikanth.rss.reader.core.model.local.PostsType
+import dev.sasikanth.rss.reader.core.model.local.Source
 import dev.sasikanth.rss.reader.resources.icons.Add
-import dev.sasikanth.rss.reader.resources.icons.ArrowUp
+import dev.sasikanth.rss.reader.resources.icons.DoneAll
 import dev.sasikanth.rss.reader.resources.icons.Newsstand
 import dev.sasikanth.rss.reader.resources.icons.Platform
+import dev.sasikanth.rss.reader.resources.icons.RSS
 import dev.sasikanth.rss.reader.resources.icons.TwineIcons
 import dev.sasikanth.rss.reader.resources.icons.platform
-import dev.sasikanth.rss.reader.ui.AppTheme
-import kotlin.math.abs
 import org.jetbrains.compose.resources.stringResource
 import twine.shared.generated.resources.Res
 import twine.shared.generated.resources.buttonAddFeed
+import twine.shared.generated.resources.discoveryTitle
+import twine.shared.generated.resources.emptyFeedGroup
+import twine.shared.generated.resources.emptyStateAllFeeds
+import twine.shared.generated.resources.emptyStateRefresh
+import twine.shared.generated.resources.emptyStateShowAll
 import twine.shared.generated.resources.noFeeds
 import twine.shared.generated.resources.noNewPosts
-import twine.shared.generated.resources.swipeLeftGetStarted
-import twine.shared.generated.resources.swipeRightGetStarted
+import twine.shared.generated.resources.noPostsLast24Hours
+import twine.shared.generated.resources.noPostsToday
+import twine.shared.generated.resources.noUnreadPosts
 
 @Composable
 internal fun PullToRefreshContent(
@@ -92,101 +83,93 @@ internal fun PullToRefreshContent(
 
 @Composable
 internal fun NoFeeds(
-  onNoFeedsSwipe: () -> Unit,
   onAddFeedClick: () -> Unit,
+  onDiscoverClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val layoutDirection = LocalLayoutDirection.current
-  val isRtl = layoutDirection == LayoutDirection.Rtl
-  val swipeModifier =
-    if (platform is Platform.Desktop) {
-      modifier
-    } else {
-      modifier.pointerInput(Unit) {
-        detectDragGestures { change, dragAmount ->
-          change.consume()
-          if (isRtl) {
-            if (dragAmount.x < 0 && abs(dragAmount.x) > abs(dragAmount.y)) {
-              onNoFeedsSwipe()
-            }
-          } else {
-            if (dragAmount.x > 0 && dragAmount.x > abs(dragAmount.y)) {
-              onNoFeedsSwipe()
-            }
-          }
-        }
-      }
-    }
-
-  Column(
-    modifier = Modifier.padding(horizontal = 16.dp).fillMaxSize().then(swipeModifier),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
-  ) {
-    Text(
-      text = stringResource(Res.string.noFeeds),
-      style = MaterialTheme.typography.headlineMedium,
-      color = AppTheme.colorScheme.onSurface,
-      textAlign = TextAlign.Center,
-    )
-
-    if (platform is Platform.Desktop) {
-      Spacer(Modifier.requiredHeight(16.dp))
-
+  EmptyState(
+    icon = TwineIcons.RSS,
+    title = stringResource(Res.string.noFeeds),
+    modifier = modifier,
+    actions = {
       InverseButton(
         text = stringResource(Res.string.buttonAddFeed),
         icon = TwineIcons.Add,
         onClick = onAddFeedClick,
+        modifier = Modifier.fillMaxWidth(),
       )
-    } else {
-      Spacer(Modifier.requiredHeight(8.dp))
-
-      Text(
-        text =
-          if (isRtl) {
-            stringResource(Res.string.swipeLeftGetStarted)
-          } else {
-            stringResource(Res.string.swipeRightGetStarted)
-          },
-        style = MaterialTheme.typography.labelLarge,
-        color = AppTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+      TranslucentButton(
+        text = stringResource(Res.string.discoveryTitle),
+        onClick = onDiscoverClick,
+        modifier = Modifier.fillMaxWidth(),
       )
-
-      Spacer(Modifier.requiredHeight(12.dp))
-
-      Icon(
-        imageVector = TwineIcons.ArrowUp,
-        contentDescription = null,
-        tint = AppTheme.colorScheme.primary,
-        modifier = Modifier.graphicsLayer { rotationZ = if (isRtl) -90f else 90f },
-      )
-    }
-  }
+    },
+  )
 }
 
 @Composable
-internal fun NoNewPosts(modifier: Modifier = Modifier) {
-  Column(
-    modifier =
-      modifier.padding(horizontal = 16.dp).fillMaxSize().verticalScroll(rememberScrollState()),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
-  ) {
-    Icon(
-      imageVector = TwineIcons.Newsstand,
-      contentDescription = null,
-      tint = AppTheme.colorScheme.onSurface,
-      modifier = Modifier.requiredSize(80.dp),
-    )
+internal fun NoNewPosts(
+  postsType: PostsType,
+  activeSource: Source?,
+  isSyncing: Boolean,
+  onShowAllClick: () -> Unit,
+  onAllFeedsClick: () -> Unit,
+  onRefreshClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val isEmptyGroup = activeSource is FeedGroup && activeSource.feedIds.isEmpty()
 
-    Spacer(Modifier.requiredHeight(12.dp))
+  val icon =
+    when (postsType) {
+      PostsType.UNREAD -> TwineIcons.DoneAll
+      PostsType.TODAY,
+      PostsType.LAST_24_HOURS,
+      PostsType.ALL -> TwineIcons.Newsstand
+    }
 
-    Text(
-      text = stringResource(Res.string.noNewPosts),
-      style = MaterialTheme.typography.headlineMedium,
-      color = AppTheme.colorScheme.onSurface,
-      textAlign = TextAlign.Center,
-    )
-  }
+  val title =
+    when (postsType) {
+      PostsType.UNREAD -> stringResource(Res.string.noUnreadPosts)
+      PostsType.TODAY -> stringResource(Res.string.noPostsToday)
+      PostsType.LAST_24_HOURS -> stringResource(Res.string.noPostsLast24Hours)
+      PostsType.ALL ->
+        if (isEmptyGroup) {
+          stringResource(Res.string.emptyFeedGroup)
+        } else {
+          stringResource(Res.string.noNewPosts)
+        }
+    }
+
+  EmptyState(
+    icon = icon,
+    title = title,
+    modifier = modifier,
+    scrollable = true,
+    actions = {
+      when (postsType) {
+        PostsType.UNREAD,
+        PostsType.TODAY,
+        PostsType.LAST_24_HOURS -> {
+          TranslucentButton(
+            text = stringResource(Res.string.emptyStateShowAll),
+            onClick = onShowAllClick,
+          )
+        }
+        PostsType.ALL -> {
+          if (isEmptyGroup) {
+            TranslucentButton(
+              text = stringResource(Res.string.emptyStateAllFeeds),
+              onClick = onAllFeedsClick,
+            )
+          } else {
+            TranslucentButton(
+              text = stringResource(Res.string.emptyStateRefresh),
+              enabled = !isSyncing,
+              onClick = onRefreshClick,
+            )
+          }
+        }
+      }
+    },
+  )
 }
