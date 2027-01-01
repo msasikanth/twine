@@ -34,7 +34,6 @@
   <string name="shareLinkCopied">Bağlantı panoya kopyalandı</string>
   <string name="scrollToTop">Başa dön</string>
   <string name="newArticles">Yeni yazılar</string>
-  <string name="noFeeds">Henüz bir akış yok!</string>
   <string name="swipeRightGetStarted">Başlamak için sağa kaydırın</string>
   <string name="swipeLeftGetStarted">Başlamak için sola kaydırın</string>
   <string name="feedsLetsStart">Takip ettiğiniz tüm akışlar burada toplanır. İlk akışınızı ekleyerek başlayabilirsiniz.</string>
@@ -50,7 +49,6 @@
   <string name="errorUnknownHttpStatus">İçerik yüklenemedi (HTTP Hatası: %1$s)</string>
   <string name="errorUnknown">Akış eklenemedi. Lütfen biraz sonra tekrar deneyin.</string>
   <string name="postsSearchHint">Ara</string>
-  <string name="searchNoResults">Sonuç bulunamadı</string>
   <string name="searchClearFilters">Filtreleri temizle</string>
   <string name="searchFiltersTitle">Filtreler</string>
   <string name="searchFiltersReset">Sıfırla</string>
@@ -99,7 +97,6 @@
   <string name="unBookmark">Yer işaretini kaldır</string>
   <string name="bookmarks">Yer İşaretleri</string>
   <string name="insights">İçgörüler</string>
-  <string name="bookmarksPlaceholder">Kaydettiğiniz yazılar burada toplanır 🔖</string>
   <string name="readerPanePlaceholder">Okumak için bir yazı seçin</string>
   <string name="buttonClose">Kapat</string>
   <string name="readerExpandScreen">Okuyucuyu genişlet</string>
@@ -201,7 +198,6 @@
   <string name="markAllAsReadDialogTitle">Tümü okundu işaretlensin mi?</string>
   <string name="markAllAsReadDialogDesc">Tüm yazıları okundu olarak işaretlemek istediğinizden emin misiniz?</string>
   <string name="openWebsite">Siteye Git</string>
-  <string name="noNewPosts">Yeni içerik yok</string>
   <string name="postsAll">Tümü</string>
   <string name="postsUnread">Okunmamış</string>
   <string name="postsToday">Bugün</string>
@@ -245,7 +241,6 @@
   <string name="feedsFilterSectionTitle">Filtre</string>
   <string name="feedsFilterUnreadOnly">Okunmamış akışlar</string>
   <string name="feedsFilterHideGrouped">Gruplanmış akışları gizle</string>
-  <string name="feedsNoUnread">Okunmamış yazısı olan akış yok.</string>
   <string name="feedsBottomBarNewGroup">Yeni grup</string>
   <string name="feedsBottomBarNewFeed">Yeni akış</string>
   <string name="actionPin">Sabitle</string>
@@ -482,7 +477,6 @@
   <string name="media_player_unavailable_copied">Kopyalandı</string>
   <string name="readerPageCount">%1$d / %2$d</string>
   <string name="statistics">İstatistikler</string>
-  <string name="statisticsNoData">Henüz gösterilecek okuma verisi yok</string>
   <string name="statisticsOverview">Genel Bakış</string>
   <string name="statisticsTotalRead">Okunan toplam yazı</string>
   <string name="statisticsDailyAverage">Günlük ortalama</string>
@@ -795,7 +789,6 @@
   <string name="feedHealthErrorSync">Sunucu akışa abone olamadı</string>
   <string name="feedHealthErrorServerParsing">Sunucu bir akış hatası bildirdi</string>
   <string name="feedHealthErrorUnknown">Akış alınamadı</string>
-  <string name="feedHealthEmptyAll">Henüz abone olunan akış yok</string>
   <string name="feedHealthEmptyIssues">Sorun yaşayan akış yok</string>
   <string name="feedHealthEmptyInactive">Etkin olmayan akış yok</string>
   <string name="feedHealthEmptyNeverUpdated">Tüm akışlar güncellendi</string>
@@ -827,7 +820,6 @@
   <string name="audioDownloaded">İndirildi</string>
   <string name="audioQueued">Sırada</string>
   <string name="audioDownloadFailed">İndirme başarısız</string>
-  <string name="downloadsEmptyPlaceholder">İndirilen bölümler burada görünür</string>
   <string name="downloadsClearAll">Tümünü temizle</string>
   <string name="downloadsClearAllTitle">Tüm indirilenler temizlensin mi?</string>
   <string name="downloadsClearAllMessage">Bölümler akışlarınızda kalır ve yeniden indirilebilir.</string>
@@ -899,7 +891,6 @@
   <string name="highlightsDeleteForArticle">Vurguları sil</string>
   <string name="highlightCopied">Kopyalandı</string>
   <string name="highlightSaved">Vurgulandı</string>
-  <string name="highlightsPlaceholder">Henüz vurgu yok</string>
   <string name="highlightsExport">Dışa aktar</string>
   <string name="highlightsExportTitle">Vurguları dışa aktar</string>
   <string name="highlightsExportCopyMarkdown">Markdown kopyala</string>
