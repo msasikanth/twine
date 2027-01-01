@@ -134,6 +134,8 @@
   <string name="readerFontMatchApp">Match app</string>
   <string name="settingsBrowserTypeTitle">Use in-app browser</string>
   <string name="settingsBrowserTypeSubtitle">Links will open inside of Twine instead of your device’s default browser.</string>
+  <string name="settingsPlayYouTubeInAppTitle">Play YouTube videos in app</string>
+  <string name="settingsPlayYouTubeInAppSubtitle">Watch YouTube videos inside Twine instead of opening them externally.</string>
   <string name="settingsEnableBlurTitle">Enable blur in homepage</string>
   <string name="settingsEnableBlurSubtitle">When disabled, displays gradients instead of blurred images. May improve performance.</string>
   <string name="settingsShowUnreadCountTitle">Show unread count</string>
@@ -809,6 +811,7 @@
   <string name="readerOpenCurrentEpisode">Open current episode</string>
   <string name="videoPlaybackError">Unable to play video</string>
   <string name="openInBrowser">Open in browser</string>
+  <string name="openInYouTube">Open in YouTube</string>
   <string name="readerPostByline">By %1$s</string>
   <string name="readerFindInArticle">Find in article</string>
   <string name="readerFindPlaceholder">Find in article</string>

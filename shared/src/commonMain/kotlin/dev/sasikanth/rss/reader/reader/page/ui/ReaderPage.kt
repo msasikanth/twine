@@ -104,6 +104,7 @@ internal fun ReaderPage(
   ttsActions: ArticleTtsActions = ArticleTtsActions(),
   searchAndHighlightState: ReaderSearchAndHighlightState = ReaderSearchAndHighlightState(),
   highlightActions: ReaderHighlightActions = ReaderHighlightActions(),
+  playYouTubeVideosInApp: Boolean = false,
 ) {
   val markdownContentState by pageViewModel.contentState.collectAsStateWithLifecycle()
   val contentParsingProgress by pageViewModel.parsingProgress.collectAsStateWithLifecycle()
@@ -515,6 +516,8 @@ internal fun ReaderPage(
               displayTitle = displayTitle,
               bylineText = bylineText,
               searchAndHighlightState = pageSearchAndHighlightState,
+              playYouTubeVideosInApp = playYouTubeVideosInApp,
+              onPauseAudio = playbackActions.onPause,
             )
           }
         }

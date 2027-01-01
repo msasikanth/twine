@@ -577,6 +577,7 @@ internal fun ReaderScreen(
                 isExpandedBreakpoint = isExpandedBreakpoint,
                 articleTtsVoiceId = state.articleTtsVoiceId,
                 lastUsedHighlightColor = state.lastUsedHighlightColor,
+                playYouTubeVideosInApp = state.playYouTubeVideosInApp,
               )
 
             val pagerContentCallbacks =
@@ -744,6 +745,7 @@ internal fun ReaderScreen(
                 appearance = panelAppearance,
                 mediaState = mediaState,
                 articleTtsVoiceId = state.articleTtsVoiceId,
+                playYouTubeVideosInApp = state.playYouTubeVideosInApp,
                 onWatchVideo = handleWatchVideo,
                 onEvent = dispatchEvent,
               )

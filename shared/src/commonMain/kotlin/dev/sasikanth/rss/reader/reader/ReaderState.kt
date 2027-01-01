@@ -58,6 +58,7 @@ data class ReaderState(
   val lastUsedHighlightColor: HighlightColor = HighlightColor.Amber,
   val markdownExportFormat: MarkdownExportFormat = MarkdownExportFormat.Obsidian,
   val initialHighlightId: String? = null,
+  val playYouTubeVideosInApp: Boolean = true,
 ) {
 
   val isPanelExpanded: Boolean

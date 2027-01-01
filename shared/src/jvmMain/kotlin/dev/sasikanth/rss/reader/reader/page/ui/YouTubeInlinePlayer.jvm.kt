@@ -1,0 +1,39 @@
+/*
+ * Copyright 2026 Sasikanth Miriyampalli
+ *
+ * Licensed under the GPL, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.gnu.org/licenses/gpl-3.0.en.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package dev.sasikanth.rss.reader.reader.page.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+
+internal actual val isInlineYouTubePlayerSupported: Boolean = false
+
+@Composable
+internal actual fun PlatformYouTubeEmbedWebView(
+  videoId: String,
+  startSeconds: Long?,
+  cornerRadius: Dp,
+  onReady: () -> Unit,
+  onPlaying: () -> Unit,
+  onError: () -> Unit,
+  onOpenExternal: (String?) -> Unit,
+  modifier: Modifier,
+) {
+  Box(modifier = modifier)
+}

@@ -86,6 +86,8 @@ import twine.shared.generated.resources.settingsHeaderFiltering
 import twine.shared.generated.resources.settingsHeaderReadingAndBrowsing
 import twine.shared.generated.resources.settingsKeepRunningInBackgroundSubtitle
 import twine.shared.generated.resources.settingsKeepRunningInBackgroundTitle
+import twine.shared.generated.resources.settingsPlayYouTubeInAppSubtitle
+import twine.shared.generated.resources.settingsPlayYouTubeInAppTitle
 import twine.shared.generated.resources.settingsReadingAndBehavior
 import twine.shared.generated.resources.settingsShowReaderViewSubtitle
 import twine.shared.generated.resources.settingsShowReaderViewTitle
@@ -213,6 +215,17 @@ private fun SettingsBehaviorContent(
                       BrowserType.Default
                     }
                   dispatch(SettingsEvent.UpdateBrowserType(newBrowserType))
+                },
+              )
+            }
+
+            item {
+              SettingsSwitchItem(
+                title = stringResource(Res.string.settingsPlayYouTubeInAppTitle),
+                subtitle = stringResource(Res.string.settingsPlayYouTubeInAppSubtitle),
+                checked = state.playYouTubeVideosInApp,
+                onValueChange = { newValue ->
+                  dispatch(SettingsEvent.TogglePlayYouTubeVideosInApp(newValue))
                 },
               )
             }

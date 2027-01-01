@@ -60,6 +60,7 @@ internal fun ReaderActionsPanelHost(
   onWatchVideo: (url: String, isDirect: Boolean) -> Unit,
   onEvent: (ReaderEvent) -> Unit,
   modifier: Modifier = Modifier,
+  playYouTubeVideosInApp: Boolean = false,
 ) {
   val coroutineScope = rememberCoroutineScope()
   val linkHandler = LocalLinkHandler.current
@@ -167,6 +168,7 @@ internal fun ReaderActionsPanelHost(
     seekConfig = mediaState.seekConfig,
     playbackActions = panelPlaybackActions,
     overriddenColorScheme = appearance.overriddenDarkColorScheme,
+    playYouTubeVideosInApp = playYouTubeVideosInApp,
   )
 }
 

@@ -322,6 +322,10 @@ class SettingsViewModel(
       .onEach { style -> _state.update { it.copy(eInkHalftoneStyle = style) } }
       .launchIn(viewModelScope)
 
+    settingsRepository.playYouTubeVideosInApp
+      .onEach { enabled -> _state.update { it.copy(playYouTubeVideosInApp = enabled) } }
+      .launchIn(viewModelScope)
+
     settingsRepository.navigationDrawerConfig
       .onEach { config -> _state.update { it.copy(navigationDrawerConfig = config) } }
       .launchIn(viewModelScope)
@@ -356,6 +360,7 @@ class SettingsViewModel(
   fun dispatch(event: SettingsEvent) {
     when (event) {
       is SettingsEvent.UpdateBrowserType -> updateBrowserType(event.browserType)
+      is SettingsEvent.TogglePlayYouTubeVideosInApp -> togglePlayYouTubeVideosInApp(event.value)
       is SettingsEvent.ToggleShowUnreadPostsCount -> toggleShowUnreadPostsCount(event.value)
       is SettingsEvent.ToggleShowReaderView -> toggleShowReaderView(event.value)
       is SettingsEvent.ToggleAlwaysFetchSourceArticle -> toggleAlwaysFetchSourceArticle(event.value)
@@ -730,6 +735,10 @@ class SettingsViewModel(
 
   private fun updateBrowserType(browserType: BrowserType) {
     viewModelScope.launch { settingsRepository.updateBrowserType(browserType) }
+  }
+
+  private fun togglePlayYouTubeVideosInApp(value: Boolean) {
+    viewModelScope.launch { settingsRepository.togglePlayYouTubeVideosInApp(value) }
   }
 }
 
