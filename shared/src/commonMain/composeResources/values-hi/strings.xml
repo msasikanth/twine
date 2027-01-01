@@ -34,7 +34,6 @@
   <string name="shareLinkCopied">लिंक क्लिपबोर्ड पर कॉपी हो गया</string>
   <string name="scrollToTop">शीर्ष पर जाएँ</string>
   <string name="newArticles">नए लेख</string>
-  <string name="noFeeds">कोई फ़ीड मौजूद नहीं है!</string>
   <string name="swipeRightGetStarted">शुरू करने के लिए दाएँ स्वाइप करें</string>
   <string name="swipeLeftGetStarted">शुरू करने के लिए बाएँ स्वाइप करें</string>
   <string name="feedsLetsStart">आप यहाँ अपने सभी फीड्स देखेंगे, चलिए एक फीड जोड़कर शुरुआत करते हैं।\n\nबटन पर क्लिक करें।</string>
@@ -50,7 +49,6 @@
   <string name="errorUnknownHttpStatus">HTTP कोड (%1$s) के साथ सामग्री लोड करने में विफल</string>
   <string name="errorUnknown">फ़ीड जोड़ने में विफल। कृपया बाद में पुनः प्रयास करें।</string>
   <string name="postsSearchHint">खोजें</string>
-  <string name="searchNoResults">कोई परिणाम नहीं मिला</string>
   <string name="searchClearFilters">फ़िल्टर साफ़ करें</string>
   <string name="searchFiltersTitle">फ़िल्टर</string>
   <string name="searchFiltersReset">रीसेट करें</string>
@@ -99,7 +97,6 @@
   <string name="unBookmark">बुकमार्क हटाएँ</string>
   <string name="bookmarks">बुकमार्क</string>
   <string name="insights">इनसाइट्स</string>
-  <string name="bookmarksPlaceholder">बुकमार्क की गई पोस्ट यहाँ दिखाई देंगी 🔖</string>
   <string name="readerPanePlaceholder">पढ़ने के लिए कोई पोस्ट चुनें</string>
   <string name="buttonClose">बंद करें</string>
   <string name="readerExpandScreen">रीडर बड़ा करें</string>
@@ -201,7 +198,6 @@
   <string name="markAllAsReadDialogTitle">सभी को पढ़े हुए के समान चिन्हित करें?</string>
   <string name="markAllAsReadDialogDesc">क्या आप वाकई सभी लेखों को पढ़ा हुआ चिह्नित करना चाहते हैं?</string>
   <string name="openWebsite">वेबसाइट खोलें</string>
-  <string name="noNewPosts">कोई नई सामग्री नहीं</string>
   <string name="postsAll">सभी</string>
   <string name="postsUnread">अपठित</string>
   <string name="postsToday">आज</string>
@@ -245,7 +241,6 @@
   <string name="feedsFilterSectionTitle">फ़िल्टर</string>
   <string name="feedsFilterUnreadOnly">अपठित फ़ीड्स</string>
   <string name="feedsFilterHideGrouped">समूहीकृत फ़ीड्स छिपाएँ</string>
-  <string name="feedsNoUnread">अपठित लेखों वाला कोई फ़ीड नहीं है।</string>
   <string name="feedsBottomBarNewGroup">नया समूह</string>
   <string name="feedsBottomBarNewFeed">नया फ़ीड</string>
   <string name="actionPin">पिन करें</string>
@@ -482,7 +477,6 @@
   <string name="media_player_unavailable_copied">कॉपी किया गया</string>
   <string name="readerPageCount">%1$d / %2$d</string>
   <string name="statistics">आँकड़े</string>
-  <string name="statisticsNoData">अभी तक कोई रीडिंग डेटा उपलब्ध नहीं है</string>
   <string name="statisticsOverview">अवलोकन</string>
   <string name="statisticsTotalRead">कुल पढ़े गए लेख</string>
   <string name="statisticsDailyAverage">दैनिक औसत</string>
@@ -795,7 +789,6 @@
   <string name="feedHealthErrorSync">सर्वर फ़ीड की सदस्यता नहीं ले सका</string>
   <string name="feedHealthErrorServerParsing">सर्वर ने फ़ीड त्रुटि की सूचना दी</string>
   <string name="feedHealthErrorUnknown">फ़ीड लाने में विफल</string>
-  <string name="feedHealthEmptyAll">अभी तक कोई फ़ीड सदस्यता नहीं</string>
   <string name="feedHealthEmptyIssues">किसी भी फ़ीड में कोई समस्या नहीं है</string>
   <string name="feedHealthEmptyInactive">कोई निष्क्रिय फ़ीड नहीं</string>
   <string name="feedHealthEmptyNeverUpdated">सभी फ़ीड अपडेट हो चुके हैं</string>
@@ -827,7 +820,6 @@
   <string name="audioDownloaded">डाउनलोड किया गया</string>
   <string name="audioQueued">कतार में</string>
   <string name="audioDownloadFailed">डाउनलोड विफल</string>
-  <string name="downloadsEmptyPlaceholder">डाउनलोड किए गए एपिसोड यहाँ दिखाई देंगे</string>
   <string name="downloadsClearAll">सभी साफ़ करें</string>
   <string name="downloadsClearAllTitle">सभी डाउनलोड साफ़ करें?</string>
   <string name="downloadsClearAllMessage">एपिसोड आपके फ़ीड्स में बने रहेंगे और उन्हें फिर से डाउनलोड किया जा सकता है।</string>
@@ -899,7 +891,6 @@
   <string name="highlightsDeleteForArticle">हाइलाइट्स हटाएँ</string>
   <string name="highlightCopied">कॉपी किया गया</string>
   <string name="highlightSaved">हाइलाइट किया गया</string>
-  <string name="highlightsPlaceholder">अभी तक कोई हाइलाइट नहीं</string>
   <string name="highlightsExport">निर्यात करें</string>
   <string name="highlightsExportTitle">हाइलाइट्स निर्यात करें</string>
   <string name="highlightsExportCopyMarkdown">Markdown कॉपी करें</string>
