@@ -76,9 +76,9 @@ internal actual fun PlatformYouTubeEmbedWebView(
   val currentOnOpenExternal by rememberUpdatedState(onOpenExternal)
   var webViewRef by remember { mutableStateOf<WKWebView?>(null) }
 
-  LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
-    webViewRef?.evaluateJavaScript(PAUSE_YOUTUBE_VIDEO_JS, completionHandler = null)
-  }
+  LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { webViewRef?.let(::pauseIosYouTubeWebView) }
+
+  LifecycleEventEffect(Lifecycle.Event.ON_STOP) { webViewRef?.let(::pauseIosYouTubeWebView) }
 
   key(videoId, startSeconds) {
     val origin = remember { normalizeYouTubeEmbedOrigin(NSBundle.mainBundle.bundleIdentifier) }
@@ -117,7 +117,7 @@ internal actual fun PlatformYouTubeEmbedWebView(
           WKWebViewConfiguration().apply {
             this.userContentController = userContentController
             allowsInlineMediaPlayback = true
-            allowsPictureInPictureMediaPlayback = true
+            allowsPictureInPictureMediaPlayback = false
             mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone
           }
 
@@ -157,7 +157,7 @@ internal actual fun PlatformYouTubeEmbedWebView(
         scriptHandler.clear()
         navigationDelegate.clear()
         uiDelegate.clear()
-        webView.evaluateJavaScript(PAUSE_YOUTUBE_VIDEO_JS, completionHandler = null)
+        pauseIosYouTubeWebView(webView)
         webView.stopLoading()
         webView.navigationDelegate = null
         webView.UIDelegate = null
@@ -168,6 +168,11 @@ internal actual fun PlatformYouTubeEmbedWebView(
       },
     )
   }
+}
+
+private fun pauseIosYouTubeWebView(webView: WKWebView) {
+  webView.pauseAllMediaPlaybackWithCompletionHandler(null)
+  webView.evaluateJavaScript(PAUSE_YOUTUBE_VIDEO_JS, completionHandler = null)
 }
 
 @OptIn(ExperimentalForeignApi::class)
