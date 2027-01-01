@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.sasikanth.rss.reader.components.CompactEmptyState
 import dev.sasikanth.rss.reader.components.DropdownMenu
 import dev.sasikanth.rss.reader.components.DropdownMenuDivider
 import dev.sasikanth.rss.reader.components.DropdownMenuItem
@@ -303,11 +305,9 @@ internal fun ReaderAnnotationsSheet(
       Spacer(Modifier.height(12.dp))
 
       if (highlights.isEmpty()) {
-        Text(
-          text = stringResource(Res.string.highlightsPlaceholder),
-          style = MaterialTheme.typography.bodyMedium,
-          color = colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+        CompactEmptyState(
+          message = stringResource(Res.string.highlightsPlaceholder),
+          contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
         )
       } else {
         Text(

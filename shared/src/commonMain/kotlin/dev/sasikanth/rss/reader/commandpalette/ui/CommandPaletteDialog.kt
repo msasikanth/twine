@@ -84,6 +84,7 @@ import dev.sasikanth.rss.reader.commandpalette.CommandPaletteSection
 import dev.sasikanth.rss.reader.commandpalette.filterCommandPaletteEntries
 import dev.sasikanth.rss.reader.commands.AppCommand
 import dev.sasikanth.rss.reader.commands.AppMenuState
+import dev.sasikanth.rss.reader.components.CompactEmptyState
 import dev.sasikanth.rss.reader.components.DesktopScrollbarContentEndPadding
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
@@ -397,16 +398,7 @@ internal fun CommandPaletteDialog(
           HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
 
           if (flatEntries.isEmpty()) {
-            Box(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 24.dp),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = stringResource(Res.string.commandPaletteEmpty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colorScheme.onSurfaceVariant,
-              )
-            }
+            CompactEmptyState(message = stringResource(Res.string.commandPaletteEmpty))
           } else {
             val scrollbarHoverState = rememberScrollbarHoverState()
             Box(

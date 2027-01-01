@@ -69,11 +69,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sasikanth.rss.reader.components.Button
 import dev.sasikanth.rss.reader.components.CircularIconButton
+import dev.sasikanth.rss.reader.components.CompactEmptyState
 import dev.sasikanth.rss.reader.components.HorizontalScrollbar
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
@@ -363,26 +363,21 @@ internal fun DiscoveryEmptyState(
   onClearCategory: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val colorScheme = AppTheme.colorScheme
-  Column(
-    modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Text(
-      text = stringResource(Res.string.discoveryNoResults),
-      style = MaterialTheme.typography.bodyLarge,
-      color = colorScheme.onSurfaceVariant,
-      textAlign = TextAlign.Center,
-    )
-
-    if (hasCategoryFilter) {
-      TranslucentButton(
-        text = stringResource(Res.string.discoverySearchAllCategories),
-        onClick = onClearCategory,
-      )
-    }
-  }
+  CompactEmptyState(
+    message = stringResource(Res.string.discoveryNoResults),
+    modifier = modifier,
+    action =
+      if (hasCategoryFilter) {
+        {
+          TranslucentButton(
+            text = stringResource(Res.string.discoverySearchAllCategories),
+            onClick = onClearCategory,
+          )
+        }
+      } else {
+        null
+      },
+  )
 }
 
 @Composable

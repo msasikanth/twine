@@ -74,6 +74,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.size.Size
 import dev.sasikanth.rss.reader.addfeed.AddFeedErrorType
+import dev.sasikanth.rss.reader.components.CompactEmptyState
 import dev.sasikanth.rss.reader.components.InverseButton
 import dev.sasikanth.rss.reader.components.ModalSheet
 import dev.sasikanth.rss.reader.components.TranslucentButton
@@ -418,11 +419,9 @@ internal fun DiscoveryFeedPreviewSheetBody(
               PreviewPostsSkeleton(modifier = Modifier.padding(horizontal = 24.dp))
             is DiscoveryFeedPreviewState.Loaded -> {
               if (state.posts.isEmpty()) {
-                Text(
-                  text = stringResource(Res.string.discoveryNoRecentPosts),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = colorScheme.onSurfaceVariant,
-                  modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                CompactEmptyState(
+                  message = stringResource(Res.string.discoveryNoRecentPosts),
+                  contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
                 )
               } else {
                 Column {

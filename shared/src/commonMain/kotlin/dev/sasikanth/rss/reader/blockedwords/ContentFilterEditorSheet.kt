@@ -86,6 +86,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.benasher44.uuid.Uuid
+import dev.sasikanth.rss.reader.components.CompactEmptyState
 import dev.sasikanth.rss.reader.components.IconButton
 import dev.sasikanth.rss.reader.components.IconButtonSize
 import dev.sasikanth.rss.reader.components.InverseButton
@@ -615,16 +616,10 @@ private fun ContentFilterSourcesStep(
         sourceItems.itemCount == 0 &&
         sourceItems.loadState.refresh is LoadState.NotLoading
     ) {
-      Box(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = stringResource(Res.string.searchNoResults),
-          style = MaterialTheme.typography.bodyMedium,
-          color = colorScheme.onSurfaceVariant,
-        )
-      }
+      CompactEmptyState(
+        message = stringResource(Res.string.searchNoResults),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 48.dp),
+      )
     } else {
       val scrollbarHoverState = rememberScrollbarHoverState()
       Box(
