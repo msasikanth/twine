@@ -12,5 +12,3 @@
 package dev.sasikanth.rss.reader.util
 
 actual val canBlurImage: Boolean = true
-
-actual fun String.decodeHTMLString(): String = this

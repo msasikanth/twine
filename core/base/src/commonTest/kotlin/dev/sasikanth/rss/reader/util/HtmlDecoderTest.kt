@@ -20,7 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 
-class PlatformExtTest {
+class HtmlDecoderTest {
 
   @Test
   fun plainTextReturnsSameInstanceWithoutDecoding() {
@@ -133,5 +133,38 @@ class PlatformExtTest {
       "Unclosed <tag and &unknown; and &#; and &#xz; and &amp",
       "Unclosed <tag and &unknown; and &#; and &#xz; and &amp".decodeHTMLString(),
     )
+  }
+
+  @Test
+  fun preservesNewlinesInPlainTextDescriptionsWithEntitiesAndAngleBrackets() {
+    val description =
+      """
+      They just found something…
+
+      This episode was made possible by AT&T &amp; partners.
+
+      Chapters:
+      00:00 Can we find a ship lost for 60 years?
+      01:42 Who was Ernest Shackleton?
+
+      I <3 ocean history & exploring <https://example.com>
+      """
+        .trimIndent()
+
+    val expected =
+      """
+      They just found something…
+
+      This episode was made possible by AT&T & partners.
+
+      Chapters:
+      00:00 Can we find a ship lost for 60 years?
+      01:42 Who was Ernest Shackleton?
+
+      I <3 ocean history & exploring <https://example.com>
+      """
+        .trimIndent()
+
+    assertEquals(expected, description.decodeHTMLString())
   }
 }

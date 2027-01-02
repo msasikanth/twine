@@ -795,7 +795,11 @@ class XmlFeedParserTest {
           </author>
           <published>2026-12-28T12:45:14+00:00</published>
           <media:group>
-            <media:description>Episode description</media:description>
+            <media:description>Intro paragraph.
+
+Chapters:
+00:00 Start
+01:42 Next</media:description>
             <media:thumbnail url="https://i2.ytimg.com/vi/mcLOZrgNmsw/hqdefault.jpg" />
           </media:group>
         </entry>
@@ -820,6 +824,10 @@ class XmlFeedParserTest {
     val posts = payload.posts.toList()
     assertEquals(1, posts.size)
     assertEquals("They Found Something on the Ocean Floor", posts.first().title)
+    assertEquals(
+      "Intro paragraph.\n\nChapters:\n00:00 Start\n01:42 Next",
+      posts.first().description,
+    )
     assertEquals(listOf("Cleo Abram"), posts.first().authors)
 
     val blankTitlePlaylistXml =

@@ -704,7 +704,7 @@ class NextcloudNewsSyncCoordinatorTest {
     val post510 = posts.first { it.remoteId == "510" }
     assertEquals("https://cdn.example.com/thumb.jpg", post510.imageUrl)
     assertEquals(
-      "[\"Jane &amp; Doe\"]",
+      "[\"Jane & Doe\"]",
       database.postContentQueries.getByPostId(post510.id).executeAsOne().authors,
     )
 

@@ -52,6 +52,7 @@ kotlin {
       implementation(libs.kotlinx.datetime)
       implementation(libs.kotlinx.coroutines)
       implementation(libs.kotlininject.runtime)
+      implementation(libs.ksoup)
       api(libs.uuid)
     }
 
@@ -76,10 +77,7 @@ kotlin {
       }
     }
 
-    iosMain.dependencies {
-      implementation(libs.crashkios.bugsnag)
-      implementation(libs.ksoup)
-    }
+    iosMain.dependencies { implementation(libs.crashkios.bugsnag) }
 
     jvmMain.dependencies { implementation(libs.jna) }
   }
