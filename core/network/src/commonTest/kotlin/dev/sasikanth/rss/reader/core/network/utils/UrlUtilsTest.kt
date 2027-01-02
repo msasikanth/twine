@@ -379,4 +379,90 @@ class UrlUtilsTest {
     assertNull(UrlUtils.youTubeStartSeconds("https://example.com/watch?v=$videoId&t=42"))
     assertNull(UrlUtils.youTubeStartSeconds(null))
   }
+
+  @Test
+  fun youTubePlaylistId_shouldExtractIdFromSupportedPlaylistLinks() {
+    val playlistId = "PLF-HhhjMki5n3PF6xpvR7-wH_-P-FpLqk"
+    assertEquals(
+      playlistId,
+      UrlUtils.youTubePlaylistId("https://www.youtube.com/playlist?list=$playlistId"),
+    )
+    assertEquals(
+      playlistId,
+      UrlUtils.youTubePlaylistId("https://youtube.com/playlist?si=abc123&list=$playlistId"),
+    )
+    assertEquals(
+      playlistId,
+      UrlUtils.youTubePlaylistId("https://m.youtube.com/playlist?list=$playlistId&si=abc123"),
+    )
+    assertEquals(
+      playlistId,
+      UrlUtils.youTubePlaylistId("https://music.youtube.com/playlist?list=$playlistId"),
+    )
+    assertEquals(
+      playlistId,
+      UrlUtils.youTubePlaylistId("youtube.com/playlist/?list=$playlistId#top"),
+    )
+    assertEquals(
+      playlistId,
+      UrlUtils.youTubePlaylistId("https://www.youtube.com/embed/videoseries?list=$playlistId"),
+    )
+    assertEquals(
+      playlistId,
+      UrlUtils.youTubePlaylistId(
+        "https://www.youtube-nocookie.com/embed/videoseries?list=$playlistId"
+      ),
+    )
+
+    assertNull(UrlUtils.youTubePlaylistId(null))
+    assertNull(UrlUtils.youTubePlaylistId(""))
+    assertNull(UrlUtils.youTubePlaylistId("https://www.youtube.com/playlist"))
+    assertNull(UrlUtils.youTubePlaylistId("https://www.youtube.com/playlist?list="))
+    assertNull(UrlUtils.youTubePlaylistId("https://www.youtube.com/playlist?list=../bad"))
+    assertNull(
+      UrlUtils.youTubePlaylistId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=$playlistId")
+    )
+    assertNull(
+      UrlUtils.youTubePlaylistId("https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId")
+    )
+    assertNull(UrlUtils.youTubePlaylistId("https://notyoutube.com/playlist?list=$playlistId"))
+  }
+
+  @Test
+  fun youTubePlaylistFeedId_and_isYouTubeUploadsPlaylistId_shouldClassifyPlaylistFeeds() {
+    val playlistId = "PLF-HhhjMki5n3PF6xpvR7-wH_-P-FpLqk"
+    val uploadsId = "UULF_x5XG1OV2P6uZZ5FSM9Ttw"
+
+    assertEquals(
+      playlistId,
+      UrlUtils.youTubePlaylistFeedId(
+        "https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"
+      ),
+    )
+    assertEquals(
+      uploadsId,
+      UrlUtils.youTubePlaylistFeedId("http://youtube.com/feeds/videos.xml?playlist_id=$uploadsId"),
+    )
+    assertNull(
+      UrlUtils.youTubePlaylistFeedId(
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw"
+      )
+    )
+    assertNull(
+      UrlUtils.youTubePlaylistFeedId("https://example.com/feeds/videos.xml?playlist_id=$playlistId")
+    )
+    assertNull(
+      UrlUtils.youTubePlaylistFeedId("www.youtube.com/feeds/videos.xml?playlist_id=$playlistId")
+    )
+
+    assertTrue(UrlUtils.isYouTubeUploadsPlaylistId(uploadsId))
+    assertFalse(UrlUtils.isYouTubeUploadsPlaylistId(playlistId))
+    assertFalse(UrlUtils.isYouTubeUploadsPlaylistId("UUSH_x5XG1OV2P6uZZ5FSM9Ttw"))
+    assertFalse(UrlUtils.isYouTubeUploadsPlaylistId("UULFshort"))
+
+    assertEquals(
+      "https://www.youtube.com/playlist?list=$playlistId",
+      UrlUtils.youTubePlaylistUrl(playlistId),
+    )
+  }
 }

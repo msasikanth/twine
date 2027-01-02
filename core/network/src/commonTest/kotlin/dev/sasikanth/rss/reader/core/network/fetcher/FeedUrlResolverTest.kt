@@ -88,6 +88,44 @@ class FeedUrlResolverTest {
   }
 
   @Test
+  fun resolve_shouldBuildPlaylistFeedFromPlaylistLinks() = runTest {
+    val playlistId = "PLF-HhhjMki5n3PF6xpvR7-wH_-P-FpLqk"
+    val expected = "https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"
+
+    assertEquals(expected, resolver().resolve("https://www.youtube.com/playlist?list=$playlistId"))
+    assertEquals(
+      expected,
+      resolver().resolve("https://youtube.com/playlist?list=$playlistId&si=HkDckPn0ItP3_QS9"),
+    )
+    assertEquals(expected, resolver().resolve("m.youtube.com/playlist?si=abc&list=$playlistId"))
+    assertEquals(
+      expected,
+      resolver().resolve("https://music.youtube.com/playlist?list=$playlistId"),
+    )
+    assertEquals(
+      expected,
+      resolver().resolve("https://www.youtube-nocookie.com/embed/videoseries?list=$playlistId"),
+    )
+    assertEquals(expected, resolver().resolve(expected))
+
+    val missingListUrl = "https://www.youtube.com/playlist"
+    assertEquals(missingListUrl, resolver().resolve(missingListUrl))
+  }
+
+  @Test
+  fun resolve_shouldResolveWatchLinkWithPlaylistParamToChannelFeed() = runTest {
+    val resolver =
+      resolver(oEmbedResponding("https://www.youtube.com/channel/UCBJycsmduvYEL83R_U4JriQ"))
+
+    assertEquals(
+      "https://www.youtube.com/feeds/videos.xml?playlist_id=UULFBJycsmduvYEL83R_U4JriQ",
+      resolver.resolve(
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLF-HhhjMki5n3PF6xpvR7-wH_-P-FpLqk"
+      ),
+    )
+  }
+
+  @Test
   fun resolve_shouldResolveHandleLinksToChannelFeed() = runTest {
     val page =
       """<link rel="alternate" type="application/rss+xml" title="RSS"
@@ -189,6 +227,11 @@ class FeedUrlResolverTest {
     assertNull(
       FeedUrlResolver.youTubeChannelFallbackUrl(
         "https://www.youtube.com/feeds/videos.xml?channel_id=UCh5mLn90vUaB1PbRRx_AiaA"
+      )
+    )
+    assertNull(
+      FeedUrlResolver.youTubeChannelFallbackUrl(
+        "https://www.youtube.com/feeds/videos.xml?playlist_id=PLF-HhhjMki5n3PF6xpvR7-wH_-P-FpLqk"
       )
     )
     assertNull(FeedUrlResolver.youTubeChannelFallbackUrl("https://example.com/rss.xml"))
