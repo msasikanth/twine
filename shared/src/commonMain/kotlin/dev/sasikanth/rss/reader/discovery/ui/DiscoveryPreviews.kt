@@ -50,7 +50,7 @@ import dev.sasikanth.rss.reader.ui.AppTheme
 import dev.sasikanth.rss.reader.ui.SmoothRoundedCornerShape
 import kotlin.time.Clock
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toImmutableMap
 
 private fun previewDiscoveryGroups() =
   persistentListOf(
@@ -174,11 +174,14 @@ private fun previewDiscoveryState(addedCount: Int = 2): DiscoveryState {
       ),
     )
   val addedLinks =
-    persistentMapOf(
-      "https://www.theverge.com/rss/index.xml" to "id-verge",
-      "https://blog.jetbrains.com/kotlin/feed" to "id-kotlin",
-      "https://www.smashingmagazine.com/feed" to "id-smashing",
-    )
+    listOf(
+        "https://www.theverge.com/rss/index.xml" to "id-verge",
+        "https://blog.jetbrains.com/kotlin/feed" to "id-kotlin",
+        "https://www.smashingmagazine.com/feed" to "id-smashing",
+      )
+      .take(addedCount)
+      .toMap()
+      .toImmutableMap()
   return DiscoveryState.DEFAULT.copy(
     groups = groups,
     collections = collections,
@@ -264,11 +267,30 @@ private fun DiscoveryPreview() {
 
 @Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
 @Composable
+private fun DiscoveryOnboardingEmptyPreview() {
+  AppTheme(useDarkTheme = true) {
+    Box(modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop)) {
+      DiscoveryContent(
+        state = previewDiscoveryState(addedCount = 0),
+        snackbarHostState = remember { SnackbarHostState() },
+        dispatch = {},
+        goBack = {},
+        showDoneButton = true,
+        onDone = {},
+        onImportOpml = {},
+        openPaywall = {},
+      )
+    }
+  }
+}
+
+@Preview(locale = "en", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
 private fun DiscoveryOnboardingPreview() {
   AppTheme(useDarkTheme = true) {
     Box(modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.backdrop)) {
       DiscoveryContent(
-        state = previewDiscoveryState(addedCount = 3),
+        state = previewDiscoveryState(addedCount = 1),
         snackbarHostState = remember { SnackbarHostState() },
         dispatch = {},
         goBack = {},

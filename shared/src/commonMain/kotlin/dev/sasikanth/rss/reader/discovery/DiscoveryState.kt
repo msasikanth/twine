@@ -31,7 +31,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 
-private const val MIN_ONBOARDING_FEEDS = 3
+private const val MIN_ONBOARDING_FEEDS = 1
 private const val MIN_COLLECTION_FEEDS = 2
 
 @Immutable
@@ -134,11 +134,8 @@ data class DiscoveryState(
       )
   }
 
-  val canFinishOnboarding: Boolean
+  val hasOnboardingFeeds: Boolean
     get() = addedFeedCount >= MIN_ONBOARDING_FEEDS
-
-  val remainingOnboardingFeeds: Int
-    get() = (MIN_ONBOARDING_FEEDS - addedFeedCount).coerceAtLeast(0)
 
   val remainingFreeFeeds: Int
     get() =

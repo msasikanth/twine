@@ -209,13 +209,11 @@ class DiscoveryFeedPreviewTest {
     assertEquals("id-verge", state.addedFeedIdFor(vergeFeed.link))
     assertTrue(state.isFeedAdded(rssBlogFeed))
     assertEquals("id-indie", state.addedFeedIdFor(rssBlogFeed.link))
-    assertFalse(state.canFinishOnboarding)
-    assertEquals(1, state.remainingOnboardingFeeds)
+    assertTrue(state.hasOnboardingFeeds)
     assertFalse(state.isFreeLimitReached)
 
-    val onboardingReady = state.copy(addedFeedCount = 3)
-    assertTrue(onboardingReady.canFinishOnboarding)
-    assertEquals(0, onboardingReady.remainingOnboardingFeeds)
+    assertFalse(state.copy(addedFeedCount = 0).hasOnboardingFeeds)
+    assertTrue(state.copy(addedFeedCount = 1).hasOnboardingFeeds)
 
     val freeLimitState = state.copy(addedFeedCount = Constants.MAX_FREE_FEEDS, isSubscribed = false)
     assertTrue(freeLimitState.isFreeLimitReached)
