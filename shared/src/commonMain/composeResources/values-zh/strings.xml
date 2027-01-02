@@ -34,7 +34,6 @@
   <string name="shareLinkCopied">链接已复制到剪贴板</string>
   <string name="scrollToTop">回到顶部</string>
   <string name="newArticles">新文章</string>
-  <string name="noFeeds">没有可呈现的来源！</string>
   <string name="swipeRightGetStarted">右滑以开始</string>
   <string name="swipeLeftGetStarted">左滑以开始</string>
   <string name="feedsLetsStart">你将在这里看到所有内容，不妨从添加一个订阅源开始吧。</string>
@@ -50,7 +49,6 @@
   <string name="errorUnknownHttpStatus">使用 HTTP 代码加载内容失败：（%1$s）</string>
   <string name="errorUnknown">添加订阅源失败，请稍后重试。</string>
   <string name="postsSearchHint">搜索</string>
-  <string name="searchNoResults">未找到结果</string>
   <string name="searchClearFilters">清除筛选</string>
   <string name="searchFiltersTitle">筛选</string>
   <string name="searchFiltersReset">重置</string>
@@ -99,7 +97,6 @@
   <string name="unBookmark">取消书签</string>
   <string name="bookmarks">书签</string>
   <string name="insights">洞察</string>
-  <string name="bookmarksPlaceholder">已添加书签的文章会出现在这里 🔖</string>
   <string name="readerPanePlaceholder">选择一篇文章阅读</string>
   <string name="buttonClose">关闭</string>
   <string name="readerExpandScreen">展开阅读器</string>
@@ -200,7 +197,6 @@
   <string name="markAllAsReadDialogTitle">全部标记为已读？</string>
   <string name="markAllAsReadDialogDesc">确定要将所有文章标记为已读吗？</string>
   <string name="openWebsite">打开网站</string>
-  <string name="noNewPosts">没有新内容</string>
   <string name="postsAll">所有文章</string>
   <string name="postsUnread">未读</string>
   <string name="postsToday">今天</string>
@@ -244,7 +240,6 @@
   <string name="feedsFilterSectionTitle">筛选</string>
   <string name="feedsFilterUnreadOnly">仅看未读</string>
   <string name="feedsFilterHideGrouped">隐藏已分组来源</string>
-  <string name="feedsNoUnread">没有包含未读文章的订阅源。</string>
   <string name="feedsBottomBarNewGroup">新建分组</string>
   <string name="feedsBottomBarNewFeed">新增来源</string>
   <string name="actionPin">钉选</string>
@@ -480,7 +475,6 @@
   <string name="media_player_unavailable_copied">已复制</string>
   <string name="readerPageCount">%1$d/%2$d</string>
   <string name="statistics">统计数据</string>
-  <string name="statisticsNoData">还没有阅读数据</string>
   <string name="statisticsOverview">概览</string>
   <string name="statisticsTotalRead">已读文章总数</string>
   <string name="statisticsDailyAverage">平均每天</string>
@@ -770,7 +764,6 @@
   <string name="feedHealthErrorSync">服务器无法订阅该订阅源</string>
   <string name="feedHealthErrorServerParsing">服务器报告订阅源错误</string>
   <string name="feedHealthErrorUnknown">获取订阅源失败</string>
-  <string name="feedHealthEmptyAll">尚未订阅任何来源</string>
   <string name="feedHealthEmptyIssues">没有存在异常的订阅源</string>
   <string name="feedHealthEmptyInactive">没有长期未更的订阅源</string>
   <string name="feedHealthEmptyNeverUpdated">所有订阅源均已更新</string>
@@ -802,7 +795,6 @@
   <string name="audioDownloaded">已下载</string>
   <string name="audioQueued">排队中</string>
   <string name="audioDownloadFailed">下载失败</string>
-  <string name="downloadsEmptyPlaceholder">已下载的单集将显示在这里</string>
   <string name="downloadsClearAll">全部清除</string>
   <string name="downloadsClearAllTitle">清除所有下载？</string>
   <string name="downloadsClearAllMessage">单集仍保留在订阅源中，可随时重新下载。</string>
@@ -873,7 +865,6 @@
   <string name="highlightsDeleteForArticle">删除高亮</string>
   <string name="highlightCopied">已复制</string>
   <string name="highlightSaved">已高亮</string>
-  <string name="highlightsPlaceholder">暂无高亮内容</string>
   <string name="highlightsExport">导出</string>
   <string name="highlightsExportTitle">导出高亮</string>
   <string name="highlightsExportCopyMarkdown">复制 Markdown</string>

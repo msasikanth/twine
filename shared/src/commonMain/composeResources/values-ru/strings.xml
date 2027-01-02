@@ -34,7 +34,6 @@
   <string name="shareLinkCopied">Ссылка скопирована в буфер обмена</string>
   <string name="scrollToTop">Наверх</string>
   <string name="newArticles">Новые статьи</string>
-  <string name="noFeeds">Никаких каналов нет!</string>
   <string name="swipeRightGetStarted">Проведите пальцем вправо, чтобы начать</string>
   <string name="swipeLeftGetStarted">Проведите пальцем влево, чтобы начать</string>
   <string name="feedsLetsStart">Вы увидите все свои фиды здесь, давайте начнем с добавления фида.\n\nНажмите кнопку.</string>
@@ -50,7 +49,6 @@
   <string name="errorUnknownHttpStatus">Не удалось загрузить содержимое с помощью HTTP-кода: (%1$s)</string>
   <string name="errorUnknown">Не удалось добавить ленту. Пожалуйста, повторите попытку позже.</string>
   <string name="postsSearchHint">Поиск</string>
-  <string name="searchNoResults">Результаты не найдены</string>
   <string name="searchClearFilters">Очистить фильтры</string>
   <string name="searchFiltersTitle">Фильтры</string>
   <string name="searchFiltersReset">Сброс</string>
@@ -99,7 +97,6 @@
   <string name="unBookmark">Удалить закладку</string>
   <string name="bookmarks">Закладки</string>
   <string name="insights">Статистика</string>
-  <string name="bookmarksPlaceholder">Здесь будут появляться посты, добавленные в закладки 🔖</string>
   <string name="readerPanePlaceholder">Выберите сообщение для чтения</string>
   <string name="buttonClose">Закрыть</string>
   <string name="readerExpandScreen">Развернуть ридер</string>
@@ -203,7 +200,6 @@
   <string name="markAllAsReadDialogTitle">Отметить всё как прочитанное?</string>
   <string name="markAllAsReadDialogDesc">Вы уверены, что хотите отметить все статьи как прочитанные?</string>
   <string name="openWebsite">Открыть веб-сайт</string>
-  <string name="noNewPosts">Свежих новостей нет</string>
   <string name="postsAll">Все статьи</string>
   <string name="postsUnread">Непрочитанные</string>
   <string name="postsToday">За сегодня</string>
@@ -247,7 +243,6 @@
   <string name="feedsFilterSectionTitle">Фильтр</string>
   <string name="feedsFilterUnreadOnly">Непрочитанные ленты</string>
   <string name="feedsFilterHideGrouped">Скрыть сгруппированные ленты</string>
-  <string name="feedsNoUnread">Нет лент с непрочитанными статьями.</string>
   <string name="feedsBottomBarNewGroup">Новая группа</string>
   <string name="feedsBottomBarNewFeed">Новый канал</string>
   <string name="actionPin">Закрепить</string>
@@ -486,7 +481,6 @@
   <string name="media_player_unavailable_copied">Скопировано</string>
   <string name="readerPageCount">%1$d из %2$d</string>
   <string name="statistics">Статистика</string>
-  <string name="statisticsNoData">Данных о чтении пока нет</string>
   <string name="statisticsOverview">Обзор</string>
   <string name="statisticsTotalRead">Всего прочитано статей</string>
   <string name="statisticsDailyAverage">В среднем за день</string>
@@ -845,7 +839,6 @@
   <string name="feedHealthErrorSync">Серверу не удалось подписаться на ленту</string>
   <string name="feedHealthErrorServerParsing">Сервер сообщил об ошибке ленты</string>
   <string name="feedHealthErrorUnknown">Не удалось загрузить ленту</string>
-  <string name="feedHealthEmptyAll">Пока нет подписок на ленты</string>
   <string name="feedHealthEmptyIssues">Проблемных лент нет</string>
   <string name="feedHealthEmptyInactive">Неактивных лент нет</string>
   <string name="feedHealthEmptyNeverUpdated">Все ленты обновлены</string>
@@ -878,7 +871,6 @@
   <string name="audioDownloaded">Скачано</string>
   <string name="audioQueued">В очереди</string>
   <string name="audioDownloadFailed">Ошибка загрузки</string>
-  <string name="downloadsEmptyPlaceholder">Здесь появятся скачанные выпуски</string>
   <string name="downloadsClearAll">Очистить всё</string>
   <string name="downloadsClearAllTitle">Очистить все загрузки?</string>
   <string name="downloadsClearAllMessage">Выпуски останутся в ваших лентах, их можно будет скачать снова.</string>
@@ -952,7 +944,6 @@
   <string name="highlightsDeleteForArticle">Удалить выделения</string>
   <string name="highlightCopied">Скопировано</string>
   <string name="highlightSaved">Выделено</string>
-  <string name="highlightsPlaceholder">Пока нет выделений</string>
   <string name="highlightsExport">Экспорт</string>
   <string name="highlightsExportTitle">Экспорт выделений</string>
   <string name="highlightsExportCopyMarkdown">Копировать Markdown</string>
