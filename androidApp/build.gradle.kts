@@ -181,7 +181,7 @@ bugsnag {
 
 dependencies {
   constraints {
-    implementation("androidx.fragment:fragment:1.5.4") {
+    implementation("androidx.fragment:fragment:1.9.2") {
       because("play-services-basement pulls fragment 1.1.0, which fails ActivityResult lint")
     }
   }
