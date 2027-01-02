@@ -37,3 +37,6 @@
 - Fixed Dropbox and Google Drive sync getting stuck in progress after unexpected errors.
 - Fixed the last synced time not displaying when sync is idle.
 - Fixed brief empty-state flashes on Home and Highlights while content is still loading.
+- Fixed feed refreshes failing on temporary HTTP 503 errors by automatically retrying transient responses.
+- Fixed plain-text reader content and YouTube video descriptions losing line breaks and clickable links.
+- Fixed inconsistent HTML entity decoding across platforms, preserving line breaks on Android and decoding HTML entities on Desktop.
