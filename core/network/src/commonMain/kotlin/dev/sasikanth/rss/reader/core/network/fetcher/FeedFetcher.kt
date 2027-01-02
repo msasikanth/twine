@@ -60,6 +60,7 @@ import korlibs.io.lang.Charsets
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapMerge
@@ -96,6 +97,7 @@ class FeedFetcher(
     private const val MAX_REDIRECTS_ALLOWED = 5
     private const val FULL_CONTENT_CONCURRENCY = 3
     private const val SNIFF_PREFIX_BYTES = 512
+    private val SERVICE_UNAVAILABLE_RETRY_DELAYS_MS = listOf(500L, 1_000L)
 
     private const val FEED_ACCEPT_HEADER =
       "text/html,application/xhtml+xml,application/xml;q=0.9,application/rss+xml,application/atom+xml,application/json;q=0.8,*/*;q=0.5"
@@ -236,7 +238,7 @@ class FeedFetcher(
 
     return try {
       val transformedUrl = buildFeedUrl(url)
-      executeWithBrowserFallback(
+      executeWithRetry(
         url = transformedUrl.toString(),
         etag = etag,
         lastModified = lastModified,
@@ -246,7 +248,7 @@ class FeedFetcher(
           HttpStatusCode.OK -> {
             val contentLength = response.contentLength()
             if (contentLength != null && contentLength > MAX_FEED_RESPONSE_BYTES) {
-              return@executeWithBrowserFallback FeedFetchResult.Error(
+              return@executeWithRetry FeedFetchResult.Error(
                 ResponseTooLargeException(
                   "Feed response Content-Length ($contentLength) exceeds $MAX_FEED_RESPONSE_BYTES bytes"
                 )
@@ -316,13 +318,58 @@ class FeedFetcher(
     }
   }
 
-  private suspend fun executeWithBrowserFallback(
+  private suspend fun executeWithRetry(
     url: String,
     etag: String?,
     lastModified: String?,
     requestTimeoutMillis: Long?,
     handler: suspend (HttpResponse) -> FeedFetchResult,
   ): FeedFetchResult {
+    var attempt = 0
+    while (true) {
+      val hasRetriesRemaining = attempt < SERVICE_UNAVAILABLE_RETRY_DELAYS_MS.size
+      var shouldRetry = false
+      val result =
+        executeWithBrowserFallback(
+          url = url,
+          etag = etag,
+          lastModified = lastModified,
+          requestTimeoutMillis = requestTimeoutMillis,
+        ) { response ->
+          if (hasRetriesRemaining && shouldRetryServiceUnavailable(response)) {
+            shouldRetry = true
+            null
+          } else {
+            handler(response)
+          }
+        }
+
+      if (!shouldRetry && result != null) {
+        return result
+      }
+
+      delay(SERVICE_UNAVAILABLE_RETRY_DELAYS_MS[attempt])
+      attempt++
+    }
+  }
+
+  private fun shouldRetryServiceUnavailable(response: HttpResponse): Boolean {
+    if (response.status != HttpStatusCode.ServiceUnavailable) return false
+    val retryAfterSeconds =
+      parseRetryAfterSeconds(
+        headerValue = response.headers[HttpHeaders.RetryAfter],
+        nowMillis = Clock.System.now().toEpochMilliseconds(),
+      )
+    return retryAfterSeconds == null
+  }
+
+  private suspend fun executeWithBrowserFallback(
+    url: String,
+    etag: String?,
+    lastModified: String?,
+    requestTimeoutMillis: Long?,
+    handler: suspend (HttpResponse) -> FeedFetchResult?,
+  ): FeedFetchResult? {
     var shouldFallback = false
     val primaryResult =
       httpClient
@@ -353,7 +400,7 @@ class FeedFetcher(
           }
         }
 
-    if (!shouldFallback && primaryResult != null) {
+    if (!shouldFallback) {
       return primaryResult
     }
 

@@ -1244,4 +1244,255 @@ class FeedFetcherTest {
     assertEquals(HttpStatusCode.NotFound, result.statusCode)
     assertEquals(listOf(playlistFeedUrl), requestedUrls)
   }
+
+  @Test
+  fun fetchRetriesTransientServiceUnavailableAndSucceeds() = runTest {
+    val observedUserAgents = mutableListOf<String?>()
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        install(UserAgent) { agent = "Twine/2.0.0" }
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            observedUserAgents += request.headers[HttpHeaders.UserAgent]
+            if (observedUserAgents.size < 3) {
+              respond(content = "", status = HttpStatusCode.ServiceUnavailable)
+            } else {
+              respond(
+                content = ByteReadChannel(rssXmlContent.toByteArray()),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Rss.toString()),
+              )
+            }
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(feedUrl)
+
+    assertTrue(result is FeedFetchResult.Success)
+    assertEquals("Feed title", result.feedPayload.name)
+    assertEquals(listOf<String?>("Twine/2.0.0", "Twine/2.0.0", "Twine/2.0.0"), observedUserAgents)
+  }
+
+  @Test
+  fun fetchReturnsServiceUnavailableAfterExhaustingRetries() = runTest {
+    var requestCount = 0
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler {
+            requestCount++
+            respond(content = "", status = HttpStatusCode.ServiceUnavailable)
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(feedUrl)
+
+    assertEquals(3, requestCount)
+    assertEquals(
+      FeedFetchResult.HttpStatusError(HttpStatusCode.ServiceUnavailable, retryAfterSeconds = null),
+      result,
+    )
+  }
+
+  @Test
+  fun fetchDoesNotRetryServiceUnavailableWhenRetryAfterHeaderIsPresent() = runTest {
+    var requestCount = 0
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler {
+            requestCount++
+            respond(
+              content = "",
+              status = HttpStatusCode.ServiceUnavailable,
+              headers = headersOf(HttpHeaders.RetryAfter, "60"),
+            )
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(feedUrl)
+
+    assertEquals(1, requestCount)
+    assertEquals(
+      FeedFetchResult.HttpStatusError(HttpStatusCode.ServiceUnavailable, retryAfterSeconds = 60L),
+      result,
+    )
+  }
+
+  @Test
+  fun fetchRetriesServiceUnavailableOnlyOnRedirectTargetHop() = runTest {
+    val originalUrl = "https://example.com/old.xml"
+    val targetUrl = "https://example.com/new.xml"
+    val requestedUrls = mutableListOf<String>()
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        followRedirects = false
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            val currentUrl = request.url.toString()
+            requestedUrls += currentUrl
+            if (currentUrl == originalUrl) {
+              respond(
+                content = "",
+                status = HttpStatusCode.MovedPermanently,
+                headers = headersOf(HttpHeaders.Location, targetUrl),
+              )
+            } else {
+              respond(content = "", status = HttpStatusCode.ServiceUnavailable)
+            }
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(originalUrl)
+
+    assertEquals(
+      FeedFetchResult.HttpStatusError(HttpStatusCode.ServiceUnavailable, retryAfterSeconds = null),
+      result,
+    )
+    assertEquals(listOf(originalUrl, targetUrl, targetUrl, targetUrl), requestedUrls)
+  }
 }
