@@ -1,6 +1,7 @@
 ## Features
 
 - **App Icon Badge & Background Notifications**: Show your unread article count as a badge on the app icon and stay up to date with improved background refreshes and new-article notifications.
+- **Inline YouTube Player**: Watch YouTube videos directly inside the Reader, with a toggle in Reading & Behavior settings to open videos externally instead.
 
 ## Changes
 

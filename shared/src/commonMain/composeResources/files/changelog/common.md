@@ -4,6 +4,9 @@
 - **Custom Feed & Group Ordering**: Organize your sidebar with a new Custom sort option and drag-and-drop reordering for feeds and groups, drag feeds or groups onto the Pinned section to pin them, create groups inline, and preserve your feed and group order across OPML imports and exports.
 - **Content Filters**: Blocked words have been expanded into Content Filters. Match words or phrases in titles, article bodies, or authors, optionally require whole-word matches, and apply rules globally or to specific feeds and groups, or manage them directly from a feed's details sheet.
 - **Find in Article**: Search inside the open article, podcast show notes, or video description from the Reader top bar or with Cmd+F / Ctrl+F. Global search is now Cmd+Shift+F / Ctrl+Shift+F.
+- **Paper Mode**: Enable Paper mode in Appearance settings for a high-contrast, reduced-motion layout designed for e-ink and distraction-free reading, with optional Monochrome and Color print halftone image styles.
+- **Focus Reading**: Turn on Focus reading from Reader customizations or the Command Palette to emphasize the start of words and help guide your eyes through long articles.
+- **YouTube Playlist Feeds**: Subscribe to YouTube playlists directly by adding a playlist URL.
 
 ## Changes
 
@@ -18,6 +21,8 @@
 - **Aligned Controls & Surfaces**: Updated audio player controls, navigation drawer selection indicators, and inline buttons to match Twine's visual style, with subtler elevation and crisp borders on floating surfaces and dropdown menus.
 - **Organized Account Setup**: Account selection now groups sync providers into Cloud storage and Feed services.
 - **Streamlined Navigation Toggle**: Moved the sidebar toggle into the navigation rail and drawer for easier access.
+- **Flexible Onboarding**: Skip feed discovery during onboarding or continue after adding just one feed instead of three.
+- **Refreshed Empty States**: Updated empty states across Home, Bookmarks, Highlights, Downloads, Search, Statistics, Feed Health, and sheets with clearer messaging and context-aware actions.
 - **Performance Improvements**: Faster app startup, smoother scrolling, quicker search and reading statistics, and more reliable OPML imports.
 
 ## Fixes
@@ -27,5 +32,8 @@
 - Fixed dropdown menu shadows getting clipped at the edges.
 - Fixed signing in to a sync service in Settings not starting an initial sync right away or losing sync progress when switching screens.
 - Fixed fetching full-article content hiding the article you are currently reading when it matches a content filter, and excluded page navigation, sidebars, and footers from filter matching and reading time estimates.
+- Fixed full-article view showing a blank page when extraction returns empty content by automatically falling back to the feed's original content.
 - Fixed bookmark sync conflicts and feeds getting stuck during refreshes or OPML imports.
+- Fixed Dropbox and Google Drive sync getting stuck in progress after unexpected errors.
 - Fixed the last synced time not displaying when sync is idle.
+- Fixed brief empty-state flashes on Home and Highlights while content is still loading.
