@@ -24,7 +24,7 @@ jobs:
           distribution: zulu
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Check Spotless
         run: ./gradlew spotlessCheck
@@ -44,7 +44,7 @@ jobs:
           distribution: zulu
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       - name: DB Migrations Check
         run: |
@@ -64,7 +64,7 @@ jobs:
           distribution: zulu
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Desktop Build
         run: ./gradlew :desktopApp:compileKotlinJvm
@@ -88,7 +88,7 @@ jobs:
           distribution: zulu
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       - name: JVM and Android Host Tests
         run: ./gradlew jvmTest testAndroidHostTest -x :shared:testAndroidHostTest
@@ -106,7 +106,7 @@ jobs:
           distribution: zulu
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       - name: iOS Tests
         run: ./gradlew iosSimulatorArm64Test
@@ -130,7 +130,7 @@ jobs:
           distribution: zulu
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Android Device Tests
         uses: reactivecircus/android-emulator-runner@v2
